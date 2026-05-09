@@ -1,0 +1,229 @@
+import { useCallback, useEffect, useState } from "react";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import * as Notifications from "expo-notifications";
+import { useAppStore } from "../../lib/store";
+import { api } from "../../lib/api";
+import { colors } from "../../lib/theme";
+import { MeshBackground } from "../../components/MeshBackground";
+import { BackHeader } from "../../components/BackHeader";
+import { GlassCard } from "../../components/GlassCard";
+import { Icon } from "../../components/Icon";
+import { Toggle } from "../../components/Toggle";
+
+const CHANNELS: Array<{
+  key: "approvals" | "risks" | "runs" | "drafts";
+  label: string;
+  description: string;
+  icon: string;
+  tone: "amber" | "red" | "cyan" | "purple";
+}> = [
+  {
+    key: "approvals",
+    label: "Approvals",
+    description: "When the AI needs your call",
+    icon: "verified_user",
+    tone: "amber",
+  },
+  {
+    key: "risks",
+    label: "Risk Shield",
+    description: "High-severity events only",
+    icon: "shield",
+    tone: "red",
+  },
+  {
+    key: "runs",
+    label: "Pipeline runs",
+    description: "Start, finish, and failures",
+    icon: "play_circle",
+    tone: "cyan",
+  },
+  {
+    key: "drafts",
+    label: "Drafts",
+    description: "New content waiting for publish",
+    icon: "article",
+    tone: "purple",
+  },
+];
+
+const TONE_BG: Record<string, string> = {
+  amber: "rgba(251,191,36,0.10)",
+  red: "rgba(248,113,113,0.10)",
+  cyan: "rgba(0,209,255,0.10)",
+  purple: "rgba(109,17,173,0.18)",
+};
+const TONE_FG: Record<string, string> = {
+  amber: "#fbbf24",
+  red: "#f87171",
+  cyan: "#a4e6ff",
+  purple: "#e0b6ff",
+};
+
+export default function NotificationsSettings() {
+  const token = useAppStore((s) => s.token);
+
+  const [systemGranted, setSystemGranted] = useState<boolean | null>(null);
+  const [prefs, setPrefs] = useState<Record<string, boolean>>({
+    approvals: true,
+    risks: true,
+    runs: false,
+    drafts: false,
+  });
+  const [loaded, setLoaded] = useState(false);
+
+  const refreshSystemPermission = useCallback(async () => {
+    const { status } = await Notifications.getPermissionsAsync();
+    setSystemGranted(status === "granted");
+  }, []);
+
+  useEffect(() => {
+    refreshSystemPermission();
+    if (!token) return;
+    api
+      .getNotificationPrefs(token)
+      .then((p) => setPrefs(p as unknown as Record<string, boolean>))
+      .catch(() => {})
+      .finally(() => setLoaded(true));
+  }, [token, refreshSystemPermission]);
+
+  const setPref = (key: string, value: boolean) => {
+    setPrefs((p) => ({ ...p, [key]: value }));
+    if (!token) return;
+    api
+      .updateNotificationPrefs(token, { [key]: value } as never)
+      .catch(() => {
+        setPrefs((p) => ({ ...p, [key]: !value }));
+      });
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+      <MeshBackground />
+      <BackHeader title="Notifications" />
+
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
+        <Text
+          style={{
+            fontSize: 13,
+            color: colors.textMuted,
+            paddingHorizontal: 4,
+            paddingBottom: 16,
+            lineHeight: 19,
+            fontFamily: "Inter_400Regular",
+          }}
+        >
+          Pick which alerts reach you on this device.
+        </Text>
+
+        {systemGranted === false && (
+          <GlassCard
+            tint="rgba(251,191,36,0.06)"
+            borderColor="rgba(251,191,36,0.30)"
+            padding={12}
+            style={{
+              marginBottom: 16,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+            }}
+          >
+            <Icon name="notifications_off" size={18} color={colors.warning} />
+            <Text
+              style={{
+                flex: 1,
+                fontSize: 12,
+                color: colors.textSecondary,
+                fontFamily: "Inter_400Regular",
+              }}
+            >
+              Push is off for Braavo at the OS level.
+            </Text>
+            <Pressable onPress={() => Linking.openSettings()} hitSlop={8}>
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: "600",
+                  color: colors.cyanLight,
+                  fontFamily: "Inter_600SemiBold",
+                }}
+              >
+                Open settings
+              </Text>
+            </Pressable>
+          </GlassCard>
+        )}
+
+        <GlassCard padding={0}>
+          {CHANNELS.map((ch, i) => (
+            <View
+              key={ch.key}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 14,
+                borderBottomWidth: i === CHANNELS.length - 1 ? 0 : 1,
+                borderBottomColor: "rgba(255,255,255,0.04)",
+              }}
+            >
+              <View
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  backgroundColor: TONE_BG[ch.tone],
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Icon name={ch.icon} size={18} color={TONE_FG[ch.tone]} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontWeight: "600",
+                    color: colors.textPrimary,
+                    fontFamily: "Inter_600SemiBold",
+                  }}
+                >
+                  {ch.label}
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 11,
+                    color: colors.textMuted,
+                    marginTop: 2,
+                    fontFamily: "Inter_400Regular",
+                  }}
+                >
+                  {ch.description}
+                </Text>
+              </View>
+              <Toggle
+                value={!!prefs[ch.key]}
+                onValueChange={(v) => setPref(ch.key, v)}
+                disabled={!loaded || systemGranted === false}
+              />
+            </View>
+          ))}
+        </GlassCard>
+
+        <Text
+          style={{
+            color: colors.textFaint,
+            fontSize: 11,
+            marginTop: 16,
+            textAlign: "center",
+            fontFamily: "Inter_400Regular",
+            lineHeight: 16,
+          }}
+        >
+          Push notifications are sent through Expo's relay using your device's APNs / FCM token.
+        </Text>
+      </ScrollView>
+    </View>
+  );
+}

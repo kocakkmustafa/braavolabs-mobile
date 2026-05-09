@@ -1,0 +1,70 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "ios": {
+        "simulator": true
+      },
+      "channel": "development",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://192.168.1.164:8080/api/v1",
+        "EXPO_PUBLIC_MOCK": "1",
+        "EXPO_PUBLIC_ENV": "development"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "channel": "preview",
+      "ios": {
+        "resourceClass": "m-medium"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.braavolabs.com/api/v1",
+        "EXPO_PUBLIC_MOCK": "0",
+        "EXPO_PUBLIC_ENV": "preview",
+        "EXPO_PUBLIC_SENTRY_DSN": "REPLACE_WITH_SENTRY_DSN_OR_LEAVE_BLANK",
+        "EXPO_PUBLIC_REVENUECAT_KEY_IOS": "REPLACE_WITH_REVENUECAT_IOS_KEY",
+        "EXPO_PUBLIC_REVENUECAT_KEY_ANDROID": "REPLACE_WITH_REVENUECAT_ANDROID_KEY"
+      }
+    },
+    "production": {
+      "channel": "production",
+      "autoIncrement": true,
+      "ios": {
+        "resourceClass": "m-medium"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.braavolabs.com/api/v1",
+        "EXPO_PUBLIC_MOCK": "0",
+        "EXPO_PUBLIC_ENV": "production",
+        "EXPO_PUBLIC_SENTRY_DSN": "REPLACE_WITH_SENTRY_DSN_OR_LEAVE_BLANK",
+        "EXPO_PUBLIC_REVENUECAT_KEY_IOS": "REPLACE_WITH_REVENUECAT_IOS_KEY",
+        "EXPO_PUBLIC_REVENUECAT_KEY_ANDROID": "REPLACE_WITH_REVENUECAT_ANDROID_KEY"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "appleId": "REPLACE_WITH_APPLE_ID",
+        "ascAppId": "REPLACE_WITH_APP_STORE_CONNECT_APP_ID",
+        "appleTeamId": "REPLACE_WITH_TEAM_ID"
+      },
+      "android": {
+        "serviceAccountKeyPath": "./play-service-account.json",
+        "track": "internal"
+      }
+    }
+  }
+}

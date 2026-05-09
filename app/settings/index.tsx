@@ -1,0 +1,275 @@
+import { useCallback, useEffect, useState } from "react";
+import { Alert, ScrollView, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
+import * as WebBrowser from "expo-web-browser";
+import * as Haptics from "expo-haptics";
+import Constants from "expo-constants";
+import { useAppStore } from "../../lib/store";
+import { api, type UserMe } from "../../lib/api";
+import { colors, gradients } from "../../lib/theme";
+import { initials } from "../../lib/format";
+import { MeshBackground } from "../../components/MeshBackground";
+import { BackHeader } from "../../components/BackHeader";
+import { GlassCard } from "../../components/GlassCard";
+import { Button } from "../../components/Button";
+import { Pill } from "../../components/Pill";
+import { MoreRow } from "../../components/MoreRow";
+
+export default function SettingsScreen() {
+  const router = useRouter();
+  const token = useAppStore((s) => s.token);
+  const user = useAppStore((s) => s.user);
+  const setUser = useAppStore((s) => s.setUser);
+  const clearAuth = useAppStore((s) => s.clearAuth);
+
+  const [me, setMe] = useState<UserMe | null>(null);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    try {
+      const u = await api.me(token);
+      setMe(u);
+      setUser({ id: u.id, email: u.email, name: u.name });
+    } catch {
+      // ignore
+    }
+  }, [token, setUser]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleLogout = () => {
+    Alert.alert(
+      "Sign out",
+      "You'll need to sign in again to monitor your AI companies.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Sign out",
+          style: "destructive",
+          onPress: async () => {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            clearAuth();
+            router.replace("/(auth)/login");
+          },
+        },
+      ],
+    );
+  };
+
+  const trialRatio = me?.trial?.enabled
+    ? Math.min(1, me.trial.used / Math.max(1, me.trial.limit))
+    : 0;
+  const displayName = me?.name ?? user?.name ?? "User";
+  const displayEmail = me?.email ?? user?.email ?? "";
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+      <MeshBackground />
+      <BackHeader title="Settings" />
+
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+      >
+        {/* Profile card */}
+        <GlassCard
+          style={{
+            marginBottom: 16,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 14,
+          }}
+        >
+          <LinearGradient
+            colors={[gradients.brand[0], gradients.brand[1], gradients.brand[2]]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: 18,
+              alignItems: "center",
+              justifyContent: "center",
+              shadowColor: colors.cyanBright,
+              shadowOpacity: 0.25,
+              shadowRadius: 20,
+              shadowOffset: { width: 0, height: 4 },
+              elevation: 6,
+            }}
+          >
+            <Text
+              style={{
+                color: colors.voidDeepest,
+                fontSize: 22,
+                fontFamily: "SpaceGrotesk_700Bold",
+                fontWeight: "700",
+              }}
+            >
+              {initials(displayName)}
+            </Text>
+          </LinearGradient>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: 16,
+                fontWeight: "700",
+                fontFamily: "SpaceGrotesk_700Bold",
+                color: colors.textPrimary,
+                letterSpacing: -0.3,
+              }}
+            >
+              {displayName}
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: 12,
+                color: colors.textMuted,
+                marginTop: 2,
+                fontFamily: "Inter_400Regular",
+              }}
+            >
+              {displayEmail}
+            </Text>
+            {me?.tenant && (
+              <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
+                <Pill tone="cyan">{me.tenant.name}</Pill>
+                <Pill tone="purple">{me.tenant.plan}</Pill>
+              </View>
+            )}
+          </View>
+        </GlassCard>
+
+        {/* Trial */}
+        {me?.trial?.enabled && (
+          <GlassCard style={{ marginBottom: 16 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                marginBottom: 8,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: "600",
+                  color: colors.textSecondary,
+                  fontFamily: "Inter_600SemiBold",
+                }}
+              >
+                Trial
+              </Text>
+              <Text
+                style={{
+                  fontSize: 13,
+                  color: colors.textPrimary,
+                  fontFamily: "SpaceGrotesk_700Bold",
+                  fontWeight: "700",
+                }}
+              >
+                {me.trial.used} / {me.trial.limit} runs
+              </Text>
+            </View>
+            <View
+              style={{
+                height: 6,
+                backgroundColor: "rgba(255,255,255,0.05)",
+                borderRadius: 999,
+                overflow: "hidden",
+              }}
+            >
+              <LinearGradient
+                colors={[gradients.brand[0], gradients.brand[1], gradients.brand[2]]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={{
+                  width: `${trialRatio * 100}%`,
+                  height: "100%",
+                  borderRadius: 999,
+                }}
+              />
+            </View>
+            <Text
+              style={{
+                fontSize: 11,
+                color: colors.textMuted,
+                marginTop: 8,
+                fontFamily: "Inter_400Regular",
+              }}
+            >
+              {me.trial.remaining} runs remaining · upgrade anytime
+            </Text>
+          </GlassCard>
+        )}
+
+        {/* Account list */}
+        <GlassCard padding={0} style={{ marginBottom: 20 }}>
+          <MoreRow
+            icon="notifications"
+            tone="cyan"
+            title="Notifications"
+            subtitle="Push & email channels"
+            onPress={() => router.push("/settings/notifications")}
+          />
+          <MoreRow
+            icon="credit_card"
+            tone="purple"
+            title="Plans & subscription"
+            subtitle={me?.tenant?.plan ?? "Free"}
+            onPress={() => router.push("/settings/plans")}
+          />
+          <MoreRow
+            icon="open_in_new"
+            tone="muted"
+            title="Open web dashboard"
+            subtitle="braavolabs.com"
+            onPress={() =>
+              WebBrowser.openBrowserAsync("https://braavolabs.com/dashboard")
+            }
+          />
+          <MoreRow
+            icon="help"
+            tone="muted"
+            title="Help & support"
+            subtitle="Docs, status, contact"
+            onPress={() => WebBrowser.openBrowserAsync("https://braavolabs.com/docs")}
+          />
+          <MoreRow
+            icon="delete_forever"
+            tone="muted"
+            title="Delete account"
+            subtitle="Permanently erase your data"
+            isLast
+            onPress={() => router.push("/settings/delete-account")}
+          />
+        </GlassCard>
+
+        <Button
+          onPress={handleLogout}
+          variant="danger"
+          fullWidth
+          icon="logout"
+          style={{ marginBottom: 12 }}
+        >
+          Sign out
+        </Button>
+
+        <Text
+          style={{
+            textAlign: "center",
+            fontSize: 11,
+            color: colors.textFaint,
+            paddingVertical: 8,
+            fontFamily: "Inter_400Regular",
+          }}
+        >
+          Braavo Mobile v{Constants.expoConfig?.version ?? "0.1.0"}
+        </Text>
+      </ScrollView>
+    </View>
+  );
+}

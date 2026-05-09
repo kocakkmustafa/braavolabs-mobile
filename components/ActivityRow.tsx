@@ -1,0 +1,76 @@
+import { Text, View } from "react-native";
+import { Icon } from "./Icon";
+import { colors, describeAction, iconForAction } from "../lib/theme";
+import { timeAgo } from "../lib/timeAgo";
+import type { ActivityLog } from "../lib/api";
+
+interface ActivityRowProps {
+  log: ActivityLog;
+  isLast?: boolean;
+}
+
+/**
+ * Activity feed row — coloured icon square (tinted by action class) +
+ * "{verb} {target}" inline + relative time on the right.
+ */
+export function ActivityRow({ log, isLast }: ActivityRowProps) {
+  const { verb, tone } = describeAction(log.action);
+  const icon = iconForAction(log.action);
+  const target =
+    typeof log.payload === "object" && log.payload !== null && "target" in log.payload
+      ? String((log.payload as { target?: string }).target ?? "")
+      : (log.actor ?? "system");
+
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        paddingVertical: 10,
+        borderBottomWidth: isLast ? 0 : 1,
+        borderBottomColor: "rgba(255,255,255,0.03)",
+      }}
+    >
+      <View
+        style={{
+          width: 28,
+          height: 28,
+          borderRadius: 9,
+          flexShrink: 0,
+          backgroundColor: `${tone}22`,
+          borderWidth: 1,
+          borderColor: `${tone}33`,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Icon name={icon} size={15} color={tone} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap" }}>
+        <Text
+          numberOfLines={1}
+          style={{
+            fontSize: 13,
+            fontFamily: "Inter_400Regular",
+          }}
+        >
+          <Text style={{ color: tone, fontWeight: "600", fontFamily: "Inter_600SemiBold" }}>
+            {verb}
+          </Text>
+          {"  "}
+          <Text style={{ color: colors.textSecondary }}>{target}</Text>
+        </Text>
+      </View>
+      <Text
+        style={{
+          fontSize: 11,
+          color: colors.textFaint,
+          fontFamily: "Inter_400Regular",
+        }}
+      >
+        {timeAgo(log.createdAt)}
+      </Text>
+    </View>
+  );
+}

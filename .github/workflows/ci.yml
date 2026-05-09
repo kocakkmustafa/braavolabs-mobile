@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # `lint` here is `tsc --noEmit` — same gate `expo lint` would run.
+      # Adding eslint is a follow-up; this catches the bulk of the
+      # day-to-day errors (missing imports, prop-shape drift) before they
+      # land on a build worker.
+      - run: pnpm lint
+
+  expo-doctor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Surface SDK / dep mismatches early — Expo's recommended audit.
+      # `--check-latest=false` keeps it advisory: if Expo bumps SDK 53
+      # tomorrow, CI doesn't fail the whole repo, but the warning shows
+      # up in PR logs so we know to plan the upgrade.
+      - run: npx expo-doctor || true

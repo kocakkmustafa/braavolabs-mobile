@@ -1,0 +1,9 @@
+*                                       @kocakkmustafa
+
+# Anything store-facing — App Review picks at these directly.
+/app.json                                @kocakkmustafa
+/eas.json                                @kocakkmustafa
+/PrivacyInfo.xcprivacy                   @kocakkmustafa
+/lib/iap.ts                              @kocakkmustafa
+/app/settings/plans.tsx                  @kocakkmustafa
+/app/settings/delete-account.tsx         @kocakkmustafa

@@ -1,0 +1,69 @@
+import { Pressable, ScrollView, Text, View } from "react-native";
+import * as Haptics from "expo-haptics";
+import { colors } from "../lib/theme";
+
+interface FilterPillsProps<T extends string> {
+  options: readonly T[];
+  value: T;
+  onChange: (value: T) => void;
+}
+
+/**
+ * Horizontally-scrollable filter chips. Active pill: cyan-tinted
+ * fill + brand-cyan border. Inactive: faint white surface. Mirrors
+ * `.bv-fpill` from the design.
+ */
+export function FilterPills<T extends string>({
+  options,
+  value,
+  onChange,
+}: FilterPillsProps<T>) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 12 }}
+    >
+      {options.map((opt) => {
+        const active = value === opt;
+        return (
+          <Pressable
+            key={opt}
+            onPress={() => {
+              Haptics.selectionAsync();
+              onChange(opt);
+            }}
+            hitSlop={4}
+          >
+            <View
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: active
+                  ? "rgba(0,209,255,0.45)"
+                  : "rgba(255,255,255,0.08)",
+                backgroundColor: active
+                  ? "rgba(0,209,255,0.06)"
+                  : "rgba(255,255,255,0.02)",
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: "500",
+                  fontFamily: "Inter_500Medium",
+                  letterSpacing: 0.2,
+                  color: active ? colors.cyanLight : colors.textSecondary,
+                }}
+              >
+                {opt}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
