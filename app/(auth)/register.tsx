@@ -54,6 +54,9 @@ export default function RegisterScreen() {
         res.token,
         res.tenant?.id ?? "",
         { id: res.user.id, email: res.user.email, name: res.user.name },
+        // Match login.tsx — persisting refreshToken lets apiFetch's 401
+        // retry hook recover the session without forcing re-login.
+        (res as { refreshToken?: string }).refreshToken,
       );
       router.replace("/(tabs)");
     } catch (e) {
