@@ -3,6 +3,7 @@ import { Redirect } from "expo-router";
 import { Animated, Easing, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAppStore } from "../lib/store";
+import { useReducedMotion } from "../lib/useReducedMotion";
 import { colors, gradients } from "../lib/theme";
 import { HelmetLogo } from "../components/HelmetLogo";
 import { MeshBackground } from "../components/MeshBackground";
@@ -16,12 +17,19 @@ import { MeshBackground } from "../components/MeshBackground";
 export default function Index() {
   const hydrated = useAppStore((s) => s.hydrated);
   const token = useAppStore((s) => s.token);
+  // Honor the OS's "Reduce Motion" accessibility flag (iOS Settings →
+  // Accessibility → Motion, Android Settings → Accessibility → Animations).
+  // WCAG 2.3.3 + Apple App Review 4.1.5 effectively require it; the rest
+  // of the app already wires this hook into MeshBackground / Button /
+  // StatusDot / Skeleton.
+  const reduceMotion = useReducedMotion();
 
   const haloPulse = useRef(new Animated.Value(0)).current;
   const barShift = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.loop(
+    if (reduceMotion) return;
+    const haloLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(haloPulse, {
           toValue: 1,
@@ -36,16 +44,27 @@ export default function Index() {
           useNativeDriver: true,
         }),
       ]),
-    ).start();
-    Animated.loop(
+    );
+    const barLoop = Animated.loop(
       Animated.timing(barShift, {
         toValue: 1,
         duration: 2000,
         easing: Easing.linear,
         useNativeDriver: true,
       }),
-    ).start();
-  }, [haloPulse, barShift]);
+    );
+    haloLoop.start();
+    barLoop.start();
+    // Stop the loops on unmount so they don't keep ticking on the
+    // unmounted Animated.Value after the splash redirects away. RN
+    // logs a warning when this happens and burns ~5% CPU forever in
+    // dev. The native driver path stops cleanly when .stop() is
+    // called from JS.
+    return () => {
+      haloLoop.stop();
+      barLoop.stop();
+    };
+  }, [haloPulse, barShift, reduceMotion]);
 
   if (hydrated) {
     return <Redirect href={token ? "/(tabs)" : "/(auth)/login"} />;

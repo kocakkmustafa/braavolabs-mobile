@@ -15,6 +15,24 @@ const API_BASE =
 
 const MOCK_MODE = process.env.EXPO_PUBLIC_MOCK === "1";
 
+// Outside of dev / mock mode, refuse to make a request unless the
+// API base is HTTPS. Android (API 28+) and iOS App Transport Security
+// would already block most cleartext calls, but on jailbroken devices
+// and pre-API-28 Android the OS-level guard is gone. Catching it in
+// JS means a build accidentally shipped with an `http://` URL fails
+// loudly before it can leak the bearer token over the wire.
+const __DEV__FLAG = (globalThis as { __DEV__?: boolean }).__DEV__;
+if (
+  !MOCK_MODE &&
+  !__DEV__FLAG &&
+  process.env.EXPO_PUBLIC_ENV === "production" &&
+  !API_BASE.startsWith("https://")
+) {
+  throw new Error(
+    `EXPO_PUBLIC_API_URL must be https:// in production. Got: ${API_BASE}`,
+  );
+}
+
 /**
  * Network requests hang forever if the server's unreachable (no
  * default timeout in fetch). 12s is a comfortable upper bound for

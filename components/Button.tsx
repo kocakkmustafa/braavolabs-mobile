@@ -89,6 +89,13 @@ interface ButtonProps {
   iconRight?: string;
   fullWidth?: boolean;
   style?: ViewStyle;
+  /**
+   * Override the VoiceOver / TalkBack label. Defaults to the button
+   * text when `children` is a plain string — every consumer already
+   * passes a string so the default covers the common case.
+   */
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
 }
 
 /**
@@ -108,6 +115,8 @@ export function Button({
   iconRight,
   fullWidth,
   style,
+  accessibilityLabel,
+  accessibilityHint,
 }: ButtonProps) {
   const handlePress = () => {
     if (loading || disabled) return;
@@ -115,11 +124,18 @@ export function Button({
     onPress?.();
   };
 
+  const resolvedLabel =
+    accessibilityLabel ?? (typeof children === "string" ? children : undefined);
+
   if (variant === "primary") {
     return (
       <Pressable
         onPress={handlePress}
         disabled={disabled || loading}
+        accessibilityRole="button"
+        accessibilityLabel={resolvedLabel}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ disabled: !!disabled || !!loading, busy: !!loading }}
         style={({ pressed }) => [
           {
             opacity: disabled ? 0.5 : pressed ? 0.9 : 1,
@@ -183,6 +199,10 @@ export function Button({
     <Pressable
       onPress={handlePress}
       disabled={disabled || loading}
+      accessibilityRole="button"
+      accessibilityLabel={resolvedLabel}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: !!disabled || !!loading, busy: !!loading }}
       style={({ pressed }) => [
         {
           opacity: disabled ? 0.5 : pressed ? 0.7 : 1,

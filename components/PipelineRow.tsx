@@ -32,10 +32,14 @@ export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
         Haptics.selectionAsync();
         router.push(`/workflows/${pipeline.id}`);
       }}
+      accessibilityRole="button"
+      accessibilityLabel={`${pipeline.name}, status ${upper.toLowerCase()}`}
+      accessibilityHint="Opens the workflow detail screen"
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
         borderBottomWidth: isLast ? 0 : 1,
         borderBottomColor: "rgba(255,255,255,0.04)",
+        minHeight: 44,
       })}
     >
       <View

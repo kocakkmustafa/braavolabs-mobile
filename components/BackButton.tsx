@@ -18,6 +18,8 @@ export function BackButton({ onPress }: BackButtonProps) {
     <Pressable
       onPress={onPress ?? (() => router.back())}
       hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel="Back"
       style={({ pressed }) => ({
         opacity: pressed ? 0.6 : 1,
       })}

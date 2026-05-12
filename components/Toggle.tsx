@@ -8,20 +8,30 @@ interface ToggleProps {
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
+  /**
+   * Optional accessibility label — exposed to VoiceOver / TalkBack as
+   * the switch's name. Defaults to "Toggle" so the control is at
+   * least nameable; callers should override with the underlying
+   * setting (e.g. "Approvals push notifications").
+   */
+  accessibilityLabel?: string;
 }
 
 /**
  * Native-feeling switch — gradient track when on, white knob, brand
  * cyan glow shadow when active. Mirrors `.bv-toggle` from the design.
  */
-export function Toggle({ value, onValueChange, disabled }: ToggleProps) {
+export function Toggle({ value, onValueChange, disabled, accessibilityLabel }: ToggleProps) {
   const anim = useRef(new Animated.Value(value ? 1 : 0)).current;
 
   useEffect(() => {
     Animated.timing(anim, {
       toValue: value ? 1 : 0,
       duration: 200,
-      useNativeDriver: false,
+      // The interpolated value drives `translateX` on the knob, which
+      // IS a transform — running it on the native driver keeps the
+      // animation off the JS thread so it can't stall under load.
+      useNativeDriver: true,
     }).start();
   }, [value, anim]);
 
@@ -38,6 +48,9 @@ export function Toggle({ value, onValueChange, disabled }: ToggleProps) {
         onValueChange(!value);
       }}
       style={{ opacity: disabled ? 0.5 : 1 }}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value, disabled }}
+      accessibilityLabel={accessibilityLabel ?? "Toggle"}
     >
       {/* Track — when ON, gradient cyan→cobalt with glow shadow. */}
       <Animated.View

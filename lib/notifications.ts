@@ -3,18 +3,22 @@ import * as Device from "expo-device";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 import { apiFetch } from "./api";
+import { captureException } from "./observability";
 
 /**
  * Foreground notification behaviour — show banner + play sound when an
  * alert lands while the app is open. Without this, Expo silently
  * suppresses foreground notifications.
+ *
+ * SDK 52+ added the more granular `shouldShowBanner` + `shouldShowList`
+ * fields; the legacy `shouldShowAlert` is still in the SDK-52 type
+ * definitions (and required at compile time) but is mapped to the new
+ * banner field at runtime. We keep both flags in sync so the handler
+ * compiles cleanly today and stays valid once Expo drops the legacy
+ * flag.
  */
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    // `shouldShowAlert` is the legacy field (pre-SDK 51) that the
-    // current type definitions still require. New SDK-52+ fields are
-    // `shouldShowBanner` + `shouldShowList`; we set both to be
-    // forward-compatible.
     shouldShowAlert: true,
     shouldShowBanner: true,
     shouldShowList: true,
@@ -108,9 +112,13 @@ export async function syncPushToken(authToken: string, pushToken: string) {
       }),
       token: authToken,
     });
-  } catch {
-    // Endpoint may not be deployed yet — fail silently so the app
-    // still boots. Once the backend ships the route, syncs succeed.
+  } catch (err) {
+    // Endpoint may not be deployed yet — fail open so the app still
+    // boots. BUT surface the failure to Sentry so operators see the
+    // gap: silently swallowing it earlier meant a user looking at the
+    // dashboard saw "push enabled" while the server actually had no
+    // way to reach them, and we'd never know until they complained.
+    captureException(err, { source: "syncPushToken", platform: Platform.OS });
   }
 }
 

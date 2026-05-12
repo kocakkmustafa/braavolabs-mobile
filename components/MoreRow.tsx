@@ -41,10 +41,13 @@ export function MoreRow({
         Haptics.selectionAsync();
         onPress?.();
       }}
+      accessibilityRole="button"
+      accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
         borderBottomWidth: isLast ? 0 : 1,
         borderBottomColor: "rgba(255,255,255,0.04)",
+        minHeight: 44,
       })}
     >
       <View
