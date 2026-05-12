@@ -9,6 +9,7 @@ import {
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
+import * as WebBrowser from "expo-web-browser";
 import {
   api,
   type ActivityLog,
@@ -16,11 +17,16 @@ import {
   type FinanceData,
   type HealthData,
   type UsageData,
+  type UserMe,
 } from "../../lib/api";
 import { colors } from "../../lib/theme";
 import { currency, percent } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { timeAgo } from "../../lib/timeAgo";
+import { useT } from "../../lib/i18n";
+
+const PAID_PLANS = new Set(["CREATOR", "PRO", "BUSINESS", "ENTERPRISE"]);
+const WEB_DASHBOARD_URL = "https://braavolabs.com/dashboard";
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
 import { MetricCard } from "../../components/MetricCard";
@@ -38,12 +44,14 @@ export default function DashboardScreen() {
   const router = useRouter();
   const token = useAppStore((s) => s.token);
   const user = useAppStore((s) => s.user);
+  const t = useT();
 
   const [health, setHealth] = useState<HealthData | null>(null);
   const [usage, setUsage] = useState<UsageData | null>(null);
   const [finance, setFinance] = useState<FinanceData | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
+  const [me, setMe] = useState<UserMe | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -58,6 +66,7 @@ export default function DashboardScreen() {
         .activityLog(token, 10, 0)
         .then((d) => setLogs(d.logs ?? []))
         .catch(() => {}),
+      api.me(token).then(setMe).catch(() => {}),
     ]);
     setLoaded(true);
   }, [token]);
@@ -305,11 +314,34 @@ export default function DashboardScreen() {
               ))}
             </View>
           ) : companies.length === 0 ? (
-            <EmptyState
-              icon="workspaces"
-              title="No companies yet"
-              description="Create one from the web dashboard to start monitoring."
-            />
+            (() => {
+              const planActive = !!me && PAID_PLANS.has(me.tenant.plan);
+              return (
+                <EmptyState
+                  icon="workspaces"
+                  title={t("empty.workspaceTitle")}
+                  description={t("empty.workspaceDesc")}
+                  actionLabel={planActive ? t("empty.openWeb") : t("empty.subscribe")}
+                  onAction={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    if (planActive) {
+                      WebBrowser.openBrowserAsync(WEB_DASHBOARD_URL);
+                    } else {
+                      router.push("/settings/plans");
+                    }
+                  }}
+                  secondaryActionLabel={planActive ? undefined : t("empty.alreadySubscribed")}
+                  onSecondaryAction={
+                    planActive
+                      ? undefined
+                      : () => {
+                          Haptics.selectionAsync();
+                          WebBrowser.openBrowserAsync(WEB_DASHBOARD_URL);
+                        }
+                  }
+                />
+              );
+            })()
           ) : (
             <View>
               {companies.slice(0, 4).map((c, i, arr) => (

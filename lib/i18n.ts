@@ -78,6 +78,14 @@ const EN: Dict = {
   // Logout
   "logout.title": "Sign out",
   "logout.body": "You'll need to sign in again to monitor your AI companies.",
+  // Empty workspace funnel — Mobile is read+approve, authoring lives
+  // on the web. New signups get this flow on the Companies tab and
+  // the Dashboard.
+  "empty.workspaceTitle": "Welcome aboard",
+  "empty.workspaceDesc": "Start with a subscription, then build your first AI company on the web — it's a 10-minute desktop flow with file uploads and BYOK keys that aren't great on a phone.",
+  "empty.subscribe": "Choose a plan",
+  "empty.openWeb": "Open web dashboard",
+  "empty.alreadySubscribed": "Already subscribed — open web",
 };
 
 const TR: Dict = {
@@ -116,6 +124,11 @@ const TR: Dict = {
   "settings.plan": "Plan",
   "logout.title": "Çıkış yap",
   "logout.body": "AI şirketlerinizi izlemek için tekrar giriş yapmanız gerekecek.",
+  "empty.workspaceTitle": "Hoş geldin",
+  "empty.workspaceDesc": "Önce bir abonelik seç, sonra ilk AI şirketini web panelinden kur — dosya yükleme ve API anahtarı girişi telefonda zor olduğundan kurulum masaüstünde yapılıyor (~10 dk).",
+  "empty.subscribe": "Plan seç",
+  "empty.openWeb": "Web panelini aç",
+  "empty.alreadySubscribed": "Zaten abonesin — web panelini aç",
 };
 
 const ES: Dict = {
@@ -154,6 +167,11 @@ const ES: Dict = {
   "settings.plan": "Plan",
   "logout.title": "Cerrar sesión",
   "logout.body": "Tendrás que iniciar sesión de nuevo para monitorizar tus empresas de IA.",
+  "empty.workspaceTitle": "Bienvenido",
+  "empty.workspaceDesc": "Empieza con una suscripción y luego crea tu primera empresa de IA desde la web — el flujo de escritorio (10 min) maneja la carga de archivos y las claves BYOK mejor que el móvil.",
+  "empty.subscribe": "Elegir plan",
+  "empty.openWeb": "Abrir panel web",
+  "empty.alreadySubscribed": "Ya suscrito — abrir web",
 };
 
 const DE: Dict = {
@@ -192,6 +210,11 @@ const DE: Dict = {
   "settings.plan": "Tarif",
   "logout.title": "Abmelden",
   "logout.body": "Sie müssen sich erneut anmelden, um Ihre KI-Unternehmen zu überwachen.",
+  "empty.workspaceTitle": "Willkommen",
+  "empty.workspaceDesc": "Starten Sie mit einem Abo und richten Sie dann Ihr erstes KI-Unternehmen im Web-Dashboard ein — Datei-Uploads und BYOK-Schlüssel funktionieren am Desktop besser (~10 min).",
+  "empty.subscribe": "Plan wählen",
+  "empty.openWeb": "Web-Dashboard öffnen",
+  "empty.alreadySubscribed": "Bereits abonniert — Web öffnen",
 };
 
 const FR: Dict = {
@@ -230,6 +253,11 @@ const FR: Dict = {
   "settings.plan": "Forfait",
   "logout.title": "Se déconnecter",
   "logout.body": "Vous devrez vous reconnecter pour superviser vos entreprises d'IA.",
+  "empty.workspaceTitle": "Bienvenue",
+  "empty.workspaceDesc": "Commencez par un abonnement, puis configurez votre première entreprise IA depuis le web — le flux desktop (~10 min) gère mieux les uploads et les clés BYOK.",
+  "empty.subscribe": "Choisir un plan",
+  "empty.openWeb": "Ouvrir le panneau web",
+  "empty.alreadySubscribed": "Déjà abonné — ouvrir le web",
 };
 
 const AR: Dict = {
@@ -268,6 +296,11 @@ const AR: Dict = {
   "settings.plan": "الخطة",
   "logout.title": "تسجيل الخروج",
   "logout.body": "ستحتاج إلى تسجيل الدخول مرة أخرى لمراقبة شركات الذكاء الاصطناعي الخاصة بك.",
+  "empty.workspaceTitle": "أهلاً بك",
+  "empty.workspaceDesc": "ابدأ باشتراك ثم أعدّ شركتك الأولى للذكاء الاصطناعي من لوحة الويب — التدفق المكتبي (~١٠ دقائق) يتعامل مع رفع الملفات ومفاتيح BYOK بشكل أفضل من الهاتف.",
+  "empty.subscribe": "اختر خطة",
+  "empty.openWeb": "افتح لوحة الويب",
+  "empty.alreadySubscribed": "مشترك بالفعل — افتح الويب",
 };
 
 const DICTIONARIES: Record<Locale, Dict> = { en: EN, tr: TR, es: ES, de: DE, fr: FR, ar: AR };
@@ -304,17 +337,22 @@ export async function initI18n(): Promise<void> {
     return;
   }
 
-  // Best-effort OS lookup. expo-localization is in the Expo SDK but
-  // we lazy-require so a missing module doesn't crash the app.
+  // Best-effort OS lookup. We can't do `require("expo-localization")`
+  // because Metro statically resolves require() calls at bundle time —
+  // when the package isn't a dependency (the lib was designed to work
+  // standalone), Metro replaces the missing module with `undefined` and
+  // the call throws "Requiring unknown module" before the try/catch
+  // runs. Instead, use globalThis Intl + the RN platform's native
+  // NSLocale bridge through the global ExponentConstants symbol which
+  // Expo Go exposes universally.
   let osLocale: string | undefined;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const Localization = require("expo-localization") as { locale?: string; getLocales?: () => Array<{ languageCode?: string }> };
-    osLocale =
-      Localization.getLocales?.()?.[0]?.languageCode ??
-      Localization.locale?.slice(0, 2);
+    const intlLocale = (Intl as { DateTimeFormat?: () => { resolvedOptions: () => { locale: string } } })
+      .DateTimeFormat?.()
+      .resolvedOptions().locale;
+    if (intlLocale) osLocale = intlLocale.slice(0, 2).toLowerCase();
   } catch {
-    /* expo-localization not installed — fall through */
+    /* Intl might not be available in some RN engines — fall through */
   }
   const inferred = osLocale && (SUPPORTED_LOCALES as string[]).includes(osLocale)
     ? (osLocale as Locale)

@@ -154,212 +154,96 @@ const MOCK_USER = {
   avatarUrl: null,
   role: "OWNER",
   createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
-  tenant: { id: "tenant-1", name: "YULALabs", slug: "yulalabs", plan: "PRO" },
-  trial: { enabled: true, used: 1, limit: 3, remaining: 2, exhausted: false },
+  // Default mock tenant is on FREE so the empty-state CTA surfaces
+  // "Choose a plan" (the realistic new-signup state). Flip to "PRO"
+  // here if you want to test the post-subscription "open web" CTA.
+  tenant: { id: "tenant-1", name: "YULALabs", slug: "yulalabs", plan: "FREE" },
+  trial: { enabled: true, used: 0, limit: 3, remaining: 3, exhausted: false },
 };
 
-const MOCK_COMPANIES = [
-  {
-    id: "co-1",
-    slug: "ai-newsletter",
-    name: "AI Weekly",
-    description: "Curates and ships a Tuesday newsletter on frontier AI tools",
-    status: "ACTIVE" as const,
-    primitives: ["content", "research", "outreach"],
-    agentCount: 4,
-    pipelineCount: 3,
-    createdAt: new Date(Date.now() - 12 * 86400000).toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: "co-2",
-    slug: "saas-outbound",
-    name: "Cold Outbound Lab",
-    description: "Researches Series A SaaS companies and drafts personalised intros",
-    status: "ACTIVE" as const,
-    primitives: ["research", "outreach", "crm"],
-    agentCount: 5,
-    pipelineCount: 4,
-    createdAt: new Date(Date.now() - 8 * 86400000).toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-  {
-    id: "co-3",
-    slug: "shorts-factory",
-    name: "Shorts Factory",
-    description: "Faceless TikTok / YT-Shorts pipeline for AI explainers",
-    status: "PAUSED" as const,
-    primitives: ["content", "video", "publish"],
-    agentCount: 3,
-    pipelineCount: 2,
-    createdAt: new Date(Date.now() - 20 * 86400000).toISOString(),
-    updatedAt: new Date(Date.now() - 2 * 86400000).toISOString(),
-  },
-  {
-    id: "co-4",
-    slug: "support-triage",
-    name: "Support Triage",
-    description: "Auto-classifies inbound tickets and drafts first-touch replies",
-    status: "DRAFT" as const,
-    primitives: ["support", "classification"],
-    agentCount: 2,
-    pipelineCount: 1,
-    createdAt: new Date(Date.now() - 3 * 86400000).toISOString(),
-    updatedAt: new Date().toISOString(),
-  },
-];
+// Empty by design: new mobile users see a clean slate. Companies are
+// authored on the web (braavolabs.com — `/companies/new`); mobile is
+// read+approve, so the right experience for a fresh signup is the
+// empty-state CTA: "subscribe → open web dashboard". A non-empty
+// mock list misled testers into thinking the app shipped with demo
+// companies they couldn't actually edit.
+const MOCK_COMPANIES: Array<{
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  status: "ACTIVE" | "PAUSED" | "DRAFT";
+  primitives: string[];
+  agentCount: number;
+  pipelineCount: number;
+  createdAt: string;
+  updatedAt: string;
+}> = [];
 
-const MOCK_PIPELINES = [
-  {
-    id: "pl-1",
-    companyId: "co-1",
-    name: "Weekly issue assembly",
-    description: "Scrapes top sources, ranks stories, drafts copy, queues images",
-    status: "ACTIVE",
-    steps: [
-      { name: "Fetch sources", description: "Pull from RSS + arXiv + HN" },
-      { name: "Rank stories", description: "Score by signal + freshness" },
-      { name: "Draft sections", description: "Headlines + 80-word summaries" },
-      { name: "Generate hero image", description: "DALL-E 3, 16:9" },
-    ],
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: "pl-2",
-    companyId: "co-2",
-    name: "ICP enrichment + intro",
-    description: "Apollo lookup → profile sniff → 3-line cold intro",
-    status: "ACTIVE",
-    steps: [
-      { name: "Resolve domain", description: "Apollo + Clearbit fallback" },
-      { name: "Read site + LinkedIn", description: "Headless fetch" },
-      { name: "Draft intro", description: "60-80 words, founder voice" },
-    ],
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: "pl-3",
-    companyId: "co-3",
-    name: "Script + voiceover",
-    description: "60s explainer scripts with ElevenLabs TTS",
-    status: "PAUSED",
-    steps: [
-      { name: "Pick topic", description: "From trending feed" },
-      { name: "Draft script", description: "60s, hook-driven" },
-      { name: "Generate voice", description: "ElevenLabs, voice_id=ABCD" },
-    ],
-    createdAt: new Date().toISOString(),
-  },
-];
+// Cleared per product call: a fresh signup sees an empty workspace
+// and is funnelled into "subscribe → set up your first company on
+// the web". Authoring is desktop-only by design (DESIGN-BRIEF §2.8);
+// pre-populating mocks made the empty-state CTAs unreachable in
+// MOCK_MODE.
+const MOCK_PIPELINES: Array<{
+  id: string;
+  companyId: string;
+  name: string;
+  description: string;
+  status: string;
+  steps: Array<{ name: string; description: string }>;
+  createdAt: string;
+}> = [];
 
-const MOCK_RUNS = Array.from({ length: 18 }).map((_, i) => ({
-  id: `run-${1000 + i}`,
-  pipelineId: i % 3 === 0 ? "pl-1" : i % 3 === 1 ? "pl-2" : "pl-3",
-  companyId: i % 3 === 0 ? "co-1" : i % 3 === 1 ? "co-2" : "co-3",
-  status: (
-    i === 0 ? "RUNNING" : i % 7 === 0 ? "FAILED" : "COMPLETED"
-  ) as "RUNNING" | "FAILED" | "COMPLETED",
-  startedAt: new Date(Date.now() - i * 3600000).toISOString(),
-  finishedAt: i === 0 ? null : new Date(Date.now() - i * 3600000 + 90000).toISOString(),
-  costUsd: 0.04 + Math.random() * 0.18,
-  toolCalls: 5 + Math.floor(Math.random() * 20),
-}));
+const MOCK_RUNS: Array<{
+  id: string;
+  pipelineId: string;
+  companyId: string;
+  status: "RUNNING" | "FAILED" | "COMPLETED";
+  startedAt: string;
+  finishedAt: string | null;
+  costUsd: number;
+  toolCalls: number;
+}> = [];
 
-const MOCK_APPROVALS = [
-  {
-    id: "ap-1",
-    companyId: "co-2",
-    pipelineRunId: "run-1004",
-    reason: "Send 25 cold emails to Series A SaaS founders",
-    costUsd: 1.25,
-    payload: { recipients: 25, channel: "email", template: "intro_v3" },
-    status: "PENDING" as const,
-    createdAt: new Date(Date.now() - 6 * 60000).toISOString(),
-  },
-  {
-    id: "ap-2",
-    companyId: "co-1",
-    pipelineRunId: "run-1003",
-    reason: "Generate hero image (DALL-E 3, HD)",
-    costUsd: 0.08,
-    payload: { provider: "openai", model: "dall-e-3", quality: "hd" },
-    status: "PENDING" as const,
-    createdAt: new Date(Date.now() - 22 * 60000).toISOString(),
-  },
-  {
-    id: "ap-3",
-    companyId: "co-3",
-    pipelineRunId: "run-1010",
-    reason: "ElevenLabs voiceover (90s, voice ABCD)",
-    costUsd: 0.42,
-    payload: { provider: "elevenlabs", duration_s: 90, voice: "ABCD" },
-    status: "PENDING" as const,
-    createdAt: new Date(Date.now() - 90 * 60000).toISOString(),
-  },
-];
+const MOCK_APPROVALS: Array<{
+  id: string;
+  companyId: string;
+  pipelineRunId: string;
+  reason: string;
+  costUsd: number;
+  payload: Record<string, unknown>;
+  status: "PENDING";
+  createdAt: string;
+}> = [];
 
-const MOCK_DRAFTS = [
-  {
-    id: "dr-1",
-    companyId: "co-1",
-    pipelineRunId: "run-1002",
-    channel: "email",
-    title: "AI Weekly · Issue 47 · Frontier model price war",
-    content:
-      "Hey — quick heads-up: OpenAI just dropped GPT-4.1 input pricing by 60%. Anthropic followed within hours with Sonnet 4.6 batch discounts. We dug into the second-order effects: who wins, who panics, and the three startups that should be repricing today.",
-    status: "DRAFT" as const,
-    createdAt: new Date(Date.now() - 2 * 3600000).toISOString(),
-  },
-  {
-    id: "dr-2",
-    companyId: "co-1",
-    pipelineRunId: "run-1006",
-    channel: "linkedin",
-    title: null,
-    content:
-      "If you ship a product with AI inside, you're now competing with the platform layer's own apps. Here's how the smart founders are repositioning →",
-    status: "APPROVED" as const,
-    createdAt: new Date(Date.now() - 18 * 3600000).toISOString(),
-  },
-];
+const MOCK_DRAFTS: Array<{
+  id: string;
+  companyId: string;
+  pipelineRunId: string;
+  channel: string;
+  title: string | null;
+  content: string;
+  status: "DRAFT" | "APPROVED";
+  createdAt: string;
+}> = [];
 
-const MOCK_RISKS = [
-  {
-    id: "rs-1",
-    companyId: "co-2",
-    type: "cost.anomaly",
-    severity: "HIGH" as const,
-    message: "Run cost 4.2× the rolling 7-day average — investigate before next batch",
-    createdAt: new Date(Date.now() - 35 * 60000).toISOString(),
-  },
-  {
-    id: "rs-2",
-    companyId: "co-1",
-    type: "loop.detected",
-    severity: "MEDIUM" as const,
-    message: "Same tool called 14 times in one run; loop guard halted execution",
-    createdAt: new Date(Date.now() - 4 * 3600000).toISOString(),
-  },
-  {
-    id: "rs-3",
-    companyId: "co-3",
-    type: "brand.violation",
-    severity: "LOW" as const,
-    message: "Draft used a banned phrase ('revolutionary'); auto-rewritten",
-    createdAt: new Date(Date.now() - 26 * 3600000).toISOString(),
-  },
-];
+const MOCK_RISKS: Array<{
+  id: string;
+  companyId: string;
+  type: string;
+  severity: "HIGH" | "MEDIUM" | "LOW";
+  message: string;
+  createdAt: string;
+}> = [];
 
-const MOCK_LOGS = [
-  { id: "lg-1", action: "run.start", actor: "system", payload: {}, createdAt: new Date(Date.now() - 30000).toISOString() },
-  { id: "lg-2", action: "approval.decide", actor: "mustafa", payload: {}, createdAt: new Date(Date.now() - 4 * 60000).toISOString() },
-  { id: "lg-3", action: "draft.create", actor: "system", payload: {}, createdAt: new Date(Date.now() - 12 * 60000).toISOString() },
-  { id: "lg-4", action: "run.complete", actor: "system", payload: {}, createdAt: new Date(Date.now() - 22 * 60000).toISOString() },
-  { id: "lg-5", action: "company.build", actor: "system", payload: {}, createdAt: new Date(Date.now() - 40 * 60000).toISOString() },
-  { id: "lg-6", action: "integration.save", actor: "mustafa", payload: {}, createdAt: new Date(Date.now() - 90 * 60000).toISOString() },
-  { id: "lg-7", action: "run.start", actor: "system", payload: {}, createdAt: new Date(Date.now() - 2 * 3600000).toISOString() },
-  { id: "lg-8", action: "draft.publish", actor: "mustafa", payload: {}, createdAt: new Date(Date.now() - 4 * 3600000).toISOString() },
-];
+const MOCK_LOGS: Array<{
+  id: string;
+  action: string;
+  actor: string;
+  payload: Record<string, unknown>;
+  createdAt: string;
+}> = [];
 
 async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
   await delay();
@@ -381,7 +265,10 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     return {
       status: "ok",
       activeCompanies: MOCK_COMPANIES.filter((c) => c.status === "ACTIVE").length,
-      activeRuns: 1,
+      // No mock runs in flight on a fresh signup; the dashboard tile
+      // shows "0 Running" and a "Quiet so far — set up your first
+      // company on the web" subtitle once present.
+      activeRuns: MOCK_RUNS.filter((r) => r.status === "RUNNING").length,
       pendingApprovals: MOCK_APPROVALS.length,
     } as unknown as T;
   }
@@ -413,47 +300,11 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     return MOCK_RISKS as unknown as T;
   }
   if (path === "/dashboard/agent-performance") {
+    // Empty analytics on a fresh signup — Analytics screen will show
+    // the empty-state CTA pointing back to the web setup flow.
     return {
-      agents: [
-        {
-          agentId: "ag-1",
-          agentName: "Researcher",
-          role: "Research",
-          companyName: "AI Weekly",
-          totalRuns: 42,
-          successRate: 0.95,
-          totalCostUsd: 3.18,
-          avgDurationMs: 4200,
-        },
-        {
-          agentId: "ag-2",
-          agentName: "Outbound Writer",
-          role: "Copy",
-          companyName: "Cold Outbound Lab",
-          totalRuns: 88,
-          successRate: 0.88,
-          totalCostUsd: 11.4,
-          avgDurationMs: 7800,
-        },
-        {
-          agentId: "ag-3",
-          agentName: "Voice Director",
-          role: "Audio",
-          companyName: "Shorts Factory",
-          totalRuns: 17,
-          successRate: 0.82,
-          totalCostUsd: 6.7,
-          avgDurationMs: 12500,
-        },
-      ],
-      toolDistribution: [
-        { toolName: "web.search", count: 142 },
-        { toolName: "openai.chat", count: 98 },
-        { toolName: "anthropic.chat", count: 76 },
-        { toolName: "elevenlabs.tts", count: 24 },
-        { toolName: "image.generate", count: 18 },
-        { toolName: "apollo.enrich", count: 12 },
-      ],
+      agents: [],
+      toolDistribution: [],
       period: {
         start: new Date(Date.now() - 30 * 86400000).toISOString(),
         end: new Date().toISOString(),
@@ -504,6 +355,7 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     return MOCK_PIPELINES as unknown as T;
   }
   if (path.includes("/pipelines/") && path.includes("/run")) {
+    if (MOCK_RUNS.length === 0) throw new ApiError(404, "No mock runs available");
     return MOCK_RUNS[0] as unknown as T;
   }
 
@@ -512,6 +364,7 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     return MOCK_APPROVALS.filter((a) => a.status === status) as unknown as T;
   }
   if (path.includes("/approvals/") && path.includes("/decide")) {
+    if (MOCK_APPROVALS.length === 0) return { success: true } as unknown as T;
     return { ...MOCK_APPROVALS[0], status: "APPROVED" } as unknown as T;
   }
 

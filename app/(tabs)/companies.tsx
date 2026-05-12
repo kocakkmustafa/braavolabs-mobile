@@ -1,10 +1,13 @@
 import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
+import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
+import * as WebBrowser from "expo-web-browser";
 import { useAppStore } from "../../lib/store";
-import { api, type Company } from "../../lib/api";
+import { api, type Company, type UserMe } from "../../lib/api";
 import { colors } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
+import { useT } from "../../lib/i18n";
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
 import { Input } from "../../components/Input";
@@ -17,10 +20,16 @@ import { Skeleton } from "../../components/Skeleton";
 const STATUS_FILTERS = ["ALL", "ACTIVE", "PAUSED", "DRAFT", "ARCHIVED"] as const;
 type Filter = (typeof STATUS_FILTERS)[number];
 
+const PAID_PLANS = new Set(["CREATOR", "PRO", "BUSINESS", "ENTERPRISE"]);
+const WEB_DASHBOARD_URL = "https://braavolabs.com/dashboard";
+
 export default function CompaniesScreen() {
   const token = useAppStore((s) => s.token);
+  const router = useRouter();
+  const t = useT();
 
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [me, setMe] = useState<UserMe | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
@@ -29,8 +38,12 @@ export default function CompaniesScreen() {
   const load = useCallback(async () => {
     if (!token) return;
     try {
-      const data = await api.listCompanies(token);
+      const [data, profile] = await Promise.all([
+        api.listCompanies(token),
+        api.me(token).catch(() => null),
+      ]);
       setCompanies(data);
+      if (profile) setMe(profile);
     } catch {
       // surface silently
     } finally {
@@ -87,15 +100,47 @@ export default function CompaniesScreen() {
               ))}
             </View>
           ) : visible.length === 0 ? (
-            <EmptyState
-              icon="workspaces"
-              title={companies.length === 0 ? "No companies yet" : "No matches"}
-              description={
-                companies.length === 0
-                  ? "Create one from the web dashboard."
-                  : "Try a different filter or search term."
-              }
-            />
+            companies.length === 0 ? (
+              (() => {
+                // Mobile is read+approve, authoring lives on the web.
+                // Funnel: subscribed → "open web dashboard"; not yet →
+                // "choose a plan" (in-app IAP) then web. Plan check
+                // covers both the Stripe-side plan field on the
+                // tenant and the IAP-side entitlement on the user.
+                const planActive = !!me && PAID_PLANS.has(me.tenant.plan);
+                return (
+                  <EmptyState
+                    icon="workspaces"
+                    title={t("empty.workspaceTitle")}
+                    description={t("empty.workspaceDesc")}
+                    actionLabel={planActive ? t("empty.openWeb") : t("empty.subscribe")}
+                    onAction={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      if (planActive) {
+                        WebBrowser.openBrowserAsync(WEB_DASHBOARD_URL);
+                      } else {
+                        router.push("/settings/plans");
+                      }
+                    }}
+                    secondaryActionLabel={planActive ? undefined : t("empty.alreadySubscribed")}
+                    onSecondaryAction={
+                      planActive
+                        ? undefined
+                        : () => {
+                            Haptics.selectionAsync();
+                            WebBrowser.openBrowserAsync(WEB_DASHBOARD_URL);
+                          }
+                    }
+                  />
+                );
+              })()
+            ) : (
+              <EmptyState
+                icon="search_off"
+                title="No matches"
+                description="Try a different filter or search term."
+              />
+            )
           ) : (
             <View>
               {visible.map((c, i) => (

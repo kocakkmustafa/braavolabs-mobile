@@ -9,6 +9,13 @@ interface EmptyStateProps {
   description?: string;
   actionLabel?: string;
   onAction?: () => void;
+  /**
+   * Optional second CTA (ghost variant) shown beneath the primary.
+   * Used for "next step" flows e.g. primary = Subscribe, secondary
+   * = "Open web dashboard".
+   */
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
 }
 
 /**
@@ -22,6 +29,8 @@ export function EmptyState({
   description,
   actionLabel,
   onAction,
+  secondaryActionLabel,
+  onSecondaryAction,
 }: EmptyStateProps) {
   return (
     <View
@@ -79,8 +88,13 @@ export function EmptyState({
         </Text>
       )}
       {actionLabel && onAction && (
-        <View style={{ marginTop: 20 }}>
+        <View style={{ marginTop: 20, alignItems: "center", gap: 8 }}>
           <Button onPress={onAction}>{actionLabel}</Button>
+          {secondaryActionLabel && onSecondaryAction && (
+            <Button onPress={onSecondaryAction} variant="ghost">
+              {secondaryActionLabel}
+            </Button>
+          )}
         </View>
       )}
     </View>
