@@ -20,12 +20,17 @@ import { View } from "react-native";
 import { colors } from "../lib/theme";
 import { usePushNotifications } from "../lib/usePushNotifications";
 import { initObservability } from "../lib/observability";
+import { initI18n } from "../lib/i18n";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // Fire-and-forget — noop unless EXPO_PUBLIC_SENTRY_DSN is set, in
 // which case @sentry/react-native is dynamically required + init'd.
 initObservability().catch(() => {});
+
+// Locale resolution: stored override → OS locale → English.
+// Awaited at the top so the first render gets the right strings.
+initI18n().catch(() => {});
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({

@@ -6,18 +6,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../../components/Icon";
 import { colors, gradients } from "../../lib/theme";
 import { useAuthGuard } from "../../lib/useAuthGuard";
+import { useT } from "../../lib/i18n";
 
-const TABS = [
-  { name: "index", label: "Home", icon: "space_dashboard" },
-  { name: "companies", label: "Companies", icon: "workspaces" },
-  { name: "workflows", label: "Workflows", icon: "account_tree" },
-  { name: "approvals", label: "Approvals", icon: "verified_user" },
-  { name: "more", label: "More", icon: "menu" },
+const TAB_DEFS = [
+  { name: "index", labelKey: "tab.dashboard", icon: "space_dashboard" },
+  { name: "companies", labelKey: "tab.companies", icon: "workspaces" },
+  { name: "workflows", labelKey: "tab.workflows", icon: "account_tree" },
+  { name: "approvals", labelKey: "tab.approvals", icon: "verified_user" },
+  { name: "more", labelKey: "tab.more", icon: "menu" },
 ] as const;
 
 export default function TabsLayout() {
   const { hydrated, token } = useAuthGuard();
   const insets = useSafeAreaInsets();
+  const t = useT();
 
   if (!hydrated || !token) {
     return <View style={{ flex: 1, backgroundColor: colors.voidBase }} />;
@@ -54,8 +56,9 @@ export default function TabsLayout() {
           >
             {state.routes.map((route, idx) => {
               const focused = state.index === idx;
-              const meta = TABS.find((t) => t.name === route.name);
+              const meta = TAB_DEFS.find((d) => d.name === route.name);
               if (!meta) return null;
+              const label = t(meta.labelKey);
 
               return (
                 <Pressable
@@ -108,7 +111,7 @@ export default function TabsLayout() {
                       color: focused ? colors.cyanLight : colors.textMuted,
                     }}
                   >
-                    {meta.label}
+                    {label}
                   </Text>
                 </Pressable>
               );

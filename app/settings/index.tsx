@@ -9,6 +9,16 @@ import { useAppStore } from "../../lib/store";
 import { api, type UserMe } from "../../lib/api";
 import { colors, gradients } from "../../lib/theme";
 import { initials } from "../../lib/format";
+import { useT, useLocale } from "../../lib/i18n";
+
+const LOCALE_LABELS: Record<string, string> = {
+  en: "English",
+  tr: "Türkçe",
+  es: "Español",
+  de: "Deutsch",
+  fr: "Français",
+  ar: "العربية",
+};
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
@@ -22,6 +32,8 @@ export default function SettingsScreen() {
   const user = useAppStore((s) => s.user);
   const setUser = useAppStore((s) => s.setUser);
   const clearAuth = useAppStore((s) => s.clearAuth);
+  const t = useT();
+  const locale = useLocale();
 
   const [me, setMe] = useState<UserMe | null>(null);
 
@@ -42,12 +54,12 @@ export default function SettingsScreen() {
 
   const handleLogout = () => {
     Alert.alert(
-      "Sign out",
-      "You'll need to sign in again to monitor your AI companies.",
+      t("logout.title"),
+      t("logout.body"),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("common.cancel"), style: "cancel" },
         {
-          text: "Sign out",
+          text: t("auth.signOut"),
           style: "destructive",
           onPress: async () => {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -222,16 +234,23 @@ export default function SettingsScreen() {
           <MoreRow
             icon="notifications"
             tone="cyan"
-            title="Notifications"
+            title={t("settings.notifications")}
             subtitle="Push & email channels"
             onPress={() => router.push("/settings/notifications")}
           />
           <MoreRow
             icon="credit_card"
             tone="purple"
-            title="Plans & subscription"
+            title={t("settings.plan")}
             subtitle={me?.tenant?.plan ?? "Free"}
             onPress={() => router.push("/settings/plans")}
+          />
+          <MoreRow
+            icon="language"
+            tone="cyan"
+            title={t("settings.language")}
+            subtitle={LOCALE_LABELS[locale]}
+            onPress={() => router.push("/settings/language")}
           />
           <MoreRow
             icon="open_in_new"
@@ -252,7 +271,7 @@ export default function SettingsScreen() {
           <MoreRow
             icon="delete_forever"
             tone="muted"
-            title="Delete account"
+            title={t("settings.deleteAccount")}
             subtitle="Permanently erase your data"
             isLast
             onPress={() => router.push("/settings/delete-account")}
@@ -266,7 +285,7 @@ export default function SettingsScreen() {
           icon="logout"
           style={{ marginBottom: 12 }}
         >
-          Sign out
+          {t("auth.signOut")}
         </Button>
 
         <Text
