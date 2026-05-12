@@ -46,12 +46,23 @@ export const useAppStore = create<AppState>()(
 // retry once with a fresh access token. Returning null tells apiFetch
 // to surface the 401 as ApiError(401), which the auth guard catches
 // and bounces the user back to the login screen.
+//
+// The server's /auth/refresh now returns the canonical `{ token,
+// refreshToken, user, tenant }` so a role / tenant change since the
+// access token was issued (invite, kick, role downgrade) propagates
+// to the client immediately. Earlier this path reused the cached
+// `tenantId` and `user` from state — which would leave the device
+// pointing at a stale workspace until the next full sign-in.
 setApiRefreshHook(async () => {
-  const { refreshToken, setAuth, clearAuth, tenantId, user } = useAppStore.getState();
-  if (!refreshToken || !user) return null;
+  const { refreshToken, setAuth, clearAuth } = useAppStore.getState();
+  if (!refreshToken) return null;
   try {
     const next = await api.refresh(refreshToken);
-    setAuth(next.token, tenantId ?? "", user, next.refreshToken);
+    const nextUser = next.user
+      ? { id: next.user.id, email: next.user.email, name: next.user.name }
+      : useAppStore.getState().user;
+    const nextTenantId = next.tenant?.id ?? useAppStore.getState().tenantId ?? "";
+    setAuth(next.token, nextTenantId, nextUser, next.refreshToken);
     return next.token;
   } catch {
     // Refresh itself failed — wipe local auth so guards redirect.

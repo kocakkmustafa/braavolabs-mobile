@@ -51,6 +51,17 @@ export default function SettingsScreen() {
           style: "destructive",
           onPress: async () => {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            // Fire-and-forget the server-side revocation: a missing /auth/logout
+            // (e.g. flaky network) must NOT trap the user in the app, and the
+            // local auth wipe below makes the device unusable to a thief
+            // regardless. The server-side call is what prevents a previously
+            // exfiltrated refresh token from minting new sessions, so it's
+            // best-effort but always attempted.
+            if (token) {
+              api.logout(token).catch(() => {
+                /* server-side revoke best-effort; local clearAuth still runs */
+              });
+            }
             clearAuth();
             router.replace("/(auth)/login");
           },

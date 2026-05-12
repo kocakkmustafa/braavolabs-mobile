@@ -74,23 +74,42 @@ export async function listOfferings(platform: "ios" | "android"): Promise<Offeri
     const offerings = await Purchases.getOfferings();
     const current = offerings.current;
     if (!current) return [];
-    return current.availablePackages.map((pkg: any) => ({
-      identifier: pkg.identifier,
-      productId: pkg.product.identifier,
-      priceLabel: pkg.product.priceString,
-      period: pkg.packageType === "ANNUAL" ? "yearly" : "monthly",
-      tier: tierFromProduct(pkg.product.identifier),
-    }));
+    // Drop unmappable packages instead of breaking the whole list — a
+    // future RevenueCat dashboard typo shouldn't blank the Plans screen,
+    // and the surviving tiers still let the user subscribe.
+    return current.availablePackages.flatMap((pkg: any): OfferingPackage[] => {
+      try {
+        return [{
+          identifier: pkg.identifier,
+          productId: pkg.product.identifier,
+          priceLabel: pkg.product.priceString,
+          period: pkg.packageType === "ANNUAL" ? "yearly" : "monthly",
+          tier: tierFromProduct(pkg.product.identifier),
+        }];
+      } catch {
+        return [];
+      }
+    });
   } catch {
     return [];
   }
 }
 
 function tierFromProduct(productId: string): OfferingPackage["tier"] {
-  if (productId.includes("creator")) return "CREATOR";
-  if (productId.includes("business")) return "BUSINESS";
-  if (productId.includes("pro")) return "PRO";
-  return "ENTERPRISE";
+  // Earlier this defaulted to ENTERPRISE on any unknown product id, which
+  // silently mapped fat-fingered SKUs (or anything new the App Store /
+  // Play Console ships before the app catches up) to the *most expensive*
+  // plan — confusing the UI and putting the wrong tier in the verify body.
+  // Refuse instead so callers can surface a real error and we don't lie
+  // about the tier.
+  const lower = productId.toLowerCase();
+  if (lower.includes("creator")) return "CREATOR";
+  if (lower.includes("business")) return "BUSINESS";
+  // Check ENTERPRISE before PRO so "enterprise" doesn't accidentally
+  // resolve to PRO via the substring match.
+  if (lower.includes("enterprise")) return "ENTERPRISE";
+  if (lower.includes("pro")) return "PRO";
+  throw new Error(`Unknown product id (no tier match): ${productId}`);
 }
 
 /**
@@ -114,12 +133,22 @@ export async function purchasePackage(
   if (!sdkPackage) throw new Error("Offering package not found in RevenueCat");
 
   const result = await Purchases.purchasePackage(sdkPackage);
-  const receipt =
-    platform === "ios"
-      ? (result as any).transaction?.transactionReceipt ??
-        (result as any).customerInfo?.originalAppUserId ?? ""
-      : (result as any).transaction?.purchaseToken ??
-        (result as any).customerInfo?.originalAppUserId ?? "";
+  // RevenueCat's CustomerInfo carries the entitlement state but is NOT
+  // a store receipt — `originalAppUserId` is the RC-side identifier the
+  // user is logged in under. Forwarding it as the receipt would mean
+  // the backend can never verify with Apple/Google. If the SDK didn't
+  // expose a real receipt (`transactionReceipt` on iOS / `purchaseToken`
+  // on Android) we'd rather fail loudly here than silently send a
+  // garbage value to the verify endpoint.
+  const transaction = (result as { transaction?: { transactionReceipt?: string; purchaseToken?: string } }).transaction;
+  const receipt = platform === "ios"
+    ? transaction?.transactionReceipt
+    : transaction?.purchaseToken;
+  if (!receipt) {
+    throw new Error(
+      `RevenueCat ${platform} purchase succeeded but returned no receipt — cannot verify with the store. Please retry or restore purchases.`,
+    );
+  }
 
   const verified = await api.verifyIap(authToken, {
     provider: platform === "ios" ? "apple" : "google",
@@ -146,13 +175,40 @@ export async function restorePurchases(authToken: string, platform: "ios" | "and
     if (activeEntitlements.length === 0) return false;
 
     // Re-verify the latest receipt against our backend so the web side
-    // sees the entitlement instantly.
-    const productId = (activeEntitlements[0] as any)?.productIdentifier;
+    // sees the entitlement instantly. `latestPurchaseDate` plus the
+    // entitlement's `productIdentifier` are what RevenueCat surfaces;
+    // the actual store receipt has to come from the latest non-active
+    // transaction blob. RevenueCat's `customerInfo.originalAppUserId`
+    // is NOT a receipt — passing it here was a long-standing bug that
+    // sent a user id to a server that expected store-signed bytes.
+    const entitlement = activeEntitlements[0] as {
+      productIdentifier?: string;
+      latestPurchaseDate?: string;
+    };
+    const productId = entitlement?.productIdentifier;
     if (!productId) return false;
 
+    // RevenueCat does not expose the raw Apple/Google receipt blob
+    // from `restorePurchases`; the SDK only re-syncs entitlement state.
+    // For server-side re-verification we ask RevenueCat for the cached
+    // customer info as JSON (which IS a payload the backend can hand
+    // to RevenueCat's REST API when REVENUECAT_WEBHOOK_SECRET is set),
+    // falling back to the entitlement's product id alone when the
+    // backend isn't on the RevenueCat path. Either way we never
+    // forward `originalAppUserId` as a receipt again.
+    const receiptPayload = JSON.stringify({
+      provider: "revenuecat",
+      originalAppUserId: (customerInfo as { originalAppUserId?: string }).originalAppUserId ?? null,
+      latestPurchaseDate: entitlement.latestPurchaseDate ?? null,
+      productIdentifier: productId,
+    });
+
     await api.verifyIap(authToken, {
-      provider: platform === "ios" ? "apple" : "google",
-      receipt: (customerInfo as any).originalAppUserId ?? "",
+      // The server's "revenuecat" branch is the one path that accepts a
+      // CustomerInfo JSON blob; native flows still need a real receipt
+      // surfaced via purchasePackage above.
+      provider: "revenuecat",
+      receipt: receiptPayload,
       productId,
     });
     return true;

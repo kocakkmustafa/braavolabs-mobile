@@ -17,7 +17,11 @@ import {
  *   3. POST that token to /devices/push-token so the backend can
  *      target this device.
  *   4. Listen for taps on incoming notifications and deep-link into
- *      the relevant screen (approvals / risks / runs).
+ *      the relevant screen (approvals / risks / runs) — but only when
+ *      the user is signed in. Without the auth gate, a push payload
+ *      could drop an unauthenticated user onto an authenticated screen
+ *      and reveal whatever the store still has cached from a previous
+ *      session.
  *
  * Mount once in the root layout — calling this hook twice would cause
  * the listeners to fire twice.
@@ -27,9 +31,15 @@ export function usePushNotifications() {
   const authToken = useAppStore((s) => s.token);
   const registered = useRef(false);
 
-  // Register & sync on first authed render.
+  // Register & sync on first authed render. Reset on sign-out so the
+  // next sign-in re-syncs (otherwise device A keeps pushing to user A's
+  // backend record after user B logs in on the same hardware).
   useEffect(() => {
-    if (!authToken || registered.current) return;
+    if (!authToken) {
+      registered.current = false;
+      return;
+    }
+    if (registered.current) return;
     registered.current = true;
     (async () => {
       const pushToken = await registerForPushNotifications();
@@ -40,29 +50,41 @@ export function usePushNotifications() {
   }, [authToken]);
 
   // Tap handler — fires whether the app was foregrounded, backgrounded,
-  // or cold-started by the notification.
+  // or cold-started by the notification. The auth gate is read from the
+  // store at tap time (NOT closure-captured), so the latest session
+  // state always wins even if the user signed out a moment ago.
   useEffect(() => {
+    function navigateIfAuthed(data: Record<string, unknown> | undefined) {
+      // Read live state — closure-captured authToken would let a stale
+      // value sneak through right after sign-out.
+      if (!useAppStore.getState().token) return;
+      const route = resolveNotificationRoute(data);
+      if (route) router.push(route as never);
+    }
+
     const sub = Notifications.addNotificationResponseReceivedListener(
       (response) => {
         const data = response.notification.request.content.data as
           | Record<string, unknown>
           | undefined;
-        const route = resolveNotificationRoute(data);
-        if (route) router.push(route as never);
+        navigateIfAuthed(data);
       },
     );
 
     // Handle the case where the app cold-starts from a tap — the
     // listener above doesn't fire for the initial response, we need
     // getLastNotificationResponseAsync.
-    Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (!response) return;
-      const data = response.notification.request.content.data as
-        | Record<string, unknown>
-        | undefined;
-      const route = resolveNotificationRoute(data);
-      if (route) router.push(route as never);
-    });
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (!response) return;
+        const data = response.notification.request.content.data as
+          | Record<string, unknown>
+          | undefined;
+        navigateIfAuthed(data);
+      })
+      .catch(() => {
+        /* Soft-fail — a missing cold-start response is the common case. */
+      });
 
     return () => sub.remove();
   }, [router]);

@@ -29,10 +29,7 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.braavolabs.com/api/v1",
         "EXPO_PUBLIC_MOCK": "0",
-        "EXPO_PUBLIC_ENV": "preview",
-        "EXPO_PUBLIC_SENTRY_DSN": "REPLACE_WITH_SENTRY_DSN_OR_LEAVE_BLANK",
-        "EXPO_PUBLIC_REVENUECAT_KEY_IOS": "REPLACE_WITH_REVENUECAT_IOS_KEY",
-        "EXPO_PUBLIC_REVENUECAT_KEY_ANDROID": "REPLACE_WITH_REVENUECAT_ANDROID_KEY"
+        "EXPO_PUBLIC_ENV": "preview"
       }
     },
     "production": {
@@ -47,20 +44,12 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.braavolabs.com/api/v1",
         "EXPO_PUBLIC_MOCK": "0",
-        "EXPO_PUBLIC_ENV": "production",
-        "EXPO_PUBLIC_SENTRY_DSN": "REPLACE_WITH_SENTRY_DSN_OR_LEAVE_BLANK",
-        "EXPO_PUBLIC_REVENUECAT_KEY_IOS": "REPLACE_WITH_REVENUECAT_IOS_KEY",
-        "EXPO_PUBLIC_REVENUECAT_KEY_ANDROID": "REPLACE_WITH_REVENUECAT_ANDROID_KEY"
+        "EXPO_PUBLIC_ENV": "production"
       }
     }
   },
   "submit": {
     "production": {
-      "ios": {
-        "appleId": "REPLACE_WITH_APPLE_ID",
-        "ascAppId": "REPLACE_WITH_APP_STORE_CONNECT_APP_ID",
-        "appleTeamId": "REPLACE_WITH_TEAM_ID"
-      },
       "android": {
         "serviceAccountKeyPath": "./play-service-account.json",
         "track": "internal"

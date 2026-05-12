@@ -5,6 +5,7 @@
     "paths": {
       "@/*": ["./*"]
     },
+    "module": "esnext",
     "moduleResolution": "bundler"
   },
   "include": [

@@ -70,7 +70,10 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
 
   // Internal helper so the 401-retry path can re-issue the same request
   // with a fresh access token without re-running the timeout setup twice.
-  const doFetch = async (accessToken: string | undefined): Promise<Response> => {
+  // `accessToken` accepts `null` because the store models a signed-out
+  // session as `token: null`; treating it the same as `undefined` (no
+  // Authorization header) keeps the caller types simple.
+  const doFetch = async (accessToken: string | null | undefined): Promise<Response> => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const onCallerAbort = () => controller.abort();
@@ -530,6 +533,10 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     return { token: "mock-refreshed-token", refreshToken: "mock-refresh-token-2" } as unknown as T;
   }
 
+  if (path === "/auth/logout") {
+    return { message: "Logged out successfully." } as unknown as T;
+  }
+
   if (path === "/users/me" && options.method === "DELETE") {
     return { success: true } as unknown as T;
   }
@@ -856,14 +863,31 @@ export const api = {
       autoRenew: boolean | null;
     }>("/billing/iap/entitlement", { token }),
 
-  // ── Auth refresh + account deletion ──
+  // ── Auth refresh + logout + account deletion ──
   // refresh exchanges a refresh token for a new access+refresh pair.
+  // The server now also returns the canonical user + tenant snapshot so
+  // a role / tenant change since issuance is reflected on the client.
   // Mobile drives this from setApiRefreshHook so 401s replay
   // transparently across the app.
   refresh: (refreshToken: string) =>
-    apiFetch<{ token: string; refreshToken: string }>("/auth/refresh", {
+    apiFetch<{
+      token: string;
+      refreshToken: string;
+      user?: { id: string; email: string; name: string | null; role: string };
+      tenant?: { id: string; name: string; slug: string; plan: string };
+    }>("/auth/refresh", {
       method: "POST",
       body: JSON.stringify({ refreshToken }),
+    }),
+  // logout revokes every refresh token issued to the current user on
+  // the backend. Without it, a stolen refresh token remains valid for
+  // its full TTL even after the user signs out — defeating the point
+  // of the sign-out gesture.
+  logout: (token: string) =>
+    apiFetch<{ message: string }>("/auth/logout", {
+      method: "POST",
+      body: JSON.stringify({}),
+      token,
     }),
   // deleteAccount mirrors the web's DELETE /users/me. Apple App Store
   // Guideline 5.1.1(v) requires this surface in-app or the build is

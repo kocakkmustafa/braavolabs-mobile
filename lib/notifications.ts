@@ -115,15 +115,33 @@ export async function syncPushToken(authToken: string, pushToken: string) {
 }
 
 /**
+ * Strict allowlist for `data.id` interpolated into route paths. Push
+ * payloads are attacker-controlled — an unvalidated `id` like
+ * `"../(auth)/login"` or `"../../settings/delete-account"` would let
+ * Expo Router resolve to unintended screens. Limit to URL-safe slug
+ * characters and a sensible length cap (server slugs are cuid-style,
+ * never longer than ~48 chars).
+ */
+const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+
+function safeId(value: unknown): string | null {
+  return typeof value === "string" && SAFE_ID_PATTERN.test(value) ? value : null;
+}
+
+/**
  * Map a notification payload to a deep-link path. The backend should
  * include `data: { kind: "approval" | "risk" | "draft" | ..., id?: string }`
  * when sending pushes — the router turns those into routes.
+ *
+ * Returns `null` for unknown kinds or malformed IDs; the caller MUST
+ * also check the user is authenticated before navigating (see
+ * `usePushNotifications.ts`).
  */
 export function resolveNotificationRoute(
   data: Record<string, unknown> | undefined,
 ): string | null {
   if (!data) return null;
-  const kind = String(data.kind ?? "");
+  const kind = typeof data.kind === "string" ? data.kind : "";
   switch (kind) {
     case "approval":
       return "/(tabs)/approvals";
@@ -131,10 +149,14 @@ export function resolveNotificationRoute(
       return "/risks";
     case "draft":
       return "/drafts";
-    case "run":
-      return data.id ? `/workflows/${data.id}` : "/(tabs)/workflows";
-    case "company":
-      return data.id ? `/companies/${data.id}` : "/(tabs)/companies";
+    case "run": {
+      const id = safeId(data.id);
+      return id ? `/workflows/${id}` : "/(tabs)/workflows";
+    }
+    case "company": {
+      const id = safeId(data.id);
+      return id ? `/companies/${id}` : "/(tabs)/companies";
+    }
     default:
       return null;
   }

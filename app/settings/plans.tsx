@@ -129,10 +129,11 @@ export default function PlansScreen() {
                     </Text>
                   </View>
                   <Button
-                    label={loadingId === pkg.identifier ? "…" : "Subscribe"}
                     onPress={() => onPurchase(pkg)}
                     disabled={loadingId !== null}
-                  />
+                  >
+                    {loadingId === pkg.identifier ? "…" : "Subscribe"}
+                  </Button>
                 </View>
               </GlassCard>
             </View>

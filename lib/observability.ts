@@ -28,6 +28,40 @@ type SentryShim = {
 let sentry: SentryShim | null = null;
 let sentryReady = false;
 
+/**
+ * Keys whose values we strip from any breadcrumb / event body before it
+ * leaves the device. `password` / `token` already covered the obvious
+ * cases, but the API also carries `refreshToken`, `Authorization` bearer
+ * headers, `apiKey`, IAP `receipt` blobs, user `email`, and `name` —
+ * all of which would otherwise ride into Sentry. Crash data is declared
+ * Unlinked in `PrivacyInfo.xcprivacy`; sending PII would silently break
+ * that declaration.
+ */
+const SENSITIVE_KEY_RE =
+  /("(?:password|passwordHash|token|refreshToken|access_token|accessToken|authorization|bearer|apiKey|api_key|receipt|secret|webhookSecret|email|phone|originalAppUserId)"\s*:\s*)"[^"]*"/gi;
+
+function redactString(value: string): string {
+  return value.replace(SENSITIVE_KEY_RE, '$1"[redacted]"');
+}
+
+function deepRedact(value: unknown, depth = 0): unknown {
+  if (depth > 5) return value; // bail before pathological recursion
+  if (typeof value === "string") return redactString(value);
+  if (Array.isArray(value)) return value.map((v) => deepRedact(v, depth + 1));
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (/^(authorization|cookie|set-cookie|x-api-key|x-auth-token)$/i.test(k)) {
+        out[k] = "[redacted]";
+      } else {
+        out[k] = deepRedact(v, depth + 1);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
 export async function initObservability(): Promise<void> {
   const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
   if (!dsn || sentryReady) return;
@@ -46,15 +80,20 @@ export async function initObservability(): Promise<void> {
       tracesSampleRate: 0.1,
       enableNative: true,
       enableAutoSessionTracking: true,
-      // Don't capture passwords or push tokens — strip them from
-      // breadcrumbs before sending.
-      beforeBreadcrumb: (crumb: { data?: { body?: string } }) => {
-        if (typeof crumb?.data?.body === "string") {
-          crumb.data.body = crumb.data.body
-            .replace(/("password"\s*:\s*)"[^"]*"/g, '$1"[redacted]"')
-            .replace(/("token"\s*:\s*)"[^"]*"/g, '$1"[redacted]"');
+      // Strip secrets + PII from breadcrumb bodies. The redaction list
+      // matches the web's pino redaction list so the two sides agree on
+      // what's safe to log.
+      beforeBreadcrumb: (crumb: { data?: Record<string, unknown> }) => {
+        if (crumb?.data) {
+          crumb.data = deepRedact(crumb.data) as Record<string, unknown>;
         }
         return crumb;
+      },
+      // beforeSend gets the whole event right before transmit — last
+      // line of defence for anything beforeBreadcrumb missed (e.g.
+      // captured exception messages that interpolate a token).
+      beforeSend: (event: Record<string, unknown>) => {
+        return deepRedact(event) as Record<string, unknown>;
       },
     });
     sentryReady = true;
@@ -77,6 +116,21 @@ export function captureMessage(
   sentry?.captureMessage(message, level);
 }
 
-export function setUser(user: { id?: string; email?: string } | null): void {
-  sentry?.setUser(user);
+/**
+ * `setUser` was exported for parity with the Sentry SDK shape, but
+ * calling it with `{ email }` flips Apple's crash-data declaration from
+ * Unlinked → Linked (declared `NSPrivacyCollectedDataTypeLinked = false`
+ * in `PrivacyInfo.xcprivacy`). To avoid an accidental privacy-manifest
+ * regression, every caller is required to hash the email first. Pass
+ * `null` to clear.
+ */
+export function setUser(user: { id?: string; emailHash?: string } | null): void {
+  if (!user) {
+    sentry?.setUser(null);
+    return;
+  }
+  // Only ever forward the opaque id + the *hashed* email; never the
+  // plaintext address. The id is still pseudonymous because the server
+  // owns the id → email mapping.
+  sentry?.setUser({ id: user.id, email: user.emailHash });
 }
