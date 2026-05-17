@@ -30,8 +30,7 @@ your AI companies, workflows, approvals and risk events on the go.
 | Build / OTA   | EAS Build + Expo Updates                      |
 | Privacy       | iOS Privacy Manifest declared in `app.json`   |
 
-Design tokens in `lib/theme.ts` + `tailwind.config.js` are a direct
-port of the Claude Design bundle in `design/braavo-app/`. Keep them
+Design tokens live in `lib/theme.ts` + `tailwind.config.js`. Keep them
 in sync when the brand evolves.
 
 ## Screens
@@ -179,7 +178,7 @@ on Android).
 ├── lib/
 │   ├── api.ts                    # Mirrors web's lib/api.ts + mock layer
 │   ├── store.ts                  # Zustand + SecureStore persist
-│   ├── theme.ts                  # Tokens (mirrors design/braavo.css)
+│   ├── theme.ts                  # Design tokens (source of truth)
 │   ├── notifications.ts          # Expo Push token + tap deep-links
 │   ├── usePushNotifications.ts   # Lifecycle hook (mount in root)
 │   ├── useFocusPoll.ts           # Focus-aware polling helper
@@ -188,7 +187,6 @@ on Android).
 │   ├── useAuthGuard.ts           # Redirect on missing JWT
 │   ├── secureStorage.ts          # SecureStore ↔ Zustand adapter
 │   ├── timeAgo.ts / format.ts    # Shared utilities
-├── design/braavo-app/            # Claude Design handoff bundle (read-only ref)
 ├── assets/                       # PNG icons + splash
 ├── PrivacyInfo.xcprivacy         # iOS App Store privacy manifest (XML reference)
 ├── global.css                    # Tailwind base

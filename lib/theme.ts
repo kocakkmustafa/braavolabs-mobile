@@ -1,6 +1,5 @@
 /**
- * Design tokens — direct port of design/braavo-app/project/styles/braavo.css
- * (the Claude Design handoff bundle). Kept in lockstep with
+ * Design tokens — source of truth. Kept in lockstep with
  * tailwind.config.js. Update both when the brand evolves.
  */
 export const colors = {
@@ -104,8 +103,7 @@ export const radii = {
 };
 
 /**
- * Status colour map for company / run states. Mirrors the STATUS_TONE
- * dict in components/braavo-components.jsx from the design bundle.
+ * Status colour map for company / run states.
  */
 export const statusStyles: Record<string, { dot: string; text: string }> = {
   // run / pipeline
