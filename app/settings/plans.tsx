@@ -1,22 +1,23 @@
 /**
  * Plans / In-App Purchase screen.
  *
- * Reads RevenueCat offerings, renders a tier list, and handles purchase
- * + restore flows. Purchases route through the StoreKit / Play Billing
- * sheet so Apple/Google take their commission — that's the architecture
- * the user explicitly chose ("ödeme uygulama üzerinden yapılacak"). The
- * web side will see the upgrade through the entitlement bridge once the
- * backend verifies the receipt.
+ * Reads subscription offerings directly from StoreKit (iOS) / Play
+ * Billing (Android) via lib/iap.ts, renders a tier list, and handles
+ * purchase + restore flows. Apple / Google take their commission as
+ * part of the store flow; the backend verifies receipts before
+ * flipping the plan so a jailbroken device can't bypass payment.
  *
- * When IAP is UNAVAILABLE (dev build / placeholder API keys) we render
- * an empty state pointing to the operator runbook in DEPLOY.md so it's
- * obvious why the screen is empty.
+ * When IAP is UNAVAILABLE (Expo Go, simulator with no signed-in
+ * store account, or the build is missing native modules) we render
+ * an empty state pointing at the web dashboard so the user has a
+ * fallback path to manage their plan.
  */
 
 import { useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useAppStore } from "../../lib/store";
+import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { ensureIapReady, listOfferings, purchasePackage, restorePurchases, type OfferingPackage, type IapStatus } from "../../lib/iap";
 import { GlassCard } from "../../components/GlassCard";
 import { Button } from "../../components/Button";
@@ -95,13 +96,13 @@ export default function PlansScreen() {
         {status === "UNAVAILABLE" && (
           <GlassCard>
             <Text style={{ fontSize: 16, fontWeight: "600", color: colors.textPrimary, marginBottom: 8 }}>
-              In-app billing not configured
+              In-app billing not available
             </Text>
             <Text style={{ fontSize: 13, color: colors.textSecondary, lineHeight: 20 }}>
-              The RevenueCat keys haven't been wired into this build. See
-              DEPLOY.md → "IAP credentials" for the operator runbook.
-              Until then you can manage your plan on
-              {" "}
+              This build can't reach the App Store / Play Store — common
+              causes are running in Expo Go or on a simulator without a
+              signed-in store account. You can manage your plan in the
+              meantime at{" "}
               <Text style={{ color: colors.cyanBright }}>braavolabs.com/billing</Text>.
             </Text>
           </GlassCard>
@@ -160,11 +161,43 @@ export default function PlansScreen() {
           </Text>
         )}
 
+        {/* Apple Guideline 3.1.2 requires Terms of Use (EULA) and Privacy
+            Policy to be reachable from the paywall, plus the renewal +
+            cancellation language below. Keep links tappable — embedding
+            URLs as plain text gets the build rejected at review. */}
         <Text style={{ marginTop: 32, fontSize: 11, color: colors.textFaint, textAlign: "center", lineHeight: 16 }}>
-          By subscribing you agree to braavolabs.com/terms and the App Store / Google Play
-          terms. Subscriptions auto-renew unless cancelled at least 24h before the period
-          end. Manage or cancel through your store account at any time.
+          Subscriptions auto-renew at the displayed price each period
+          unless cancelled at least 24 hours before the period ends.
+          Manage or cancel anytime from your App Store / Google Play
+          subscriptions.
         </Text>
+        <View style={{ flexDirection: "row", justifyContent: "center", flexWrap: "wrap", marginTop: 10, gap: 6 }}>
+          <Pressable onPress={() => openExternalUrl("https://braavolabs.com/terms")}>
+            <Text style={{ fontSize: 11, color: colors.cyanLight, fontWeight: "600" }}>
+              Terms of Use (EULA)
+            </Text>
+          </Pressable>
+          <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
+          <Pressable onPress={() => openExternalUrl("https://braavolabs.com/privacy")}>
+            <Text style={{ fontSize: 11, color: colors.cyanLight, fontWeight: "600" }}>
+              Privacy Policy
+            </Text>
+          </Pressable>
+          <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
+          <Pressable
+            onPress={() =>
+              openExternalUrl(
+                Platform.OS === "ios"
+                  ? "https://apps.apple.com/account/subscriptions"
+                  : "https://play.google.com/store/account/subscriptions",
+              )
+            }
+          >
+            <Text style={{ fontSize: 11, color: colors.cyanLight, fontWeight: "600" }}>
+              Manage subscription
+            </Text>
+          </Pressable>
+        </View>
       </View>
     </ScrollView>
   );
