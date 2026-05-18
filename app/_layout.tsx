@@ -21,6 +21,7 @@ import { colors } from "../lib/theme";
 import { usePushNotifications } from "../lib/usePushNotifications";
 import { initObservability } from "../lib/observability";
 import { initI18n } from "../lib/i18n";
+import { BackgroundShield } from "../components/BackgroundShield";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -57,6 +58,9 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <StatusBar style="light" />
         <RootStack />
+        {/* Privacy overlay — must be the LAST child so it sits on top of
+            everything else when the app is sent to the background. */}
+        <BackgroundShield />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

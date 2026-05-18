@@ -21,6 +21,26 @@ function refuseWeb(method: string): never {
   );
 }
 
+/**
+ * Keychain accessibility — iOS only.
+ *
+ * `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY` means:
+ *   - Available after first device unlock since boot (so background
+ *     workers / push handlers can still read tokens before the user
+ *     opens the app post-reboot).
+ *   - NOT included in iCloud Keychain sync or encrypted device
+ *     backups — refresh tokens stay on this physical device. If the
+ *     user's iCloud account is compromised, the attacker can't lift
+ *     our refresh tokens out of a backup.
+ *
+ * The default (`AFTER_FIRST_UNLOCK`) would sync to iCloud Keychain
+ * and survive into device backups, which is the wrong threat model
+ * for an authentication token.
+ */
+const KEYCHAIN_OPTS = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+} as const;
+
 export const secureStorage = {
   getItem: async (name: string): Promise<string | null> => {
     if (Platform.OS === "web") {
@@ -29,11 +49,11 @@ export const secureStorage = {
       // hot-reload during a `react-native-web` dev cycle.
       return null;
     }
-    return SecureStore.getItemAsync(name);
+    return SecureStore.getItemAsync(name, KEYCHAIN_OPTS);
   },
   setItem: async (name: string, value: string): Promise<void> => {
     if (Platform.OS === "web") refuseWeb("setItem");
-    await SecureStore.setItemAsync(name, value);
+    await SecureStore.setItemAsync(name, value, KEYCHAIN_OPTS);
   },
   removeItem: async (name: string): Promise<void> => {
     if (Platform.OS === "web") {
@@ -41,6 +61,6 @@ export const secureStorage = {
       // builds can still navigate cleanly.
       return;
     }
-    await SecureStore.deleteItemAsync(name);
+    await SecureStore.deleteItemAsync(name, KEYCHAIN_OPTS);
   },
 };

@@ -38,7 +38,7 @@ let sentryReady = false;
  * that declaration.
  */
 const SENSITIVE_KEY_RE =
-  /("(?:password|passwordHash|token|refreshToken|access_token|accessToken|authorization|bearer|apiKey|api_key|receipt|secret|webhookSecret|email|phone|originalAppUserId)"\s*:\s*)"[^"]*"/gi;
+  /("(?:password|passwordHash|token|refreshToken|access_token|accessToken|authorization|bearer|apiKey|api_key|receipt|transactionReceipt|purchaseToken|secret|webhookSecret|email|phone)"\s*:\s*)"[^"]*"/gi;
 
 function redactString(value: string): string {
   return value.replace(SENSITIVE_KEY_RE, '$1"[redacted]"');
