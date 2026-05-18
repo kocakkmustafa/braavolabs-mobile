@@ -16,6 +16,12 @@ import { HelmetLogo } from "../../components/HelmetLogo";
 import { Icon } from "../../components/Icon";
 import { Input } from "../../components/Input";
 import { MeshBackground } from "../../components/MeshBackground";
+import { OAuthButtonRow } from "../../components/OAuthButtonRow";
+import type {
+  AppleResult,
+  GoogleResult,
+  GithubResult,
+} from "../../lib/oauth";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -27,6 +33,24 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  /** Persist the Braavolabs session payload from any auth response and
+   *  navigate to the dashboard. Shared between email/password +
+   *  Apple/Google/GitHub flows since they all return the same shape. */
+  const completeAuth = (res: {
+    token: string;
+    refreshToken?: string;
+    user: { id: string; email: string; name: string | null };
+    tenant?: { id?: string } | null;
+  }) => {
+    setAuth(
+      res.token,
+      res.tenant?.id ?? "",
+      { id: res.user.id, email: res.user.email, name: res.user.name },
+      res.refreshToken,
+    );
+    router.replace("/(tabs)");
+  };
+
   const handleSubmit = async () => {
     if (!email || !password) {
       setError("Please enter your email and password");
@@ -36,15 +60,7 @@ export default function LoginScreen() {
     setError(null);
     try {
       const res = await api.login(email.trim(), password);
-      setAuth(
-        res.token,
-        res.tenant?.id ?? "",
-        { id: res.user.id, email: res.user.email, name: res.user.name },
-        // Persist the refresh token so apiFetch's 401-retry hook can use
-        // it. Without this every screen-level 401 forced a re-login.
-        (res as { refreshToken?: string }).refreshToken,
-      );
-      router.replace("/(tabs)");
+      completeAuth(res);
     } catch (e) {
       const msg =
         e instanceof ApiError
@@ -56,6 +72,30 @@ export default function LoginScreen() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleApple = async (r: AppleResult) => {
+    setError(null);
+    const res = await api.loginWithApple({
+      identityToken: r.identityToken,
+      fullName: r.fullName,
+    });
+    completeAuth(res);
+  };
+
+  const handleGoogle = async (r: GoogleResult) => {
+    setError(null);
+    const res = await api.loginWithGoogle({ idToken: r.idToken });
+    completeAuth(res);
+  };
+
+  const handleGithub = async (r: GithubResult) => {
+    setError(null);
+    const res = await api.loginWithGithub({
+      code: r.code,
+      redirectUri: r.redirectUri,
+    });
+    completeAuth(res);
   };
 
   return (
@@ -101,6 +141,18 @@ export default function LoginScreen() {
             >
               Sign in to your command center
             </Text>
+          </View>
+
+          {/* OAuth providers (Apple first per Guideline 4.8) */}
+          <View style={{ marginBottom: 18 }}>
+            <OAuthButtonRow
+              handlers={{
+                onApple: handleApple,
+                onGoogle: handleGoogle,
+                onGithub: handleGithub,
+                onError: (_, msg) => setError(msg),
+              }}
+            />
           </View>
 
           {/* Form */}

@@ -2,12 +2,14 @@ import { useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   Text,
   View,
 } from "react-native";
 import { Link, useRouter } from "expo-router";
 import { useAppStore } from "../../lib/store";
+import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { api, ApiError } from "../../lib/api";
 import { colors } from "../../lib/theme";
 import { Button } from "../../components/Button";
@@ -15,6 +17,12 @@ import { Icon } from "../../components/Icon";
 import { Input } from "../../components/Input";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
+import { OAuthButtonRow } from "../../components/OAuthButtonRow";
+import type {
+  AppleResult,
+  GoogleResult,
+  GithubResult,
+} from "../../lib/oauth";
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -24,9 +32,28 @@ export default function RegisterScreen() {
   const [tenantName, setTenantName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [agreed, setAgreed] = useState(true);
+  // Default to false — pre-checked consent is a GDPR "dark pattern" and
+  // App Store reviewers flag it when the box is the only thing standing
+  // between a tap and account creation. Force the user to actively
+  // toggle this on after reading the linked Terms + Privacy.
+  const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const completeAuth = (res: {
+    token: string;
+    refreshToken?: string;
+    user: { id: string; email: string; name: string | null };
+    tenant?: { id?: string } | null;
+  }) => {
+    setAuth(
+      res.token,
+      res.tenant?.id ?? "",
+      { id: res.user.id, email: res.user.email, name: res.user.name },
+      res.refreshToken,
+    );
+    router.replace("/(tabs)");
+  };
 
   const handleSubmit = async () => {
     if (!name || !email || !password || !tenantName) {
@@ -50,15 +77,7 @@ export default function RegisterScreen() {
         email: email.trim(),
         password,
       });
-      setAuth(
-        res.token,
-        res.tenant?.id ?? "",
-        { id: res.user.id, email: res.user.email, name: res.user.name },
-        // Match login.tsx — persisting refreshToken lets apiFetch's 401
-        // retry hook recover the session without forcing re-login.
-        (res as { refreshToken?: string }).refreshToken,
-      );
-      router.replace("/(tabs)");
+      completeAuth(res);
     } catch (e) {
       const msg =
         e instanceof ApiError
@@ -70,6 +89,43 @@ export default function RegisterScreen() {
     } finally {
       setLoading(false);
     }
+  };
+
+  /** OAuth handlers — gate on the same Terms checkbox so signup
+   *  consent is uniform across all 4 paths. */
+  const requireConsent = () => {
+    if (!agreed) {
+      setError("Please accept the Terms and Privacy Policy");
+      return false;
+    }
+    return true;
+  };
+
+  const handleApple = async (r: AppleResult) => {
+    if (!requireConsent()) return;
+    setError(null);
+    const res = await api.loginWithApple({
+      identityToken: r.identityToken,
+      fullName: r.fullName,
+    });
+    completeAuth(res);
+  };
+
+  const handleGoogle = async (r: GoogleResult) => {
+    if (!requireConsent()) return;
+    setError(null);
+    const res = await api.loginWithGoogle({ idToken: r.idToken });
+    completeAuth(res);
+  };
+
+  const handleGithub = async (r: GithubResult) => {
+    if (!requireConsent()) return;
+    setError(null);
+    const res = await api.loginWithGithub({
+      code: r.code,
+      redirectUri: r.redirectUri,
+    });
+    completeAuth(res);
   };
 
   return (
@@ -95,6 +151,20 @@ export default function RegisterScreen() {
           >
             Spin up your sentinel in under a minute.
           </Text>
+
+          {/* OAuth providers — Apple required first by Guideline 4.8.
+              On signup the Terms checkbox below still gates account
+              creation; OAuth handlers re-check it before the API call. */}
+          <View style={{ marginBottom: 18 }}>
+            <OAuthButtonRow
+              handlers={{
+                onApple: handleApple,
+                onGoogle: handleGoogle,
+                onGithub: handleGithub,
+                onError: (_, msg) => setError(msg),
+              }}
+            />
+          </View>
 
           <View style={{ gap: 12 }}>
             <Input
@@ -125,7 +195,10 @@ export default function RegisterScreen() {
               secureTextEntry
             />
 
-            {/* Terms checkbox */}
+            {/* Terms checkbox — Terms + Privacy links open externally so
+                the user can actually read what they're agreeing to.
+                Tapping the wrapping text only toggles the box (Apple
+                Guideline 3.1.2 + GDPR Art. 7). */}
             <View
               style={{
                 flexDirection: "row",
@@ -134,21 +207,46 @@ export default function RegisterScreen() {
                 marginTop: 4,
               }}
             >
-              <Icon
-                name={agreed ? "check_box" : "check_box_outline_blank"}
-                size={20}
-                color={agreed ? colors.cyanLight : colors.textMuted}
-              />
+              <Pressable
+                onPress={() => setAgreed((v) => !v)}
+                hitSlop={8}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: agreed }}
+                accessibilityLabel="Agree to Terms and Privacy Policy"
+              >
+                <Icon
+                  name={agreed ? "check_box" : "check_box_outline_blank"}
+                  size={20}
+                  color={agreed ? colors.cyanLight : colors.textMuted}
+                />
+              </Pressable>
               <Text
                 style={{
                   flex: 1,
                   fontSize: 12,
                   color: colors.textSecondary,
                   fontFamily: "Inter_400Regular",
+                  lineHeight: 18,
                 }}
-                onPress={() => setAgreed((v) => !v)}
               >
-                I agree to the Terms and Privacy Policy
+                I agree to the{" "}
+                <Text
+                  style={{ color: colors.cyanLight, fontWeight: "600" }}
+                  onPress={() =>
+                    openExternalUrl("https://braavolabs.com/terms")
+                  }
+                >
+                  Terms
+                </Text>
+                {" "}and{" "}
+                <Text
+                  style={{ color: colors.cyanLight, fontWeight: "600" }}
+                  onPress={() =>
+                    openExternalUrl("https://braavolabs.com/privacy")
+                  }
+                >
+                  Privacy Policy
+                </Text>
               </Text>
             </View>
 

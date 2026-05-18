@@ -2,7 +2,7 @@
   "expo": {
     "name": "Braavolabs",
     "slug": "braavolabs-mobile",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "braavolabs",
@@ -12,11 +12,19 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.braavolabs.mobile",
+      "usesAppleSignIn": true,
       "config": {
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": [
+              "braavolabs"
+            ]
+          }
+        ]
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,
@@ -64,6 +72,7 @@
       "expo-router",
       "expo-font",
       "expo-secure-store",
+      "expo-apple-authentication",
       [
         "expo-splash-screen",
         {

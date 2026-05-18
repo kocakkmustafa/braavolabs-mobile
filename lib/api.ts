@@ -249,9 +249,16 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
   await delay();
 
   // Auth — accept anything, return a fake token + user.
-  if (path === "/auth/login" || path === "/auth/register") {
+  if (
+    path === "/auth/login" ||
+    path === "/auth/register" ||
+    path === "/auth/apple/mobile" ||
+    path === "/auth/google/mobile" ||
+    path === "/auth/github/mobile"
+  ) {
     return {
       token: "mock-jwt-token",
+      refreshToken: "mock-refresh-token",
       user: MOCK_USER,
       tenant: MOCK_USER.tenant,
     } as unknown as T;
@@ -539,6 +546,37 @@ export const api = {
       body: JSON.stringify({ email }),
     }),
 
+  // ── OAuth: mobile-specific sign-in endpoints ──
+  // Each provider sends a different proof:
+  //   - Apple : an Apple-signed JWS identity token (verified server-side
+  //             against appleid.apple.com JWKS)
+  //   - Google: a Google-signed JWS id_token (verified server-side
+  //             against accounts.google.com JWKS with `aud` pinned to
+  //             our iOS/Android OAuth client IDs)
+  //   - GitHub: a one-time authorization code that the server exchanges
+  //             for an access token using GITHUB_MOBILE_CLIENT_SECRET
+  //             (kept server-side only)
+  // The endpoint mints a Braavolabs JWT just like /auth/login, so the
+  // client-side flow after success is identical.
+  loginWithApple: (payload: {
+    identityToken: string;
+    fullName?: string | null;
+  }) =>
+    apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>(
+      "/auth/apple/mobile",
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  loginWithGoogle: (payload: { idToken: string }) =>
+    apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>(
+      "/auth/google/mobile",
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  loginWithGithub: (payload: { code: string; redirectUri: string }) =>
+    apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>(
+      "/auth/github/mobile",
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+
   // User
   me: (token: string) => apiFetch<UserMe>("/users/me", { token }),
 
@@ -712,13 +750,17 @@ export const api = {
   // which verifies with Apple/Google and writes a MobileSubscription
   // row. Returns the resolved plan tier so the UI can flip to the
   // "you're on Pro" state without a second round-trip.
+  //
+  // Provider is always the native store — RevenueCat was removed in
+  // favour of direct StoreKit / Play Billing integration, so the
+  // receipt below is a real Apple `transactionReceipt` or Google
+  // `purchaseToken`, never a middleware blob.
   verifyIap: (
     token: string,
     payload: {
-      provider: "apple" | "google" | "revenuecat";
+      provider: "apple" | "google";
       receipt: string;
       productId: string;
-      appUserId?: string;
     },
   ) =>
     apiFetch<{ success: boolean; planTier: string; status: string; expiresAt: string }>(

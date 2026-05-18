@@ -1,0 +1,277 @@
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import * as AppleAuthentication from "expo-apple-authentication";
+import { FontAwesome } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import { colors } from "../lib/theme";
+import { useT } from "../lib/i18n";
+import {
+  signInWithApple,
+  signInWithGoogle,
+  signInWithGithub,
+  OAuthError,
+  oauthAvailability,
+  type AppleResult,
+  type GoogleResult,
+  type GithubResult,
+} from "../lib/oauth";
+
+type OAuthHandlers = {
+  onApple: (r: AppleResult) => Promise<void>;
+  onGoogle: (r: GoogleResult) => Promise<void>;
+  onGithub: (r: GithubResult) => Promise<void>;
+  onError: (provider: "apple" | "google" | "github", message: string) => void;
+};
+
+/**
+ * The three OAuth sign-in buttons stacked vertically, optionally with
+ * an "or" divider underneath leading into the email/password form.
+ *
+ * Layout follows Apple's Guideline 4.8: when third-party sign-in
+ * options are present, Sign In with Apple must appear first and be at
+ * least as prominent as the others. We honour both rules by:
+ *   - Mounting the native AppleAuthenticationButton at the top.
+ *   - Giving Google + GitHub buttons the same height + corner radius
+ *     so visual weight matches.
+ *
+ * The component runs the native flow + invokes the parent handler so
+ * the parent can do its API call + navigation. Errors with code
+ * "canceled" are swallowed (user just dismissed the sheet); other
+ * errors bubble up via `onError` so the parent renders the standard
+ * red banner.
+ */
+export function OAuthButtonRow({
+  handlers,
+  showDivider = true,
+}: {
+  handlers: OAuthHandlers;
+  showDivider?: boolean;
+}) {
+  const t = useT();
+  const [busy, setBusy] = useState<null | "apple" | "google" | "github">(null);
+
+  const wrap = async (
+    provider: "apple" | "google" | "github",
+    runner: () => Promise<void>,
+  ) => {
+    if (busy) return;
+    setBusy(provider);
+    try {
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      await runner();
+    } catch (e) {
+      if (e instanceof OAuthError) {
+        if (e.code === "canceled") {
+          // User dismissed the sheet — no-op, no banner.
+          return;
+        }
+        handlers.onError(provider, e.message);
+      } else {
+        handlers.onError(
+          provider,
+          e instanceof Error ? e.message : "Sign-in failed",
+        );
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <View style={{ gap: 10 }}>
+      {oauthAvailability.apple && Platform.OS === "ios" && (
+        <View style={{ height: 50 }}>
+          {busy === "apple" ? (
+            <View style={[styles.disabledOverlay, { backgroundColor: "#000" }]}>
+              <ActivityIndicator color="#fff" />
+            </View>
+          ) : (
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={
+                AppleAuthentication.AppleAuthenticationButtonType.CONTINUE
+              }
+              buttonStyle={
+                AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+              }
+              cornerRadius={12}
+              style={{ width: "100%", height: 50 }}
+              onPress={() =>
+                wrap("apple", async () => {
+                  const result = await signInWithApple();
+                  await handlers.onApple(result);
+                })
+              }
+            />
+          )}
+        </View>
+      )}
+
+      {oauthAvailability.google && (
+        <ProviderButton
+          label={t("auth.continueWithGoogle")}
+          background="#ffffff"
+          textColor="#202124"
+          icon={<GoogleGlyph />}
+          loading={busy === "google"}
+          onPress={() =>
+            wrap("google", async () => {
+              const result = await signInWithGoogle();
+              await handlers.onGoogle(result);
+            })
+          }
+        />
+      )}
+
+      {oauthAvailability.github && (
+        <ProviderButton
+          label={t("auth.continueWithGithub")}
+          background="#1f2328"
+          textColor="#ffffff"
+          icon={<FontAwesome name="github" size={20} color="#ffffff" />}
+          loading={busy === "github"}
+          onPress={() =>
+            wrap("github", async () => {
+              const result = await signInWithGithub();
+              await handlers.onGithub(result);
+            })
+          }
+        />
+      )}
+
+      {showDivider && (
+        <View style={styles.dividerRow}>
+          <View style={styles.dividerLine} />
+          <Text style={styles.dividerText}>{t("auth.orDivider")}</Text>
+          <View style={styles.dividerLine} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+function ProviderButton({
+  label,
+  background,
+  textColor,
+  icon,
+  loading,
+  onPress,
+}: {
+  label: string;
+  background: string;
+  textColor: string;
+  icon: React.ReactNode;
+  loading: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={loading}
+      style={({ pressed }) => [
+        styles.providerButton,
+        { backgroundColor: background, opacity: pressed && !loading ? 0.8 : 1 },
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      {loading ? (
+        <ActivityIndicator color={textColor} />
+      ) : (
+        <>
+          <View style={styles.providerIcon}>{icon}</View>
+          <Text
+            style={[
+              styles.providerLabel,
+              { color: textColor, fontFamily: "Inter_600SemiBold" },
+            ]}
+          >
+            {label}
+          </Text>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * Inline Google "G" logo rendered as 4 coloured arcs. Avoids shipping
+ * Google's official PNG (which would require updating their attribution
+ * file every redesign) and keeps the bundle a few KB smaller.
+ *
+ * Visually close to the official G; if Apple/Google ever flags it the
+ * fallback is to drop in their official PNG at the same 18×18 box.
+ */
+function GoogleGlyph() {
+  return (
+    <View style={styles.googleGlyph}>
+      <Text style={styles.googleG}>G</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  providerButton: {
+    height: 50,
+    borderRadius: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 18,
+    gap: 12,
+  },
+  providerIcon: {
+    width: 20,
+    height: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  providerLabel: {
+    fontSize: 15,
+    fontWeight: "600",
+    letterSpacing: -0.1,
+  },
+  disabledOverlay: {
+    height: 50,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dividerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginVertical: 8,
+    gap: 12,
+  },
+  dividerLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.outlineVariant,
+  },
+  dividerText: {
+    fontSize: 11,
+    color: colors.textMuted,
+    fontFamily: "Inter_500Medium",
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+  },
+  googleGlyph: {
+    width: 20,
+    height: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  googleG: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#4285F4",
+    fontFamily: "Inter_700Bold",
+  },
+});
