@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
 import Constants from "expo-constants";
 import { useAppStore } from "../../lib/store";
+import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { api, type UserMe } from "../../lib/api";
 import { colors, gradients } from "../../lib/theme";
 import { initials } from "../../lib/format";
@@ -258,15 +258,15 @@ export default function SettingsScreen() {
             title="Open web dashboard"
             subtitle="braavolabs.com"
             onPress={() =>
-              WebBrowser.openBrowserAsync("https://braavolabs.com/dashboard")
+              openExternalUrl("https://braavolabs.com/dashboard")
             }
           />
           <MoreRow
             icon="help"
             tone="muted"
             title="Help & support"
-            subtitle="Docs, status, contact"
-            onPress={() => WebBrowser.openBrowserAsync("https://braavolabs.com/docs")}
+            subtitle="braavolabs.com"
+            onPress={() => openExternalUrl("https://braavolabs.com")}
           />
           <MoreRow
             icon="delete_forever"
@@ -297,7 +297,7 @@ export default function SettingsScreen() {
             fontFamily: "Inter_400Regular",
           }}
         >
-          Braavo Mobile v{Constants.expoConfig?.version ?? "0.1.0"}
+          Braavo Mobile v{Constants.expoConfig?.version ?? "1.0.0"}
         </Text>
       </ScrollView>
     </View>

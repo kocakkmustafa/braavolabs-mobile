@@ -9,7 +9,7 @@ import {
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
-import * as WebBrowser from "expo-web-browser";
+import { openExternalUrl } from "../../lib/safeOpenUrl";
 import {
   api,
   type ActivityLog,
@@ -325,7 +325,7 @@ export default function DashboardScreen() {
                   onAction={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                     if (planActive) {
-                      WebBrowser.openBrowserAsync(WEB_DASHBOARD_URL);
+                      openExternalUrl(WEB_DASHBOARD_URL);
                     } else {
                       router.push("/settings/plans");
                     }
@@ -336,7 +336,7 @@ export default function DashboardScreen() {
                       ? undefined
                       : () => {
                           Haptics.selectionAsync();
-                          WebBrowser.openBrowserAsync(WEB_DASHBOARD_URL);
+                          openExternalUrl(WEB_DASHBOARD_URL);
                         }
                   }
                 />

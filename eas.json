@@ -50,6 +50,11 @@
   },
   "submit": {
     "production": {
+      "ios": {
+        "appleId": "kocakmkaan@gmail.com",
+        "ascAppId": "REPLACE_WITH_APP_STORE_CONNECT_APP_ID",
+        "appleTeamId": "T5HZGYBWK8"
+      },
       "android": {
         "serviceAccountKeyPath": "./play-service-account.json",
         "track": "internal"

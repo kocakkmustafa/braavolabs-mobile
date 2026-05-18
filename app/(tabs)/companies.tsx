@@ -2,8 +2,8 @@ import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import * as WebBrowser from "expo-web-browser";
 import { useAppStore } from "../../lib/store";
+import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { api, type Company, type UserMe } from "../../lib/api";
 import { colors } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -117,7 +117,7 @@ export default function CompaniesScreen() {
                     onAction={() => {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                       if (planActive) {
-                        WebBrowser.openBrowserAsync(WEB_DASHBOARD_URL);
+                        openExternalUrl(WEB_DASHBOARD_URL);
                       } else {
                         router.push("/settings/plans");
                       }
@@ -128,7 +128,7 @@ export default function CompaniesScreen() {
                         ? undefined
                         : () => {
                             Haptics.selectionAsync();
-                            WebBrowser.openBrowserAsync(WEB_DASHBOARD_URL);
+                            openExternalUrl(WEB_DASHBOARD_URL);
                           }
                     }
                   />
