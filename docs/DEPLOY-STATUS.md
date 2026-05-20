@@ -77,26 +77,15 @@
 
 ### 🔴 Kritik (sıralı — diğerlerini blokluyor)
 
-#### 1. GitHub Actions billing düzelt (~2 dk)
+#### 1. ~~GitHub Actions billing~~ ✅ ATLANDI — manuel deploy başarılı
 
-```
-URL: https://github.com/settings/billing/payment_information
-```
+`c70987b` + `6d97366` commit'leri prod'da. Backend healthy. Tüm yeni endpoint'ler canlı:
+- `https://braavolabs.com/api/v1/health` → `{"status":"ok"}`
+- `/auth/verified` → 200
+- `/auth/apple/mobile` + `/auth/google/mobile` + `/auth/github/mobile` → 400 (validation error, endpoint exists)
+- `/auth/apple/callback` → POST works (Apple SIWA web flow)
 
-**Sebep:** Push'ladığım `c70987b` commit'inin CI deploy'u "payment failed" hatasıyla
-4 saniyede başarısız oldu. Backend canlıya çıkmazsa:
-- Mobile app login'leri 404 alır (yeni `/auth/{apple,google,github}/mobile` endpoint'leri yok)
-- Email verification çalışmaz (`/auth/verified` page'i prod'da yok)
-- Apple SIWA web flow yok
-
-Billing düzelttikten sonra:
-```bash
-gh run rerun 26189646997
-# veya https://github.com/kocakkmustafa/braavolabs/actions/runs/26189646997 → "Re-run all jobs"
-```
-
-CI 5-7 dk sürer (build + push ghcr + SSH deploy + migrate + restart).
-Tamamlandığında bana söyle, ben endpoint sağlık kontrolünü yaparım.
+Deploy yöntemi: lokal Mac'te Docker buildx (linux/amd64) → ghcr.io push → SSH Lightsail → docker compose pull + up + prisma migrate deploy. Ileride GitHub Actions billing düzeltilince otomatik CI deploy yine çalışır (sadece bu sefer manuel yaptık).
 
 #### 2. EAS Build (iOS + Android) — ne zaman hazırsan
 
