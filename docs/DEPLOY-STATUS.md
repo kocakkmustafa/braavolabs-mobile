@@ -120,15 +120,11 @@ Build sonrası bana söyle — Play Console'da 6 subscription'ı API ile oluştu
 7. Store Listing (full description hazır — copy/paste)
 8. Service Account (Play Billing verify için)
 
-#### 4. Sentry DSN (~5 dk)
+#### 4. ~~Sentry DSN~~ ✅ TAMAM (3 project, 2 aktif)
 
-Sentry SDK kodda zaten wired — sadece DSN eksik.
-
-1. https://sentry.io/signup (yoksa) veya login
-2. Create new project → Platform: **Node.js** → Name: `braavolabs-api`
-3. Copy DSN → Lightsail `.env`'de `SENTRY_DSN=<dsn>` ayarla, API restart
-4. Create another project → Platform: **React Native** → Name: `braavolabs-mobile`
-5. Copy DSN → mobile `.env`'de `EXPO_PUBLIC_SENTRY_DSN=<dsn>` (opsiyonel, build sonra)
+- ✅ **braavolabs-api** (Node, projectId 4511288390123600) — Lightsail prod `.env` `SENTRY_DSN` set, error event'ler akıyor (ZodError, EACCES'ler son 1 saat içinde yakalandı — Sentry feed'de görünüyor)
+- ✅ **braavolabs-mobile** (React Native, projectId 4511424808222800, yeni oluşturuldu) — eas.json `preview` + `production` profillerine `EXPO_PUBLIC_SENTRY_DSN` baked in. EAS build sonrası otomatik aktif.
+- ⚪️ **braavolabs-ui** (Next.js, projectId 4511275963318352, renamed from `javascript-react`) — proje hazır ama UI'da `@sentry/nextjs` SDK yüklü değil. Follow-up: `pnpm add @sentry/nextjs && npx @sentry/wizard@latest -i nextjs` + DSN'i Lightsail `.env`'de set.
 
 #### 5. App Store Connect — Subscription fiyatları ve metadata (~15 dk)
 
