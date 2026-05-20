@@ -29,7 +29,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.braavolabs.com/api/v1",
         "EXPO_PUBLIC_MOCK": "0",
-        "EXPO_PUBLIC_ENV": "preview"
+        "EXPO_PUBLIC_ENV": "preview",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://149d52a0dbe7c198b15fbbd237e396bf@o4511275962007552.ingest.de.sentry.io/4511424808222800"
       }
     },
     "production": {
@@ -44,7 +45,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.braavolabs.com/api/v1",
         "EXPO_PUBLIC_MOCK": "0",
-        "EXPO_PUBLIC_ENV": "production"
+        "EXPO_PUBLIC_ENV": "production",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://149d52a0dbe7c198b15fbbd237e396bf@o4511275962007552.ingest.de.sentry.io/4511424808222800"
       }
     }
   },
