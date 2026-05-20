@@ -1,6 +1,29 @@
-# App Store Connect — 6 Subscription Metadata (Manual Step)
+# App Store Connect — 6 Subscription Metadata
 
-Apple ASC'nin React formu `isTrusted=true` check yapıyor — JS-dispatched event'leri kabul etmiyor. **Bu metadata'yı senin elle doldurman gerekiyor (~15 dk).**
+## ✅ Otomatik tamamlandı (iris API ile, 2026-05-21)
+
+| Adım | Durum | Detay |
+|------|-------|-------|
+| **6× Localization** (en-US) | ✅ 201 | Display Name + 47-49 karakter description (Apple max 55) |
+| **6× Availability** | ✅ 201 | 175 territory, `availableInNewTerritories: true` |
+| **6× Price** | ✅ 201 | Creator $19/$181.99, Pro $39/$374.99, Business $99/$949.99 (USD, Apple auto-converts to other currencies) |
+
+**Yearly fiyat sapması**: Codebase target $182.40/$374.40/$950.40 idi. Apple Tier'larda `.40` cent yok, en yakın `.99` seçildi ($181.99/$374.99/$949.99). Fark <$1/yıl, kullanıcı için fark edilmez.
+
+## ⏳ Eksik (manuel, build sonrası 5 dk)
+
+**App Store Review Screenshot** — Apple zorunlu. Build sonrası:
+1. Mobile app'i iOS simulator (iPad Pro 12.9") veya gerçek cihazda aç
+2. Settings → Plans → herhangi bir tier'a tıklayıp StoreKit paywall'ı aç
+3. Screenshot al (min 640×920, max ~10MB PNG/JPG)
+4. ASC'de her 6 subscription için **"Choose File"** ile aynı SS'i upload (Apple aynı SS'i tüm subscription'larda kabul ediyor)
+5. State `MISSING_METADATA` → `READY_TO_SUBMIT`'e geçecek
+
+Bu screenshot'sız Apple submission reddedilir.
+
+---
+
+## Yedek: manuel referans (otomasyon başarısız olursa)
 
 URL: https://appstoreconnect.apple.com/apps/6771440905/distribution/subscription-groups/22102715
 
