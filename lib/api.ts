@@ -512,6 +512,7 @@ export interface ActivityLog {
 export interface UserMe {
   id: string;
   email: string;
+  emailVerifiedAt: string | null;
   name: string | null;
   avatarUrl: string | null;
   role: string;
@@ -544,6 +545,14 @@ export const api = {
     apiFetch<{ message: string }>("/auth/forgot-password", {
       method: "POST",
       body: JSON.stringify({ email }),
+    }),
+  // Re-issue an email verification link to the signed-in user.
+  // Always succeeds (200) even if already verified, so we don't leak
+  // account state.
+  resendVerifyEmail: (token: string) =>
+    apiFetch<{ message: string }>("/auth/verify-email/resend", {
+      method: "POST",
+      token,
     }),
 
   // ── OAuth: mobile-specific sign-in endpoints ──

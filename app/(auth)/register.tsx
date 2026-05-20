@@ -18,6 +18,7 @@ import { Input } from "../../components/Input";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { OAuthButtonRow } from "../../components/OAuthButtonRow";
+import { AiDisclosureLink } from "../../components/AiDisclosureLink";
 import type {
   AppleResult,
   GoogleResult,
@@ -309,6 +310,8 @@ export default function RegisterScreen() {
               </Text>
             </View>
           </View>
+
+          <AiDisclosureLink />
         </ScrollView>
       </KeyboardAvoidingView>
     </View>

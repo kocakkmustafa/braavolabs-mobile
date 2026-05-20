@@ -17,6 +17,7 @@ import { Icon } from "../../components/Icon";
 import { Input } from "../../components/Input";
 import { MeshBackground } from "../../components/MeshBackground";
 import { OAuthButtonRow } from "../../components/OAuthButtonRow";
+import { AiDisclosureLink } from "../../components/AiDisclosureLink";
 import type {
   AppleResult,
   GoogleResult,
@@ -230,6 +231,8 @@ export default function LoginScreen() {
               Sign in
             </Button>
           </View>
+
+          <AiDisclosureLink />
         </ScrollView>
       </KeyboardAvoidingView>
 

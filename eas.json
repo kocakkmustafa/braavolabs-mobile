@@ -52,7 +52,7 @@
     "production": {
       "ios": {
         "appleId": "kocakmkaan@gmail.com",
-        "ascAppId": "REPLACE_WITH_APP_STORE_CONNECT_APP_ID",
+        "ascAppId": "6771440905",
         "appleTeamId": "T5HZGYBWK8"
       },
       "android": {

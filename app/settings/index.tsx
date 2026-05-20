@@ -6,6 +6,7 @@ import * as Haptics from "expo-haptics";
 import Constants from "expo-constants";
 import { useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
+import { EmailVerifyBanner } from "../../components/EmailVerifyBanner";
 import { api, type UserMe } from "../../lib/api";
 import { colors, gradients } from "../../lib/theme";
 import { initials } from "../../lib/format";
@@ -96,6 +97,13 @@ export default function SettingsScreen() {
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
       >
+        {/* Email verification reminder — only when the user hasn't
+            confirmed yet. OAuth signups come pre-verified so this
+            never renders for them. */}
+        {token && me && !me.emailVerifiedAt && (
+          <EmailVerifyBanner token={token} email={me.email} />
+        )}
+
         {/* Profile card */}
         <GlassCard
           style={{
