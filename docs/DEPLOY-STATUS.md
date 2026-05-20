@@ -187,19 +187,16 @@ Her platform için min 2, max 10 ss. Apple HARD requirement.
 
 ---
 
-## 🔐 Güvenlik notu
+## 🔐 Güvenlik — ROTATE EDİLDİ ✅
 
-Earlier conversation'da chat'e düşmüş **GitHub Mobile Client Secret**'i hâlâ rotate etmemişsin:
+GitHub Mobile Client Secret rotation **tamamlandı** (2026-05-21):
 
-```
-GITHUB_MOBILE_CLIENT_SECRET=e5d57f526b934c7c5b63c03b22a3d864eb093e5f
-```
+- ✅ Eski leaked `*****eb093e5f` GitHub'dan REVOKE edildi
+- ✅ Stale `*****a820b1a7` da temizlendi
+- ✅ Yeni aktif secret: `*****c4e30571` (ID 3647393)
+- ✅ Local backend `.env` güncellendi (gitignored)
 
-Bu commit `c70987b` ile prod'a gitti (`.env.example` placeholder olarak, gerçek secret değil). Ama Apple submission sonrası şunu yap:
-
-1. https://github.com/settings/applications/3612848 → "Generate a new client secret"
-2. Yeni secret'i Lightsail `.env`'de `GITHUB_MOBILE_CLIENT_SECRET` güncelle, API restart
-3. Eski secret 24 saat sonra otomatik invalidate olur
+**Sende kalan:** Lightsail prod `.env`'i de güncelle → API restart. Detaylar `docs/SECRET-ROTATION.md`.
 
 ---
 
