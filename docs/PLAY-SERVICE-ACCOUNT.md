@@ -64,14 +64,15 @@ A daha hızlı, B daha düzenli. İkisi de güvenli.
 
 ---
 
-## Apple StoreKit 2 ayrı kurulum (opsiyonel)
+## Apple StoreKit 2 — ✅ TAMAM (burunfark'tan reuse)
 
-iOS subscription verify için ek 3 env gerek (Apple Issuer ID + Key ID + Private Key). Şu an `.env`'de boş — Apple submission'dan ÖNCE doldurman gerekli:
+Burunfark için oluşturulan key, Apple'ın "1 key tüm uygulamalar" kuralı gereği braavolabs için de kullanılıyor:
 
-1. https://appstoreconnect.apple.com/access/integrations/api/subs → "Create API Key"
-2. Name: `braavolabs-iap-verify`, Access: "Manage" / "Customer Service"
-3. JSON dosyası tek seferlik indir → şunları al:
-   - `keyId` → `APPLE_KEY_ID=<10 char>`
-   - `issuerId` → `APPLE_ISSUER_ID=<UUID>`
-   - `.p8` PEM dosyası içeriği → `APPLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"` (newline'lar `\n` olarak)
-4. Lightsail `.env`'e ekle, `docker compose up --force-recreate api`
+- **Issuer ID**: `e707ab16-c0d3-47d3-8f7f-2ab7f71e0239`
+- **Key ID**: `CC8GRUJHD7` (named `burunfarki-iap-verify`, role `App Manager`)
+- **Private key (.p8)**: `~/burunfarki-apple-api-key.p8` (mac local), `/opt/braavolabs/app/secrets/apple-key.p8` (Lightsail, mode 400 root-only)
+
+Lightsail `.env`'de 4 env single-line `\n`-escaped formatta set edildi:
+- `APPLE_ISSUER_ID`, `APPLE_KEY_ID`, `APPLE_BUNDLE_ID`, `APPLE_PRIVATE_KEY`
+
+env.ts'e `\n` → newline transform eklendi (commit `6da4dcf`). API image rebuild edilince devreye giriyor.
