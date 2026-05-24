@@ -40,3 +40,5 @@ expo-env.d.ts
 # @end expo-cli
 # Local backups of old placeholder assets, not for git
 assets-backup-placeholders/
+play-service-account.json
+pnpm-workspace.yaml
