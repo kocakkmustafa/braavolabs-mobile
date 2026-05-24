@@ -115,7 +115,8 @@
             "deploymentTarget": "16.4"
           }
         }
-      ]
+      ],
+      "./plugins/withKotlinForceUpgrade"
     ],
     "experiments": {
       "typedRoutes": true
