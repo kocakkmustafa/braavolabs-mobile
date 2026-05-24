@@ -19,8 +19,10 @@ import { PipelineRow } from "../../components/PipelineRow";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
+import { useT } from "../../lib/i18n";
 
 export default function CompanyDetail() {
+  const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const token = useAppStore((s) => s.token);
@@ -136,7 +138,7 @@ export default function CompanyDetail() {
         {!loaded ? (
           <Skeleton height={140} radius={20} style={{ marginBottom: 16 }} />
         ) : !company ? (
-          <EmptyState icon="workspaces" title="Company not found" />
+          <EmptyState icon="workspaces" title={t("companies.notFound")} />
         ) : (
           <>
             {/* Hero — centered xl avatar + name + meta */}
@@ -304,7 +306,7 @@ export default function CompanyDetail() {
               />
             </View>
 
-            <SectionHead title="Workflows" />
+            <SectionHead title={t("companies.workflows")} />
             <GlassCard style={{ marginBottom: 16 }} padding={16}>
               {(company.pipelines ?? []).length === 0 ? (
                 <EmptyState icon="account_tree" title="No workflows yet" />

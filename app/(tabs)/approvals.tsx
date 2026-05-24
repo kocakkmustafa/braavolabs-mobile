@@ -15,10 +15,12 @@ import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
+import { useT } from "../../lib/i18n";
 
 type Tab = "PENDING" | "APPROVED" | "REJECTED";
 
 export default function ApprovalsScreen() {
+  const t = useT();
   const token = useAppStore((s) => s.token);
 
   const [tab, setTab] = useState<Tab>("PENDING");
@@ -99,7 +101,7 @@ export default function ApprovalsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
       <Header
-        title="Approvals"
+        title={t("tab.approvals")}
         subtitle={
           tab === "PENDING" && approvals.length > 0
             ? `${currency(totalPending)} awaiting your call`
@@ -110,9 +112,9 @@ export default function ApprovalsScreen() {
         value={tab}
         onChange={setTab}
         options={[
-          { value: "PENDING", label: "Pending", count: pendingCount },
-          { value: "APPROVED", label: "Approved" },
-          { value: "REJECTED", label: "Rejected" },
+          { value: "PENDING", label: t("approvals.pending"), count: pendingCount },
+          { value: "APPROVED", label: t("approvals.approved") },
+          { value: "REJECTED", label: t("approvals.rejected") },
         ]}
       />
       <ScrollView

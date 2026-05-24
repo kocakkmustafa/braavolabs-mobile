@@ -14,8 +14,10 @@ import { Skeleton } from "../../components/Skeleton";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/Button";
 import { FilterPills } from "../../components/FilterPills";
+import { useT } from "../../lib/i18n";
 
 export default function DraftsScreen() {
+  const t = useT();
   const token = useAppStore((s) => s.token);
 
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -64,7 +66,7 @@ export default function DraftsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
-      <BackHeader title="Drafts" />
+      <BackHeader title={t("nav.drafts")} />
 
       {companies.length > 0 && (
         <FilterPills
@@ -97,7 +99,7 @@ export default function DraftsScreen() {
           <GlassCard>
             <EmptyState
               icon="article"
-              title="No drafts yet"
+              title={t("drafts.noDrafts")}
               description="When pipelines produce content, it lands here for review."
             />
           </GlassCard>

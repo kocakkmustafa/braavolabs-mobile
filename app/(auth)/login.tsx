@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useT } from "../../lib/i18n";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -25,6 +26,7 @@ import type {
 } from "../../lib/oauth";
 
 export default function LoginScreen() {
+  const t = useT();
   const router = useRouter();
   const setAuth = useAppStore((s) => s.setAuth);
 
@@ -160,7 +162,7 @@ export default function LoginScreen() {
           <View style={{ gap: 12 }}>
             <Input
               icon="mail"
-              placeholder="Email"
+              placeholder={t("login.emailPlaceholder")}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
@@ -169,7 +171,7 @@ export default function LoginScreen() {
             />
             <Input
               icon="lock"
-              placeholder="Password"
+              placeholder={t("login.passwordPlaceholder")}
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}

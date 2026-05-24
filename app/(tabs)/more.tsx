@@ -6,8 +6,10 @@ import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
 import { GlassCard } from "../../components/GlassCard";
 import { MoreRow } from "../../components/MoreRow";
+import { useT } from "../../lib/i18n";
 
 export default function MoreScreen() {
+  const t = useT();
   const router = useRouter();
   const user = useAppStore((s) => s.user);
 
@@ -15,7 +17,7 @@ export default function MoreScreen() {
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
       <Header
-        title="More"
+        title={t("nav.more")}
         subtitle={user?.email ?? "Tools and account"}
       />
       <ScrollView
@@ -26,22 +28,22 @@ export default function MoreScreen() {
           <MoreRow
             icon="article"
             tone="cyan"
-            title="Drafts"
-            subtitle="AI-generated content awaiting publish"
+            title={t("nav.drafts")}
+            subtitle={t("more.draftsSubtitle")}
             onPress={() => router.push("/drafts")}
           />
           <MoreRow
             icon="shield"
             tone="red"
-            title="Risk Shield"
-            subtitle="Cost anomalies, brand violations, loops"
+            title={t("more.risk")}
+            subtitle={t("more.riskSubtitle")}
             onPress={() => router.push("/risks")}
           />
           <MoreRow
             icon="insights"
             tone="purple"
-            title="Analytics"
-            subtitle="Spend trend, agents, tool usage"
+            title={t("more.analytics")}
+            subtitle={t("more.analyticsSubtitle")}
             isLast
             onPress={() => router.push("/analytics")}
           />
@@ -52,8 +54,8 @@ export default function MoreScreen() {
           <MoreRow
             icon="settings"
             tone="muted"
-            title="Settings"
-            subtitle="Workspace, plan, billing"
+            title={t("nav.settings")}
+            subtitle={t("more.settingsSubtitle")}
             isLast
             onPress={() => router.push("/settings")}
           />

@@ -9,39 +9,47 @@ import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
 import { Toggle } from "../../components/Toggle";
+import { useT } from "../../lib/i18n";
 
+/**
+ * Channel rows reference i18n keys, not literal strings, so the
+ * component can resolve them at render time against the active locale
+ * (the constant lives at module scope, so it cannot call `useT()`
+ * directly). The `labelKey` / `descriptionKey` values map 1-to-1 to
+ * keys in `lib/i18n.ts` under the `notifications.*` namespace.
+ */
 const CHANNELS: Array<{
   key: "approvals" | "risks" | "runs" | "drafts";
-  label: string;
-  description: string;
+  labelKey: string;
+  descriptionKey: string;
   icon: string;
   tone: "amber" | "red" | "cyan" | "purple";
 }> = [
   {
     key: "approvals",
-    label: "Approvals",
-    description: "When the AI needs your call",
+    labelKey: "notifications.approvals",
+    descriptionKey: "notifications.approvalsDesc",
     icon: "verified_user",
     tone: "amber",
   },
   {
     key: "risks",
-    label: "Risk Shield",
-    description: "High-severity events only",
+    labelKey: "notifications.riskShield",
+    descriptionKey: "notifications.riskShieldDesc",
     icon: "shield",
     tone: "red",
   },
   {
     key: "runs",
-    label: "Pipeline runs",
-    description: "Start, finish, and failures",
+    labelKey: "notifications.pipelineRuns",
+    descriptionKey: "notifications.pipelineRunsDesc",
     icon: "play_circle",
     tone: "cyan",
   },
   {
     key: "drafts",
-    label: "Drafts",
-    description: "New content waiting for publish",
+    labelKey: "notifications.drafts",
+    descriptionKey: "notifications.draftsDesc",
     icon: "article",
     tone: "purple",
   },
@@ -61,6 +69,7 @@ const TONE_FG: Record<string, string> = {
 };
 
 export default function NotificationsSettings() {
+  const t = useT();
   const token = useAppStore((s) => s.token);
 
   const [systemGranted, setSystemGranted] = useState<boolean | null>(null);
@@ -100,7 +109,7 @@ export default function NotificationsSettings() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
-      <BackHeader title="Notifications" />
+      <BackHeader title={t("notifications.title")} />
 
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
         <Text
@@ -189,7 +198,7 @@ export default function NotificationsSettings() {
                     fontFamily: "Inter_600SemiBold",
                   }}
                 >
-                  {ch.label}
+                  {t(ch.labelKey)}
                 </Text>
                 <Text
                   style={{
@@ -199,7 +208,7 @@ export default function NotificationsSettings() {
                     fontFamily: "Inter_400Regular",
                   }}
                 >
-                  {ch.description}
+                  {t(ch.descriptionKey)}
                 </Text>
               </View>
               <Toggle

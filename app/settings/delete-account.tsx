@@ -20,8 +20,10 @@ import { GlassCard } from "../../components/GlassCard";
 import { Input } from "../../components/Input";
 import { Icon } from "../../components/Icon";
 import { colors } from "../../lib/theme";
+import { useT } from "../../lib/i18n";
 
 export default function DeleteAccountScreen() {
+  const t = useT();
   const token = useAppStore((s) => s.token);
   const clearAuth = useAppStore((s) => s.clearAuth);
   const [confirm, setConfirm] = useState("");
@@ -86,7 +88,7 @@ export default function DeleteAccountScreen() {
             onChangeText={setConfirm}
             autoCapitalize="characters"
             autoCorrect={false}
-            placeholder="DELETE"
+            placeholder={t("deleteAccount.confirmPlaceholder")}
           />
         </View>
 

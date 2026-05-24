@@ -70,13 +70,13 @@ export default function CompaniesScreen() {
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
       <Header
-        title="AI Companies"
+        title={t("nav.companiesTitle")}
         subtitle={`${companies.length} workspaces`}
       />
       <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
         <Input
           icon="search"
-          placeholder="Search companies, agents, runs…"
+          placeholder={t("companies.searchPlaceholder")}
           value={search}
           onChangeText={setSearch}
         />
@@ -137,7 +137,7 @@ export default function CompaniesScreen() {
             ) : (
               <EmptyState
                 icon="search_off"
-                title="No matches"
+                title={t("companies.noMatches")}
                 description="Try a different filter or search term."
               />
             )

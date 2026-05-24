@@ -15,8 +15,10 @@ import { StepRow } from "../../components/StepRow";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
+import { useT } from "../../lib/i18n";
 
 export default function WorkflowDetail() {
+  const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const token = useAppStore((s) => s.token);
 
@@ -97,7 +99,7 @@ export default function WorkflowDetail() {
         {!loaded ? (
           <Skeleton height={140} radius={20} />
         ) : !pipeline ? (
-          <EmptyState icon="account_tree" title="Workflow not found" />
+          <EmptyState icon="account_tree" title={t("workflows.notFound")} />
         ) : (
           <>
             {/* Status row */}
@@ -174,10 +176,10 @@ export default function WorkflowDetail() {
               </GlassCard>
             )}
 
-            <SectionHead title="Steps" />
+            <SectionHead title={t("workflows.steps")} />
             <GlassCard padding={0}>
               {(pipeline.steps ?? []).length === 0 ? (
-                <EmptyState icon="account_tree" title="No steps configured" />
+                <EmptyState icon="account_tree" title={t("workflows.noSteps")} />
               ) : (
                 pipeline.steps.map((step: any, idx: number, arr: any[]) => (
                   <StepRow

@@ -85,7 +85,7 @@ export default function DashboardScreen() {
       <MeshBackground />
 
       <Header
-        title="Command Center"
+        title={t("nav.commandCenter")}
         showLogo
         live
         subtitle={
@@ -303,7 +303,7 @@ export default function DashboardScreen() {
         {/* Companies */}
         <GlassCard style={{ marginBottom: 16 }} padding={16}>
           <SectionHead
-            title="Your companies"
+            title={t("home.yourCompanies")}
             action="View all"
             onAction={() => router.push("/(tabs)/companies")}
           />
@@ -353,7 +353,7 @@ export default function DashboardScreen() {
 
         {/* Activity */}
         <GlassCard padding={16}>
-          <SectionHead title="Activity" />
+          <SectionHead title={t("home.activity")} />
           {!loaded ? (
             <View style={{ gap: 6 }}>
               {[1, 2, 3, 4, 5].map((i) => (
@@ -361,7 +361,7 @@ export default function DashboardScreen() {
               ))}
             </View>
           ) : logs.length === 0 ? (
-            <EmptyState icon="bolt" title="Quiet day" description="No recent activity." />
+            <EmptyState icon="bolt" title={t("home.quietDay")} description={t("home.noActivity")} />
           ) : (
             <View>
               {logs.map((log, i, arr) => (

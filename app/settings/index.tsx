@@ -92,7 +92,7 @@ export default function SettingsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
-      <BackHeader title="Settings" />
+      <BackHeader title={t("nav.settings")} />
 
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
@@ -243,7 +243,7 @@ export default function SettingsScreen() {
             icon="notifications"
             tone="cyan"
             title={t("settings.notifications")}
-            subtitle="Push & email channels"
+            subtitle={t("settings.pushEmail")}
             onPress={() => router.push("/settings/notifications")}
           />
           <MoreRow
@@ -263,7 +263,7 @@ export default function SettingsScreen() {
           <MoreRow
             icon="open_in_new"
             tone="muted"
-            title="Open web dashboard"
+            title={t("settings.openWeb")}
             subtitle="braavolabs.com"
             onPress={() =>
               openExternalUrl("https://braavolabs.com/dashboard")
@@ -272,7 +272,7 @@ export default function SettingsScreen() {
           <MoreRow
             icon="help"
             tone="muted"
-            title="Help & support"
+            title={t("settings.helpSupport")}
             subtitle="braavolabs.com"
             onPress={() => openExternalUrl("https://braavolabs.com")}
           />
@@ -280,7 +280,7 @@ export default function SettingsScreen() {
             icon="delete_forever"
             tone="muted"
             title={t("settings.deleteAccount")}
-            subtitle="Permanently erase your data"
+            subtitle={t("settings.eraseSubtitle")}
             isLast
             onPress={() => router.push("/settings/delete-account")}
           />

@@ -23,8 +23,10 @@ import { GlassCard } from "../../components/GlassCard";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { colors } from "../../lib/theme";
+import { useT } from "../../lib/i18n";
 
 export default function PlansScreen() {
+  const t = useT();
   const token = useAppStore((s) => s.token);
   const [status, setStatus] = useState<IapStatus>("INITIALIZING");
   const [packages, setPackages] = useState<OfferingPackage[]>([]);
@@ -56,7 +58,7 @@ export default function PlansScreen() {
       const result = await purchasePackage(token, platform, pkg);
       setFeedback(`You're now on ${result.planTier}. Expires ${new Date(result.expiresAt).toLocaleDateString()}.`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Purchase failed";
+      const msg = err instanceof Error ? err.message : t("plans.purchaseFailed");
       setFeedback(msg.includes("cancel") ? null : msg);
     } finally {
       setLoadingId(null);
@@ -70,7 +72,7 @@ export default function PlansScreen() {
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
       const ok = await restorePurchases(token, platform);
-      setFeedback(ok ? "Purchases restored — your plan is active." : "No previous purchases to restore.");
+      setFeedback(ok ? t("plans.restoredOk") : t("plans.restoredNone"));
     } finally {
       setRestoring(false);
     }
@@ -90,13 +92,13 @@ export default function PlansScreen() {
         </Text>
 
         {status === "INITIALIZING" && (
-          <Text style={{ color: colors.textSecondary }}>Loading store…</Text>
+          <Text style={{ color: colors.textSecondary }}>{t("plans.loading")}</Text>
         )}
 
         {status === "UNAVAILABLE" && (
           <GlassCard>
             <Text style={{ fontSize: 16, fontWeight: "600", color: colors.textPrimary, marginBottom: 8 }}>
-              In-app billing not available
+              {t("plans.unavailableTitle")}
             </Text>
             <Text style={{ fontSize: 13, color: colors.textSecondary, lineHeight: 20 }}>
               This build can't reach the App Store / Play Store — common
@@ -111,7 +113,7 @@ export default function PlansScreen() {
         {status === "READY" && packages.length === 0 && (
           <GlassCard>
             <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
-              No offerings configured in App Store Connect / Play Console yet.
+              {t("plans.noOfferings")}
             </Text>
           </GlassCard>
         )}
@@ -123,7 +125,7 @@ export default function PlansScreen() {
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 16, fontWeight: "700", color: colors.textPrimary }}>
-                      {pkg.tier} · {pkg.period === "yearly" ? "Annual" : "Monthly"}
+                      {pkg.tier} · {pkg.period === "yearly" ? t("plans.annual") : t("plans.monthly")}
                     </Text>
                     <Text style={{ fontSize: 13, color: colors.textSecondary, marginTop: 4 }}>
                       {pkg.priceLabel}
@@ -133,7 +135,7 @@ export default function PlansScreen() {
                     onPress={() => onPurchase(pkg)}
                     disabled={loadingId !== null}
                   >
-                    {loadingId === pkg.identifier ? "…" : "Subscribe"}
+                    {loadingId === pkg.identifier ? "…" : t("plans.subscribe")}
                   </Button>
                 </View>
               </GlassCard>
@@ -151,7 +153,7 @@ export default function PlansScreen() {
           }}
         >
           <Text style={{ color: colors.cyanBright, fontSize: 13, fontWeight: "600" }}>
-            {restoring ? "Restoring…" : "Restore purchases"}
+            {restoring ? t("plans.restoring") : t("plans.restorePurchases")}
           </Text>
         </Pressable>
 
@@ -161,7 +163,7 @@ export default function PlansScreen() {
           </Text>
         )}
 
-        {/* Apple Guideline 3.1.2 requires Terms of Use (EULA) and Privacy
+        {/* Apple Guideline 3.1.2 requires {t("plans.eulaTerms")} and Privacy
             Policy to be reachable from the paywall, plus the renewal +
             cancellation language below. Keep links tappable — embedding
             URLs as plain text gets the build rejected at review. */}
@@ -180,7 +182,7 @@ export default function PlansScreen() {
           <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
           <Pressable onPress={() => openExternalUrl("https://braavolabs.com/privacy")}>
             <Text style={{ fontSize: 11, color: colors.cyanLight, fontWeight: "600" }}>
-              Privacy Policy
+              {t("plans.privacyPolicy")}
             </Text>
           </Pressable>
           <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
@@ -194,7 +196,7 @@ export default function PlansScreen() {
             }
           >
             <Text style={{ fontSize: 11, color: colors.cyanLight, fontWeight: "600" }}>
-              Manage subscription
+              {t("plans.manageSubscription")}
             </Text>
           </Pressable>
         </View>

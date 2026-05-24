@@ -12,6 +12,7 @@ import { Icon } from "../../components/Icon";
 import { Pill } from "../../components/Pill";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
+import { useT } from "../../lib/i18n";
 
 const SEV_TONE: Record<
   RiskEvent["severity"],
@@ -58,6 +59,7 @@ const TYPE_ICON: Record<string, string> = {
 };
 
 export default function RisksScreen() {
+  const t = useT();
   const token = useAppStore((s) => s.token);
 
   const [events, setEvents] = useState<RiskEvent[]>([]);
@@ -202,7 +204,7 @@ export default function RisksScreen() {
           <GlassCard>
             <EmptyState
               icon="shield"
-              title="All clear"
+              title={t("risks.allClear")}
               description="No risk events in the last 30 days. Your sentinel is on watch."
             />
           </GlassCard>

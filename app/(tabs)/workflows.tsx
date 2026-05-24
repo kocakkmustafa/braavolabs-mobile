@@ -14,8 +14,10 @@ import { RunRow } from "../../components/RunRow";
 import { Skeleton } from "../../components/Skeleton";
 import { SectionHead } from "../../components/SectionHead";
 import { EmptyState } from "../../components/EmptyState";
+import { useT } from "../../lib/i18n";
 
 export default function WorkflowsScreen() {
+  const t = useT();
   const token = useAppStore((s) => s.token);
 
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
@@ -67,7 +69,7 @@ export default function WorkflowsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
       <Header
-        title="AI Workflows"
+        title={t("nav.workflowsTitle")}
         subtitle={`${runningCount} running · ${stats.totalRuns} total runs`}
       />
       <ScrollView
@@ -87,7 +89,7 @@ export default function WorkflowsScreen() {
           <Stat value={currency(stats.cost)} label="Spend" />
         </View>
 
-        <SectionHead title="Pipelines" />
+        <SectionHead title={t("workflows.pipelines")} />
         <GlassCard style={{ marginBottom: 16 }} padding={16}>
           {!loaded ? (
             <View style={{ gap: 8 }}>
@@ -96,7 +98,7 @@ export default function WorkflowsScreen() {
               ))}
             </View>
           ) : pipelines.length === 0 ? (
-            <EmptyState icon="account_tree" title="No pipelines yet" />
+            <EmptyState icon="account_tree" title={t("workflows.noPipelines")} />
           ) : (
             <View>
               {pipelines.map((p, i) => (
@@ -110,7 +112,7 @@ export default function WorkflowsScreen() {
           )}
         </GlassCard>
 
-        <SectionHead title="Recent runs" action="See all" />
+        <SectionHead title={t("workflows.recentRuns")} action={t("workflows.seeAll")} />
         <GlassCard padding={0}>
           {!loaded ? (
             <View style={{ gap: 6, padding: 14 }}>
@@ -119,7 +121,7 @@ export default function WorkflowsScreen() {
               ))}
             </View>
           ) : runs.length === 0 ? (
-            <EmptyState icon="bolt" title="No runs yet" />
+            <EmptyState icon="bolt" title={t("workflows.noRuns")} />
           ) : (
             <View>
               {runs.slice(0, 8).map((r, i, arr) => (
