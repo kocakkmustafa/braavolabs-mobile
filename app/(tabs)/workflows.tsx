@@ -84,9 +84,9 @@ export default function WorkflowsScreen() {
       >
         {/* 3-up tiny stats */}
         <View style={{ flexDirection: "row", gap: 8, marginBottom: 16 }}>
-          <Stat value={String(stats.totalRuns)} label="Runs" />
-          <Stat value={percent(stats.successRate)} label="Success" color={colors.success} />
-          <Stat value={currency(stats.cost)} label="Spend" />
+          <Stat value={String(stats.totalRuns)} label={t("workflows.runs")} />
+          <Stat value={percent(stats.successRate)} label={t("workflows.success")} color={colors.success} />
+          <Stat value={currency(stats.cost)} label={t("workflows.spend")} />
         </View>
 
         <SectionHead title={t("workflows.pipelines")} />

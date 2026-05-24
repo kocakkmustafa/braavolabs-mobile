@@ -132,7 +132,7 @@ export default function LoginScreen() {
                 textAlign: "center",
               }}
             >
-              Welcome back
+              {t("auth.welcomeBack")}
             </Text>
             <Text
               style={{
@@ -142,7 +142,7 @@ export default function LoginScreen() {
                 fontFamily: "Inter_400Regular",
               }}
             >
-              Sign in to your command center
+              {t("auth.commandCenterSubtitle")}
             </Text>
           </View>
 
@@ -198,7 +198,7 @@ export default function LoginScreen() {
                 paddingHorizontal: 4,
               }}
             >
-              Forgot password?
+              {t("auth.forgotPassword")}
             </Link>
 
             {error && (
@@ -230,7 +230,7 @@ export default function LoginScreen() {
               iconRight="arrow_forward"
               style={{ marginTop: 8 }}
             >
-              Sign in
+              {t("auth.signIn")}
             </Button>
           </View>
 
@@ -253,7 +253,7 @@ export default function LoginScreen() {
             fontFamily: "Inter_400Regular",
           }}
         >
-          Don't have an account?{" "}
+          {t("auth.dontHaveAccount")}{" "}
           <Link
             href="/(auth)/register"
             style={{
@@ -262,7 +262,7 @@ export default function LoginScreen() {
               fontFamily: "Inter_600SemiBold",
             }}
           >
-            Create one
+            {t("auth.createOne")}
           </Link>
         </Text>
       </View>

@@ -24,8 +24,10 @@ import type {
   GoogleResult,
   GithubResult,
 } from "../../lib/oauth";
+import { useT } from "../../lib/i18n";
 
 export default function RegisterScreen() {
+  const t = useT();
   const router = useRouter();
   const setAuth = useAppStore((s) => s.setAuth);
 
@@ -305,7 +307,7 @@ export default function RegisterScreen() {
                     fontFamily: "Inter_600SemiBold",
                   }}
                 >
-                  Sign in
+                  {t("auth.signIn")}
                 </Link>
               </Text>
             </View>

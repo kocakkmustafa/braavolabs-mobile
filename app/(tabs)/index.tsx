@@ -157,7 +157,7 @@ export default function DashboardScreen() {
           <View style={{ flexBasis: "48%", flexGrow: 1 }}>
             <MetricCard
               icon="workspaces"
-              label="Active companies"
+              label={t("dashboard.activeCompanies")}
               value={health?.activeCompanies ?? 0}
               subtitle={`of ${companies.length} total`}
               tone="cyan"
@@ -167,7 +167,7 @@ export default function DashboardScreen() {
           <View style={{ flexBasis: "48%", flexGrow: 1 }}>
             <MetricCard
               icon="play_circle"
-              label="Running pipelines"
+              label={t("dashboard.runningPipelines")}
               value={health?.activeRuns ?? 0}
               tone="green"
               live={!!health?.activeRuns}
@@ -178,7 +178,7 @@ export default function DashboardScreen() {
           <View style={{ flexBasis: "48%", flexGrow: 1 }}>
             <MetricCard
               icon="verified_user"
-              label="Pending approvals"
+              label={t("dashboard.pendingApprovals")}
               value={health?.pendingApprovals ?? 0}
               tone="amber"
               subtitle={
@@ -190,7 +190,7 @@ export default function DashboardScreen() {
           <View style={{ flexBasis: "48%", flexGrow: 1 }}>
             <MetricCard
               icon="bolt"
-              label="Total runs"
+              label={t("dashboard.totalRuns")}
               value={usage?.totalRuns ?? 0}
               tone="purple"
               subtitle={usage ? `${percent(usage.successRate)} success` : undefined}
@@ -200,7 +200,7 @@ export default function DashboardScreen() {
           <View style={{ flexBasis: "100%" }}>
             <MetricCard
               icon="payments"
-              label="Spend this month"
+              label={t("dashboard.spendThisMonth")}
               value={currency(finance?.totalCostUsd ?? 0)}
               tone="cyan"
               subtitle={
