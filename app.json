@@ -116,7 +116,8 @@
           }
         }
       ],
-      "./plugins/withKotlinForceUpgrade"
+      "./plugins/withKotlinForceUpgrade",
+      "./plugins/withReactNativeIapFlavor"
     ],
     "experiments": {
       "typedRoutes": true
