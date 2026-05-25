@@ -37,7 +37,8 @@
       "channel": "production",
       "autoIncrement": true,
       "ios": {
-        "resourceClass": "m-medium"
+        "resourceClass": "m-medium",
+        "image": "latest"
       },
       "android": {
         "buildType": "app-bundle"
@@ -55,7 +56,10 @@
       "ios": {
         "appleId": "kocakmkaan@gmail.com",
         "ascAppId": "6771440905",
-        "appleTeamId": "T5HZGYBWK8"
+        "appleTeamId": "T5HZGYBWK8",
+        "ascApiKeyPath": "./AuthKey_CC8GRUJHD7.p8",
+        "ascApiKeyId": "CC8GRUJHD7",
+        "ascApiKeyIssuerId": "e707ab16-c0d3-47d3-8f7f-2ab7f71e0239"
       },
       "android": {
         "serviceAccountKeyPath": "./play-service-account.json",
