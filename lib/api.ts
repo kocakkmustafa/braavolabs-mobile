@@ -474,6 +474,29 @@ export interface Run {
   costUsd: number;
   toolCalls: number;
 }
+/** Full run detail (GET /runs/:id) — steps, tool calls, and any pending
+ *  approvals (including agent ask_user INPUT questions). Used by the mobile
+ *  run-detail screen for pocket control. */
+export interface RunStepDetail {
+  id: string;
+  name: string;
+  stepIndex: number;
+  status: string;
+  reasoning?: string;
+  costUsd?: number | string | null;
+  toolCalls?: Array<{ id: string; toolName: string; status: string; durationMs?: number; error?: string | null }>;
+}
+export interface RunDetail {
+  id: string;
+  status: string;
+  costUsd?: number | string | null;
+  error?: string | null;
+  createdAt?: string;
+  completedAt?: string | null;
+  steps?: RunStepDetail[];
+  approvals?: Array<{ id: string; type?: string; status: string; description?: string }>;
+  pipeline?: { name?: string; company?: { name?: string } };
+}
 export interface Approval {
   id: string;
   companyId: string;
@@ -667,15 +690,25 @@ export const api = {
       body: JSON.stringify({ input }),
       token,
     }),
-  getRun: (token: string, id: string) => apiFetch<Run>(`/runs/${id}`, { token }),
+  getRun: (token: string, id: string) => apiFetch<RunDetail>(`/runs/${id}`, { token }),
+  // Mid-run steering — inject operator guidance into a live run; the agent
+  // loop drains it on its next turn (pocket control).
+  steerRun: (token: string, runId: string, content: string) =>
+    apiFetch<{ success: boolean; id: string }>(`/runs/${runId}/steer`, {
+      method: "POST",
+      body: JSON.stringify({ content }),
+      token,
+    }),
 
   // Approvals
   listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING") =>
     apiFetch<Approval[]>(`/approvals?status=${status}`, { token }),
-  decideApproval: (token: string, id: string, decision: "APPROVED" | "REJECTED") =>
+  // `note` is the answer for an agent ask_user (INPUT) approval, delivered
+  // back to the agent on resume; for SPEND it's an optional audit note.
+  decideApproval: (token: string, id: string, decision: "APPROVED" | "REJECTED", note?: string) =>
     apiFetch<Approval>(`/approvals/${id}/decide`, {
       method: "POST",
-      body: JSON.stringify({ decision }),
+      body: JSON.stringify({ decision, note }),
       token,
     }),
 
