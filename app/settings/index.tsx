@@ -261,6 +261,13 @@ export default function SettingsScreen() {
             onPress={() => router.push("/settings/language")}
           />
           <MoreRow
+            icon="cloud_off"
+            tone="purple"
+            title={t("settings.offline")}
+            subtitle={t("settings.offlineSubtitle")}
+            onPress={() => router.push("/settings/offline")}
+          />
+          <MoreRow
             icon="open_in_new"
             tone="muted"
             title={t("settings.openWeb")}
