@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type Pipeline } from "../../lib/api";
@@ -20,6 +20,7 @@ import { useT } from "../../lib/i18n";
 export default function WorkflowDetail() {
   const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   const token = useAppStore((s) => s.token);
 
   const [pipeline, setPipeline] = useState<Pipeline | null>(null);
@@ -55,9 +56,13 @@ export default function WorkflowDetail() {
     setRunning(true);
     setFeedback(null);
     try {
-      await api.triggerRun(token, id);
+      const run = await api.triggerRun(token, id);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setFeedback("Run started — watch progress on the dashboard.");
+      if (run?.id) {
+        router.push(`/runs/${run.id}`);
+      } else {
+        setFeedback("Run started — watch progress on the dashboard.");
+      }
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setFeedback(e instanceof Error ? e.message : "Failed to start run");
