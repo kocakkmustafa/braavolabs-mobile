@@ -1,11 +1,11 @@
-# Phase 4 — On-device Gemma (Pillar 6)
+# On-device Gemma (offline inference)
 
 Offline / on-device inference for the mobile companion. The **UX + preference
 plumbing is shipped** (`Settings → Offline`, persisted `offlineMode`, the
 `lib/onDeviceLLM` seam). Only the native model binding is deferred to a
 standalone build — it cannot live in Expo Go / `tsc` / web.
 
-## What's already wired (this branch)
+## What's already wired
 - `lib/store.ts` — `offlineMode` preference (persisted, survives logout).
 - `lib/onDeviceLLM.ts` — backend-registration seam. `isOnDeviceAvailable()`
   is false until a native build calls `registerOnDeviceBackend(...)`, so every

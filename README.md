@@ -9,7 +9,7 @@ your workspaces, workflows, approvals and risk events on the go.
 > Authoring (creating workspaces, editing pipelines, configuring
 > integrations) stays on the web.
 
-## New in v2 (`feat/v2`)
+## New in v2
 
 - **Run detail with mid-run control** — open a live run, watch its steps,
   **steer the agent** (inject guidance), and **answer an `ask_user`
@@ -17,7 +17,7 @@ your workspaces, workflows, approvals and risk events on the go.
 - **Push deep-links** — a run notification opens straight to that run.
 - **Offline / on-device mode** — Settings → Offline toggles a device-level
   preference + an on-device Gemma seam (`lib/onDeviceLLM`). The native model
-  binding ships with a standalone EAS build (see `docs/PHASE4-ONDEVICE.md`);
+  binding ships with a standalone EAS build (see `docs/on-device-inference.md`);
   until then it falls back to the cloud BYOK router.
 - **Workspace terminology** + i18n across all 6 locales (en/tr/es/de/fr/ar).
 

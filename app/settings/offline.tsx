@@ -16,11 +16,11 @@ import {
 } from "../../lib/onDeviceLLM";
 
 /**
- * Settings → Offline / On-device (Phase 4 · Pillar 6).
+ * Settings → Offline / On-device.
  *
  * Toggles the device-level `offlineMode` preference. The preference is wired
  * and persisted now; the actual on-device model binding ships with the
- * standalone EAS build (see docs/PHASE4-ONDEVICE.md) — until then
+ * standalone EAS build (see docs/on-device-inference.md) — until then
  * `isOnDeviceAvailable()` is false and we show an honest "installs with the
  * app build" state instead of pretending the model is present.
  */

@@ -42,3 +42,4 @@ expo-env.d.ts
 assets-backup-placeholders/
 play-service-account.json
 pnpm-workspace.yaml
+AuthKey_*.p8

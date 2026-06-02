@@ -1,6 +1,6 @@
 /**
- * On-device LLM seam — Phase 4 / Pillar 6 ("fully-offline mode using on-device
- * Gemma, easy on/off toggle, for cost + security").
+ * On-device LLM seam — fully-offline mode using on-device Gemma, with an
+ * easy on/off toggle, for cost + security.
  *
  * WHY A SEAM (not a direct import): the on-device runtime (Gemma 3n E2B via
  * react-native-ai / LiteRT-LM) is a NATIVE module. It links only into a
@@ -16,7 +16,7 @@
  * availability state) is fully wired and testable now. The actual model
  * binding is the only thing deferred to the device build.
  *
- * Native integration runbook: docs/PHASE4-ONDEVICE.md
+ * Native integration runbook: docs/on-device-inference.md
  */
 
 export interface OnDeviceModelInfo {

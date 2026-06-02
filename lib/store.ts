@@ -10,7 +10,7 @@ interface AppState {
   user: { id: string; email: string; name: string | null } | null;
   hydrated: boolean;
   /**
-   * Offline / on-device mode (Phase 4 · Pillar 6). When true the app
+   * Offline / on-device mode. When true the app
    * prefers the on-device model (Gemma 3n via the native seam in
    * lib/onDeviceLLM) and avoids cloud egress — a cost + privacy switch.
    * It's a device preference, not session state, so clearAuth() leaves
