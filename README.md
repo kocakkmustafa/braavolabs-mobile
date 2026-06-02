@@ -1,13 +1,25 @@
 # Braavolabs Mobile
 
 Companion app for [braavolabs.com](https://braavolabs.com) — monitor
-your AI companies, workflows, approvals and risk events on the go.
+your workspaces, workflows, approvals and risk events on the go.
 
-> **Read + approve, don't build.** Following the official Braavolabs
-> design principle (`docs/DESIGN-BRIEF.md` §2.8 in the web repo), the
-> mobile app deliberately scopes itself to monitoring + decisioning.
-> Authoring (creating companies, editing pipelines, configuring
+> **Read + approve + steer, don't build.** Following the official
+> Braavolabs design principle (`docs/DESIGN-BRIEF.md` §2.8 in the web
+> repo), the mobile app scopes itself to monitoring + decisioning.
+> Authoring (creating workspaces, editing pipelines, configuring
 > integrations) stays on the web.
+
+## New in v2
+
+- **Run detail with mid-run control** — open a live run, watch its steps,
+  **steer the agent** (inject guidance), and **answer an `ask_user`
+  question** to resume it — all from your pocket.
+- **Push deep-links** — a run notification opens straight to that run.
+- **Offline / on-device mode** — Settings → Offline toggles a device-level
+  preference + an on-device Gemma seam (`lib/onDeviceLLM`). The native model
+  binding ships with a standalone EAS build (see `docs/on-device-inference.md`);
+  until then it falls back to the cloud BYOK router.
+- **Workspace terminology** + i18n across all 6 locales (en/tr/es/de/fr/ar).
 
 ## Stack
 

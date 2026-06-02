@@ -9,6 +9,14 @@ interface AppState {
   tenantId: string | null;
   user: { id: string; email: string; name: string | null } | null;
   hydrated: boolean;
+  /**
+   * Offline / on-device mode. When true the app
+   * prefers the on-device model (Gemma 3n via the native seam in
+   * lib/onDeviceLLM) and avoids cloud egress — a cost + privacy switch.
+   * It's a device preference, not session state, so clearAuth() leaves
+   * it untouched on logout.
+   */
+  offlineMode: boolean;
   setAuth: (
     token: string,
     tenantId: string,
@@ -17,6 +25,7 @@ interface AppState {
   ) => void;
   clearAuth: () => void;
   setUser: (user: AppState["user"]) => void;
+  setOfflineMode: (offlineMode: boolean) => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -27,10 +36,12 @@ export const useAppStore = create<AppState>()(
       tenantId: null,
       user: null,
       hydrated: false,
+      offlineMode: false,
       setAuth: (token, tenantId, user, refreshToken) =>
         set({ token, tenantId, user, refreshToken: refreshToken ?? null }),
       clearAuth: () => set({ token: null, tenantId: null, refreshToken: null, user: null }),
       setUser: (user) => set({ user }),
+      setOfflineMode: (offlineMode) => set({ offlineMode }),
     }),
     {
       name: "braavolabs-auth",

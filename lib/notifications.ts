@@ -159,7 +159,7 @@ export function resolveNotificationRoute(
       return "/drafts";
     case "run": {
       const id = safeId(data.id);
-      return id ? `/workflows/${id}` : "/(tabs)/workflows";
+      return id ? `/runs/${id}` : "/(tabs)/workflows";
     }
     case "company": {
       const id = safeId(data.id);
