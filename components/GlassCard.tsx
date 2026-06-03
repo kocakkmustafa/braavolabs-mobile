@@ -40,8 +40,8 @@ export function GlassCard({
           borderRadius: 20,
           overflow: "hidden",
           borderWidth: 1,
-          borderColor: borderColor ?? "rgba(255,255,255,0.05)",
-          backgroundColor: tint ?? "rgba(15,18,25,0.6)",
+          borderColor: borderColor ?? "#232833",
+          backgroundColor: tint ?? "rgba(20,23,31,0.72)",
           padding,
         },
         style as ViewStyle,
@@ -56,6 +56,18 @@ export function GlassCard({
           left: 0,
           right: 0,
           bottom: 0,
+        }}
+      />
+      {/* THE FORGE — arc-blue rim light on the top edge */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 18,
+          right: 18,
+          height: 1,
+          backgroundColor: "rgba(59,130,246,0.45)",
         }}
       />
       {children}
