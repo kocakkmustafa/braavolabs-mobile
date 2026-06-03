@@ -112,7 +112,7 @@ export default function DashboardScreen() {
               }}
             >
               <LinearGradient
-                colors={["#00d1ff", "#4060ff", "#6d11ad"]}
+                colors={["#60A5FA", "#3B82F6", "#2563EB"]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={{
@@ -223,9 +223,9 @@ export default function DashboardScreen() {
             style={({ pressed }) => ({
               opacity: pressed ? 0.85 : 1,
               borderRadius: 20,
-              backgroundColor: "rgba(251,191,36,0.06)",
+              backgroundColor: "rgba(255,122,26,0.06)",
               borderWidth: 1,
-              borderColor: "rgba(251,191,36,0.30)",
+              borderColor: "rgba(255,122,26,0.30)",
               marginBottom: 16,
               shadowColor: colors.warning,
               shadowOpacity: 0.2,
@@ -247,7 +247,7 @@ export default function DashboardScreen() {
                   width: 36,
                   height: 36,
                   borderRadius: 10,
-                  backgroundColor: "rgba(251,191,36,0.18)",
+                  backgroundColor: "rgba(255,122,26,0.18)",
                   alignItems: "center",
                   justifyContent: "center",
                 }}

@@ -153,8 +153,8 @@ export default function RunDetailScreen() {
             {/* Run-level error */}
             {run.error ? (
               <GlassCard
-                tint="rgba(248,113,113,0.06)"
-                borderColor="rgba(248,113,113,0.22)"
+                tint="rgba(255,77,77,0.06)"
+                borderColor="rgba(255,77,77,0.22)"
                 style={{ marginBottom: 12 }}
               >
                 <Text style={{ fontSize: 12, color: colors.danger, fontFamily: "Inter_400Regular", lineHeight: 18 }}>
@@ -203,7 +203,7 @@ export default function RunDetailScreen() {
 
             {/* Steer this run (mid-run guidance) */}
             {isLive ? (
-              <GlassCard borderColor="rgba(0,209,255,0.18)" style={{ marginBottom: 12 }}>
+              <GlassCard borderColor="rgba(59,130,246,0.18)" style={{ marginBottom: 12 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
                   <Icon name="alt_route" size={16} color={colors.cyanBright} />
                   <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>

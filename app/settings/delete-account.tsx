@@ -103,7 +103,7 @@ export default function DeleteAccountScreen() {
             marginTop: 24,
             paddingVertical: 14,
             borderRadius: 12,
-            backgroundColor: ready ? colors.danger : "rgba(248,113,113,0.2)",
+            backgroundColor: ready ? colors.danger : "rgba(255,77,77,0.2)",
             alignItems: "center",
             opacity: loading ? 0.6 : 1,
           }}

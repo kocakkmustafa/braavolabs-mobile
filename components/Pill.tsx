@@ -16,34 +16,34 @@ const TONE: Record<
   { bg: string; border: string; text: string }
 > = {
   cyan: {
-    bg: "rgba(0,209,255,0.10)",
-    border: "rgba(0,209,255,0.25)",
-    text: "#a4e6ff",
+    bg: "rgba(59,130,246,0.10)",
+    border: "rgba(59,130,246,0.25)",
+    text: "#60A5FA",
   },
   purple: {
-    bg: "rgba(109,17,173,0.18)",
-    border: "rgba(192,132,252,0.25)",
-    text: "#e0b6ff",
+    bg: "rgba(125,211,252,0.10)",
+    border: "rgba(125,211,252,0.25)",
+    text: "#7DD3FC",
   },
   amber: {
-    bg: "rgba(251,191,36,0.10)",
-    border: "rgba(251,191,36,0.25)",
-    text: "#fbbf24",
+    bg: "rgba(255,122,26,0.10)",
+    border: "rgba(255,122,26,0.30)",
+    text: "#FF7A1A",
   },
   green: {
-    bg: "rgba(52,211,153,0.10)",
-    border: "rgba(52,211,153,0.25)",
-    text: "#34d399",
+    bg: "rgba(59,130,246,0.10)",
+    border: "rgba(59,130,246,0.25)",
+    text: "#3B82F6",
   },
   red: {
-    bg: "rgba(248,113,113,0.10)",
-    border: "rgba(248,113,113,0.25)",
-    text: "#f87171",
+    bg: "rgba(255,77,77,0.10)",
+    border: "rgba(255,77,77,0.30)",
+    text: "#FF4D4D",
   },
   muted: {
-    bg: "rgba(255,255,255,0.04)",
-    border: "rgba(255,255,255,0.08)",
-    text: "#859399",
+    bg: "rgba(20,23,31,0.55)",
+    border: "#232833",
+    text: "#9AA3B2",
   },
 };
 

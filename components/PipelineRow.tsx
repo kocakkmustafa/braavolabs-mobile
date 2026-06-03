@@ -55,9 +55,9 @@ export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
             width: 36,
             height: 36,
             borderRadius: 10,
-            backgroundColor: "rgba(0,209,255,0.10)",
+            backgroundColor: "rgba(59,130,246,0.10)",
             borderWidth: 1,
-            borderColor: "rgba(0,209,255,0.20)",
+            borderColor: "rgba(59,130,246,0.20)",
             alignItems: "center",
             justifyContent: "center",
           }}

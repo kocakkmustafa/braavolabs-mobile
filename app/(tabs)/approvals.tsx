@@ -212,9 +212,9 @@ function ApprovalCard({
             width: 36,
             height: 36,
             borderRadius: 10,
-            backgroundColor: "rgba(251,191,36,0.10)",
+            backgroundColor: "rgba(255,122,26,0.10)",
             borderWidth: 1,
-            borderColor: "rgba(251,191,36,0.20)",
+            borderColor: "rgba(255,122,26,0.20)",
             alignItems: "center",
             justifyContent: "center",
           }}

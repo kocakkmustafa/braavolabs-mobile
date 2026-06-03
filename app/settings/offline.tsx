@@ -71,12 +71,12 @@ export default function OfflineSettings() {
                 width: 36,
                 height: 36,
                 borderRadius: 10,
-                backgroundColor: "rgba(0,209,255,0.10)",
+                backgroundColor: "rgba(59,130,246,0.10)",
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <Icon name="cloud_off" size={18} color="#a4e6ff" />
+              <Icon name="cloud_off" size={18} color="#60A5FA" />
             </View>
             <View style={{ flex: 1 }}>
               <Text
@@ -106,8 +106,8 @@ export default function OfflineSettings() {
 
         {/* Availability state — honest about the device-build requirement. */}
         <GlassCard
-          tint={available ? "rgba(52,211,153,0.06)" : "rgba(251,191,36,0.06)"}
-          borderColor={available ? "rgba(52,211,153,0.30)" : "rgba(251,191,36,0.30)"}
+          tint={available ? "rgba(59,130,246,0.06)" : "rgba(255,122,26,0.06)"}
+          borderColor={available ? "rgba(59,130,246,0.30)" : "rgba(255,122,26,0.30)"}
           padding={12}
           style={{ marginBottom: 16, flexDirection: "row", alignItems: "center", gap: 10 }}
         >
@@ -157,7 +157,7 @@ export default function OfflineSettings() {
                 borderBottomColor: "rgba(255,255,255,0.04)",
               }}
             >
-              <Icon name="memory" size={18} color="#e0b6ff" />
+              <Icon name="memory" size={18} color="#7DD3FC" />
               <View style={{ flex: 1 }}>
                 <Text
                   style={{

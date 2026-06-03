@@ -19,32 +19,32 @@ const SEV_TONE: Record<
   { color: string; bg: string; border: string; pillTone: "red" | "amber" | "cyan"; iconBg: string }
 > = {
   CRITICAL: {
-    color: "#f87171",
-    bg: "rgba(248,113,113,0.06)",
-    border: "rgba(248,113,113,0.25)",
+    color: "#FF4D4D",
+    bg: "rgba(255,77,77,0.06)",
+    border: "rgba(255,77,77,0.25)",
     pillTone: "red",
-    iconBg: "rgba(248,113,113,0.18)",
+    iconBg: "rgba(255,77,77,0.18)",
   },
   HIGH: {
-    color: "#f87171",
-    bg: "rgba(248,113,113,0.06)",
-    border: "rgba(248,113,113,0.25)",
+    color: "#FF4D4D",
+    bg: "rgba(255,77,77,0.06)",
+    border: "rgba(255,77,77,0.25)",
     pillTone: "red",
-    iconBg: "rgba(248,113,113,0.18)",
+    iconBg: "rgba(255,77,77,0.18)",
   },
   MEDIUM: {
-    color: "#fbbf24",
-    bg: "rgba(251,191,36,0.05)",
-    border: "rgba(251,191,36,0.20)",
+    color: "#FF7A1A",
+    bg: "rgba(255,122,26,0.05)",
+    border: "rgba(255,122,26,0.20)",
     pillTone: "amber",
-    iconBg: "rgba(251,191,36,0.18)",
+    iconBg: "rgba(255,122,26,0.18)",
   },
   LOW: {
-    color: "#a4e6ff",
-    bg: "rgba(0,209,255,0.04)",
-    border: "rgba(0,209,255,0.15)",
+    color: "#60A5FA",
+    bg: "rgba(59,130,246,0.06)",
+    border: "rgba(59,130,246,0.18)",
     pillTone: "cyan",
-    iconBg: "rgba(0,209,255,0.18)",
+    iconBg: "rgba(59,130,246,0.18)",
   },
 };
 

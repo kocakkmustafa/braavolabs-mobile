@@ -157,8 +157,8 @@ export default function WorkflowDetail() {
 
             {feedback && (
               <GlassCard
-                tint="rgba(52,211,153,0.06)"
-                borderColor="rgba(52,211,153,0.20)"
+                tint="rgba(59,130,246,0.06)"
+                borderColor="rgba(59,130,246,0.20)"
                 padding={12}
                 style={{
                   flexDirection: "row",

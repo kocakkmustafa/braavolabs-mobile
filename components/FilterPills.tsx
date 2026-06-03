@@ -42,10 +42,10 @@ export function FilterPills<T extends string>({
                 borderRadius: 999,
                 borderWidth: 1,
                 borderColor: active
-                  ? "rgba(0,209,255,0.45)"
+                  ? "rgba(59,130,246,0.45)"
                   : "rgba(255,255,255,0.08)",
                 backgroundColor: active
-                  ? "rgba(0,209,255,0.06)"
+                  ? "rgba(59,130,246,0.06)"
                   : "rgba(255,255,255,0.02)",
               }}
             >

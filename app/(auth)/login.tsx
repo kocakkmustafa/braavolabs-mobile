@@ -204,11 +204,11 @@ export default function LoginScreen() {
             {error && (
               <View
                 style={{
-                  backgroundColor: "rgba(248,113,113,0.10)",
+                  backgroundColor: "rgba(255,77,77,0.10)",
                   borderRadius: 12,
                   padding: 12,
                   borderWidth: 1,
-                  borderColor: "rgba(248,113,113,0.25)",
+                  borderColor: "rgba(255,77,77,0.25)",
                 }}
               >
                 <Text

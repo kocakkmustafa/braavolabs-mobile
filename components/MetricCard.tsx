@@ -8,11 +8,11 @@ import { Skeleton } from "./Skeleton";
 export type MetricTone = "cyan" | "purple" | "amber" | "green" | "red";
 
 const TONE: Record<MetricTone, { bg: string; color: string }> = {
-  cyan: { bg: "rgba(0,209,255,0.10)", color: colors.cyanLight },
-  purple: { bg: "rgba(109,17,173,0.18)", color: colors.purpleLight },
-  amber: { bg: "rgba(251,191,36,0.10)", color: colors.warning },
-  green: { bg: "rgba(52,211,153,0.10)", color: colors.success },
-  red: { bg: "rgba(248,113,113,0.10)", color: colors.danger },
+  cyan: { bg: "rgba(59,130,246,0.10)", color: colors.cyanLight },
+  purple: { bg: "rgba(37,99,235,0.18)", color: colors.purpleLight },
+  amber: { bg: "rgba(255,122,26,0.10)", color: colors.warning },
+  green: { bg: "rgba(59,130,246,0.10)", color: colors.success },
+  red: { bg: "rgba(255,77,77,0.10)", color: colors.danger },
 };
 
 interface MetricCardProps {
