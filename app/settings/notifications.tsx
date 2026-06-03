@@ -56,16 +56,16 @@ const CHANNELS: Array<{
 ];
 
 const TONE_BG: Record<string, string> = {
-  amber: "rgba(251,191,36,0.10)",
-  red: "rgba(248,113,113,0.10)",
-  cyan: "rgba(0,209,255,0.10)",
-  purple: "rgba(109,17,173,0.18)",
+  amber: "rgba(255,122,26,0.10)",
+  red: "rgba(255,77,77,0.10)",
+  cyan: "rgba(59,130,246,0.10)",
+  purple: "rgba(125,211,252,0.14)",
 };
 const TONE_FG: Record<string, string> = {
-  amber: "#fbbf24",
-  red: "#f87171",
-  cyan: "#a4e6ff",
-  purple: "#e0b6ff",
+  amber: "#FF7A1A",
+  red: "#FF4D4D",
+  cyan: "#60A5FA",
+  purple: "#7DD3FC",
 };
 
 export default function NotificationsSettings() {
@@ -127,8 +127,8 @@ export default function NotificationsSettings() {
 
         {systemGranted === false && (
           <GlassCard
-            tint="rgba(251,191,36,0.06)"
-            borderColor="rgba(251,191,36,0.30)"
+            tint="rgba(255,122,26,0.06)"
+            borderColor="rgba(255,122,26,0.30)"
             padding={12}
             style={{
               marginBottom: 16,

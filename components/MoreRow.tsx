@@ -6,10 +6,10 @@ import { colors } from "../lib/theme";
 export type MoreRowTone = "cyan" | "purple" | "amber" | "red" | "muted";
 
 const TONE: Record<MoreRowTone, { bg: string; color: string }> = {
-  cyan: { bg: "rgba(0,209,255,0.10)", color: colors.cyanLight },
-  purple: { bg: "rgba(109,17,173,0.18)", color: colors.purpleLight },
-  amber: { bg: "rgba(251,191,36,0.10)", color: colors.warning },
-  red: { bg: "rgba(248,113,113,0.10)", color: colors.danger },
+  cyan: { bg: "rgba(59,130,246,0.10)", color: colors.cyanLight },
+  purple: { bg: "rgba(37,99,235,0.18)", color: colors.purpleLight },
+  amber: { bg: "rgba(255,122,26,0.10)", color: colors.warning },
+  red: { bg: "rgba(255,77,77,0.10)", color: colors.danger },
   muted: { bg: "rgba(255,255,255,0.04)", color: colors.textSecondary },
 };
 

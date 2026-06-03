@@ -5,61 +5,77 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // Voids
-        "void-deepest": "#050810",
-        "void-base": "#0a0d14",
-        "void-surface": "#0f1219",
-        "void-elevated": "#1a1e28",
+        // ── THE FORGE — semantic tokens (prefer these in new code) ──
+        void: "#06070A",
+        obsidian: "#0B0D12",
+        gunmetal: "#14171F",
+        steel: "#232833",
+        "steel-hi": "#3A4150",
+        arc: "#3B82F6",
+        "arc-bright": "#60A5FA",
+        plasma: "#7DD3FC",
+        ember: "#FF7A1A",
+        molten: "#FF4D4D",
+        "text-hi": "#E8EBF0",
+        "text-mid": "#9AA3B2",
+        "text-dim": "#5B6473",
 
-        // Cobalt (logo rim light)
-        "cobalt-glow": "#1a3aff",
-        "cobalt-deep": "#0033cc",
-        "cobalt-shadow": "#001a66",
+        // ── Prior keys, remapped to FORGE values (screens re-skin automatically) ──
+        // Voids / surfaces
+        "void-deepest": "#050609",
+        "void-base": "#06070A",
+        "void-surface": "#0B0D12",
+        "void-elevated": "#14171F",
 
-        // Cyan
-        "cyan-bright": "#00d1ff",
-        "cyan-light": "#a4e6ff",
+        // Arc (was cobalt — the emblem rim light)
+        "cobalt-glow": "#3B82F6",
+        "cobalt-deep": "#2563EB",
+        "cobalt-shadow": "#1E3A8A",
 
-        // Purple
-        "purple-bright": "#6d11ad",
-        "purple-light": "#e0b6ff",
+        // Arc-bright / plasma (was cyan)
+        "cyan-bright": "#60A5FA",
+        "cyan-light": "#7DD3FC",
+
+        // Ember / molten (was purple)
+        "purple-bright": "#FF7A1A",
+        "purple-light": "#FFB07A",
 
         // Steel (hammered metal)
-        "steel-highlight": "#c8ced6",
-        "steel-mid": "#6b7280",
-        "steel-shadow": "#2d3340",
+        "steel-highlight": "#3A4150",
+        "steel-mid": "#5B6473",
+        "steel-shadow": "#232833",
 
         // Text
-        "text-primary": "#e1e2eb",
-        "text-secondary": "#bbc9cf",
-        "text-muted": "#859399",
-        "text-faint": "#3c494e",
+        "text-primary": "#E8EBF0",
+        "text-secondary": "#9AA3B2",
+        "text-muted": "#9AA3B2",
+        "text-faint": "#5B6473",
 
-        // Semantic
-        success: "#34d399",
-        warning: "#fbbf24",
-        danger: "#f87171",
-        info: "#a4e6ff",
+        // Semantic (FORGE: ok = arc, energy = ember, danger = molten)
+        success: "#3B82F6",
+        warning: "#FF7A1A",
+        danger: "#FF4D4D",
+        info: "#60A5FA",
 
         // Status
-        "status-running": "#00d1ff",
-        "status-completed": "#34d399",
-        "status-paused": "#fbbf24",
-        "status-failed": "#f87171",
-        "status-cancelled": "#c084fc",
+        "status-running": "#FF7A1A",
+        "status-completed": "#3B82F6",
+        "status-paused": "#3A4150",
+        "status-failed": "#FF4D4D",
+        "status-cancelled": "#5B6473",
 
         // Legacy aliases (kept while screens migrate)
-        background: "#0a0d14",
-        surface: "#0f1219",
-        "on-surface": "#e1e2eb",
-        "on-surface-variant": "#bbc9cf",
-        primary: "#a4e6ff",
-        "primary-container": "#00d1ff",
-        secondary: "#e0b6ff",
-        "secondary-container": "#6d11ad",
-        outline: "#859399",
-        "outline-variant": "#3c494e",
-        error: "#f87171",
+        background: "#06070A",
+        surface: "#0B0D12",
+        "on-surface": "#E8EBF0",
+        "on-surface-variant": "#9AA3B2",
+        primary: "#60A5FA",
+        "primary-container": "#3B82F6",
+        secondary: "#7DD3FC",
+        "secondary-container": "#2563EB",
+        outline: "#5B6473",
+        "outline-variant": "#232833",
+        error: "#FF4D4D",
       },
       fontFamily: {
         display: ["SpaceGrotesk_700Bold"],
@@ -71,8 +87,10 @@ module.exports = {
         mono: ["JetBrainsMono_400Regular"],
       },
       borderRadius: {
-        xl: "1rem",
+        lg: "1rem", // 16
+        xl: "1.25rem", // 20 — FORGE card radius
         "2xl": "1.25rem",
+        "3xl": "1.5rem", // 24 — FORGE hero radius
       },
     },
   },

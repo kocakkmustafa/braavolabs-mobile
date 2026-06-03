@@ -5,11 +5,13 @@
  * AsyncStorage so it survives app restarts. Arabic flips RTL mode at
  * the platform level on switch, with a "restart the app to apply"
  * banner since Expo Router doesn't re-layout live.
+ *
+ * THE FORGE re-skin: steel rows, arc-active selected locale, check icon.
  */
 
 import { Pressable, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { colors } from "../../lib/theme";
+import { colors, radii } from "../../lib/theme";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
@@ -34,6 +36,23 @@ export default function LanguageScreen() {
       <MeshBackground />
       <BackHeader title={t("settings.language")} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
+        {/* ── Section label ───────────────────────────────────────────── */}
+        <Text
+          style={{
+            fontSize: 11,
+            fontWeight: "600",
+            fontFamily: "Inter_600SemiBold",
+            color: colors.textFaint,
+            textTransform: "uppercase",
+            letterSpacing: 0.8,
+            paddingHorizontal: 4,
+            marginBottom: 8,
+          }}
+        >
+          {t("settings.language")}
+        </Text>
+
+        {/* ── Locale list — steel rows ─────────────────────────────── */}
         <GlassCard padding={0} style={{ marginBottom: 16 }}>
           {OPTIONS.map((opt, i) => {
             const isSelected = current === opt.code;
@@ -54,39 +73,43 @@ export default function LanguageScreen() {
                   alignItems: "center",
                   gap: 12,
                   opacity: pressed ? 0.7 : 1,
+                  // arc tint on selected row
+                  backgroundColor: isSelected
+                    ? "rgba(59,130,246,0.07)"
+                    : "transparent",
                   borderBottomWidth: i === OPTIONS.length - 1 ? 0 : 1,
-                  borderBottomColor: "rgba(255,255,255,0.04)",
+                  borderBottomColor: colors.glassBorder,
                   minHeight: 52,
                 })}
               >
+                {/* Language globe icon tinted per selection */}
                 <View
                   style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: 11,
-                    borderWidth: 2,
-                    borderColor: isSelected ? colors.cyanBright : colors.textFaint,
+                    width: 36,
+                    height: 36,
+                    borderRadius: radii.sm,
+                    backgroundColor: isSelected
+                      ? "rgba(59,130,246,0.12)"
+                      : "rgba(58,65,80,0.40)",
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
-                  {isSelected && (
-                    <View
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: 5,
-                        backgroundColor: colors.cyanBright,
-                      }}
-                    />
-                  )}
+                  <Icon
+                    name="language"
+                    size={18}
+                    color={isSelected ? colors.cobaltGlow : colors.textFaint}
+                  />
                 </View>
-                <View style={{ flex: 1 }}>
+
+                {/* Native + English label */}
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text
                     style={{
                       fontSize: 15,
-                      color: colors.textPrimary,
-                      fontFamily: "Inter_500Medium",
+                      fontWeight: "600",
+                      fontFamily: "Inter_600SemiBold",
+                      color: isSelected ? colors.cyanBright : colors.textPrimary,
                     }}
                   >
                     {opt.native}
@@ -94,7 +117,7 @@ export default function LanguageScreen() {
                   <Text
                     style={{
                       fontSize: 11,
-                      color: colors.textMuted,
+                      color: colors.textFaint,
                       fontFamily: "Inter_400Regular",
                       marginTop: 2,
                     }}
@@ -103,18 +126,34 @@ export default function LanguageScreen() {
                     {opt.rtl ? " · RTL" : ""}
                   </Text>
                 </View>
-                {opt.rtl && (
-                  <Icon name="format_textdirection_r_to_l" size={16} color={colors.textMuted} />
+
+                {/* RTL badge */}
+                {opt.rtl && !isSelected && (
+                  <Icon
+                    name="format_textdirection_r_to_l"
+                    size={16}
+                    color={colors.textFaint}
+                  />
+                )}
+
+                {/* Arc check icon for active locale */}
+                {isSelected && (
+                  <Icon
+                    name="check_circle"
+                    size={20}
+                    color={colors.cobaltGlow}
+                  />
                 )}
               </Pressable>
             );
           })}
         </GlassCard>
 
+        {/* ── Footer note ─────────────────────────────────────────────── */}
         <Text
           style={{
             fontSize: 11,
-            color: colors.textMuted,
+            color: colors.textFaint,
             paddingHorizontal: 4,
             lineHeight: 16,
             fontFamily: "Inter_400Regular",

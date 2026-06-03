@@ -63,10 +63,44 @@ export default function DraftsScreen() {
       ? "ALL"
       : companies.find((c) => c.id === activeCompanyId)?.name ?? "ALL";
 
+  const pendingCount = drafts.filter((d) => d.status === "DRAFT").length;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
-      <BackHeader title={t("nav.drafts")} />
+
+      {/* Header — title + pending badge in the subtitle slot */}
+      <BackHeader
+        title={
+          <View style={{ gap: 2 }}>
+            <Text
+              style={{
+                fontFamily: "SpaceGrotesk_700Bold",
+                fontSize: 26,
+                fontWeight: "700",
+                color: colors.textPrimary,
+                letterSpacing: -0.4,
+                textTransform: "uppercase",
+                lineHeight: 28,
+              }}
+            >
+              {t("nav.drafts")}
+            </Text>
+            {loaded && pendingCount > 0 && (
+              <Text
+                style={{
+                  fontFamily: "Inter_400Regular",
+                  fontSize: 11,
+                  color: colors.textFaint,
+                  letterSpacing: 0.1,
+                }}
+              >
+                {pendingCount} awaiting review
+              </Text>
+            )}
+          </View>
+        }
+      />
 
       {companies.length > 0 && (
         <FilterPills
@@ -80,23 +114,23 @@ export default function DraftsScreen() {
       )}
 
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.cyanBright}
+            tintColor={colors.cobaltGlow}
           />
         }
       >
         {!loaded ? (
           <View style={{ gap: 12 }}>
             {[1, 2, 3].map((i) => (
-              <Skeleton key={i} height={160} radius={20} />
+              <Skeleton key={i} height={168} radius={20} />
             ))}
           </View>
         ) : drafts.length === 0 ? (
-          <GlassCard>
+          <GlassCard style={{ marginTop: 8 }}>
             <EmptyState
               icon="article"
               title={t("drafts.noDrafts")}
@@ -137,7 +171,9 @@ function DraftCard({
   onDecide: (send: boolean) => void | Promise<void>;
 }) {
   const isPending = draft.status === "DRAFT";
-  const channelTone =
+
+  // Channel pill tone: linkedin/blog → plasma (purple slot), else arc (cyan slot)
+  const channelTone: "cyan" | "purple" =
     /linkedin/i.test(draft.channel) || /blog/i.test(draft.channel)
       ? "purple"
       : "cyan";
@@ -156,7 +192,8 @@ function DraftCard({
   };
 
   return (
-    <GlassCard>
+    <GlassCard padding={17}>
+      {/* Row 1: channel pill + status dot + time */}
       <View
         style={{
           flexDirection: "row",
@@ -166,7 +203,8 @@ function DraftCard({
         }}
       >
         <Pill tone={channelTone}>{draft.channel}</Pill>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <StatusDot
             status={draft.status === "DRAFT" ? "paused" : "completed"}
             size={6}
@@ -174,15 +212,17 @@ function DraftCard({
           <Text
             style={{
               fontSize: 11,
-              color: colors.textMuted,
+              color: colors.textFaint,
               textTransform: "capitalize",
-              fontFamily: "Inter_500Medium",
+              fontFamily: "Inter_400Regular",
             }}
           >
             {draft.status.toLowerCase()}
           </Text>
         </View>
+
         <View style={{ flex: 1 }} />
+
         <Text
           style={{
             fontSize: 11,
@@ -194,44 +234,76 @@ function DraftCard({
         </Text>
       </View>
 
+      {/* Title */}
       {draft.title && (
         <Text
           style={{
             color: colors.textPrimary,
-            fontSize: 15,
-            fontFamily: "Inter_600SemiBold",
-            fontWeight: "600",
-            marginBottom: 6,
+            fontSize: 14.5,
+            fontFamily: "Inter_500Medium",
+            fontWeight: "500",
+            marginBottom: 4,
+            letterSpacing: -0.1,
           }}
         >
           {draft.title}
         </Text>
       )}
-      <Text
-        numberOfLines={2}
+
+      {/* Run · channel mono note — mirrors "run_7f3a · agent:content" in the mock */}
+      {draft.pipelineRunId ? (
+        <Text
+          style={{
+            fontSize: 12,
+            color: colors.textFaint,
+            fontFamily: "Inter_400Regular",
+            marginBottom: 10,
+          }}
+        >
+          {`${draft.pipelineRunId} · agent:${draft.channel.toLowerCase()}`}
+        </Text>
+      ) : null}
+
+      {/* Preview text with arc left-border */}
+      <View
         style={{
-          color: colors.textMuted,
-          fontSize: 12,
-          lineHeight: 19,
-          fontFamily: "Inter_400Regular",
+          borderLeftWidth: 2,
+          borderLeftColor: colors.cobaltGlow,
+          paddingLeft: 11,
+          marginBottom: isPending ? 0 : 2,
         }}
       >
-        {draft.content}
-      </Text>
+        <Text
+          numberOfLines={2}
+          style={{
+            color: colors.textSecondary,
+            fontSize: 13,
+            lineHeight: 19.5,
+            fontFamily: "Inter_400Regular",
+          }}
+        >
+          {draft.content}
+        </Text>
+      </View>
 
+      {/* Action row — only for pending drafts */}
       {isPending && (
-        <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
           <Button
-            variant="ghost"
-            onPress={() => confirm(false)}
-            icon="check"
+            variant="primary"
+            onPress={() => confirm(true)}
             style={{ flex: 1 }}
             fullWidth
           >
-            Approve
-          </Button>
-          <Button onPress={() => confirm(true)} icon="send" style={{ flex: 1 }} fullWidth>
             Publish
+          </Button>
+          <Button
+            variant="ghost"
+            onPress={() => confirm(false)}
+            style={{ flex: 1 }}
+            fullWidth
+          >
+            Edit
           </Button>
         </View>
       )}

@@ -1,24 +1,58 @@
-import { useCallback, useState } from "react";
-import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { ReactNode, useCallback, useState } from "react";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
+import { useRouter } from "expo-router";
 import { useAppStore } from "../../lib/store";
 import { api, type Pipeline, type Run } from "../../lib/api";
-import { colors } from "../../lib/theme";
+import { colors, gradients, radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { currency, percent } from "../../lib/format";
+import { timeAgo } from "../../lib/timeAgo";
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
 import { GlassCard } from "../../components/GlassCard";
-import { PipelineRow } from "../../components/PipelineRow";
-import { RunRow } from "../../components/RunRow";
+import { StatusDot } from "../../components/StatusDot";
 import { Skeleton } from "../../components/Skeleton";
 import { SectionHead } from "../../components/SectionHead";
 import { EmptyState } from "../../components/EmptyState";
 import { useT } from "../../lib/i18n";
 
+// ─── status helpers ────────────────────────────────────────────────────────────
+
+type DotStatus = "running" | "completed" | "failed" | "paused" | "draft";
+
+const PIPELINE_DOT: Record<string, DotStatus> = {
+  ACTIVE: "running",
+  RUNNING: "running",
+  PAUSED: "paused",
+  COMPLETED: "completed",
+  FAILED: "failed",
+  DRAFT: "draft",
+};
+
+const RUN_DOT: Record<string, DotStatus> = {
+  RUNNING: "running",
+  COMPLETED: "completed",
+  FAILED: "failed",
+  CANCELLED: "paused",
+  PENDING: "paused",
+};
+
+const RUN_DOT_COLOR: Record<string, string> = {
+  RUNNING: colors.statusRunning,  // ember
+  COMPLETED: colors.statusCompleted, // arc
+  FAILED: colors.statusFailed,    // molten
+  CANCELLED: colors.statusCancelled,
+  PENDING: colors.statusPaused,
+};
+
+// ─── screen ───────────────────────────────────────────────────────────────────
+
 export default function WorkflowsScreen() {
   const t = useT();
   const token = useAppStore((s) => s.token);
+  const router = useRouter();
 
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -72,8 +106,9 @@ export default function WorkflowsScreen() {
         title={t("nav.workflowsTitle")}
         subtitle={`${runningCount} running · ${stats.totalRuns} total runs`}
       />
+
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 120 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -81,90 +116,319 @@ export default function WorkflowsScreen() {
             tintColor={colors.cyanBright}
           />
         }
+        showsVerticalScrollIndicator={false}
       >
-        {/* 3-up tiny stats */}
-        <View style={{ flexDirection: "row", gap: 8, marginBottom: 16 }}>
-          <Stat value={String(stats.totalRuns)} label={t("workflows.runs")} />
-          <Stat value={percent(stats.successRate)} label={t("workflows.success")} color={colors.success} />
-          <Stat value={currency(stats.cost)} label={t("workflows.spend")} />
+        {/* ── 3-up KPI row ── */}
+        <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
+          <KpiTile value={String(stats.totalRuns)} label={t("workflows.runs")} />
+          <KpiTile
+            value={percent(stats.successRate)}
+            label={t("workflows.success")}
+            accent={colors.statusCompleted}
+          />
+          <KpiTile value={currency(stats.cost)} label={t("workflows.spend")} />
         </View>
 
+        {/* ── Pipelines section ── */}
         <SectionHead title={t("workflows.pipelines")} />
-        <GlassCard style={{ marginBottom: 16 }} padding={16}>
-          {!loaded ? (
-            <View style={{ gap: 8 }}>
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} height={56} radius={12} />
-              ))}
-            </View>
-          ) : pipelines.length === 0 ? (
-            <EmptyState icon="account_tree" title={t("workflows.noPipelines")} />
-          ) : (
-            <View>
-              {pipelines.map((p, i) => (
-                <PipelineRow
-                  key={p.id}
-                  pipeline={p}
-                  isLast={i === pipelines.length - 1}
-                />
-              ))}
-            </View>
-          )}
-        </GlassCard>
 
+        {!loaded ? (
+          <GlassCard style={{ marginBottom: 14 }} padding={16}>
+            <View style={{ gap: 10 }}>
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} height={58} radius={radii.sm} />
+              ))}
+            </View>
+          </GlassCard>
+        ) : pipelines.length === 0 ? (
+          <GlassCard style={{ marginBottom: 14 }} padding={0}>
+            <EmptyState icon="account_tree" title={t("workflows.noPipelines")} />
+          </GlassCard>
+        ) : (
+          <View style={{ gap: 10, marginBottom: 14 }}>
+            {pipelines.map((p) => {
+              const upper = (p.status ?? "DRAFT").toUpperCase();
+              const dotStatus = PIPELINE_DOT[upper] ?? "draft";
+              const isLive = upper === "RUNNING" || upper === "ACTIVE";
+              // Derive schedule hint from description or name heuristics
+              const scheduleHint = p.description ?? null;
+
+              return (
+                <ForgeRow
+                  key={p.id}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    router.push(`/workflows/${p.id}`);
+                  }}
+                >
+                  {/* status dot */}
+                  <StatusDot status={dotStatus} ping={isLive} size={9} />
+
+                  {/* name + meta */}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 14.5,
+                        fontWeight: "500",
+                        color: colors.textPrimary,
+                        fontFamily: "Inter_600SemiBold",
+                      }}
+                    >
+                      {p.name}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 10.5,
+                        color: colors.textFaint,
+                        fontFamily: "SpaceGrotesk_700Bold",
+                        fontWeight: "400",
+                        marginTop: 2,
+                        letterSpacing: 0.1,
+                      }}
+                    >
+                      {`${p.steps?.length ?? 0} steps${scheduleHint ? ` · ${scheduleHint}` : ""}`}
+                    </Text>
+                  </View>
+
+                  {/* arc pill run button — btn-primary btn-sm */}
+                  <Pressable
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Run ${p.name}`}
+                    style={({ pressed }) => ({
+                      opacity: pressed ? 0.8 : 1,
+                      transform: [{ scale: pressed ? 0.96 : 1 }],
+                      borderRadius: radii.pill,
+                      overflow: "hidden",
+                      shadowColor: colors.cobaltGlow,
+                      shadowOpacity: 0.35,
+                      shadowRadius: 10,
+                      shadowOffset: { width: 0, height: 2 },
+                    })}
+                  >
+                    <LinearGradient
+                      colors={[gradients.brand[0], gradients.brand[1]]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={{
+                        paddingVertical: 8,
+                        paddingHorizontal: 14,
+                        borderRadius: radii.pill,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          color: "#fff",
+                          fontFamily: "Inter_600SemiBold",
+                          fontWeight: "600",
+                        }}
+                      >
+                        ▶
+                      </Text>
+                    </LinearGradient>
+                  </Pressable>
+                </ForgeRow>
+              );
+            })}
+          </View>
+        )}
+
+        {/* ── Recent runs section ── */}
         <SectionHead title={t("workflows.recentRuns")} action={t("workflows.seeAll")} />
-        <GlassCard padding={0}>
-          {!loaded ? (
-            <View style={{ gap: 6, padding: 14 }}>
+
+        {!loaded ? (
+          <GlassCard padding={16}>
+            <View style={{ gap: 8 }}>
               {[1, 2, 3, 4].map((i) => (
-                <Skeleton key={i} height={48} radius={8} />
+                <Skeleton key={i} height={50} radius={radii.sm} />
               ))}
             </View>
-          ) : runs.length === 0 ? (
+          </GlassCard>
+        ) : runs.length === 0 ? (
+          <GlassCard padding={0}>
             <EmptyState icon="bolt" title={t("workflows.noRuns")} />
-          ) : (
-            <View>
-              {runs.slice(0, 8).map((r, i, arr) => (
-                <RunRow key={r.id} run={r} isLast={i === arr.length - 1} />
-              ))}
-            </View>
-          )}
-        </GlassCard>
+          </GlassCard>
+        ) : (
+          <View style={{ gap: 10 }}>
+            {runs.slice(0, 8).map((r) => {
+              const statusUp = r.status as string;
+              const dotStatus = RUN_DOT[statusUp] ?? "paused";
+              const dotColor = RUN_DOT_COLOR[statusUp] ?? colors.textFaint;
+              const isRisk = statusUp === "FAILED";
+
+              return (
+                <ForgeRow
+                  key={r.id}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    router.push(`/runs/${r.id}`);
+                  }}
+                  borderAccent={isRisk ? colors.statusFailed : undefined}
+                >
+                  {/* ok / risk dot */}
+                  <StatusDot
+                    status={dotStatus}
+                    color={dotColor}
+                    ping={statusUp === "RUNNING"}
+                    size={9}
+                  />
+
+                  {/* run name + id·time */}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 14,
+                        fontWeight: "500",
+                        color: colors.textPrimary,
+                        fontFamily: "Inter_600SemiBold",
+                      }}
+                    >
+                      {`run_${r.id.slice(0, 6)}`}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: 10.5,
+                        color: colors.textFaint,
+                        fontFamily: "SpaceGrotesk_700Bold",
+                        fontWeight: "400",
+                        marginTop: 2,
+                        letterSpacing: 0.1,
+                      }}
+                    >
+                      {timeAgo(r.startedAt)}
+                    </Text>
+                  </View>
+
+                  {/* cost */}
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      color: colors.textSecondary,
+                      fontFamily: "SpaceGrotesk_700Bold",
+                      fontWeight: "600",
+                    }}
+                  >
+                    {currency(r.costUsd ?? 0, 2)}
+                  </Text>
+                </ForgeRow>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
     </View>
   );
 }
 
-function Stat({
+// ─── ForgeRow — flat steel-card list item ─────────────────────────────────────
+
+interface ForgeRowProps {
+  children: ReactNode;
+  onPress?: () => void;
+  /** Optional left-edge accent stripe colour (e.g. molten for risk). */
+  borderAccent?: string;
+}
+
+function ForgeRow({ children, onPress, borderAccent }: ForgeRowProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => ({
+        opacity: pressed ? 0.75 : 1,
+        transform: [{ scale: pressed ? 0.99 : 1 }],
+      })}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 13,
+          paddingVertical: 14,
+          paddingHorizontal: 15,
+          borderRadius: radii.md,
+          backgroundColor: "rgba(20,23,31,0.72)",
+          borderWidth: 1,
+          borderColor: colors.glassBorder,
+          overflow: "hidden",
+          position: "relative",
+        }}
+      >
+        {/* THE FORGE — arc-blue top-edge rim light */}
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 18,
+            right: 18,
+            height: 1,
+            backgroundColor: "rgba(59,130,246,0.40)",
+          }}
+        />
+        {/* Optional risk/status left-edge stripe */}
+        {borderAccent && (
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 2.5,
+              backgroundColor: borderAccent,
+              borderTopLeftRadius: radii.md,
+              borderBottomLeftRadius: radii.md,
+            }}
+          />
+        )}
+        {children}
+      </View>
+    </Pressable>
+  );
+}
+
+// ─── KpiTile — small metric chip ─────────────────────────────────────────────
+
+function KpiTile({
   value,
   label,
-  color,
+  accent,
 }: {
   value: string;
   label: string;
-  color?: string;
+  accent?: string;
 }) {
   return (
-    <GlassCard padding={12} style={{ flex: 1 }}>
+    <GlassCard padding={14} style={{ flex: 1 }}>
       <Text
         style={{
           fontSize: 22,
-          color: color ?? colors.textPrimary,
+          color: accent ?? colors.textPrimary,
           fontFamily: "SpaceGrotesk_700Bold",
           fontWeight: "700",
           letterSpacing: -0.5,
+          lineHeight: 26,
         }}
       >
         {value}
       </Text>
       <Text
         style={{
-          fontSize: 10,
-          color: colors.textMuted,
-          marginTop: 2,
+          fontSize: 9.5,
+          color: colors.textFaint,
+          marginTop: 4,
           textTransform: "uppercase",
-          letterSpacing: 0.6,
-          fontFamily: "Inter_600SemiBold",
+          letterSpacing: 0.14 * 10,
+          fontFamily: "SpaceGrotesk_700Bold",
           fontWeight: "600",
         }}
       >

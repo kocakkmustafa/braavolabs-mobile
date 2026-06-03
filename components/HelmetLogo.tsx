@@ -34,7 +34,7 @@ export function HelmetLogo({ size = 48, glow = true }: HelmetLogoProps) {
             right: -size * 0.3,
             bottom: -size * 0.3,
             borderRadius: size,
-            backgroundColor: "rgba(26,58,255,0.3)",
+            backgroundColor: "rgba(59,130,246,0.3)",
             // RN can't blur a backgroundColor in place; the radial-gradient
             // we want is approximated with a translucent disc. The Svg
             // below provides the highlight detail, which is what reads.
@@ -50,8 +50,8 @@ export function HelmetLogo({ size = 48, glow = true }: HelmetLogoProps) {
             <Stop offset="100%" stopColor="#2d3340" />
           </LinearGradient>
           <LinearGradient id="helmet-rim" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#00d1ff" />
-            <Stop offset="100%" stopColor="#1a3aff" />
+            <Stop offset="0%" stopColor="#60A5FA" />
+            <Stop offset="100%" stopColor="#3B82F6" />
           </LinearGradient>
         </Defs>
         {/* helmet silhouette — geometric warrior */}

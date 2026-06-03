@@ -3,7 +3,7 @@ import { Alert, RefreshControl, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type Approval } from "../../lib/api";
-import { colors } from "../../lib/theme";
+import { colors, radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { currency } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
@@ -18,6 +18,12 @@ import { Skeleton } from "../../components/Skeleton";
 import { useT } from "../../lib/i18n";
 
 type Tab = "PENDING" | "APPROVED" | "REJECTED";
+
+// Ember (#FF7A1A) — the FORGE "running / energy" accent, used as the
+// approval-card border and amount display color per the mock.
+const EMBER = "#FF7A1A";
+const EMBER_BG = "rgba(255,122,26,0.08)";
+const EMBER_BORDER = "rgba(255,122,26,0.35)";
 
 export default function ApprovalsScreen() {
   const t = useT();
@@ -130,7 +136,7 @@ export default function ApprovalsScreen() {
         {!loaded ? (
           <View style={{ gap: 12 }}>
             {[1, 2, 3].map((i) => (
-              <Skeleton key={i} height={170} radius={20} />
+              <Skeleton key={i} height={170} radius={radii.md} />
             ))}
           </View>
         ) : approvals.length === 0 ? (
@@ -172,6 +178,22 @@ export default function ApprovalsScreen() {
             ))}
           </View>
         )}
+
+        {/* Footer mono note — matches mock: "Polling every 10s · haptic on new" */}
+        {tab === "PENDING" && loaded && (
+          <Text
+            style={{
+              textAlign: "center",
+              marginTop: 20,
+              fontSize: 11,
+              fontFamily: "JetBrainsMono_400Regular",
+              color: colors.textFaint,
+              letterSpacing: 0.2,
+            }}
+          >
+            Polling every 10s · haptic on new
+          </Text>
+        )}
       </ScrollView>
     </View>
   );
@@ -205,131 +227,169 @@ function ApprovalCard({
       : "";
 
   return (
-    <GlassCard padding={16}>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
-        <View
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 10,
-            backgroundColor: "rgba(251,191,36,0.10)",
-            borderWidth: 1,
-            borderColor: "rgba(251,191,36,0.20)",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Icon name={icon} size={18} color={colors.warning} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text
-            style={{
-              fontSize: 14,
-              fontWeight: "600",
-              color: colors.textPrimary,
-              fontFamily: "Inter_600SemiBold",
-              lineHeight: 19,
-            }}
-          >
-            {reason}
-          </Text>
-          <Text
-            style={{
-              fontSize: 11,
-              color: colors.textMuted,
-              marginTop: 4,
-              fontFamily: "Inter_400Regular",
-            }}
-          >
-            {company ? `${company} · ` : ""}
-            {timeAgo(approval.createdAt)}
-          </Text>
-        </View>
+    // Ember-bordered card per FORGE mock (.mappr):
+    // border 1px solid rgba(255,122,26,.35), gradient bg from ember@8% to transparent
+    <View
+      style={{
+        borderRadius: radii.md,
+        borderWidth: 1,
+        borderColor: EMBER_BORDER,
+        backgroundColor: EMBER_BG,
+        overflow: "hidden",
+        // metal gradient base beneath ember tint
+        shadowColor: EMBER,
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.12,
+        shadowRadius: 12,
+        elevation: 3,
+      }}
+    >
+      <View style={{ padding: 15 }}>
+        {/* WHAT — white, 14px medium */}
         <Text
           style={{
-            fontSize: 22,
-            color: colors.warning,
+            fontSize: 14,
+            fontWeight: "500",
+            color: colors.textPrimary,
+            fontFamily: "Inter_500Medium",
+            lineHeight: 20,
+          }}
+        >
+          {reason}
+        </Text>
+
+        {/* WHY — agent/context + time, text-mid 12px */}
+        <Text
+          style={{
+            fontSize: 12,
+            color: colors.textSecondary,
+            marginTop: 3,
+            fontFamily: "Inter_400Regular",
+            lineHeight: 17,
+          }}
+        >
+          {company ? `${company} · ` : ""}
+          {timeAgo(approval.createdAt)}
+        </Text>
+
+        {/* Payload detail rows (collapsed context) */}
+        {Object.keys(approval.payload ?? {}).length > 0 && (
+          <View
+            style={{
+              marginTop: 10,
+              padding: 10,
+              borderRadius: radii.sm,
+              backgroundColor: "rgba(11,13,18,0.55)",
+              borderWidth: 1,
+              borderColor: "rgba(255,255,255,0.04)",
+            }}
+          >
+            {Object.entries(approval.payload)
+              .slice(0, 4)
+              .map(([k, v]) => (
+                <View
+                  key={k}
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    paddingVertical: 2,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: colors.textFaint,
+                      fontSize: 11,
+                      fontFamily: "Inter_400Regular",
+                    }}
+                  >
+                    {k}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      color: colors.textSecondary,
+                      fontSize: 11,
+                      fontFamily: "Inter_400Regular",
+                      flexShrink: 1,
+                      marginLeft: 12,
+                      textAlign: "right",
+                    }}
+                  >
+                    {String(v)}
+                  </Text>
+                </View>
+              ))}
+          </View>
+        )}
+
+        {/* AMT — ember display font, 24px bold — the focal number */}
+        <Text
+          style={{
+            fontSize: 24,
+            color: EMBER,
             fontFamily: "SpaceGrotesk_700Bold",
             fontWeight: "700",
             letterSpacing: -0.5,
+            marginTop: 8,
+            marginBottom: showActions ? 12 : 0,
           }}
         >
           {currency(Number(approval.costUsd ?? 0), 2)}
         </Text>
+
+        {/* ACTIONS — Approve (arc pill primary) / Deny (ghost) — flex row */}
+        {showActions && (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button
+              variant="primary"
+              onPress={() => onDecide("APPROVED")}
+              disabled={disabled}
+              icon="check"
+              style={{ flex: 1 }}
+              fullWidth
+            >
+              Approve
+            </Button>
+            <Button
+              variant="ghost"
+              onPress={() => onDecide("REJECTED")}
+              disabled={disabled}
+              icon="close"
+              style={{ flex: 1 }}
+              fullWidth
+            >
+              Deny
+            </Button>
+          </View>
+        )}
+
+        {/* Resolved-state badge for non-pending tabs */}
+        {!showActions && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+            <View
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: 999,
+                backgroundColor:
+                  approval.status === "APPROVED" ? colors.cobaltGlow : colors.danger,
+              }}
+            />
+            <Text
+              style={{
+                fontSize: 11,
+                fontFamily: "Inter_400Regular",
+                color:
+                  approval.status === "APPROVED" ? colors.cyanBright : colors.danger,
+                textTransform: "uppercase",
+                letterSpacing: 0.5,
+              }}
+            >
+              {approval.status === "APPROVED" ? "Approved" : "Rejected"}
+            </Text>
+          </View>
+        )}
       </View>
-
-      {Object.keys(approval.payload ?? {}).length > 0 && (
-        <View
-          style={{
-            marginTop: 12,
-            padding: 12,
-            borderRadius: 12,
-            backgroundColor: "rgba(5,8,16,0.5)",
-            borderWidth: 1,
-            borderColor: "rgba(255,255,255,0.04)",
-          }}
-        >
-          {Object.entries(approval.payload)
-            .slice(0, 4)
-            .map(([k, v]) => (
-              <View
-                key={k}
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  paddingVertical: 3,
-                }}
-              >
-                <Text
-                  style={{
-                    color: colors.textMuted,
-                    fontSize: 12,
-                    fontFamily: "Inter_400Regular",
-                  }}
-                >
-                  {k}
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  style={{
-                    color: colors.textSecondary,
-                    fontSize: 12,
-                    fontFamily: "Inter_400Regular",
-                    flexShrink: 1,
-                    marginLeft: 12,
-                    textAlign: "right",
-                  }}
-                >
-                  {String(v)}
-                </Text>
-              </View>
-            ))}
-        </View>
-      )}
-
-      {showActions && (
-        <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
-          <Button
-            variant="danger"
-            onPress={() => onDecide("REJECTED")}
-            disabled={disabled}
-            icon="close"
-            style={{ flex: 1 }}
-            fullWidth
-          >
-            Reject
-          </Button>
-          <Button
-            onPress={() => onDecide("APPROVED")}
-            disabled={disabled}
-            icon="check"
-            style={{ flex: 1 }}
-            fullWidth
-          >
-            Approve
-          </Button>
-        </View>
-      )}
-    </GlassCard>
+    </View>
   );
 }

@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import {
+  Animated,
+  Easing,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,7 +13,7 @@ import {
 import { Link, useRouter } from "expo-router";
 import { useAppStore } from "../../lib/store";
 import { api, ApiError } from "../../lib/api";
-import { colors } from "../../lib/theme";
+import { colors, radii } from "../../lib/theme";
 import { Button } from "../../components/Button";
 import { HelmetLogo } from "../../components/HelmetLogo";
 import { Icon } from "../../components/Icon";
@@ -19,11 +21,71 @@ import { Input } from "../../components/Input";
 import { MeshBackground } from "../../components/MeshBackground";
 import { OAuthButtonRow } from "../../components/OAuthButtonRow";
 import { AiDisclosureLink } from "../../components/AiDisclosureLink";
+import { useReducedMotion } from "../../lib/useReducedMotion";
 import type {
   AppleResult,
   GoogleResult,
   GithubResult,
 } from "../../lib/oauth";
+
+/**
+ * Pulsing halo ring behind the emblem — matches `.mauth .em .halo`
+ * from forge-mobile.css. Animates scale + opacity on a 5s ease-in-out
+ * loop; skipped when the OS reduce-motion flag is set.
+ */
+function EmblemHalo({ size }: { size: number }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    if (reduced) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, {
+          toValue: 1,
+          duration: 2500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(anim, {
+          toValue: 0,
+          duration: 2500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [anim, reduced]);
+
+  const scale = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1.0, 1.12],
+  });
+  const opacity = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.55, 0.9],
+  });
+
+  const haloSize = size * 1.6;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        width: haloSize,
+        height: haloSize,
+        top: -(haloSize - size) / 2,
+        left: -(haloSize - size) / 2,
+        borderRadius: haloSize / 2,
+        backgroundColor: "rgba(59,130,246,0.28)",
+        transform: [{ scale }],
+        opacity,
+      }}
+    />
+  );
+}
 
 export default function LoginScreen() {
   const t = useT();
@@ -118,36 +180,55 @@ export default function LoginScreen() {
           }}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Logo + heading */}
-          <View style={{ alignItems: "center", marginBottom: 36 }}>
-            <HelmetLogo size={56} />
-            <Text
+          {/* ── Emblem + headline ── */}
+          <View style={{ alignItems: "center", marginBottom: 28 }}>
+            {/* 96 × 96 emblem container with animated halo — matches .mauth .em */}
+            <View
               style={{
-                fontSize: 24,
-                fontFamily: "SpaceGrotesk_700Bold",
-                fontWeight: "700",
-                color: colors.textPrimary,
-                marginTop: 18,
-                letterSpacing: -0.5,
-                textAlign: "center",
+                width: 96,
+                height: 96,
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: 22,
               }}
             >
-              {t("auth.welcomeBack")}
-            </Text>
+              <EmblemHalo size={96} />
+              <HelmetLogo size={96} glow={false} />
+            </View>
+
+            {/* "Command\nfrom your pocket." — .mauth h1 */}
             <Text
               style={{
-                color: colors.textMuted,
-                fontSize: 13,
-                marginTop: 4,
+                fontSize: 30,
+                fontFamily: "SpaceGrotesk_700Bold",
+                fontWeight: "600",
+                color: colors.textPrimary,
+                textAlign: "center",
+                letterSpacing: -0.3,
+                lineHeight: 32,
+                textTransform: "uppercase",
+              }}
+            >
+              {"Command\nfrom your pocket."}
+            </Text>
+
+            {/* sub — .mauth p */}
+            <Text
+              style={{
+                color: colors.textSecondary,
+                fontSize: 13.5,
+                marginTop: 8,
                 fontFamily: "Inter_400Regular",
+                textAlign: "center",
               }}
             >
               {t("auth.commandCenterSubtitle")}
             </Text>
           </View>
 
-          {/* OAuth providers (Apple first per Guideline 4.8) */}
-          <View style={{ marginBottom: 18 }}>
+          {/* ── OAuth providers (Apple first per Guideline 4.8) ── */}
+          {/* Steel-card styled row — .mauth .oauth */}
+          <View style={{ marginBottom: 14 }}>
             <OAuthButtonRow
               handlers={{
                 onApple: handleApple,
@@ -158,7 +239,7 @@ export default function LoginScreen() {
             />
           </View>
 
-          {/* Form */}
+          {/* ── Email / Password fields — .mfield ── */}
           <View style={{ gap: 12 }}>
             <Input
               icon="mail"
@@ -186,6 +267,8 @@ export default function LoginScreen() {
                 </Pressable>
               }
             />
+
+            {/* Forgot password — arc-bright link, right-aligned */}
             <Link
               href="/(auth)/forgot-password"
               style={{
@@ -201,14 +284,15 @@ export default function LoginScreen() {
               {t("auth.forgotPassword")}
             </Link>
 
+            {/* Error banner — molten tint */}
             {error && (
               <View
                 style={{
-                  backgroundColor: "rgba(248,113,113,0.10)",
-                  borderRadius: 12,
+                  backgroundColor: "rgba(255,77,77,0.10)",
+                  borderRadius: radii.sm,
                   padding: 12,
                   borderWidth: 1,
-                  borderColor: "rgba(248,113,113,0.25)",
+                  borderColor: "rgba(255,77,77,0.25)",
                 }}
               >
                 <Text
@@ -223,6 +307,7 @@ export default function LoginScreen() {
               </View>
             )}
 
+            {/* "Sign in" — arc-gradient PILL, full width — .btn-primary .btn-block */}
             <Button
               onPress={handleSubmit}
               loading={loading}
@@ -232,13 +317,49 @@ export default function LoginScreen() {
             >
               {t("auth.signIn")}
             </Button>
+
+            {/* "Face ID ready" biometric line — .bio */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 9,
+                marginTop: 14,
+              }}
+            >
+              {/* ok dot — arc, glowing */}
+              <View
+                style={{
+                  width: 9,
+                  height: 9,
+                  borderRadius: 999,
+                  backgroundColor: colors.cobaltGlow,
+                  shadowColor: colors.cobaltGlow,
+                  shadowOffset: { width: 0, height: 0 },
+                  shadowOpacity: 1,
+                  shadowRadius: 5,
+                  elevation: 3,
+                }}
+              />
+              <Text
+                style={{
+                  fontFamily: "Inter_400Regular",
+                  fontSize: 11.5,
+                  color: colors.textFaint,
+                  letterSpacing: 0.1,
+                }}
+              >
+                Face ID ready
+              </Text>
+            </View>
           </View>
 
           <AiDisclosureLink />
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Footer */}
+      {/* ── Footer: sign-up nudge ── */}
       <View
         style={{
           alignItems: "center",

@@ -78,16 +78,16 @@ export function MeshBackground() {
         >
           <Defs>
             <RadialGradient id="cyanA" cx="10%" cy="20%" rx="80%" ry="60%">
-              <Stop offset="0%" stopColor="#1a3aff" stopOpacity={0.10} />
-              <Stop offset="100%" stopColor="#1a3aff" stopOpacity={0} />
+              <Stop offset="0%" stopColor="#3B82F6" stopOpacity={0.10} />
+              <Stop offset="100%" stopColor="#3B82F6" stopOpacity={0} />
             </RadialGradient>
             <RadialGradient id="purpleA" cx="90%" cy="80%" rx="60%" ry="80%">
-              <Stop offset="0%" stopColor="#6d11ad" stopOpacity={0.08} />
-              <Stop offset="100%" stopColor="#6d11ad" stopOpacity={0} />
+              <Stop offset="0%" stopColor="#2A2E38" stopOpacity={0.20} />
+              <Stop offset="100%" stopColor="#2A2E38" stopOpacity={0} />
             </RadialGradient>
             <RadialGradient id="cyanCenter" cx="50%" cy="50%" rx="40%" ry="40%">
-              <Stop offset="0%" stopColor="#00d1ff" stopOpacity={0.04} />
-              <Stop offset="100%" stopColor="#00d1ff" stopOpacity={0} />
+              <Stop offset="0%" stopColor="#3B82F6" stopOpacity={0.04} />
+              <Stop offset="100%" stopColor="#3B82F6" stopOpacity={0} />
             </RadialGradient>
           </Defs>
           <Rect x="0" y="0" width="100" height="100" fill="url(#cyanA)" />

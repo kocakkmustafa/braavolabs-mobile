@@ -25,9 +25,9 @@ export function Input({ icon, trailing, style, onFocus, onBlur, ...rest }: Input
         gap: 10,
         paddingHorizontal: 14,
         paddingVertical: 12,
-        backgroundColor: focused ? "rgba(0,209,255,0.06)" : "rgba(255,255,255,0.03)",
+        backgroundColor: focused ? "rgba(59,130,246,0.06)" : "rgba(255,255,255,0.03)",
         borderWidth: 1,
-        borderColor: focused ? "rgba(0,209,255,0.45)" : "rgba(255,255,255,0.08)",
+        borderColor: focused ? "rgba(59,130,246,0.45)" : "rgba(255,255,255,0.08)",
         borderRadius: 14,
         minHeight: 44,
       }}

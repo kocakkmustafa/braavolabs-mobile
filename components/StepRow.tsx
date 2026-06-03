@@ -13,13 +13,13 @@ interface StepRowProps {
 
 const TONE: Record<StepStatus, { bg: string; border: string; color: string }> = {
   completed: {
-    bg: "rgba(52,211,153,0.18)",
-    border: "rgba(52,211,153,0.40)",
+    bg: "rgba(59,130,246,0.18)",
+    border: "rgba(59,130,246,0.40)",
     color: colors.success,
   },
   running: {
-    bg: "rgba(0,209,255,0.18)",
-    border: "rgba(0,209,255,0.45)",
+    bg: "rgba(59,130,246,0.18)",
+    border: "rgba(59,130,246,0.45)",
     color: colors.cyanLight,
   },
   pending: {

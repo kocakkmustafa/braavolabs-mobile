@@ -9,42 +9,55 @@ import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
-import { Pill } from "../../components/Pill";
+import { StatusDot } from "../../components/StatusDot";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { useT } from "../../lib/i18n";
 
+// Left-border accent + dot variant per severity — matches the mock's
+// HARD-STOP (molten), COST-STOP (ember), BRAND-CHECK (arc) pattern.
 const SEV_TONE: Record<
   RiskEvent["severity"],
-  { color: string; bg: string; border: string; pillTone: "red" | "amber" | "cyan"; iconBg: string }
+  {
+    /** Left-border accent color */
+    border: string;
+    /** Dot status for StatusDot (risk=molten, running=ember, ok=arc) */
+    dotStatus: "high" | "medium" | "low";
+    /** Colored label text color */
+    labelColor: string;
+    /** Human label shown next to the dot */
+    label: string;
+    /** Subtle card tint */
+    tint: string;
+  }
 > = {
   CRITICAL: {
-    color: "#f87171",
-    bg: "rgba(248,113,113,0.06)",
-    border: "rgba(248,113,113,0.25)",
-    pillTone: "red",
-    iconBg: "rgba(248,113,113,0.18)",
+    border: "#FF4D4D", // --molten
+    dotStatus: "high",
+    labelColor: "#FF4D4D",
+    label: "HARD-STOP",
+    tint: "rgba(255,77,77,0.05)",
   },
   HIGH: {
-    color: "#f87171",
-    bg: "rgba(248,113,113,0.06)",
-    border: "rgba(248,113,113,0.25)",
-    pillTone: "red",
-    iconBg: "rgba(248,113,113,0.18)",
+    border: "#FF4D4D", // --molten
+    dotStatus: "high",
+    labelColor: "#FF4D4D",
+    label: "HARD-STOP",
+    tint: "rgba(255,77,77,0.05)",
   },
   MEDIUM: {
-    color: "#fbbf24",
-    bg: "rgba(251,191,36,0.05)",
-    border: "rgba(251,191,36,0.20)",
-    pillTone: "amber",
-    iconBg: "rgba(251,191,36,0.18)",
+    border: "#FF7A1A", // --ember
+    dotStatus: "medium",
+    labelColor: "#FF7A1A",
+    label: "COST-STOP",
+    tint: "rgba(255,122,26,0.04)",
   },
   LOW: {
-    color: "#a4e6ff",
-    bg: "rgba(0,209,255,0.04)",
-    border: "rgba(0,209,255,0.15)",
-    pillTone: "cyan",
-    iconBg: "rgba(0,209,255,0.18)",
+    border: "#3B82F6", // --arc
+    dotStatus: "low",
+    labelColor: "#60A5FA",
+    label: "BRAND-CHECK",
+    tint: "rgba(59,130,246,0.05)",
   },
 };
 
@@ -114,27 +127,44 @@ export default function RisksScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
+
+      {/* Header — title + event count sub-label, matches mock's <h1>+<sub> */}
       <BackHeader
         title={
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Icon name="shield" size={22} color={colors.danger} />
-            <Text
-              style={{
-                fontSize: 20,
-                fontWeight: "700",
-                color: colors.textPrimary,
-                fontFamily: "SpaceGrotesk_700Bold",
-                letterSpacing: -0.4,
-              }}
-            >
-              Risk Shield
-            </Text>
+            <View>
+              <Text
+                style={{
+                  fontSize: 20,
+                  fontWeight: "700",
+                  color: colors.textPrimary,
+                  fontFamily: "SpaceGrotesk_700Bold",
+                  letterSpacing: -0.4,
+                  lineHeight: 24,
+                }}
+              >
+                Risk Shield
+              </Text>
+              {loaded && events.length > 0 && (
+                <Text
+                  style={{
+                    fontSize: 11,
+                    color: colors.textFaint,
+                    fontFamily: "Inter_400Regular",
+                    lineHeight: 14,
+                  }}
+                >
+                  {events.length} event{events.length !== 1 ? "s" : ""}
+                </Text>
+              )}
+            </View>
           </View>
         }
       />
 
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, paddingTop: 4 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -143,61 +173,36 @@ export default function RisksScreen() {
           />
         }
       >
-        {/* Summary card */}
+        {/* Summary row — high / med / low counts */}
         <GlassCard
-          padding={12}
+          padding={14}
           style={{
-            marginBottom: 12,
+            marginBottom: 16,
             flexDirection: "row",
             alignItems: "center",
-            gap: 10,
+            gap: 12,
           }}
         >
-          <View style={{ flex: 1 }}>
-            <Text
-              style={{
-                fontSize: 20,
-                color: colors.textPrimary,
-                fontFamily: "SpaceGrotesk_700Bold",
-                fontWeight: "700",
-                letterSpacing: -0.4,
-              }}
-            >
-              {high} high{" "}
-              <Text
-                style={{
-                  fontSize: 13,
-                  color: colors.textMuted,
-                  fontWeight: "500",
-                  fontFamily: "Inter_500Medium",
-                }}
-              >
-                · {med} med · {low} low
-              </Text>
-            </Text>
-            <Text
-              style={{
-                fontSize: 11,
-                color: colors.textMuted,
-                marginTop: 2,
-                fontFamily: "Inter_400Regular",
-              }}
-            >
-              last 24 hours
-            </Text>
+          <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <SummaryBadge count={high} color={colors.danger} label="high" />
+            <SummaryBadge count={med} color={colors.warning} label="med" />
+            <SummaryBadge count={low} color={colors.cobaltGlow} label="low" />
           </View>
-          <Pill
-            tone="green"
-            leading={<Icon name="trending_down" size={12} color={colors.success} />}
+          <Text
+            style={{
+              fontSize: 11,
+              color: colors.textFaint,
+              fontFamily: "Inter_400Regular",
+            }}
           >
-            vs last week
-          </Pill>
+            last 24 h
+          </Text>
         </GlassCard>
 
         {!loaded ? (
           <View style={{ gap: 12 }}>
             {[1, 2, 3].map((i) => (
-              <Skeleton key={i} height={92} radius={20} />
+              <Skeleton key={i} height={76} radius={16} />
             ))}
           </View>
         ) : events.length === 0 ? (
@@ -221,17 +226,53 @@ export default function RisksScreen() {
   );
 }
 
+// ─── Summary badge ──────────────────────────────────────────────────────────
+
+function SummaryBadge({ count, color, label }: { count: number; color: string; label: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+      <Text
+        style={{
+          fontSize: 17,
+          fontWeight: "700",
+          color: count > 0 ? color : colors.textFaint,
+          fontFamily: "SpaceGrotesk_700Bold",
+          letterSpacing: -0.3,
+        }}
+      >
+        {count}
+      </Text>
+      <Text
+        style={{
+          fontSize: 11,
+          color: colors.textFaint,
+          fontFamily: "Inter_400Regular",
+        }}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+// ─── Risk card ───────────────────────────────────────────────────────────────
+
 /**
- * One risk event card. The left-edge stripe normally renders in the
- * severity colour; for newly-arrived high-severity events, a 600ms
- * red→amber→red one-shot fires on first mount to draw the eye.
+ * One risk event card — flat steel with a left-border accent colored by
+ * severity (molten HARD-STOP / ember COST-STOP / arc BRAND-CHECK).
+ *
+ * Matches the mock's `.steel-card.flat.mcard` layout:
+ *   [dot] [colored label]  …  [time right-aligned]
+ *   [description text below]
+ *
+ * For newly-arrived high-severity events, a 600ms molten→ember one-shot
+ * fires on first mount to draw the eye — left-border flashes brighter.
  */
 function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
   const sev = SEV_TONE[risk.severity] ?? SEV_TONE.LOW;
-  const icon = TYPE_ICON[risk.type] ?? "shield";
 
-  // We track the flash phase as an Animated value (0 → 1 → 2) and
-  // interpolate stripe colour + glow between three colour stops.
+  // One-shot border-glow: 0 → peak → settle. We animate opacity of an
+  // overlay view so we avoid re-measuring the card geometry.
   const phase = useRef(new Animated.Value(0)).current;
   const shouldFlash =
     flash && (risk.severity === "HIGH" || risk.severity === "CRITICAL");
@@ -243,103 +284,119 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
         toValue: 1,
         duration: 200,
         easing: Easing.out(Easing.cubic),
-        useNativeDriver: false,
+        useNativeDriver: true,
       }),
       Animated.timing(phase, {
-        toValue: 2,
+        toValue: 0,
         duration: 400,
         easing: Easing.in(Easing.cubic),
-        useNativeDriver: false,
+        useNativeDriver: true,
       }),
     ]).start();
   }, [shouldFlash, phase]);
 
-  const stripeColor = phase.interpolate({
-    inputRange: [0, 1, 2],
-    outputRange: [sev.color, colors.warning, sev.color],
-  });
-  const glowOpacity = phase.interpolate({
-    inputRange: [0, 1, 2],
-    outputRange: [0.6, 0.9, 0.6],
+  // Flash overlay opacity
+  const flashOpacity = phase.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 0.18],
   });
 
   return (
-    <GlassCard
-      tint={sev.bg}
-      borderColor={sev.border}
-      padding={16}
-      style={{ position: "relative", overflow: "hidden" }}
+    <View
+      style={{
+        borderRadius: 16,
+        overflow: "hidden",
+        backgroundColor: sev.tint,
+        borderWidth: 1,
+        borderColor: colors.glassBorder,
+        // Left accent border — key FORGE detail from the mock
+        borderLeftWidth: 3,
+        borderLeftColor: sev.border,
+      }}
     >
-      <Animated.View
-        style={{
-          position: "absolute",
-          left: 0,
-          top: 0,
-          bottom: 0,
-          width: 3,
-          backgroundColor: stripeColor,
-          shadowColor: sev.color,
-          shadowOpacity: glowOpacity,
-          shadowRadius: 12,
-          shadowOffset: { width: 0, height: 0 },
-        }}
-      />
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+      {/* Flash overlay for new high-severity events */}
+      {shouldFlash && (
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            inset: 0,
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: sev.border,
+            opacity: flashOpacity,
+            zIndex: 1,
+          }}
+        />
+      )}
+
+      <View style={{ padding: 16 }}>
+        {/* Row 1: dot + colored label + time (right) */}
         <View
           style={{
-            width: 32,
-            height: 32,
-            borderRadius: 9,
-            backgroundColor: sev.iconBg,
+            flexDirection: "row",
             alignItems: "center",
-            justifyContent: "center",
+            gap: 9,
+            marginBottom: 8,
           }}
         >
-          <Icon name={icon} size={16} color={sev.color} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-              marginBottom: 4,
-            }}
-          >
-            <Pill tone={sev.pillTone}>{risk.severity}</Pill>
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: "600",
-                color: colors.textSecondary,
-                fontFamily: "Inter_600SemiBold",
-              }}
-            >
-              {risk.type}
-            </Text>
-            <View style={{ flex: 1 }} />
-            <Text
-              style={{
-                fontSize: 11,
-                color: colors.textFaint,
-                fontFamily: "Inter_400Regular",
-              }}
-            >
-              {timeAgo(risk.createdAt)}
-            </Text>
-          </View>
+          <StatusDot
+            status={sev.dotStatus}
+            size={8}
+            ping={risk.severity === "HIGH" || risk.severity === "CRITICAL"}
+          />
+
           <Text
             style={{
-              fontSize: 13,
-              color: colors.textPrimary,
-              lineHeight: 19,
+              fontSize: 11,
+              fontWeight: "600",
+              color: sev.labelColor,
+              fontFamily: "Inter_600SemiBold",
+              letterSpacing: 0.8,
+              textTransform: "uppercase",
+            }}
+          >
+            {sev.label}
+          </Text>
+
+          {/* type tag in dim text — keeps it readable without extra chrome */}
+          <Text
+            style={{
+              fontSize: 11,
+              color: colors.textFaint,
               fontFamily: "Inter_400Regular",
             }}
           >
-            {risk.message}
+            {risk.type}
+          </Text>
+
+          {/* Time pushed to the right */}
+          <View style={{ flex: 1 }} />
+          <Text
+            style={{
+              fontSize: 11,
+              color: colors.textFaint,
+              fontFamily: "Inter_400Regular",
+            }}
+          >
+            {timeAgo(risk.createdAt)}
           </Text>
         </View>
+
+        {/* Row 2: description */}
+        <Text
+          style={{
+            fontSize: 13.5,
+            color: colors.textPrimary,
+            lineHeight: 20,
+            fontFamily: "Inter_400Regular",
+          }}
+        >
+          {risk.message}
+        </Text>
       </View>
-    </GlassCard>
+    </View>
   );
 }

@@ -13,32 +13,365 @@ import { openExternalUrl } from "../../lib/safeOpenUrl";
 import {
   api,
   type ActivityLog,
+  type Approval,
   type Company,
   type FinanceData,
   type HealthData,
+  type Run,
   type UsageData,
   type UserMe,
 } from "../../lib/api";
-import { colors } from "../../lib/theme";
-import { currency, percent } from "../../lib/format";
+import { colors, radii } from "../../lib/theme";
+import { currency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { timeAgo } from "../../lib/timeAgo";
 import { useT } from "../../lib/i18n";
+import { LinearGradient } from "expo-linear-gradient";
 
 const PAID_PLANS = new Set(["CREATOR", "PRO", "BUSINESS", "ENTERPRISE"]);
 const WEB_DASHBOARD_URL = "https://braavolabs.com/dashboard";
+
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
-import { MetricCard } from "../../components/MetricCard";
 import { GlassCard } from "../../components/GlassCard";
 import { CompanyRow } from "../../components/CompanyRow";
 import { ActivityRow } from "../../components/ActivityRow";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
-import { SectionHead } from "../../components/SectionHead";
-import { Icon } from "../../components/Icon";
+import { StatusDot } from "../../components/StatusDot";
+import { Button } from "../../components/Button";
 import { initials } from "../../lib/format";
-import { LinearGradient } from "expo-linear-gradient";
+
+// ─── FORGE KPI tile (2-col grid) ─────────────────────────────────────────────
+
+interface KpiTileProps {
+  label: string;
+  value: string | number;
+  dotStatus?: "running" | "ok" | "risk";
+  warn?: boolean;
+  loaded?: boolean;
+}
+
+function KpiTile({
+  label,
+  value,
+  dotStatus,
+  warn,
+  loaded = true,
+}: KpiTileProps) {
+  return (
+    <GlassCard
+      padding={14}
+      style={{ flex: 1 }}
+    >
+      {/* label row with status dot */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
+        {dotStatus && (
+          <StatusDot
+            status={
+              dotStatus === "running"
+                ? "running"
+                : dotStatus === "risk"
+                  ? "failed"
+                  : "completed"
+            }
+            ping={dotStatus === "running"}
+            size={7}
+          />
+        )}
+        <Text
+          style={{
+            fontFamily: "SpaceGrotesk_700Bold",
+            fontSize: 9.5,
+            letterSpacing: 0.9,
+            textTransform: "uppercase",
+            color: colors.textFaint,
+          }}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+      </View>
+      {/* value */}
+      {!loaded ? (
+        <Skeleton width={60} height={28} />
+      ) : (
+        <Text
+          style={{
+            fontFamily: "SpaceGrotesk_700Bold",
+            fontSize: 26,
+            fontWeight: "600",
+            lineHeight: 28,
+            color: warn ? colors.warning : colors.textPrimary,
+            letterSpacing: -0.5,
+          }}
+        >
+          {value}
+        </Text>
+      )}
+    </GlassCard>
+  );
+}
+
+// ─── FORGE section label (mono, uppercase, dim) ───────────────────────────────
+
+interface SectLabelProps {
+  dotStatus?: "running" | "ok";
+  children: string;
+  action?: string;
+  onAction?: () => void;
+}
+
+function SectLabel({ dotStatus, children, action, onAction }: SectLabelProps) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        marginTop: 18,
+        marginBottom: 10,
+      }}
+    >
+      {dotStatus && (
+        <StatusDot
+          status={dotStatus === "running" ? "running" : "completed"}
+          ping={dotStatus === "running"}
+          size={7}
+        />
+      )}
+      <Text
+        style={{
+          fontFamily: "SpaceGrotesk_700Bold",
+          fontSize: 10,
+          letterSpacing: 1.2,
+          textTransform: "uppercase",
+          color: colors.textFaint,
+          flex: 1,
+        }}
+      >
+        {children}
+      </Text>
+      {action && (
+        <Pressable hitSlop={8} onPress={onAction}>
+          <Text
+            style={{
+              fontFamily: "SpaceGrotesk_700Bold",
+              fontSize: 11,
+              color: colors.cyanBright,
+            }}
+          >
+            {action}
+          </Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// ─── FORGE run row (mrun in mock) ─────────────────────────────────────────────
+
+interface ForgeRunRowProps {
+  run: Run;
+  onPress: () => void;
+}
+
+function ForgeRunRow({ run, onPress }: ForgeRunRowProps) {
+  const stepCount = Math.min(run.toolCalls ?? 0, 7) || 4;
+  const completedSteps = run.status === "RUNNING" ? Math.max(1, Math.floor(stepCount * 0.6)) : stepCount;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => ({ opacity: pressed ? 0.82 : 1 })}
+    >
+      <GlassCard
+        padding={0}
+        style={{ marginBottom: 10 }}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 11,
+            paddingHorizontal: 15,
+            paddingVertical: 13,
+          }}
+        >
+          <StatusDot status="running" ping size={9} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text
+              numberOfLines={1}
+              style={{
+                fontFamily: "SpaceGrotesk_700Bold",
+                fontSize: 14,
+                fontWeight: "500",
+                color: colors.textPrimary,
+              }}
+            >
+              {`run_${run.id.slice(0, 8)}`}
+            </Text>
+            <Text
+              style={{
+                fontFamily: "SpaceGrotesk_700Bold",
+                fontSize: 10.5,
+                color: colors.textFaint,
+                marginTop: 2,
+              }}
+            >
+              {timeAgo(run.startedAt)}
+            </Text>
+            {/* step pips */}
+            <View
+              style={{ flexDirection: "row", alignItems: "center", marginTop: 7 }}
+            >
+              {Array.from({ length: stepCount }).map((_, i) => {
+                const isDone = i < completedSteps - 1;
+                const isNow = i === completedSteps - 1;
+                return (
+                  <View
+                    key={i}
+                    style={{ flexDirection: "row", alignItems: "center" }}
+                  >
+                    <View
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: 4,
+                        backgroundColor: isNow
+                          ? colors.statusRunning
+                          : isDone
+                            ? colors.cobaltGlow
+                            : colors.steelShadow,
+                        shadowColor: isNow ? colors.statusRunning : undefined,
+                        shadowOpacity: isNow ? 0.8 : 0,
+                        shadowRadius: isNow ? 5 : 0,
+                        shadowOffset: { width: 0, height: 0 },
+                      }}
+                    />
+                    {i < stepCount - 1 && (
+                      <View
+                        style={{
+                          width: 13,
+                          height: 2,
+                          backgroundColor: isDone ? colors.cobaltGlow : colors.steelShadow,
+                        }}
+                      />
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+          <Text
+            style={{
+              fontFamily: "SpaceGrotesk_700Bold",
+              fontSize: 12,
+              color: colors.textSecondary,
+            }}
+          >
+            {currency(run.costUsd ?? 0, 2)}
+          </Text>
+        </View>
+      </GlassCard>
+    </Pressable>
+  );
+}
+
+// ─── FORGE approval card (mappr in mock) ─────────────────────────────────────
+
+interface ApprovalCardProps {
+  approval: Approval;
+  onApprove: (id: string) => void;
+  onDeny: (id: string) => void;
+}
+
+function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
+  return (
+    <View
+      style={{
+        borderWidth: 1,
+        borderColor: "rgba(255,122,26,0.35)",
+        borderRadius: radii.md,
+        backgroundColor: "rgba(255,122,26,0.06)",
+        padding: 15,
+        marginBottom: 12,
+        shadowColor: colors.warning,
+        shadowOpacity: 0.15,
+        shadowRadius: 18,
+        shadowOffset: { width: 0, height: 0 },
+      }}
+    >
+      {/* what */}
+      <Text
+        style={{
+          fontFamily: "SpaceGrotesk_700Bold",
+          fontSize: 14,
+          fontWeight: "500",
+          color: colors.textPrimary,
+        }}
+        numberOfLines={1}
+      >
+        {approval.reason || "Approval required"}
+      </Text>
+      {/* why / agent */}
+      <Text
+        style={{
+          fontFamily: "SpaceGrotesk_700Bold",
+          fontSize: 12,
+          color: colors.textSecondary,
+          marginTop: 3,
+        }}
+        numberOfLines={1}
+      >
+        {timeAgo(approval.createdAt)}
+      </Text>
+      {/* amount */}
+      <Text
+        style={{
+          fontFamily: "SpaceGrotesk_700Bold",
+          fontSize: 24,
+          fontWeight: "600",
+          color: colors.warning,
+          marginTop: 8,
+          marginBottom: 12,
+          letterSpacing: -0.5,
+        }}
+      >
+        {currency(approval.costUsd ?? 0, 2)}
+      </Text>
+      {/* actions */}
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Button
+            variant="primary"
+            fullWidth
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              onApprove(approval.id);
+            }}
+          >
+            Approve
+          </Button>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button
+            variant="ghost"
+            fullWidth
+            onPress={() => {
+              Haptics.selectionAsync();
+              onDeny(approval.id);
+            }}
+          >
+            Deny
+          </Button>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+// ─── MAIN SCREEN ─────────────────────────────────────────────────────────────
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -52,6 +385,8 @@ export default function DashboardScreen() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [me, setMe] = useState<UserMe | null>(null);
+  const [liveRuns, setLiveRuns] = useState<Run[]>([]);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -67,6 +402,14 @@ export default function DashboardScreen() {
         .then((d) => setLogs(d.logs ?? []))
         .catch(() => {}),
       api.me(token).then(setMe).catch(() => {}),
+      api
+        .listRuns(token, 10, 0)
+        .then((d) => setLiveRuns((d.runs ?? []).filter((r) => r.status === "RUNNING").slice(0, 5)))
+        .catch(() => {}),
+      api
+        .listApprovals(token, "PENDING")
+        .then((list) => setApprovals(list ?? []))
+        .catch(() => {}),
     ]);
     setLoaded(true);
   }, [token]);
@@ -80,10 +423,49 @@ export default function DashboardScreen() {
     setRefreshing(false);
   }, [fetchAll]);
 
+  const handleApprove = useCallback(
+    async (id: string) => {
+      if (!token) return;
+      await api.decideApproval(token, id, "APPROVED").catch(() => {});
+      setApprovals((prev) => prev.filter((a) => a.id !== id));
+    },
+    [token],
+  );
+
+  const handleDeny = useCallback(
+    async (id: string) => {
+      if (!token) return;
+      await api.decideApproval(token, id, "REJECTED").catch(() => {});
+      setApprovals((prev) => prev.filter((a) => a.id !== id));
+    },
+    [token],
+  );
+
+  // Greeting line matching mock: "X runs streaming · Y approvals waiting"
+  const greetParts: string[] = [];
+  const activeRunCount = health?.activeRuns ?? 0;
+  const pendingCount = health?.pendingApprovals ?? 0;
+  if (activeRunCount > 0)
+    greetParts.push(`${activeRunCount} run${activeRunCount !== 1 ? "s" : ""} streaming`);
+  if (pendingCount > 0)
+    greetParts.push(`${pendingCount} approval${pendingCount !== 1 ? "s" : ""} waiting`);
+  const greetLine =
+    greetParts.length > 0 ? greetParts.join(" · ") : (lastUpdated ? `Updated ${timeAgo(lastUpdated.toISOString())}` : "Syncing…");
+
+  // Spend display — show $Xk format matching mock's "$2.4k/4k" style
+  const spendValue = finance?.totalCostUsd ?? 0;
+  const spendDisplay =
+    spendValue >= 1000
+      ? `$${(spendValue / 1000).toFixed(1)}k`
+      : currency(spendValue, 0);
+  // Warn if spend is non-trivial (> $200 threshold as a proxy for the "warn ember" state)
+  const spendWarn = spendValue > 200;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
 
+      {/* ── Header ── */}
       <Header
         title={t("nav.commandCenter")}
         showLogo
@@ -103,7 +485,7 @@ export default function DashboardScreen() {
               style={{
                 width: 40,
                 height: 40,
-                borderRadius: 12,
+                borderRadius: radii.sm,
                 backgroundColor: "rgba(255,255,255,0.04)",
                 borderWidth: 1,
                 borderColor: "rgba(255,255,255,0.06)",
@@ -112,7 +494,7 @@ export default function DashboardScreen() {
               }}
             >
               <LinearGradient
-                colors={["#00d1ff", "#4060ff", "#6d11ad"]}
+                colors={["#60A5FA", "#3B82F6", "#2563EB"]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={{
@@ -151,166 +533,132 @@ export default function DashboardScreen() {
             tintColor={colors.cyanBright}
           />
         }
+        showsVerticalScrollIndicator={false}
       >
-        {/* 2×2 + 1 metric grid */}
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+        {/* ── Greeting status line (mono, dim) ── */}
+        {loaded && (
+          <Text
+            style={{
+              fontFamily: "SpaceGrotesk_700Bold",
+              fontSize: 12,
+              color: colors.textSecondary,
+              marginTop: 4,
+              marginBottom: 14,
+              letterSpacing: 0.1,
+            }}
+          >
+            {greetLine}
+          </Text>
+        )}
+
+        {/* ── 2-col KPI grid ── */}
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            gap: 10,
+            marginBottom: 4,
+          }}
+        >
+          {/* Active runs — ember dot */}
           <View style={{ flexBasis: "48%", flexGrow: 1 }}>
-            <MetricCard
-              icon="workspaces"
-              label={t("dashboard.activeCompanies")}
-              value={health?.activeCompanies ?? 0}
-              subtitle={`of ${companies.length} total`}
-              tone="cyan"
-              loaded={loaded}
-            />
-          </View>
-          <View style={{ flexBasis: "48%", flexGrow: 1 }}>
-            <MetricCard
-              icon="play_circle"
-              label={t("dashboard.runningPipelines")}
+            <KpiTile
+              label="Active runs"
               value={health?.activeRuns ?? 0}
-              tone="green"
-              live={!!health?.activeRuns}
-              subtitle={(health?.activeRuns ?? 0) > 0 ? "Live now" : undefined}
+              dotStatus="running"
               loaded={loaded}
             />
           </View>
+          {/* Spend — warn with ember value if above threshold */}
           <View style={{ flexBasis: "48%", flexGrow: 1 }}>
-            <MetricCard
-              icon="verified_user"
+            <KpiTile
+              label="Spend"
+              value={spendDisplay}
+              dotStatus="risk"
+              warn={spendWarn}
+              loaded={loaded}
+            />
+          </View>
+          {/* Approvals — arc dot */}
+          <View style={{ flexBasis: "48%", flexGrow: 1 }}>
+            <KpiTile
               label={t("dashboard.pendingApprovals")}
               value={health?.pendingApprovals ?? 0}
-              tone="amber"
-              subtitle={
-                (health?.pendingApprovals ?? 0) > 0 ? "Action needed" : undefined
-              }
+              dotStatus="ok"
               loaded={loaded}
             />
           </View>
+          {/* Connected workspaces — arc dot */}
           <View style={{ flexBasis: "48%", flexGrow: 1 }}>
-            <MetricCard
-              icon="bolt"
-              label={t("dashboard.totalRuns")}
-              value={usage?.totalRuns ?? 0}
-              tone="purple"
-              subtitle={usage ? `${percent(usage.successRate)} success` : undefined}
-              loaded={loaded}
-            />
-          </View>
-          <View style={{ flexBasis: "100%" }}>
-            <MetricCard
-              icon="payments"
-              label={t("dashboard.spendThisMonth")}
-              value={currency(finance?.totalCostUsd ?? 0)}
-              tone="cyan"
-              subtitle={
-                finance?.runCount
-                  ? `${currency(finance.avgCostPerRun, 4)} avg / run`
-                  : undefined
-              }
+            <KpiTile
+              label="Connected"
+              value={companies.length}
+              dotStatus="ok"
               loaded={loaded}
             />
           </View>
         </View>
 
-        {/* Pending Approvals banner — pulse glow when count > 0 */}
-        {(health?.pendingApprovals ?? 0) > 0 && (
-          <Pressable
-            onPress={() => {
-              Haptics.selectionAsync();
-              router.push("/(tabs)/approvals");
-            }}
-            style={({ pressed }) => ({
-              opacity: pressed ? 0.85 : 1,
-              borderRadius: 20,
-              backgroundColor: "rgba(251,191,36,0.06)",
-              borderWidth: 1,
-              borderColor: "rgba(251,191,36,0.30)",
-              marginBottom: 16,
-              shadowColor: colors.warning,
-              shadowOpacity: 0.2,
-              shadowRadius: 24,
-              shadowOffset: { width: 0, height: 0 },
-              elevation: 6,
-            })}
-          >
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                padding: 14,
+        {/* ── Live runs section ── */}
+        {(loaded ? liveRuns.length > 0 : true) && (
+          <>
+            <SectLabel
+              dotStatus="running"
+              action="view →"
+              onAction={() => {
+                Haptics.selectionAsync();
+                router.push("/(tabs)/companies");
               }}
             >
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: "rgba(251,191,36,0.18)",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Icon name="verified_user" size={20} color={colors.warning} />
+              Live runs
+            </SectLabel>
+            {!loaded ? (
+              <View style={{ gap: 10 }}>
+                <Skeleton height={78} radius={radii.lg} />
+                <Skeleton height={78} radius={radii.lg} />
               </View>
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: "600",
-                    color: colors.textPrimary,
-                    fontFamily: "Inter_600SemiBold",
+            ) : (
+              liveRuns.slice(0, 3).map((run) => (
+                <ForgeRunRow
+                  key={run.id}
+                  run={run}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    router.push(`/run/${run.id}` as never);
                   }}
-                >
-                  {health?.pendingApprovals} approvals waiting
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 11,
-                    color: colors.textMuted,
-                    marginTop: 2,
-                    fontFamily: "Inter_400Regular",
-                  }}
-                >
-                  Awaiting your decision across companies
-                </Text>
-              </View>
-              <View
-                style={{
-                  backgroundColor: colors.warning,
-                  paddingHorizontal: 8,
-                  paddingVertical: 2,
-                  borderRadius: 999,
-                }}
-              >
-                <Text
-                  style={{
-                    color: colors.voidBase,
-                    fontSize: 11,
-                    fontWeight: "700",
-                    fontFamily: "Inter_700Bold",
-                  }}
-                >
-                  {health?.pendingApprovals}
-                </Text>
-              </View>
-              <Icon name="chevron_right" size={20} color={colors.warning} />
-            </View>
-          </Pressable>
+                />
+              ))
+            )}
+          </>
         )}
 
-        {/* Companies */}
+        {/* ── Awaiting you — ember approval cards ── */}
+        {(loaded ? approvals.length > 0 : false) && (
+          <>
+            <SectLabel dotStatus="running">Awaiting you</SectLabel>
+            {approvals.slice(0, 3).map((appr) => (
+              <ApprovalCard
+                key={appr.id}
+                approval={appr}
+                onApprove={handleApprove}
+                onDeny={handleDeny}
+              />
+            ))}
+          </>
+        )}
+
+        {/* ── Workspaces ── */}
+        <SectLabel
+          action="View all"
+          onAction={() => router.push("/(tabs)/companies")}
+        >
+          {t("home.yourCompanies")}
+        </SectLabel>
         <GlassCard style={{ marginBottom: 16 }} padding={16}>
-          <SectionHead
-            title={t("home.yourCompanies")}
-            action="View all"
-            onAction={() => router.push("/(tabs)/companies")}
-          />
           {!loaded ? (
             <View style={{ gap: 8 }}>
               {[1, 2, 3].map((i) => (
-                <Skeleton key={i} height={56} radius={12} />
+                <Skeleton key={i} height={56} radius={radii.sm} />
               ))}
             </View>
           ) : companies.length === 0 ? (
@@ -351,9 +699,9 @@ export default function DashboardScreen() {
           )}
         </GlassCard>
 
-        {/* Activity */}
+        {/* ── Activity ── */}
+        <SectLabel>{t("home.activity")}</SectLabel>
         <GlassCard padding={16}>
-          <SectionHead title={t("home.activity")} />
           {!loaded ? (
             <View style={{ gap: 6 }}>
               {[1, 2, 3, 4, 5].map((i) => (
@@ -361,7 +709,11 @@ export default function DashboardScreen() {
               ))}
             </View>
           ) : logs.length === 0 ? (
-            <EmptyState icon="bolt" title={t("home.quietDay")} description={t("home.noActivity")} />
+            <EmptyState
+              icon="bolt"
+              title={t("home.quietDay")}
+              description={t("home.noActivity")}
+            />
           ) : (
             <View>
               {logs.map((log, i, arr) => (

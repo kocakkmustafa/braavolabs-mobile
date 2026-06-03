@@ -45,9 +45,9 @@ export function EmailVerifyBanner({
         marginBottom: 16,
         padding: 14,
         borderRadius: 14,
-        backgroundColor: "rgba(251,191,36,0.08)",
+        backgroundColor: "rgba(255,122,26,0.08)",
         borderWidth: 1,
-        borderColor: "rgba(251,191,36,0.25)",
+        borderColor: "rgba(255,122,26,0.25)",
       }}
     >
       <View
@@ -94,9 +94,9 @@ export function EmailVerifyBanner({
           paddingVertical: 6,
           paddingHorizontal: 12,
           borderRadius: 8,
-          backgroundColor: "rgba(251,191,36,0.15)",
+          backgroundColor: "rgba(255,122,26,0.15)",
           borderWidth: 1,
-          borderColor: "rgba(251,191,36,0.30)",
+          borderColor: "rgba(255,122,26,0.30)",
           opacity: pressed ? 0.7 : 1,
         })}
       >

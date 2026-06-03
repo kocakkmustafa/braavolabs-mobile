@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Animated,
+  Easing,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,20 +13,80 @@ import { Link, useRouter } from "expo-router";
 import { useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { api, ApiError } from "../../lib/api";
-import { colors } from "../../lib/theme";
+import { colors, radii } from "../../lib/theme";
 import { Button } from "../../components/Button";
+import { HelmetLogo } from "../../components/HelmetLogo";
 import { Icon } from "../../components/Icon";
 import { Input } from "../../components/Input";
 import { MeshBackground } from "../../components/MeshBackground";
-import { BackHeader } from "../../components/BackHeader";
 import { OAuthButtonRow } from "../../components/OAuthButtonRow";
 import { AiDisclosureLink } from "../../components/AiDisclosureLink";
+import { useReducedMotion } from "../../lib/useReducedMotion";
 import type {
   AppleResult,
   GoogleResult,
   GithubResult,
 } from "../../lib/oauth";
 import { useT } from "../../lib/i18n";
+
+/**
+ * Pulsing halo ring behind the emblem — matches `.mauth .em .halo`
+ * from forge-mobile.css. Animates scale + opacity on a 5s ease-in-out
+ * loop; skipped when the OS reduce-motion flag is set.
+ */
+function EmblemHalo({ size }: { size: number }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    if (reduced) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, {
+          toValue: 1,
+          duration: 2500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(anim, {
+          toValue: 0,
+          duration: 2500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [anim, reduced]);
+
+  const scale = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1.0, 1.12],
+  });
+  const opacity = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.55, 0.9],
+  });
+
+  const haloSize = size * 1.6;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        width: haloSize,
+        height: haloSize,
+        top: -(haloSize - size) / 2,
+        left: -(haloSize - size) / 2,
+        borderRadius: haloSize / 2,
+        backgroundColor: "rgba(59,130,246,0.28)",
+        transform: [{ scale }],
+        opacity,
+      }}
+    />
+  );
+}
 
 export default function RegisterScreen() {
   const t = useT();
@@ -40,6 +102,7 @@ export default function RegisterScreen() {
   // between a tap and account creation. Force the user to actively
   // toggle this on after reading the linked Terms + Privacy.
   const [agreed, setAgreed] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -134,31 +197,70 @@ export default function RegisterScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
-      <BackHeader title="Create account" />
-
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
-          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: "center",
+            paddingHorizontal: 24,
+            paddingVertical: 48,
+            zIndex: 1,
+          }}
           keyboardShouldPersistTaps="handled"
         >
-          <Text
-            style={{
-              color: colors.textMuted,
-              fontSize: 13,
-              marginBottom: 20,
-              fontFamily: "Inter_400Regular",
-            }}
-          >
-            Spin up your sentinel in under a minute.
-          </Text>
+          {/* ── Emblem + headline ── */}
+          <View style={{ alignItems: "center", marginBottom: 28 }}>
+            {/* 96 × 96 emblem container with animated halo — matches .mauth .em */}
+            <View
+              style={{
+                width: 96,
+                height: 96,
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: 22,
+              }}
+            >
+              <EmblemHalo size={96} />
+              <HelmetLogo size={96} glow={false} />
+            </View>
 
-          {/* OAuth providers — Apple required first by Guideline 4.8.
+            {/* Headline — .mauth h1 */}
+            <Text
+              style={{
+                fontSize: 30,
+                fontFamily: "SpaceGrotesk_700Bold",
+                fontWeight: "600",
+                color: colors.textPrimary,
+                textAlign: "center",
+                letterSpacing: -0.3,
+                lineHeight: 32,
+                textTransform: "uppercase",
+              }}
+            >
+              {"Create your\nworkspace."}
+            </Text>
+
+            {/* sub — .mauth p */}
+            <Text
+              style={{
+                color: colors.textSecondary,
+                fontSize: 13.5,
+                marginTop: 8,
+                fontFamily: "Inter_400Regular",
+                textAlign: "center",
+              }}
+            >
+              Spin up your sentinel in under a minute.
+            </Text>
+          </View>
+
+          {/* ── OAuth providers — Apple required first by Guideline 4.8.
               On signup the Terms checkbox below still gates account
-              creation; OAuth handlers re-check it before the API call. */}
-          <View style={{ marginBottom: 18 }}>
+              creation; OAuth handlers re-check it before the API call. ── */}
+          <View style={{ marginBottom: 14 }}>
             <OAuthButtonRow
               handlers={{
                 onApple: handleApple,
@@ -169,12 +271,14 @@ export default function RegisterScreen() {
             />
           </View>
 
+          {/* ── Form fields — .mfield ── */}
           <View style={{ gap: 12 }}>
             <Input
               icon="person"
               placeholder="Full name"
               value={name}
               onChangeText={setName}
+              autoComplete="name"
             />
             <Input
               icon="domain"
@@ -189,13 +293,24 @@ export default function RegisterScreen() {
               onChangeText={setEmail}
               keyboardType="email-address"
               autoCapitalize="none"
+              autoComplete="email"
             />
             <Input
               icon="lock"
               placeholder="Password (min 8 chars)"
               value={password}
               onChangeText={setPassword}
-              secureTextEntry
+              secureTextEntry={!showPassword}
+              autoComplete="new-password"
+              trailing={
+                <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={12}>
+                  <Icon
+                    name={showPassword ? "visibility_off" : "visibility"}
+                    size={18}
+                    color={colors.textMuted}
+                  />
+                </Pressable>
+              }
             />
 
             {/* Terms checkbox — Terms + Privacy links open externally so
@@ -220,7 +335,7 @@ export default function RegisterScreen() {
                 <Icon
                   name={agreed ? "check_box" : "check_box_outline_blank"}
                   size={20}
-                  color={agreed ? colors.cyanLight : colors.textMuted}
+                  color={agreed ? colors.cobaltGlow : colors.textMuted}
                 />
               </Pressable>
               <Text
@@ -253,14 +368,15 @@ export default function RegisterScreen() {
               </Text>
             </View>
 
+            {/* Error banner — molten tint */}
             {error && (
               <View
                 style={{
-                  backgroundColor: "rgba(248,113,113,0.10)",
-                  borderRadius: 12,
+                  backgroundColor: "rgba(255,77,77,0.10)",
+                  borderRadius: radii.sm,
                   padding: 12,
                   borderWidth: 1,
-                  borderColor: "rgba(248,113,113,0.25)",
+                  borderColor: "rgba(255,77,77,0.25)",
                 }}
               >
                 <Text
@@ -275,47 +391,50 @@ export default function RegisterScreen() {
               </View>
             )}
 
+            {/* "Create workspace" — arc-gradient PILL, full width — .btn-primary .btn-block */}
             <Button
               onPress={handleSubmit}
               loading={loading}
               fullWidth
               iconRight="arrow_forward"
-              style={{ marginTop: 12 }}
+              style={{ marginTop: 8 }}
             >
               Create workspace
             </Button>
-
-            <View
-              style={{
-                marginTop: 12,
-                alignItems: "center",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  color: colors.textMuted,
-                  fontFamily: "Inter_400Regular",
-                }}
-              >
-                Already on Braavo?{" "}
-                <Link
-                  href="/(auth)/login"
-                  style={{
-                    color: colors.cyanLight,
-                    fontWeight: "600",
-                    fontFamily: "Inter_600SemiBold",
-                  }}
-                >
-                  {t("auth.signIn")}
-                </Link>
-              </Text>
-            </View>
           </View>
 
           <AiDisclosureLink />
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* ── Footer: sign-in nudge ── */}
+      <View
+        style={{
+          alignItems: "center",
+          paddingHorizontal: 24,
+          paddingBottom: 36,
+        }}
+      >
+        <Text
+          style={{
+            fontSize: 12,
+            color: colors.textMuted,
+            fontFamily: "Inter_400Regular",
+          }}
+        >
+          Already on Braavo?{" "}
+          <Link
+            href="/(auth)/login"
+            style={{
+              color: colors.cyanLight,
+              fontWeight: "600",
+              fontFamily: "Inter_600SemiBold",
+            }}
+          >
+            {t("auth.signIn")}
+          </Link>
+        </Text>
+      </View>
     </View>
   );
 }

@@ -140,7 +140,7 @@ export function Button({
           {
             opacity: disabled ? 0.5 : pressed ? 0.9 : 1,
             transform: [{ scale: pressed ? 0.98 : 1 }],
-            borderRadius: 14,
+            borderRadius: 999,
             overflow: "hidden",
             alignSelf: fullWidth ? "stretch" : "flex-start",
             shadowColor: colors.cyanBright,
@@ -169,13 +169,13 @@ export function Button({
         >
           {!loading && !disabled && <ButtonSheen />}
           {loading ? (
-            <ActivityIndicator color={colors.voidDeepest} size="small" />
+            <ActivityIndicator color="#FFFFFF" size="small" />
           ) : (
             <>
-              {icon && <Icon name={icon} size={18} color={colors.voidDeepest} />}
+              {icon && <Icon name={icon} size={18} color="#FFFFFF" />}
               <Text
                 style={{
-                  color: colors.voidDeepest,
+                  color: "#FFFFFF",
                   fontWeight: "600",
                   fontSize: 14,
                   fontFamily: "Inter_600SemiBold",
@@ -184,7 +184,7 @@ export function Button({
               >
                 {children}
               </Text>
-              {iconRight && <Icon name={iconRight} size={18} color={colors.voidDeepest} />}
+              {iconRight && <Icon name={iconRight} size={18} color="#FFFFFF" />}
             </>
           )}
         </LinearGradient>
@@ -206,10 +206,10 @@ export function Button({
       style={({ pressed }) => [
         {
           opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
-          borderRadius: 14,
-          backgroundColor: isDanger ? "rgba(248,113,113,0.10)" : "rgba(255,255,255,0.04)",
+          borderRadius: 999,
+          backgroundColor: isDanger ? "rgba(255,77,77,0.10)" : "rgba(20,23,31,0.55)",
           borderWidth: 1,
-          borderColor: isDanger ? "rgba(248,113,113,0.25)" : "rgba(255,255,255,0.08)",
+          borderColor: isDanger ? "rgba(255,77,77,0.30)" : "#3A4150",
           alignSelf: fullWidth ? "stretch" : "flex-start",
         },
         style,
