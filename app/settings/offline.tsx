@@ -1,11 +1,12 @@
-import { ScrollView, Text, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { Animated, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
+import Svg, { Path as SvgPath } from "react-native-svg";
 import { useAppStore } from "../../lib/store";
 import { colors } from "../../lib/theme";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
-import { Icon } from "../../components/Icon";
 import { Toggle } from "../../components/Toggle";
 import { useT } from "../../lib/i18n";
 import {
@@ -14,6 +15,9 @@ import {
   isOnDeviceAvailable,
   unloadOnDevice,
 } from "../../lib/onDeviceLLM";
+
+// Animated SVG Path — lets Animated.Value-driven colour strings drive fill/stroke
+const AnimatedPath = Animated.createAnimatedComponent(SvgPath);
 
 /**
  * Settings → Offline / On-device.
@@ -36,27 +40,83 @@ export default function OfflineSettings() {
     if (!v) void unloadOnDevice();
   };
 
+  // Animated glow for the shield when offlineMode is on
+  const glowAnim = useRef(new Animated.Value(offlineMode ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(glowAnim, {
+      toValue: offlineMode ? 1 : 0,
+      duration: 400,
+      useNativeDriver: false,
+    }).start();
+  }, [offlineMode, glowAnim]);
+
+  const shieldFill = glowAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["rgba(20,23,31,0.60)", "rgba(59,130,246,0.12)"],
+  });
+  const shieldStroke = glowAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [colors.steelHighlight, colors.cobaltGlow],
+  });
+  const shieldGlow = glowAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 16],
+  });
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
       <BackHeader title={t("offline.title")} />
 
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
-        <Text
-          style={{
-            fontSize: 13,
-            color: colors.textMuted,
-            paddingHorizontal: 4,
-            paddingBottom: 16,
-            lineHeight: 19,
-            fontFamily: "Inter_400Regular",
-          }}
-        >
-          {t("offline.intro")}
-        </Text>
-
-        {/* Master toggle */}
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Shield hero — mirrors .oshield from the mock */}
         <GlassCard padding={0} style={{ marginBottom: 16 }}>
+          {/* Shield centrepiece */}
+          <View style={{ alignItems: "center", paddingTop: 28, paddingBottom: 8 }}>
+            <Animated.View
+              style={{
+                shadowColor: colors.cobaltGlow,
+                shadowOpacity: glowAnim as unknown as number,
+                shadowRadius: shieldGlow as unknown as number,
+                shadowOffset: { width: 0, height: 0 },
+              }}
+            >
+              <Svg width={88} height={102} viewBox="0 0 88 102">
+                <AnimatedPath
+                  d="M44 4 L80 18 V50 C80 76 64 92 44 98 C24 92 8 76 8 50 V18 Z"
+                  fill={shieldFill as unknown as string}
+                  stroke={shieldStroke as unknown as string}
+                  strokeWidth={1.5}
+                />
+              </Svg>
+            </Animated.View>
+
+            <Text
+              style={{
+                fontFamily: "SpaceMono_400Regular",
+                fontSize: 11,
+                color: offlineMode ? colors.cyanBright : colors.textSecondary,
+                marginTop: 14,
+                letterSpacing: 0.4,
+              }}
+            >
+              {offlineMode ? "On-device · local" : "Cloud routing"}
+            </Text>
+          </View>
+
+          {/* Divider */}
+          <View
+            style={{
+              height: 1,
+              backgroundColor: "rgba(35,40,51,0.5)",
+              marginHorizontal: 14,
+            }}
+          />
+
+          {/* Toggle row — mirrors .mtgrow from the mock */}
           <View
             style={{
               flexDirection: "row",
@@ -66,22 +126,10 @@ export default function OfflineSettings() {
               paddingVertical: 14,
             }}
           >
-            <View
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 10,
-                backgroundColor: "rgba(59,130,246,0.10)",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Icon name="cloud_off" size={18} color="#60A5FA" />
-            </View>
             <View style={{ flex: 1 }}>
               <Text
                 style={{
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: "600",
                   color: colors.textPrimary,
                   fontFamily: "Inter_600SemiBold",
@@ -91,108 +139,137 @@ export default function OfflineSettings() {
               </Text>
               <Text
                 style={{
-                  fontSize: 11,
-                  color: colors.textMuted,
-                  marginTop: 2,
+                  fontSize: 11.5,
+                  color: colors.textFaint,
+                  marginTop: 3,
                   fontFamily: "Inter_400Regular",
+                  lineHeight: 16,
                 }}
               >
                 {t("offline.toggleSubtitle")}
               </Text>
             </View>
-            <Toggle value={offlineMode} onValueChange={onToggle} />
+            <Toggle
+              value={offlineMode}
+              onValueChange={onToggle}
+              accessibilityLabel={t("offline.toggleLabel")}
+            />
           </View>
         </GlassCard>
 
-        {/* Availability state — honest about the device-build requirement. */}
-        <GlassCard
-          tint={available ? "rgba(59,130,246,0.06)" : "rgba(255,122,26,0.06)"}
-          borderColor={available ? "rgba(59,130,246,0.30)" : "rgba(255,122,26,0.30)"}
-          padding={12}
-          style={{ marginBottom: 16, flexDirection: "row", alignItems: "center", gap: 10 }}
-        >
-          <Icon
-            name={available ? "check_circle" : "download"}
-            size={18}
-            color={available ? colors.success : colors.warning}
-          />
-          <Text
-            style={{
-              flex: 1,
-              fontSize: 12,
-              color: colors.textSecondary,
-              fontFamily: "Inter_400Regular",
-              lineHeight: 17,
-            }}
-          >
-            {available ? t("offline.ready") : t("offline.unavailable")}
-          </Text>
-        </GlassCard>
-
         {/* On-device model catalogue */}
-        <Text
-          style={{
-            fontSize: 11,
-            fontWeight: "600",
-            color: colors.textMuted,
-            letterSpacing: 0.5,
-            paddingHorizontal: 4,
-            paddingBottom: 8,
-            fontFamily: "Inter_600SemiBold",
-          }}
-        >
-          {t("offline.modelsHeader")}
-        </Text>
-        <GlassCard padding={0}>
-          {ON_DEVICE_MODELS.map((m, i) => (
-            <View
-              key={m.id}
+        {ON_DEVICE_MODELS.length > 0 && (
+          <>
+            <Text
               style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                paddingHorizontal: 14,
-                paddingVertical: 13,
-                borderBottomWidth: i === ON_DEVICE_MODELS.length - 1 ? 0 : 1,
-                borderBottomColor: "rgba(255,255,255,0.04)",
+                fontSize: 11,
+                fontWeight: "600",
+                color: colors.textFaint,
+                letterSpacing: 0.5,
+                paddingHorizontal: 4,
+                paddingBottom: 8,
+                fontFamily: "Inter_600SemiBold",
+                textTransform: "uppercase",
               }}
             >
-              <Icon name="memory" size={18} color="#7DD3FC" />
-              <View style={{ flex: 1 }}>
-                <Text
+              {t("offline.modelsHeader")}
+            </Text>
+            <GlassCard padding={0} style={{ marginBottom: 16 }}>
+              {ON_DEVICE_MODELS.map((m, i) => (
+                <View
+                  key={m.id}
                   style={{
-                    fontSize: 14,
-                    fontWeight: "600",
-                    color: colors.textPrimary,
-                    fontFamily: "Inter_600SemiBold",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 12,
+                    paddingHorizontal: 14,
+                    paddingVertical: 13,
+                    borderBottomWidth: i === ON_DEVICE_MODELS.length - 1 ? 0 : 1,
+                    borderBottomColor: "rgba(35,40,51,0.5)",
                   }}
                 >
-                  {m.label}
-                  {m.id === DEFAULT_ON_DEVICE_MODEL.id ? `  ·  ${t("offline.defaultTag")}` : ""}
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 11,
-                    color: colors.textMuted,
-                    marginTop: 2,
-                    fontFamily: "Inter_400Regular",
-                  }}
-                >
-                  {t("offline.downloadSize", { mb: m.sizeMb })}
-                </Text>
-              </View>
-            </View>
-          ))}
-        </GlassCard>
+                  {/* Memory chip icon placeholder */}
+                  <View
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 10,
+                      backgroundColor: "rgba(59,130,246,0.08)",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderWidth: 1,
+                      borderColor: "rgba(59,130,246,0.18)",
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontFamily: "SpaceMono_400Regular",
+                        fontSize: 10,
+                        color: colors.cyanLight,
+                        letterSpacing: -0.5,
+                      }}
+                    >
+                      AI
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        fontSize: 13.5,
+                        fontWeight: "600",
+                        color: colors.textPrimary,
+                        fontFamily: "Inter_600SemiBold",
+                      }}
+                    >
+                      {m.label}
+                      {m.id === DEFAULT_ON_DEVICE_MODEL.id ? (
+                        <Text
+                          style={{
+                            fontWeight: "400",
+                            color: colors.cyanBright,
+                            fontSize: 11.5,
+                            fontFamily: "Inter_400Regular",
+                          }}
+                        >
+                          {`  ·  ${t("offline.defaultTag")}`}
+                        </Text>
+                      ) : null}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        color: colors.textFaint,
+                        marginTop: 2,
+                        fontFamily: "Inter_400Regular",
+                      }}
+                    >
+                      {t("offline.downloadSize", { mb: m.sizeMb })}
+                    </Text>
+                  </View>
+                  {/* availability dot */}
+                  <View
+                    style={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: 4,
+                      backgroundColor: available ? colors.cobaltGlow : colors.steelHighlight,
+                    }}
+                  />
+                </View>
+              ))}
+            </GlassCard>
+          </>
+        )}
 
+        {/* Footer note — mirrors .note from the mock */}
         <Text
           style={{
+            fontFamily: "SpaceMono_400Regular",
+            fontSize: 12,
             color: colors.textFaint,
-            fontSize: 11,
-            marginTop: 16,
             textAlign: "center",
-            fontFamily: "Inter_400Regular",
-            lineHeight: 16,
+            paddingHorizontal: 10,
+            lineHeight: 19,
           }}
         >
           {t("offline.footer")}
@@ -201,3 +278,4 @@ export default function OfflineSettings() {
     </View>
   );
 }
+

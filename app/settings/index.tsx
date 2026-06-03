@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
@@ -24,9 +24,56 @@ import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
 import { Button } from "../../components/Button";
-import { Pill } from "../../components/Pill";
+import { Icon } from "../../components/Icon";
+import { Toggle } from "../../components/Toggle";
 import { MoreRow } from "../../components/MoreRow";
 
+// ─── FORGE toggle row ────────────────────────────────────────────────────────
+function ToggleRow({
+  label,
+  value,
+  onValueChange,
+  isLast,
+}: {
+  label: string;
+  value: boolean;
+  onValueChange: (v: boolean) => void;
+  isLast?: boolean;
+}) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingHorizontal: 14,
+        paddingVertical: 14,
+        borderBottomWidth: isLast ? 0 : 1,
+        borderBottomColor: "rgba(255,255,255,0.04)",
+        minHeight: 48,
+      }}
+    >
+      <Text
+        style={{
+          fontSize: 14,
+          fontWeight: "600",
+          fontFamily: "Inter_600SemiBold",
+          color: colors.textPrimary,
+          flex: 1,
+        }}
+      >
+        {label}
+      </Text>
+      <Toggle
+        value={value}
+        onValueChange={onValueChange}
+        accessibilityLabel={label}
+      />
+    </View>
+  );
+}
+
+// ─── Screen ──────────────────────────────────────────────────────────────────
 export default function SettingsScreen() {
   const router = useRouter();
   const token = useAppStore((s) => s.token);
@@ -37,6 +84,12 @@ export default function SettingsScreen() {
   const locale = useLocale();
 
   const [me, setMe] = useState<UserMe | null>(null);
+
+  // Notification toggle state — mirrors the three FORGE mock rows:
+  // "Approval pushes", "Risk-stop alerts", "Run completed"
+  const [approvalPushes, setApprovalPushes] = useState(true);
+  const [riskStopAlerts, setRiskStopAlerts] = useState(true);
+  const [runCompleted, setRunCompleted] = useState(false);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -83,11 +136,9 @@ export default function SettingsScreen() {
     );
   };
 
-  const trialRatio = me?.trial?.enabled
-    ? Math.min(1, me.trial.used / Math.max(1, me.trial.limit))
-    : 0;
   const displayName = me?.name ?? user?.name ?? "User";
   const displayEmail = me?.email ?? user?.email ?? "";
+  const planName = me?.tenant?.plan ?? "Free";
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
@@ -95,7 +146,7 @@ export default function SettingsScreen() {
       <BackHeader title={t("nav.settings")} />
 
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
       >
         {/* Email verification reminder — only when the user hasn't
             confirmed yet. OAuth signups come pre-verified so this
@@ -104,52 +155,55 @@ export default function SettingsScreen() {
           <EmailVerifyBanner token={token} email={me.email} />
         )}
 
-        {/* Profile card */}
+        {/* ── Profile card ─────────────────────────────────────────── */}
         <GlassCard
           style={{
-            marginBottom: 16,
+            marginBottom: 12,
             flexDirection: "row",
             alignItems: "center",
-            gap: 14,
+            gap: 13,
           }}
         >
+          {/* Avatar bubble — arc gradient */}
           <LinearGradient
             colors={[gradients.brand[0], gradients.brand[1], gradients.brand[2]]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={{
-              width: 64,
-              height: 64,
-              borderRadius: 18,
+              width: 44,
+              height: 44,
+              borderRadius: 12,
               alignItems: "center",
               justifyContent: "center",
-              shadowColor: colors.cyanBright,
-              shadowOpacity: 0.25,
-              shadowRadius: 20,
+              shadowColor: colors.cobaltGlow,
+              shadowOpacity: 0.30,
+              shadowRadius: 16,
               shadowOffset: { width: 0, height: 4 },
               elevation: 6,
             }}
           >
             <Text
               style={{
-                color: colors.voidDeepest,
-                fontSize: 22,
+                color: "#fff",
+                fontSize: 17,
                 fontFamily: "SpaceGrotesk_700Bold",
                 fontWeight: "700",
+                letterSpacing: -0.3,
               }}
             >
               {initials(displayName)}
             </Text>
           </LinearGradient>
+
+          {/* Name + email */}
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text
               numberOfLines={1}
               style={{
-                fontSize: 16,
-                fontWeight: "700",
-                fontFamily: "SpaceGrotesk_700Bold",
+                fontSize: 15,
+                fontWeight: "500",
+                fontFamily: "Inter_600SemiBold",
                 color: colors.textPrimary,
-                letterSpacing: -0.3,
               }}
             >
               {displayName}
@@ -165,79 +219,132 @@ export default function SettingsScreen() {
             >
               {displayEmail}
             </Text>
-            {me?.tenant && (
-              <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
-                <Pill tone="cyan">{me.tenant.name}</Pill>
-                <Pill tone="purple">{me.tenant.plan}</Pill>
-              </View>
-            )}
           </View>
         </GlassCard>
 
-        {/* Trial */}
-        {me?.trial?.enabled && (
-          <GlassCard style={{ marginBottom: 16 }}>
+        {/* ── Plan card ────────────────────────────────────────────── */}
+        <GlassCard style={{ marginBottom: 12 }}>
+          <Text
+            style={{
+              fontSize: 11,
+              fontWeight: "600",
+              fontFamily: "Inter_600SemiBold",
+              color: colors.textFaint,
+              textTransform: "uppercase",
+              letterSpacing: 0.8,
+              marginBottom: 4,
+            }}
+          >
+            {t("settings.plan")}
+          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text
+              style={{
+                fontSize: 20,
+                fontWeight: "600",
+                fontFamily: "SpaceGrotesk_700Bold",
+                color: colors.textPrimary,
+                textTransform: "uppercase",
+                letterSpacing: -0.5,
+              }}
+            >
+              {planName}
+            </Text>
+            <Text
+              style={{
+                fontSize: 12,
+                color: colors.textMuted,
+                fontFamily: "Inter_400Regular",
+                marginLeft: "auto",
+              }}
+            >
+              ∞ runs · via App Store
+            </Text>
+          </View>
+        </GlassCard>
+
+        {/* ── Notification toggle rows ─────────────────────────────── */}
+        <GlassCard padding={0} style={{ marginBottom: 12 }}>
+          <ToggleRow
+            label="Approval pushes"
+            value={approvalPushes}
+            onValueChange={setApprovalPushes}
+          />
+          <ToggleRow
+            label="Risk-stop alerts"
+            value={riskStopAlerts}
+            onValueChange={setRiskStopAlerts}
+          />
+          <ToggleRow
+            label="Run completed"
+            value={runCompleted}
+            onValueChange={setRunCompleted}
+            isLast
+          />
+        </GlassCard>
+
+        {/* ── Offline / on-device list link ────────────────────────── */}
+        <GlassCard padding={0} style={{ marginBottom: 20 }}>
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync();
+              router.push("/settings/offline");
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`${t("settings.offline")}, ${t("settings.offlineSubtitle")}`}
+            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+          >
             <View
               style={{
                 flexDirection: "row",
-                justifyContent: "space-between",
-                marginBottom: 8,
+                alignItems: "center",
+                gap: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 14,
+                minHeight: 52,
               }}
             >
-              <Text
+              {/* Shield icon tinted with arc-bright */}
+              <View
                 style={{
-                  fontSize: 13,
-                  fontWeight: "600",
-                  color: colors.textSecondary,
-                  fontFamily: "Inter_600SemiBold",
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  backgroundColor: "rgba(59,130,246,0.10)",
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}
               >
-                Trial
-              </Text>
-              <Text
-                style={{
-                  fontSize: 13,
-                  color: colors.textPrimary,
-                  fontFamily: "SpaceGrotesk_700Bold",
-                  fontWeight: "700",
-                }}
-              >
-                {me.trial.used} / {me.trial.limit} runs
-              </Text>
+                <Icon name="shield" size={18} color={colors.cyanBright} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontWeight: "600",
+                    fontFamily: "Inter_600SemiBold",
+                    color: colors.textPrimary,
+                  }}
+                >
+                  {t("settings.offline")}
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 11,
+                    color: colors.textMuted,
+                    marginTop: 2,
+                    fontFamily: "Inter_400Regular",
+                  }}
+                >
+                  Privacy &amp; local mode
+                </Text>
+              </View>
+              <Icon name="chevron_right" size={20} color={colors.textFaint} />
             </View>
-            <View
-              style={{
-                height: 6,
-                backgroundColor: "rgba(255,255,255,0.05)",
-                borderRadius: 999,
-                overflow: "hidden",
-              }}
-            >
-              <LinearGradient
-                colors={[gradients.brand[0], gradients.brand[1], gradients.brand[2]]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={{
-                  width: `${trialRatio * 100}%`,
-                  height: "100%",
-                  borderRadius: 999,
-                }}
-              />
-            </View>
-            <Text
-              style={{
-                fontSize: 11,
-                color: colors.textMuted,
-                marginTop: 8,
-                fontFamily: "Inter_400Regular",
-              }}
-            >
-              {me.trial.remaining} runs remaining · upgrade anytime
-            </Text>
-          </GlassCard>
-        )}
+          </Pressable>
+        </GlassCard>
 
-        {/* Account list */}
+        {/* ── More rows (notifications, plan, language, web, help, delete) */}
         <GlassCard padding={0} style={{ marginBottom: 20 }}>
           <MoreRow
             icon="notifications"
@@ -250,7 +357,7 @@ export default function SettingsScreen() {
             icon="credit_card"
             tone="purple"
             title={t("settings.plan")}
-            subtitle={me?.tenant?.plan ?? "Free"}
+            subtitle={planName}
             onPress={() => router.push("/settings/plans")}
           />
           <MoreRow
@@ -259,13 +366,6 @@ export default function SettingsScreen() {
             title={t("settings.language")}
             subtitle={LOCALE_LABELS[locale]}
             onPress={() => router.push("/settings/language")}
-          />
-          <MoreRow
-            icon="cloud_off"
-            tone="purple"
-            title={t("settings.offline")}
-            subtitle={t("settings.offlineSubtitle")}
-            onPress={() => router.push("/settings/offline")}
           />
           <MoreRow
             icon="open_in_new"
@@ -293,22 +393,24 @@ export default function SettingsScreen() {
           />
         </GlassCard>
 
+        {/* ── Sign out — ghost full-width ──────────────────────────── */}
         <Button
           onPress={handleLogout}
-          variant="danger"
+          variant="ghost"
           fullWidth
           icon="logout"
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: 16 }}
         >
           {t("auth.signOut")}
         </Button>
 
+        {/* Version stamp */}
         <Text
           style={{
             textAlign: "center",
             fontSize: 11,
             color: colors.textFaint,
-            paddingVertical: 8,
+            paddingVertical: 4,
             fontFamily: "Inter_400Regular",
           }}
         >

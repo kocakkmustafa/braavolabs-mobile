@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Animated,
+  Easing,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -8,12 +10,72 @@ import {
 } from "react-native";
 import { Link } from "expo-router";
 import { api, ApiError } from "../../lib/api";
-import { colors } from "../../lib/theme";
+import { colors, radii } from "../../lib/theme";
 import { Button } from "../../components/Button";
+import { HelmetLogo } from "../../components/HelmetLogo";
 import { Icon } from "../../components/Icon";
 import { Input } from "../../components/Input";
 import { MeshBackground } from "../../components/MeshBackground";
-import { BackHeader } from "../../components/BackHeader";
+import { useReducedMotion } from "../../lib/useReducedMotion";
+
+/**
+ * Pulsing halo ring behind the emblem — mirrors the EmblemHalo from
+ * login.tsx. Animates scale + opacity on a 5s ease-in-out loop;
+ * skipped when the OS reduce-motion flag is set.
+ */
+function EmblemHalo({ size }: { size: number }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    if (reduced) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(anim, {
+          toValue: 1,
+          duration: 2500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(anim, {
+          toValue: 0,
+          duration: 2500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [anim, reduced]);
+
+  const scale = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1.0, 1.12],
+  });
+  const opacity = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.55, 0.9],
+  });
+
+  const haloSize = size * 1.6;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        width: haloSize,
+        height: haloSize,
+        top: -(haloSize - size) / 2,
+        left: -(haloSize - size) / 2,
+        borderRadius: haloSize / 2,
+        backgroundColor: "rgba(59,130,246,0.28)",
+        transform: [{ scale }],
+        opacity,
+      }}
+    />
+  );
+}
 
 export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState("");
@@ -41,31 +103,70 @@ export default function ForgotPasswordScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
-      <BackHeader title="Reset password" />
-
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
-          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: "center",
+            paddingHorizontal: 24,
+            paddingVertical: 48,
+            zIndex: 1,
+          }}
           keyboardShouldPersistTaps="handled"
         >
-          {!sent ? (
-            <>
-              <Text
-                style={{
-                  color: colors.textMuted,
-                  fontSize: 13,
-                  marginBottom: 20,
-                  lineHeight: 21,
-                  fontFamily: "Inter_400Regular",
-                }}
-              >
-                Enter the email tied to your workspace. We'll send a reset link
-                in a few seconds.
-              </Text>
+          {/* ── Emblem + headline — mirrors .mauth .em from login ── */}
+          <View style={{ alignItems: "center", marginBottom: 32 }}>
+            <View
+              style={{
+                width: 96,
+                height: 96,
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: 22,
+              }}
+            >
+              <EmblemHalo size={96} />
+              <HelmetLogo size={96} glow={false} />
+            </View>
 
+            {/* Screen title — FORGE uppercase SpaceGrotesk, matches .mauth h1 */}
+            <Text
+              style={{
+                fontSize: 26,
+                fontFamily: "SpaceGrotesk_700Bold",
+                fontWeight: "600",
+                color: colors.textPrimary,
+                textAlign: "center",
+                letterSpacing: -0.3,
+                lineHeight: 30,
+                textTransform: "uppercase",
+              }}
+            >
+              {"Reset\nPassword"}
+            </Text>
+
+            {/* Sub-caption — .mauth p */}
+            <Text
+              style={{
+                color: colors.textSecondary,
+                fontSize: 13.5,
+                marginTop: 8,
+                fontFamily: "Inter_400Regular",
+                textAlign: "center",
+                maxWidth: 280,
+                lineHeight: 20,
+              }}
+            >
+              Enter the email tied to your workspace. We'll send a reset link
+              in a few seconds.
+            </Text>
+          </View>
+
+          {!sent ? (
+            <View style={{ gap: 12 }}>
               <Input
                 icon="mail"
                 placeholder="Email"
@@ -73,54 +174,74 @@ export default function ForgotPasswordScreen() {
                 onChangeText={setEmail}
                 keyboardType="email-address"
                 autoCapitalize="none"
+                autoComplete="email"
               />
 
+              {/* Error banner — molten tint, matches login.tsx error style */}
               {error && (
-                <Text
+                <View
                   style={{
-                    color: colors.danger,
-                    fontSize: 12,
-                    marginTop: 12,
-                    fontFamily: "Inter_400Regular",
+                    backgroundColor: "rgba(255,77,77,0.10)",
+                    borderRadius: radii.sm,
+                    padding: 12,
+                    borderWidth: 1,
+                    borderColor: "rgba(255,77,77,0.25)",
                   }}
                 >
-                  {error}
-                </Text>
+                  <Text
+                    style={{
+                      color: colors.danger,
+                      fontSize: 12,
+                      fontFamily: "Inter_400Regular",
+                    }}
+                  >
+                    {error}
+                  </Text>
+                </View>
               )}
 
-              <View style={{ height: 16 }} />
-              <Button onPress={handleSubmit} loading={loading} fullWidth icon="send">
+              {/* "Send reset link" — arc-gradient PILL, full width — .btn-primary .btn-block */}
+              <Button
+                onPress={handleSubmit}
+                loading={loading}
+                fullWidth
+                iconRight="send"
+                style={{ marginTop: 8 }}
+              >
                 Send reset link
               </Button>
-            </>
+            </View>
           ) : (
+            /* ── Success state ── */
             <View
               style={{
                 alignItems: "center",
-                paddingVertical: 40,
+                paddingVertical: 16,
                 paddingHorizontal: 20,
               }}
             >
+              {/* Arc-tinted icon badge */}
               <View
                 style={{
                   width: 72,
                   height: 72,
-                  borderRadius: 22,
+                  borderRadius: radii.lg,
                   alignItems: "center",
                   justifyContent: "center",
                   backgroundColor: "rgba(59,130,246,0.10)",
                   borderWidth: 1,
                   borderColor: "rgba(59,130,246,0.30)",
                   marginBottom: 18,
-                  shadowColor: colors.success,
-                  shadowOpacity: 0.18,
+                  shadowColor: colors.cobaltGlow,
+                  shadowOpacity: 0.22,
                   shadowRadius: 32,
                   shadowOffset: { width: 0, height: 0 },
                   elevation: 6,
                 }}
               >
-                <Icon name="mark_email_read" size={36} color={colors.success} />
+                <Icon name="mark_email_read" size={36} color={colors.cobaltGlow} />
               </View>
+
               <Text
                 style={{
                   fontSize: 18,
@@ -129,13 +250,15 @@ export default function ForgotPasswordScreen() {
                   fontFamily: "SpaceGrotesk_700Bold",
                   marginBottom: 8,
                   letterSpacing: -0.3,
+                  textTransform: "uppercase",
                 }}
               >
                 Check your inbox
               </Text>
+
               <Text
                 style={{
-                  color: colors.textMuted,
+                  color: colors.textSecondary,
                   fontSize: 13,
                   lineHeight: 21,
                   textAlign: "center",
@@ -147,6 +270,7 @@ export default function ForgotPasswordScreen() {
                 <Text style={{ color: colors.cyanLight }}>{email}</Text>. It expires
                 in 30 minutes.
               </Text>
+
               <View style={{ height: 24 }} />
               <Button variant="ghost" icon="refresh" onPress={() => setSent(false)}>
                 Resend link
@@ -154,23 +278,32 @@ export default function ForgotPasswordScreen() {
             </View>
           )}
 
+          {/* ── Footer: back to sign in ── */}
           <View
             style={{
-              marginTop: 24,
+              marginTop: 28,
               alignItems: "center",
             }}
           >
-            <Link
-              href="/(auth)/login"
+            <Text
               style={{
-                color: colors.cyanLight,
-                fontSize: 13,
-                fontWeight: "600",
-                fontFamily: "Inter_600SemiBold",
+                fontSize: 12,
+                color: colors.textMuted,
+                fontFamily: "Inter_400Regular",
               }}
             >
-              ← Back to sign in
-            </Link>
+              Remember your password?{" "}
+              <Link
+                href="/(auth)/login"
+                style={{
+                  color: colors.cyanLight,
+                  fontWeight: "600",
+                  fontFamily: "Inter_600SemiBold",
+                }}
+              >
+                Back to sign in
+              </Link>
+            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

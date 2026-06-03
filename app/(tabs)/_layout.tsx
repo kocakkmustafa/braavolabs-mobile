@@ -1,20 +1,85 @@
 import { Tabs } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { BlurView } from "expo-blur";
-import { LinearGradient } from "expo-linear-gradient";
+import { Svg, Rect, Path, Circle } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Icon } from "../../components/Icon";
-import { colors, gradients } from "../../lib/theme";
+import { colors } from "../../lib/theme";
 import { useAuthGuard } from "../../lib/useAuthGuard";
 import { useT } from "../../lib/i18n";
 
-const TAB_DEFS = [
-  { name: "index", labelKey: "tab.dashboard", icon: "space_dashboard" },
-  { name: "companies", labelKey: "tab.companies", icon: "workspaces" },
-  { name: "workflows", labelKey: "tab.workflows", icon: "account_tree" },
-  { name: "approvals", labelKey: "tab.approvals", icon: "verified_user" },
-  { name: "more", labelKey: "tab.more", icon: "menu" },
-] as const;
+// FORGE palette constants
+const ARC_BRIGHT = "#60A5FA"; // active tab label + rim line
+const ARC = "#3B82F6";        // rim line gradient end
+const PLASMA = "#7DD3FC";     // rim line gradient end glow
+const EMBER = "#FF7A1A";      // indicator dot on Approve tab
+const TEXT_DIM = "#5B6473";   // inactive tab label
+const STEEL_BAR_BG = "rgba(20,23,31,0.82)"; // blurred steel bar surface
+
+// Line SVG icons matching mobile.html tab bar (stroke, no fill)
+function IconCommand({ color }: { color: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Rect x="3" y="3" width="7" height="9" rx="1.5" stroke={color} strokeWidth={1.8} />
+      <Rect x="14" y="3" width="7" height="5" rx="1.5" stroke={color} strokeWidth={1.8} />
+      <Rect x="14" y="12" width="7" height="9" rx="1.5" stroke={color} strokeWidth={1.8} />
+      <Rect x="3" y="16" width="7" height="5" rx="1.5" stroke={color} strokeWidth={1.8} />
+    </Svg>
+  );
+}
+
+function IconSpaces({ color }: { color: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Rect x="3" y="3" width="18" height="18" rx="2" stroke={color} strokeWidth={1.8} />
+      <Path d="M3 9h18M9 21V9" stroke={color} strokeWidth={1.8} />
+    </Svg>
+  );
+}
+
+function IconFlows({ color }: { color: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Circle cx="6" cy="6" r="2.5" stroke={color} strokeWidth={1.8} />
+      <Circle cx="18" cy="6" r="2.5" stroke={color} strokeWidth={1.8} />
+      <Circle cx="12" cy="18" r="2.5" stroke={color} strokeWidth={1.8} />
+      <Path d="M6 8.5v3a3 3 0 0 0 3 3M18 8.5v3a3 3 0 0 1-3 3" stroke={color} strokeWidth={1.8} />
+    </Svg>
+  );
+}
+
+function IconApprove({ color }: { color: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Path d="M20 6L9 17l-5-5" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function IconMore({ color }: { color: string }) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Circle cx="5" cy="12" r="1.6" fill={color} />
+      <Circle cx="12" cy="12" r="1.6" fill={color} />
+      <Circle cx="19" cy="12" r="1.6" fill={color} />
+    </Svg>
+  );
+}
+
+type TabName = "index" | "companies" | "workflows" | "approvals" | "more";
+
+const TAB_DEFS: ReadonlyArray<{
+  name: TabName;
+  labelKey: string;
+  forgeLabel: string;
+  hasEmberDot?: boolean;
+  Icon: (props: { color: string }) => React.JSX.Element;
+}> = [
+  { name: "index",     labelKey: "tab.dashboard", forgeLabel: "Command", Icon: IconCommand },
+  { name: "companies", labelKey: "tab.companies", forgeLabel: "Spaces",  Icon: IconSpaces },
+  { name: "workflows", labelKey: "tab.workflows", forgeLabel: "Flows",   Icon: IconFlows },
+  { name: "approvals", labelKey: "tab.approvals", forgeLabel: "Approve", Icon: IconApprove, hasEmberDot: true },
+  { name: "more",      labelKey: "tab.more",      forgeLabel: "More",    Icon: IconMore },
+];
 
 export default function TabsLayout() {
   const { hydrated, token } = useAuthGuard();
@@ -34,35 +99,46 @@ export default function TabsLayout() {
             left: 0,
             right: 0,
             bottom: 0,
+            // Account for home indicator / safe area
             paddingBottom: insets.bottom,
+            // Blurred steel bar — matches .tabbar in forge-mobile.css
+            backgroundColor: STEEL_BAR_BG,
             borderTopWidth: 1,
-            borderTopColor: "rgba(255,255,255,0.05)",
-            backgroundColor: "rgba(10,13,20,0.7)",
+            borderTopColor: "rgba(58,65,80,0.45)", // steel-hi translucent
             overflow: "hidden",
           }}
         >
+          {/* Blur layer — dark + saturated, like the topbar in forge.css */}
           <BlurView
             tint="dark"
-            intensity={50}
+            intensity={60}
             style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
           />
+
+          {/* Tab row — matches .tabbar flex layout */}
           <View
             style={{
               flexDirection: "row",
               paddingTop: 8,
-              paddingHorizontal: 12,
-              paddingBottom: 12,
+              paddingHorizontal: 16,
+              paddingBottom: 10,
             }}
           >
             {state.routes.map((route, idx) => {
               const focused = state.index === idx;
               const meta = TAB_DEFS.find((d) => d.name === route.name);
               if (!meta) return null;
-              const label = t(meta.labelKey);
+
+              // Prefer the forge short-label; fall back to i18n key for a11y
+              const label = meta.forgeLabel || t(meta.labelKey);
+              const iconColor = focused ? ARC_BRIGHT : TEXT_DIM;
 
               return (
                 <Pressable
                   key={route.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(meta.labelKey)}
+                  accessibilityState={{ selected: focused }}
                   onPress={() => {
                     const event = navigation.emit({
                       type: "tabPress",
@@ -76,40 +152,66 @@ export default function TabsLayout() {
                   style={{
                     flex: 1,
                     alignItems: "center",
-                    justifyContent: "center",
-                    paddingVertical: 6,
-                    gap: 3,
+                    justifyContent: "flex-start",
+                    paddingTop: 6,
+                    gap: 4,
                     position: "relative",
                   }}
                 >
+                  {/* Arc rim line above active tab — matches .tab.on::before in forge-mobile.css */}
                   {focused && (
-                    <LinearGradient
-                      colors={[gradients.tabActive[0], gradients.tabActive[1]]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
+                    <View
                       style={{
                         position: "absolute",
-                        top: 0,
-                        bottom: 0,
-                        left: 6,
-                        right: 6,
-                        borderRadius: 12,
+                        top: -8,
+                        width: 22,
+                        height: 2,
+                        borderRadius: 2,
+                        // gradient arc → plasma simulated with arc-bright tint
+                        backgroundColor: ARC,
+                        shadowColor: ARC,
+                        shadowOffset: { width: 0, height: 0 },
+                        shadowOpacity: 0.9,
+                        shadowRadius: 6,
+                        elevation: 4,
                       }}
                     />
                   )}
-                  <Icon
-                    name={meta.icon}
-                    size={22}
-                    color={focused ? colors.cyanLight : colors.textMuted}
-                  />
+
+                  {/* Icon + ember indicator dot wrapper */}
+                  <View style={{ position: "relative" }}>
+                    <meta.Icon color={iconColor} />
+
+                    {/* Ember dot on Approve tab — matches .tab .dotind in forge-mobile.css */}
+                    {meta.hasEmberDot && (
+                      <View
+                        style={{
+                          position: "absolute",
+                          top: 0,
+                          right: -3,
+                          width: 6,
+                          height: 6,
+                          borderRadius: 3,
+                          backgroundColor: EMBER,
+                          shadowColor: EMBER,
+                          shadowOffset: { width: 0, height: 0 },
+                          shadowOpacity: 1,
+                          shadowRadius: 5,
+                          elevation: 3,
+                        }}
+                      />
+                    )}
+                  </View>
+
+                  {/* Mono micro label — matches .tab .lbl font-family mono, 9px in forge-mobile.css */}
                   <Text
                     style={{
-                      fontSize: 10,
-                      fontWeight: "500",
-                      fontFamily: "Inter_500Medium",
-                      letterSpacing: 0.2,
-                      color: focused ? colors.cyanLight : colors.textMuted,
+                      fontSize: 9,
+                      fontFamily: "SpaceMono_400Regular",
+                      letterSpacing: 0.4,
+                      color: focused ? ARC_BRIGHT : TEXT_DIM,
                     }}
+                    numberOfLines={1}
                   >
                     {label}
                   </Text>

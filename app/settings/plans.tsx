@@ -1,5 +1,5 @@
 /**
- * Plans / In-App Purchase screen.
+ * Plans / In-App Purchase screen — THE FORGE redesign.
  *
  * Reads subscription offerings directly from StoreKit (iOS) / Play
  * Billing (Android) via lib/iap.ts, renders a tier list, and handles
@@ -15,16 +15,240 @@
 
 import { useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
-import { ensureIapReady, listOfferings, purchasePackage, restorePurchases, type OfferingPackage, type IapStatus } from "../../lib/iap";
+import {
+  ensureIapReady,
+  listOfferings,
+  purchasePackage,
+  restorePurchases,
+  type OfferingPackage,
+  type IapStatus,
+} from "../../lib/iap";
 import { GlassCard } from "../../components/GlassCard";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
-import { colors } from "../../lib/theme";
+import { MeshBackground } from "../../components/MeshBackground";
+import { BackHeader } from "../../components/BackHeader";
+import { Skeleton } from "../../components/Skeleton";
+import { colors, gradients, radii } from "../../lib/theme";
 import { useT } from "../../lib/i18n";
 
+// ─── Tier feature bullet ─────────────────────────────────────────────────────
+function FeatureBullet({ label }: { label: string }) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 10,
+        marginBottom: 9,
+      }}
+    >
+      {/* Arc-glow square dot — mirrors .tier li::before from pricing.html */}
+      <View
+        style={{
+          width: 7,
+          height: 7,
+          borderRadius: 2,
+          backgroundColor: colors.cobaltGlow,
+          marginTop: 5,
+          shadowColor: colors.cobaltGlow,
+          shadowOpacity: 0.7,
+          shadowRadius: 5,
+          shadowOffset: { width: 0, height: 0 },
+          elevation: 4,
+        }}
+      />
+      <Text
+        style={{
+          flex: 1,
+          fontSize: 13,
+          color: colors.textSecondary,
+          fontFamily: "Inter_400Regular",
+          lineHeight: 18,
+        }}
+      >
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+// ─── Tier card ────────────────────────────────────────────────────────────────
+function TierCard({
+  pkg,
+  isRecommended,
+  loading,
+  onPress,
+}: {
+  pkg: OfferingPackage;
+  isRecommended: boolean;
+  loading: boolean;
+  onPress: () => void;
+}) {
+  const t = useT();
+  const periodLabel =
+    pkg.period === "yearly" ? t("plans.annual") : t("plans.monthly");
+
+  return (
+    <View style={{ marginBottom: 14 }}>
+      {/* Recommended badge row — sits above the card */}
+      {isRecommended && (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            marginBottom: 6,
+            paddingHorizontal: 4,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 5,
+              borderWidth: 1,
+              borderColor: "rgba(96,165,250,0.40)",
+              borderRadius: radii.pill,
+              paddingVertical: 3,
+              paddingHorizontal: 10,
+            }}
+          >
+            <View
+              style={{
+                width: 5,
+                height: 5,
+                borderRadius: 999,
+                backgroundColor: colors.cyanBright,
+                shadowColor: colors.cyanBright,
+                shadowOpacity: 0.9,
+                shadowRadius: 4,
+                shadowOffset: { width: 0, height: 0 },
+              }}
+            />
+            <Text
+              style={{
+                fontSize: 10,
+                fontFamily: "Inter_600SemiBold",
+                fontWeight: "600",
+                color: colors.cyanBright,
+                textTransform: "uppercase",
+                letterSpacing: 0.16 * 10,
+              }}
+            >
+              Recommended
+            </Text>
+          </View>
+        </View>
+      )}
+
+      <GlassCard
+        borderColor={isRecommended ? colors.cobaltGlow : colors.glassBorder}
+        style={
+          isRecommended
+            ? {
+                shadowColor: colors.cobaltGlow,
+                shadowOpacity: 0.35,
+                shadowRadius: 28,
+                shadowOffset: { width: 0, height: 8 },
+                elevation: 12,
+              }
+            : undefined
+        }
+      >
+        {/* Tier name row */}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: 4,
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 15,
+              fontFamily: "SpaceGrotesk_700Bold",
+              fontWeight: "700",
+              color: colors.textPrimary,
+              textTransform: "uppercase",
+              letterSpacing: -0.3,
+            }}
+          >
+            {pkg.tier}
+          </Text>
+          <Text
+            style={{
+              fontSize: 11,
+              fontFamily: "Inter_400Regular",
+              color: colors.textFaint,
+              textTransform: "uppercase",
+              letterSpacing: 0.08 * 11,
+            }}
+          >
+            {periodLabel}
+          </Text>
+        </View>
+
+        {/* Price */}
+        <Text
+          style={{
+            fontSize: 36,
+            fontFamily: "SpaceGrotesk_700Bold",
+            fontWeight: "700",
+            color: colors.textPrimary,
+            letterSpacing: -1,
+            marginBottom: 4,
+            lineHeight: 40,
+          }}
+        >
+          {pkg.priceLabel}
+          <Text
+            style={{
+              fontSize: 14,
+              color: colors.textSecondary,
+              fontFamily: "Inter_400Regular",
+              fontWeight: "400",
+              letterSpacing: 0,
+            }}
+          >
+            {" "}
+            /{pkg.period === "yearly" ? "yr" : "mo"}
+          </Text>
+        </Text>
+
+        {/* IAP store note */}
+        <Text
+          style={{
+            fontSize: 11,
+            fontFamily: "Inter_400Regular",
+            color: colors.textFaint,
+            marginBottom: 16,
+          }}
+        >
+          via{" "}
+          {Platform.OS === "ios" ? "App Store" : "Google Play"}
+        </Text>
+
+        {/* Subscribe CTA */}
+        <Button
+          onPress={onPress}
+          variant={isRecommended ? "primary" : "ghost"}
+          fullWidth
+          loading={loading}
+          disabled={false}
+        >
+          {t("plans.subscribe")}
+        </Button>
+      </GlassCard>
+    </View>
+  );
+}
+
+// ─── Screen ───────────────────────────────────────────────────────────────────
 export default function PlansScreen() {
   const t = useT();
   const token = useAppStore((s) => s.token);
@@ -46,7 +270,9 @@ export default function PlansScreen() {
         if (!cancelled) setPackages(list);
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const onPurchase = async (pkg: OfferingPackage) => {
@@ -56,7 +282,9 @@ export default function PlansScreen() {
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
       const result = await purchasePackage(token, platform, pkg);
-      setFeedback(`You're now on ${result.planTier}. Expires ${new Date(result.expiresAt).toLocaleDateString()}.`);
+      setFeedback(
+        `You're now on ${result.planTier}. Expires ${new Date(result.expiresAt).toLocaleDateString()}.`,
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : t("plans.purchaseFailed");
       setFeedback(msg.includes("cancel") ? null : msg);
@@ -78,129 +306,318 @@ export default function PlansScreen() {
     }
   };
 
+  // Treat "Operator" as the recommended tier (middle tier per pricing.html).
+  // Falls back to the first package if none match.
+  const recommendedId =
+    packages.find((p) => p.tier.toLowerCase() === "operator")?.identifier ??
+    packages[0]?.identifier;
+
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.voidBase }}>
-      <View style={{ paddingTop: 56, paddingHorizontal: 20, paddingBottom: 32 }}>
-        <Pressable onPress={() => router.back()} style={{ marginBottom: 16 }}>
-          <Icon name="arrow-back" size={24} color={colors.textSecondary} />
-        </Pressable>
-        <Text style={{ fontSize: 28, fontWeight: "800", color: colors.textPrimary, marginBottom: 6 }}>
-          Plans
-        </Text>
-        <Text style={{ fontSize: 14, color: colors.textSecondary, marginBottom: 24 }}>
-          Subscribe through the App Store / Google Play. Your plan applies to braavolabs.com automatically.
+    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+      <MeshBackground />
+
+      <BackHeader title="Plans" />
+
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingBottom: 48,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* ── Hero / subtitle ─────────────────────────────────────── */}
+        <Text
+          style={{
+            fontSize: 13,
+            fontFamily: "Inter_400Regular",
+            color: colors.textSecondary,
+            lineHeight: 20,
+            marginBottom: 24,
+            marginTop: 4,
+          }}
+        >
+          One flat price. No connector tax. Billed via App Store / Google Play
+          — your entitlement syncs to braavolabs.com automatically.
         </Text>
 
+        {/* ── Loading skeletons ───────────────────────────────────── */}
         {status === "INITIALIZING" && (
-          <Text style={{ color: colors.textSecondary }}>{t("plans.loading")}</Text>
+          <View style={{ gap: 14 }}>
+            <Skeleton height={160} radius={radii.lg} />
+            <Skeleton height={160} radius={radii.lg} />
+          </View>
         )}
 
+        {/* ── IAP unavailable ─────────────────────────────────────── */}
         {status === "UNAVAILABLE" && (
-          <GlassCard>
-            <Text style={{ fontSize: 16, fontWeight: "600", color: colors.textPrimary, marginBottom: 8 }}>
+          <GlassCard
+            borderColor="rgba(255,122,26,0.35)"
+            tint="rgba(255,122,26,0.06)"
+          >
+            {/* Ember icon */}
+            <View
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 12,
+                backgroundColor: "rgba(255,122,26,0.12)",
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: 12,
+              }}
+            >
+              <Icon name="store" size={20} color={colors.warning} />
+            </View>
+            <Text
+              style={{
+                fontSize: 15,
+                fontWeight: "600",
+                fontFamily: "Inter_600SemiBold",
+                color: colors.textPrimary,
+                marginBottom: 6,
+              }}
+            >
               {t("plans.unavailableTitle")}
             </Text>
-            <Text style={{ fontSize: 13, color: colors.textSecondary, lineHeight: 20 }}>
-              This build can't reach the App Store / Play Store — common
-              causes are running in Expo Go or on a simulator without a
-              signed-in store account. You can manage your plan in the
-              meantime at{" "}
-              <Text style={{ color: colors.cyanBright }}>braavolabs.com/billing</Text>.
+            <Text
+              style={{
+                fontSize: 13,
+                fontFamily: "Inter_400Regular",
+                color: colors.textSecondary,
+                lineHeight: 20,
+                marginBottom: 16,
+              }}
+            >
+              This build can't reach the App Store / Play Store — common causes
+              are running in Expo Go or on a simulator without a signed-in store
+              account. Manage your plan at{" "}
+              <Text style={{ color: colors.cyanBright }}>
+                braavolabs.com/billing
+              </Text>
+              .
             </Text>
+            <Button
+              variant="ghost"
+              fullWidth
+              onPress={() => openExternalUrl("https://braavolabs.com/billing")}
+              icon="open_in_new"
+            >
+              Open billing dashboard
+            </Button>
           </GlassCard>
         )}
 
+        {/* ── No offerings ────────────────────────────────────────── */}
         {status === "READY" && packages.length === 0 && (
           <GlassCard>
-            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+            <Text
+              style={{
+                fontSize: 13,
+                fontFamily: "Inter_400Regular",
+                color: colors.textSecondary,
+                textAlign: "center",
+                paddingVertical: 8,
+              }}
+            >
               {t("plans.noOfferings")}
             </Text>
           </GlassCard>
         )}
 
+        {/* ── Tier cards ──────────────────────────────────────────── */}
         {status === "READY" &&
           packages.map((pkg) => (
-            <View key={pkg.identifier} style={{ marginBottom: 12 }}>
-              <GlassCard>
-                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 16, fontWeight: "700", color: colors.textPrimary }}>
-                      {pkg.tier} · {pkg.period === "yearly" ? t("plans.annual") : t("plans.monthly")}
-                    </Text>
-                    <Text style={{ fontSize: 13, color: colors.textSecondary, marginTop: 4 }}>
-                      {pkg.priceLabel}
-                    </Text>
-                  </View>
-                  <Button
-                    onPress={() => onPurchase(pkg)}
-                    disabled={loadingId !== null}
-                  >
-                    {loadingId === pkg.identifier ? "…" : t("plans.subscribe")}
-                  </Button>
-                </View>
-              </GlassCard>
-            </View>
+            <TierCard
+              key={pkg.identifier}
+              pkg={pkg}
+              isRecommended={pkg.identifier === recommendedId}
+              loading={loadingId === pkg.identifier}
+              onPress={() => onPurchase(pkg)}
+            />
           ))}
 
+        {/* ── Feature matrix note ─────────────────────────────────── */}
+        {status === "READY" && packages.length > 0 && (
+          <GlassCard style={{ marginBottom: 8 }}>
+            {/* Section label */}
+            <Text
+              style={{
+                fontSize: 10,
+                fontFamily: "Inter_600SemiBold",
+                fontWeight: "600",
+                color: colors.textFaint,
+                textTransform: "uppercase",
+                letterSpacing: 0.14 * 10,
+                marginBottom: 14,
+              }}
+            >
+              What's included
+            </Text>
+            <FeatureBullet label="BYOK · 12 providers — model cost billed by your provider, not us" />
+            <FeatureBullet label="Unlimited runs on Operator & Forge tiers" />
+            <FeatureBullet label="Connect n8n · Make · Zapier automations (Operator+)" />
+            <FeatureBullet label="On-device Gemma for fully offline, zero-token runs (Operator+)" />
+            <FeatureBullet label="5 risk-stops &amp; full audit trail on every plan" />
+            <FeatureBullet label="Mobile pocket-steer on every plan" />
+            <FeatureBullet label="Encrypted offline export bundle (Operator+)" />
+          </GlassCard>
+        )}
+
+        {/* ── Feedback / confirmation message ─────────────────────── */}
+        {feedback && (
+          <GlassCard
+            borderColor={
+              feedback.toLowerCase().includes("fail") ||
+              feedback.toLowerCase().includes("error")
+                ? "rgba(255,77,77,0.35)"
+                : "rgba(59,130,246,0.35)"
+            }
+            tint={
+              feedback.toLowerCase().includes("fail") ||
+              feedback.toLowerCase().includes("error")
+                ? "rgba(255,77,77,0.06)"
+                : "rgba(59,130,246,0.06)"
+            }
+            style={{ marginTop: 4, marginBottom: 4 }}
+          >
+            <Text
+              style={{
+                fontSize: 13,
+                fontFamily: "Inter_400Regular",
+                color: colors.textPrimary,
+                textAlign: "center",
+                lineHeight: 20,
+              }}
+            >
+              {feedback}
+            </Text>
+          </GlassCard>
+        )}
+
+        {/* ── Restore purchases ───────────────────────────────────── */}
         <Pressable
           onPress={onRestore}
           disabled={restoring || status !== "READY"}
-          style={{
-            marginTop: 16,
-            paddingVertical: 12,
+          accessibilityRole="button"
+          accessibilityLabel={t("plans.restorePurchases")}
+          style={({ pressed }) => ({
+            marginTop: 6,
+            paddingVertical: 14,
             alignItems: "center",
-            opacity: status === "READY" ? 1 : 0.5,
-          }}
+            opacity: status === "READY" ? (pressed ? 0.6 : 1) : 0.4,
+          })}
         >
-          <Text style={{ color: colors.cyanBright, fontSize: 13, fontWeight: "600" }}>
+          <Text
+            style={{
+              color: colors.cyanBright,
+              fontSize: 13,
+              fontFamily: "Inter_600SemiBold",
+              fontWeight: "600",
+            }}
+          >
             {restoring ? t("plans.restoring") : t("plans.restorePurchases")}
           </Text>
         </Pressable>
 
-        {feedback && (
-          <Text style={{ marginTop: 16, color: colors.textSecondary, fontSize: 13, textAlign: "center" }}>
-            {feedback}
-          </Text>
-        )}
-
-        {/* Apple Guideline 3.1.2 requires {t("plans.eulaTerms")} and Privacy
-            Policy to be reachable from the paywall, plus the renewal +
-            cancellation language below. Keep links tappable — embedding
-            URLs as plain text gets the build rejected at review. */}
-        <Text style={{ marginTop: 32, fontSize: 11, color: colors.textFaint, textAlign: "center", lineHeight: 16 }}>
-          Subscriptions auto-renew at the displayed price each period
-          unless cancelled at least 24 hours before the period ends.
-          Manage or cancel anytime from your App Store / Google Play
-          subscriptions.
-        </Text>
-        <View style={{ flexDirection: "row", justifyContent: "center", flexWrap: "wrap", marginTop: 10, gap: 6 }}>
-          <Pressable onPress={() => openExternalUrl("https://braavolabs.com/terms")}>
-            <Text style={{ fontSize: 11, color: colors.cyanLight, fontWeight: "600" }}>
-              Terms of Use (EULA)
-            </Text>
-          </Pressable>
-          <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
-          <Pressable onPress={() => openExternalUrl("https://braavolabs.com/privacy")}>
-            <Text style={{ fontSize: 11, color: colors.cyanLight, fontWeight: "600" }}>
-              {t("plans.privacyPolicy")}
-            </Text>
-          </Pressable>
-          <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
-          <Pressable
-            onPress={() =>
-              openExternalUrl(
-                Platform.OS === "ios"
-                  ? "https://apps.apple.com/account/subscriptions"
-                  : "https://play.google.com/store/account/subscriptions",
-              )
-            }
+        {/* ── Legal / Apple Guideline 3.1.2 ──────────────────────────
+            Subscriptions auto-renew language + tappable EULA + Privacy
+            + Manage Subscription links. Embedding as plain text causes
+            App Store rejection — keep all three as Pressable.           */}
+        <View
+          style={{
+            marginTop: 24,
+            paddingTop: 18,
+            borderTopWidth: 1,
+            borderTopColor: colors.glassBorder,
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 11,
+              fontFamily: "Inter_400Regular",
+              color: colors.textFaint,
+              textAlign: "center",
+              lineHeight: 17,
+              marginBottom: 12,
+            }}
           >
-            <Text style={{ fontSize: 11, color: colors.cyanLight, fontWeight: "600" }}>
-              {t("plans.manageSubscription")}
-            </Text>
-          </Pressable>
+            Subscriptions auto-renew at the displayed price each period unless
+            cancelled at least 24 hours before the period ends. Manage or cancel
+            anytime from your App Store / Google Play subscriptions.
+          </Text>
+
+          {/* Link row */}
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "center",
+              flexWrap: "wrap",
+              gap: 6,
+            }}
+          >
+            <Pressable
+              onPress={() => openExternalUrl("https://braavolabs.com/terms")}
+              accessibilityRole="link"
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            >
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontFamily: "Inter_600SemiBold",
+                  fontWeight: "600",
+                  color: colors.cyanLight,
+                }}
+              >
+                Terms of Use (EULA)
+              </Text>
+            </Pressable>
+
+            <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
+
+            <Pressable
+              onPress={() => openExternalUrl("https://braavolabs.com/privacy")}
+              accessibilityRole="link"
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            >
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontFamily: "Inter_600SemiBold",
+                  fontWeight: "600",
+                  color: colors.cyanLight,
+                }}
+              >
+                {t("plans.privacyPolicy")}
+              </Text>
+            </Pressable>
+
+            <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
+
+            <Pressable
+              onPress={() =>
+                openExternalUrl(
+                  Platform.OS === "ios"
+                    ? "https://apps.apple.com/account/subscriptions"
+                    : "https://play.google.com/store/account/subscriptions",
+                )
+              }
+              accessibilityRole="link"
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            >
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontFamily: "Inter_600SemiBold",
+                  fontWeight: "600",
+                  color: colors.cyanLight,
+                }}
+              >
+                {t("plans.manageSubscription")}
+              </Text>
+            </Pressable>
+          </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }

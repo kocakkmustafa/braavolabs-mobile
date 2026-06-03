@@ -5,7 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type ActivityLog, type Company, type Pipeline } from "../../lib/api";
-import { colors, gradients } from "../../lib/theme";
+import { colors, gradients, radii } from "../../lib/theme";
 import { initials } from "../../lib/format";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
@@ -100,19 +100,60 @@ export default function CompanyDetail() {
     );
   };
 
+  const isRunning = company?.status === "ACTIVE";
+  const agentCount = company?.agents?.length ?? 0;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
+
+      {/* FORGE header — back + company name + status sub-line (running dot · N agents) */}
       <BackHeader
+        title={
+          loaded && company ? (
+            <View style={{ gap: 2 }}>
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontFamily: "SpaceGrotesk_700Bold",
+                  fontWeight: "700",
+                  fontSize: 20,
+                  color: colors.textPrimary,
+                  letterSpacing: -0.4,
+                }}
+              >
+                {company.name}
+              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <StatusDot
+                  status={isRunning ? "running" : "paused"}
+                  ping={isRunning}
+                  size={7}
+                />
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: isRunning ? colors.purpleBright : colors.textMuted,
+                    fontFamily: "Inter_400Regular",
+                    letterSpacing: 0.1,
+                  }}
+                >
+                  {isRunning ? "running" : "paused"}
+                  {agentCount > 0 ? ` · ${agentCount} agents` : ""}
+                </Text>
+              </View>
+            </View>
+          ) : undefined
+        }
         trailing={
           <View
             style={{
               width: 40,
               height: 40,
-              borderRadius: 12,
-              backgroundColor: "rgba(255,255,255,0.04)",
+              borderRadius: radii.sm,
+              backgroundColor: colors.glassBg,
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.06)",
+              borderColor: colors.glassBorder,
               alignItems: "center",
               justifyContent: "center",
             }}
@@ -125,98 +166,29 @@ export default function CompanyDetail() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingBottom: 32,
+          paddingBottom: 40,
         }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.cyanBright}
+            tintColor={colors.cobaltGlow}
           />
         }
       >
         {!loaded ? (
-          <Skeleton height={140} radius={20} style={{ marginBottom: 16 }} />
+          <>
+            <Skeleton height={120} radius={radii.lg} style={{ marginBottom: 12 }} />
+            <Skeleton height={80} radius={radii.lg} style={{ marginBottom: 12 }} />
+            <Skeleton height={160} radius={radii.lg} />
+          </>
         ) : !company ? (
           <EmptyState icon="workspaces" title={t("companies.notFound")} />
         ) : (
           <>
-            {/* Hero — centered xl avatar + name + meta */}
-            <View
-              style={{
-                alignItems: "center",
-                paddingTop: 8,
-                paddingBottom: 20,
-              }}
-            >
-              <LinearGradient
-                colors={[gradients.brand[0], gradients.brand[1], gradients.brand[2]]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={{
-                  width: 88,
-                  height: 88,
-                  borderRadius: 24,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  shadowColor: colors.cyanBright,
-                  shadowOpacity: 0.3,
-                  shadowRadius: 32,
-                  shadowOffset: { width: 0, height: 0 },
-                  elevation: 10,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 32,
-                    fontWeight: "700",
-                    color: colors.voidDeepest,
-                    fontFamily: "SpaceGrotesk_700Bold",
-                  }}
-                >
-                  {initials(company.name)}
-                </Text>
-              </LinearGradient>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 8,
-                  marginTop: 14,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 24,
-                    fontWeight: "700",
-                    color: colors.textPrimary,
-                    fontFamily: "SpaceGrotesk_700Bold",
-                    letterSpacing: -0.5,
-                  }}
-                >
-                  {company.name}
-                </Text>
-                <StatusDot
-                  status={company.status === "ACTIVE" ? "running" : "paused"}
-                  ping={company.status === "ACTIVE"}
-                  size={9}
-                />
-              </View>
-              <Text
-                style={{
-                  fontSize: 12,
-                  color: colors.textMuted,
-                  marginTop: 4,
-                  fontFamily: "Inter_400Regular",
-                }}
-              >
-                {company.status} · {company.pipelines?.length ?? 0} pipelines
-              </Text>
-            </View>
-
-            {/* Description card + primitives */}
+            {/* Description + primitives card */}
             {company.description && (
-              <GlassCard style={{ marginBottom: 12 }}>
+              <GlassCard style={{ marginBottom: 16 }}>
                 <Text
                   style={{
                     fontSize: 13,
@@ -236,7 +208,7 @@ export default function CompanyDetail() {
                       marginTop: 12,
                     }}
                   >
-                    {company.primitives.map((p, i) => (
+                    {company.primitives.map((p: string, i: number) => (
                       <Pill key={p} tone={i === 0 ? "cyan" : i === 1 ? "purple" : "muted"}>
                         {p}
                       </Pill>
@@ -246,15 +218,52 @@ export default function CompanyDetail() {
               </GlassCard>
             )}
 
-            {/* Action buttons */}
+            {/* Agents — 2-column steel cards (mock: agent name + current activity) */}
+            {agentCount > 0 && (
+              <>
+                <SectionHead title="Agents" />
+                <View
+                  style={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    gap: 10,
+                    marginBottom: 4,
+                  }}
+                >
+                  {company.agents.map((agent: any) => (
+                    <AgentCard
+                      key={agent.id ?? agent.name}
+                      name={agent.name ?? agent.type ?? "agent"}
+                      activity={agent.currentActivity ?? agent.status ?? "Idle"}
+                      running={
+                        agent.status === "RUNNING" ||
+                        agent.currentActivity != null
+                      }
+                    />
+                  ))}
+                </View>
+              </>
+            )}
+
+            {/* Live activity — node list */}
+            {logs.length > 0 && (
+              <>
+                <SectionHead title="Live activity" />
+                <View style={{ gap: 0, marginBottom: 16 }}>
+                  {logs.map((log, i, arr) => (
+                    <ActivityNode
+                      key={log.id}
+                      log={log}
+                      isLast={i === arr.length - 1}
+                    />
+                  ))}
+                </View>
+              </>
+            )}
+
+            {/* Pause / Activity ghost-button row (FORGE: .btn-ghost pair) */}
             {company.status !== "ARCHIVED" && (
-              <View
-                style={{
-                  flexDirection: "row",
-                  gap: 10,
-                  paddingBottom: 16,
-                }}
-              >
+              <View style={{ flexDirection: "row", gap: 10, marginBottom: 20 }}>
                 {company.status === "ACTIVE" ? (
                   <Button
                     variant="ghost"
@@ -268,6 +277,7 @@ export default function CompanyDetail() {
                   </Button>
                 ) : (
                   <Button
+                    variant="ghost"
                     onPress={() => setStatus("ACTIVE")}
                     icon="play_arrow"
                     loading={acting}
@@ -278,59 +288,47 @@ export default function CompanyDetail() {
                   </Button>
                 )}
                 <Button
-                  variant="danger"
-                  onPress={archive}
-                  icon="archive"
+                  variant="ghost"
+                  onPress={() => {}}
+                  icon="bolt"
                   disabled={acting}
                   style={{ flex: 1 }}
                   fullWidth
                 >
-                  Archive
+                  Activity
                 </Button>
               </View>
             )}
 
-            {/* Stats row */}
-            <View style={{ flexDirection: "row", gap: 10, marginBottom: 16 }}>
-              <Stat
-                icon="person"
-                value={company.agents?.length ?? 0}
-                label="Agents"
-                color={colors.cyanLight}
-              />
-              <Stat
-                icon="account_tree"
-                value={company.pipelines?.length ?? 0}
-                label="Pipelines"
-                color={colors.purpleLight}
-              />
-            </View>
+            {/* Pipelines / workflows */}
+            {(company.pipelines ?? []).length > 0 && (
+              <>
+                <SectionHead title={t("companies.workflows")} />
+                <GlassCard style={{ marginBottom: 16 }} padding={16}>
+                  {company.pipelines.map((p, i, arr) => (
+                    <PipelineRow
+                      key={p.id}
+                      pipeline={p}
+                      isLast={i === arr.length - 1}
+                    />
+                  ))}
+                </GlassCard>
+              </>
+            )}
 
-            <SectionHead title={t("companies.workflows")} />
-            <GlassCard style={{ marginBottom: 16 }} padding={16}>
-              {(company.pipelines ?? []).length === 0 ? (
-                <EmptyState icon="account_tree" title="No workflows yet" />
-              ) : (
-                company.pipelines.map((p, i, arr) => (
-                  <PipelineRow
-                    key={p.id}
-                    pipeline={p}
-                    isLast={i === arr.length - 1}
-                  />
-                ))
-              )}
-            </GlassCard>
-
-            <SectionHead title="Recent activity" />
-            <GlassCard padding={16}>
-              {logs.length === 0 ? (
-                <EmptyState icon="bolt" title="No recent activity" />
-              ) : (
-                logs.map((log, i, arr) => (
-                  <ActivityRow key={log.id} log={log} isLast={i === arr.length - 1} />
-                ))
-              )}
-            </GlassCard>
+            {/* Archive danger action — bottom, separate from main button row */}
+            {company.status !== "ARCHIVED" && (
+              <Button
+                variant="danger"
+                onPress={archive}
+                icon="archive"
+                disabled={acting}
+                fullWidth
+                style={{ marginTop: 4 }}
+              >
+                Archive
+              </Button>
+            )}
           </>
         )}
       </ScrollView>
@@ -338,44 +336,138 @@ export default function CompanyDetail() {
   );
 }
 
-function Stat({
-  icon,
-  value,
-  label,
-  color,
+/* ─── Agent card (FORGE 2-col .steel-card .mkpi from mock) ─── */
+function AgentCard({
+  name,
+  activity,
+  running,
 }: {
-  icon: string;
-  value: number | string;
-  label: string;
-  color: string;
+  name: string;
+  activity: string;
+  running: boolean;
 }) {
   return (
-    <GlassCard style={{ flex: 1 }} padding={14}>
-      <Icon name={icon} size={18} color={color} />
-      <Text
+    <View
+      style={{
+        flex: 1,
+        minWidth: 0,
+        backgroundColor: colors.voidElevated,
+        borderRadius: radii.md,
+        borderWidth: 1,
+        borderColor: running
+          ? "rgba(255,122,26,0.25)"
+          : colors.glassBorder,
+        padding: 14,
+        // Arc rim-light on top edge
+        overflow: "hidden",
+      }}
+    >
+      {/* top arc-blue rim */}
+      <View
+        pointerEvents="none"
         style={{
-          fontSize: 22,
-          marginTop: 8,
+          position: "absolute",
+          top: 0,
+          left: 16,
+          right: 16,
+          height: 1,
+          backgroundColor: running
+            ? "rgba(255,122,26,0.50)"
+            : "rgba(59,130,246,0.35)",
+        }}
+      />
+
+      {/* Label row: agent name + running dot */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Text
+          numberOfLines={1}
+          style={{
+            flex: 1,
+            fontSize: 11,
+            fontFamily: "Inter_600SemiBold",
+            fontWeight: "600",
+            color: colors.textFaint,
+            textTransform: "uppercase",
+            letterSpacing: 0.6,
+          }}
+        >
+          {name}
+        </Text>
+        {running && <StatusDot status="running" ping size={6} />}
+      </View>
+
+      {/* Current activity */}
+      <Text
+        numberOfLines={2}
+        style={{
+          fontSize: 13,
+          fontFamily: "Inter_400Regular",
+          fontWeight: "500",
           color: colors.textPrimary,
-          fontFamily: "SpaceGrotesk_700Bold",
-          fontWeight: "700",
-          letterSpacing: -0.5,
+          marginTop: 8,
+          lineHeight: 18,
         }}
       >
-        {value}
+        {activity}
       </Text>
-      <Text
+    </View>
+  );
+}
+
+/* ─── Live-activity node row (FORGE .mnode from mock) ─── */
+function ActivityNode({
+  log,
+  isLast,
+}: {
+  log: ActivityLog;
+  isLast: boolean;
+}) {
+  const isRunning =
+    log.action.includes("start") || log.action.includes("run");
+
+  return (
+    <View style={{ flexDirection: "row", gap: 12, paddingVertical: 0 }}>
+      {/* Vertical timeline rail */}
+      <View
         style={{
-          fontSize: 11,
-          color: colors.textMuted,
-          textTransform: "uppercase",
-          letterSpacing: 0.6,
-          fontFamily: "Inter_600SemiBold",
-          fontWeight: "600",
+          width: 28,
+          alignItems: "center",
+          paddingTop: 16,
         }}
       >
-        {label}
-      </Text>
-    </GlassCard>
+        {/* Node dot */}
+        <StatusDot
+          status={isRunning ? "running" : "completed"}
+          ping={isRunning}
+          size={8}
+        />
+        {/* Connector line */}
+        {!isLast && (
+          <View
+            style={{
+              flex: 1,
+              width: 1,
+              marginTop: 6,
+              backgroundColor: colors.glassBorder,
+              minHeight: 16,
+            }}
+          />
+        )}
+      </View>
+
+      {/* Card */}
+      <View style={{ flex: 1, paddingBottom: isLast ? 0 : 10 }}>
+        <GlassCard
+          padding={12}
+          style={{
+            borderColor: isRunning
+              ? "rgba(255,122,26,0.22)"
+              : colors.glassBorder,
+          }}
+        >
+          <ActivityRow log={log} isLast />
+        </GlassCard>
+      </View>
+    </View>
   );
 }
