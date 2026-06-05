@@ -46,8 +46,18 @@ export const useAppStore = create<AppState>()(
     {
       name: "braavolabs-auth",
       storage: createJSONStorage(() => secureStorage),
-      onRehydrateStorage: () => (state) => {
-        if (state) state.hydrated = true;
+      onRehydrateStorage: () => (state, error) => {
+        // Always mark hydrated so the splash never hangs — even if the
+        // secure-store read failed (locked / unavailable keychain, missing
+        // entitlement, corrupt value). A failed read just means "no
+        // session" → the user lands on /(auth)/login, the correct fallback.
+        if (error) {
+          console.warn(
+            "[store] secure rehydrate failed; continuing unauthenticated",
+            error,
+          );
+        }
+        useAppStore.setState({ hydrated: true });
       },
     },
   ),
