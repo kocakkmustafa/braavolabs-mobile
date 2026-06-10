@@ -318,41 +318,6 @@ export default function LoginScreen() {
               {t("auth.signIn")}
             </Button>
 
-            {/* "Face ID ready" biometric line — .bio */}
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 9,
-                marginTop: 14,
-              }}
-            >
-              {/* ok dot — arc, glowing */}
-              <View
-                style={{
-                  width: 9,
-                  height: 9,
-                  borderRadius: 999,
-                  backgroundColor: colors.cobaltGlow,
-                  shadowColor: colors.cobaltGlow,
-                  shadowOffset: { width: 0, height: 0 },
-                  shadowOpacity: 1,
-                  shadowRadius: 5,
-                  elevation: 3,
-                }}
-              />
-              <Text
-                style={{
-                  fontFamily: "Inter_400Regular",
-                  fontSize: 11.5,
-                  color: colors.textFaint,
-                  letterSpacing: 0.1,
-                }}
-              >
-                Face ID ready
-              </Text>
-            </View>
           </View>
 
           <AiDisclosureLink />

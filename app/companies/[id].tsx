@@ -287,16 +287,6 @@ export default function CompanyDetail() {
                     Resume
                   </Button>
                 )}
-                <Button
-                  variant="ghost"
-                  onPress={() => {}}
-                  icon="bolt"
-                  disabled={acting}
-                  style={{ flex: 1 }}
-                  fullWidth
-                >
-                  Activity
-                </Button>
               </View>
             )}
 

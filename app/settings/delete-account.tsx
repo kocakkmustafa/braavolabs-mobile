@@ -30,7 +30,12 @@ export default function DeleteAccountScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const ready = confirm.trim() === "DELETE";
+  // The placeholder shows a localized confirm word (e.g. "SİL" in
+  // Turkish) — accept it as well as the literal "DELETE". The backend
+  // always receives the literal `{confirm: "DELETE"}` via api.deleteAccount.
+  const localizedConfirm = t("deleteAccount.confirmPlaceholder");
+  const typed = confirm.trim();
+  const ready = typed === "DELETE" || typed === localizedConfirm;
 
   const onDelete = async () => {
     if (!ready || !token) return;

@@ -373,7 +373,7 @@ export default function SettingsScreen() {
             title={t("settings.openWeb")}
             subtitle="braavolabs.com"
             onPress={() =>
-              openExternalUrl("https://braavolabs.com/dashboard")
+              openExternalUrl("https://braavolabs.com/login")
             }
           />
           <MoreRow

@@ -64,12 +64,81 @@ export interface OfferingPackage {
 
 let initialized: Promise<boolean> | null = null;
 
-export async function ensureIapReady(_platform: "ios" | "android"): Promise<IapStatus> {
+/**
+ * Auth token captured from the last purchase/restore call so the
+ * global purchase listener can verify out-of-band transactions
+ * (interrupted purchases, renewals, App Store promo buys) with the
+ * backend. Without a token we still finish the transaction so the
+ * queue doesn't wedge; verification happens on the next restore.
+ */
+let lastAuthToken: string | null = null;
+let lastPlatform: "ios" | "android" = "ios";
+let purchaseListenerAttached = false;
+
+/**
+ * Global purchase-updated listener — catches transactions that arrive
+ * outside the foreground purchase flow (purchase interrupted by app
+ * kill, Ask-to-Buy approvals, auto-renewals surfaced by StoreKit,
+ * App Store promoted in-app purchases). Verifies the receipt with the
+ * backend via the existing /billing/iap/verify endpoint, then finishes
+ * the transaction so the store queue is drained. All failures are
+ * logged quietly — never throws, never blocks app boot.
+ */
+function attachPurchaseListener(RNIap: typeof import("react-native-iap")) {
+  if (purchaseListenerAttached) return;
+  purchaseListenerAttached = true;
+  try {
+    RNIap.purchaseUpdatedListener((purchase) => {
+      void (async () => {
+        try {
+          const tx = purchase as {
+            transactionReceipt?: string;
+            purchaseToken?: string;
+            productId?: string;
+          };
+          const receipt =
+            lastPlatform === "ios" ? tx.transactionReceipt : tx.purchaseToken;
+          const productId = tx.productId;
+
+          if (receipt && productId && lastAuthToken) {
+            try {
+              await api.verifyIap(lastAuthToken, {
+                provider: lastPlatform === "ios" ? "apple" : "google",
+                receipt,
+                productId,
+              });
+            } catch (e) {
+              console.warn("[iap] background receipt verification failed:", e);
+            }
+          }
+
+          // Always finish — Google auto-refunds unacknowledged purchases
+          // after 3 days, and an unfinished iOS transaction re-fires the
+          // listener on every launch.
+          await RNIap.finishTransaction({
+            purchase: purchase as Parameters<
+              typeof RNIap.finishTransaction
+            >[0]["purchase"],
+            isConsumable: false,
+          });
+        } catch (e) {
+          console.warn("[iap] purchaseUpdatedListener failed:", e);
+        }
+      })();
+    });
+  } catch (e) {
+    console.warn("[iap] could not attach purchaseUpdatedListener:", e);
+  }
+}
+
+export async function ensureIapReady(platform: "ios" | "android"): Promise<IapStatus> {
+  lastPlatform = platform;
   if (!initialized) {
     initialized = (async () => {
       try {
         const RNIap = await import("react-native-iap");
         await RNIap.initConnection();
+        attachPurchaseListener(RNIap);
         return true;
       } catch {
         // Module isn't installed (Expo Go) or native side failed to
@@ -183,6 +252,8 @@ export async function purchasePackage(
   platform: "ios" | "android",
   pkg: OfferingPackage,
 ): Promise<{ planTier: string; expiresAt: string }> {
+  lastAuthToken = authToken;
+  lastPlatform = platform;
   const RNIap = await import("react-native-iap");
 
   // Android requires the offerToken from the base plan; iOS doesn't.
@@ -251,6 +322,7 @@ export async function restorePurchases(
   authToken: string,
   platform: "ios" | "android",
 ): Promise<boolean> {
+  lastAuthToken = authToken;
   const status = await ensureIapReady(platform);
   if (status !== "READY") return false;
 

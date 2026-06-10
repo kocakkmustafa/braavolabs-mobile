@@ -21,7 +21,7 @@ const STATUS_FILTERS = ["ALL", "ACTIVE", "PAUSED", "DRAFT", "ARCHIVED"] as const
 type Filter = (typeof STATUS_FILTERS)[number];
 
 const PAID_PLANS = new Set(["CREATOR", "PRO", "BUSINESS", "ENTERPRISE"]);
-const WEB_DASHBOARD_URL = "https://braavolabs.com/dashboard";
+const WEB_DASHBOARD_URL = "https://braavolabs.com/login";
 
 // Map company status → StatusDot status name + whether to show ping ring
 type DotStatus = "running" | "completed" | "paused" | "draft" | "archived";

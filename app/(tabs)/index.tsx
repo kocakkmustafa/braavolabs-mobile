@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import {
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -29,7 +30,7 @@ import { useT } from "../../lib/i18n";
 import { LinearGradient } from "expo-linear-gradient";
 
 const PAID_PLANS = new Set(["CREATOR", "PRO", "BUSINESS", "ENTERPRISE"]);
-const WEB_DASHBOARD_URL = "https://braavolabs.com/dashboard";
+const WEB_DASHBOARD_URL = "https://braavolabs.com/login";
 
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
@@ -426,8 +427,13 @@ export default function DashboardScreen() {
   const handleApprove = useCallback(
     async (id: string) => {
       if (!token) return;
-      await api.decideApproval(token, id, "APPROVED").catch(() => {});
-      setApprovals((prev) => prev.filter((a) => a.id !== id));
+      try {
+        await api.decideApproval(token, id, "APPROVED");
+        setApprovals((prev) => prev.filter((a) => a.id !== id));
+      } catch (e) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        Alert.alert("Error", e instanceof Error ? e.message : "Failed to decide");
+      }
     },
     [token],
   );
@@ -435,8 +441,13 @@ export default function DashboardScreen() {
   const handleDeny = useCallback(
     async (id: string) => {
       if (!token) return;
-      await api.decideApproval(token, id, "REJECTED").catch(() => {});
-      setApprovals((prev) => prev.filter((a) => a.id !== id));
+      try {
+        await api.decideApproval(token, id, "REJECTED");
+        setApprovals((prev) => prev.filter((a) => a.id !== id));
+      } catch (e) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        Alert.alert("Error", e instanceof Error ? e.message : "Failed to decide");
+      }
     },
     [token],
   );
@@ -624,7 +635,7 @@ export default function DashboardScreen() {
                   run={run}
                   onPress={() => {
                     Haptics.selectionAsync();
-                    router.push(`/run/${run.id}` as never);
+                    router.push(`/runs/${run.id}`);
                   }}
                 />
               ))
