@@ -286,8 +286,11 @@ export default function PlansScreen() {
         `You're now on ${result.planTier}. Expires ${new Date(result.expiresAt).toLocaleDateString()}.`,
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : t("plans.purchaseFailed");
-      setFeedback(msg.includes("cancel") ? null : msg);
+      // User-cancelled purchases are silent; anything else gets the
+      // friendly i18n message — raw StoreKit/Billing error strings on
+      // screen read as broken UX (and App Review screenshots them).
+      const msg = err instanceof Error ? err.message : "";
+      setFeedback(msg.toLowerCase().includes("cancel") ? null : t("plans.purchaseFailed"));
     } finally {
       setLoadingId(null);
     }
@@ -306,10 +309,10 @@ export default function PlansScreen() {
     }
   };
 
-  // Treat "Operator" as the recommended tier (middle tier per pricing.html).
+  // Recommend the middle tier (Pro sits between Creator and Business).
   // Falls back to the first package if none match.
   const recommendedId =
-    packages.find((p) => p.tier.toLowerCase() === "operator")?.identifier ??
+    packages.find((p) => p.tier === "PRO")?.identifier ??
     packages[0]?.identifier;
 
   return (
@@ -454,12 +457,12 @@ export default function PlansScreen() {
               What's included
             </Text>
             <FeatureBullet label="BYOK · 12 providers — model cost billed by your provider, not us" />
-            <FeatureBullet label="Unlimited runs on Operator & Forge tiers" />
-            <FeatureBullet label="Connect n8n · Make · Zapier automations (Operator+)" />
-            <FeatureBullet label="On-device Gemma for fully offline, zero-token runs (Operator+)" />
+            <FeatureBullet label="Unlimited runs on Pro & Business tiers" />
+            <FeatureBullet label="Connect n8n · Make · Zapier automations (Pro+)" />
+            <FeatureBullet label="On-device Gemma for fully offline, zero-token runs (Pro+)" />
             <FeatureBullet label="5 risk-stops &amp; full audit trail on every plan" />
             <FeatureBullet label="Mobile pocket-steer on every plan" />
-            <FeatureBullet label="Encrypted offline export bundle (Operator+)" />
+            <FeatureBullet label="Encrypted offline export bundle (Pro+)" />
           </GlassCard>
         )}
 
