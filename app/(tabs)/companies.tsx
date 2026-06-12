@@ -14,6 +14,7 @@ import { Input } from "../../components/Input";
 import { FilterPills } from "../../components/FilterPills";
 import { StatusDot } from "../../components/StatusDot";
 import { EmptyState } from "../../components/EmptyState";
+import { GlassCard } from "../../components/GlassCard";
 import { Skeleton } from "../../components/Skeleton";
 import { Icon } from "../../components/Icon";
 
@@ -136,6 +137,7 @@ export default function CompaniesScreen() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [me, setMe] = useState<UserMe | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
@@ -149,8 +151,11 @@ export default function CompaniesScreen() {
       ]);
       setCompanies(data);
       if (profile) setMe(profile);
+      setLoadError(false);
     } catch {
-      // surface silently
+      // Keep whatever is already on screen and flag the failure so we
+      // render an honest error state instead of the welcome funnel.
+      setLoadError(true);
     } finally {
       setLoaded(true);
     }
@@ -204,6 +209,11 @@ export default function CompaniesScreen() {
           />
         }
       >
+        {/* Offline with cached workspaces still on screen — slim stale banner */}
+        {loaded && loadError && companies.length > 0 && (
+          <StaleBanner onRetry={onRefresh} />
+        )}
+
         {/* Section header label — ".sectlabel" pattern from mock */}
         <View
           style={{
@@ -245,6 +255,10 @@ export default function CompaniesScreen() {
               <Skeleton key={i} height={56} radius={radii.lg} />
             ))}
           </View>
+        ) : loadError && companies.length === 0 ? (
+          // Connection failed with nothing cached — an honest error card,
+          // never the "Welcome aboard" funnel.
+          <ConnErrorCard onRetry={onRefresh} />
         ) : visible.length === 0 ? (
           companies.length === 0 ? (
             (() => {
@@ -299,6 +313,153 @@ export default function CompaniesScreen() {
           </View>
         )}
       </ScrollView>
+    </View>
+  );
+}
+
+// ─── Connection-error states (molten/ember per FORGE) ───────────────────────
+
+/** Full error card — load failed and there's nothing cached to show. */
+function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
+  return (
+    <GlassCard padding={0} borderColor="rgba(255,77,77,0.35)">
+      <View style={{ alignItems: "center", paddingVertical: 48, paddingHorizontal: 24 }}>
+        <View
+          style={{
+            width: 72,
+            height: 72,
+            borderRadius: 22,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: "rgba(255,77,77,0.08)",
+            borderWidth: 1,
+            borderColor: "rgba(255,77,77,0.25)",
+            marginBottom: 20,
+            shadowColor: colors.danger,
+            shadowOpacity: 0.18,
+            shadowRadius: 32,
+            shadowOffset: { width: 0, height: 0 },
+            elevation: 6,
+          }}
+        >
+          <Icon name="cloud_off" size={36} color={colors.danger} />
+        </View>
+        <Text
+          style={{
+            fontSize: 18,
+            fontWeight: "700",
+            color: colors.textPrimary,
+            fontFamily: "SpaceGrotesk_700Bold",
+            letterSpacing: -0.3,
+            textAlign: "center",
+            marginBottom: 8,
+          }}
+        >
+          {t("common.connError")}
+        </Text>
+        <Text
+          style={{
+            fontSize: 13,
+            color: colors.textMuted,
+            textAlign: "center",
+            lineHeight: 20,
+            maxWidth: 260,
+            fontFamily: "Inter_400Regular",
+          }}
+        >
+          {t("common.connErrorSub")}
+        </Text>
+        <Pressable
+          onPress={onRetry}
+          accessibilityRole="button"
+          accessibilityLabel={t("common.retry")}
+          style={({ pressed }) => ({
+            opacity: pressed ? 0.7 : 1,
+            marginTop: 20,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 7,
+            borderRadius: radii.pill,
+            borderWidth: 1,
+            borderColor: "rgba(255,122,26,0.45)",
+            backgroundColor: "rgba(255,122,26,0.10)",
+            paddingVertical: 10,
+            paddingHorizontal: 22,
+          })}
+        >
+          <Icon name="refresh" size={16} color={colors.warning} />
+          <Text
+            style={{
+              fontSize: 13,
+              fontWeight: "600",
+              color: colors.warning,
+              fontFamily: "Inter_600SemiBold",
+            }}
+          >
+            {t("common.retry")}
+          </Text>
+        </Pressable>
+      </View>
+    </GlassCard>
+  );
+}
+
+/** Slim ember banner — load failed but cached data is still on screen. */
+function StaleBanner({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        borderRadius: radii.sm,
+        borderWidth: 1,
+        borderColor: "rgba(255,122,26,0.35)",
+        backgroundColor: "rgba(255,122,26,0.08)",
+        paddingVertical: 8,
+        paddingHorizontal: 12,
+        marginBottom: 12,
+      }}
+    >
+      <Icon name="cloud_off" size={15} color={colors.warning} />
+      <Text
+        numberOfLines={2}
+        style={{
+          flex: 1,
+          fontSize: 11.5,
+          color: colors.warning,
+          fontFamily: "Inter_500Medium",
+        }}
+      >
+        {t("common.staleData")}
+      </Text>
+      <Pressable
+        onPress={onRetry}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={t("common.retry")}
+        style={({ pressed }) => ({
+          opacity: pressed ? 0.7 : 1,
+          borderRadius: radii.pill,
+          borderWidth: 1,
+          borderColor: "rgba(255,122,26,0.45)",
+          paddingVertical: 4,
+          paddingHorizontal: 10,
+        })}
+      >
+        <Text
+          style={{
+            fontSize: 11,
+            fontWeight: "600",
+            color: colors.warning,
+            fontFamily: "Inter_600SemiBold",
+          }}
+        >
+          {t("common.retry")}
+        </Text>
+      </Pressable>
     </View>
   );
 }

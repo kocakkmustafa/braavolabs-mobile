@@ -151,6 +151,7 @@ const MOCK_USER = {
   id: "mock-user-1",
   email: "founder@braavolabs.com",
   name: "Mustafa Kaan",
+  aiConsentAt: null,
   avatarUrl: null,
   role: "OWNER",
   createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
@@ -536,6 +537,7 @@ export interface UserMe {
   id: string;
   email: string;
   emailVerifiedAt: string | null;
+  aiConsentAt: string | null;
   name: string | null;
   avatarUrl: string | null;
   role: string;
@@ -611,6 +613,23 @@ export const api = {
 
   // User
   me: (token: string) => apiFetch<UserMe>("/users/me", { token }),
+  // Apple 5.1.2(i): explicit, revocable third-party AI data-sharing consent.
+  setAiConsent: (token: string, granted: boolean) =>
+    apiFetch<{ aiConsentAt: string | null }>("/users/me/ai-consent", {
+      method: "POST",
+      body: JSON.stringify({ granted }),
+      token,
+    }),
+  // Apple 1.2 / Play AI-GC: report objectionable AI output.
+  reportContent: (
+    token: string,
+    data: { target: string; reason: string; details?: string },
+  ) =>
+    apiFetch<{ acknowledged: boolean }>("/users/me/report-content", {
+      method: "POST",
+      body: JSON.stringify(data),
+      token,
+    }),
 
   // Dashboard
   health: (token: string) => apiFetch<HealthData>("/dashboard/health", { token }),

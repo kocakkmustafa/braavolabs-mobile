@@ -17,6 +17,7 @@ import { api, type RunDetail, type RunStepDetail } from "../../lib/api";
 import { colors, radii, statusStyles } from "../../lib/theme";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
+import { ReportOutputRow } from "../../components/ReportOutput";
 import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
 import { Button } from "../../components/Button";
@@ -296,6 +297,8 @@ function SteerComposer({
 export default function RunDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const token = useAppStore((s) => s.token);
+  const aiConsentAt = useAppStore((s) => s.aiConsentAt);
+  const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
 
   const [run, setRun] = useState<RunDetail | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -347,6 +350,10 @@ export default function RunDetailScreen() {
 
   const sendSteer = async () => {
     if (!token || !run || !steer.trim()) return;
+    if (aiConsentAt === null) {
+      setConsentSheetVisible(true);
+      return;
+    }
     setSteerBusy(true);
     setSteerMsg(null);
     try {
@@ -567,6 +574,9 @@ export default function RunDetailScreen() {
                 ))}
               </View>
             )}
+
+            {/* Report objectionable AI output (Apple 1.2 / Play AI-GC) */}
+            <ReportOutputRow target={`run:${run.id}`} />
           </>
         )}
       </ScrollView>

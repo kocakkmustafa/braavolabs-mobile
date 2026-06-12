@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Easing, RefreshControl, ScrollView, Text, View } from "react-native";
+import {
+  Animated,
+  Easing,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type RiskEvent } from "../../lib/api";
-import { colors } from "../../lib/theme";
+import { colors, radii } from "../../lib/theme";
 import { timeAgo } from "../../lib/timeAgo";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
@@ -77,6 +85,7 @@ export default function RisksScreen() {
 
   const [events, setEvents] = useState<RiskEvent[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   // Tracks which risk IDs we've already shown to the user. Anything
@@ -92,8 +101,11 @@ export default function RisksScreen() {
     try {
       const data = await api.riskEvents(token, 50);
       setEvents(data);
+      setLoadError(false);
     } catch {
-      // ignore
+      // Keep whatever is already on screen and flag the failure so we
+      // render an honest error state instead of a fake "All clear".
+      setLoadError(true);
     } finally {
       setLoaded(true);
     }
@@ -123,6 +135,11 @@ export default function RisksScreen() {
   const high = events.filter((e) => e.severity === "HIGH" || e.severity === "CRITICAL").length;
   const med = events.filter((e) => e.severity === "MEDIUM").length;
   const low = events.filter((e) => e.severity === "LOW").length;
+
+  // Connection failed and we have nothing cached — show the error card
+  // instead of summary zeros + "All clear". With cached events on screen
+  // we keep them visible and show the slim stale-data banner instead.
+  const showConnError = loaded && loadError && events.length === 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
@@ -173,31 +190,39 @@ export default function RisksScreen() {
           />
         }
       >
-        {/* Summary row — high / med / low counts */}
-        <GlassCard
-          padding={14}
-          style={{
-            marginBottom: 16,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 12,
-          }}
-        >
-          <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <SummaryBadge count={high} color={colors.danger} label="high" />
-            <SummaryBadge count={med} color={colors.warning} label="med" />
-            <SummaryBadge count={low} color={colors.cobaltGlow} label="low" />
-          </View>
-          <Text
+        {/* Offline with cached events still on screen — slim stale banner */}
+        {loaded && loadError && events.length > 0 && (
+          <StaleBanner onRetry={onRefresh} />
+        )}
+
+        {/* Summary row — high / med / low counts (hidden when the error
+            card is up: zeros would be fabricated, not observed) */}
+        {!showConnError && (
+          <GlassCard
+            padding={14}
             style={{
-              fontSize: 11,
-              color: colors.textFaint,
-              fontFamily: "Inter_400Regular",
+              marginBottom: 16,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
             }}
           >
-            recent
-          </Text>
-        </GlassCard>
+            <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <SummaryBadge count={high} color={colors.danger} label="high" />
+              <SummaryBadge count={med} color={colors.warning} label="med" />
+              <SummaryBadge count={low} color={colors.cobaltGlow} label="low" />
+            </View>
+            <Text
+              style={{
+                fontSize: 11,
+                color: colors.textFaint,
+                fontFamily: "Inter_400Regular",
+              }}
+            >
+              recent
+            </Text>
+          </GlassCard>
+        )}
 
         {!loaded ? (
           <View style={{ gap: 12 }}>
@@ -205,6 +230,8 @@ export default function RisksScreen() {
               <Skeleton key={i} height={76} radius={16} />
             ))}
           </View>
+        ) : showConnError ? (
+          <ConnErrorCard onRetry={onRefresh} />
         ) : events.length === 0 ? (
           <GlassCard>
             <EmptyState
@@ -397,6 +424,153 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
           {risk.message}
         </Text>
       </View>
+    </View>
+  );
+}
+
+// ─── Connection-error states (molten/ember per FORGE) ───────────────────────
+
+/** Full error card — load failed and there's nothing cached to show. */
+function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
+  return (
+    <GlassCard padding={0} borderColor="rgba(255,77,77,0.35)">
+      <View style={{ alignItems: "center", paddingVertical: 48, paddingHorizontal: 24 }}>
+        <View
+          style={{
+            width: 72,
+            height: 72,
+            borderRadius: 22,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: "rgba(255,77,77,0.08)",
+            borderWidth: 1,
+            borderColor: "rgba(255,77,77,0.25)",
+            marginBottom: 20,
+            shadowColor: colors.danger,
+            shadowOpacity: 0.18,
+            shadowRadius: 32,
+            shadowOffset: { width: 0, height: 0 },
+            elevation: 6,
+          }}
+        >
+          <Icon name="cloud_off" size={36} color={colors.danger} />
+        </View>
+        <Text
+          style={{
+            fontSize: 18,
+            fontWeight: "700",
+            color: colors.textPrimary,
+            fontFamily: "SpaceGrotesk_700Bold",
+            letterSpacing: -0.3,
+            textAlign: "center",
+            marginBottom: 8,
+          }}
+        >
+          {t("common.connError")}
+        </Text>
+        <Text
+          style={{
+            fontSize: 13,
+            color: colors.textMuted,
+            textAlign: "center",
+            lineHeight: 20,
+            maxWidth: 260,
+            fontFamily: "Inter_400Regular",
+          }}
+        >
+          {t("common.connErrorSub")}
+        </Text>
+        <Pressable
+          onPress={onRetry}
+          accessibilityRole="button"
+          accessibilityLabel={t("common.retry")}
+          style={({ pressed }) => ({
+            opacity: pressed ? 0.7 : 1,
+            marginTop: 20,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 7,
+            borderRadius: radii.pill,
+            borderWidth: 1,
+            borderColor: "rgba(255,122,26,0.45)",
+            backgroundColor: "rgba(255,122,26,0.10)",
+            paddingVertical: 10,
+            paddingHorizontal: 22,
+          })}
+        >
+          <Icon name="refresh" size={16} color={colors.warning} />
+          <Text
+            style={{
+              fontSize: 13,
+              fontWeight: "600",
+              color: colors.warning,
+              fontFamily: "Inter_600SemiBold",
+            }}
+          >
+            {t("common.retry")}
+          </Text>
+        </Pressable>
+      </View>
+    </GlassCard>
+  );
+}
+
+/** Slim ember banner — load failed but cached data is still on screen. */
+function StaleBanner({ onRetry }: { onRetry: () => void }) {
+  const t = useT();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        borderRadius: radii.sm,
+        borderWidth: 1,
+        borderColor: "rgba(255,122,26,0.35)",
+        backgroundColor: "rgba(255,122,26,0.08)",
+        paddingVertical: 8,
+        paddingHorizontal: 12,
+        marginBottom: 12,
+      }}
+    >
+      <Icon name="cloud_off" size={15} color={colors.warning} />
+      <Text
+        numberOfLines={2}
+        style={{
+          flex: 1,
+          fontSize: 11.5,
+          color: colors.warning,
+          fontFamily: "Inter_500Medium",
+        }}
+      >
+        {t("common.staleData")}
+      </Text>
+      <Pressable
+        onPress={onRetry}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={t("common.retry")}
+        style={({ pressed }) => ({
+          opacity: pressed ? 0.7 : 1,
+          borderRadius: radii.pill,
+          borderWidth: 1,
+          borderColor: "rgba(255,122,26,0.45)",
+          paddingVertical: 4,
+          paddingHorizontal: 10,
+        })}
+      >
+        <Text
+          style={{
+            fontSize: 11,
+            fontWeight: "600",
+            color: colors.warning,
+            fontFamily: "Inter_600SemiBold",
+          }}
+        >
+          {t("common.retry")}
+        </Text>
+      </Pressable>
     </View>
   );
 }

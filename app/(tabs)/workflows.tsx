@@ -52,6 +52,8 @@ const RUN_DOT_COLOR: Record<string, string> = {
 export default function WorkflowsScreen() {
   const t = useT();
   const token = useAppStore((s) => s.token);
+  const aiConsentAt = useAppStore((s) => s.aiConsentAt);
+  const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
   const router = useRouter();
 
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
@@ -103,6 +105,12 @@ export default function WorkflowsScreen() {
   const triggerPipelineRun = useCallback(
     async (p: Pipeline) => {
       if (!token || triggeringId !== null) return;
+      // Apple 5.1.2(i): explicit consent before a run can send workspace
+      // data to a third-party AI provider.
+      if (aiConsentAt === null) {
+        setConsentSheetVisible(true);
+        return;
+      }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       setTriggeringId(p.id);
       try {
@@ -121,7 +129,7 @@ export default function WorkflowsScreen() {
         setTriggeringId(null);
       }
     },
-    [token, triggeringId, router],
+    [token, triggeringId, router, aiConsentAt, setConsentSheetVisible],
   );
 
   const runningCount = pipelines.filter(

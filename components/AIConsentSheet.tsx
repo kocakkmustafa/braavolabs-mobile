@@ -1,0 +1,106 @@
+import { Modal, ScrollView, Text, View } from "react-native";
+import { Button } from "./Button";
+import { GlassCard } from "./GlassCard";
+import { Icon } from "./Icon";
+import { api } from "../lib/api";
+import { t } from "../lib/i18n";
+import { useAppStore } from "../lib/store";
+import { colors } from "../lib/theme";
+import { useState } from "react";
+
+/**
+ * Apple 5.1.2(i) — third-party AI data-sharing consent.
+ *
+ * Names the actual providers that can receive workspace data when a run
+ * executes, asks for explicit opt-in BEFORE any run is triggered from
+ * this device, and stays revocable from Settings → AI Data. Declining
+ * never bricks the app: monitoring, approvals and push keep working;
+ * only run-triggering surfaces re-prompt.
+ */
+
+// Cloud providers that can receive data when the workspace's BYOK config
+// (or the free-tier Groq trial pool) routes a run. Self-hosted endpoints
+// (Ollama / LM Studio / custom) stay on the user's own hardware.
+export const AI_PROVIDERS =
+  "Anthropic, OpenAI, Google, Mistral, Groq, OpenRouter, DeepSeek, Kimi (Moonshot), Qwen (Alibaba)";
+
+export function AIConsentSheet() {
+  const token = useAppStore((s) => s.token);
+  const visible = useAppStore((s) => s.consentSheetVisible);
+  const setVisible = useAppStore((s) => s.setConsentSheetVisible);
+  const setAiConsentAt = useAppStore((s) => s.setAiConsentAt);
+  const [busy, setBusy] = useState(false);
+
+  async function grant() {
+    if (!token || busy) return;
+    setBusy(true);
+    try {
+      const res = await api.setAiConsent(token, true);
+      setAiConsentAt(res.aiConsentAt ?? new Date().toISOString());
+      setVisible(false);
+    } catch {
+      // Keep the sheet open; the user can retry or dismiss.
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => setVisible(false)}>
+      <View style={{ flex: 1, backgroundColor: "rgba(4,5,8,0.82)", justifyContent: "flex-end" }}>
+        <GlassCard style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: "86%" }}>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 }}>
+              <Icon name="shield" size={20} color={colors.cobaltGlow} />
+              <Text
+                style={{
+                  color: colors.textPrimary ?? "#E8EBF0",
+                  fontSize: 18,
+                  fontFamily: "SpaceGrotesk_700Bold",
+                }}
+              >
+                {t("consent.title")}
+              </Text>
+            </View>
+
+            <Text style={{ color: "#9AA3B2", fontSize: 14, lineHeight: 21, marginBottom: 12 }}>
+              {t("consent.body")}
+            </Text>
+
+            <View
+              style={{
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: "rgba(59,130,246,0.28)",
+                backgroundColor: "rgba(59,130,246,0.06)",
+                padding: 14,
+                marginBottom: 12,
+              }}
+            >
+              <Text style={{ color: "#60A5FA", fontSize: 11, letterSpacing: 1.2, marginBottom: 6 }}>
+                {t("consent.providersLabel").toUpperCase()}
+              </Text>
+              <Text style={{ color: "#C8CFDA", fontSize: 13, lineHeight: 20 }}>{AI_PROVIDERS}</Text>
+              <Text style={{ color: "#5B6473", fontSize: 12, lineHeight: 18, marginTop: 8 }}>
+                {t("consent.selfHostedNote")}
+              </Text>
+            </View>
+
+            <Text style={{ color: "#5B6473", fontSize: 12, lineHeight: 18, marginBottom: 18 }}>
+              {t("consent.revocable")}
+            </Text>
+
+            <Button onPress={grant} loading={busy} fullWidth>
+              {t("consent.grant")}
+            </Button>
+            <View style={{ height: 10 }} />
+            <Button variant="ghost" onPress={() => setVisible(false)} fullWidth>
+              {t("consent.notNow")}
+            </Button>
+            <View style={{ height: 14 }} />
+          </ScrollView>
+        </GlassCard>
+      </View>
+    </Modal>
+  );
+}

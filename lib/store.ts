@@ -17,6 +17,15 @@ interface AppState {
    * it untouched on logout.
    */
   offlineMode: boolean;
+  /**
+   * Apple 5.1.2(i) — server-side AI data-sharing consent timestamp,
+   * cached from /users/me. null = not granted (or revoked); undefined =
+   * not yet fetched this session. Run-triggering surfaces gate on it.
+   */
+  aiConsentAt: string | null | undefined;
+  consentSheetVisible: boolean;
+  setAiConsentAt: (v: string | null) => void;
+  setConsentSheetVisible: (v: boolean) => void;
   setAuth: (
     token: string,
     tenantId: string,
@@ -37,6 +46,10 @@ export const useAppStore = create<AppState>()(
       user: null,
       hydrated: false,
       offlineMode: false,
+      aiConsentAt: undefined,
+      consentSheetVisible: false,
+      setAiConsentAt: (v) => set({ aiConsentAt: v }),
+      setConsentSheetVisible: (v) => set({ consentSheetVisible: v }),
       setAuth: (token, tenantId, user, refreshToken) =>
         set({ token, tenantId, user, refreshToken: refreshToken ?? null }),
       clearAuth: () => set({ token: null, tenantId: null, refreshToken: null, user: null }),

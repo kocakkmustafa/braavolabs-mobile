@@ -22,6 +22,9 @@ import { colors } from "../lib/theme";
 import { usePushNotifications } from "../lib/usePushNotifications";
 import { initObservability } from "../lib/observability";
 import { ensureIapReady } from "../lib/iap";
+import { api } from "../lib/api";
+import { useAppStore } from "../lib/store";
+import { AIConsentSheet } from "../components/AIConsentSheet";
 import { initI18n } from "../lib/i18n";
 import { BackgroundShield } from "../components/BackgroundShield";
 
@@ -91,12 +94,50 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <StatusBar style="light" />
         <RootStack />
+        <AIConsentGate />
         {/* Privacy overlay — must be the LAST child so it sits on top of
             everything else when the app is sent to the background. */}
         <BackgroundShield />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
+}
+
+/**
+ * Apple 5.1.2(i) gate — refresh the server-side consent state once per
+ * authed session and surface the consent sheet on first sign-in. The
+ * sheet itself is also re-opened by run-triggering surfaces when the
+ * user previously chose "Not now".
+ */
+function AIConsentGate() {
+  const token = useAppStore((s) => s.token);
+  const aiConsentAt = useAppStore((s) => s.aiConsentAt);
+  const setAiConsentAt = useAppStore((s) => s.setAiConsentAt);
+  const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    api
+      .me(token)
+      .then((me) => {
+        if (cancelled) return;
+        setAiConsentAt(me.aiConsentAt ?? null);
+        if (!me.aiConsentAt) setConsentSheetVisible(true);
+      })
+      .catch(() => {
+        /* offline — keep the cached value; gates re-prompt when needed */
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  // Re-render dependency: nothing visual of its own — the sheet reads
+  // visibility from the store.
+  void aiConsentAt;
+  return <AIConsentSheet />;
 }
 
 /**
@@ -143,6 +184,10 @@ function RootStack() {
       />
       <Stack.Screen
         name="settings/notifications"
+        options={{ presentation: "card", animation: "slide_from_right" }}
+      />
+      <Stack.Screen
+        name="settings/ai-data"
         options={{ presentation: "card", animation: "slide_from_right" }}
       />
       <Stack.Screen

@@ -294,6 +294,13 @@ export default function SettingsScreen() {
             onPress={() => router.push("/settings/plans")}
           />
           <MoreRow
+            icon="shield"
+            tone="cyan"
+            title={t("settings.aiData")}
+            subtitle={t("settings.aiDataSubtitle")}
+            onPress={() => router.push("/settings/ai-data")}
+          />
+          <MoreRow
             icon="language"
             tone="cyan"
             title={t("settings.language")}

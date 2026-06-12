@@ -206,6 +206,8 @@ export default function WorkflowDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const token = useAppStore((s) => s.token);
+  const aiConsentAt = useAppStore((s) => s.aiConsentAt);
+  const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
 
   const [pipeline, setPipeline] = useState<Pipeline | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -242,6 +244,11 @@ export default function WorkflowDetail() {
 
   const handleRun = async () => {
     if (!token || !id) return;
+    // Apple 5.1.2(i): consent before runs route data to AI providers.
+    if (aiConsentAt === null) {
+      setConsentSheetVisible(true);
+      return;
+    }
     setRunning(true);
     setFeedback(null);
     try {
