@@ -7,6 +7,7 @@ import { colors } from "../../lib/theme";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
+import { Icon } from "../../components/Icon";
 import { Toggle } from "../../components/Toggle";
 import { useT } from "../../lib/i18n";
 import {
@@ -98,12 +99,17 @@ export default function OfflineSettings() {
               style={{
                 fontFamily: "SpaceMono_400Regular",
                 fontSize: 11,
-                color: offlineMode ? colors.cyanBright : colors.textSecondary,
+                color:
+                  offlineMode && available
+                    ? colors.cyanBright
+                    : colors.textSecondary,
                 marginTop: 14,
                 letterSpacing: 0.4,
               }}
             >
-              {offlineMode ? "On-device · local" : "Cloud routing"}
+              {/* Only claim on-device when a native backend is actually
+                  registered — otherwise requests still route via cloud. */}
+              {offlineMode && available ? "On-device · local" : "Cloud routing"}
             </Text>
           </View>
 
@@ -156,6 +162,36 @@ export default function OfflineSettings() {
             />
           </View>
         </GlassCard>
+
+        {/* Honest availability banner — the on-device backend only links
+            into the standalone build; until then the preference is saved
+            but requests keep routing via cloud. */}
+        {!available && (
+          <GlassCard
+            tint="rgba(255,122,26,0.06)"
+            borderColor="rgba(255,122,26,0.35)"
+            padding={13}
+            style={{
+              marginBottom: 16,
+              flexDirection: "row",
+              alignItems: "flex-start",
+              gap: 10,
+            }}
+          >
+            <Icon name="info_outline" size={17} color={colors.warning} />
+            <Text
+              style={{
+                flex: 1,
+                fontSize: 12,
+                color: colors.textSecondary,
+                fontFamily: "Inter_400Regular",
+                lineHeight: 18,
+              }}
+            >
+              {t("offline.unavailable")}
+            </Text>
+          </GlassCard>
+        )}
 
         {/* On-device model catalogue */}
         {ON_DEVICE_MODELS.length > 0 && (

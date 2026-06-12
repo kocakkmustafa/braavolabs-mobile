@@ -14,8 +14,6 @@ import { compactNumber, currency, percent, initials } from "../../lib/format";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
-import { Icon } from "../../components/Icon";
-import { Pill } from "../../components/Pill";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { SparkLine } from "../../components/SparkLine";
@@ -283,7 +281,7 @@ export default function AnalyticsScreen() {
                 marginTop: 1,
               }}
             >
-              Last 7 days
+              Last 30 runs
             </Text>
           </View>
         }
@@ -333,12 +331,6 @@ export default function AnalyticsScreen() {
             >
               Spend trend
             </Text>
-            <Pill
-              tone="cyan"
-              leading={<Icon name="trending_up" size={11} color={colors.cyanBright} />}
-            >
-              live
-            </Pill>
           </View>
 
           {/* hero spend value */}

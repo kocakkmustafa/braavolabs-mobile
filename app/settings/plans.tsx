@@ -459,7 +459,6 @@ export default function PlansScreen() {
             <FeatureBullet label="BYOK · 12 providers — model cost billed by your provider, not us" />
             <FeatureBullet label="Unlimited runs on Pro & Business tiers" />
             <FeatureBullet label="Connect n8n · Make · Zapier automations (Pro+)" />
-            <FeatureBullet label="On-device Gemma for fully offline, zero-token runs (Pro+)" />
             <FeatureBullet label="5 risk-stops &amp; full audit trail on every plan" />
             <FeatureBullet label="Mobile pocket-steer on every plan" />
             <FeatureBullet label="Encrypted offline export bundle (Pro+)" />

@@ -195,7 +195,7 @@ export default function RisksScreen() {
               fontFamily: "Inter_400Regular",
             }}
           >
-            last 24 h
+            recent
           </Text>
         </GlassCard>
 
@@ -210,7 +210,7 @@ export default function RisksScreen() {
             <EmptyState
               icon="shield"
               title={t("risks.allClear")}
-              description="No risk events in the last 30 days. Your sentinel is on watch."
+              description="No recent risk events. Your sentinel is on watch."
             />
           </GlassCard>
         ) : (

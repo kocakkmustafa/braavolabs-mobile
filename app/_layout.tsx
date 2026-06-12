@@ -16,10 +16,12 @@ import {
   SpaceGrotesk_500Medium,
   SpaceGrotesk_700Bold,
 } from "@expo-google-fonts/space-grotesk";
-import { View } from "react-native";
+import { AppState, Platform, View } from "react-native";
+import * as Notifications from "expo-notifications";
 import { colors } from "../lib/theme";
 import { usePushNotifications } from "../lib/usePushNotifications";
 import { initObservability } from "../lib/observability";
+import { ensureIapReady } from "../lib/iap";
 import { initI18n } from "../lib/i18n";
 import { BackgroundShield } from "../components/BackgroundShield";
 
@@ -48,6 +50,37 @@ export default function RootLayout() {
       SplashScreen.hideAsync().catch(() => {});
     }
   }, [fontsLoaded, fontError]);
+
+  // Attach IAP connection + purchase listeners at launch so interrupted
+  // purchases, Ask-to-Buy approvals and renewals get finished even when
+  // the user never opens the Plans screen. Native stores only — must
+  // never crash app boot.
+  useEffect(() => {
+    const os = Platform.OS;
+    if (os !== "ios" && os !== "android") return;
+    try {
+      ensureIapReady(os).catch((e) => {
+        console.warn("[iap] launch init failed:", e);
+      });
+    } catch (e) {
+      console.warn("[iap] launch init failed:", e);
+    }
+  }, []);
+
+  // Clear the app-icon badge whenever the app comes to the foreground —
+  // the user is looking at the freshest state, so a stale count would
+  // just mislead. (No badge API on web.)
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const clearBadge = () => {
+      Notifications.setBadgeCountAsync(0).catch(() => {});
+    };
+    clearBadge(); // cold launch starts in the foreground
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") clearBadge();
+    });
+    return () => sub.remove();
+  }, []);
 
   if (!fontsLoaded && !fontError) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;
