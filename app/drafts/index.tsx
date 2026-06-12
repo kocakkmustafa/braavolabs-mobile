@@ -303,7 +303,7 @@ function DraftCard({
             style={{ flex: 1 }}
             fullWidth
           >
-            Edit
+            Approve
           </Button>
         </View>
       )}

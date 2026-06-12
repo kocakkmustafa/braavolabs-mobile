@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Alert, RefreshControl, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
@@ -36,6 +36,11 @@ export default function ApprovalsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
+  // Pending-approval IDs seen on the previous poll — `null` until the
+  // first load so opening the screen doesn't buzz for existing items.
+  // Backs the "haptic on new" promise in the footer note.
+  const knownPendingIdsRef = useRef<Set<string> | null>(null);
+
   const load = useCallback(async () => {
     if (!token) return;
     try {
@@ -46,11 +51,15 @@ export default function ApprovalsScreen() {
           : api.listApprovals(token, "PENDING").catch(() => [] as Approval[]),
       ]);
       setApprovals(data);
-      if (tab === "PENDING") {
-        setPendingCount(data.length);
-      } else if (pending) {
-        setPendingCount(pending.length);
+      const pendingList = tab === "PENDING" ? data : pending ?? [];
+      setPendingCount(pendingList.length);
+
+      // Haptic when a brand-new pending approval shows up in a poll.
+      const prevIds = knownPendingIdsRef.current;
+      if (prevIds && pendingList.some((a) => !prevIds.has(a.id))) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
+      knownPendingIdsRef.current = new Set(pendingList.map((a) => a.id));
     } catch {
       // surface silently
     } finally {

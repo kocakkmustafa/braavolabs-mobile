@@ -25,53 +25,7 @@ import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
-import { Toggle } from "../../components/Toggle";
 import { MoreRow } from "../../components/MoreRow";
-
-// ─── FORGE toggle row ────────────────────────────────────────────────────────
-function ToggleRow({
-  label,
-  value,
-  onValueChange,
-  isLast,
-}: {
-  label: string;
-  value: boolean;
-  onValueChange: (v: boolean) => void;
-  isLast?: boolean;
-}) {
-  return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 14,
-        paddingVertical: 14,
-        borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: "rgba(255,255,255,0.04)",
-        minHeight: 48,
-      }}
-    >
-      <Text
-        style={{
-          fontSize: 14,
-          fontWeight: "600",
-          fontFamily: "Inter_600SemiBold",
-          color: colors.textPrimary,
-          flex: 1,
-        }}
-      >
-        {label}
-      </Text>
-      <Toggle
-        value={value}
-        onValueChange={onValueChange}
-        accessibilityLabel={label}
-      />
-    </View>
-  );
-}
 
 // ─── Screen ──────────────────────────────────────────────────────────────────
 export default function SettingsScreen() {
@@ -84,12 +38,6 @@ export default function SettingsScreen() {
   const locale = useLocale();
 
   const [me, setMe] = useState<UserMe | null>(null);
-
-  // Notification toggle state — mirrors the three FORGE mock rows:
-  // "Approval pushes", "Risk-stop alerts", "Run completed"
-  const [approvalPushes, setApprovalPushes] = useState(true);
-  const [riskStopAlerts, setRiskStopAlerts] = useState(true);
-  const [runCompleted, setRunCompleted] = useState(false);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -250,37 +198,22 @@ export default function SettingsScreen() {
             >
               {planName}
             </Text>
-            <Text
-              style={{
-                fontSize: 12,
-                color: colors.textMuted,
-                fontFamily: "Inter_400Regular",
-                marginLeft: "auto",
-              }}
-            >
-              ∞ runs · via App Store
-            </Text>
+            {/* Honest plan detail — derived from /users/me, never hardcoded.
+                Free-trial users see their remaining trial runs; paid plans
+                just show the plan name above. */}
+            {me?.trial?.enabled && (
+              <Text
+                style={{
+                  fontSize: 12,
+                  color: colors.textMuted,
+                  fontFamily: "Inter_400Regular",
+                  marginLeft: "auto",
+                }}
+              >
+                {me.trial.remaining} trial runs left
+              </Text>
+            )}
           </View>
-        </GlassCard>
-
-        {/* ── Notification toggle rows ─────────────────────────────── */}
-        <GlassCard padding={0} style={{ marginBottom: 12 }}>
-          <ToggleRow
-            label="Approval pushes"
-            value={approvalPushes}
-            onValueChange={setApprovalPushes}
-          />
-          <ToggleRow
-            label="Risk-stop alerts"
-            value={riskStopAlerts}
-            onValueChange={setRiskStopAlerts}
-          />
-          <ToggleRow
-            label="Run completed"
-            value={runCompleted}
-            onValueChange={setRunCompleted}
-            isLast
-          />
         </GlassCard>
 
         {/* ── Offline / on-device list link ────────────────────────── */}

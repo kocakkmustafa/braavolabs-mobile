@@ -70,15 +70,14 @@ type TabName = "index" | "companies" | "workflows" | "approvals" | "more";
 const TAB_DEFS: ReadonlyArray<{
   name: TabName;
   labelKey: string;
-  forgeLabel: string;
   hasEmberDot?: boolean;
   Icon: (props: { color: string }) => React.JSX.Element;
 }> = [
-  { name: "index",     labelKey: "tab.dashboard", forgeLabel: "Command", Icon: IconCommand },
-  { name: "companies", labelKey: "tab.companies", forgeLabel: "Spaces",  Icon: IconSpaces },
-  { name: "workflows", labelKey: "tab.workflows", forgeLabel: "Flows",   Icon: IconFlows },
-  { name: "approvals", labelKey: "tab.approvals", forgeLabel: "Approve", Icon: IconApprove, hasEmberDot: true },
-  { name: "more",      labelKey: "tab.more",      forgeLabel: "More",    Icon: IconMore },
+  { name: "index",     labelKey: "tab.dashboard", Icon: IconCommand },
+  { name: "companies", labelKey: "tab.companies", Icon: IconSpaces },
+  { name: "workflows", labelKey: "tab.workflows", Icon: IconFlows },
+  { name: "approvals", labelKey: "tab.approvals", Icon: IconApprove, hasEmberDot: true },
+  { name: "more",      labelKey: "tab.more",      Icon: IconMore },
 ];
 
 export default function TabsLayout() {
@@ -129,8 +128,8 @@ export default function TabsLayout() {
               const meta = TAB_DEFS.find((d) => d.name === route.name);
               if (!meta) return null;
 
-              // Prefer the forge short-label; fall back to i18n key for a11y
-              const label = meta.forgeLabel || t(meta.labelKey);
+              // Localized tab label — keys exist in all 6 bundled locales
+              const label = t(meta.labelKey);
               const iconColor = focused ? ARC_BRIGHT : TEXT_DIM;
 
               return (

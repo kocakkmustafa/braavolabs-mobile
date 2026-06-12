@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
@@ -63,6 +63,9 @@ export default function WorkflowsScreen() {
   }>({ totalRuns: 0, successRate: 0, cost: 0 });
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // Pipeline id with a run trigger in flight — disables that row's pill
+  // so double-taps can't double-trigger.
+  const [triggeringId, setTriggeringId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -94,6 +97,32 @@ export default function WorkflowsScreen() {
     await load();
     setRefreshing(false);
   }, [load]);
+
+  // Mirrors the run trigger on the workflow detail screen: fire the API,
+  // jump to the new run on success, surface failures honestly.
+  const triggerPipelineRun = useCallback(
+    async (p: Pipeline) => {
+      if (!token || triggeringId !== null) return;
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setTriggeringId(p.id);
+      try {
+        const run = await api.triggerRun(token, p.id);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        if (run?.id) {
+          router.push(`/runs/${run.id}`);
+        }
+      } catch (e) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        Alert.alert(
+          "Error",
+          e instanceof Error ? e.message : "Failed to start run",
+        );
+      } finally {
+        setTriggeringId(null);
+      }
+    },
+    [token, triggeringId, router],
+  );
 
   const runningCount = pipelines.filter(
     (p) => p.status?.toUpperCase() === "RUNNING" || p.status?.toUpperCase() === "ACTIVE",
@@ -150,6 +179,7 @@ export default function WorkflowsScreen() {
               const upper = (p.status ?? "DRAFT").toUpperCase();
               const dotStatus = PIPELINE_DOT[upper] ?? "draft";
               const isLive = upper === "RUNNING" || upper === "ACTIVE";
+              const isTriggering = triggeringId === p.id;
               // Derive schedule hint from description or name heuristics
               const scheduleHint = p.description ?? null;
 
@@ -194,13 +224,13 @@ export default function WorkflowsScreen() {
 
                   {/* arc pill run button — btn-primary btn-sm */}
                   <Pressable
-                    onPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    }}
+                    onPress={() => triggerPipelineRun(p)}
+                    disabled={isTriggering}
                     accessibilityRole="button"
                     accessibilityLabel={`Run ${p.name}`}
+                    accessibilityState={{ disabled: isTriggering, busy: isTriggering }}
                     style={({ pressed }) => ({
-                      opacity: pressed ? 0.8 : 1,
+                      opacity: isTriggering ? 0.55 : pressed ? 0.8 : 1,
                       transform: [{ scale: pressed ? 0.96 : 1 }],
                       borderRadius: radii.pill,
                       overflow: "hidden",
@@ -230,7 +260,7 @@ export default function WorkflowsScreen() {
                           fontWeight: "600",
                         }}
                       >
-                        ▶
+                        {isTriggering ? "…" : "▶"}
                       </Text>
                     </LinearGradient>
                   </Pressable>

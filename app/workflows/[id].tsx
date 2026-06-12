@@ -11,7 +11,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type Pipeline } from "../../lib/api";
-import { colors, radii } from "../../lib/theme";
+import { colors } from "../../lib/theme";
 import { useReducedMotion } from "../../lib/useReducedMotion";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
@@ -19,23 +19,21 @@ import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
 import { Button } from "../../components/Button";
 import { StatusPill } from "../../components/StatusPill";
-import { StatusDot } from "../../components/StatusDot";
-import { StepRow } from "../../components/StepRow";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
 import { useT } from "../../lib/i18n";
 
-// ─── Arc node dot + animated connector rail (FORGE pipeline stream) ──────────
+// ─── Steel node dot + animated connector rail (FORGE pipeline stream) ────────
+// Steps here describe the pipeline's STRUCTURE, not a run — neutral steel
+// only. Real per-step run telemetry lives on the run detail screen.
 interface ArcNodeProps {
-  /** arc = completed, ember = running, steel = pending */
-  tone: "arc" | "ember" | "steel";
   isLast?: boolean;
   /** Animate the rail in (show = mount-in effect). */
   show?: boolean;
 }
 
-function ArcNode({ tone, isLast, show }: ArcNodeProps) {
+function ArcNode({ isLast, show }: ArcNodeProps) {
   const reduced = useReducedMotion();
   const scaleY = useRef(new Animated.Value(0)).current;
 
@@ -52,26 +50,9 @@ function ArcNode({ tone, isLast, show }: ArcNodeProps) {
     }
   }, [show, isLast, reduced, scaleY]);
 
-  const dotColor =
-    tone === "arc"
-      ? colors.cobaltGlow
-      : tone === "ember"
-        ? colors.purpleBright
-        : colors.steelShadow;
-
-  const borderColor =
-    tone === "arc"
-      ? colors.cobaltGlow
-      : tone === "ember"
-        ? colors.purpleBright
-        : colors.steelHighlight;
-
-  const railColor =
-    tone === "arc" ? "rgba(59,130,246,0.55)" : "rgba(59,130,246,0.15)";
-
   return (
     <View style={{ alignItems: "center", width: 28 }}>
-      {/* Node dot */}
+      {/* Node dot — neutral steel */}
       <View
         style={{
           width: 16,
@@ -79,32 +60,11 @@ function ArcNode({ tone, isLast, show }: ArcNodeProps) {
           borderRadius: 8,
           backgroundColor: colors.voidSurface,
           borderWidth: 2,
-          borderColor,
-          alignItems: "center",
-          justifyContent: "center",
+          borderColor: colors.steelHighlight,
           marginTop: 16,
           zIndex: 2,
-          shadowColor: dotColor,
-          shadowOpacity: tone !== "steel" ? 0.65 : 0,
-          shadowRadius: tone === "ember" ? 10 : 6,
-          shadowOffset: { width: 0, height: 0 },
-          elevation: tone !== "steel" ? 4 : 0,
         }}
-      >
-        {tone === "arc" && (
-          <View
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: 3,
-              backgroundColor: colors.cobaltGlow,
-            }}
-          />
-        )}
-        {tone === "ember" && (
-          <StatusDot status="running" ping size={5} />
-        )}
-      </View>
+      />
 
       {/* Connector rail — animated scaleY from top */}
       {!isLast && (
@@ -114,7 +74,7 @@ function ArcNode({ tone, isLast, show }: ArcNodeProps) {
             flex: 1,
             marginTop: 4,
             minHeight: 24,
-            backgroundColor: railColor,
+            backgroundColor: "rgba(59,130,246,0.15)",
             borderRadius: 1,
             transformOrigin: "top",
             transform: reduced ? [] : [{ scaleY }],
@@ -127,17 +87,13 @@ function ArcNode({ tone, isLast, show }: ArcNodeProps) {
 
 // ─── FORGE step card (replaces plain StepRow inside a steel card) ─────────────
 interface ForgeStepProps {
-  step: { name: string; description?: string; status?: string };
+  step: { name: string; description?: string };
   index: number;
   isLast: boolean;
   show: boolean;
 }
 
 function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
-  const status = (step.status ?? "pending") as "completed" | "running" | "pending";
-  const tone: ArcNodeProps["tone"] =
-    status === "completed" ? "arc" : status === "running" ? "ember" : "steel";
-
   const reduced = useReducedMotion();
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(14)).current;
@@ -162,13 +118,6 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
     ]).start();
   }, [show, reduced, index, opacity, translateY]);
 
-  const statusColor =
-    tone === "arc"
-      ? colors.cobaltGlow
-      : tone === "ember"
-        ? colors.purpleBright
-        : colors.textFaint;
-
   return (
     <Animated.View
       style={[
@@ -177,25 +126,13 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
       ]}
     >
       {/* Rail + node */}
-      <ArcNode tone={tone} isLast={isLast} show={show} />
+      <ArcNode isLast={isLast} show={show} />
 
       {/* Step card */}
       <View style={{ flex: 1, paddingBottom: isLast ? 0 : 14 }}>
         <GlassCard
-          tint={
-            tone === "arc"
-              ? "rgba(59,130,246,0.06)"
-              : tone === "ember"
-                ? "rgba(255,122,26,0.07)"
-                : "rgba(20,23,31,0.60)"
-          }
-          borderColor={
-            tone === "arc"
-              ? "rgba(59,130,246,0.28)"
-              : tone === "ember"
-                ? "rgba(255,122,26,0.35)"
-                : colors.steelShadow
-          }
+          tint="rgba(20,23,31,0.60)"
+          borderColor={colors.steelShadow}
           padding={14}
           style={{ marginTop: 8 }}
         >
@@ -206,37 +143,28 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
               gap: 10,
             }}
           >
-            {/* Step number / icon */}
+            {/* Step number */}
             <View
               style={{
                 width: 26,
                 height: 26,
                 borderRadius: 7,
-                backgroundColor:
-                  tone === "arc"
-                    ? "rgba(59,130,246,0.18)"
-                    : tone === "ember"
-                      ? "rgba(255,122,26,0.18)"
-                      : "rgba(58,65,80,0.30)",
+                backgroundColor: "rgba(58,65,80,0.30)",
                 alignItems: "center",
                 justifyContent: "center",
                 flexShrink: 0,
               }}
             >
-              {status === "completed" ? (
-                <Icon name="check" size={13} color={colors.cobaltGlow} />
-              ) : (
-                <Text
-                  style={{
-                    fontSize: 11,
-                    fontWeight: "700",
-                    fontFamily: "SpaceGrotesk_700Bold",
-                    color: statusColor,
-                  }}
-                >
-                  {index + 1}
-                </Text>
-              )}
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: "700",
+                  fontFamily: "SpaceGrotesk_700Bold",
+                  color: colors.textFaint,
+                }}
+              >
+                {index + 1}
+              </Text>
             </View>
 
             <View style={{ flex: 1 }}>
@@ -265,50 +193,6 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
                 </Text>
               )}
             </View>
-
-            {/* Status badge */}
-            {status === "running" && (
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 5,
-                  paddingHorizontal: 8,
-                  paddingVertical: 3,
-                  borderRadius: radii.pill,
-                  backgroundColor: "rgba(255,122,26,0.14)",
-                  borderWidth: 1,
-                  borderColor: "rgba(255,122,26,0.35)",
-                }}
-              >
-                <StatusDot status="running" ping size={5} />
-                <Text
-                  style={{
-                    fontSize: 10,
-                    fontFamily: "SpaceGrotesk_700Bold",
-                    color: colors.purpleBright,
-                    letterSpacing: 0.6,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  live
-                </Text>
-              </View>
-            )}
-            {status === "completed" && (
-              <Text
-                style={{
-                  fontSize: 10,
-                  fontFamily: "SpaceGrotesk_700Bold",
-                  color: colors.cobaltGlow,
-                  letterSpacing: 0.6,
-                  textTransform: "uppercase",
-                  opacity: 0.7,
-                }}
-              >
-                done
-              </Text>
-            )}
           </View>
         </GlassCard>
       </View>
@@ -555,12 +439,6 @@ export default function WorkflowDetail() {
                     step={{
                       name: step.name ?? step.tool ?? `Step ${idx + 1}`,
                       description: step.description,
-                      status:
-                        idx < arr.length - 2
-                          ? "completed"
-                          : idx === arr.length - 2
-                            ? "running"
-                            : "pending",
                     }}
                     index={idx}
                     isLast={idx === arr.length - 1}
