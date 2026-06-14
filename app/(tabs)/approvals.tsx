@@ -232,6 +232,7 @@ function ApprovalCard({
   disabled: boolean;
   onDecide: (d: "APPROVED" | "REJECTED") => void;
 }) {
+  const t = useT();
   // Pick a contextual icon by reason keyword.
   const reason = approval.reason ?? "Approval required";
   const icon =
@@ -344,20 +345,124 @@ function ApprovalCard({
           </View>
         )}
 
-        {/* AMT — ember display font, 24px bold — the focal number */}
-        <Text
-          style={{
-            fontSize: 24,
-            color: EMBER,
-            fontFamily: "SpaceGrotesk_700Bold",
-            fontWeight: "700",
-            letterSpacing: -0.5,
-            marginTop: 8,
-            marginBottom: showActions ? 12 : 0,
-          }}
-        >
-          {currency(Number(approval.costUsd ?? 0), 2)}
-        </Text>
+        {/* DRAFT ARTIFACT (D5) — when the approval is about generated content,
+            show the real draft (subject + body) so the user reviews the work
+            before approving. Spend-only approvals have no artifact. */}
+        {approval.artifact?.body ? (
+          <View
+            style={{
+              marginTop: 10,
+              borderRadius: radii.sm,
+              borderWidth: 1,
+              borderColor: "rgba(96,165,250,0.18)",
+              backgroundColor: "rgba(59,130,246,0.05)",
+              overflow: "hidden",
+            }}
+          >
+            {/* Header row: kind + AI-generated label */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                paddingHorizontal: 11,
+                paddingVertical: 8,
+                borderBottomWidth: 1,
+                borderBottomColor: "rgba(96,165,250,0.12)",
+              }}
+            >
+              <Icon
+                name={
+                  approval.artifact.kind === "email"
+                    ? "mail"
+                    : approval.artifact.kind === "social_post"
+                    ? "campaign"
+                    : approval.artifact.kind === "message"
+                    ? "forum"
+                    : "draft"
+                }
+                size={14}
+                color={colors.cyanBright}
+              />
+              <Text
+                style={{
+                  fontSize: 11,
+                  color: colors.cyanBright,
+                  fontFamily: "Inter_500Medium",
+                  flex: 1,
+                }}
+              >
+                {t(`approvals.artifactKind.${approval.artifact.kind}`)}
+              </Text>
+              <Text
+                style={{
+                  fontSize: 9,
+                  color: colors.textFaint,
+                  fontFamily: "JetBrainsMono_400Regular",
+                  textTransform: "uppercase",
+                  letterSpacing: 0.4,
+                }}
+              >
+                {t("approvals.artifactAiLabel")}
+              </Text>
+            </View>
+
+            {/* Subject / title */}
+            {approval.artifact.title ? (
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: "600",
+                  color: colors.textPrimary,
+                  fontFamily: "Inter_500Medium",
+                  paddingHorizontal: 11,
+                  paddingTop: 9,
+                }}
+              >
+                {approval.artifact.title}
+              </Text>
+            ) : null}
+
+            {/* Body — scrollable, capped height */}
+            <ScrollView
+              style={{ maxHeight: 180 }}
+              nestedScrollEnabled
+              contentContainerStyle={{ paddingHorizontal: 11, paddingVertical: 9 }}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  lineHeight: 18,
+                  color: colors.textSecondary,
+                  fontFamily: "JetBrainsMono_400Regular",
+                }}
+              >
+                {approval.artifact.body}
+              </Text>
+            </ScrollView>
+          </View>
+        ) : null}
+
+        {/* AMT — ember display font, 24px bold — the focal number.
+            Only render the dollar line for spend approvals (costUsd > 0) so a
+            content-only approval doesn't show a misleading "$0.00". */}
+        {Number(approval.costUsd ?? 0) > 0 ? (
+          <Text
+            style={{
+              fontSize: 24,
+              color: EMBER,
+              fontFamily: "SpaceGrotesk_700Bold",
+              fontWeight: "700",
+              letterSpacing: -0.5,
+              marginTop: 8,
+              marginBottom: showActions ? 12 : 0,
+            }}
+          >
+            {currency(Number(approval.costUsd ?? 0), 2)}
+          </Text>
+        ) : showActions ? (
+          <View style={{ height: 12 }} />
+        ) : null}
 
         {/* ACTIONS — Approve (arc pill primary) / Deny (ghost) — flex row */}
         {showActions && (

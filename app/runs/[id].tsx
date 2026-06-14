@@ -13,8 +13,9 @@ import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAppStore } from "../../lib/store";
-import { api, type RunDetail, type RunStepDetail } from "../../lib/api";
+import { api, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { colors, radii, statusStyles } from "../../lib/theme";
+import { useT } from "../../lib/i18n";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { ReportOutputRow } from "../../components/ReportOutput";
@@ -292,9 +293,110 @@ function SteerComposer({
   );
 }
 
+// ─── Burn meter (D3) ──────────────────────────────────────────────────────────
+function fmtSpendUsd(n: number): string {
+  return n < 1 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`;
+}
+
+/** Live spend on a run. With a real budget, shows a thin FORGE bar
+ *  (arc under · ember nearing · molten over). No budget → live figure only.
+ *  Honest by construction: never invents a budget. */
+function BurnMeterCard({
+  costUsd,
+  budgetUsd,
+  live,
+  t,
+}: {
+  costUsd: number;
+  budgetUsd: number | null;
+  live: boolean;
+  t: (k: string, v?: Record<string, string | number>) => string;
+}) {
+  const hasBudget = budgetUsd != null && budgetUsd > 0;
+  const ratio = hasBudget ? costUsd / (budgetUsd as number) : 0;
+  const pct = Math.min(ratio * 100, 100);
+  const fillColor = ratio >= 1 ? colors.danger : ratio >= 0.75 ? colors.purpleBright : colors.cobaltGlow;
+  const statusLabel = !hasBudget
+    ? null
+    : ratio >= 1
+    ? t("cost.statusOver")
+    : ratio >= 0.75
+    ? t("cost.statusNear")
+    : t("cost.statusUnder");
+
+  return (
+    <GlassCard
+      tint="rgba(20,23,31,0.72)"
+      borderColor={colors.glassBorder}
+      style={{ marginBottom: 12 }}
+      padding={14}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: hasBudget ? 10 : 6 }}>
+        <Text
+          style={{
+            fontFamily: "SpaceMono_400Regular",
+            fontSize: 10.5,
+            color: colors.textFaint,
+            textTransform: "uppercase",
+            letterSpacing: 0.2,
+          }}
+        >
+          {t("cost.spendTitle")}
+        </Text>
+        {live ? <StatusDot status="running" size={6} ping /> : null}
+      </View>
+
+      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
+        <Text
+          style={{
+            fontFamily: "SpaceMono_400Regular",
+            fontSize: 20,
+            color: hasBudget ? fillColor : colors.textPrimary,
+          }}
+        >
+          {fmtSpendUsd(costUsd)}
+        </Text>
+        {hasBudget ? (
+          <Text style={{ fontFamily: "SpaceMono_400Regular", fontSize: 11, color: colors.textFaint }}>
+            {t("cost.budget", { amount: fmtSpendUsd(budgetUsd as number) })}
+          </Text>
+        ) : null}
+      </View>
+
+      {hasBudget ? (
+        <View
+          style={{
+            height: 8,
+            borderRadius: 5,
+            backgroundColor: colors.voidSurface,
+            borderWidth: 1,
+            borderColor: colors.glassBorder,
+            overflow: "hidden",
+            marginTop: 8,
+          }}
+        >
+          <View style={{ height: "100%", width: `${pct}%`, backgroundColor: fillColor, borderRadius: 5 }} />
+        </View>
+      ) : null}
+
+      <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 6 }}>
+        {statusLabel ? (
+          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 10.5, color: fillColor }}>{statusLabel}</Text>
+        ) : (
+          <View />
+        )}
+        <Text style={{ fontFamily: "Inter_400Regular", fontSize: 10.5, color: colors.textFaint }}>
+          {t("cost.liveNote")}
+        </Text>
+      </View>
+    </GlassCard>
+  );
+}
+
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function RunDetailScreen() {
+  const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const token = useAppStore((s) => s.token);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
@@ -308,6 +410,10 @@ export default function RunDetailScreen() {
   const [steerMsg, setSteerMsg] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
   const [answerBusy, setAnswerBusy] = useState(false);
+  // AI failure explanation (D2)
+  const [explain, setExplain] = useState<RunExplanation | null>(null);
+  const [explainBusy, setExplainBusy] = useState(false);
+  const [explainErr, setExplainErr] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async () => {
@@ -343,10 +449,38 @@ export default function RunDetailScreen() {
 
   const isLive = run ? LIVE.includes(run.status) : false;
   const isRunning = run?.status === "RUNNING";
+  const isFailed = run?.status?.toUpperCase() === "FAILED";
   const pendingInput = (run?.approvals ?? []).filter(
     (a) => a.type === "INPUT" && a.status === "PENDING",
   );
-  const cost = typeof run?.costUsd === "number" ? run.costUsd : null;
+  const cost =
+    typeof run?.costUsd === "number"
+      ? run.costUsd
+      : run?.costUsd != null
+      ? Number(run.costUsd)
+      : null;
+  const budget =
+    typeof run?.budgetUsd === "number"
+      ? run.budgetUsd
+      : run?.budgetUsd != null
+      ? Number(run.budgetUsd)
+      : null;
+
+  const runExplain = async () => {
+    if (!token || !run || explainBusy) return;
+    setExplainBusy(true);
+    setExplainErr(null);
+    try {
+      const res = await api.explainRun(token, run.id);
+      setExplain(res);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      setExplainErr(e instanceof Error ? e.message : t("runExplain.error"));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setExplainBusy(false);
+    }
+  };
 
   const sendSteer = async () => {
     if (!token || !run || !steer.trim()) return;
@@ -494,7 +628,144 @@ export default function RunDetailScreen() {
                 >
                   {run.error}
                 </Text>
+
+                {/* AI explain affordance (D2) — only for FAILED runs */}
+                {isFailed ? (
+                  <Pressable
+                    onPress={runExplain}
+                    disabled={explainBusy}
+                    style={({ pressed }) => ({
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 7,
+                      alignSelf: "flex-start",
+                      marginTop: 12,
+                      paddingVertical: 7,
+                      paddingHorizontal: 12,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: "rgba(59,130,246,0.3)",
+                      backgroundColor: "rgba(59,130,246,0.08)",
+                      opacity: explainBusy ? 0.6 : pressed ? 0.8 : 1,
+                    })}
+                  >
+                    <Icon name="auto_awesome" size={14} color={colors.cobaltGlow} />
+                    <Text
+                      style={{
+                        fontFamily: "Inter_600SemiBold",
+                        fontSize: 12.5,
+                        color: colors.cobaltGlow,
+                      }}
+                    >
+                      {explainBusy ? t("runExplain.loading") : t("runExplain.button")}
+                    </Text>
+                  </Pressable>
+                ) : null}
+
+                {explainErr ? (
+                  <Text
+                    style={{
+                      fontFamily: "Inter_400Regular",
+                      fontSize: 11.5,
+                      color: colors.textSecondary,
+                      marginTop: 10,
+                    }}
+                  >
+                    {explainErr}
+                  </Text>
+                ) : null}
+
+                {/* Calm AI-explanation panel below the raw error */}
+                {explain ? (
+                  <View
+                    style={{
+                      marginTop: 12,
+                      padding: 13,
+                      borderRadius: radii.sm,
+                      backgroundColor: "rgba(59,130,246,0.06)",
+                      borderWidth: 1,
+                      borderColor: "rgba(59,130,246,0.22)",
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 7 }}>
+                      <Icon name="auto_awesome" size={14} color={colors.cobaltGlow} />
+                      <Text
+                        style={{
+                          fontFamily: "SpaceMono_400Regular",
+                          fontSize: 10,
+                          color: colors.cobaltGlow,
+                          textTransform: "uppercase",
+                          letterSpacing: 0.2,
+                        }}
+                      >
+                        {t("runExplain.title")}
+                      </Text>
+                    </View>
+                    <Text
+                      style={{
+                        fontFamily: "Inter_400Regular",
+                        fontSize: 13,
+                        color: colors.textPrimary,
+                        lineHeight: 19,
+                      }}
+                    >
+                      {explain.explanation}
+                    </Text>
+                    {explain.suggestedFix ? (
+                      <View style={{ flexDirection: "row", gap: 7, marginTop: 9, alignItems: "flex-start" }}>
+                        <View style={{ marginTop: 1 }}>
+                          <Icon name="build" size={14} color={colors.cobaltGlow} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={{
+                              fontFamily: "SpaceMono_400Regular",
+                              fontSize: 9.5,
+                              color: colors.textFaint,
+                              textTransform: "uppercase",
+                              letterSpacing: 0.2,
+                              marginBottom: 2,
+                            }}
+                          >
+                            {t("runExplain.fix")}
+                          </Text>
+                          <Text
+                            style={{
+                              fontFamily: "Inter_400Regular",
+                              fontSize: 12.5,
+                              color: colors.textPrimary,
+                              lineHeight: 18,
+                            }}
+                          >
+                            {explain.suggestedFix}
+                          </Text>
+                        </View>
+                      </View>
+                    ) : null}
+                    <Text
+                      style={{
+                        fontFamily: "Inter_400Regular",
+                        fontSize: 10,
+                        color: colors.textFaint,
+                        fontStyle: "italic",
+                        marginTop: 9,
+                      }}
+                    >
+                      {t("runExplain.disclaimer")}
+                    </Text>
+                  </View>
+                ) : null}
               </GlassCard>
+            ) : null}
+
+            {/* ── Burn meter (D3): live spend vs budget bar ── */}
+            {cost != null ? (
+              <BurnMeterCard
+                costUsd={cost}
+                budgetUsd={budget}
+                live={isRunning}
+                t={t}
+              />
             ) : null}
 
             {/* Agent → human: ask_user question (run paused on INPUT) */}

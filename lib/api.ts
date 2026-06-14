@@ -353,6 +353,22 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     return { logs: MOCK_LOGS, total: MOCK_LOGS.length } as unknown as T;
   }
 
+  // Pre-run cost estimate (D3) — must be matched BEFORE the generic
+  // /pipelines/:id branch below, which would otherwise return a Pipeline.
+  if (path.startsWith("/pipelines/") && path.includes("/cost-estimate")) {
+    return {
+      stepCount: 4,
+      provider: "ANTHROPIC",
+      model: "claude-sonnet-4-20250514",
+      lowUsd: 0.03,
+      highUsd: 0.1,
+      perStepUsd: 0.015,
+      isEstimate: true,
+      isFree: false,
+      unknownModel: false,
+      configured: true,
+    } as unknown as T;
+  }
   if (path.startsWith("/pipelines/") && !path.includes("/run")) {
     const id = path.split("/")[2];
     const p = MOCK_PIPELINES.find((x) => x.id === id);
@@ -365,6 +381,18 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
   if (path.includes("/pipelines/") && path.includes("/run")) {
     if (MOCK_RUNS.length === 0) throw new ApiError(404, "No mock runs available");
     return MOCK_RUNS[0] as unknown as T;
+  }
+
+  // AI failure explanation (D2)
+  if (path.startsWith("/runs/") && path.includes("/explain")) {
+    return {
+      explanation:
+        "The run stopped because a step couldn't reach the external service it needed. This is usually a temporary network issue or a missing credential.",
+      suggestedFix: "Check the integration's API key in Settings, then rerun the pipeline.",
+      provider: "ANTHROPIC",
+      model: "claude-sonnet-4-20250514",
+      generatedByAi: true,
+    } as unknown as T;
   }
 
   if (path.startsWith("/approvals?")) {
@@ -491,12 +519,43 @@ export interface RunDetail {
   id: string;
   status: string;
   costUsd?: number | string | null;
+  budgetUsd?: number | string | null;
   error?: string | null;
   createdAt?: string;
   completedAt?: string | null;
   steps?: RunStepDetail[];
   approvals?: Array<{ id: string; type?: string; status: string; description?: string }>;
-  pipeline?: { name?: string; company?: { name?: string } };
+  pipeline?: { id?: string; name?: string; company?: { name?: string } };
+}
+/** Pre-run cost estimate (GET /pipelines/:id/cost-estimate). Always a range
+ *  and always an estimate — never presented as the exact cost. */
+export interface PipelineCostEstimate {
+  stepCount: number;
+  provider: string;
+  model: string;
+  lowUsd: number;
+  highUsd: number;
+  perStepUsd: number;
+  isEstimate: boolean;
+  isFree: boolean;
+  unknownModel: boolean;
+  configured: boolean;
+}
+/** AI failure explanation (POST /runs/:id/explain). */
+export interface RunExplanation {
+  explanation: string;
+  suggestedFix: string;
+  provider: string;
+  model: string;
+  generatedByAi: boolean;
+}
+// D5 — reviewable draft/content attached to a content approval. Null/absent for
+// spend-only approvals. Lets the card show the real work product inline.
+export interface ApprovalArtifact {
+  kind: "email" | "social_post" | "message" | "content";
+  title?: string;
+  body: string;
+  source: "draft" | "action";
 }
 export interface Approval {
   id: string;
@@ -507,6 +566,9 @@ export interface Approval {
   payload: Record<string, unknown>;
   status: "PENDING" | "APPROVED" | "REJECTED";
   createdAt: string;
+  // D5: present when the approval concerns generated content (draft email,
+  // social post, outreach message). Omitted for pure spend approvals.
+  artifact?: ApprovalArtifact | null;
 }
 export interface Draft {
   id: string;
@@ -718,6 +780,16 @@ export const api = {
       body: JSON.stringify({ content }),
       token,
     }),
+
+  // Pre-run cost ESTIMATE (D3) — range, never exact; labelled as an estimate
+  // in the UI. The run's live costUsd is the source of truth.
+  pipelineCostEstimate: (token: string, id: string) =>
+    apiFetch<PipelineCostEstimate>(`/pipelines/${id}/cost-estimate`, { token }),
+
+  // AI-generated explanation of a FAILED run + a one-line suggested fix.
+  // Uses the tenant's own LLM key; UI labels the result as AI-generated.
+  explainRun: (token: string, id: string) =>
+    apiFetch<RunExplanation>(`/runs/${id}/explain`, { method: "POST", token }),
 
   // Approvals
   listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING") =>

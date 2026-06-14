@@ -10,7 +10,7 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
-import { api, type Pipeline } from "../../lib/api";
+import { api, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
 import { colors } from "../../lib/theme";
 import { useReducedMotion } from "../../lib/useReducedMotion";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -200,6 +200,79 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
   );
 }
 
+// ─── Cost estimate helpers (D3) ───────────────────────────────────────────────
+function fmtEstimateUsd(n: number): string {
+  if (n <= 0) return "$0";
+  if (n < 0.01) return `$${n.toFixed(4)}`;
+  if (n < 1) return `$${n.toFixed(3)}`;
+  if (n < 100) return `$${n.toFixed(2)}`;
+  return `$${Math.round(n)}`;
+}
+
+/** Pre-run cost estimate chip — always a range, always labelled an estimate. */
+function CostEstimateRow({
+  estimate,
+  t,
+}: {
+  estimate: PipelineCostEstimate | null;
+  t: (k: string, v?: Record<string, string | number>) => string;
+}) {
+  if (!estimate) return null;
+
+  let text: string;
+  if (estimate.isFree) text = t("cost.estimateFree");
+  else if (!estimate.configured) text = t("cost.estimateNotConfigured");
+  else if (estimate.unknownModel) text = t("cost.estimateUnknown");
+  else
+    text = t("cost.estimate", {
+      low: fmtEstimateUsd(estimate.lowUsd),
+      high: fmtEstimateUsd(estimate.highUsd),
+    });
+
+  const showModel = estimate.configured && !estimate.unknownModel && !estimate.isFree;
+
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        backgroundColor: "rgba(59,130,246,0.07)",
+        borderWidth: 1,
+        borderColor: "rgba(59,130,246,0.22)",
+        borderRadius: 12,
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+        marginBottom: 10,
+      }}
+    >
+      <Icon name="payments" size={15} color={colors.cobaltGlow} />
+      <View style={{ flex: 1 }}>
+        <Text
+          style={{
+            fontFamily: "SpaceMono_400Regular",
+            fontSize: 12,
+            color: colors.textSecondary,
+          }}
+        >
+          {text}
+          {showModel ? `  ·  ${estimate.model}` : ""}
+        </Text>
+        <Text
+          style={{
+            fontFamily: "Inter_400Regular",
+            fontSize: 10.5,
+            color: colors.textFaint,
+            marginTop: 2,
+          }}
+        >
+          {t("cost.estimateNote")}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function WorkflowDetail() {
   const t = useT();
@@ -216,6 +289,8 @@ export default function WorkflowDetail() {
   const [feedback, setFeedback] = useState<string | null>(null);
   // Controls staggered step-list animation; flips true after data loads.
   const [stepsVisible, setStepsVisible] = useState(false);
+  // Pre-run cost ESTIMATE (D3) — advisory, never blocks Run.
+  const [estimate, setEstimate] = useState<PipelineCostEstimate | null>(null);
 
   const load = useCallback(async () => {
     if (!token || !id) return;
@@ -234,6 +309,17 @@ export default function WorkflowDetail() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Best-effort cost estimate; a failure just hides the line.
+  useEffect(() => {
+    if (!token || !id) return;
+    let cancelled = false;
+    api
+      .pipelineCostEstimate(token, id)
+      .then((e) => { if (!cancelled) setEstimate(e); })
+      .catch(() => { if (!cancelled) setEstimate(null); });
+    return () => { cancelled = true; };
+  }, [token, id]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -391,6 +477,9 @@ export default function WorkflowDetail() {
                 </Text>
               )}
             </GlassCard>
+
+            {/* ── Pre-run cost estimate (D3) — honest range ────────────── */}
+            <CostEstimateRow estimate={estimate} t={t} />
 
             {/* ── Arc-pill run trigger ─────────────────────────────────── */}
             <Button
