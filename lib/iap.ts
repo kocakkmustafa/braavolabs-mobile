@@ -62,6 +62,36 @@ export interface OfferingPackage {
   offerToken?: string;
 }
 
+/**
+ * Shape of the fields we read off a react-native-iap purchase.
+ */
+type StoreTx = {
+  transactionId?: string;
+  originalTransactionIdentifierIOS?: string;
+  transactionReceipt?: string;
+  purchaseToken?: string;
+  productId?: string;
+};
+
+/**
+ * The value the backend's /billing/iap/verify expects in `receipt`.
+ *
+ * iOS: the StoreKit **transactionId** — NOT the base64 `transactionReceipt`
+ * blob. The backend is configured with the App Store Server API
+ * (APPLE_ISSUER_ID set, and no APPLE_SHARED_SECRET, so the legacy
+ * /verifyReceipt path is unavailable). It looks the purchase up via
+ * `GET /inApps/v1/subscriptions/{transactionId}`. Sending the receipt blob
+ * made the Server API treat it as a transaction id and 404, which App
+ * Review saw as an error after tapping Subscribe (Guideline 2.1(b)).
+ * Fall back to the original transaction id; never send the blob — the
+ * backend can't verify it.
+ * Android: the Play purchaseToken (unchanged).
+ */
+function receiptForVerify(tx: StoreTx, platform: "ios" | "android"): string | undefined {
+  if (platform === "android") return tx.purchaseToken;
+  return tx.transactionId ?? tx.originalTransactionIdentifierIOS;
+}
+
 let initialized: Promise<boolean> | null = null;
 
 /**
@@ -91,13 +121,8 @@ function attachPurchaseListener(RNIap: typeof import("react-native-iap")) {
     RNIap.purchaseUpdatedListener((purchase) => {
       void (async () => {
         try {
-          const tx = purchase as {
-            transactionReceipt?: string;
-            purchaseToken?: string;
-            productId?: string;
-          };
-          const receipt =
-            lastPlatform === "ios" ? tx.transactionReceipt : tx.purchaseToken;
+          const tx = purchase as StoreTx;
+          const receipt = receiptForVerify(tx, lastPlatform);
           const productId = tx.productId;
 
           if (receipt && productId && lastAuthToken) {
@@ -273,18 +298,13 @@ export async function purchasePackage(
 
   // requestSubscription can return a single purchase or an array
   // (Android's multi-offer support). Take the first one.
-  const tx = (Array.isArray(purchase) ? purchase[0] : purchase) as {
-    transactionReceipt?: string;
-    purchaseToken?: string;
-    productId?: string;
-  };
+  const tx = (Array.isArray(purchase) ? purchase[0] : purchase) as StoreTx;
 
-  const receipt =
-    platform === "ios" ? tx.transactionReceipt : tx.purchaseToken;
+  const receipt = receiptForVerify(tx, platform);
 
   if (!receipt) {
     throw new Error(
-      `${platform} purchase succeeded but the store didn't return a receipt. Please retry or restore purchases.`,
+      `${platform} purchase succeeded but the store didn't return a transaction id. Please retry or restore purchases.`,
     );
   }
 
@@ -335,13 +355,8 @@ export async function restorePurchases(
     // active subscriptions (e.g. an old monthly + a new yearly), we
     // verify the latest one — the server treats higher tier / longer
     // period as the canonical plan.
-    const latest = purchases[purchases.length - 1] as {
-      transactionReceipt?: string;
-      purchaseToken?: string;
-      productId?: string;
-    };
-    const receipt =
-      platform === "ios" ? latest.transactionReceipt : latest.purchaseToken;
+    const latest = purchases[purchases.length - 1] as StoreTx;
+    const receipt = receiptForVerify(latest, platform);
     const productId = latest.productId;
 
     if (!receipt || !productId) return false;
