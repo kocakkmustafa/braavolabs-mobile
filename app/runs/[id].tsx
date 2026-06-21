@@ -16,6 +16,7 @@ import { useAppStore } from "../../lib/store";
 import { api, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { colors, radii, statusStyles } from "../../lib/theme";
 import { useT } from "../../lib/i18n";
+import { mdToText } from "../../lib/markdown";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { ReportOutputRow } from "../../components/ReportOutput";
@@ -156,7 +157,7 @@ function StepNode({
                 marginTop: 5,
               }}
             >
-              {step.reasoning}
+              {mdToText(step.reasoning)}
             </Text>
           ) : null}
 

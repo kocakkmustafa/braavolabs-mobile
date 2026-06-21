@@ -168,11 +168,20 @@ export function describeAction(action: string): { verb: string; tone: string } {
   // Verbs are localized via t() (read at call time → follows the active
   // locale). Unmapped actions fall back to the raw dotted action string
   // below, which is unbounded backend data and stays as-is.
+  // Keys MUST match the backend's actual audit-log action codes (verified
+  // against /dashboard/activity): run.completed (NOT run.complete),
+  // run.execute, run_step.complete, auth.login, company.list, etc.
   const map: Record<string, { verb: string; tone: string }> = {
-    "run.complete": { verb: t("action.completed"), tone: "#3B82F6" },
+    "run.completed": { verb: t("action.completed"), tone: "#3B82F6" },
+    "run.execute": { verb: t("action.runStarted"), tone: "#3B82F6" },
     "run.start": { verb: t("action.started"), tone: "#3B82F6" },
     "run.fail": { verb: t("action.failed"), tone: "#FF4D4D" },
+    "run.failed": { verb: t("action.failed"), tone: "#FF4D4D" },
     "run.stop": { verb: t("action.stopped"), tone: "#FF4D4D" },
+    "run_step.complete": { verb: t("action.stepDone"), tone: "#3B82F6" },
+    "auth.login": { verb: t("action.signedIn"), tone: "#5B6473" },
+    "auth.logout": { verb: t("action.signedOut"), tone: "#5B6473" },
+    "company.list": { verb: t("action.viewed"), tone: "#5B6473" },
     "approval.requested": { verb: t("action.approvalNeeded"), tone: "#FF7A1A" },
     "approval.decide": { verb: t("action.approved"), tone: "#FF7A1A" },
     "draft.create": { verb: t("action.generated"), tone: "#7DD3FC" },

@@ -81,9 +81,11 @@ export function MeshBackground() {
               <Stop offset="0%" stopColor="#3B82F6" stopOpacity={0.10} />
               <Stop offset="100%" stopColor="#3B82F6" stopOpacity={0} />
             </RadialGradient>
+            {/* Steel blob (theme token #232833 — FORGE has no purple; the
+                "purpleA" id is legacy). */}
             <RadialGradient id="purpleA" cx="90%" cy="80%" rx="60%" ry="80%">
-              <Stop offset="0%" stopColor="#2A2E38" stopOpacity={0.20} />
-              <Stop offset="100%" stopColor="#2A2E38" stopOpacity={0} />
+              <Stop offset="0%" stopColor="#232833" stopOpacity={0.20} />
+              <Stop offset="100%" stopColor="#232833" stopOpacity={0} />
             </RadialGradient>
             <RadialGradient id="cyanCenter" cx="50%" cy="50%" rx="40%" ry="40%">
               <Stop offset="0%" stopColor="#3B82F6" stopOpacity={0.04} />
