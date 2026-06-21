@@ -17,6 +17,7 @@ import { Icon } from "../../components/Icon";
 import { Input } from "../../components/Input";
 import { MeshBackground } from "../../components/MeshBackground";
 import { useReducedMotion } from "../../lib/useReducedMotion";
+import { useT } from "../../lib/i18n";
 
 /**
  * Pulsing halo ring behind the emblem — mirrors the EmblemHalo from
@@ -78,6 +79,7 @@ function EmblemHalo({ size }: { size: number }) {
 }
 
 export default function ForgotPasswordScreen() {
+  const t = useT();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -85,7 +87,7 @@ export default function ForgotPasswordScreen() {
 
   const handleSubmit = async () => {
     if (!email) {
-      setError("Please enter your email");
+      setError(t("forgot.validationEmail"));
       return;
     }
     setLoading(true);
@@ -94,7 +96,7 @@ export default function ForgotPasswordScreen() {
       await api.forgotPassword(email.trim());
       setSent(true);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Could not reach the server");
+      setError(e instanceof ApiError ? e.message : t("forgot.serverError"));
     } finally {
       setLoading(false);
     }
@@ -145,7 +147,7 @@ export default function ForgotPasswordScreen() {
                 textTransform: "uppercase",
               }}
             >
-              {"Reset\nPassword"}
+              {t("forgot.title")}
             </Text>
 
             {/* Sub-caption — .mauth p */}
@@ -160,8 +162,7 @@ export default function ForgotPasswordScreen() {
                 lineHeight: 20,
               }}
             >
-              Enter the email tied to your workspace. We'll send a reset link
-              in a few seconds.
+              {t("forgot.body")}
             </Text>
           </View>
 
@@ -169,7 +170,7 @@ export default function ForgotPasswordScreen() {
             <View style={{ gap: 12 }}>
               <Input
                 icon="mail"
-                placeholder="Email"
+                placeholder={t("auth.email")}
                 value={email}
                 onChangeText={setEmail}
                 keyboardType="email-address"
@@ -208,7 +209,7 @@ export default function ForgotPasswordScreen() {
                 iconRight="send"
                 style={{ marginTop: 8 }}
               >
-                Send reset link
+                {t("forgot.sendButton")}
               </Button>
             </View>
           ) : (
@@ -253,7 +254,7 @@ export default function ForgotPasswordScreen() {
                   textTransform: "uppercase",
                 }}
               >
-                Check your inbox
+                {t("forgot.successTitle")}
               </Text>
 
               <Text
@@ -266,14 +267,14 @@ export default function ForgotPasswordScreen() {
                   fontFamily: "Inter_400Regular",
                 }}
               >
-                We sent a reset link to{" "}
-                <Text style={{ color: colors.cyanLight }}>{email}</Text>. It expires
-                in 30 minutes.
+                {t("forgot.successBodyPrefix")}{" "}
+                <Text style={{ color: colors.cyanLight }}>{email}</Text>
+                {t("forgot.successBodySuffix")}
               </Text>
 
               <View style={{ height: 24 }} />
               <Button variant="ghost" icon="refresh" onPress={() => setSent(false)}>
-                Resend link
+                {t("forgot.resend")}
               </Button>
             </View>
           )}
@@ -292,7 +293,7 @@ export default function ForgotPasswordScreen() {
                 fontFamily: "Inter_400Regular",
               }}
             >
-              Remember your password?{" "}
+              {t("forgot.rememberPassword")}{" "}
               <Link
                 href="/(auth)/login"
                 style={{
@@ -301,7 +302,7 @@ export default function ForgotPasswordScreen() {
                   fontFamily: "Inter_600SemiBold",
                 }}
               >
-                Back to sign in
+                {t("forgot.backToSignIn")}
               </Link>
             </Text>
           </View>

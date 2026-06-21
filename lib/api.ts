@@ -885,9 +885,11 @@ export const api = {
   // "you're on Pro" state without a second round-trip.
   //
   // Provider is always the native store — RevenueCat was removed in
-  // favour of direct StoreKit / Play Billing integration, so the
-  // receipt below is a real Apple `transactionReceipt` or Google
-  // `purchaseToken`, never a middleware blob.
+  // favour of direct StoreKit / Play Billing integration. `receipt` is
+  // the platform proof produced by lib/iap.ts (receiptForVerify): on
+  // iOS the StoreKit 2 `transactionId` (with originalTransactionIdentifierIOS
+  // fallback) — the 2.1(b) fix; on Android the Play Billing
+  // `purchaseToken`. Never a middleware blob.
   verifyIap: (
     token: string,
     payload: {

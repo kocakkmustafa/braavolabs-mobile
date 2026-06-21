@@ -118,7 +118,7 @@ export default function LoginScreen() {
 
   const handleSubmit = async () => {
     if (!email || !password) {
-      setError("Please enter your email and password");
+      setError(t("login.missingCredentials"));
       return;
     }
     setLoading(true);
@@ -130,9 +130,9 @@ export default function LoginScreen() {
       const msg =
         e instanceof ApiError
           ? e.status === 401
-            ? "Invalid email or password"
+            ? t("login.invalidCredentials")
             : e.message
-          : "Could not reach the server";
+          : t("login.serverUnreachable");
       setError(msg);
     } finally {
       setLoading(false);
@@ -209,7 +209,7 @@ export default function LoginScreen() {
                 textTransform: "uppercase",
               }}
             >
-              {"Command\nfrom your pocket."}
+              {t("login.headline")}
             </Text>
 
             {/* sub — .mauth p */}

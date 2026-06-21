@@ -33,23 +33,25 @@ const STATUS_DOT: Record<Company["status"], DotStatus> = {
   ARCHIVED: "archived",  // text-faint
 };
 
-// Subtitle label for status
-const STATUS_LABEL: Record<Company["status"], string> = {
-  ACTIVE: "idle",
-  PAUSED: "paused",
-  DRAFT: "draft",
-  ARCHIVED: "archived",
+// Subtitle label key for status → companies.statusIdle/Paused/Draft/Archived
+const STATUS_LABEL_KEY: Record<Company["status"], string> = {
+  ACTIVE: "companies.statusIdle",
+  PAUSED: "companies.statusPaused",
+  DRAFT: "companies.statusDraft",
+  ARCHIVED: "companies.statusArchived",
 };
 
 /** Single workspace list row — `.steel-card.flat.mli` pattern from THE FORGE mock. */
 function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }) {
   const router = useRouter();
+  const t = useT();
   const dotStatus = STATUS_DOT[company.status] ?? "draft";
   const isRunning = false; // agentCount running state not exposed on list; dot pings only when truly RUNNING
   const agentCount = company.agentCount ?? 0;
-  const statusLabel = STATUS_LABEL[company.status] ?? company.status.toLowerCase();
+  const statusLabelKey = STATUS_LABEL_KEY[company.status];
+  const statusLabel = statusLabelKey ? t(statusLabelKey) : company.status.toLowerCase();
   const subtitle = agentCount > 0
-    ? `${agentCount} agent${agentCount !== 1 ? "s" : ""} · ${statusLabel}`
+    ? `${t("companies.agentCount", { n: agentCount })} · ${statusLabel}`
     : statusLabel;
 
   return (
@@ -60,7 +62,7 @@ function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }
       }}
       accessibilityRole="button"
       accessibilityLabel={`${company.name}, ${subtitle}`}
-      accessibilityHint="Opens the workspace detail screen"
+      accessibilityHint={t("companies.rowHint")}
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
         // steel-card flat: metal bg + steel border + arc rim light
@@ -183,7 +185,7 @@ export default function CompaniesScreen() {
       {/* Page header — "Workspaces" + count subtitle (mhead pattern) */}
       <Header
         title={t("nav.companiesTitle")}
-        subtitle={`${companies.length} workspace${companies.length !== 1 ? "s" : ""}`}
+        subtitle={t("companies.count", { n: companies.length })}
       />
 
       {/* Search bar */}
@@ -232,7 +234,7 @@ export default function CompaniesScreen() {
               fontFamily: "SpaceMono_400Regular",
             }}
           >
-            Workspaces
+            {t("nav.companiesTitle")}
           </Text>
           {loaded && (
             <Text
@@ -298,7 +300,7 @@ export default function CompaniesScreen() {
             <EmptyState
               icon="search_off"
               title={t("companies.noMatches")}
-              description="Try a different filter or search term."
+              description={t("companies.noMatchesDesc")}
             />
           )
         ) : (

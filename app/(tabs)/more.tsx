@@ -257,7 +257,7 @@ export default function MoreScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* ── MONITOR group ──────────────────────────────────────── */}
-        <SectionLabel>Monitor</SectionLabel>
+        <SectionLabel>{t("more.sectionMonitor")}</SectionLabel>
         <View
           style={{
             borderRadius: radii.lg,
@@ -306,7 +306,7 @@ export default function MoreScreen() {
         </View>
 
         {/* ── ACCOUNT group ──────────────────────────────────────── */}
-        <SectionLabel>Account</SectionLabel>
+        <SectionLabel>{t("more.sectionAccount")}</SectionLabel>
         <View
           style={{
             borderRadius: radii.lg,

@@ -202,11 +202,13 @@ export default function TabsLayout() {
                     )}
                   </View>
 
-                  {/* Mono micro label — matches .tab .lbl font-family mono, 9px in forge-mobile.css */}
+                  {/* Micro label — 9px. Uses SpaceGrotesk (loaded in the
+                      root layout's useFonts); the previous "SpaceMono_400Regular"
+                      was never loaded and silently fell back to the system font. */}
                   <Text
                     style={{
                       fontSize: 9,
-                      fontFamily: "SpaceMono_400Regular",
+                      fontFamily: "SpaceGrotesk_500Medium",
                       letterSpacing: 0.4,
                       color: focused ? ARC_BRIGHT : TEXT_DIM,
                     }}

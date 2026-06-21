@@ -1,15 +1,30 @@
-export function currency(value: number, fractionDigits = 2): string {
-  return `$${value.toFixed(fractionDigits)}`;
+/**
+ * Coerce an unknown numeric input to a finite number.
+ *
+ * The API serialises Postgres NUMERIC columns (costUsd, budgetUsd, …)
+ * as JSON *strings* ("0.0194"), not numbers. Calling `.toFixed()` on a
+ * string throws "toFixed is not a function" and — with no error
+ * boundary on the route — white-screens the whole tab. Coerce here so
+ * every formatter is string-safe; non-finite inputs fall back to 0.
+ */
+function toFiniteNumber(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : 0;
 }
 
-export function percent(ratio: number, fractionDigits = 0): string {
-  return `${(ratio * 100).toFixed(fractionDigits)}%`;
+export function currency(value: number | string | null | undefined, fractionDigits = 2): string {
+  return `$${toFiniteNumber(value).toFixed(fractionDigits)}`;
 }
 
-export function compactNumber(n: number): string {
-  if (n < 1000) return String(n);
-  if (n < 1_000_000) return `${(n / 1000).toFixed(1)}k`;
-  return `${(n / 1_000_000).toFixed(1)}m`;
+export function percent(ratio: number | string | null | undefined, fractionDigits = 0): string {
+  return `${(toFiniteNumber(ratio) * 100).toFixed(fractionDigits)}%`;
+}
+
+export function compactNumber(n: number | string | null | undefined): string {
+  const v = toFiniteNumber(n);
+  if (v < 1000) return String(v);
+  if (v < 1_000_000) return `${(v / 1000).toFixed(1)}k`;
+  return `${(v / 1_000_000).toFixed(1)}m`;
 }
 
 /** First letter of a name → avatar fallback. */

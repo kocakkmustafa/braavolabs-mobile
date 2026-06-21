@@ -30,6 +30,10 @@ const TONE: Record<
     border: "rgba(255,122,26,0.30)",
     text: "#FF7A1A",
   },
+  // NOTE: "green" is a legacy tone NAME only — it renders arc-blue
+  // (#3B82F6), NOT green. FORGE has no green: ok/done reads as arc-blue.
+  // Kept for back-compat with existing callers; prefer mapping
+  // success/approved states to this tone for the correct arc-blue output.
   green: {
     bg: "rgba(59,130,246,0.10)",
     border: "rgba(59,130,246,0.25)",

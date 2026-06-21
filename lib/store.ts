@@ -19,10 +19,14 @@ interface AppState {
   offlineMode: boolean;
   /**
    * Apple 5.1.2(i) — server-side AI data-sharing consent timestamp,
-   * cached from /users/me. null = not granted (or revoked); undefined =
-   * not yet fetched this session. Run-triggering surfaces gate on it.
+   * cached from /users/me. A non-null timestamp means consent is
+   * granted; null means "not granted / not yet confirmed this session".
+   * Run-triggering surfaces gate on `=== null`, so the fail-safe default
+   * is null (gate until /users/me confirms a real timestamp) — never
+   * `undefined`, which would slip past the `=== null` gate during the
+   * pre-fetch window and let a run start without confirmed consent.
    */
-  aiConsentAt: string | null | undefined;
+  aiConsentAt: string | null;
   consentSheetVisible: boolean;
   setAiConsentAt: (v: string | null) => void;
   setConsentSheetVisible: (v: boolean) => void;
@@ -46,13 +50,17 @@ export const useAppStore = create<AppState>()(
       user: null,
       hydrated: false,
       offlineMode: false,
-      aiConsentAt: undefined,
+      aiConsentAt: null,
       consentSheetVisible: false,
       setAiConsentAt: (v) => set({ aiConsentAt: v }),
       setConsentSheetVisible: (v) => set({ consentSheetVisible: v }),
       setAuth: (token, tenantId, user, refreshToken) =>
         set({ token, tenantId, user, refreshToken: refreshToken ?? null }),
-      clearAuth: () => set({ token: null, tenantId: null, refreshToken: null, user: null }),
+      // Reset aiConsentAt on sign-out: it is persisted, so without this a
+      // previous account's consent timestamp could rehydrate and pass the
+      // run-trigger gate for the NEXT user before /users/me corrects it.
+      clearAuth: () =>
+        set({ token: null, tenantId: null, refreshToken: null, user: null, aiConsentAt: null }),
       setUser: (user) => set({ user }),
       setOfflineMode: (offlineMode) => set({ offlineMode }),
     }),

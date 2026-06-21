@@ -82,14 +82,14 @@ export default function ApprovalsScreen() {
 
   const decide = (id: string, decision: "APPROVED" | "REJECTED") => {
     Alert.alert(
-      decision === "APPROVED" ? "Approve action?" : "Reject action?",
+      decision === "APPROVED" ? t("approvals.approveTitle") : t("approvals.rejectTitle"),
       decision === "APPROVED"
-        ? "The pipeline will continue and any spend will be debited."
-        : "The pipeline will halt. You can review the audit trail later.",
+        ? t("approvals.approveBody")
+        : t("approvals.rejectBody"),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("common.cancel"), style: "cancel" },
         {
-          text: decision === "APPROVED" ? "Approve" : "Reject",
+          text: decision === "APPROVED" ? t("approvals.approve") : t("approvals.reject"),
           style: decision === "APPROVED" ? "default" : "destructive",
           onPress: async () => {
             if (!token) return;
@@ -101,7 +101,7 @@ export default function ApprovalsScreen() {
               setPendingCount((c) => Math.max(0, c - 1));
             } catch (e) {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-              Alert.alert("Error", e instanceof Error ? e.message : "Failed to decide");
+              Alert.alert(t("common.error"), e instanceof Error ? e.message : t("approvals.decideFailed"));
             } finally {
               setBusy(null);
             }
@@ -123,8 +123,8 @@ export default function ApprovalsScreen() {
         title={t("tab.approvals")}
         subtitle={
           tab === "PENDING" && approvals.length > 0
-            ? `${currency(totalPending)} awaiting your call`
-            : "Spend gates and risk decisions"
+            ? t("approvals.awaitingCall", { amount: currency(totalPending) })
+            : t("approvals.subtitle")
         }
       />
       <SegmentedTabs<Tab>
@@ -173,17 +173,17 @@ export default function ApprovalsScreen() {
               }
               title={
                 tab === "PENDING"
-                  ? "Caught up"
+                  ? t("approvals.emptyPendingTitle")
                   : tab === "APPROVED"
-                  ? "No approved actions yet"
-                  : "No rejections"
+                  ? t("approvals.emptyApprovedTitle")
+                  : t("approvals.emptyRejectedTitle")
               }
               description={
                 tab === "PENDING"
-                  ? "Nothing waiting on you. We'll ping you when something needs a decision."
+                  ? t("approvals.emptyPendingDesc")
                   : tab === "APPROVED"
-                  ? "Approved actions roll up here for the audit trail."
-                  : "Anything you've blocked appears here for the audit trail."
+                  ? t("approvals.emptyApprovedDesc")
+                  : t("approvals.emptyRejectedDesc")
               }
             />
           </GlassCard>
@@ -213,7 +213,7 @@ export default function ApprovalsScreen() {
               letterSpacing: 0.2,
             }}
           >
-            Polling every 10s · haptic on new
+            {t("approvals.pollingNote")}
           </Text>
         )}
       </ScrollView>
@@ -234,7 +234,7 @@ function ApprovalCard({
 }) {
   const t = useT();
   // Pick a contextual icon by reason keyword.
-  const reason = approval.reason ?? "Approval required";
+  const reason = approval.reason ?? t("approvals.reasonFallback");
   const icon =
     /email|mail/i.test(reason)
       ? "mail"
@@ -475,7 +475,7 @@ function ApprovalCard({
               style={{ flex: 1 }}
               fullWidth
             >
-              Approve
+              {t("approvals.approve")}
             </Button>
             <Button
               variant="ghost"
@@ -485,7 +485,7 @@ function ApprovalCard({
               style={{ flex: 1 }}
               fullWidth
             >
-              Deny
+              {t("approvals.deny")}
             </Button>
           </View>
         )}
@@ -512,7 +512,7 @@ function ApprovalCard({
                 letterSpacing: 0.5,
               }}
             >
-              {approval.status === "APPROVED" ? "Approved" : "Rejected"}
+              {approval.status === "APPROVED" ? t("approvals.approved") : t("approvals.rejected")}
             </Text>
           </View>
         )}

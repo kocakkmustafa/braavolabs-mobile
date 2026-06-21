@@ -161,7 +161,7 @@ export default function RisksScreen() {
                   lineHeight: 24,
                 }}
               >
-                Risk Shield
+                {t("more.risk")}
               </Text>
               {loaded && events.length > 0 && (
                 <Text
@@ -172,7 +172,7 @@ export default function RisksScreen() {
                     lineHeight: 14,
                   }}
                 >
-                  {events.length} event{events.length !== 1 ? "s" : ""}
+                  {t("risks.eventCount", { n: events.length })}
                 </Text>
               )}
             </View>
@@ -208,9 +208,9 @@ export default function RisksScreen() {
             }}
           >
             <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <SummaryBadge count={high} color={colors.danger} label="high" />
-              <SummaryBadge count={med} color={colors.warning} label="med" />
-              <SummaryBadge count={low} color={colors.cobaltGlow} label="low" />
+              <SummaryBadge count={high} color={colors.danger} label={t("risks.badgeHigh")} />
+              <SummaryBadge count={med} color={colors.warning} label={t("risks.badgeMed")} />
+              <SummaryBadge count={low} color={colors.cobaltGlow} label={t("risks.badgeLow")} />
             </View>
             <Text
               style={{
@@ -219,7 +219,7 @@ export default function RisksScreen() {
                 fontFamily: "Inter_400Regular",
               }}
             >
-              recent
+              {t("risks.recent")}
             </Text>
           </GlassCard>
         )}
@@ -237,7 +237,7 @@ export default function RisksScreen() {
             <EmptyState
               icon="shield"
               title={t("risks.allClear")}
-              description="No recent risk events. Your sentinel is on watch."
+              description={t("risks.emptyDesc")}
             />
           </GlassCard>
         ) : (
@@ -296,7 +296,14 @@ function SummaryBadge({ count, color, label }: { count: number; color: string; l
  * fires on first mount to draw the eye — left-border flashes brighter.
  */
 function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
+  const t = useT();
   const sev = SEV_TONE[risk.severity] ?? SEV_TONE.LOW;
+  const sevLabelKey =
+    sev.dotStatus === "high"
+      ? "risks.sevHardStop"
+      : sev.dotStatus === "medium"
+      ? "risks.sevCostStop"
+      : "risks.sevBrandCheck";
 
   // One-shot border-glow: 0 → peak → settle. We animate opacity of an
   // overlay view so we avoid re-measuring the card geometry.
@@ -385,7 +392,7 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
               textTransform: "uppercase",
             }}
           >
-            {sev.label}
+            {t(sevLabelKey)}
           </Text>
 
           {/* type tag in dim text — keeps it readable without extra chrome */}

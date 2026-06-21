@@ -122,14 +122,14 @@ export default function WorkflowsScreen() {
       } catch (e) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         Alert.alert(
-          "Error",
-          e instanceof Error ? e.message : "Failed to start run",
+          t("common.error"),
+          e instanceof Error ? e.message : t("workflows.startRunFailed"),
         );
       } finally {
         setTriggeringId(null);
       }
     },
-    [token, triggeringId, router, aiConsentAt, setConsentSheetVisible],
+    [token, triggeringId, router, aiConsentAt, setConsentSheetVisible, t],
   );
 
   const runningCount = pipelines.filter(
@@ -141,7 +141,7 @@ export default function WorkflowsScreen() {
       <MeshBackground />
       <Header
         title={t("nav.workflowsTitle")}
-        subtitle={`${runningCount} running · ${stats.totalRuns} total runs`}
+        subtitle={t("workflows.subtitle", { running: runningCount, total: stats.totalRuns })}
       />
 
       <ScrollView
@@ -226,7 +226,7 @@ export default function WorkflowsScreen() {
                         letterSpacing: 0.1,
                       }}
                     >
-                      {`${p.steps?.length ?? 0} steps${scheduleHint ? ` · ${scheduleHint}` : ""}`}
+                      {`${t("workflows.stepCount", { n: p.steps?.length ?? 0 })}${scheduleHint ? ` · ${scheduleHint}` : ""}`}
                     </Text>
                   </View>
 
@@ -235,7 +235,7 @@ export default function WorkflowsScreen() {
                     onPress={() => triggerPipelineRun(p)}
                     disabled={isTriggering}
                     accessibilityRole="button"
-                    accessibilityLabel={`Run ${p.name}`}
+                    accessibilityLabel={t("workflows.runA11y", { name: p.name })}
                     accessibilityState={{ disabled: isTriggering, busy: isTriggering }}
                     style={({ pressed }) => ({
                       opacity: isTriggering ? 0.55 : pressed ? 0.8 : 1,

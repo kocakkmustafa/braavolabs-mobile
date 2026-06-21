@@ -19,6 +19,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { SparkLine } from "../../components/SparkLine";
 import { SectionHead } from "../../components/SectionHead";
 import { LinearGradient } from "expo-linear-gradient";
+import { useT } from "../../lib/i18n";
 
 interface AgentPerf {
   agentId: string;
@@ -197,6 +198,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 // Screen
 // ---------------------------------------------------------------------------
 export default function AnalyticsScreen() {
+  const t = useT();
   const token = useAppStore((s) => s.token);
 
   const [agents, setAgents] = useState<AgentPerf[]>([]);
@@ -271,7 +273,7 @@ export default function AnalyticsScreen() {
                 letterSpacing: -0.4,
               }}
             >
-              Analytics
+              {t("more.analytics")}
             </Text>
             <Text
               style={{
@@ -281,7 +283,7 @@ export default function AnalyticsScreen() {
                 marginTop: 1,
               }}
             >
-              Last 30 runs
+              {t("analytics.last30Runs")}
             </Text>
           </View>
         }
@@ -305,8 +307,8 @@ export default function AnalyticsScreen() {
             marginBottom: 14,
           }}
         >
-          <KpiCard label="Runs" value={compactNumber(totalRuns)} />
-          <KpiCard label="Spend" value={currency(totalSpend, 1)} />
+          <KpiCard label={t("workflows.runs")} value={compactNumber(totalRuns)} />
+          <KpiCard label={t("workflows.spend")} value={currency(totalSpend, 1)} />
         </View>
 
         {/* ── Spend trend card ── */}
@@ -329,7 +331,7 @@ export default function AnalyticsScreen() {
                 color: colors.textFaint,
               }}
             >
-              Spend trend
+              {t("analytics.spendTrend")}
             </Text>
           </View>
 
@@ -360,7 +362,7 @@ export default function AnalyticsScreen() {
                   lineHeight: 30,
                 }}
               >
-                Need at least 2 runs to plot a trend
+                {t("analytics.needTwoRuns")}
               </Text>
             ) : (
               <SparkLine
@@ -385,7 +387,7 @@ export default function AnalyticsScreen() {
               marginBottom: 12,
             }}
           >
-            Top agents
+            {t("analytics.topAgents")}
           </Text>
 
           {!loaded ? (
@@ -395,7 +397,7 @@ export default function AnalyticsScreen() {
               ))}
             </View>
           ) : topAgents.length === 0 ? (
-            <EmptyState icon="person" title="No agent data yet" />
+            <EmptyState icon="person" title={t("analytics.noAgentData")} />
           ) : (
             <View style={{ gap: 10 }}>
               {topAgents.map((a) => (
@@ -412,7 +414,7 @@ export default function AnalyticsScreen() {
         </GlassCard>
 
         {/* ── Per-agent detail cards ── */}
-        <SectionHead title="Agents" />
+        <SectionHead title={t("analytics.agents")} />
         {!loaded ? (
           <View style={{ gap: 10 }}>
             {[1, 2, 3].map((i) => (
@@ -421,7 +423,7 @@ export default function AnalyticsScreen() {
           </View>
         ) : agents.length === 0 ? (
           <GlassCard>
-            <EmptyState icon="person" title="No agent data yet" />
+            <EmptyState icon="person" title={t("analytics.noAgentData")} />
           </GlassCard>
         ) : (
           <View style={{ gap: 10, marginBottom: 16 }}>
@@ -505,10 +507,10 @@ export default function AnalyticsScreen() {
                     flexWrap: "wrap",
                   }}
                 >
-                  <Stat label="runs" value={String(a.totalRuns)} />
-                  <Stat label="spend" value={currency(a.totalCostUsd, 2)} />
+                  <Stat label={t("analytics.statRuns")} value={String(a.totalRuns)} />
+                  <Stat label={t("analytics.statSpend")} value={currency(a.totalCostUsd, 2)} />
                   <Stat
-                    label="avg"
+                    label={t("analytics.statAvg")}
                     value={`${(a.avgDurationMs / 1000).toFixed(1)}s`}
                   />
                 </View>
@@ -518,10 +520,10 @@ export default function AnalyticsScreen() {
         )}
 
         {/* ── Tool usage (preserved) ── */}
-        <SectionHead title="Tool usage" />
+        <SectionHead title={t("analytics.toolUsage")} />
         {tools.length === 0 ? (
           <GlassCard>
-            <EmptyState icon="bolt" title="No tool calls yet" />
+            <EmptyState icon="bolt" title={t("analytics.noToolCalls")} />
           </GlassCard>
         ) : (
           <GlassCard>

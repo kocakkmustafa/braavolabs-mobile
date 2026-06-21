@@ -289,6 +289,7 @@ interface ApprovalCardProps {
 }
 
 function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
+  const t = useT();
   return (
     <View
       style={{
@@ -314,7 +315,7 @@ function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
         }}
         numberOfLines={1}
       >
-        {approval.reason || "Approval required"}
+        {approval.reason || t("dashboard.approvalRequired")}
       </Text>
       {/* why / agent */}
       <Text
@@ -353,7 +354,7 @@ function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
               onApprove(approval.id);
             }}
           >
-            Approve
+            {t("approvals.approve")}
           </Button>
         </View>
         <View style={{ flex: 1 }}>
@@ -365,7 +366,7 @@ function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
               onDeny(approval.id);
             }}
           >
-            Deny
+            {t("dashboard.deny")}
           </Button>
         </View>
       </View>
@@ -587,32 +588,43 @@ export default function DashboardScreen() {
     }
   }, [fetchAll]);
 
-  const handleApprove = useCallback(
-    async (id: string) => {
+  // Approve/Deny spend money (or halt a pipeline), so confirm first —
+  // the same guard the Approvals tab uses. A single mis-tap on the
+  // dashboard card must not debit a spend or stop a run silently.
+  const decide = useCallback(
+    async (id: string, decision: "APPROVED" | "REJECTED") => {
       if (!token) return;
       try {
-        await api.decideApproval(token, id, "APPROVED");
+        await api.decideApproval(token, id, decision);
         setApprovals((prev) => prev.filter((a) => a.id !== id));
       } catch (e) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert("Error", e instanceof Error ? e.message : "Failed to decide");
+        Alert.alert(t("common.error"), e instanceof Error ? e.message : t("dashboard.decideFailed"));
       }
     },
-    [token],
+    [token, t],
+  );
+
+  const handleApprove = useCallback(
+    (id: string) => {
+      if (!token) return;
+      Alert.alert(t("dashboard.confirmApproveTitle"), t("dashboard.confirmApproveBody"), [
+        { text: t("common.cancel"), style: "cancel" },
+        { text: t("approvals.approve"), style: "default", onPress: () => decide(id, "APPROVED") },
+      ]);
+    },
+    [token, decide, t],
   );
 
   const handleDeny = useCallback(
-    async (id: string) => {
+    (id: string) => {
       if (!token) return;
-      try {
-        await api.decideApproval(token, id, "REJECTED");
-        setApprovals((prev) => prev.filter((a) => a.id !== id));
-      } catch (e) {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert("Error", e instanceof Error ? e.message : "Failed to decide");
-      }
+      Alert.alert(t("dashboard.confirmDenyTitle"), t("dashboard.confirmDenyBody"), [
+        { text: t("common.cancel"), style: "cancel" },
+        { text: t("dashboard.deny"), style: "destructive", onPress: () => decide(id, "REJECTED") },
+      ]);
     },
-    [token],
+    [token, decide, t],
   );
 
   // Greeting line matching mock: "X runs streaming · Y approvals waiting"
@@ -620,11 +632,11 @@ export default function DashboardScreen() {
   const activeRunCount = health?.activeRuns ?? 0;
   const pendingCount = health?.pendingApprovals ?? 0;
   if (activeRunCount > 0)
-    greetParts.push(`${activeRunCount} run${activeRunCount !== 1 ? "s" : ""} streaming`);
+    greetParts.push(t("dashboard.runsStreaming", { n: activeRunCount }));
   if (pendingCount > 0)
-    greetParts.push(`${pendingCount} approval${pendingCount !== 1 ? "s" : ""} waiting`);
+    greetParts.push(t("dashboard.approvalsWaiting", { n: pendingCount }));
   const greetLine =
-    greetParts.length > 0 ? greetParts.join(" · ") : (lastUpdated ? `Updated ${timeAgo(lastUpdated.toISOString())}` : "Syncing…");
+    greetParts.length > 0 ? greetParts.join(" · ") : (lastUpdated ? t("dashboard.updatedAt", { time: timeAgo(lastUpdated.toISOString()) }) : t("dashboard.syncing"));
 
   // Spend display — show $Xk format matching mock's "$2.4k/4k" style
   const spendValue = finance?.totalCostUsd ?? 0;
@@ -662,8 +674,8 @@ export default function DashboardScreen() {
         live
         subtitle={
           lastUpdated
-            ? `Live · updated ${timeAgo(lastUpdated.toISOString())}`
-            : "Live · syncing…"
+            ? t("dashboard.liveUpdated", { time: timeAgo(lastUpdated.toISOString()) })
+            : t("dashboard.liveSyncing")
         }
         trailing={
           <Pressable
@@ -759,7 +771,7 @@ export default function DashboardScreen() {
             {/* Active runs — ember dot */}
             <View style={{ flexBasis: "48%", flexGrow: 1 }}>
               <KpiTile
-                label="Active runs"
+                label={t("dashboard.kpiActiveRuns")}
                 value={health?.activeRuns ?? 0}
                 dotStatus="running"
                 loaded={loaded}
@@ -768,7 +780,7 @@ export default function DashboardScreen() {
             {/* Spend — warn with ember value if above threshold */}
             <View style={{ flexBasis: "48%", flexGrow: 1 }}>
               <KpiTile
-                label="Spend"
+                label={t("dashboard.kpiSpend")}
                 value={spendDisplay}
                 dotStatus="risk"
                 warn={spendWarn}
@@ -787,7 +799,7 @@ export default function DashboardScreen() {
             {/* Connected workspaces — arc dot */}
             <View style={{ flexBasis: "48%", flexGrow: 1 }}>
               <KpiTile
-                label="Connected"
+                label={t("dashboard.kpiWorkspaces")}
                 value={companies.length}
                 dotStatus="ok"
                 loaded={loaded}
@@ -801,13 +813,13 @@ export default function DashboardScreen() {
           <>
             <SectLabel
               dotStatus="running"
-              action="view →"
+              action={t("dashboard.viewArrow")}
               onAction={() => {
                 Haptics.selectionAsync();
                 router.push("/(tabs)/companies");
               }}
             >
-              Live runs
+              {t("dashboard.liveRuns")}
             </SectLabel>
             {!loaded ? (
               <View style={{ gap: 10 }}>
@@ -832,7 +844,7 @@ export default function DashboardScreen() {
         {/* ── Awaiting you — ember approval cards ── */}
         {(loaded ? approvals.length > 0 : false) && (
           <>
-            <SectLabel dotStatus="running">Awaiting you</SectLabel>
+            <SectLabel dotStatus="running">{t("dashboard.awaitingYou")}</SectLabel>
             {approvals.slice(0, 3).map((appr) => (
               <ApprovalCard
                 key={appr.id}
@@ -849,7 +861,7 @@ export default function DashboardScreen() {
         {!showConnError && (
           <>
             <SectLabel
-              action="View all"
+              action={t("dashboard.viewAll")}
               onAction={() => router.push("/(tabs)/companies")}
             >
               {t("home.yourCompanies")}

@@ -10,7 +10,6 @@ import { initials } from "../../lib/format";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
-import { Icon } from "../../components/Icon";
 import { Button } from "../../components/Button";
 import { StatusDot } from "../../components/StatusDot";
 import { Pill } from "../../components/Pill";
@@ -66,7 +65,7 @@ export default function CompanyDetail() {
       setCompany((prev) => (prev ? { ...prev, status: updated.status } : prev));
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert("Error", e instanceof Error ? e.message : "Failed to update status");
+      Alert.alert(t("common.error"), e instanceof Error ? e.message : t("companyDetail.updateStatusFailed"));
     } finally {
       setActing(false);
     }
@@ -75,12 +74,12 @@ export default function CompanyDetail() {
   const archive = () => {
     if (!token || !id) return;
     Alert.alert(
-      "Archive company?",
-      "Pipelines won't trigger and the company will be hidden. Restore from the web dashboard.",
+      t("companyDetail.archiveTitle"),
+      t("companyDetail.archiveBody"),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("common.cancel"), style: "cancel" },
         {
-          text: "Archive",
+          text: t("companyDetail.archive"),
           style: "destructive",
           onPress: async () => {
             setActing(true);
@@ -90,7 +89,7 @@ export default function CompanyDetail() {
               router.back();
             } catch (e) {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-              Alert.alert("Error", e instanceof Error ? e.message : "Failed to archive");
+              Alert.alert(t("common.error"), e instanceof Error ? e.message : t("companyDetail.archiveFailed"));
             } finally {
               setActing(false);
             }
@@ -138,28 +137,12 @@ export default function CompanyDetail() {
                     letterSpacing: 0.1,
                   }}
                 >
-                  {isRunning ? "running" : "paused"}
-                  {agentCount > 0 ? ` · ${agentCount} agents` : ""}
+                  {isRunning ? t("companyDetail.running") : t("companyDetail.paused")}
+                  {agentCount > 0 ? ` · ${t("companyDetail.agentCount", { n: agentCount })}` : ""}
                 </Text>
               </View>
             </View>
           ) : undefined
-        }
-        trailing={
-          <View
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: radii.sm,
-              backgroundColor: colors.glassBg,
-              borderWidth: 1,
-              borderColor: colors.glassBorder,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon name="more_horiz" size={20} color={colors.textSecondary} />
-          </View>
         }
       />
 
@@ -221,7 +204,7 @@ export default function CompanyDetail() {
             {/* Agents — 2-column steel cards (mock: agent name + current activity) */}
             {agentCount > 0 && (
               <>
-                <SectionHead title="Agents" />
+                <SectionHead title={t("companyDetail.agents")} />
                 <View
                   style={{
                     flexDirection: "row",
@@ -233,8 +216,8 @@ export default function CompanyDetail() {
                   {company.agents.map((agent: any) => (
                     <AgentCard
                       key={agent.id ?? agent.name}
-                      name={agent.name ?? agent.type ?? "agent"}
-                      activity={agent.currentActivity ?? agent.status ?? "Idle"}
+                      name={agent.name ?? agent.type ?? t("companyDetail.agentFallback")}
+                      activity={agent.currentActivity ?? agent.status ?? t("companyDetail.agentIdle")}
                       running={
                         agent.status === "RUNNING" ||
                         agent.currentActivity != null
@@ -248,7 +231,7 @@ export default function CompanyDetail() {
             {/* Live activity — node list */}
             {logs.length > 0 && (
               <>
-                <SectionHead title="Live activity" />
+                <SectionHead title={t("companyDetail.liveActivity")} />
                 <View style={{ gap: 0, marginBottom: 16 }}>
                   {logs.map((log, i, arr) => (
                     <ActivityNode
@@ -273,7 +256,7 @@ export default function CompanyDetail() {
                     style={{ flex: 1 }}
                     fullWidth
                   >
-                    Pause
+                    {t("companyDetail.pause")}
                   </Button>
                 ) : (
                   <Button
@@ -284,7 +267,7 @@ export default function CompanyDetail() {
                     style={{ flex: 1 }}
                     fullWidth
                   >
-                    Resume
+                    {t("companyDetail.resume")}
                   </Button>
                 )}
               </View>
@@ -316,7 +299,7 @@ export default function CompanyDetail() {
                 fullWidth
                 style={{ marginTop: 4 }}
               >
-                Archive
+                {t("companyDetail.archive")}
               </Button>
             )}
           </>

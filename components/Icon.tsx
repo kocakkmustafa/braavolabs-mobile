@@ -76,7 +76,9 @@ interface IconProps {
   color?: string;
 }
 
-export function Icon({ name, size = 20, color = "#e1e2eb" }: IconProps) {
+// Default tint = the theme's textPrimary token (#E8EBF0). The previous
+// "#e1e2eb" was a near-duplicate off-token literal not defined in theme.ts.
+export function Icon({ name, size = 20, color = "#E8EBF0" }: IconProps) {
   const resolved =
     NAME_OVERRIDES[name] ??
     ((name.replace(/_/g, "-") as MIName) || ("help" as MIName));

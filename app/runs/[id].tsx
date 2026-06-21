@@ -118,9 +118,10 @@ function StepNode({
   step: RunStepDetail;
   isLast: boolean;
 }) {
+  const t = useT();
   const statusUp = (step.status ?? "").toUpperCase();
   const isRunning = statusUp === "RUNNING";
-  const who = `step ${step.stepIndex + 1}`;
+  const who = t("runDetail.stepLabel", { n: step.stepIndex + 1 });
 
   return (
     <View style={{ flexDirection: "row", gap: 12 }}>
@@ -193,6 +194,7 @@ function SteerComposer({
   busy: boolean;
   feedback: string | null;
 }) {
+  const t = useT();
   return (
     <View
       style={{
@@ -209,7 +211,7 @@ function SteerComposer({
           style={{
             fontFamily: "Inter_400Regular",
             fontSize: 11,
-            color: feedback.startsWith("Sent") ? colors.success : colors.danger,
+            color: feedback === t("runDetail.steerSent") ? colors.success : colors.danger,
             marginBottom: 6,
             paddingHorizontal: 4,
           }}
@@ -240,7 +242,7 @@ function SteerComposer({
         <TextInput
           value={value}
           onChangeText={onChange}
-          placeholder="Steer the next turn…"
+          placeholder={t("runDetail.steerPlaceholder")}
           placeholderTextColor={colors.textFaint}
           style={{
             flex: 1,
@@ -262,7 +264,7 @@ function SteerComposer({
             opacity: !value.trim() || busy ? 0.4 : pressed ? 0.8 : 1,
             transform: [{ scale: pressed ? 0.95 : 1 }],
           })}
-          accessibilityLabel="Send steering"
+          accessibilityLabel={t("runDetail.sendSteering")}
         >
           <LinearGradient
             colors={[colors.cyanBright, colors.cobaltGlow, colors.cobaltDeep]}
@@ -493,10 +495,10 @@ export default function RunDetailScreen() {
     try {
       await api.steerRun(token, run.id, steer.trim());
       setSteer("");
-      setSteerMsg("Sent — the agent picks it up on its next turn.");
+      setSteerMsg(t("runDetail.steerSent"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      setSteerMsg(e instanceof Error ? e.message : "Failed to send");
+      setSteerMsg(e instanceof Error ? e.message : t("runDetail.steerFailed"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setSteerBusy(false);
@@ -535,7 +537,7 @@ export default function RunDetailScreen() {
           letterSpacing: 0.1,
         }}
       >
-        {isRunning ? "running · " : ""}
+        {isRunning ? t("runDetail.runningPrefix") : ""}
         {runIdShort}
         {cost != null ? ` · $${cost.toFixed(4)}` : ""}
       </Text>
@@ -564,7 +566,7 @@ export default function RunDetailScreen() {
                 letterSpacing: -0.4,
               }}
             >
-              {run?.pipeline?.name ?? "Run"}
+              {run?.pipeline?.name ?? t("runDetail.headerFallback")}
             </Text>
             {headerSubRow}
           </View>
@@ -593,7 +595,7 @@ export default function RunDetailScreen() {
             <Skeleton height={100} radius={radii.md} />
           </>
         ) : !run ? (
-          <EmptyState icon="bolt" title="Run not found" />
+          <EmptyState icon="bolt" title={t("runDetail.notFound")} />
         ) : (
           <>
             {/* Run-level error */}
@@ -614,7 +616,7 @@ export default function RunDetailScreen() {
                       letterSpacing: 0.1,
                     }}
                   >
-                    run error
+                    {t("runDetail.runError")}
                   </Text>
                 </View>
                 <Text
@@ -784,7 +786,7 @@ export default function RunDetailScreen() {
                       color: colors.purpleBright,
                     }}
                   >
-                    The agent needs your input
+                    {t("runDetail.askUserTitle")}
                   </Text>
                 </View>
                 <Text
@@ -801,7 +803,7 @@ export default function RunDetailScreen() {
                 <TextInput
                   value={answer}
                   onChangeText={setAnswer}
-                  placeholder="Type your answer…"
+                  placeholder={t("runDetail.answerPlaceholder")}
                   placeholderTextColor={colors.textFaint}
                   multiline
                   style={{
@@ -824,7 +826,7 @@ export default function RunDetailScreen() {
                   icon="send"
                   fullWidth
                 >
-                  Send answer
+                  {t("runDetail.sendAnswer")}
                 </Button>
               </GlassCard>
             ) : null}
@@ -832,7 +834,7 @@ export default function RunDetailScreen() {
             {/* Step stream */}
             {(run.steps ?? []).length === 0 ? (
               <View style={{ marginTop: 24 }}>
-                <EmptyState icon="account_tree" title="No steps yet" />
+                <EmptyState icon="account_tree" title={t("runDetail.noSteps")} />
               </View>
             ) : (
               <View style={{ marginTop: 4 }}>

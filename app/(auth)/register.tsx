@@ -123,15 +123,15 @@ export default function RegisterScreen() {
 
   const handleSubmit = async () => {
     if (!name || !email || !password || !tenantName) {
-      setError("All fields are required");
+      setError(t("register.errAllRequired"));
       return;
     }
     if (password.length < 8) {
-      setError("Password must be at least 8 characters");
+      setError(t("register.errPasswordLength"));
       return;
     }
     if (!agreed) {
-      setError("Please accept the Terms and Privacy Policy");
+      setError(t("register.errAcceptTerms"));
       return;
     }
     setLoading(true);
@@ -148,9 +148,9 @@ export default function RegisterScreen() {
       const msg =
         e instanceof ApiError
           ? e.status === 409
-            ? "An account with that email already exists"
+            ? t("register.errEmailExists")
             : e.message
-          : "Could not reach the server";
+          : t("register.errServer");
       setError(msg);
     } finally {
       setLoading(false);
@@ -161,7 +161,7 @@ export default function RegisterScreen() {
    *  consent is uniform across all 4 paths. */
   const requireConsent = () => {
     if (!agreed) {
-      setError("Please accept the Terms and Privacy Policy");
+      setError(t("register.errAcceptTerms"));
       return false;
     }
     return true;
@@ -240,7 +240,7 @@ export default function RegisterScreen() {
                 textTransform: "uppercase",
               }}
             >
-              {"Create your\nworkspace."}
+              {t("register.headline")}
             </Text>
 
             {/* sub — .mauth p */}
@@ -253,7 +253,7 @@ export default function RegisterScreen() {
                 textAlign: "center",
               }}
             >
-              Spin up your sentinel in under a minute.
+              {t("register.subtitle")}
             </Text>
           </View>
 
@@ -275,20 +275,20 @@ export default function RegisterScreen() {
           <View style={{ gap: 12 }}>
             <Input
               icon="person"
-              placeholder="Full name"
+              placeholder={t("register.fullName")}
               value={name}
               onChangeText={setName}
               autoComplete="name"
             />
             <Input
               icon="domain"
-              placeholder="Workspace name"
+              placeholder={t("register.workspaceName")}
               value={tenantName}
               onChangeText={setTenantName}
             />
             <Input
               icon="mail"
-              placeholder="Email"
+              placeholder={t("auth.email")}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
@@ -297,7 +297,7 @@ export default function RegisterScreen() {
             />
             <Input
               icon="lock"
-              placeholder="Password (min 8 chars)"
+              placeholder={t("register.passwordHint")}
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
@@ -330,7 +330,7 @@ export default function RegisterScreen() {
                 hitSlop={8}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: agreed }}
-                accessibilityLabel="Agree to Terms and Privacy Policy"
+                accessibilityLabel={t("register.agreeA11y")}
               >
                 <Icon
                   name={agreed ? "check_box" : "check_box_outline_blank"}
@@ -347,23 +347,23 @@ export default function RegisterScreen() {
                   lineHeight: 18,
                 }}
               >
-                I agree to the{" "}
+                {t("register.iAgreeTo")}{" "}
                 <Text
                   style={{ color: colors.cyanLight, fontWeight: "600" }}
                   onPress={() =>
                     openExternalUrl("https://braavolabs.com/terms")
                   }
                 >
-                  Terms
+                  {t("register.terms")}
                 </Text>
-                {" "}and{" "}
+                {" "}{t("register.and")}{" "}
                 <Text
                   style={{ color: colors.cyanLight, fontWeight: "600" }}
                   onPress={() =>
                     openExternalUrl("https://braavolabs.com/privacy")
                   }
                 >
-                  Privacy Policy
+                  {t("register.privacyPolicy")}
                 </Text>
               </Text>
             </View>
@@ -399,7 +399,7 @@ export default function RegisterScreen() {
               iconRight="arrow_forward"
               style={{ marginTop: 8 }}
             >
-              Create workspace
+              {t("register.createWorkspace")}
             </Button>
           </View>
 
@@ -422,7 +422,7 @@ export default function RegisterScreen() {
             fontFamily: "Inter_400Regular",
           }}
         >
-          Already on Braavo?{" "}
+          {t("register.alreadyOnBraavo")}{" "}
           <Link
             href="/(auth)/login"
             style={{

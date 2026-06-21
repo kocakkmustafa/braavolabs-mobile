@@ -46,7 +46,7 @@ export default function DeleteAccountScreen() {
       clearAuth();
       router.replace("/(auth)/login");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not delete account");
+      setError(err instanceof ApiError ? err.message : t("deleteAccount.error"));
     } finally {
       setLoading(false);
     }
@@ -59,23 +59,21 @@ export default function DeleteAccountScreen() {
           <Icon name="arrow-back" size={24} color={colors.textSecondary} />
         </Pressable>
         <Text style={{ fontSize: 28, fontWeight: "800", color: colors.textPrimary, marginBottom: 6 }}>
-          Delete account
+          {t("settings.deleteAccount")}
         </Text>
         <Text style={{ fontSize: 14, color: colors.textSecondary, lineHeight: 20, marginBottom: 24 }}>
-          This permanently deletes your account, your tenant, every company
-          you've built, every pipeline run history, and every credential
-          you've stored. The action cannot be undone.
+          {t("deleteAccount.warning")}
         </Text>
 
         <GlassCard>
           <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: "600", marginBottom: 8 }}>
-            What gets erased
+            {t("deleteAccount.whatErased")}
           </Text>
           {[
-            "Your sign-in (email, OAuth links, password hash)",
-            "Every company, agent, pipeline, run, and audit log",
-            "Stored integration credentials (HubSpot, Stripe, LLM keys, …)",
-            "Any active subscription will not be auto-cancelled — manage it in your App Store / Play Store account before deleting",
+            t("deleteAccount.bullet1"),
+            t("deleteAccount.bullet2"),
+            t("deleteAccount.bullet3"),
+            t("deleteAccount.bullet4"),
           ].map((line) => (
             <View key={line} style={{ flexDirection: "row", marginBottom: 6 }}>
               <Text style={{ color: colors.textSecondary, marginRight: 8 }}>•</Text>
@@ -86,7 +84,7 @@ export default function DeleteAccountScreen() {
 
         <View style={{ marginTop: 16 }}>
           <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 6 }}>
-            Type <Text style={{ color: colors.danger, fontWeight: "700" }}>DELETE</Text> to confirm
+            {t("deleteAccount.typeToConfirm", { word: t("deleteAccount.confirmPlaceholder") })}
           </Text>
           <Input
             value={confirm}
@@ -114,7 +112,7 @@ export default function DeleteAccountScreen() {
           }}
         >
           <Text style={{ color: ready ? "#fff" : colors.textFaint, fontSize: 14, fontWeight: "700" }}>
-            {loading ? "Deleting…" : "Permanently delete my account"}
+            {loading ? t("deleteAccount.deleting") : t("deleteAccount.confirmButton")}
           </Text>
         </Pressable>
       </View>

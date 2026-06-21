@@ -2,6 +2,7 @@ import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Icon } from "./Icon";
 import { colors } from "../lib/theme";
+import { t } from "../lib/i18n";
 
 interface BackButtonProps {
   onPress?: () => void;
@@ -19,7 +20,7 @@ export function BackButton({ onPress }: BackButtonProps) {
       onPress={onPress ?? (() => router.back())}
       hitSlop={8}
       accessibilityRole="button"
-      accessibilityLabel="Back"
+      accessibilityLabel={t("common.back")}
       style={({ pressed }) => ({
         opacity: pressed ? 0.6 : 1,
       })}
