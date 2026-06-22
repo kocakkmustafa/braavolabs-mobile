@@ -3,6 +3,7 @@ import { Animated, Pressable } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { colors } from "../lib/theme";
+import { t } from "../lib/i18n";
 
 interface ToggleProps {
   value: boolean;
@@ -50,7 +51,7 @@ export function Toggle({ value, onValueChange, disabled, accessibilityLabel }: T
       style={{ opacity: disabled ? 0.5 : 1 }}
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled }}
-      accessibilityLabel={accessibilityLabel ?? "Toggle"}
+      accessibilityLabel={accessibilityLabel ?? t("common.toggle")}
     >
       {/* Track — when ON, gradient cyan→cobalt with glow shadow. */}
       <Animated.View

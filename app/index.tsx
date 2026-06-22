@@ -3,6 +3,7 @@ import { Redirect } from "expo-router";
 import { Animated, Easing, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAppStore } from "../lib/store";
+import { useT } from "../lib/i18n";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { colors, gradients } from "../lib/theme";
 import { HelmetLogo } from "../components/HelmetLogo";
@@ -15,6 +16,7 @@ import { MeshBackground } from "../components/MeshBackground";
  * hydrated, declaratively redirects to /(tabs) or /(auth)/login.
  */
 export default function Index() {
+  const t = useT();
   const hydrated = useAppStore((s) => s.hydrated);
   const token = useAppStore((s) => s.token);
   // Honor the OS's "Reduce Motion" accessibility flag (iOS Settings →
@@ -134,7 +136,7 @@ export default function Index() {
               fontFamily: "Inter_500Medium",
             }}
           >
-            Autonomous Operations
+            {t("splash.tagline")}
           </Text>
         </View>
 

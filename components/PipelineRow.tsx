@@ -4,6 +4,7 @@ import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
 import { StatusDot } from "./StatusDot";
 import { colors } from "../lib/theme";
+import { useT } from "../lib/i18n";
 import type { Pipeline } from "../lib/api";
 
 interface PipelineRowProps {
@@ -21,10 +22,12 @@ const STATUS_DOT: Record<string, Parameters<typeof StatusDot>[0]["status"]> = {
 };
 
 export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
+  const t = useT();
   const router = useRouter();
   const upper = (pipeline.status ?? "DRAFT").toUpperCase();
   const dotStatus = STATUS_DOT[upper] ?? "draft";
   const ping = upper === "ACTIVE" || upper === "RUNNING";
+  const statusLabel = t(`status.${upper.toLowerCase()}`);
 
   return (
     <Pressable
@@ -33,8 +36,11 @@ export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
         router.push(`/workflows/${pipeline.id}`);
       }}
       accessibilityRole="button"
-      accessibilityLabel={`${pipeline.name}, status ${upper.toLowerCase()}`}
-      accessibilityHint="Opens the workflow detail screen"
+      accessibilityLabel={t("status.a11yLabel", {
+        name: pipeline.name,
+        status: statusLabel,
+      })}
+      accessibilityHint={t("status.a11yHintWorkflow")}
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
         borderBottomWidth: isLast ? 0 : 1,
@@ -94,7 +100,7 @@ export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
               fontFamily: "Inter_400Regular",
             }}
           >
-            {pipeline.steps?.length ?? 0} steps
+            {t("status.stepCount", { n: pipeline.steps?.length ?? 0 })}
           </Text>
         </View>
         <Icon name="chevron_right" size={18} color={colors.textFaint} />

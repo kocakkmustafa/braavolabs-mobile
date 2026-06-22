@@ -109,7 +109,7 @@ export default function OfflineSettings() {
             >
               {/* Only claim on-device when a native backend is actually
                   registered — otherwise requests still route via cloud. */}
-              {offlineMode && available ? "On-device · local" : "Cloud routing"}
+              {offlineMode && available ? t("offline.statusLocal") : t("offline.statusCloud")}
             </Text>
           </View>
 

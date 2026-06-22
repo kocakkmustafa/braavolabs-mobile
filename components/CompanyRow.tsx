@@ -6,6 +6,7 @@ import { Icon } from "./Icon";
 import { StatusDot } from "./StatusDot";
 import { colors, gradients } from "../lib/theme";
 import { initials } from "../lib/format";
+import { useT } from "../lib/i18n";
 import type { Company } from "../lib/api";
 
 interface CompanyRowProps {
@@ -21,9 +22,12 @@ const STATUS_DOT: Record<string, Parameters<typeof StatusDot>[0]["status"]> = {
 };
 
 export function CompanyRow({ company, isLast }: CompanyRowProps) {
+  const t = useT();
   const router = useRouter();
   const dotStatus = STATUS_DOT[company.status] ?? "draft";
   const isActive = company.status === "ACTIVE";
+  const statusLower = company.status.toLowerCase();
+  const statusLabel = t(`status.${statusLower}`);
 
   return (
     <Pressable
@@ -32,8 +36,11 @@ export function CompanyRow({ company, isLast }: CompanyRowProps) {
         router.push(`/companies/${company.id}`);
       }}
       accessibilityRole="button"
-      accessibilityLabel={`${company.name}, status ${company.status.toLowerCase()}`}
-      accessibilityHint="Opens the company detail screen"
+      accessibilityLabel={t("status.a11yLabel", {
+        name: company.name,
+        status: statusLabel,
+      })}
+      accessibilityHint={t("status.a11yHintCompany")}
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
         borderBottomWidth: isLast ? 0 : 1,
@@ -109,7 +116,7 @@ export function CompanyRow({ company, isLast }: CompanyRowProps) {
               fontFamily: "Inter_400Regular",
             }}
           >
-            {company.description ?? "No description"}
+            {company.description ?? t("companies.noDescription")}
           </Text>
         </View>
 

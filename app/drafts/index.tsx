@@ -95,7 +95,7 @@ export default function DraftsScreen() {
                   letterSpacing: 0.1,
                 }}
               >
-                {pendingCount} awaiting review
+                {t("drafts.awaitingReview", { n: pendingCount })}
               </Text>
             )}
           </View>
@@ -134,7 +134,7 @@ export default function DraftsScreen() {
             <EmptyState
               icon="article"
               title={t("drafts.noDrafts")}
-              description="When pipelines produce content, it lands here for review."
+              description={t("drafts.emptyDesc")}
             />
           </GlassCard>
         ) : (
@@ -151,7 +151,7 @@ export default function DraftsScreen() {
                     await load();
                   } catch (e) {
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-                    Alert.alert("Error", e instanceof Error ? e.message : "Failed");
+                    Alert.alert(t("common.error"), e instanceof Error ? e.message : t("drafts.actionFailed"));
                   }
                 }}
               />
@@ -170,6 +170,7 @@ function DraftCard({
   draft: Draft;
   onDecide: (send: boolean) => void | Promise<void>;
 }) {
+  const t = useT();
   const isPending = draft.status === "DRAFT";
 
   // Channel pill tone: linkedin/blog → plasma (purple slot), else arc (cyan slot)
@@ -180,13 +181,16 @@ function DraftCard({
 
   const confirm = (send: boolean) => {
     Alert.alert(
-      send ? "Publish draft?" : "Approve draft?",
+      send ? t("drafts.publishConfirmTitle") : t("drafts.approveConfirmTitle"),
       send
-        ? "This will send the content to its channel immediately."
-        : "Approves but doesn't send — you can publish from the web later.",
+        ? t("drafts.publishConfirmBody")
+        : t("drafts.approveConfirmBody"),
       [
-        { text: "Cancel", style: "cancel" },
-        { text: send ? "Publish" : "Approve", onPress: () => onDecide(send) },
+        { text: t("common.cancel"), style: "cancel" },
+        {
+          text: send ? t("drafts.publish") : t("drafts.approve"),
+          onPress: () => onDecide(send),
+        },
       ],
     );
   };
@@ -295,7 +299,7 @@ function DraftCard({
             style={{ flex: 1 }}
             fullWidth
           >
-            Publish
+            {t("drafts.publish")}
           </Button>
           <Button
             variant="ghost"
@@ -303,7 +307,7 @@ function DraftCard({
             style={{ flex: 1 }}
             fullWidth
           >
-            Approve
+            {t("drafts.approve")}
           </Button>
         </View>
       )}

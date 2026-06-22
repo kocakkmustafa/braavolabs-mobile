@@ -76,7 +76,7 @@ export function OAuthButtonRow({
       } else {
         handlers.onError(
           provider,
-          e instanceof Error ? e.message : "Sign-in failed",
+          e instanceof Error ? e.message : t("oauth.signInFailed"),
         );
       }
     } finally {

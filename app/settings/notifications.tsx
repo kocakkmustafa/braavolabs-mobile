@@ -122,7 +122,7 @@ export default function NotificationsSettings() {
             fontFamily: "Inter_400Regular",
           }}
         >
-          Pick which alerts reach you on this device.
+          {t("notifications.intro")}
         </Text>
 
         {systemGranted === false && (
@@ -146,7 +146,7 @@ export default function NotificationsSettings() {
                 fontFamily: "Inter_400Regular",
               }}
             >
-              Push is off for Braavo at the OS level.
+              {t("notifications.osOffBanner")}
             </Text>
             <Pressable onPress={() => Linking.openSettings()} hitSlop={8}>
               <Text
@@ -157,7 +157,7 @@ export default function NotificationsSettings() {
                   fontFamily: "Inter_600SemiBold",
                 }}
               >
-                Open settings
+                {t("notifications.openSettings")}
               </Text>
             </Pressable>
           </GlassCard>
@@ -215,6 +215,7 @@ export default function NotificationsSettings() {
                 value={!!prefs[ch.key]}
                 onValueChange={(v) => setPref(ch.key, v)}
                 disabled={!loaded || systemGranted === false}
+                accessibilityLabel={t(ch.labelKey)}
               />
             </View>
           ))}
@@ -230,7 +231,7 @@ export default function NotificationsSettings() {
             lineHeight: 16,
           }}
         >
-          Push notifications are sent through Expo's relay using your device's APNs / FCM token.
+          {t("notifications.footer")}
         </Text>
       </ScrollView>
     </View>

@@ -343,11 +343,11 @@ export default function WorkflowDetail() {
       if (run?.id) {
         router.push(`/runs/${run.id}`);
       } else {
-        setFeedback("Run started — watch progress on the dashboard.");
+        setFeedback(t("workflowDetail.runStarted"));
       }
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setFeedback(e instanceof Error ? e.message : "Failed to start run");
+      setFeedback(e instanceof Error ? e.message : t("workflowDetail.runFailed"));
     } finally {
       setRunning(false);
     }
@@ -357,20 +357,7 @@ export default function WorkflowDetail() {
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
       <BackHeader
-        title={pipeline?.name ?? "Workflow"}
-        trailing={
-          <View
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon name="more_horiz" size={22} color={colors.textSecondary} />
-          </View>
-        }
+        title={pipeline?.name ?? t("workflowDetail.fallbackTitle")}
       />
 
       <ScrollView
@@ -455,8 +442,9 @@ export default function WorkflowDetail() {
                         fontFamily: "Inter_400Regular",
                       }}
                     >
-                      {pipeline.steps?.length ?? 0}{" "}
-                      {(pipeline.steps?.length ?? 0) === 1 ? "step" : "steps"}
+                      {t("workflowDetail.stepCount", {
+                        n: pipeline.steps?.length ?? 0,
+                      })}
                     </Text>
                   </View>
                 </View>
@@ -489,7 +477,7 @@ export default function WorkflowDetail() {
               fullWidth
               style={{ marginBottom: 14 }}
             >
-              Run pipeline
+              {t("workflowDetail.runPipeline")}
             </Button>
 
             {/* ── Feedback banner (arc-tinted) ─────────────────────────── */}
@@ -533,7 +521,10 @@ export default function WorkflowDetail() {
                   <ForgeStep
                     key={idx}
                     step={{
-                      name: step.name ?? step.tool ?? `Step ${idx + 1}`,
+                      name:
+                        step.name ??
+                        step.tool ??
+                        t("workflowDetail.stepFallback", { n: idx + 1 }),
                       description: step.description,
                     }}
                     index={idx}

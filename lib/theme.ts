@@ -7,6 +7,8 @@
  * arc-blue, "running" pulses ember. Keys are preserved from the prior theme so
  * existing screens re-skin automatically; only the VALUES changed.
  */
+import { t } from "./i18n";
+
 export const colors = {
   // Void / surfaces
   voidDeepest: "#050609",
@@ -163,19 +165,31 @@ export const actionColors: Record<string, string> = {
 
 /** Human-readable label for action codes (used in ActivityRow). */
 export function describeAction(action: string): { verb: string; tone: string } {
+  // Verbs are localized via t() (read at call time → follows the active
+  // locale). Unmapped actions fall back to the raw dotted action string
+  // below, which is unbounded backend data and stays as-is.
+  // Keys MUST match the backend's actual audit-log action codes (verified
+  // against /dashboard/activity): run.completed (NOT run.complete),
+  // run.execute, run_step.complete, auth.login, company.list, etc.
   const map: Record<string, { verb: string; tone: string }> = {
-    "run.complete": { verb: "Completed", tone: "#3B82F6" },
-    "run.start": { verb: "Started", tone: "#3B82F6" },
-    "run.fail": { verb: "Failed", tone: "#FF4D4D" },
-    "run.stop": { verb: "Stopped", tone: "#FF4D4D" },
-    "approval.requested": { verb: "Approval needed", tone: "#FF7A1A" },
-    "approval.decide": { verb: "Approved", tone: "#FF7A1A" },
-    "draft.create": { verb: "Generated", tone: "#7DD3FC" },
-    "draft.publish": { verb: "Published", tone: "#3B82F6" },
-    "company.build": { verb: "Built", tone: "#3B82F6" },
-    "company.create": { verb: "Created", tone: "#3B82F6" },
-    "integration.save": { verb: "Connected", tone: "#7DD3FC" },
-    "governance.cost_anomaly": { verb: "Risk caught", tone: "#FF4D4D" },
+    "run.completed": { verb: t("action.completed"), tone: "#3B82F6" },
+    "run.execute": { verb: t("action.runStarted"), tone: "#3B82F6" },
+    "run.start": { verb: t("action.started"), tone: "#3B82F6" },
+    "run.fail": { verb: t("action.failed"), tone: "#FF4D4D" },
+    "run.failed": { verb: t("action.failed"), tone: "#FF4D4D" },
+    "run.stop": { verb: t("action.stopped"), tone: "#FF4D4D" },
+    "run_step.complete": { verb: t("action.stepDone"), tone: "#3B82F6" },
+    "auth.login": { verb: t("action.signedIn"), tone: "#5B6473" },
+    "auth.logout": { verb: t("action.signedOut"), tone: "#5B6473" },
+    "company.list": { verb: t("action.viewed"), tone: "#5B6473" },
+    "approval.requested": { verb: t("action.approvalNeeded"), tone: "#FF7A1A" },
+    "approval.decide": { verb: t("action.approved"), tone: "#FF7A1A" },
+    "draft.create": { verb: t("action.generated"), tone: "#7DD3FC" },
+    "draft.publish": { verb: t("action.published"), tone: "#3B82F6" },
+    "company.build": { verb: t("action.built"), tone: "#3B82F6" },
+    "company.create": { verb: t("action.created"), tone: "#3B82F6" },
+    "integration.save": { verb: t("action.connected"), tone: "#7DD3FC" },
+    "governance.cost_anomaly": { verb: t("action.riskCaught"), tone: "#FF4D4D" },
   };
   return (
     map[action] ?? {

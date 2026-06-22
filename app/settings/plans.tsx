@@ -139,7 +139,7 @@ function TierCard({
                 letterSpacing: 0.16 * 10,
               }}
             >
-              Recommended
+              {t("plans.recommended")}
             </Text>
           </View>
         </View>
@@ -216,7 +216,7 @@ function TierCard({
             }}
           >
             {" "}
-            /{pkg.period === "yearly" ? "yr" : "mo"}
+            {pkg.period === "yearly" ? t("plans.perYear") : t("plans.perMonth")}
           </Text>
         </Text>
 
@@ -229,8 +229,7 @@ function TierCard({
             marginBottom: 16,
           }}
         >
-          via{" "}
-          {Platform.OS === "ios" ? "App Store" : "Google Play"}
+          {Platform.OS === "ios" ? t("plans.viaAppStore") : t("plans.viaPlayStore")}
         </Text>
 
         {/* Subscribe CTA */}
@@ -283,7 +282,10 @@ export default function PlansScreen() {
       const platform = Platform.OS === "ios" ? "ios" : "android";
       const result = await purchasePackage(token, platform, pkg);
       setFeedback(
-        `You're now on ${result.planTier}. Expires ${new Date(result.expiresAt).toLocaleDateString()}.`,
+        t("plans.purchaseSuccess", {
+          tier: result.planTier,
+          date: new Date(result.expiresAt).toLocaleDateString(),
+        }),
       );
     } catch (err) {
       // User-cancelled purchases are silent; anything else gets the
@@ -319,7 +321,7 @@ export default function PlansScreen() {
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
 
-      <BackHeader title="Plans" />
+      <BackHeader title={t("plans.title")} />
 
       <ScrollView
         contentContainerStyle={{
@@ -339,8 +341,7 @@ export default function PlansScreen() {
             marginTop: 4,
           }}
         >
-          One flat price. No connector tax. Billed via App Store / Google Play
-          — your entitlement syncs to braavolabs.com automatically.
+          {t("plans.subtitle")}
         </Text>
 
         {/* ── Loading skeletons ───────────────────────────────────── */}
@@ -391,13 +392,7 @@ export default function PlansScreen() {
                 marginBottom: 16,
               }}
             >
-              This build can't reach the App Store / Play Store — common causes
-              are running in Expo Go or on a simulator without a signed-in store
-              account. Manage your plan at{" "}
-              <Text style={{ color: colors.cyanBright }}>
-                braavolabs.com/billing
-              </Text>
-              .
+              {t("plans.unavailableDesc")}
             </Text>
             <Button
               variant="ghost"
@@ -405,7 +400,7 @@ export default function PlansScreen() {
               onPress={() => openExternalUrl("https://braavolabs.com/billing")}
               icon="open_in_new"
             >
-              Open billing dashboard
+              {t("plans.openBilling")}
             </Button>
           </GlassCard>
         )}
@@ -454,14 +449,14 @@ export default function PlansScreen() {
                 marginBottom: 14,
               }}
             >
-              What's included
+              {t("plans.whatsIncluded")}
             </Text>
-            <FeatureBullet label="BYOK · 12 providers — model cost billed by your provider, not us" />
-            <FeatureBullet label="Unlimited runs on Pro & Business tiers" />
-            <FeatureBullet label="Connect n8n · Make · Zapier automations (Pro+)" />
-            <FeatureBullet label="5 risk-stops &amp; full audit trail on every plan" />
-            <FeatureBullet label="Mobile pocket-steer on every plan" />
-            <FeatureBullet label="Encrypted offline export bundle (Pro+)" />
+            <FeatureBullet label={t("plans.feature1")} />
+            <FeatureBullet label={t("plans.feature2")} />
+            <FeatureBullet label={t("plans.feature3")} />
+            <FeatureBullet label={t("plans.feature4")} />
+            <FeatureBullet label={t("plans.feature5")} />
+            <FeatureBullet label={t("plans.feature6")} />
           </GlassCard>
         )}
 
@@ -543,9 +538,7 @@ export default function PlansScreen() {
               marginBottom: 12,
             }}
           >
-            Subscriptions auto-renew at the displayed price each period unless
-            cancelled at least 24 hours before the period ends. Manage or cancel
-            anytime from your App Store / Google Play subscriptions.
+            {t("plans.autoRenewDisclaimer")}
           </Text>
 
           {/* Link row */}
@@ -570,7 +563,7 @@ export default function PlansScreen() {
                   color: colors.cyanLight,
                 }}
               >
-                Terms of Use (EULA)
+                {t("plans.eulaTerms")}
               </Text>
             </Pressable>
 

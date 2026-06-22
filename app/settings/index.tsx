@@ -84,9 +84,9 @@ export default function SettingsScreen() {
     );
   };
 
-  const displayName = me?.name ?? user?.name ?? "User";
+  const displayName = me?.name ?? user?.name ?? t("settings.userFallback");
   const displayEmail = me?.email ?? user?.email ?? "";
-  const planName = me?.tenant?.plan ?? "Free";
+  const planName = me?.tenant?.plan ?? t("settings.planFree");
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
@@ -210,7 +210,7 @@ export default function SettingsScreen() {
                   marginLeft: "auto",
                 }}
               >
-                {me.trial.remaining} trial runs left
+                {t("settings.trialRunsLeft", { n: me.trial.remaining })}
               </Text>
             )}
           </View>
@@ -269,7 +269,7 @@ export default function SettingsScreen() {
                     fontFamily: "Inter_400Regular",
                   }}
                 >
-                  Privacy &amp; local mode
+                  {t("settings.offlineSubtitle")}
                 </Text>
               </View>
               <Icon name="chevron_right" size={20} color={colors.textFaint} />
@@ -354,7 +354,9 @@ export default function SettingsScreen() {
             fontFamily: "Inter_400Regular",
           }}
         >
-          Braavo Mobile v{Constants.expoConfig?.version ?? "1.0.0"}
+          {t("settings.versionStamp", {
+            version: Constants.expoConfig?.version ?? "1.0.0",
+          })}
         </Text>
       </ScrollView>
     </View>

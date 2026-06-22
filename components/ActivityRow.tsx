@@ -16,10 +16,13 @@ interface ActivityRowProps {
 export function ActivityRow({ log, isLast }: ActivityRowProps) {
   const { verb, tone } = describeAction(log.action);
   const icon = iconForAction(log.action);
-  const target =
+  const rawTarget =
     typeof log.payload === "object" && log.payload !== null && "target" in log.payload
       ? String((log.payload as { target?: string }).target ?? "")
-      : (log.actor ?? "system");
+      : (log.actor ?? "");
+  // Suppress raw cuid/database-id targets (e.g. "cmpfgq1sm0005pc01v0pqq5kf")
+  // — they leak internal identifiers and add no meaning for the reader.
+  const target = /^c[a-z0-9]{20,}$/.test(rawTarget) ? "" : rawTarget;
 
   return (
     <View
