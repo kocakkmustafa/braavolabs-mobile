@@ -21,6 +21,16 @@ import { Icon } from "../../components/Icon";
 const STATUS_FILTERS = ["ALL", "ACTIVE", "PAUSED", "DRAFT", "ARCHIVED"] as const;
 type Filter = (typeof STATUS_FILTERS)[number];
 
+// Filter chip label keys — kept consistent with the row status labels
+// (STATUS_LABEL_KEY) so the chip and the row read the same word.
+const FILTER_LABEL_KEY: Record<Filter, string> = {
+  ALL: "companies.filterAll",
+  ACTIVE: "companies.statusIdle",
+  PAUSED: "companies.statusPaused",
+  DRAFT: "companies.statusDraft",
+  ARCHIVED: "companies.statusArchived",
+};
+
 const PAID_PLANS = new Set(["CREATOR", "PRO", "BUSINESS", "ENTERPRISE"]);
 const WEB_DASHBOARD_URL = "https://braavolabs.com/login";
 
@@ -199,7 +209,12 @@ export default function CompaniesScreen() {
       </View>
 
       {/* Status filter pills */}
-      <FilterPills options={STATUS_FILTERS} value={filter} onChange={setFilter} />
+      <FilterPills
+        options={STATUS_FILTERS}
+        value={filter}
+        onChange={setFilter}
+        renderLabel={(opt) => t(FILTER_LABEL_KEY[opt])}
+      />
 
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }}

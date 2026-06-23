@@ -15,7 +15,7 @@ import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
-import { useT } from "../../lib/i18n";
+import { useT, errorMessage } from "../../lib/i18n";
 
 type Tab = "PENDING" | "APPROVED" | "REJECTED";
 
@@ -101,7 +101,7 @@ export default function ApprovalsScreen() {
               setPendingCount((c) => Math.max(0, c - 1));
             } catch (e) {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-              Alert.alert(t("common.error"), e instanceof Error ? e.message : t("approvals.decideFailed"));
+              Alert.alert(t("common.error"), errorMessage(e, t("approvals.decideFailed")));
             } finally {
               setBusy(null);
             }

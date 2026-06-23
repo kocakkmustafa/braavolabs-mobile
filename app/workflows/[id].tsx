@@ -22,7 +22,8 @@ import { StatusPill } from "../../components/StatusPill";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
-import { useT } from "../../lib/i18n";
+import { useT, errorMessage } from "../../lib/i18n";
+import { toFiniteNumber } from "../../lib/format";
 
 // ─── Steel node dot + animated connector rail (FORGE pipeline stream) ────────
 // Steps here describe the pipeline's STRUCTURE, not a run — neutral steel
@@ -201,7 +202,11 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
 }
 
 // ─── Cost estimate helpers (D3) ───────────────────────────────────────────────
-function fmtEstimateUsd(n: number): string {
+// The API serialises Postgres NUMERIC as JSON *strings* — coerce defensively
+// so a string-typed lowUsd/highUsd can never reach `.toFixed()` and crash the
+// screen (same class as the costUsd white-screen). Non-finite → "$0".
+function fmtEstimateUsd(input: unknown): string {
+  const n = toFiniteNumber(input);
   if (n <= 0) return "$0";
   if (n < 0.01) return `$${n.toFixed(4)}`;
   if (n < 1) return `$${n.toFixed(3)}`;
@@ -347,7 +352,7 @@ export default function WorkflowDetail() {
       }
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setFeedback(e instanceof Error ? e.message : t("workflowDetail.runFailed"));
+      setFeedback(errorMessage(e, t("workflowDetail.runFailed")));
     } finally {
       setRunning(false);
     }

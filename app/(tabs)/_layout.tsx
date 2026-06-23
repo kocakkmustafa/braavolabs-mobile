@@ -12,7 +12,7 @@ const ARC_BRIGHT = "#60A5FA"; // active tab label + rim line
 const ARC = "#3B82F6";        // rim line gradient end
 const PLASMA = "#7DD3FC";     // rim line gradient end glow
 const EMBER = "#FF7A1A";      // indicator dot on Approve tab
-const TEXT_DIM = "#5B6473";   // inactive tab label
+const TEXT_DIM = colors.textFaint; // inactive tab label (AA-compliant #8A93A4, ref: F-09)
 const STEEL_BAR_BG = "rgba(20,23,31,0.82)"; // blurred steel bar surface
 
 // Line SVG icons matching mobile.html tab bar (stroke, no fill)
@@ -135,7 +135,7 @@ export default function TabsLayout() {
               return (
                 <Pressable
                   key={route.key}
-                  accessibilityRole="button"
+                  accessibilityRole="tab"
                   accessibilityLabel={t(meta.labelKey)}
                   accessibilityState={{ selected: focused }}
                   onPress={() => {

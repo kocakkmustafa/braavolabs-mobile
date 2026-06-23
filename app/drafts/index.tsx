@@ -14,7 +14,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/Button";
 import { FilterPills } from "../../components/FilterPills";
-import { useT } from "../../lib/i18n";
+import { useT, errorMessage } from "../../lib/i18n";
 
 export default function DraftsScreen() {
   const t = useT();
@@ -110,6 +110,9 @@ export default function DraftsScreen() {
             const target = companies.find((c) => c.name === v);
             setActiveCompanyId(target?.id ?? companies[0]?.id ?? null);
           }}
+          // Only the synthetic "ALL" sentinel is translated; the rest are
+          // real company names (user data) and render verbatim.
+          renderLabel={(opt) => (opt === "ALL" ? t("drafts.filterAll") : opt)}
         />
       )}
 
@@ -151,7 +154,7 @@ export default function DraftsScreen() {
                     await load();
                   } catch (e) {
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-                    Alert.alert(t("common.error"), e instanceof Error ? e.message : t("drafts.actionFailed"));
+                    Alert.alert(t("common.error"), errorMessage(e, t("drafts.actionFailed")));
                   }
                 }}
               />

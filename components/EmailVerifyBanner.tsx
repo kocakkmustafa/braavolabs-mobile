@@ -4,6 +4,7 @@ import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
 import { colors } from "../lib/theme";
 import { api } from "../lib/api";
+import { useT } from "../lib/i18n";
 
 /**
  * Email verification reminder.
@@ -23,6 +24,7 @@ export function EmailVerifyBanner({
   token: string;
   email: string;
 }) {
+  const t = useT();
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">(
     "idle",
   );
@@ -67,7 +69,7 @@ export function EmailVerifyBanner({
             fontFamily: "Inter_600SemiBold",
           }}
         >
-          Verify your email
+          {t("verifyBanner.title")}
         </Text>
       </View>
       <Text
@@ -79,12 +81,7 @@ export function EmailVerifyBanner({
           marginBottom: 10,
         }}
       >
-        We sent a verification link to{" "}
-        <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>
-          {email}
-        </Text>
-        . Confirm it to receive approval + risk alerts and recover your
-        account if you ever lose access.
+        {t("verifyBanner.body", { email })}
       </Text>
       <Pressable
         onPress={handleResend}
@@ -108,10 +105,10 @@ export function EmailVerifyBanner({
             fontFamily: "Inter_600SemiBold",
           }}
         >
-          {state === "idle" && "Resend verification link"}
-          {state === "sending" && "Sending…"}
-          {state === "sent" && "Sent — check your inbox ✓"}
-          {state === "error" && "Failed — try again"}
+          {state === "idle" && t("verifyBanner.cta")}
+          {state === "sending" && t("verifyBanner.sending")}
+          {state === "sent" && t("verifyBanner.sent")}
+          {state === "error" && t("verifyBanner.error")}
         </Text>
       </Pressable>
     </View>

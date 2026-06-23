@@ -31,17 +31,26 @@ export const colors = {
 
   // Steel — hammered-metal accents
   steelHighlight: "#3A4150", // --steel-hi
-  steelMid: "#5B6473",
+  steelMid: "#8A93A4", // raised from #5B6473 (3.37:1 FAIL) — used as dim text in ai-data/ReportOutput (ref: F-09)
   steelShadow: "#232833", // --steel
 
   // Text
   textPrimary: "#E8EBF0", // --text-hi
   textSecondary: "#9AA3B2", // --text-mid
   textMuted: "#9AA3B2",
-  textFaint: "#5B6473", // --text-dim
+  // WCAG AA: raised from #5B6473 (3.37:1 on void — FAIL) to #8A93A4
+  // (6.51:1 on void, 5.79:1 on surfaceContainer, 5.33:1 on gunmetal —
+  // all >= 4.5:1). Still visibly dimmer than textSecondary so the
+  // "faint" hierarchy is preserved. (ref: F-09)
+  textFaint: "#8A93A4", // --text-dim (AA-compliant)
 
   // Semantic (FORGE: ok = arc, energy = ember, danger = molten)
-  success: "#3B82F6",
+  // `success` is used only as TEXT/ICON colour on dark surfaces (runs
+  // toast, MetricCard value, StepRow status — never as a white-text fill),
+  // so it needs the LIGHT arc tone for WCAG AA on dark: #60A5FA → ~7.5:1
+  // on void (AA pass). White-on-fill contrast is handled separately by
+  // gradients.buttonPrimary for CTAs. (ref: F-10)
+  success: "#60A5FA",
   warning: "#FF7A1A",
   danger: "#FF4D4D",
   info: "#60A5FA",
@@ -51,7 +60,7 @@ export const colors = {
   statusCompleted: "#3B82F6", // arc
   statusPaused: "#3A4150", // steel-hi (idle)
   statusFailed: "#FF4D4D", // molten
-  statusCancelled: "#5B6473", // text-dim
+  statusCancelled: "#8A93A4", // text-dim, AA-compliant (ref: F-09)
 
   // Steel-card primitives (replaces the old glass tokens)
   glassBg: "rgba(20,23,31,0.72)", // gunmetal, translucent
@@ -69,9 +78,9 @@ export const colors = {
   surfaceVariant: "#232833",
   onSurface: "#E8EBF0",
   onSurfaceVariant: "#9AA3B2",
-  outline: "#5B6473",
+  outline: "#8A93A4",
   outlineVariant: "#232833",
-  faint: "#5B6473",
+  faint: "#8A93A4", // AA-compliant dim text (ref: F-09)
   primary: "#60A5FA", // arc-bright (accent)
   primaryContainer: "#3B82F6", // arc
   primaryDim: "#2563EB",
@@ -88,8 +97,15 @@ export const colors = {
 } as const;
 
 export const gradients = {
-  /** Primary brand gradient — arc-bright → arc → deep-arc (135deg). */
+  /** Primary brand gradient — arc-bright → arc → deep-arc (135deg).
+   *  Used for DECORATIVE surfaces (logos, headers, segmented tabs, row
+   *  accents) where it is NOT a background for body text. */
   brand: ["#60A5FA", "#3B82F6", "#2563EB"] as const,
+  /** Primary CTA button fill — a deeper slice of the same arc-blue family
+   *  (cobaltDeep → #1D4ED8 → cobaltShadow). White label stays >= 5.1:1 at
+   *  every stop (WCAG AA at any size), unlike the lighter `brand` gradient
+   *  whose top stop #60A5FA is only 2.54:1 with white text. (ref: F-10) */
+  buttonPrimary: ["#2563EB", "#1D4ED8", "#1E3A8A"] as const,
   /** Tab active fill (low-opacity arc). */
   tabActive: ["rgba(59,130,246,0.18)", "rgba(37,99,235,0.10)"] as const,
   /** Headline text gradient — steel-white → plasma → arc. */
@@ -119,13 +135,13 @@ export const statusStyles: Record<string, { dot: string; text: string }> = {
   COMPLETED: { dot: "#3B82F6", text: "#60A5FA" }, // arc
   PAUSED: { dot: "#3A4150", text: "#9AA3B2" }, // steel idle
   FAILED: { dot: "#FF4D4D", text: "#FF8A8A" }, // molten
-  CANCELLED: { dot: "#5B6473", text: "#5B6473" },
+  CANCELLED: { dot: "#8A93A4", text: "#8A93A4" }, // raised to AA-compliant text-dim (ref: F-09)
   PENDING: { dot: "#FF7A1A", text: "#FFB07A" },
 
   // company
   ACTIVE: { dot: "#3B82F6", text: "#60A5FA" }, // arc (enabled)
-  DRAFT: { dot: "#5B6473", text: "#9AA3B2" },
-  ARCHIVED: { dot: "#232833", text: "#5B6473" },
+  DRAFT: { dot: "#8A93A4", text: "#9AA3B2" }, // dot raised to >=3:1 graphical contrast (ref: F-09)
+  ARCHIVED: { dot: "#232833", text: "#8A93A4" }, // text raised to AA-compliant text-dim (ref: F-09)
 
   // approval
   APPROVED: { dot: "#3B82F6", text: "#60A5FA" },
@@ -179,9 +195,9 @@ export function describeAction(action: string): { verb: string; tone: string } {
     "run.failed": { verb: t("action.failed"), tone: "#FF4D4D" },
     "run.stop": { verb: t("action.stopped"), tone: "#FF4D4D" },
     "run_step.complete": { verb: t("action.stepDone"), tone: "#3B82F6" },
-    "auth.login": { verb: t("action.signedIn"), tone: "#5B6473" },
-    "auth.logout": { verb: t("action.signedOut"), tone: "#5B6473" },
-    "company.list": { verb: t("action.viewed"), tone: "#5B6473" },
+    "auth.login": { verb: t("action.signedIn"), tone: "#8A93A4" }, // AA-compliant text-dim (ref: F-09)
+    "auth.logout": { verb: t("action.signedOut"), tone: "#8A93A4" }, // AA-compliant text-dim (ref: F-09)
+    "company.list": { verb: t("action.viewed"), tone: "#8A93A4" }, // AA-compliant text-dim (ref: F-09)
     "approval.requested": { verb: t("action.approvalNeeded"), tone: "#FF7A1A" },
     "approval.decide": { verb: t("action.approved"), tone: "#FF7A1A" },
     "draft.create": { verb: t("action.generated"), tone: "#7DD3FC" },

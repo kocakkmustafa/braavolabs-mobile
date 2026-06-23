@@ -15,12 +15,12 @@ import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useAppStore } from "../../lib/store";
-import { api, ApiError } from "../../lib/api";
+import { api } from "../../lib/api";
 import { GlassCard } from "../../components/GlassCard";
 import { Input } from "../../components/Input";
 import { Icon } from "../../components/Icon";
 import { colors } from "../../lib/theme";
-import { useT } from "../../lib/i18n";
+import { useT, errorMessage } from "../../lib/i18n";
 
 export default function DeleteAccountScreen() {
   const t = useT();
@@ -46,7 +46,7 @@ export default function DeleteAccountScreen() {
       clearAuth();
       router.replace("/(auth)/login");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t("deleteAccount.error"));
+      setError(errorMessage(err, t("deleteAccount.error")));
     } finally {
       setLoading(false);
     }

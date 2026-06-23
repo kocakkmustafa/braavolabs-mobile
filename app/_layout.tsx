@@ -16,16 +16,16 @@ import {
   SpaceGrotesk_500Medium,
   SpaceGrotesk_700Bold,
 } from "@expo-google-fonts/space-grotesk";
-import { AppState, Platform, View } from "react-native";
+import { AppState, Platform, Pressable, Text, View } from "react-native";
 import * as Notifications from "expo-notifications";
 import { colors } from "../lib/theme";
 import { usePushNotifications } from "../lib/usePushNotifications";
-import { initObservability } from "../lib/observability";
+import { initObservability, captureException } from "../lib/observability";
 import { ensureIapReady } from "../lib/iap";
 import { api } from "../lib/api";
 import { useAppStore } from "../lib/store";
 import { AIConsentSheet } from "../components/AIConsentSheet";
-import { initI18n } from "../lib/i18n";
+import { initI18n, t } from "../lib/i18n";
 import { BackgroundShield } from "../components/BackgroundShield";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -100,6 +100,83 @@ export default function RootLayout() {
         <BackgroundShield />
       </SafeAreaProvider>
     </GestureHandlerRootView>
+  );
+}
+
+/**
+ * Expo Router automatically renders this exported `ErrorBoundary` whenever
+ * any route in the tree throws during render — replacing the white/fatal
+ * screen with a recoverable, localized card. Mounted at the root layout so
+ * it catches errors from EVERY screen (a single global boundary). The error
+ * is forwarded to Sentry (no-op unless EXPO_PUBLIC_SENTRY_DSN is set) so we
+ * find these crashes without the user ever seeing a blank screen.
+ *
+ * Kept dependency-free: it uses the non-hook `t()` lookup and plain RN
+ * primitives, so it renders even if a provider/context above it is the very
+ * thing that threw.
+ */
+export function ErrorBoundary({
+  error,
+  retry,
+}: {
+  error: Error;
+  retry: () => Promise<void>;
+}) {
+  useEffect(() => {
+    captureException(error, { source: "expo-router.ErrorBoundary" });
+  }, [error]);
+
+  return (
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: colors.background,
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 24,
+      }}
+    >
+      <Text
+        style={{
+          color: colors.textPrimary,
+          fontSize: 18,
+          fontWeight: "700",
+          textAlign: "center",
+          marginBottom: 8,
+        }}
+      >
+        {t("errorBoundary.title")}
+      </Text>
+      <Text
+        style={{
+          color: colors.textSecondary,
+          fontSize: 14,
+          lineHeight: 20,
+          textAlign: "center",
+          marginBottom: 24,
+        }}
+      >
+        {t("errorBoundary.body")}
+      </Text>
+      <Pressable
+        onPress={() => {
+          retry().catch(() => {});
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={t("errorBoundary.retry")}
+        style={({ pressed }) => ({
+          backgroundColor: colors.primaryContainer,
+          paddingHorizontal: 24,
+          paddingVertical: 14,
+          borderRadius: 12,
+          opacity: pressed ? 0.8 : 1,
+        })}
+      >
+        <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "700" }}>
+          {t("errorBoundary.retry")}
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 
