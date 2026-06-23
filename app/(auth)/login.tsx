@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useT } from "../../lib/i18n";
+import { useT, messageForApiStatus } from "../../lib/i18n";
 import {
   Animated,
   Easing,
@@ -131,7 +131,7 @@ export default function LoginScreen() {
         e instanceof ApiError
           ? e.status === 401
             ? t("login.invalidCredentials")
-            : e.message
+            : messageForApiStatus(e.status)
           : t("login.serverUnreachable");
       setError(msg);
     } finally {
@@ -243,6 +243,7 @@ export default function LoginScreen() {
           <View style={{ gap: 12 }}>
             <Input
               icon="mail"
+              accessibilityLabel={t("login.emailPlaceholder")}
               placeholder={t("login.emailPlaceholder")}
               value={email}
               onChangeText={setEmail}
@@ -252,6 +253,7 @@ export default function LoginScreen() {
             />
             <Input
               icon="lock"
+              accessibilityLabel={t("login.passwordPlaceholder")}
               placeholder={t("login.passwordPlaceholder")}
               value={password}
               onChangeText={setPassword}

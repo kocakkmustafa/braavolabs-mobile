@@ -11,7 +11,7 @@ import * as AppleAuthentication from "expo-apple-authentication";
 import { FontAwesome } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { colors } from "../lib/theme";
-import { useT } from "../lib/i18n";
+import { useT, messageForOAuthCode, errorMessage } from "../lib/i18n";
 import {
   signInWithApple,
   signInWithGoogle,
@@ -72,12 +72,14 @@ export function OAuthButtonRow({
           // User dismissed the sheet — no-op, no banner.
           return;
         }
-        handlers.onError(provider, e.message);
+        // OAuthError.message is a hardcoded English developer string;
+        // map by code to a localized, user-safe banner instead.
+        handlers.onError(provider, messageForOAuthCode(e.code));
       } else {
-        handlers.onError(
-          provider,
-          e instanceof Error ? e.message : t("oauth.signInFailed"),
-        );
+        // Non-OAuthError (e.g. an ApiError thrown by the parent's API
+        // call). Map to a localized, user-safe banner — never surface
+        // the raw e.message / gateway code.
+        handlers.onError(provider, errorMessage(e, t("oauth.signInFailed")));
       }
     } finally {
       setBusy(null);

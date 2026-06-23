@@ -27,7 +27,7 @@ import type {
   GoogleResult,
   GithubResult,
 } from "../../lib/oauth";
-import { useT } from "../../lib/i18n";
+import { useT, messageForApiStatus } from "../../lib/i18n";
 
 /**
  * Pulsing halo ring behind the emblem — matches `.mauth .em .halo`
@@ -126,8 +126,18 @@ export default function RegisterScreen() {
       setError(t("register.errAllRequired"));
       return;
     }
-    if (password.length < 8) {
-      setError(t("register.errPasswordLength"));
+    // Basic email-format pre-check so an obviously malformed address is
+    // caught client-side instead of bouncing off the backend as a 400.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError(t("register.errInvalidEmail"));
+      return;
+    }
+    // Mirror the backend's password policy
+    // (/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/) so a weak-but-8-char
+    // password ("password123") gets an actionable message here rather
+    // than a dead-end 400 the user can't diagnose.
+    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/.test(password)) {
+      setError(t("register.errPasswordComplexity"));
       return;
     }
     if (!agreed) {
@@ -149,7 +159,7 @@ export default function RegisterScreen() {
         e instanceof ApiError
           ? e.status === 409
             ? t("register.errEmailExists")
-            : e.message
+            : messageForApiStatus(e.status)
           : t("register.errServer");
       setError(msg);
     } finally {
@@ -275,6 +285,7 @@ export default function RegisterScreen() {
           <View style={{ gap: 12 }}>
             <Input
               icon="person"
+              accessibilityLabel={t("register.fullName")}
               placeholder={t("register.fullName")}
               value={name}
               onChangeText={setName}
@@ -282,12 +293,14 @@ export default function RegisterScreen() {
             />
             <Input
               icon="domain"
+              accessibilityLabel={t("register.workspaceName")}
               placeholder={t("register.workspaceName")}
               value={tenantName}
               onChangeText={setTenantName}
             />
             <Input
               icon="mail"
+              accessibilityLabel={t("auth.email")}
               placeholder={t("auth.email")}
               value={email}
               onChangeText={setEmail}
@@ -297,6 +310,7 @@ export default function RegisterScreen() {
             />
             <Input
               icon="lock"
+              accessibilityLabel={t("register.passwordHint")}
               placeholder={t("register.passwordHint")}
               value={password}
               onChangeText={setPassword}

@@ -7,7 +7,7 @@ import { Icon } from "../../components/Icon";
 import { MeshBackground } from "../../components/MeshBackground";
 import { AI_PROVIDERS } from "../../components/AIConsentSheet";
 import { api } from "../../lib/api";
-import { t } from "../../lib/i18n";
+import { t, formatDate } from "../../lib/i18n";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { useAppStore } from "../../lib/store";
 import { colors } from "../../lib/theme";
@@ -64,7 +64,7 @@ export default function AIDataScreen() {
           </View>
           {granted && aiConsentAt ? (
             <Text style={{ color: colors.steelMid, fontSize: 12, marginBottom: 12 }}>
-              {new Date(aiConsentAt).toLocaleDateString()}
+              {formatDate(aiConsentAt)}
             </Text>
           ) : null}
           <Text style={{ color: "#9AA3B2", fontSize: 13, lineHeight: 19, marginBottom: 14 }}>

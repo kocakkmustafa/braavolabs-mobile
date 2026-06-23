@@ -81,12 +81,12 @@ export function AIConsentSheet() {
                 {t("consent.providersLabel").toUpperCase()}
               </Text>
               <Text style={{ color: "#C8CFDA", fontSize: 13, lineHeight: 20 }}>{AI_PROVIDERS}</Text>
-              <Text style={{ color: "#5B6473", fontSize: 12, lineHeight: 18, marginTop: 8 }}>
+              <Text style={{ color: colors.textFaint, fontSize: 12, lineHeight: 18, marginTop: 8 }}>
                 {t("consent.selfHostedNote")}
               </Text>
             </View>
 
-            <Text style={{ color: "#5B6473", fontSize: 12, lineHeight: 18, marginBottom: 18 }}>
+            <Text style={{ color: colors.textFaint, fontSize: 12, lineHeight: 18, marginBottom: 18 }}>
               {t("consent.revocable")}
             </Text>
 

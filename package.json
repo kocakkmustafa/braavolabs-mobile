@@ -1,6 +1,6 @@
 {
   "name": "braavolabs-mobile",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "main": "expo-router/entry",
   "private": true,
   "description": "Braavolabs — Mobile companion for monitoring AI companies, workflows and approvals",

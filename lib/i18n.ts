@@ -76,6 +76,9 @@ const EN: Dict = {
   "common.cancel": "Cancel",
   "common.save": "Save",
   "common.retry": "Retry",
+  "errorBoundary.title": "Something went wrong",
+  "errorBoundary.body": "This screen ran into an unexpected error. You can try again — your data is safe.",
+  "errorBoundary.retry": "Try again",
   "common.loading": "Loading…",
   "common.error": "Something went wrong",
   "common.back": "Back",
@@ -308,6 +311,8 @@ const EN: Dict = {
   "register.passwordHint": "Password (min 8 chars)",
   "register.errAllRequired": "All fields are required",
   "register.errPasswordLength": "Password must be at least 8 characters",
+  "register.errPasswordComplexity": "Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a number",
+  "register.errInvalidEmail": "Enter a valid email address",
   "register.errAcceptTerms": "Please accept the Terms and Privacy Policy",
   "register.errEmailExists": "An account with that email already exists",
   "register.errServer": "Could not reach the server",
@@ -458,6 +463,21 @@ const EN: Dict = {
   "dashboard.confirmApproveBody": "The pipeline will continue and any spend will be debited.",
   "dashboard.confirmDenyTitle": "Deny action?",
   "dashboard.confirmDenyBody": "The pipeline will halt. You can review the audit trail later.",
+  // ── Added 2026-06-23 (T3 i18n: verify banner, filter chips, error mapping) ──
+  "verifyBanner.title": "Verify your email",
+  "verifyBanner.body": "We sent a verification link to {email}. Confirm it to receive approval + risk alerts and recover your account if you ever lose access.",
+  "verifyBanner.cta": "Resend verification link",
+  "verifyBanner.sending": "Sending…",
+  "verifyBanner.sent": "Sent — check your inbox ✓",
+  "verifyBanner.error": "Failed — try again",
+  "companies.filterAll": "All",
+  "drafts.filterAll": "All",
+  "common.networkError": "Couldn't reach the server — check your connection and try again.",
+  "common.serverError": "Something went wrong on our end. Please try again shortly.",
+  "common.invalidInput": "Please check your details and try again.",
+  "oauth.unavailable": "This sign-in option isn't available on this device.",
+  "oauth.network": "Couldn't reach the sign-in service — check your connection.",
+  "oauth.failed": "Sign-in failed — please try again.",
 };
 
 const TR: Dict = {
@@ -496,6 +516,9 @@ const TR: Dict = {
   "common.cancel": "İptal",
   "common.save": "Kaydet",
   "common.retry": "Tekrar dene",
+  "errorBoundary.title": "Bir şeyler ters gitti",
+  "errorBoundary.body": "Bu ekranda beklenmeyen bir hata oluştu. Tekrar deneyebilirsin — verilerin güvende.",
+  "errorBoundary.retry": "Tekrar dene",
   "common.loading": "Yükleniyor…",
   "common.error": "Bir sorun oluştu",
   "common.back": "Geri",
@@ -723,6 +746,8 @@ const TR: Dict = {
   "register.passwordHint": "Şifre (en az 8 karakter)",
   "register.errAllRequired": "Tüm alanlar zorunludur",
   "register.errPasswordLength": "Şifre en az 8 karakter olmalı",
+  "register.errPasswordComplexity": "Şifre en az 8 karakter olmalı ve bir büyük harf, bir küçük harf ve bir rakam içermeli",
+  "register.errInvalidEmail": "Geçerli bir e-posta adresi gir",
   "register.errAcceptTerms": "Lütfen Şartlar ve Gizlilik Politikası'nı kabul et",
   "register.errEmailExists": "Bu e-posta ile zaten bir hesap var",
   "register.errServer": "Sunucuya ulaşılamadı",
@@ -873,6 +898,21 @@ const TR: Dict = {
   "dashboard.confirmApproveBody": "İş akışı devam edecek ve oluşacak harcama hesabınıza yansıyacak.",
   "dashboard.confirmDenyTitle": "Eylem reddedilsin mi?",
   "dashboard.confirmDenyBody": "İş akışı duracak. Denetim kaydını daha sonra inceleyebilirsiniz.",
+  // ── Added 2026-06-23 (T3 i18n: verify banner, filter chips, error mapping) ──
+  "verifyBanner.title": "E-postanı doğrula",
+  "verifyBanner.body": "{email} adresine bir doğrulama bağlantısı gönderdik. Onay ve risk uyarıları almak ve erişimini kaybedersen hesabını kurtarabilmek için doğrula.",
+  "verifyBanner.cta": "Doğrulama bağlantısını tekrar gönder",
+  "verifyBanner.sending": "Gönderiliyor…",
+  "verifyBanner.sent": "Gönderildi — gelen kutunu kontrol et ✓",
+  "verifyBanner.error": "Başarısız — tekrar dene",
+  "companies.filterAll": "Tümü",
+  "drafts.filterAll": "Tümü",
+  "common.networkError": "Sunucuya ulaşılamadı — bağlantını kontrol edip tekrar dene.",
+  "common.serverError": "Bizim tarafımızda bir sorun oluştu. Lütfen birazdan tekrar dene.",
+  "common.invalidInput": "Girdiğin bilgileri kontrol et.",
+  "oauth.unavailable": "Bu giriş seçeneği bu cihazda kullanılamıyor.",
+  "oauth.network": "Giriş hizmetine ulaşılamadı — bağlantını kontrol et.",
+  "oauth.failed": "Giriş başarısız — lütfen tekrar dene.",
 };
 
 const ES: Dict = {
@@ -911,6 +951,9 @@ const ES: Dict = {
   "common.cancel": "Cancelar",
   "common.save": "Guardar",
   "common.retry": "Reintentar",
+  "errorBoundary.title": "Algo salió mal",
+  "errorBoundary.body": "Esta pantalla encontró un error inesperado. Puedes volver a intentarlo: tus datos están a salvo.",
+  "errorBoundary.retry": "Reintentar",
   "common.loading": "Cargando…",
   "common.error": "Algo salió mal",
   "common.back": "Atrás",
@@ -1138,6 +1181,8 @@ const ES: Dict = {
   "register.passwordHint": "Contraseña (mín. 8 caracteres)",
   "register.errAllRequired": "Todos los campos son obligatorios",
   "register.errPasswordLength": "La contraseña debe tener al menos 8 caracteres",
+  "register.errPasswordComplexity": "La contraseña debe tener al menos 8 caracteres e incluir una mayúscula, una minúscula y un número",
+  "register.errInvalidEmail": "Introduce una dirección de correo válida",
   "register.errAcceptTerms": "Acepta los Términos y la Política de privacidad",
   "register.errEmailExists": "Ya existe una cuenta con ese correo",
   "register.errServer": "No se pudo conectar con el servidor",
@@ -1288,6 +1333,21 @@ const ES: Dict = {
   "dashboard.confirmApproveBody": "El pipeline continuará y se cargará cualquier gasto.",
   "dashboard.confirmDenyTitle": "¿Rechazar acción?",
   "dashboard.confirmDenyBody": "El pipeline se detendrá. Puedes revisar el registro de auditoría más tarde.",
+  // ── Added 2026-06-23 (T3 i18n) — native-review-bekliyor ──
+  "verifyBanner.title": "Verifica tu correo",
+  "verifyBanner.body": "Enviamos un enlace de verificación a {email}. Confírmalo para recibir alertas de aprobación y riesgo y recuperar tu cuenta si pierdes el acceso.",
+  "verifyBanner.cta": "Reenviar enlace de verificación",
+  "verifyBanner.sending": "Enviando…",
+  "verifyBanner.sent": "Enviado — revisa tu bandeja de entrada ✓",
+  "verifyBanner.error": "Error — inténtalo de nuevo",
+  "companies.filterAll": "Todos",
+  "drafts.filterAll": "Todos",
+  "common.networkError": "No se pudo conectar con el servidor — comprueba tu conexión e inténtalo de nuevo.",
+  "common.serverError": "Algo salió mal por nuestra parte. Inténtalo de nuevo en breve.",
+  "common.invalidInput": "Revisa los datos introducidos e inténtalo de nuevo.",
+  "oauth.unavailable": "Esta opción de inicio de sesión no está disponible en este dispositivo.",
+  "oauth.network": "No se pudo conectar con el servicio de inicio de sesión — comprueba tu conexión.",
+  "oauth.failed": "Error al iniciar sesión — inténtalo de nuevo.",
 };
 
 const DE: Dict = {
@@ -1326,6 +1386,9 @@ const DE: Dict = {
   "common.cancel": "Abbrechen",
   "common.save": "Speichern",
   "common.retry": "Wiederholen",
+  "errorBoundary.title": "Etwas ist schiefgelaufen",
+  "errorBoundary.body": "Auf diesem Bildschirm ist ein unerwarteter Fehler aufgetreten. Du kannst es erneut versuchen – deine Daten sind sicher.",
+  "errorBoundary.retry": "Erneut versuchen",
   "common.loading": "Wird geladen…",
   "common.error": "Etwas ist schiefgelaufen",
   "common.back": "Zurück",
@@ -1553,6 +1616,8 @@ const DE: Dict = {
   "register.passwordHint": "Passwort (mind. 8 Zeichen)",
   "register.errAllRequired": "Alle Felder sind erforderlich",
   "register.errPasswordLength": "Das Passwort muss mindestens 8 Zeichen lang sein",
+  "register.errPasswordComplexity": "Das Passwort muss mindestens 8 Zeichen lang sein und einen Großbuchstaben, einen Kleinbuchstaben und eine Zahl enthalten",
+  "register.errInvalidEmail": "Gib eine gültige E-Mail-Adresse ein",
   "register.errAcceptTerms": "Bitte akzeptiere die Bedingungen und die Datenschutzerklärung",
   "register.errEmailExists": "Ein Konto mit dieser E-Mail existiert bereits",
   "register.errServer": "Der Server ist nicht erreichbar",
@@ -1703,6 +1768,21 @@ const DE: Dict = {
   "dashboard.confirmApproveBody": "Die Pipeline läuft weiter und anfallende Ausgaben werden belastet.",
   "dashboard.confirmDenyTitle": "Aktion ablehnen?",
   "dashboard.confirmDenyBody": "Die Pipeline wird angehalten. Du kannst das Audit-Protokoll später prüfen.",
+  // ── Added 2026-06-23 (T3 i18n) — native-review-bekliyor ──
+  "verifyBanner.title": "Bestätige deine E-Mail",
+  "verifyBanner.body": "Wir haben einen Bestätigungslink an {email} gesendet. Bestätige ihn, um Freigabe- und Risikobenachrichtigungen zu erhalten und dein Konto wiederherstellen zu können, falls du den Zugriff verlierst.",
+  "verifyBanner.cta": "Bestätigungslink erneut senden",
+  "verifyBanner.sending": "Wird gesendet…",
+  "verifyBanner.sent": "Gesendet — prüfe deinen Posteingang ✓",
+  "verifyBanner.error": "Fehlgeschlagen — erneut versuchen",
+  "companies.filterAll": "Alle",
+  "drafts.filterAll": "Alle",
+  "common.networkError": "Server nicht erreichbar — prüfe deine Verbindung und versuche es erneut.",
+  "common.serverError": "Auf unserer Seite ist etwas schiefgelaufen. Bitte versuche es gleich erneut.",
+  "common.invalidInput": "Bitte überprüfe deine Angaben und versuche es erneut.",
+  "oauth.unavailable": "Diese Anmeldeoption ist auf diesem Gerät nicht verfügbar.",
+  "oauth.network": "Anmeldedienst nicht erreichbar — prüfe deine Verbindung.",
+  "oauth.failed": "Anmeldung fehlgeschlagen — bitte versuche es erneut.",
 };
 
 const FR: Dict = {
@@ -1741,6 +1821,9 @@ const FR: Dict = {
   "common.cancel": "Annuler",
   "common.save": "Enregistrer",
   "common.retry": "Réessayer",
+  "errorBoundary.title": "Une erreur s'est produite",
+  "errorBoundary.body": "Cet écran a rencontré une erreur inattendue. Vous pouvez réessayer — vos données sont en sécurité.",
+  "errorBoundary.retry": "Réessayer",
   "common.loading": "Chargement…",
   "common.error": "Une erreur s'est produite",
   "common.back": "Retour",
@@ -1968,6 +2051,8 @@ const FR: Dict = {
   "register.passwordHint": "Mot de passe (8 caractères min.)",
   "register.errAllRequired": "Tous les champs sont obligatoires",
   "register.errPasswordLength": "Le mot de passe doit comporter au moins 8 caractères",
+  "register.errPasswordComplexity": "Le mot de passe doit comporter au moins 8 caractères et inclure une majuscule, une minuscule et un chiffre",
+  "register.errInvalidEmail": "Saisissez une adresse e-mail valide",
   "register.errAcceptTerms": "Veuillez accepter les Conditions et la Politique de confidentialité",
   "register.errEmailExists": "Un compte avec cet e-mail existe déjà",
   "register.errServer": "Impossible de joindre le serveur",
@@ -2118,6 +2203,21 @@ const FR: Dict = {
   "dashboard.confirmApproveBody": "Le pipeline continuera et toute dépense sera débitée.",
   "dashboard.confirmDenyTitle": "Refuser l'action ?",
   "dashboard.confirmDenyBody": "Le pipeline s'arrêtera. Vous pourrez consulter le journal d'audit plus tard.",
+  // ── Added 2026-06-23 (T3 i18n) — native-review-bekliyor ──
+  "verifyBanner.title": "Vérifiez votre e-mail",
+  "verifyBanner.body": "Nous avons envoyé un lien de vérification à {email}. Confirmez-le pour recevoir les alertes d'approbation et de risque et récupérer votre compte si vous perdez l'accès.",
+  "verifyBanner.cta": "Renvoyer le lien de vérification",
+  "verifyBanner.sending": "Envoi…",
+  "verifyBanner.sent": "Envoyé — vérifiez votre boîte de réception ✓",
+  "verifyBanner.error": "Échec — réessayez",
+  "companies.filterAll": "Tous",
+  "drafts.filterAll": "Tous",
+  "common.networkError": "Impossible de joindre le serveur — vérifiez votre connexion et réessayez.",
+  "common.serverError": "Un problème est survenu de notre côté. Veuillez réessayer dans un instant.",
+  "common.invalidInput": "Veuillez vérifier vos informations et réessayer.",
+  "oauth.unavailable": "Cette option de connexion n'est pas disponible sur cet appareil.",
+  "oauth.network": "Impossible de joindre le service de connexion — vérifiez votre connexion.",
+  "oauth.failed": "Échec de la connexion — veuillez réessayer.",
 };
 
 const AR: Dict = {
@@ -2156,6 +2256,9 @@ const AR: Dict = {
   "common.cancel": "إلغاء",
   "common.save": "حفظ",
   "common.retry": "إعادة المحاولة",
+  "errorBoundary.title": "حدث خطأ ما",
+  "errorBoundary.body": "واجهت هذه الشاشة خطأ غير متوقع. يمكنك المحاولة مرة أخرى — بياناتك آمنة.",
+  "errorBoundary.retry": "إعادة المحاولة",
   "common.loading": "جارٍ التحميل…",
   "common.error": "حدث خطأ ما",
   "common.back": "رجوع",
@@ -2383,6 +2486,8 @@ const AR: Dict = {
   "register.passwordHint": "كلمة المرور (8 أحرف على الأقل)",
   "register.errAllRequired": "جميع الحقول مطلوبة",
   "register.errPasswordLength": "يجب أن تتكوّن كلمة المرور من 8 أحرف على الأقل",
+  "register.errPasswordComplexity": "يجب أن تتكوّن كلمة المرور من 8 أحرف على الأقل وأن تتضمّن حرفًا كبيرًا وحرفًا صغيرًا ورقمًا",
+  "register.errInvalidEmail": "أدخل عنوان بريد إلكتروني صالحًا",
   "register.errAcceptTerms": "يرجى قبول الشروط وسياسة الخصوصية",
   "register.errEmailExists": "يوجد حساب بهذا البريد الإلكتروني بالفعل",
   "register.errServer": "تعذّر الوصول إلى الخادم",
@@ -2533,6 +2638,21 @@ const AR: Dict = {
   "dashboard.confirmApproveBody": "سيستمر المسار وسيُخصم أي إنفاق.",
   "dashboard.confirmDenyTitle": "رفض الإجراء؟",
   "dashboard.confirmDenyBody": "سيتوقف المسار. يمكنك مراجعة سجل التدقيق لاحقًا.",
+  // ── Added 2026-06-23 (T3 i18n) — native-review-bekliyor ──
+  "verifyBanner.title": "تحقّق من بريدك الإلكتروني",
+  "verifyBanner.body": "أرسلنا رابط تحقّق إلى {email}. أكِّده لتلقّي تنبيهات الموافقة والمخاطر واستعادة حسابك إذا فقدت الوصول.",
+  "verifyBanner.cta": "إعادة إرسال رابط التحقّق",
+  "verifyBanner.sending": "جارٍ الإرسال…",
+  "verifyBanner.sent": "تم الإرسال — تحقّق من صندوق الوارد ✓",
+  "verifyBanner.error": "فشل — حاول مرة أخرى",
+  "companies.filterAll": "الكل",
+  "drafts.filterAll": "الكل",
+  "common.networkError": "تعذّر الوصول إلى الخادم — تحقّق من اتصالك وحاول مرة أخرى.",
+  "common.serverError": "حدث خطأ من جانبنا. يُرجى المحاولة مرة أخرى بعد قليل.",
+  "common.invalidInput": "يرجى التحقّق من بياناتك والمحاولة مرة أخرى.",
+  "oauth.unavailable": "خيار تسجيل الدخول هذا غير متاح على هذا الجهاز.",
+  "oauth.network": "تعذّر الوصول إلى خدمة تسجيل الدخول — تحقّق من اتصالك.",
+  "oauth.failed": "فشل تسجيل الدخول — يُرجى المحاولة مرة أخرى.",
 };
 
 const DICTIONARIES: Record<Locale, Dict> = { en: EN, tr: TR, es: ES, de: DE, fr: FR, ar: AR };
@@ -2596,6 +2716,25 @@ export function getLocale(): Locale {
   return activeLocale;
 }
 
+/**
+ * Locale-aware date formatting. Without an explicit locale argument
+ * `toLocaleDateString()` falls back to the JS engine default (usually
+ * en-US), so a TR user would see US-formatted dates. This pins the
+ * format to the active app locale.
+ */
+export function formatDate(
+  date: Date | string | number,
+  options?: Intl.DateTimeFormatOptions,
+): string {
+  const d = date instanceof Date ? date : new Date(date);
+  try {
+    return d.toLocaleDateString(activeLocale, options);
+  } catch {
+    // Some RN engines / invalid locales — fall back to the default.
+    return d.toLocaleDateString(undefined, options);
+  }
+}
+
 export function setLocale(next: Locale, options: { persist?: boolean } = { persist: true }): void {
   if (!(SUPPORTED_LOCALES as string[]).includes(next)) return;
   activeLocale = next;
@@ -2636,6 +2775,81 @@ export function t(key: string, vars?: Record<string, string | number>): string {
   const fallback = DICTIONARIES.en;
   const raw = active[key] ?? fallback[key] ?? key;
   return interpolate(raw, vars);
+}
+
+// ── Error → localized message mapping ───────────────────────
+//
+// ApiError (lib/api.ts) extends Error, so the old `e instanceof Error
+// ? e.message : t(...)` pattern in screens always fell through to the
+// raw English/server string. These helpers map by HTTP status / OAuth
+// code to a localized message instead, so users never see a raw
+// "API error: 522" or a hardcoded English provider string.
+//
+// They take the *shape* (status / code) rather than importing the
+// ApiError / OAuthError classes, keeping i18n free of any dependency
+// on api.ts / oauth.ts (avoids a circular import).
+
+/**
+ * Localized, user-safe message for a backend ApiError, keyed off the
+ * HTTP status. Callers should still special-case the common 401 path
+ * (invalid credentials) before reaching this — it's intentionally
+ * mapped to the generic server message here as a safe fallback.
+ */
+export function messageForApiStatus(status: number): string {
+  // 0 → our synthetic timeout / network-failure status (api.ts).
+  if (status === 0) return t("common.networkError");
+  if (status === 401) return t("login.invalidCredentials");
+  if (status >= 500) return t("common.serverError");
+  // 400/422 — validation failures the backend rejects (e.g. password
+  // complexity, email format). The fault is the user's input, not the
+  // server, so steer them to fix it instead of blaming our backend.
+  if (status === 400 || status === 422) return t("common.invalidInput");
+  // Other 4xx (429 rate-limit, 409 conflict, etc.) — generic server
+  // message so we never leak a raw backend string to the UI.
+  return t("common.serverError");
+}
+
+/**
+ * Localized message for a thrown error in a screen action / auth flow.
+ * Recognises ApiError-shaped objects (a numeric `status` field) and
+ * maps the status to a safe, localized message — we never surface a raw
+ * `error.message` to the user.
+ *
+ * `fallback` lets a caller supply a context-specific localized string
+ * (e.g. "Couldn't start this run") used when the error is NOT an
+ * ApiError with a usable status. Pass the screen's existing t(...) key
+ * here so action-specific copy is preserved; omit it for the generic
+ * server message.
+ */
+export function errorMessage(err: unknown, fallback?: string): string {
+  if (
+    err &&
+    typeof err === "object" &&
+    "status" in err &&
+    typeof (err as { status?: unknown }).status === "number"
+  ) {
+    return messageForApiStatus((err as { status: number }).status);
+  }
+  return fallback ?? t("common.serverError");
+}
+
+/**
+ * Localized message for an OAuthError, keyed off its `code`. `canceled`
+ * is handled by the caller (swallowed) before this is reached.
+ */
+export function messageForOAuthCode(
+  code: "canceled" | "unavailable" | "network" | "unknown",
+): string {
+  switch (code) {
+    case "unavailable":
+      return t("oauth.unavailable");
+    case "network":
+      return t("oauth.network");
+    case "canceled":
+    case "unknown":
+    default:
+      return t("oauth.failed");
+  }
 }
 
 // ── React hook: subscribes to locale changes ────────────────

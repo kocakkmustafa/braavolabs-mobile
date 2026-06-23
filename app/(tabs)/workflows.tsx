@@ -16,7 +16,7 @@ import { StatusDot } from "../../components/StatusDot";
 import { Skeleton } from "../../components/Skeleton";
 import { SectionHead } from "../../components/SectionHead";
 import { EmptyState } from "../../components/EmptyState";
-import { useT } from "../../lib/i18n";
+import { useT, errorMessage } from "../../lib/i18n";
 
 // ─── status helpers ────────────────────────────────────────────────────────────
 
@@ -123,7 +123,7 @@ export default function WorkflowsScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         Alert.alert(
           t("common.error"),
-          e instanceof Error ? e.message : t("workflows.startRunFailed"),
+          errorMessage(e, t("workflows.startRunFailed")),
         );
       } finally {
         setTriggeringId(null);

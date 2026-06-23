@@ -15,7 +15,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useAppStore } from "../../lib/store";
 import { api, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { colors, radii, statusStyles } from "../../lib/theme";
-import { useT } from "../../lib/i18n";
+import { useT, errorMessage } from "../../lib/i18n";
 import { mdToText } from "../../lib/markdown";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
@@ -478,7 +478,7 @@ export default function RunDetailScreen() {
       setExplain(res);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      setExplainErr(e instanceof Error ? e.message : t("runExplain.error"));
+      setExplainErr(errorMessage(e, t("runExplain.error")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setExplainBusy(false);
@@ -499,7 +499,7 @@ export default function RunDetailScreen() {
       setSteerMsg(t("runDetail.steerSent"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      setSteerMsg(e instanceof Error ? e.message : t("runDetail.steerFailed"));
+      setSteerMsg(errorMessage(e, t("runDetail.steerFailed")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setSteerBusy(false);

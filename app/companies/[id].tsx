@@ -18,7 +18,7 @@ import { PipelineRow } from "../../components/PipelineRow";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
-import { useT } from "../../lib/i18n";
+import { useT, errorMessage } from "../../lib/i18n";
 
 export default function CompanyDetail() {
   const t = useT();
@@ -65,7 +65,7 @@ export default function CompanyDetail() {
       setCompany((prev) => (prev ? { ...prev, status: updated.status } : prev));
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), e instanceof Error ? e.message : t("companyDetail.updateStatusFailed"));
+      Alert.alert(t("common.error"), errorMessage(e, t("companyDetail.updateStatusFailed")));
     } finally {
       setActing(false);
     }
@@ -89,7 +89,7 @@ export default function CompanyDetail() {
               router.back();
             } catch (e) {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-              Alert.alert(t("common.error"), e instanceof Error ? e.message : t("companyDetail.archiveFailed"));
+              Alert.alert(t("common.error"), errorMessage(e, t("companyDetail.archiveFailed")));
             } finally {
               setActing(false);
             }

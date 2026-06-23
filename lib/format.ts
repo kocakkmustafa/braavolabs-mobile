@@ -7,7 +7,7 @@
  * boundary on the route — white-screens the whole tab. Coerce here so
  * every formatter is string-safe; non-finite inputs fall back to 0.
  */
-function toFiniteNumber(value: unknown): number {
+export function toFiniteNumber(value: unknown): number {
   const n = typeof value === "number" ? value : Number(value);
   return Number.isFinite(n) ? n : 0;
 }

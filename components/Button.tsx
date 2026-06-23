@@ -153,7 +153,11 @@ export function Button({
         ]}
       >
         <LinearGradient
-          colors={[gradients.brand[0], gradients.brand[1], gradients.brand[2]]}
+          colors={[
+            gradients.buttonPrimary[0],
+            gradients.buttonPrimary[1],
+            gradients.buttonPrimary[2],
+          ]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={{

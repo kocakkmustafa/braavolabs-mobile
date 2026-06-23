@@ -34,7 +34,7 @@ import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { Skeleton } from "../../components/Skeleton";
 import { colors, gradients, radii } from "../../lib/theme";
-import { useT } from "../../lib/i18n";
+import { useT, formatDate } from "../../lib/i18n";
 
 // ─── Tier feature bullet ─────────────────────────────────────────────────────
 function FeatureBullet({ label }: { label: string }) {
@@ -284,7 +284,7 @@ export default function PlansScreen() {
       setFeedback(
         t("plans.purchaseSuccess", {
           tier: result.planTier,
-          date: new Date(result.expiresAt).toLocaleDateString(),
+          date: formatDate(result.expiresAt),
         }),
       );
     } catch (err) {

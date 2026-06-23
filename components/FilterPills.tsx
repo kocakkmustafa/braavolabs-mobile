@@ -6,6 +6,12 @@ interface FilterPillsProps<T extends string> {
   options: readonly T[];
   value: T;
   onChange: (value: T) => void;
+  /**
+   * Optional mapper from the raw option value (often a backend enum like
+   * "ACTIVE") to the localized, human-readable label shown on the chip.
+   * When omitted the raw option is rendered verbatim (back-compat).
+   */
+  renderLabel?: (opt: T) => string;
 }
 
 /**
@@ -17,6 +23,7 @@ export function FilterPills<T extends string>({
   options,
   value,
   onChange,
+  renderLabel,
 }: FilterPillsProps<T>) {
   return (
     <ScrollView
@@ -26,6 +33,7 @@ export function FilterPills<T extends string>({
     >
       {options.map((opt) => {
         const active = value === opt;
+        const label = renderLabel ? renderLabel(opt) : opt;
         return (
           <Pressable
             key={opt}
@@ -33,10 +41,17 @@ export function FilterPills<T extends string>({
               Haptics.selectionAsync();
               onChange(opt);
             }}
-            hitSlop={4}
+            // WCAG 2.5.8 — 44px minimum touch target. The pill itself is
+            // ~34px tall, so pad the hit area to clear the threshold.
+            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={label}
           >
             <View
               style={{
+                minHeight: 44,
+                justifyContent: "center",
                 paddingHorizontal: 14,
                 paddingVertical: 8,
                 borderRadius: 999,
@@ -58,7 +73,7 @@ export function FilterPills<T extends string>({
                   color: active ? colors.cyanLight : colors.textSecondary,
                 }}
               >
-                {opt}
+                {label}
               </Text>
             </View>
           </Pressable>

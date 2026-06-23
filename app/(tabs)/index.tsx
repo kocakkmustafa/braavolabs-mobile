@@ -26,7 +26,7 @@ import { colors, radii } from "../../lib/theme";
 import { currency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { timeAgo } from "../../lib/timeAgo";
-import { useT } from "../../lib/i18n";
+import { useT, errorMessage } from "../../lib/i18n";
 import { LinearGradient } from "expo-linear-gradient";
 
 const PAID_PLANS = new Set(["CREATOR", "PRO", "BUSINESS", "ENTERPRISE"]);
@@ -599,7 +599,7 @@ export default function DashboardScreen() {
         setApprovals((prev) => prev.filter((a) => a.id !== id));
       } catch (e) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert(t("common.error"), e instanceof Error ? e.message : t("dashboard.decideFailed"));
+        Alert.alert(t("common.error"), errorMessage(e, t("dashboard.decideFailed")));
       }
     },
     [token, t],

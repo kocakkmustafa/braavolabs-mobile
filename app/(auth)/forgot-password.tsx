@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { Link } from "expo-router";
-import { api, ApiError } from "../../lib/api";
+import { api } from "../../lib/api";
 import { colors, radii } from "../../lib/theme";
 import { Button } from "../../components/Button";
 import { HelmetLogo } from "../../components/HelmetLogo";
@@ -17,7 +17,7 @@ import { Icon } from "../../components/Icon";
 import { Input } from "../../components/Input";
 import { MeshBackground } from "../../components/MeshBackground";
 import { useReducedMotion } from "../../lib/useReducedMotion";
-import { useT } from "../../lib/i18n";
+import { useT, errorMessage } from "../../lib/i18n";
 
 /**
  * Pulsing halo ring behind the emblem — mirrors the EmblemHalo from
@@ -96,7 +96,7 @@ export default function ForgotPasswordScreen() {
       await api.forgotPassword(email.trim());
       setSent(true);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("forgot.serverError"));
+      setError(errorMessage(e, t("forgot.serverError")));
     } finally {
       setLoading(false);
     }

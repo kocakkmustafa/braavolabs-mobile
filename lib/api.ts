@@ -10,6 +10,8 @@
  * choose this mode) to short-circuit every call with canned data —
  * useful for browsing the UI without a backend.
  */
+import { t } from "./i18n";
+
 const API_BASE =
   process.env.EXPO_PUBLIC_API_URL ?? "https://api.braavolabs.com/api/v1";
 
@@ -133,11 +135,15 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     if (res.status === 204) return undefined as T;
     return res.json();
   } catch (err) {
+    // Status 0 is our synthetic "no HTTP response" marker (timeout /
+    // network failure). The message is a localized fallback; screens
+    // resolve the user-facing copy via errorMessage()/messageForApiStatus()
+    // off the status, so this string is rarely shown verbatim.
     if (err instanceof Error && err.name === "AbortError") {
-      throw new ApiError(0, "Request timed out — check your network and try again");
+      throw new ApiError(0, t("common.networkError"));
     }
     if (err instanceof ApiError) throw err;
-    throw new ApiError(0, err instanceof Error ? err.message : "Network error");
+    throw new ApiError(0, t("common.networkError"));
   }
 }
 
@@ -783,8 +789,22 @@ export const api = {
 
   // Pre-run cost ESTIMATE (D3) — range, never exact; labelled as an estimate
   // in the UI. The run's live costUsd is the source of truth.
-  pipelineCostEstimate: (token: string, id: string) =>
-    apiFetch<PipelineCostEstimate>(`/pipelines/${id}/cost-estimate`, { token }),
+  // Defense-in-depth: the backend serialises Postgres NUMERIC as JSON strings
+  // (same as costUsd), so coerce the money fields to numbers here — mirrors
+  // the runs/[id] costUsd/budgetUsd coerce pattern so a string can never
+  // reach a `.toFixed()` downstream and white-screen the screen.
+  pipelineCostEstimate: async (token: string, id: string) => {
+    const est = await apiFetch<PipelineCostEstimate>(
+      `/pipelines/${id}/cost-estimate`,
+      { token },
+    );
+    return {
+      ...est,
+      lowUsd: Number(est.lowUsd),
+      highUsd: Number(est.highUsd),
+      perStepUsd: Number(est.perStepUsd),
+    };
+  },
 
   // AI-generated explanation of a FAILED run + a one-line suggested fix.
   // Uses the tenant's own LLM key; UI labels the result as AI-generated.
