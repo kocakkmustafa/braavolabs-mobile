@@ -24,7 +24,7 @@
  * (Push consent prompt, IAP screen).
  */
 
-import { I18nManager } from "react-native";
+import { I18nManager, Platform } from "react-native";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -216,11 +216,11 @@ const EN: Dict = {
   "risks.allClear": "All clear",
   "deleteAccount.confirmPlaceholder": "DELETE",
   "plans.title": "Plans",
-  "plans.subtitle": "Subscribe through the App Store / Google Play. Your plan applies to braavolabs.com automatically.",
+  "plans.subtitle": "Subscribe through the {store}. Your plan applies to braavolabs.com automatically.",
   "plans.loading": "Loading store…",
   "plans.unavailableTitle": "In-app billing not available",
-  "plans.unavailableDesc": "This build can't reach the App Store / Play Store — common causes are running in Expo Go or on a simulator without a signed-in store account. You can manage your plan at braavolabs.com/billing.",
-  "plans.noOfferings": "No offerings configured in App Store Connect / Play Console yet.",
+  "plans.unavailableDesc": "This build can't reach the {store} — common causes are running in Expo Go or on a simulator without a signed-in store account. You can manage your plan at braavolabs.com/billing.",
+  "plans.noOfferings": "No offerings configured in {storeConsole} yet.",
   "plans.annual": "Annual",
   "plans.monthly": "Monthly",
   "plans.subscribe": "Subscribe",
@@ -232,7 +232,7 @@ const EN: Dict = {
   "plans.eulaTerms": "Terms of Use (EULA)",
   "plans.privacyPolicy": "Privacy Policy",
   "plans.manageSubscription": "Manage subscription",
-  "plans.autoRenewDisclaimer": "Subscriptions auto-renew at the displayed price each period unless cancelled at least 24 hours before the period ends. Manage or cancel anytime from your App Store / Google Play subscriptions.",
+  "plans.autoRenewDisclaimer": "Subscriptions auto-renew at the displayed price each period unless cancelled at least 24 hours before the period ends. Manage or cancel anytime from your {store} subscriptions.",
   // ── Added 2026-06-12 (connection-error / offline states) ──
   "common.connError": "Couldn't reach Braavolabs",
   "common.connErrorSub": "Check your connection and try again.",
@@ -437,7 +437,7 @@ const EN: Dict = {
   "plans.perYear": "/yr",
   "plans.perMonth": "/mo",
   "plans.viaAppStore": "via App Store",
-  "plans.viaPlayStore": "via Google Play",
+  "plans.viaPlayStore": "via {store}",
   "plans.whatsIncluded": "What's included",
   "plans.feature1": "BYOK · 12 providers — model cost billed by your provider, not us",
   "plans.feature2": "Unlimited runs on Pro & Business tiers",
@@ -454,7 +454,7 @@ const EN: Dict = {
   "deleteAccount.bullet1": "Your sign-in (email, OAuth links, password hash)",
   "deleteAccount.bullet2": "Every company, agent, pipeline, run, and audit log",
   "deleteAccount.bullet3": "Stored integration credentials (HubSpot, Stripe, LLM keys, …)",
-  "deleteAccount.bullet4": "Any active subscription will not be auto-cancelled — manage it in your App Store / Play Store account before deleting",
+  "deleteAccount.bullet4": "Any active subscription will not be auto-cancelled — manage it in your {store} account before deleting",
   "deleteAccount.typeToConfirm": "Type {word} to confirm",
   "deleteAccount.deleting": "Deleting…",
   "deleteAccount.confirmButton": "Permanently delete my account",
@@ -651,11 +651,11 @@ const TR: Dict = {
   "risks.allClear": "Her şey yolunda",
   "deleteAccount.confirmPlaceholder": "SİL",
   "plans.title": "Planlar",
-  "plans.subtitle": "App Store / Google Play üzerinden abone ol. Planın braavolabs.com'a otomatik uygulanır.",
+  "plans.subtitle": "{store} üzerinden abone ol. Planın braavolabs.com'a otomatik uygulanır.",
   "plans.loading": "Mağaza yükleniyor…",
   "plans.unavailableTitle": "Uygulama içi ödeme kullanılamıyor",
-  "plans.unavailableDesc": "Bu yapı App Store / Play Store'a bağlanamıyor — genelde Expo Go veya mağaza hesabı eklenmemiş simülatörde olur. Planını braavolabs.com/billing adresinden yönetebilirsin.",
-  "plans.noOfferings": "App Store Connect / Play Console'da henüz yapılandırılmış teklif yok.",
+  "plans.unavailableDesc": "Bu yapı {store}'a bağlanamıyor — genelde Expo Go veya mağaza hesabı eklenmemiş simülatörde olur. Planını braavolabs.com/billing adresinden yönetebilirsin.",
+  "plans.noOfferings": "{storeConsole}'da henüz yapılandırılmış teklif yok.",
   "plans.annual": "Yıllık",
   "plans.monthly": "Aylık",
   "plans.subscribe": "Abone ol",
@@ -667,7 +667,7 @@ const TR: Dict = {
   "plans.eulaTerms": "Kullanım Şartları (EULA)",
   "plans.privacyPolicy": "Gizlilik Politikası",
   "plans.manageSubscription": "Aboneliği yönet",
-  "plans.autoRenewDisclaimer": "Abonelikler, dönem sonundan en az 24 saat önce iptal edilmediği sürece her dönem gösterilen fiyattan otomatik yenilenir. İstediğin zaman App Store / Google Play aboneliklerinden yönet veya iptal et.",
+  "plans.autoRenewDisclaimer": "Abonelikler, dönem sonundan en az 24 saat önce iptal edilmediği sürece her dönem gösterilen fiyattan otomatik yenilenir. İstediğin zaman {store} aboneliklerinden yönet veya iptal et.",
   // ── Added 2026-06-12 (connection-error / offline states) ──
   "common.connError": "Braavolabs'e ulaşılamadı",
   "common.connErrorSub": "Bağlantını kontrol edip tekrar dene.",
@@ -872,7 +872,7 @@ const TR: Dict = {
   "plans.perYear": "/yıl",
   "plans.perMonth": "/ay",
   "plans.viaAppStore": "App Store üzerinden",
-  "plans.viaPlayStore": "Google Play üzerinden",
+  "plans.viaPlayStore": "{store} üzerinden",
   "plans.whatsIncluded": "Neler dahil",
   "plans.feature1": "BYOK · 12 sağlayıcı — model maliyeti biz değil sağlayıcın tarafından faturalanır",
   "plans.feature2": "Pro & Business katmanlarında sınırsız çalıştırma",
@@ -889,7 +889,7 @@ const TR: Dict = {
   "deleteAccount.bullet1": "Girişiniz (e-posta, OAuth bağlantıları, şifre özeti)",
   "deleteAccount.bullet2": "Her şirket, ajan, iş akışı, çalıştırma ve denetim kaydı",
   "deleteAccount.bullet3": "Saklanan entegrasyon kimlik bilgileri (HubSpot, Stripe, LLM anahtarları, …)",
-  "deleteAccount.bullet4": "Aktif abonelikler otomatik iptal edilmez — silmeden önce App Store / Play Store hesabınızdan yönetin",
+  "deleteAccount.bullet4": "Aktif abonelikler otomatik iptal edilmez — silmeden önce {store} hesabınızdan yönetin",
   "deleteAccount.typeToConfirm": "Onaylamak için {word} yazın",
   "deleteAccount.deleting": "Siliniyor…",
   "deleteAccount.confirmButton": "Hesabımı kalıcı olarak sil",
@@ -1086,11 +1086,11 @@ const ES: Dict = {
   "risks.allClear": "Todo despejado",
   "deleteAccount.confirmPlaceholder": "ELIMINAR",
   "plans.title": "Planes",
-  "plans.subtitle": "Suscríbete a través de App Store / Google Play. Tu plan se aplica automáticamente en braavolabs.com.",
+  "plans.subtitle": "Suscríbete a través de {store}. Tu plan se aplica automáticamente en braavolabs.com.",
   "plans.loading": "Cargando tienda…",
   "plans.unavailableTitle": "Pago dentro de la app no disponible",
-  "plans.unavailableDesc": "Esta versión no puede acceder a App Store / Play Store — generalmente ocurre en Expo Go o un simulador sin cuenta de tienda. Puedes gestionar tu plan en braavolabs.com/billing.",
-  "plans.noOfferings": "Aún no hay ofertas configuradas en App Store Connect / Play Console.",
+  "plans.unavailableDesc": "Esta versión no puede acceder a {store} — generalmente ocurre en Expo Go o un simulador sin cuenta de tienda. Puedes gestionar tu plan en braavolabs.com/billing.",
+  "plans.noOfferings": "Aún no hay ofertas configuradas en {storeConsole}.",
   "plans.annual": "Anual",
   "plans.monthly": "Mensual",
   "plans.subscribe": "Suscribirse",
@@ -1102,7 +1102,7 @@ const ES: Dict = {
   "plans.eulaTerms": "Términos de uso (EULA)",
   "plans.privacyPolicy": "Política de privacidad",
   "plans.manageSubscription": "Gestionar suscripción",
-  "plans.autoRenewDisclaimer": "Las suscripciones se renuevan automáticamente al precio mostrado cada período salvo que se cancelen al menos 24 horas antes del fin del período. Gestiona o cancela cuando quieras desde tus suscripciones en App Store / Google Play.",
+  "plans.autoRenewDisclaimer": "Las suscripciones se renuevan automáticamente al precio mostrado cada período salvo que se cancelen al menos 24 horas antes del fin del período. Gestiona o cancela cuando quieras desde tus suscripciones en {store}.",
   // ── Added 2026-06-12 (connection-error / offline states) ──
   "common.connError": "No se pudo conectar con Braavolabs",
   "common.connErrorSub": "Comprueba tu conexión e inténtalo de nuevo.",
@@ -1307,7 +1307,7 @@ const ES: Dict = {
   "plans.perYear": "/año",
   "plans.perMonth": "/mes",
   "plans.viaAppStore": "vía App Store",
-  "plans.viaPlayStore": "vía Google Play",
+  "plans.viaPlayStore": "vía {store}",
   "plans.whatsIncluded": "Qué incluye",
   "plans.feature1": "BYOK · 12 proveedores — el coste del modelo lo factura tu proveedor, no nosotros",
   "plans.feature2": "Ejecuciones ilimitadas en los planes Pro y Business",
@@ -1324,7 +1324,7 @@ const ES: Dict = {
   "deleteAccount.bullet1": "Tu inicio de sesión (email, enlaces OAuth, hash de contraseña)",
   "deleteAccount.bullet2": "Cada empresa, agente, pipeline, ejecución y registro de auditoría",
   "deleteAccount.bullet3": "Credenciales de integración almacenadas (HubSpot, Stripe, claves LLM, …)",
-  "deleteAccount.bullet4": "Cualquier suscripción activa no se cancelará automáticamente — gestiónala en tu cuenta de App Store / Play Store antes de eliminar",
+  "deleteAccount.bullet4": "Cualquier suscripción activa no se cancelará automáticamente — gestiónala en tu cuenta de {store} antes de eliminar",
   "deleteAccount.typeToConfirm": "Escribe {word} para confirmar",
   "deleteAccount.deleting": "Eliminando…",
   "deleteAccount.confirmButton": "Eliminar mi cuenta permanentemente",
@@ -1521,11 +1521,11 @@ const DE: Dict = {
   "risks.allClear": "Alles in Ordnung",
   "deleteAccount.confirmPlaceholder": "LÖSCHEN",
   "plans.title": "Pläne",
-  "plans.subtitle": "Abonniere über App Store / Google Play. Dein Plan gilt automatisch auch auf braavolabs.com.",
+  "plans.subtitle": "Abonniere über {store}. Dein Plan gilt automatisch auch auf braavolabs.com.",
   "plans.loading": "Store wird geladen…",
   "plans.unavailableTitle": "In-App-Kauf nicht verfügbar",
-  "plans.unavailableDesc": "Dieser Build erreicht den App Store / Play Store nicht — meist in Expo Go oder im Simulator ohne Store-Account. Verwalte deinen Plan auf braavolabs.com/billing.",
-  "plans.noOfferings": "Noch keine Angebote im App Store Connect / Play Console konfiguriert.",
+  "plans.unavailableDesc": "Dieser Build erreicht den {store} nicht — meist in Expo Go oder im Simulator ohne Store-Account. Verwalte deinen Plan auf braavolabs.com/billing.",
+  "plans.noOfferings": "Noch keine Angebote im {storeConsole} konfiguriert.",
   "plans.annual": "Jährlich",
   "plans.monthly": "Monatlich",
   "plans.subscribe": "Abonnieren",
@@ -1537,7 +1537,7 @@ const DE: Dict = {
   "plans.eulaTerms": "Nutzungsbedingungen (EULA)",
   "plans.privacyPolicy": "Datenschutzerklärung",
   "plans.manageSubscription": "Abonnement verwalten",
-  "plans.autoRenewDisclaimer": "Abonnements verlängern sich automatisch zum angezeigten Preis pro Periode, sofern nicht mindestens 24 Stunden vor Periodenende gekündigt. Verwalte oder kündige jederzeit über deine App Store / Google Play Abonnements.",
+  "plans.autoRenewDisclaimer": "Abonnements verlängern sich automatisch zum angezeigten Preis pro Periode, sofern nicht mindestens 24 Stunden vor Periodenende gekündigt. Verwalte oder kündige jederzeit über deine {store} Abonnements.",
   // ── Added 2026-06-12 (connection-error / offline states) ──
   "common.connError": "Braavolabs ist nicht erreichbar",
   "common.connErrorSub": "Prüfe deine Verbindung und versuche es erneut.",
@@ -1742,7 +1742,7 @@ const DE: Dict = {
   "plans.perYear": "/Jahr",
   "plans.perMonth": "/Mon.",
   "plans.viaAppStore": "über App Store",
-  "plans.viaPlayStore": "über Google Play",
+  "plans.viaPlayStore": "über {store}",
   "plans.whatsIncluded": "Was enthalten ist",
   "plans.feature1": "BYOK · 12 Anbieter — Modellkosten rechnet dein Anbieter ab, nicht wir",
   "plans.feature2": "Unbegrenzte Läufe in den Stufen Pro & Business",
@@ -1759,7 +1759,7 @@ const DE: Dict = {
   "deleteAccount.bullet1": "Ihre Anmeldung (E-Mail, OAuth-Verknüpfungen, Passwort-Hash)",
   "deleteAccount.bullet2": "Jedes Unternehmen, jeder Agent, jede Pipeline, jeder Lauf und jedes Audit-Log",
   "deleteAccount.bullet3": "Gespeicherte Integrations-Anmeldeinformationen (HubSpot, Stripe, LLM-Schlüssel, …)",
-  "deleteAccount.bullet4": "Aktive Abonnements werden nicht automatisch gekündigt — verwalten Sie sie vor dem Löschen in Ihrem App Store / Play Store Konto",
+  "deleteAccount.bullet4": "Aktive Abonnements werden nicht automatisch gekündigt — verwalten Sie sie vor dem Löschen in Ihrem {store} Konto",
   "deleteAccount.typeToConfirm": "Geben Sie {word} ein, um zu bestätigen",
   "deleteAccount.deleting": "Wird gelöscht…",
   "deleteAccount.confirmButton": "Mein Konto dauerhaft löschen",
@@ -1956,11 +1956,11 @@ const FR: Dict = {
   "risks.allClear": "Tout est calme",
   "deleteAccount.confirmPlaceholder": "SUPPRIMER",
   "plans.title": "Forfaits",
-  "plans.subtitle": "Abonnez-vous via App Store / Google Play. Votre forfait s'applique automatiquement sur braavolabs.com.",
+  "plans.subtitle": "Abonnez-vous via {store}. Votre forfait s'applique automatiquement sur braavolabs.com.",
   "plans.loading": "Chargement de la boutique…",
   "plans.unavailableTitle": "Achat intégré indisponible",
-  "plans.unavailableDesc": "Cette version ne peut pas joindre App Store / Play Store — courant dans Expo Go ou un simulateur sans compte. Gérez votre forfait sur braavolabs.com/billing.",
-  "plans.noOfferings": "Aucune offre configurée dans App Store Connect / Play Console.",
+  "plans.unavailableDesc": "Cette version ne peut pas joindre {store} — courant dans Expo Go ou un simulateur sans compte. Gérez votre forfait sur braavolabs.com/billing.",
+  "plans.noOfferings": "Aucune offre configurée dans {storeConsole}.",
   "plans.annual": "Annuel",
   "plans.monthly": "Mensuel",
   "plans.subscribe": "S'abonner",
@@ -1972,7 +1972,7 @@ const FR: Dict = {
   "plans.eulaTerms": "Conditions d'utilisation (CLUF)",
   "plans.privacyPolicy": "Politique de confidentialité",
   "plans.manageSubscription": "Gérer l'abonnement",
-  "plans.autoRenewDisclaimer": "Les abonnements se renouvellent automatiquement au prix affiché chaque période sauf annulation au moins 24 heures avant la fin. Gérez ou annulez à tout moment depuis vos abonnements App Store / Google Play.",
+  "plans.autoRenewDisclaimer": "Les abonnements se renouvellent automatiquement au prix affiché chaque période sauf annulation au moins 24 heures avant la fin. Gérez ou annulez à tout moment depuis vos abonnements {store}.",
   // ── Added 2026-06-12 (connection-error / offline states) ──
   "common.connError": "Impossible de joindre Braavolabs",
   "common.connErrorSub": "Vérifiez votre connexion et réessayez.",
@@ -2177,7 +2177,7 @@ const FR: Dict = {
   "plans.perYear": "/an",
   "plans.perMonth": "/mois",
   "plans.viaAppStore": "via l'App Store",
-  "plans.viaPlayStore": "via Google Play",
+  "plans.viaPlayStore": "via {store}",
   "plans.whatsIncluded": "Ce qui est inclus",
   "plans.feature1": "BYOK · 12 fournisseurs — le coût du modèle est facturé par votre fournisseur, pas par nous",
   "plans.feature2": "Exécutions illimitées sur les formules Pro et Business",
@@ -2194,7 +2194,7 @@ const FR: Dict = {
   "deleteAccount.bullet1": "Votre connexion (e-mail, liens OAuth, hachage du mot de passe)",
   "deleteAccount.bullet2": "Chaque entreprise, agent, pipeline, exécution et journal d'audit",
   "deleteAccount.bullet3": "Identifiants d'intégration enregistrés (HubSpot, Stripe, clés LLM, …)",
-  "deleteAccount.bullet4": "Tout abonnement actif ne sera pas annulé automatiquement — gérez-le dans votre compte App Store / Play Store avant la suppression",
+  "deleteAccount.bullet4": "Tout abonnement actif ne sera pas annulé automatiquement — gérez-le dans votre compte {store} avant la suppression",
   "deleteAccount.typeToConfirm": "Tapez {word} pour confirmer",
   "deleteAccount.deleting": "Suppression…",
   "deleteAccount.confirmButton": "Supprimer définitivement mon compte",
@@ -2391,11 +2391,11 @@ const AR: Dict = {
   "risks.allClear": "كل شيء على ما يرام",
   "deleteAccount.confirmPlaceholder": "حذف",
   "plans.title": "الخطط",
-  "plans.subtitle": "اشترك عبر App Store / Google Play. تنطبق خطتك تلقائيًا على braavolabs.com.",
+  "plans.subtitle": "اشترك عبر {store}. تنطبق خطتك تلقائيًا على braavolabs.com.",
   "plans.loading": "جارٍ تحميل المتجر…",
   "plans.unavailableTitle": "الشراء داخل التطبيق غير متاح",
-  "plans.unavailableDesc": "لا يستطيع هذا الإصدار الوصول إلى App Store / Play Store — يحدث عادة في Expo Go أو محاكي بدون حساب متجر. يمكنك إدارة خطتك على braavolabs.com/billing.",
-  "plans.noOfferings": "لم يتم تكوين أي عرض في App Store Connect / Play Console بعد.",
+  "plans.unavailableDesc": "لا يستطيع هذا الإصدار الوصول إلى {store} — يحدث عادة في Expo Go أو محاكي بدون حساب متجر. يمكنك إدارة خطتك على braavolabs.com/billing.",
+  "plans.noOfferings": "لم يتم تكوين أي عرض في {storeConsole} بعد.",
   "plans.annual": "سنوي",
   "plans.monthly": "شهري",
   "plans.subscribe": "اشترك",
@@ -2407,7 +2407,7 @@ const AR: Dict = {
   "plans.eulaTerms": "شروط الاستخدام (EULA)",
   "plans.privacyPolicy": "سياسة الخصوصية",
   "plans.manageSubscription": "إدارة الاشتراك",
-  "plans.autoRenewDisclaimer": "تتجدد الاشتراكات تلقائيًا بالسعر المعروض كل فترة ما لم يتم الإلغاء قبل 24 ساعة على الأقل من نهاية الفترة. تحكّم في الاشتراك أو ألغه في أي وقت من اشتراكات App Store / Google Play.",
+  "plans.autoRenewDisclaimer": "تتجدد الاشتراكات تلقائيًا بالسعر المعروض كل فترة ما لم يتم الإلغاء قبل 24 ساعة على الأقل من نهاية الفترة. تحكّم في الاشتراك أو ألغه في أي وقت من اشتراكات {store}.",
   // ── Added 2026-06-12 (connection-error / offline states) ──
   "common.connError": "تعذّر الوصول إلى Braavolabs",
   "common.connErrorSub": "تحقق من اتصالك وحاول مرة أخرى.",
@@ -2612,7 +2612,7 @@ const AR: Dict = {
   "plans.perYear": "/سنة",
   "plans.perMonth": "/شهر",
   "plans.viaAppStore": "عبر App Store",
-  "plans.viaPlayStore": "عبر Google Play",
+  "plans.viaPlayStore": "عبر {store}",
   "plans.whatsIncluded": "ما المُتضمَّن",
   "plans.feature1": "BYOK · 12 مزوّدًا — تُحتسب تكلفة النموذج من مزوّدك، لا منّا",
   "plans.feature2": "تشغيلات غير محدودة في باقتَي Pro و Business",
@@ -2629,7 +2629,7 @@ const AR: Dict = {
   "deleteAccount.bullet1": "تسجيل دخولك (البريد الإلكتروني، روابط OAuth، تجزئة كلمة المرور)",
   "deleteAccount.bullet2": "كل شركة ووكيل ومسار وعملية تشغيل وسجل تدقيق",
   "deleteAccount.bullet3": "بيانات اعتماد التكامل المخزّنة (HubSpot، Stripe، مفاتيح LLM، …)",
-  "deleteAccount.bullet4": "لن يتم إلغاء أي اشتراك نشط تلقائيًا — أدِره في حساب App Store / Play Store الخاص بك قبل الحذف",
+  "deleteAccount.bullet4": "لن يتم إلغاء أي اشتراك نشط تلقائيًا — أدِره في حساب {store} الخاص بك قبل الحذف",
   "deleteAccount.typeToConfirm": "اكتب {word} للتأكيد",
   "deleteAccount.deleting": "جارٍ الحذف…",
   "deleteAccount.confirmButton": "حذف حسابي نهائيًا",
@@ -2761,6 +2761,16 @@ export function setLocale(next: Locale, options: { persist?: boolean } = { persi
 
 // ── Lookup + interpolation ──────────────────────────────────
 
+// Apple Guideline 2.3.10 (Accurate Metadata): an iOS binary must not
+// surface other-store platform names. Several plans / delete-account
+// strings were authored mentioning both stores so one copy read
+// correctly on each platform — but on iOS that triggers a rejection.
+// We now collapse them to the *current* platform's names at render time
+// via {store} / {storeConsole} placeholders injected by t(): iOS sees
+// only the Apple names, Android only the Google names.
+const STORE_NAME = Platform.OS === "ios" ? "App Store" : "Google Play";
+const STORE_CONSOLE = Platform.OS === "ios" ? "App Store Connect" : "Play Console";
+
 const PLACEHOLDER_RE = /\{(\w+)\}/g;
 
 function interpolate(template: string, vars?: Record<string, string | number>): string {
@@ -2774,6 +2784,12 @@ export function t(key: string, vars?: Record<string, string | number>): string {
   const active = DICTIONARIES[activeLocale];
   const fallback = DICTIONARIES.en;
   const raw = active[key] ?? fallback[key] ?? key;
+  // Inject the platform-appropriate store / console names for any string
+  // using the {store} / {storeConsole} placeholders (Apple 2.3.10). The
+  // guard keeps the common no-placeholder path allocation-free.
+  if (raw.indexOf("{store") !== -1) {
+    return interpolate(raw, { store: STORE_NAME, storeConsole: STORE_CONSOLE, ...vars });
+  }
   return interpolate(raw, vars);
 }
 
