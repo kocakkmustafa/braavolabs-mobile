@@ -43,3 +43,8 @@ assets-backup-placeholders/
 play-service-account.json
 pnpm-workspace.yaml
 AuthKey_*.p8
+
+# iCloud sync duplicate artifacts ("file 2" copies)
+* 2
+* 2.*
+* 2/
