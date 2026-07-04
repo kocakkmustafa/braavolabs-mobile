@@ -11,6 +11,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
+import { withOfflineFallback } from "../../lib/offlineFallback";
 import { colors } from "../../lib/theme";
 import { useReducedMotion } from "../../lib/useReducedMotion";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -343,7 +344,14 @@ export default function WorkflowDetail() {
     setRunning(true);
     setFeedback(null);
     try {
-      const run = await api.triggerRun(token, id);
+      const outcome = await withOfflineFallback((opts) =>
+        api.triggerRun(token, id, undefined, opts),
+      );
+      if (!outcome.ran) {
+        setRunning(false);
+        return;
+      }
+      const run = outcome.result;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       if (run?.id) {
         router.push(`/runs/${run.id}`);
