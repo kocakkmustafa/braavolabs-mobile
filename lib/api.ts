@@ -11,6 +11,8 @@
  * useful for browsing the UI without a backend.
  */
 import { t } from "./i18n";
+import { classifyPath, routeGeneration } from "./offlineRouting";
+import { isOnDeviceAvailable } from "./onDeviceLLM";
 
 const API_BASE =
   process.env.EXPO_PUBLIC_API_URL ?? "https://api.braavolabs.com/api/v1";
@@ -46,12 +48,32 @@ export interface FetchOptions extends RequestInit {
   token?: string | null;
   /** Override the global timeout for this call. */
   timeoutMs?: number;
+  /**
+   * Per-call escape hatch for the offline gate (E8). When true, this request
+   * ignores offlineMode and goes to the cloud — used only after the user
+   * explicitly confirms "run in the cloud?" on an offline-blocked action. It is
+   * a one-shot, per-call consent; it does NOT change the persisted offlineMode.
+   */
+  forceCloud?: boolean;
 }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
     this.name = "ApiError";
+  }
+}
+
+/**
+ * Thrown by apiFetch when offline mode is ON and the request is a
+ * server-orchestrated run (or another path that cannot run on-device). It never
+ * hit the network — so it is NOT an ApiError. Callers catch it to offer an
+ * explicit "run in the cloud?" affordance instead of silently egressing.
+ */
+export class OfflineBlockedError extends Error {
+  constructor(public path: string) {
+    super("offline-blocked");
+    this.name = "OfflineBlockedError";
   }
 }
 
@@ -66,6 +88,21 @@ let refreshHook: RefreshHook | null = null;
 
 export function setApiRefreshHook(hook: RefreshHook | null) {
   refreshHook = hook;
+}
+
+/**
+ * Offline-mode accessor. Wired by lib/store.ts at boot (same pattern as
+ * setApiRefreshHook) so apiFetch can read the user's `offlineMode` preference
+ * without importing the store synchronously — avoids a circular import and
+ * keeps lib/offlineRouting.ts a pure, node-testable module. Returns false
+ * until wired, so requests before boot (or in tests that don't wire it) route
+ * to the cloud exactly as before.
+ */
+type OfflineModeAccessor = () => boolean;
+let offlineModeAccessor: OfflineModeAccessor | null = null;
+
+export function setOfflineModeAccessor(accessor: OfflineModeAccessor | null) {
+  offlineModeAccessor = accessor;
 }
 
 // In-flight refresh promise so concurrent 401s share a single refresh
@@ -83,6 +120,58 @@ async function tryRefreshOnce(): Promise<string | null> {
 }
 
 export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
+  // ── Offline / on-device routing (E8) ──────────────────────────────────
+  // The single consumer of the user's `offlineMode` preference. Decides —
+  // BEFORE any egress, mock or real — whether this request may leave the
+  // device. Placed ABOVE the MOCK short-circuit so a `blocked` decision is a
+  // real product even in mock/dev, and offlineMode can never be silently
+  // bypassed. offlineMode defaults false and the accessor is wired at boot,
+  // so normal (online) use is unaffected. Decision logic lives in the pure,
+  // node-tested lib/offlineRouting.ts.
+  const offlineMode = !options.forceCloud && (offlineModeAccessor?.() ?? false);
+  if (offlineMode) {
+    const cls = classifyPath(path, options.method ?? "GET", options.body != null);
+    if (cls !== "infra") {
+      const route = routeGeneration({
+        offlineMode,
+        onDeviceAvailable: isOnDeviceAvailable(),
+        cls,
+      });
+      if (route === "blocked") {
+        // Server-orchestrated run — cannot run on-device. Caller offers a
+        // "run in the cloud?" affordance instead of a silent egress.
+        throw new OfflineBlockedError(path);
+      }
+      if (route === "on-device") {
+        // Dormant until the E8 native adapter (lib/onDeviceLLM.native.ts) is
+        // wired (plan-e8 T4). Today isOnDeviceAvailable() is always false, so
+        // routeGeneration never returns "on-device" and this line is
+        // unreachable. It is a FAILING GUARD on purpose: if a future build
+        // registers a backend but forgets to dispatch single-shot generation
+        // to generateOnDevice() here, we must NOT silently fall through to the
+        // cloud fetch below — that would re-introduce the exact privacy leak
+        // FAZ A fixes. Fail loudly until on-device dispatch is implemented.
+        throw new Error(
+          "on-device generation not wired — refusing to silently route to the cloud while offline mode is ON (plan-e8 T4)",
+        );
+      }
+      if (route === "cloud-with-warning" && __DEV__FLAG) {
+        // Never a SILENT egress while offline: a single-shot helper fell back
+        // to cloud (no on-device backend yet) or an allowlist-unknown write
+        // reached the cloud. The Settings screen shows the standing "cloud
+        // routing" indicator to the user; this dev-only warning flags a
+        // possibly-new generative endpoint so it can be promoted into the
+        // offlineRouting allowlist.
+        console.warn(
+          "[offline] cloud egress while offline mode ON:",
+          options.method ?? "GET",
+          path,
+          `(${cls})`,
+        );
+      }
+    }
+  }
+
   if (MOCK_MODE) return mockFetch<T>(path, options);
 
   const { token, headers, timeoutMs = REQUEST_TIMEOUT_MS, signal: callerSignal, ...rest } =
@@ -771,20 +860,27 @@ export const api = {
     ),
   getPipeline: (token: string, id: string) =>
     apiFetch<Pipeline>(`/pipelines/${id}`, { token }),
-  triggerRun: (token: string, pipelineId: string, input: Record<string, unknown> = {}) =>
+  triggerRun: (
+    token: string,
+    pipelineId: string,
+    input: Record<string, unknown> = {},
+    opts?: { forceCloud?: boolean },
+  ) =>
     apiFetch<Run>(`/pipelines/${pipelineId}/run`, {
       method: "POST",
       body: JSON.stringify({ input }),
       token,
+      forceCloud: opts?.forceCloud,
     }),
   getRun: (token: string, id: string) => apiFetch<RunDetail>(`/runs/${id}`, { token }),
   // Mid-run steering — inject operator guidance into a live run; the agent
   // loop drains it on its next turn (pocket control).
-  steerRun: (token: string, runId: string, content: string) =>
+  steerRun: (token: string, runId: string, content: string, opts?: { forceCloud?: boolean }) =>
     apiFetch<{ success: boolean; id: string }>(`/runs/${runId}/steer`, {
       method: "POST",
       body: JSON.stringify({ content }),
       token,
+      forceCloud: opts?.forceCloud,
     }),
 
   // Pre-run cost ESTIMATE (D3) — range, never exact; labelled as an estimate
@@ -816,21 +912,29 @@ export const api = {
     apiFetch<Approval[]>(`/approvals?status=${status}`, { token }),
   // `note` is the answer for an agent ask_user (INPUT) approval, delivered
   // back to the agent on resume; for SPEND it's an optional audit note.
-  decideApproval: (token: string, id: string, decision: "APPROVED" | "REJECTED", note?: string) =>
+  decideApproval: (
+    token: string,
+    id: string,
+    decision: "APPROVED" | "REJECTED",
+    note?: string,
+    opts?: { forceCloud?: boolean },
+  ) =>
     apiFetch<Approval>(`/approvals/${id}/decide`, {
       method: "POST",
       body: JSON.stringify({ decision, note }),
       token,
+      forceCloud: opts?.forceCloud,
     }),
 
   // Drafts
   listDrafts: (token: string, companyId: string) =>
     apiFetch<Draft[]>(`/drafts?companyId=${companyId}`, { token }),
-  approveDraft: (token: string, id: string, send = false) =>
+  approveDraft: (token: string, id: string, send = false, opts?: { forceCloud?: boolean }) =>
     apiFetch<Draft>(`/drafts/${id}/approve`, {
       method: "POST",
       body: JSON.stringify({ send }),
       token,
+      forceCloud: opts?.forceCloud,
     }),
 
   // Onboarding
