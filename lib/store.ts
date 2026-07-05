@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { secureStorage } from "./secureStorage";
-import { api, setApiRefreshHook } from "./api";
+import { api, setApiRefreshHook, setOfflineModeAccessor } from "./api";
 
 interface AppState {
   token: string | null;
@@ -10,11 +10,13 @@ interface AppState {
   user: { id: string; email: string; name: string | null } | null;
   hydrated: boolean;
   /**
-   * Offline / on-device mode. When true the app
-   * prefers the on-device model (Gemma 3n via the native seam in
-   * lib/onDeviceLLM) and avoids cloud egress — a cost + privacy switch.
-   * It's a device preference, not session state, so clearAuth() leaves
-   * it untouched on logout.
+   * Offline / on-device mode. When true, apiFetch (via lib/offlineRouting)
+   * BLOCKS server-orchestrated runs and routes single-shot AI helpers to the
+   * on-device model (Gemma via the lib/onDeviceLLM seam) when a native backend
+   * is available — otherwise it surfaces an honest "still routing via cloud"
+   * state rather than a SILENT cloud egress. A cost + privacy switch. It's a
+   * device preference, not session state, so clearAuth() leaves it untouched
+   * on logout.
    */
   offlineMode: boolean;
   /**
@@ -83,6 +85,12 @@ export const useAppStore = create<AppState>()(
     },
   ),
 );
+
+// Wire the offlineMode accessor into apiFetch (E8) so the egress choke-point
+// can read the user's offline preference without importing the store into
+// api.ts (avoids a circular import; keeps lib/offlineRouting.ts pure). Mirrors
+// the setApiRefreshHook wiring below.
+setOfflineModeAccessor(() => useAppStore.getState().offlineMode);
 
 // Wire the refresh hook into apiFetch so 401 responses transparently
 // retry once with a fresh access token. Returning null tells apiFetch

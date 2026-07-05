@@ -7,6 +7,13 @@ standalone build — it cannot live in Expo Go / `tsc` / web.
 
 ## What's already wired
 - `lib/store.ts` — `offlineMode` preference (persisted, survives logout).
+- `lib/offlineRouting.ts` — **pure routing decision** (E8): blocks
+  server-orchestrated runs when offline, routes single-shot helpers on-device
+  (or honest cloud-with-warning), infra always cloud. Node-unit-tested.
+- `lib/api.ts` — `apiFetch` **choke-point** now consumes `offlineMode` (via a
+  boot-wired accessor, no circular import) so the toggle is no longer a no-op;
+  server-runs throw `OfflineBlockedError`. AI consent (Apple 5.1.2(i)) also
+  gates explain + the ask_user answer.
 - `lib/onDeviceLLM.ts` — backend-registration seam. `isOnDeviceAvailable()`
   is false until a native build calls `registerOnDeviceBackend(...)`, so every
   caller falls back to the cloud BYOK router with zero native dependency.
@@ -14,28 +21,33 @@ standalone build — it cannot live in Expo Go / `tsc` / web.
 - i18n: `offline.*` + `settings.offline*` across all 6 locales.
 
 ## Native integration (standalone EAS build only)
-1. **Add the runtime.** `react-native-ai` (LiteRT-LM bindings) — *not* in
-   Expo Go; requires a config plugin + custom dev client.
+1. **Add the runtime.** `react-native-executorch` (Software Mansion; the
+   E8-chosen runtime) + `@react-native-executorch/expo-resource-fetcher` for
+   runtime model download — *not* in Expo Go; requires a config plugin + custom
+   dev client.
    ```bash
-   npx expo install react-native-ai
+   pnpm add react-native-executorch @react-native-executorch/expo-resource-fetcher
    ```
    Add its config plugin to `app.json` › `expo.plugins`. Bump
-   `expo-build-properties` if a min iOS/Android SDK is required.
+   `expo-build-properties` (executorch is New-Arch-only, iOS 17 / Android 13).
 2. **Write the adapter** at `lib/onDeviceLLM.native.ts` implementing
    `OnDeviceBackend` (ready/generate/unload) over the package's API, then call
    `registerOnDeviceBackend(adapter)` from `app/_layout.tsx`'s top-level effect.
    Metro picks `.native.ts` only in device builds, so `tsc`/web stay clean.
-3. **Ship the model.** Gemma 3n **E2B** (~1.4 GB) is the ship default;
-   download on first enable (not bundled — keeps the IPA/APK small). **E4B**
-   (~2.8 GB) optional for high-memory devices. MediaPipe LLM Inference is
-   **deprecated** — use LiteRT-LM.
-4. **Build:** `eas build --profile development --platform ios` (and android).
-   Verify on a physical device (simulator lacks the NPU/accelerator path).
+3. **Ship the model.** A small capable Gemma (`.pte` for executorch) is the
+   ship default (~1.3–1.5 GB); download on first enable (not bundled — keeps
+   the IPA/APK small). Add the Gemma **NOTICE** + Prohibited-Use pass-through
+   in-app (plan-e8 T7) so shipping/downloading weights is license-compliant.
+4. **Build:** use the MOCK=0 physical-device profile (plan-e8 T6:
+   `development-device` — the existing `development` profile forces
+   `ios.simulator` + `EXPO_PUBLIC_MOCK=1`, unusable for a real on-device test).
+   `eas build --profile development-device --platform ios` (and android). Verify
+   on a PHYSICAL device (simulator lacks the NPU/accelerator path).
 
 ## Verify on device
-- `Settings → Offline` shows **"On-device model ready"** (green) once the
-  adapter is registered.
-- Toggle on → trigger a draft/summarise action → confirm no network egress
+- `Settings → Offline` shows **"On-device model ready"** (arc/ready state —
+  Forge has no green) once the adapter is registered.
+- Toggle on → trigger an explain/draft action → confirm no network egress
   (Charles/Proxyman) and a sensible Gemma completion.
 - Toggle off → `unloadOnDevice()` frees memory; requests resume via cloud.
 

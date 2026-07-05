@@ -5,6 +5,7 @@ import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useAppStore } from "../../lib/store";
 import { api, type Pipeline, type Run } from "../../lib/api";
+import { withOfflineFallback } from "../../lib/offlineFallback";
 import { colors, gradients, radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { currency, percent } from "../../lib/format";
@@ -114,7 +115,14 @@ export default function WorkflowsScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       setTriggeringId(p.id);
       try {
-        const run = await api.triggerRun(token, p.id);
+        const outcome = await withOfflineFallback((opts) =>
+          api.triggerRun(token, p.id, undefined, opts),
+        );
+        if (!outcome.ran) {
+          setTriggeringId(null);
+          return;
+        }
+        const run = outcome.result;
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         if (run?.id) {
           router.push(`/runs/${run.id}`);

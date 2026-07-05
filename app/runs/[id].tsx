@@ -14,6 +14,7 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAppStore } from "../../lib/store";
 import { api, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
+import { withOfflineFallback } from "../../lib/offlineFallback";
 import { colors, radii, statusStyles } from "../../lib/theme";
 import { useT, errorMessage } from "../../lib/i18n";
 import { mdToText } from "../../lib/markdown";
@@ -471,6 +472,12 @@ export default function RunDetailScreen() {
 
   const runExplain = async () => {
     if (!token || !run || explainBusy) return;
+    // Apple 5.1.2(i): explain runs the tenant LLM over the failed run's context
+    // — gate on AI consent, same as steer/trigger (E8 Q3: close the gap).
+    if (aiConsentAt === null) {
+      setConsentSheetVisible(true);
+      return;
+    }
     setExplainBusy(true);
     setExplainErr(null);
     try {
@@ -494,7 +501,13 @@ export default function RunDetailScreen() {
     setSteerBusy(true);
     setSteerMsg(null);
     try {
-      await api.steerRun(token, run.id, steer.trim());
+      const outcome = await withOfflineFallback((opts) =>
+        api.steerRun(token, run.id, steer.trim(), opts),
+      );
+      if (!outcome.ran) {
+        setSteerBusy(false);
+        return;
+      }
       setSteer("");
       setSteerMsg(t("runDetail.steerSent"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -508,9 +521,22 @@ export default function RunDetailScreen() {
 
   const sendAnswer = async (approvalId: string) => {
     if (!token || !run || !answer.trim()) return;
+    // Apple 5.1.2(i): answering an ask_user prompt feeds new user text back into
+    // the running agent/LLM loop — gate on AI consent (E8 Q3). SPEND approvals
+    // in approvals.tsx / index.tsx are control decisions, intentionally not gated.
+    if (aiConsentAt === null) {
+      setConsentSheetVisible(true);
+      return;
+    }
     setAnswerBusy(true);
     try {
-      await api.decideApproval(token, approvalId, "APPROVED", answer.trim());
+      const outcome = await withOfflineFallback((opts) =>
+        api.decideApproval(token, approvalId, "APPROVED", answer.trim(), opts),
+      );
+      if (!outcome.ran) {
+        setAnswerBusy(false);
+        return;
+      }
       setAnswer("");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await load();

@@ -22,6 +22,7 @@ import {
   type UsageData,
   type UserMe,
 } from "../../lib/api";
+import { withOfflineFallback } from "../../lib/offlineFallback";
 import { colors, radii } from "../../lib/theme";
 import { currency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -595,7 +596,10 @@ export default function DashboardScreen() {
     async (id: string, decision: "APPROVED" | "REJECTED") => {
       if (!token) return;
       try {
-        await api.decideApproval(token, id, decision);
+        const outcome = await withOfflineFallback((opts) =>
+          api.decideApproval(token, id, decision, undefined, opts),
+        );
+        if (!outcome.ran) return;
         setApprovals((prev) => prev.filter((a) => a.id !== id));
       } catch (e) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);

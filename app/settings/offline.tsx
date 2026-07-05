@@ -188,7 +188,7 @@ export default function OfflineSettings() {
                 lineHeight: 18,
               }}
             >
-              {t("offline.unavailable")}
+              {offlineMode ? t("offline.stillCloudRouting") : t("offline.unavailable")}
             </Text>
           </GlassCard>
         )}

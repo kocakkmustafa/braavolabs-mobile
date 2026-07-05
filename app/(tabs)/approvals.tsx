@@ -3,6 +3,7 @@ import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type Approval } from "../../lib/api";
+import { withOfflineFallback } from "../../lib/offlineFallback";
 import { colors, radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { currency } from "../../lib/format";
@@ -95,7 +96,13 @@ export default function ApprovalsScreen() {
             if (!token) return;
             setBusy(id);
             try {
-              await api.decideApproval(token, id, decision);
+              const outcome = await withOfflineFallback((opts) =>
+                api.decideApproval(token, id, decision, undefined, opts),
+              );
+              if (!outcome.ran) {
+                setBusy(null);
+                return;
+              }
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               setApprovals((prev) => prev.filter((a) => a.id !== id));
               setPendingCount((c) => Math.max(0, c - 1));

@@ -2,11 +2,12 @@
  * On-device LLM seam — fully-offline mode using on-device Gemma, with an
  * easy on/off toggle, for cost + security.
  *
- * WHY A SEAM (not a direct import): the on-device runtime (Gemma 3n E2B via
- * react-native-ai / LiteRT-LM) is a NATIVE module. It links only into a
- * standalone EAS build — in Expo Go, web, and `tsc` there is no binding. A
- * bare `require("react-native-ai")` would break the Metro bundle wherever the
- * package isn't linked. So instead the native build REGISTERS a backend at
+ * WHY A SEAM (not a direct import): the on-device runtime (Gemma via
+ * react-native-executorch, the E8-chosen runtime — see plan-e8) is a NATIVE
+ * module. It links only into a standalone EAS build — in Expo Go, web, and
+ * `tsc` there is no binding. A bare `require("react-native-executorch")` would
+ * break the Metro bundle wherever the package isn't linked. So the native
+ * build REGISTERS a backend at
  * startup via `registerOnDeviceBackend(...)`; everywhere else no backend is
  * registered, `isOnDeviceAvailable()` returns false, and callers fall back to
  * the cloud BYOK router transparently.
@@ -28,10 +29,15 @@ export interface OnDeviceModelInfo {
   sizeMb: number;
 }
 
-/** Curated on-device models. E2B is the ship-default (smallest capable Gemma 3n). */
+/**
+ * Curated on-device models. The ship-default is the smallest capable Gemma.
+ * NOTE: the old second slot ("Gemma 3n E4B ~2.8GB") was removed — it was not a
+ * real downloadable artifact (see findings-e8-audit.json). The FINAL catalog
+ * (real ids/sizes/labels for the chosen runtime, react-native-executorch) is
+ * set in the native phase (plan-e8 T5) once the adapter lands.
+ */
 export const ON_DEVICE_MODELS: OnDeviceModelInfo[] = [
   { id: "gemma-3n-e2b", label: "Gemma 3n E2B", sizeMb: 1400 },
-  { id: "gemma-3n-e4b", label: "Gemma 3n E4B", sizeMb: 2800 },
 ];
 
 export const DEFAULT_ON_DEVICE_MODEL = ON_DEVICE_MODELS[0]!;

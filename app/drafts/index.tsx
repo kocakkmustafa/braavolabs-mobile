@@ -3,6 +3,7 @@ import { Alert, RefreshControl, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type Draft, type Company } from "../../lib/api";
+import { withOfflineFallback } from "../../lib/offlineFallback";
 import { colors } from "../../lib/theme";
 import { timeAgo } from "../../lib/timeAgo";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -149,7 +150,10 @@ export default function DraftsScreen() {
                 onDecide={async (send) => {
                   if (!token) return;
                   try {
-                    await api.approveDraft(token, d.id, send);
+                    const outcome = await withOfflineFallback((opts) =>
+                      api.approveDraft(token, d.id, send, opts),
+                    );
+                    if (!outcome.ran) return;
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                     await load();
                   } catch (e) {
