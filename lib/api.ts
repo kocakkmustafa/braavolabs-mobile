@@ -13,6 +13,25 @@
 import { t } from "./i18n";
 import { classifyPath, routeGeneration } from "./offlineRouting";
 import { isOnDeviceAvailable } from "./onDeviceLLM";
+import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
+
+// Re-exported so screens can `import { type RelaySession } from "../../lib/api"`
+// alongside the rest of the API's typed shapes — lib/companion.ts is the
+// source of truth (it's the pure, RN-free module the relay poll/merge logic
+// also lives in; see that file's header for why).
+export type {
+  RelaySessionSurface,
+  RelaySessionStatus,
+  RelaySession,
+  SessionEvent,
+  ApprovalRequestEvent,
+  AgentTurnEvent,
+  OutputEvent,
+  AuditEvent,
+  StatusEvent,
+  RelayEventsPoll,
+  ControlCommand,
+} from "./companion";
 
 const API_BASE =
   process.env.EXPO_PUBLIC_API_URL ?? "https://api.braavolabs.com/api/v1";
@@ -341,6 +360,65 @@ const MOCK_LOGS: Array<{
   createdAt: string;
 }> = [];
 
+// Relay companion mock fixtures (Slice 3). Unlike MOCK_COMPANIES (empty by
+// design so the fresh-signup empty-state CTA is reachable), an empty session
+// list here would make the whole Companion flow — list, poll, event render,
+// approve/steer/kill — untestable in MOCK_MODE. So this ships two
+// representative local sessions with a short scripted event stream each,
+// entirely local to mock mode (nothing here talks to a real desktop/CLI).
+const MOCK_RELAY_SESSIONS: RelaySession[] = [
+  {
+    sessionId: "mock-relay-desktop-1",
+    surface: "desktop",
+    label: "Braavolabs Desktop — MacBook Pro",
+    cwd: "~/braavolabs-worktrees/mobile-companion",
+    status: "running",
+    createdAt: new Date(Date.now() - 12 * 60000).toISOString(),
+  },
+  {
+    sessionId: "mock-relay-cli-1",
+    surface: "cli",
+    label: "braavo CLI",
+    cwd: "~/projects/api",
+    status: "idle",
+    createdAt: new Date(Date.now() - 3 * 3600000).toISOString(),
+  },
+];
+
+/** Scripted event stream per mock session, seq starting at 1 (poll returns
+ *  events with seq > `after`, matching the real endpoint's contract). */
+const MOCK_RELAY_EVENTS: Record<string, SessionEvent[]> = {
+  "mock-relay-desktop-1": [
+    { sessionId: "mock-relay-desktop-1", seq: 1, ts: new Date().toISOString(), type: "status", state: "running" },
+    { sessionId: "mock-relay-desktop-1", seq: 2, ts: new Date().toISOString(), type: "agent-turn", summary: "Reading the changed files…" },
+    { sessionId: "mock-relay-desktop-1", seq: 3, ts: new Date().toISOString(), type: "output", textB64: base64Encode("$ pnpm test\n✓ 128 passed\n") },
+    {
+      sessionId: "mock-relay-desktop-1",
+      seq: 4,
+      ts: new Date().toISOString(),
+      type: "approval-request",
+      actionId: "mock-action-1",
+      kind: "shell-command",
+      dialogText: "Run `rm -rf dist/` to clear the build output?",
+    },
+  ],
+  "mock-relay-cli-1": [
+    { sessionId: "mock-relay-cli-1", seq: 1, ts: new Date().toISOString(), type: "status", state: "running" },
+    { sessionId: "mock-relay-cli-1", seq: 2, ts: new Date().toISOString(), type: "audit", summary: "Session started from ~/projects/api" },
+    { sessionId: "mock-relay-cli-1", seq: 3, ts: new Date().toISOString(), type: "status", state: "ended" },
+  ],
+};
+
+// Whether a mock session's poll should ever report `ended: true` once its
+// scripted fixture is fully consumed. The desktop session ends on a pending
+// approval — kept "live" so a tester can exercise Allow/Deny in mock mode;
+// the CLI session's fixture ends with an explicit status:"ended" event, so
+// its poll loop is expected to stop.
+const MOCK_RELAY_ENDS_ON_FIXTURE_EXHAUSTED: Record<string, boolean> = {
+  "mock-relay-desktop-1": false,
+  "mock-relay-cli-1": true,
+};
+
 async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
   await delay();
 
@@ -507,6 +585,25 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
 
   if (path.startsWith("/devices/")) {
     return { success: true, approvals: true, risks: true, runs: false, drafts: false } as unknown as T;
+  }
+
+  // Relay companion (Slice 3) — order matters: match "/events/poll" and
+  // "/commands" BEFORE the bare "/relay/sessions" prefix check.
+  if (path.startsWith("/relay/sessions/") && path.includes("/events/poll")) {
+    const id = path.split("/")[3] ?? "";
+    const after = Number(new URL(`http://x${path}`).searchParams.get("after") ?? "0");
+    const fixture = MOCK_RELAY_EVENTS[id] ?? [];
+    const events = fixture.filter((e) => e.seq > after);
+    const lastSeq = fixture.length > 0 ? fixture[fixture.length - 1]!.seq : after;
+    const fixtureExhausted = fixture.length > 0 && after >= lastSeq;
+    const ended = fixtureExhausted && (MOCK_RELAY_ENDS_ON_FIXTURE_EXHAUSTED[id] ?? true);
+    return { events, lastSeq, ended } as unknown as T;
+  }
+  if (path.startsWith("/relay/sessions/") && path.includes("/commands")) {
+    return { success: true } as unknown as T;
+  }
+  if (path === "/relay/sessions") {
+    return { sessions: MOCK_RELAY_SESSIONS } as unknown as T;
   }
 
   if (path === "/billing/usage" || path === "/billing/subscription") {
@@ -980,6 +1077,38 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(prefs),
       token,
+    }),
+
+  // Relay companion (Slice 3) — watch/steer/approve a LOCAL desktop or CLI
+  // session from the phone over the cloud relay control-plane. Distinct from
+  // the server-orchestrated `runs` above: these sessions execute on the
+  // user's OWN machine — the relay is a thin, owner-bound control-plane, so
+  // "run in the cloud" never applies to the reads (list/poll), only to the
+  // commands (steer/approve/reject/kill), which lib/offlineRouting.ts
+  // classifies the same as steerRun/decideApproval (server-run — blockable
+  // while offline mode is on).
+  listRelaySessions: (token: string) =>
+    apiFetch<{ sessions: RelaySession[] }>("/relay/sessions", { token }),
+  // RN has no EventSource (see app/runs/[id].tsx) — poll with `after` set to
+  // the last seq already rendered; the server returns only events with
+  // seq > after. lib/companion.ts's nextPollAfter/shouldStopPolling/
+  // mergeSessionEvents hold the client-side bookkeeping for this loop.
+  pollRelayEvents: (token: string, sessionId: string, after: number) =>
+    apiFetch<RelayEventsPoll>(
+      `/relay/sessions/${sessionId}/events/poll?after=${after}`,
+      { token },
+    ),
+  sendRelayCommand: (
+    token: string,
+    sessionId: string,
+    command: ControlCommand,
+    opts?: { forceCloud?: boolean },
+  ) =>
+    apiFetch<{ success: boolean }>(`/relay/sessions/${sessionId}/commands`, {
+      method: "POST",
+      body: JSON.stringify(command),
+      token,
+      forceCloud: opts?.forceCloud,
     }),
 
   // Billing — read-only on mobile

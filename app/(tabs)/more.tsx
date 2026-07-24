@@ -300,8 +300,15 @@ export default function MoreScreen() {
             tone="arc"
             title={t("more.analytics")}
             subtitle={t("more.analyticsSubtitle")}
-            isLast
             onPress={() => router.push("/analytics")}
+          />
+          <ForgeRow
+            icon="devices"
+            tone="arc"
+            title={t("more.companion")}
+            subtitle={t("more.companionSubtitle")}
+            isLast
+            onPress={() => router.push("/companion")}
           />
         </View>
 

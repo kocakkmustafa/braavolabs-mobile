@@ -1,0 +1,493 @@
+import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import * as Haptics from "expo-haptics";
+import { LinearGradient } from "expo-linear-gradient";
+import { useAppStore } from "../../lib/store";
+import { api, type SessionEvent } from "../../lib/api";
+import {
+  approveCommand,
+  base64Decode,
+  killCommand,
+  mergeSessionEvents,
+  nextPollAfter,
+  rejectCommand,
+  shouldStopPolling,
+  steerCommand,
+} from "../../lib/companion";
+import { withOfflineFallback } from "../../lib/offlineFallback";
+import { useFocusPoll } from "../../lib/useFocusPoll";
+import { colors, radii } from "../../lib/theme";
+import { useT, errorMessage } from "../../lib/i18n";
+import { MeshBackground } from "../../components/MeshBackground";
+import { BackHeader } from "../../components/BackHeader";
+import { GlassCard } from "../../components/GlassCard";
+import { StatusDot } from "../../components/StatusDot";
+import { Icon } from "../../components/Icon";
+import { Button } from "../../components/Button";
+import { Skeleton } from "../../components/Skeleton";
+import { EmptyState } from "../../components/EmptyState";
+
+// RN has no EventSource — this screen polls while the session is live,
+// exactly like app/runs/[id].tsx does for server-orchestrated runs (see
+// that file's header comment). Poll interval is faster than a run's 4s
+// since a companion session is something the user is actively steering.
+const POLL_INTERVAL_MS = 2500;
+
+/** One event row — dispatches on `type`. approval-request renders the
+ *  Allow/Deny decision card; everything else is a compact feed line. */
+function EventRow({
+  event,
+  decidedActionIds,
+  onDecide,
+}: {
+  event: SessionEvent;
+  decidedActionIds: Set<string>;
+  onDecide: (actionId: string, approve: boolean) => void;
+}) {
+  const t = useT();
+
+  if (event.type === "output") {
+    return (
+      <View
+        style={{
+          backgroundColor: colors.voidSurface,
+          borderWidth: 1,
+          borderColor: colors.glassBorder,
+          borderRadius: radii.sm,
+          padding: 11,
+          marginBottom: 8,
+        }}
+      >
+        <Text
+          selectable
+          style={{
+            fontFamily: "SpaceMono_400Regular",
+            fontSize: 12,
+            color: colors.textSecondary,
+            lineHeight: 18,
+          }}
+        >
+          {base64Decode(event.textB64)}
+        </Text>
+      </View>
+    );
+  }
+
+  if (event.type === "approval-request") {
+    const decided = decidedActionIds.has(event.actionId);
+    return (
+      <GlassCard
+        tint="rgba(255,122,26,0.08)"
+        borderColor="rgba(255,122,26,0.35)"
+        style={{ marginBottom: 12 }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
+          <Icon name="contact_support" size={16} color={colors.purpleBright} />
+          <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 13, color: colors.purpleBright }}>
+            {t("companion.approvalTitle")}
+          </Text>
+        </View>
+        <Text
+          style={{
+            fontSize: 13,
+            color: colors.textPrimary,
+            fontFamily: "Inter_400Regular",
+            lineHeight: 19,
+            marginBottom: 12,
+          }}
+        >
+          {event.dialogText}
+        </Text>
+        {decided ? (
+          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint }}>
+            {t("companion.decisionSent")}
+          </Text>
+        ) : (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button
+              variant="primary"
+              icon="check_circle"
+              style={{ flex: 1 }}
+              fullWidth
+              onPress={() => onDecide(event.actionId, true)}
+            >
+              {t("companion.allow")}
+            </Button>
+            <Button
+              variant="danger"
+              icon="close"
+              style={{ flex: 1 }}
+              fullWidth
+              onPress={() => onDecide(event.actionId, false)}
+            >
+              {t("companion.deny")}
+            </Button>
+          </View>
+        )}
+      </GlassCard>
+    );
+  }
+
+  // agent-turn / audit / status — compact feed line.
+  const icon = event.type === "agent-turn" ? "smart_toy" : event.type === "audit" ? "history" : "bolt";
+  const label =
+    event.type === "agent-turn"
+      ? event.summary
+      : event.type === "audit"
+      ? event.summary
+      : t(`companion.status.${event.state}`);
+
+  return (
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, marginBottom: 8, paddingHorizontal: 2 }}>
+      <Icon name={icon} size={14} color={colors.textFaint} />
+      <Text style={{ flex: 1, fontFamily: "Inter_400Regular", fontSize: 12.5, color: colors.textSecondary, lineHeight: 18 }}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** Sticky steer composer — mirrors app/runs/[id].tsx's SteerComposer. Kept
+ *  local (not imported) since that component isn't exported from the runs
+ *  screen and this screen must stay additive-only. */
+function CompanionSteerComposer({
+  value,
+  onChange,
+  onSend,
+  busy,
+  feedback,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onSend: () => void;
+  busy: boolean;
+  feedback: string | null;
+}) {
+  const t = useT();
+  return (
+    <View
+      style={{
+        paddingHorizontal: 12,
+        paddingBottom: 20,
+        paddingTop: 8,
+        borderTopWidth: 1,
+        borderTopColor: colors.steelHighlight,
+        backgroundColor: colors.voidBase,
+      }}
+    >
+      {feedback ? (
+        <Text
+          style={{
+            fontFamily: "Inter_400Regular",
+            fontSize: 11,
+            color: feedback === t("companion.steerSent") ? colors.success : colors.danger,
+            marginBottom: 6,
+            paddingHorizontal: 4,
+          }}
+        >
+          {feedback}
+        </Text>
+      ) : null}
+
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          backgroundColor: "#171b24",
+          borderWidth: 1,
+          borderColor: colors.steelHighlight,
+          borderRadius: 16,
+          paddingHorizontal: 14,
+          paddingVertical: 9,
+        }}
+      >
+        <TextInput
+          value={value}
+          onChangeText={onChange}
+          placeholder={t("companion.steerPlaceholder")}
+          placeholderTextColor={colors.textFaint}
+          style={{
+            flex: 1,
+            color: colors.textPrimary,
+            fontFamily: "Inter_400Regular",
+            fontSize: 13.5,
+            paddingVertical: 0,
+          }}
+          returnKeyType="send"
+          onSubmitEditing={onSend}
+        />
+        <Pressable
+          onPress={onSend}
+          disabled={busy || !value.trim()}
+          accessibilityLabel={t("companion.sendSteer")}
+          style={({ pressed }) => ({
+            opacity: !value.trim() || busy ? 0.4 : pressed ? 0.8 : 1,
+          })}
+        >
+          <LinearGradient
+            colors={[colors.cyanBright, colors.cobaltGlow, colors.cobaltDeep]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={{ width: 38, height: 38, borderRadius: 11, alignItems: "center", justifyContent: "center" }}
+          >
+            <Text style={{ color: "#fff", fontSize: 15, lineHeight: 18, fontFamily: "Inter_600SemiBold" }}>↑</Text>
+          </LinearGradient>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+export default function CompanionDetailScreen() {
+  const t = useT();
+  const params = useLocalSearchParams<{
+    id: string;
+    surface?: string;
+    label?: string;
+    cwd?: string;
+    status?: string;
+  }>();
+  const sessionId = params.id;
+  const token = useAppStore((s) => s.token);
+  const aiConsentAt = useAppStore((s) => s.aiConsentAt);
+  const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
+
+  const [events, setEvents] = useState<SessionEvent[]>([]);
+  const [ended, setEnded] = useState(false);
+  const [loadedOnce, setLoadedOnce] = useState(false);
+  const [decidedActionIds, setDecidedActionIds] = useState<Set<string>>(new Set());
+  const [steer, setSteer] = useState("");
+  const [steerBusy, setSteerBusy] = useState(false);
+  const [steerMsg, setSteerMsg] = useState<string | null>(null);
+  const [killBusy, setKillBusy] = useState(false);
+  const afterRef = useRef(0);
+
+  const poll = useCallback(async () => {
+    if (!token || !sessionId) return;
+    try {
+      const result = await api.pollRelayEvents(token, sessionId, afterRef.current);
+      afterRef.current = nextPollAfter(afterRef.current, result);
+      if (result.events.length > 0) {
+        setEvents((prev) => mergeSessionEvents(prev, result.events));
+      }
+      if (shouldStopPolling(result)) setEnded(true);
+    } finally {
+      setLoadedOnce(true);
+    }
+  }, [token, sessionId]);
+
+  // Polls on focus + every POLL_INTERVAL_MS while focused & foregrounded;
+  // stops (and cleans up its interval) on blur, background, unmount, or once
+  // `ended` flips true (enabled goes false -> useFocusPoll tears the timer
+  // down — see lib/useFocusPoll.ts).
+  useFocusPoll(poll, { intervalMs: POLL_INTERVAL_MS, enabled: Boolean(sessionId) && !ended });
+
+  // Live status: prefer the latest `status` event seen in the stream; fall
+  // back to the status the list screen had at navigation time (there is no
+  // GET /relay/sessions/:id to re-fetch it from).
+  const liveStatus = useMemo(() => {
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i]!;
+      if (e.type === "status") return e.state;
+    }
+    return params.status ?? "running";
+  }, [events, params.status]);
+
+  const isLive = !ended && liveStatus !== "ended";
+
+  const sendSteer = async () => {
+    if (!token || !sessionId || !steer.trim()) return;
+    // Apple 5.1.2(i): steering feeds new user text into a live agent loop —
+    // gate on AI consent, same as app/runs/[id].tsx's sendSteer/sendAnswer.
+    if (aiConsentAt === null) {
+      setConsentSheetVisible(true);
+      return;
+    }
+    setSteerBusy(true);
+    setSteerMsg(null);
+    try {
+      const outcome = await withOfflineFallback((opts) =>
+        api.sendRelayCommand(token, sessionId, steerCommand(steer.trim()), opts),
+      );
+      if (!outcome.ran) {
+        setSteerBusy(false);
+        return;
+      }
+      setSteer("");
+      setSteerMsg(t("companion.steerSent"));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      setSteerMsg(errorMessage(e, t("companion.steerFailed")));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setSteerBusy(false);
+    }
+  };
+
+  const decide = async (actionId: string, approve: boolean) => {
+    if (!token || !sessionId) return;
+    try {
+      const outcome = await withOfflineFallback((opts) =>
+        api.sendRelayCommand(
+          token,
+          sessionId,
+          approve ? approveCommand(actionId) : rejectCommand(actionId),
+          opts,
+        ),
+      );
+      if (!outcome.ran) return;
+      setDecidedActionIds((prev) => new Set(prev).add(actionId));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), t("companion.decisionFailed"));
+    }
+  };
+
+  const doKill = async () => {
+    if (!token || !sessionId) return;
+    setKillBusy(true);
+    try {
+      const outcome = await withOfflineFallback((opts) =>
+        api.sendRelayCommand(token, sessionId, killCommand(), opts),
+      );
+      if (!outcome.ran) {
+        setKillBusy(false);
+        return;
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setKillBusy(false);
+    }
+  };
+
+  const confirmKill = () => {
+    Alert.alert(t("companion.killTitle"), t("companion.killBody"), [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("companion.kill"), style: "destructive", onPress: doKill },
+    ]);
+  };
+
+  const headerTitle =
+    params.label || (params.surface === "cli" ? t("companion.surfaceCli") : t("companion.surfaceDesktop"));
+
+  if (!sessionId) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+        <MeshBackground />
+        <BackHeader title={t("companion.title")} />
+        <EmptyState icon="bolt" title={t("companion.noEvents")} />
+      </View>
+    );
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.voidBase }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <MeshBackground />
+
+      <BackHeader
+        title={
+          <View>
+            <Text
+              numberOfLines={1}
+              style={{
+                fontFamily: "SpaceGrotesk_700Bold",
+                fontWeight: "700",
+                fontSize: 18,
+                color: colors.textPrimary,
+                letterSpacing: -0.3,
+              }}
+            >
+              {headerTitle}
+            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+              {isLive ? <StatusDot status="running" size={6} ping /> : null}
+              <Text
+                numberOfLines={1}
+                style={{ fontFamily: "SpaceMono_400Regular", fontSize: 10.5, color: colors.textFaint }}
+              >
+                {params.cwd || t(`companion.status.${liveStatus}`)}
+              </Text>
+            </View>
+          </View>
+        }
+        trailing={
+          <Pressable
+            onPress={confirmKill}
+            disabled={killBusy || !isLive}
+            accessibilityRole="button"
+            accessibilityLabel={t("companion.kill")}
+            style={({ pressed }) => ({
+              opacity: killBusy || !isLive ? 0.4 : pressed ? 0.7 : 1,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 5,
+              paddingVertical: 7,
+              paddingHorizontal: 11,
+              borderRadius: 999,
+              backgroundColor: "rgba(255,77,77,0.10)",
+              borderWidth: 1,
+              borderColor: "rgba(255,77,77,0.30)",
+            })}
+          >
+            <Icon name="power_settings_new" size={14} color={colors.danger} />
+            <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 12, color: colors.danger }}>
+              {t("companion.kill")}
+            </Text>
+          </Pressable>
+        }
+      />
+
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: isLive ? 16 : 40 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {!loadedOnce ? (
+          <>
+            <Skeleton height={60} radius={radii.md} style={{ marginBottom: 10 }} />
+            <Skeleton height={120} radius={radii.md} />
+          </>
+        ) : events.length === 0 ? (
+          <View style={{ marginTop: 24 }}>
+            <EmptyState icon="bolt" title={t("companion.noEvents")} />
+          </View>
+        ) : (
+          events.map((e) => (
+            <EventRow
+              key={e.seq}
+              event={e}
+              decidedActionIds={decidedActionIds}
+              onDecide={decide}
+            />
+          ))
+        )}
+      </ScrollView>
+
+      {isLive ? (
+        <CompanionSteerComposer
+          value={steer}
+          onChange={setSteer}
+          onSend={sendSteer}
+          busy={steerBusy}
+          feedback={steerMsg}
+        />
+      ) : null}
+    </KeyboardAvoidingView>
+  );
+}

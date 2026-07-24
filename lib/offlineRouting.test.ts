@@ -13,6 +13,14 @@ describe("classifyPath", () => {
     expect(classifyPath("/runs/xyz-9/explain", "POST", false)).toBe("single-shot");
   });
 
+  it("classifies the relay companion commands endpoint (Slice 3) as server-run — blockable offline", () => {
+    expect(classifyPath("/relay/sessions/s1/commands", "POST", true)).toBe("server-run");
+    // reads (list + poll) are GET, so they fall through to infra like every
+    // other dashboard read — always cloud even when offline mode is on.
+    expect(classifyPath("/relay/sessions", "GET", false)).toBe("infra");
+    expect(classifyPath("/relay/sessions/s1/events/poll?after=5", "GET", false)).toBe("infra");
+  });
+
   it("classifies infra: auth/push writes, reads, and the cost-estimate GET", () => {
     expect(classifyPath("/auth/refresh", "POST", true)).toBe("infra"); // known infra write — must silent-cloud even offline
     expect(classifyPath("/auth/apple", "POST", true)).toBe("infra");

@@ -1,0 +1,65 @@
+import { describe, it, expect, vi, beforeAll } from "vitest";
+
+/**
+ * Exercises the MOCK_MODE fixtures for the relay companion endpoints
+ * (lib/api.ts's MOCK_RELAY_SESSIONS / MOCK_RELAY_EVENTS). MOCK_MODE is a
+ * module-level `const` resolved from process.env.EXPO_PUBLIC_MOCK at import
+ * time, so the env var must be set BEFORE api.ts is first evaluated — a
+ * dynamic import() inside beforeAll (after setting the var) does that,
+ * since vitest gives each test file its own module registry.
+ */
+vi.mock("./i18n", () => ({ t: (k: string) => k }));
+
+let api: typeof import("./api")["api"];
+
+beforeAll(async () => {
+  process.env.EXPO_PUBLIC_MOCK = "1";
+  const mod = await import("./api");
+  api = mod.api;
+});
+
+describe("Relay companion MOCK_MODE fixtures", () => {
+  it("listRelaySessions returns non-empty representative sessions (desktop + cli)", async () => {
+    const { sessions } = await api.listRelaySessions("mock-token");
+    expect(sessions.length).toBeGreaterThan(0);
+    expect(sessions.some((s) => s.surface === "desktop")).toBe(true);
+    expect(sessions.some((s) => s.surface === "cli")).toBe(true);
+  });
+
+  it("pollRelayEvents pages forward: after=0 returns the full scripted burst, seq strictly greater than `after`", async () => {
+    const first = await api.pollRelayEvents("mock-token", "mock-relay-cli-1", 0);
+    expect(first.events.length).toBeGreaterThan(0);
+    expect(first.events.every((e) => e.seq > 0)).toBe(true);
+    expect(first.lastSeq).toBe(Math.max(...first.events.map((e) => e.seq)));
+  });
+
+  it("pollRelayEvents: cli session's fixture ends in a status:'ended' event -> ended flips true once fully consumed", async () => {
+    const first = await api.pollRelayEvents("mock-token", "mock-relay-cli-1", 0);
+    expect(first.ended).toBe(false); // hasn't consumed the burst yet on this call
+    const second = await api.pollRelayEvents("mock-token", "mock-relay-cli-1", first.lastSeq);
+    expect(second.events).toEqual([]);
+    expect(second.ended).toBe(true);
+  });
+
+  it("pollRelayEvents: desktop session ends on a pending approval -> stays live (ended never flips) so Allow/Deny is exercisable", async () => {
+    const first = await api.pollRelayEvents("mock-token", "mock-relay-desktop-1", 0);
+    expect(first.events.some((e) => e.type === "approval-request")).toBe(true);
+    const second = await api.pollRelayEvents("mock-token", "mock-relay-desktop-1", first.lastSeq);
+    expect(second.ended).toBe(false);
+  });
+
+  it("sendRelayCommand acknowledges steer/approve/reject/kill in mock mode", async () => {
+    const steer = await api.sendRelayCommand("mock-token", "mock-relay-desktop-1", {
+      type: "steer",
+      message: "hi",
+    });
+    const approve = await api.sendRelayCommand("mock-token", "mock-relay-desktop-1", {
+      type: "approve",
+      actionId: "mock-action-1",
+    });
+    const kill = await api.sendRelayCommand("mock-token", "mock-relay-cli-1", { type: "kill" });
+    expect(steer.success).toBe(true);
+    expect(approve.success).toBe(true);
+    expect(kill.success).toBe(true);
+  });
+});

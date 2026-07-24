@@ -72,6 +72,13 @@ const SERVER_RUN_PATTERNS: RegExp[] = [
   /^\/runs\/[^/]+\/steer$/, //           steerRun       (POST)
   /^\/approvals\/[^/]+\/decide$/, //     decideApproval (POST) — ask_user answer + SPEND
   /^\/drafts\/[^/]+\/approve$/, //       approveDraft   (POST)
+  // sendRelayCommand (POST) — Companion channel (Slice 3): steer/approve/
+  // reject/kill a session running on the user's OWN desktop/CLI over the
+  // relay control-plane. Classified the same as the server-run patterns
+  // above (blockable while offline mode is on) even though the underlying
+  // session isn't cloud-orchestrated — steer in particular feeds user text
+  // into a live agent loop, same egress shape as steerRun/decideApproval.
+  /^\/relay\/sessions\/[^/]+\/commands$/,
 ];
 
 /** Single-shot text helpers that COULD run on-device. */
