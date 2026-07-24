@@ -70,6 +70,12 @@ describe("poll bookkeeping", () => {
   it("nextPollAfter advances to lastSeq", () => {
     expect(nextPollAfter(0, { lastSeq: 5 })).toBe(5);
   });
+  it("nextPollAfter ignores a non-finite lastSeq (keeps the cursor, no NaN poison)", () => {
+    expect(nextPollAfter(7, { lastSeq: NaN })).toBe(7);
+    expect(nextPollAfter(7, { lastSeq: Infinity })).toBe(7);
+    expect(nextPollAfter(7, { lastSeq: undefined as unknown as number })).toBe(7);
+  });
+
   it("nextPollAfter is monotonic — never regresses", () => {
     expect(nextPollAfter(10, { lastSeq: 3 })).toBe(10);
   });

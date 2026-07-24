@@ -104,7 +104,11 @@ export function nextPollAfter(
   current: number,
   poll: Pick<RelayEventsPoll, "lastSeq">,
 ): number {
-  return Math.max(current, poll.lastSeq);
+  // Defence in depth: a malformed backend lastSeq (NaN/undefined/Infinity)
+  // would otherwise poison the monotonic cursor via Math.max → the poll would
+  // stop advancing. Ignore a non-finite lastSeq and keep the current cursor.
+  const last = Number.isFinite(poll.lastSeq) ? poll.lastSeq : current;
+  return Math.max(current, last);
 }
 
 /**
