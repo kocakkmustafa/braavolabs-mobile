@@ -1,0 +1,175 @@
+import { describe, it, expect } from "vitest";
+import {
+  approveCommand,
+  base64Decode,
+  base64Encode,
+  killCommand,
+  mergeSessionEvents,
+  nextPollAfter,
+  rejectCommand,
+  relayStatusTone,
+  shouldStopPolling,
+  steerCommand,
+  summarizeEvent,
+  type SessionEvent,
+} from "./companion";
+
+describe("base64Encode / base64Decode (UTF-8 safe, no atob/Buffer)", () => {
+  it("matches known RFC 4648 test vectors", () => {
+    expect(base64Encode("")).toBe("");
+    expect(base64Encode("f")).toBe("Zg==");
+    expect(base64Encode("fo")).toBe("Zm8=");
+    expect(base64Encode("foo")).toBe("Zm9v");
+    expect(base64Encode("foob")).toBe("Zm9vYg==");
+    expect(base64Encode("fooba")).toBe("Zm9vYmE=");
+    expect(base64Encode("foobar")).toBe("Zm9vYmFy");
+  });
+
+  it("decodes the same known vectors back", () => {
+    expect(base64Decode("Zg==")).toBe("f");
+    expect(base64Decode("Zm9vYmFy")).toBe("foobar");
+    expect(base64Decode("")).toBe("");
+  });
+
+  it("round-trips ASCII terminal-ish text", () => {
+    const text = "$ pnpm test\n✓ 12 passed\n";
+    expect(base64Decode(base64Encode(text))).toBe(text);
+  });
+
+  it("round-trips multi-byte UTF-8 (Turkish + emoji)", () => {
+    const text = "İşlem tamamlandı ✅ — çalıştırma bitti 🚀";
+    expect(base64Decode(base64Encode(text))).toBe(text);
+  });
+
+  it("tolerates base64url characters and missing padding", () => {
+    const encoded = base64Encode("subject>predicate?"); // forces '+'/'/' in std alphabet territory
+    const urlish = encoded.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    expect(base64Decode(urlish)).toBe("subject>predicate?");
+  });
+});
+
+describe("command builders — exact wire shapes", () => {
+  it("steerCommand", () => {
+    expect(steerCommand("focus on the failing test")).toEqual({
+      type: "steer",
+      message: "focus on the failing test",
+    });
+  });
+  it("approveCommand", () => {
+    expect(approveCommand("act-1")).toEqual({ type: "approve", actionId: "act-1" });
+  });
+  it("rejectCommand", () => {
+    expect(rejectCommand("act-1")).toEqual({ type: "reject", actionId: "act-1" });
+  });
+  it("killCommand", () => {
+    expect(killCommand()).toEqual({ type: "kill" });
+  });
+});
+
+describe("poll bookkeeping", () => {
+  it("nextPollAfter advances to lastSeq", () => {
+    expect(nextPollAfter(0, { lastSeq: 5 })).toBe(5);
+  });
+  it("nextPollAfter ignores a non-finite lastSeq (keeps the cursor, no NaN poison)", () => {
+    expect(nextPollAfter(7, { lastSeq: NaN })).toBe(7);
+    expect(nextPollAfter(7, { lastSeq: Infinity })).toBe(7);
+    expect(nextPollAfter(7, { lastSeq: undefined as unknown as number })).toBe(7);
+  });
+
+  it("nextPollAfter is monotonic — never regresses", () => {
+    expect(nextPollAfter(10, { lastSeq: 3 })).toBe(10);
+  });
+  it("shouldStopPolling mirrors the server's `ended` flag", () => {
+    expect(shouldStopPolling({ ended: true })).toBe(true);
+    expect(shouldStopPolling({ ended: false })).toBe(false);
+  });
+});
+
+function statusEvent(
+  seq: number,
+  state: "running" | "idle" | "ended" = "running",
+): SessionEvent {
+  return { sessionId: "s1", seq, ts: "2026-01-01T00:00:00.000Z", type: "status", state };
+}
+
+describe("mergeSessionEvents", () => {
+  it("appends fresh events and sorts by seq", () => {
+    const prev = [statusEvent(1)];
+    const incoming = [statusEvent(2), statusEvent(3)];
+    const merged = mergeSessionEvents(prev, incoming);
+    expect(merged.map((e) => e.seq)).toEqual([1, 2, 3]);
+  });
+
+  it("drops events whose seq was already seen (defensive against a retried/overlapping page)", () => {
+    const prev = [statusEvent(1), statusEvent(2)];
+    const incoming = [statusEvent(2), statusEvent(3)]; // seq 2 repeated
+    const merged = mergeSessionEvents(prev, incoming);
+    expect(merged.map((e) => e.seq)).toEqual([1, 2, 3]);
+  });
+
+  it("returns the same array reference when there is nothing new (no-op poll)", () => {
+    const prev = [statusEvent(1)];
+    expect(mergeSessionEvents(prev, [])).toBe(prev);
+    expect(mergeSessionEvents(prev, [statusEvent(1)])).toBe(prev);
+  });
+});
+
+describe("summarizeEvent — event -> short text mapping", () => {
+  it("approval-request -> dialogText", () => {
+    const e: SessionEvent = {
+      sessionId: "s1",
+      seq: 1,
+      ts: "2026-01-01T00:00:00.000Z",
+      type: "approval-request",
+      actionId: "act-1",
+      kind: "shell-command",
+      dialogText: "Run `rm -rf dist/`?",
+    };
+    expect(summarizeEvent(e)).toBe("Run `rm -rf dist/`?");
+  });
+
+  it("agent-turn -> summary", () => {
+    const e: SessionEvent = {
+      sessionId: "s1",
+      seq: 2,
+      ts: "2026-01-01T00:00:00.000Z",
+      type: "agent-turn",
+      summary: "Reading changed files…",
+    };
+    expect(summarizeEvent(e)).toBe("Reading changed files…");
+  });
+
+  it("audit -> summary", () => {
+    const e: SessionEvent = {
+      sessionId: "s1",
+      seq: 3,
+      ts: "2026-01-01T00:00:00.000Z",
+      type: "audit",
+      summary: "Session started",
+    };
+    expect(summarizeEvent(e)).toBe("Session started");
+  });
+
+  it("status -> state", () => {
+    expect(summarizeEvent(statusEvent(4, "ended"))).toBe("ended");
+  });
+
+  it("output -> base64-decoded text", () => {
+    const e: SessionEvent = {
+      sessionId: "s1",
+      seq: 5,
+      ts: "2026-01-01T00:00:00.000Z",
+      type: "output",
+      textB64: base64Encode("$ pnpm test\n"),
+    };
+    expect(summarizeEvent(e)).toBe("$ pnpm test\n");
+  });
+});
+
+describe("relayStatusTone", () => {
+  it("maps running -> cyan, idle/ended -> muted", () => {
+    expect(relayStatusTone("running")).toBe("cyan");
+    expect(relayStatusTone("idle")).toBe("muted");
+    expect(relayStatusTone("ended")).toBe("muted");
+  });
+});
