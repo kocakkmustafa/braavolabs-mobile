@@ -4,11 +4,11 @@ import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
-import { api, type Company, type UserMe } from "../../lib/api";
+import { api, type Company, type Pipeline, type UserMe } from "../../lib/api";
 import { colors, radii } from "../../lib/theme";
+import { timeAgo } from "../../lib/timeAgo";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { useT } from "../../lib/i18n";
-import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
 import { Input } from "../../components/Input";
 import { FilterPills } from "../../components/FilterPills";
@@ -75,67 +75,32 @@ function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }
       accessibilityHint={t("companies.rowHint")}
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
-        // steel-card flat: metal bg + steel border + arc rim light
-        backgroundColor: "rgba(27,31,41,0.92)",
-        borderWidth: 1,
-        borderColor: colors.steelShadow,
-        borderRadius: radii.lg,
-        marginBottom: isLast ? 0 : 10,
-        overflow: "hidden",
+        // v2 text-first (comp 02): hairline row, no card frame, no chevron —
+        // the row itself is the affordance (a11y hint says it opens).
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 11,
+        paddingVertical: 14,
+        borderTopWidth: 1,
+        borderTopColor: "#14171f",
       })}
     >
-      {/* Arc-blue rim light on top edge — steel-card::before equivalent */}
-      <View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 18,
-          right: 18,
-          height: 1,
-          backgroundColor: "rgba(59,130,246,0.35)",
-        }}
-      />
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 13,
-          paddingVertical: 14,
-          paddingHorizontal: 15,
-        }}
-      >
-        {/* Leading status dot */}
-        <StatusDot status={dotStatus} ping={isRunning} size={9} />
-
-        {/* Text block */}
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text
-            numberOfLines={1}
-            style={{
-              fontSize: 14.5,
-              fontWeight: "500",
-              color: colors.textPrimary,
-              fontFamily: "Inter_500Medium",
-            }}
-          >
-            {company.name}
-          </Text>
-          <Text
-            numberOfLines={1}
-            style={{
-              fontSize: 10.5,
-              color: colors.textFaint,
-              fontFamily: "SpaceMono_400Regular",
-              marginTop: 2,
-            }}
-          >
-            {subtitle}
-          </Text>
-        </View>
-
-        {/* Chevron */}
-        <Icon name="chevron_right" size={18} color={colors.textFaint} />
+      <View style={{ marginTop: 6 }}>
+        <StatusDot status={dotStatus} ping={isRunning} size={7} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text
+          numberOfLines={1}
+          style={{ fontSize: 14.5, color: colors.textPrimary, fontFamily: "Inter_400Regular" }}
+        >
+          {company.name}
+        </Text>
+        <Text
+          numberOfLines={1}
+          style={{ fontSize: 13, color: colors.textMuted, fontFamily: "Inter_400Regular", marginTop: 2 }}
+        >
+          {subtitle}
+        </Text>
       </View>
     </Pressable>
   );
@@ -147,6 +112,7 @@ export default function CompaniesScreen() {
   const t = useT();
 
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [me, setMe] = useState<UserMe | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -157,12 +123,14 @@ export default function CompaniesScreen() {
   const load = useCallback(async () => {
     if (!token) return;
     try {
-      const [data, profile] = await Promise.all([
+      const [data, profile, pipes] = await Promise.all([
         api.listCompanies(token),
         api.me(token).catch(() => null),
+        api.listPipelines(token).catch(() => null),
       ]);
       setCompanies(data);
       if (profile) setMe(profile);
+      if (pipes) setPipelines(pipes);
       setLoadError(false);
     } catch {
       // Keep whatever is already on screen and flag the failure so we
@@ -190,8 +158,6 @@ export default function CompaniesScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
-      <MeshBackground />
-
       {/* Page header — "Workspaces" + count subtitle (mhead pattern) */}
       <Header
         title={t("nav.companiesTitle")}
@@ -230,40 +196,6 @@ export default function CompaniesScreen() {
         {loaded && loadError && companies.length > 0 && (
           <StaleBanner onRetry={onRefresh} />
         )}
-
-        {/* Section header label — ".sectlabel" pattern from mock */}
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            marginTop: 4,
-            marginBottom: 10,
-          }}
-        >
-          <Text
-            style={{
-              fontSize: 10,
-              letterSpacing: 1.4,
-              textTransform: "uppercase",
-              color: colors.textFaint,
-              fontFamily: "SpaceMono_400Regular",
-            }}
-          >
-            {t("nav.companiesTitle")}
-          </Text>
-          {loaded && (
-            <Text
-              style={{
-                marginLeft: 8,
-                fontSize: 10,
-                color: colors.cyanBright,
-                fontFamily: "SpaceMono_400Regular",
-              }}
-            >
-              {visible.length}
-            </Text>
-          )}
-        </View>
 
         {/* List body */}
         {!loaded ? (
@@ -327,6 +259,62 @@ export default function CompaniesScreen() {
                 isLast={i === visible.length - 1}
               />
             ))}
+
+            {/* Always-on jobs (comp 02) — real pipelines. The Pipeline type
+                carries no cron text, so the right column is the LAST RUN
+                (status + age), never an invented schedule. */}
+            {pipelines.length > 0 && (
+              <>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    color: colors.textMuted,
+                    fontFamily: "Inter_400Regular",
+                    paddingTop: 22,
+                    paddingBottom: 2,
+                  }}
+                >
+                  {t("companies.jobsTitle")}
+                </Text>
+                {pipelines.map((pl) => {
+                  const last = pl.lastRun;
+                  const ok = last?.status === "COMPLETED";
+                  const failed = last?.status === "FAILED";
+                  const right = last
+                    ? `${ok ? "✓" : failed ? "✗" : last.status.toLowerCase()} ${timeAgo(last.finishedAt ?? last.startedAt)}`
+                    : pl.status.toLowerCase();
+                  return (
+                    <View
+                      key={pl.id}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 12,
+                        minHeight: 46,
+                        borderTopWidth: 1,
+                        borderTopColor: "#14171f",
+                      }}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={{ flex: 1, fontSize: 14, color: colors.textPrimary, fontFamily: "Inter_400Regular" }}
+                      >
+                        {pl.name}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontFamily: "SpaceMono_400Regular",
+                          color: failed ? colors.warning : ok ? colors.cyanLight : colors.textFaint,
+                        }}
+                      >
+                        {right}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </>
+            )}
           </View>
         )}
       </ScrollView>
