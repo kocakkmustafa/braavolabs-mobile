@@ -1,275 +1,28 @@
-import { useEffect, useRef, useState } from "react";
-import { Animated, BackHandler, Pressable, Text, View } from "react-native";
-import { Slot, usePathname, useRouter } from "expo-router";
-import { BlurView } from "expo-blur";
-import { Svg, Path } from "react-native-svg";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { View } from "react-native";
+import { Slot } from "expo-router";
 import { colors } from "../../lib/theme";
 import { useAuthGuard } from "../../lib/useAuthGuard";
-import { useT } from "../../lib/i18n";
-import { useAppStore } from "../../lib/store";
-import { useReducedMotion } from "../../lib/useReducedMotion";
-import { DRAWER_ITEMS, isItemActive } from "../../lib/drawer";
-import { initials } from "../../lib/format";
+import { DrawerHost } from "../../components/DrawerHost";
 
 /**
  * v2 shell (design "Forge Mobile v2", comp 07): the tab bar is RETIRED —
- * navigation lives in a left drawer behind a floating hamburger. Screens keep
- * their own headers (UM3 moves them into the shell header); the shell only
- * contributes the floating button + the drawer overlay, so nothing existing
- * double-renders. Text-first drawer: plain rows, hairline dividers, one
- * accent, no framed cards.
+ * navigation lives in a left drawer behind a floating hamburger. The drawer
+ * itself (hamburger, panel, scrim, DRAWER_ITEMS rows) now lives in
+ * components/DrawerHost.tsx, shared with the three drawer destinations that
+ * render outside this (tabs) group (chat, companion, settings) so they get
+ * the same navigation surface. This file keeps only what is specific to the
+ * shell: gating Slot behind auth, same as before.
  */
-
-const PANEL_W = 272;
-const HAIRLINE = "#14171f";
-const PANEL_BG = "#0b0d12";
-const ROW_ACTIVE = "#151a24";
-const TEXT_SOFT = "#c9cfda";
-
-function IconMenu({ color }: { color: string }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M4 7h16M4 12h16M4 17h10" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
-function IconClose({ color }: { color: string }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M6 6l12 12M18 6L6 18" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
 export default function ShellLayout() {
   const { hydrated, token } = useAuthGuard();
-  const insets = useSafeAreaInsets();
-  const t = useT();
-  const router = useRouter();
-  const pathname = usePathname();
-  const user = useAppStore((s) => s.user);
-  const reduceMotionPref = useAppStore((s) => s.reduceMotionPref);
-  const osReduced = useReducedMotion();
-  const motionOff = osReduced || reduceMotionPref;
-
-  const [open, setOpen] = useState(false);
-  // 0 = closed, 1 = open. Drives both the panel slide and the scrim fade.
-  const anim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (motionOff) {
-      anim.setValue(open ? 1 : 0);
-      return;
-    }
-    Animated.timing(anim, {
-      toValue: open ? 1 : 0,
-      duration: 220,
-      useNativeDriver: true,
-    }).start();
-  }, [open, motionOff, anim]);
-
-  // Android back closes the drawer before it navigates.
-  useEffect(() => {
-    if (!open) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setOpen(false);
-      return true;
-    });
-    return () => sub.remove();
-  }, [open]);
 
   if (!hydrated || !token) {
     return <View style={{ flex: 1, backgroundColor: colors.voidBase }} />;
   }
 
-  const go = (route: string) => {
-    setOpen(false);
-    // Shell-internal surfaces are peers → replace. Routes OUTSIDE the (tabs)
-    // shell (companion, settings) have no floating hamburger, so they are
-    // pushed instead — their BackHeader arrow then really returns here.
-    if (route.startsWith("/(tabs)")) router.replace(route as never);
-    else router.push(route as never);
-  };
-
-  const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [-PANEL_W, 0] });
-
-  const primary = DRAWER_ITEMS.filter((i) => i.group === "primary");
-  const workspace = DRAWER_ITEMS.filter((i) => i.group === "workspace");
-
-  const row = (item: (typeof DRAWER_ITEMS)[number]) => {
-    const active = isItemActive(pathname, item);
-    return (
-      <Pressable
-        key={item.key}
-        accessibilityRole="button"
-        accessibilityState={{ selected: active }}
-        accessibilityLabel={t(item.labelKey)}
-        onPress={() => go(item.route)}
-        style={{
-          minHeight: 48,
-          flexDirection: "row",
-          alignItems: "center",
-          paddingHorizontal: 12,
-          borderRadius: 14,
-          backgroundColor: active ? ROW_ACTIVE : "transparent",
-        }}
-      >
-        <Text
-          style={{
-            fontSize: 15,
-            fontFamily: active ? "Inter_600SemiBold" : "Inter_400Regular",
-            color: active ? colors.textPrimary : TEXT_SOFT,
-          }}
-        >
-          {t(item.labelKey)}
-        </Text>
-      </Pressable>
-    );
-  };
-
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <DrawerHost>
       <Slot />
-
-      {/* Floating hamburger — the only chrome the shell adds over screens. */}
-      {!open && (
-        <View
-          style={{
-            position: "absolute",
-            top: insets.top + 8,
-            left: 14,
-            borderRadius: 22,
-            overflow: "hidden",
-          }}
-        >
-          <BlurView tint="dark" intensity={50}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("drawer.menuA11y")}
-              onPress={() => setOpen(true)}
-              style={{
-                width: 44,
-                height: 44,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: "rgba(20,23,31,0.72)",
-                borderWidth: 1,
-                borderColor: "rgba(58,65,80,0.45)",
-                borderRadius: 22,
-              }}
-            >
-              <IconMenu color={colors.textSecondary} />
-            </Pressable>
-          </BlurView>
-        </View>
-      )}
-
-      {/* Scrim — tap to close. Kept mounted for the fade-out. */}
-      <Animated.View
-        pointerEvents={open ? "auto" : "none"}
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: "rgba(4,5,10,0.65)",
-          opacity: anim,
-        }}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("drawer.closeA11y")}
-          onPress={() => setOpen(false)}
-          style={{ flex: 1 }}
-        />
-      </Animated.View>
-
-      {/* Drawer panel */}
-      <Animated.View
-        pointerEvents={open ? "auto" : "none"}
-        style={{
-          position: "absolute",
-          top: 0,
-          bottom: 0,
-          left: 0,
-          width: PANEL_W,
-          backgroundColor: PANEL_BG,
-          paddingTop: insets.top + 4,
-          paddingHorizontal: 14,
-          paddingBottom: Math.max(insets.bottom, 14),
-          transform: [{ translateX }],
-          borderRightWidth: 1,
-          borderRightColor: HAIRLINE,
-        }}
-      >
-        <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("drawer.closeA11y")}
-            onPress={() => setOpen(false)}
-            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", marginLeft: -10 }}
-          >
-            <IconClose color={colors.textSecondary} />
-          </Pressable>
-          <Text style={{ fontSize: 14.5, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
-            Braavolabs
-          </Text>
-        </View>
-
-        <View style={{ gap: 2, marginTop: 10 }}>{primary.map(row)}</View>
-
-        <Text
-          style={{
-            fontSize: 13,
-            color: colors.textFaint,
-            fontFamily: "Inter_400Regular",
-            paddingHorizontal: 12,
-            paddingTop: 20,
-            paddingBottom: 6,
-          }}
-        >
-          {t("drawer.workspace")}
-        </Text>
-        <View style={{ gap: 2 }}>{workspace.map(row)}</View>
-
-        {/* Account footer — real identity from the store, no invented data. */}
-        <View
-          style={{
-            marginTop: "auto",
-            minHeight: 56,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 11,
-            borderTopWidth: 1,
-            borderTopColor: HAIRLINE,
-            paddingHorizontal: 12,
-          }}
-        >
-          <View
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: 15,
-              backgroundColor: "#12151d",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text style={{ fontSize: 12, fontFamily: "SpaceGrotesk_500Medium", color: colors.cyanLight }}>
-              {initials(user?.name || user?.email || "•")}
-            </Text>
-          </View>
-          <Text
-            numberOfLines={1}
-            style={{ flex: 1, fontSize: 14, color: colors.textPrimary, fontFamily: "Inter_400Regular" }}
-          >
-            {user?.email ?? ""}
-          </Text>
-        </View>
-      </Animated.View>
-    </View>
+    </DrawerHost>
   );
 }

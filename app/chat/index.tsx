@@ -19,11 +19,11 @@ import {
   toAssistantMessage,
   QUICK_ACTION_KEYS,
   QUICK_ACTION_PROMPT_KEYS,
-  type ChatMessage,
 } from "../../lib/chat";
 import { colors } from "../../lib/theme";
 import { useT } from "../../lib/i18n";
 import { BackHeader } from "../../components/BackHeader";
+import { DrawerHost } from "../../components/DrawerHost";
 import { ReportOutputRow } from "../../components/ReportOutput";
 
 /**
@@ -56,7 +56,11 @@ export default function ChatScreen() {
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
   const offlineMode = useAppStore((s) => s.offlineMode);
 
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // Persisted in the store (not local state) so leaving Chat via the drawer —
+  // the only way to reach another drawer destination — doesn't destroy a
+  // thread the user paid for. lib/store.ts caps what's actually persisted.
+  const messages = useAppStore((s) => s.chatMessages);
+  const setMessages = useAppStore((s) => s.setChatMessages);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   /** Synchronous in-flight latch — `busy` state only lands after a commit, so
@@ -81,14 +85,20 @@ export default function ChatScreen() {
       inFlight.current = true;
       Haptics.selectionAsync();
       const now = Date.now();
-      setMessages((m) => [...m, { id: `u${now}`, role: "user", text: prompt, at: now }]);
+      // useAppStore.getState() (not the `messages` closure) so two updates in
+      // the same tick both append onto the true latest state — the same
+      // guarantee the old setMessages(prev => ...) functional form gave us.
+      setMessages([...useAppStore.getState().chatMessages, { id: `u${now}`, role: "user", text: prompt, at: now }]);
       setDraft("");
       setBusy(true);
       scrollToEnd();
 
       try {
         const raw = await api.cascade(token, prompt);
-        setMessages((m) => [...m, toAssistantMessage(raw, Date.now(), t("chat.emptyAnswer"))]);
+        setMessages([
+          ...useAppStore.getState().chatMessages,
+          toAssistantMessage(raw, Date.now(), t("chat.emptyAnswer")),
+        ]);
       } catch (e) {
         const at = Date.now();
         const text2 =
@@ -100,7 +110,7 @@ export default function ChatScreen() {
                 rateLimited: t("chat.errRateLimited"),
                 generic: t("chat.errGeneric"),
               });
-        setMessages((m) => [...m, { id: `e${at}`, role: "error", text: text2, at }]);
+        setMessages([...useAppStore.getState().chatMessages, { id: `e${at}`, role: "error", text: text2, at }]);
       } finally {
         inFlight.current = false;
         setBusy(false);
@@ -111,177 +121,179 @@ export default function ChatScreen() {
   );
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.voidBase }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <BackHeader title={t("drawer.chat")} />
-
-      {/* Honesty banner: offline mode is on, but no on-device model is wired
-          yet, so this screen still routes to the cloud. Never silent. */}
-      {offlineMode ? (
-        <Text
-          style={{
-            fontFamily: "Inter_400Regular",
-            fontSize: 12.5,
-            color: colors.warning,
-            paddingHorizontal: 18,
-            paddingBottom: 6,
-            lineHeight: 18,
-          }}
-        >
-          {t("chat.offlineCloudNotice")}
-        </Text>
-      ) : null}
-
-      <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 18, gap: 18 }}
-        keyboardDismissMode="interactive"
+    <DrawerHost side="right">
+      <KeyboardAvoidingView
+        style={{ flex: 1, backgroundColor: colors.voidBase }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        {messages.length === 0 ? (
-          <View style={{ gap: 14, paddingTop: 10 }}>
-            <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textMuted, lineHeight: 21 }}>
-              {t("chat.intro")}
-            </Text>
-            <View>
-              {QUICK_ACTION_KEYS.map((k) => (
-                <Pressable
-                  key={k}
-                  accessibilityRole="button"
-                  accessibilityLabel={t(k)}
-                  onPress={() => void send(t(QUICK_ACTION_PROMPT_KEYS[k]))}
-                  style={({ pressed }) => ({
-                    opacity: pressed ? 0.6 : 1,
-                    minHeight: 48,
-                    justifyContent: "center",
-                    borderTopWidth: 1,
-                    borderTopColor: HAIRLINE,
-                  })}
-                >
-                  <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14, color: "#c9cfda" }}>{t(k)}</Text>
-                </Pressable>
-              ))}
+        <BackHeader title={t("drawer.chat")} />
+
+        {/* Honesty banner: offline mode is on, but no on-device model is wired
+            yet, so this screen still routes to the cloud. Never silent. */}
+        {offlineMode ? (
+          <Text
+            style={{
+              fontFamily: "Inter_400Regular",
+              fontSize: 12.5,
+              color: colors.warning,
+              paddingHorizontal: 18,
+              paddingBottom: 6,
+              lineHeight: 18,
+            }}
+          >
+            {t("chat.offlineCloudNotice")}
+          </Text>
+        ) : null}
+
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 18, gap: 18 }}
+          keyboardDismissMode="interactive"
+        >
+          {messages.length === 0 ? (
+            <View style={{ gap: 14, paddingTop: 10 }}>
+              <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textMuted, lineHeight: 21 }}>
+                {t("chat.intro")}
+              </Text>
+              <View>
+                {QUICK_ACTION_KEYS.map((k) => (
+                  <Pressable
+                    key={k}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(k)}
+                    onPress={() => void send(t(QUICK_ACTION_PROMPT_KEYS[k]))}
+                    style={({ pressed }) => ({
+                      opacity: pressed ? 0.6 : 1,
+                      minHeight: 48,
+                      justifyContent: "center",
+                      borderTopWidth: 1,
+                      borderTopColor: HAIRLINE,
+                    })}
+                  >
+                    <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14, color: "#c9cfda" }}>{t(k)}</Text>
+                  </Pressable>
+                ))}
+              </View>
             </View>
-          </View>
-        ) : (
-          messages.map((m) =>
-            m.role === "user" ? (
-              <View key={m.id} style={{ alignItems: "flex-end" }}>
-                <View
-                  style={{
-                    maxWidth: "82%",
-                    backgroundColor: "#151a24",
-                    borderRadius: 20,
-                    paddingHorizontal: 15,
-                    paddingVertical: 11,
-                  }}
-                >
-                  <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textPrimary }}>
+          ) : (
+            messages.map((m) =>
+              m.role === "user" ? (
+                <View key={m.id} style={{ alignItems: "flex-end" }}>
+                  <View
+                    style={{
+                      maxWidth: "82%",
+                      backgroundColor: "#151a24",
+                      borderRadius: 20,
+                      paddingHorizontal: 15,
+                      paddingVertical: 11,
+                    }}
+                  >
+                    <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textPrimary }}>
+                      {m.text}
+                    </Text>
+                  </View>
+                </View>
+              ) : m.role === "assistant" ? (
+                <View key={m.id} style={{ gap: 6 }}>
+                  <Text
+                    style={{
+                      fontFamily: "Inter_400Regular",
+                      fontSize: 14.5,
+                      color: "#dfe3ea",
+                      lineHeight: 22,
+                    }}
+                  >
                     {m.text}
                   </Text>
+                  {m.meta ? (
+                    <Text style={{ fontFamily: "SpaceMono_400Regular", fontSize: 11, color: colors.textFaint }}>
+                      {m.meta}
+                    </Text>
+                  ) : null}
+                  {/* Apple 1.2 / Play AI-GC: a VISIBLE reporting affordance per
+                      answer, using the same component + reason enum as run
+                      output — a long-press-only path is not discoverable. */}
+                  <ReportOutputRow target={`chat:${m.id}`} />
                 </View>
-              </View>
-            ) : m.role === "assistant" ? (
-              <View key={m.id} style={{ gap: 6 }}>
+              ) : (
                 <Text
-                  style={{
-                    fontFamily: "Inter_400Regular",
-                    fontSize: 14.5,
-                    color: "#dfe3ea",
-                    lineHeight: 22,
-                  }}
+                  key={m.id}
+                  style={{ fontFamily: "Inter_400Regular", fontSize: 13.5, color: colors.warning, lineHeight: 20 }}
                 >
                   {m.text}
                 </Text>
-                {m.meta ? (
-                  <Text style={{ fontFamily: "SpaceMono_400Regular", fontSize: 11, color: colors.textFaint }}>
-                    {m.meta}
-                  </Text>
-                ) : null}
-                {/* Apple 1.2 / Play AI-GC: a VISIBLE reporting affordance per
-                    answer, using the same component + reason enum as run
-                    output — a long-press-only path is not discoverable. */}
-                <ReportOutputRow target={`chat:${m.id}`} />
-              </View>
-            ) : (
-              <Text
-                key={m.id}
-                style={{ fontFamily: "Inter_400Regular", fontSize: 13.5, color: colors.warning, lineHeight: 20 }}
-              >
-                {m.text}
+              ),
+            )
+          )}
+
+          {busy && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
+              <ActivityIndicator size="small" color={colors.warning} />
+              <Text style={{ fontFamily: "SpaceMono_400Regular", fontSize: 12, color: colors.textFaint }}>
+                {t("chat.thinking")}
               </Text>
-            ),
-          )
-        )}
+            </View>
+          )}
 
-        {busy && (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
-            <ActivityIndicator size="small" color={colors.warning} />
-            <Text style={{ fontFamily: "SpaceMono_400Regular", fontSize: 12, color: colors.textFaint }}>
-              {t("chat.thinking")}
+          {messages.length > 0 && (
+            <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint, lineHeight: 18 }}>
+              {t("chat.desktopNudge")}
             </Text>
-          </View>
-        )}
+          )}
+        </ScrollView>
 
-        {messages.length > 0 && (
-          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint, lineHeight: 18 }}>
-            {t("chat.desktopNudge")}
-          </Text>
-        )}
-      </ScrollView>
-
-      {/* Composer — pill row (comp 01) */}
-      <View style={{ paddingHorizontal: 14, paddingBottom: Math.max(insets.bottom, 14), paddingTop: 4 }}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 10,
-            borderWidth: 1,
-            borderColor: "#232a3a",
-            borderRadius: 26,
-            paddingLeft: 18,
-            paddingRight: 6,
-            paddingVertical: 6,
-            backgroundColor: "#0d0f15",
-          }}
-        >
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={t("chat.placeholder")}
-            placeholderTextColor={colors.textFaint}
-            multiline
+        {/* Composer — pill row (comp 01) */}
+        <View style={{ paddingHorizontal: 14, paddingBottom: Math.max(insets.bottom, 14), paddingTop: 4 }}>
+          <View
             style={{
-              flex: 1,
-              maxHeight: 110,
-              fontFamily: "Inter_400Regular",
-              fontSize: 14.5,
-              color: colors.textPrimary,
-              paddingVertical: 6,
-            }}
-            accessibilityLabel={t("chat.placeholder")}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("chat.send")}
-            accessibilityState={{ disabled: busy || !draft.trim() }}
-            onPress={() => void send(draft)}
-            disabled={busy || !draft.trim()}
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 20,
+              flexDirection: "row",
               alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: busy || !draft.trim() ? "#232a3a" : colors.cyanBright,
+              gap: 10,
+              borderWidth: 1,
+              borderColor: "#232a3a",
+              borderRadius: 26,
+              paddingLeft: 18,
+              paddingRight: 6,
+              paddingVertical: 6,
+              backgroundColor: "#0d0f15",
             }}
           >
-            <IconSend />
-          </Pressable>
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              placeholder={t("chat.placeholder")}
+              placeholderTextColor={colors.textFaint}
+              multiline
+              style={{
+                flex: 1,
+                maxHeight: 110,
+                fontFamily: "Inter_400Regular",
+                fontSize: 14.5,
+                color: colors.textPrimary,
+                paddingVertical: 6,
+              }}
+              accessibilityLabel={t("chat.placeholder")}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("chat.send")}
+              accessibilityState={{ disabled: busy || !draft.trim() }}
+              onPress={() => void send(draft)}
+              disabled={busy || !draft.trim()}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: busy || !draft.trim() ? "#232a3a" : colors.cyanBright,
+              }}
+            >
+              <IconSend />
+            </Pressable>
+          </View>
         </View>
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </DrawerHost>
   );
 }

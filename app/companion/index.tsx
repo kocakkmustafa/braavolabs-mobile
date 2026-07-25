@@ -9,6 +9,7 @@ import { colors } from "../../lib/theme";
 import { timeAgo } from "../../lib/timeAgo";
 import { useT } from "../../lib/i18n";
 import { BackHeader } from "../../components/BackHeader";
+import { DrawerHost } from "../../components/DrawerHost";
 import { StatusDot } from "../../components/StatusDot";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
@@ -135,45 +136,47 @@ export default function CompanionListScreen() {
   const running = sessions.filter((s) => s.status === "running").length;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
-      <BackHeader title={t("companion.title")} />
+    <DrawerHost side="right">
+      <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+        <BackHeader title={t("companion.title")} />
 
-      <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 4, paddingBottom: 40 }}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.cobaltGlow} />
-        }
-      >
-        {!loaded ? (
-          <View style={{ gap: 12, paddingTop: 8 }}>
-            <Skeleton height={48} radius={10} />
-            <Skeleton height={48} radius={10} />
-          </View>
-        ) : sessions.length === 0 ? (
-          <EmptyState
-            icon="devices"
-            title={t("companion.emptyTitle")}
-            description={t("companion.emptyDesc")}
-          />
-        ) : (
-          <>
-            {/* comp 02: one quiet summary line above the list */}
-            <Text
-              style={{
-                fontFamily: "Inter_400Regular",
-                fontSize: 13,
-                color: colors.textMuted,
-                paddingBottom: 12,
-              }}
-            >
-              {t("companion.summary", { total: String(sessions.length), running: String(running) })}
-            </Text>
-            {sessions.map((s) => (
-              <SessionRow key={s.sessionId} session={s} onPress={() => openSession(s)} />
-            ))}
-          </>
-        )}
-      </ScrollView>
-    </View>
+        <ScrollView
+          contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 4, paddingBottom: 40 }}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.cobaltGlow} />
+          }
+        >
+          {!loaded ? (
+            <View style={{ gap: 12, paddingTop: 8 }}>
+              <Skeleton height={48} radius={10} />
+              <Skeleton height={48} radius={10} />
+            </View>
+          ) : sessions.length === 0 ? (
+            <EmptyState
+              icon="devices"
+              title={t("companion.emptyTitle")}
+              description={t("companion.emptyDesc")}
+            />
+          ) : (
+            <>
+              {/* comp 02: one quiet summary line above the list */}
+              <Text
+                style={{
+                  fontFamily: "Inter_400Regular",
+                  fontSize: 13,
+                  color: colors.textMuted,
+                  paddingBottom: 12,
+                }}
+              >
+                {t("companion.summary", { total: String(sessions.length), running: String(running) })}
+              </Text>
+              {sessions.map((s) => (
+                <SessionRow key={s.sessionId} session={s} onPress={() => openSession(s)} />
+              ))}
+            </>
+          )}
+        </ScrollView>
+      </View>
+    </DrawerHost>
   );
 }
