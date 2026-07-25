@@ -25,7 +25,7 @@ Accounts (already provisioned, just confirm you can sign in):
 ## 1 · Build (20 min wall time + cloud time)
 
 ```bash
-cd "/Users/mustafakaankocak/Documents/YULAlab-AI/Projects/Apps/Braavo"
+cd "/Users/mustafakaankocak/Documents/YULAlab-AI/ventures/braavolabs/mobile"
 
 eas whoami                # confirm signed in
 expo-doctor               # should report 17/17 pass — investigate anything red
