@@ -2,6 +2,14 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { secureStorage } from "./secureStorage";
 import { api, setApiRefreshHook, setOfflineModeAccessor } from "./api";
+import type { ChatMessage } from "./chat";
+
+/**
+ * Cap on the mobile Ask thread kept in the (encrypted, but still
+ * size-conscious) secure store — a long-running thread must not bloat it
+ * unboundedly. Applied inside setChatMessages(), not at call sites.
+ */
+const MAX_PERSISTED_CHAT_MESSAGES = 40;
 
 interface AppState {
   token: string | null;
@@ -19,6 +27,16 @@ interface AppState {
    * on logout.
    */
   offlineMode: boolean;
+  /**
+   * Mobile Ask (chat) thread — persisted so leaving Chat via the drawer (the
+   * only way to reach another drawer destination now that DrawerHost covers
+   * it too) doesn't destroy a thread the user paid for. UNLIKE offlineMode,
+   * this is per-ACCOUNT, not a device preference: clearAuth() clears it, so
+   * the next sign-in on this device never sees a previous account's
+   * conversation. setChatMessages() caps what actually reaches the secure
+   * store (MAX_PERSISTED_CHAT_MESSAGES) so a long thread can't bloat it.
+   */
+  chatMessages: ChatMessage[];
   /**
    * Companion (v2 drawer IA) device preferences — like offlineMode these are
    * DEVICE settings, not session state: clearAuth() leaves them untouched.
@@ -53,6 +71,8 @@ interface AppState {
   setOfflineMode: (offlineMode: boolean) => void;
   setApprovalsOnPhone: (v: boolean) => void;
   setReduceMotionPref: (v: boolean) => void;
+  setChatMessages: (messages: ChatMessage[]) => void;
+  clearChatMessages: () => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -64,6 +84,7 @@ export const useAppStore = create<AppState>()(
       user: null,
       hydrated: false,
       offlineMode: false,
+      chatMessages: [],
       approvalsOnPhone: true,
       reduceMotionPref: false,
       aiConsentAt: null,
@@ -75,12 +96,28 @@ export const useAppStore = create<AppState>()(
       // Reset aiConsentAt on sign-out: it is persisted, so without this a
       // previous account's consent timestamp could rehydrate and pass the
       // run-trigger gate for the NEXT user before /users/me corrects it.
+      // chatMessages is reset for the same reason — it's per-account (see
+      // the field doc comment above), unlike offlineMode/approvalsOnPhone/
+      // reduceMotionPref, which are device prefs clearAuth leaves alone.
       clearAuth: () =>
-        set({ token: null, tenantId: null, refreshToken: null, user: null, aiConsentAt: null }),
+        set({
+          token: null,
+          tenantId: null,
+          refreshToken: null,
+          user: null,
+          aiConsentAt: null,
+          chatMessages: [],
+        }),
       setUser: (user) => set({ user }),
       setOfflineMode: (offlineMode) => set({ offlineMode }),
       setApprovalsOnPhone: (v) => set({ approvalsOnPhone: v }),
       setReduceMotionPref: (v) => set({ reduceMotionPref: v }),
+      // Capped here (not at call sites) so every caller automatically stays
+      // within MAX_PERSISTED_CHAT_MESSAGES regardless of how large an array
+      // it passes in.
+      setChatMessages: (messages) =>
+        set({ chatMessages: messages.slice(-MAX_PERSISTED_CHAT_MESSAGES) }),
+      clearChatMessages: () => set({ chatMessages: [] }),
     }),
     {
       name: "braavolabs-auth",
