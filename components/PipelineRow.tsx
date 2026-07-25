@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 import { StatusDot } from "./StatusDot";
 import { colors } from "../lib/theme";
 import { useT } from "../lib/i18n";
+import { jobState, JOB_STATE_DOT, JOB_STATE_LABEL_KEY } from "../lib/pipelines";
 import type { Pipeline } from "../lib/api";
 
 interface PipelineRowProps {
@@ -12,22 +13,17 @@ interface PipelineRowProps {
   isLast?: boolean;
 }
 
-const STATUS_DOT: Record<string, Parameters<typeof StatusDot>[0]["status"]> = {
-  ACTIVE: "running",
-  RUNNING: "running",
-  PAUSED: "paused",
-  COMPLETED: "completed",
-  FAILED: "failed",
-  DRAFT: "draft",
-};
+// Was a map keyed on `pipeline.status`, which no endpoint sends: the
+// `?? "DRAFT"` fallback meant every live, scheduled job announced itself as
+// a draft — to the eye and to screen readers. State now comes from fields
+// that exist (lib/pipelines.ts).
 
 export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
   const t = useT();
   const router = useRouter();
-  const upper = (pipeline.status ?? "DRAFT").toUpperCase();
-  const dotStatus = STATUS_DOT[upper] ?? "draft";
-  const ping = upper === "ACTIVE" || upper === "RUNNING";
-  const statusLabel = t(`status.${upper.toLowerCase()}`);
+  const state = jobState(pipeline);
+  const dotStatus = JOB_STATE_DOT[state];
+  const statusLabel = t(JOB_STATE_LABEL_KEY[state]);
 
   return (
     <Pressable
@@ -91,7 +87,8 @@ export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
             >
               {pipeline.name}
             </Text>
-            <StatusDot status={dotStatus} ping={ping} size={7} />
+            {/* No ping — a pipeline record cannot prove anything is executing. */}
+          <StatusDot status={dotStatus} size={7} />
           </View>
           <Text
             style={{

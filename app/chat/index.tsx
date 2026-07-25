@@ -14,12 +14,7 @@ import { Svg, Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppStore } from "../../lib/store";
 import { api, ApiError, OfflineBlockedError } from "../../lib/api";
-import {
-  chatErrorText,
-  toAssistantMessage,
-  QUICK_ACTION_KEYS,
-  QUICK_ACTION_PROMPT_KEYS,
-} from "../../lib/chat";
+import { chatErrorText, toAssistantMessage } from "../../lib/chat";
 import { colors } from "../../lib/theme";
 import { useT } from "../../lib/i18n";
 import { BackHeader } from "../../components/BackHeader";
@@ -151,29 +146,25 @@ export default function ChatScreen() {
           keyboardDismissMode="interactive"
         >
           {messages.length === 0 ? (
-            <View style={{ gap: 14, paddingTop: 10 }}>
+            /* Empty state states the scope instead of advertising three
+               questions the cascade cannot answer — see lib/chat.ts. */
+            <View style={{ gap: 12, paddingTop: 10 }}>
               <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textMuted, lineHeight: 21 }}>
                 {t("chat.intro")}
               </Text>
-              <View>
-                {QUICK_ACTION_KEYS.map((k) => (
-                  <Pressable
-                    key={k}
-                    accessibilityRole="button"
-                    accessibilityLabel={t(k)}
-                    onPress={() => void send(t(QUICK_ACTION_PROMPT_KEYS[k]))}
-                    style={({ pressed }) => ({
-                      opacity: pressed ? 0.6 : 1,
-                      minHeight: 48,
-                      justifyContent: "center",
-                      borderTopWidth: 1,
-                      borderTopColor: HAIRLINE,
-                    })}
-                  >
-                    <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14, color: "#c9cfda" }}>{t(k)}</Text>
-                  </Pressable>
-                ))}
-              </View>
+              <Text
+                style={{
+                  fontFamily: "Inter_400Regular",
+                  fontSize: 13,
+                  color: colors.textFaint,
+                  lineHeight: 19,
+                  borderTopWidth: 1,
+                  borderTopColor: HAIRLINE,
+                  paddingTop: 12,
+                }}
+              >
+                {t("chat.scopeNote")}
+              </Text>
             </View>
           ) : (
             messages.map((m) =>

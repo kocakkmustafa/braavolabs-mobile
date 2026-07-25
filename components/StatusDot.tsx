@@ -64,7 +64,9 @@ export function StatusDot({ status, color, size = 8, ping }: StatusDotProps) {
     const loop = Animated.loop(
       Animated.parallel([
         Animated.timing(scale, {
-          toValue: 2.5,
+          // 1 → 3: the ring is the dot's size now (see the style below), so
+          // this is the whole travel, not an extra multiple on top of it.
+          toValue: 3,
           duration: 2000,
           useNativeDriver: true,
         }),
@@ -97,13 +99,21 @@ export function StatusDot({ status, color, size = 8, ping }: StatusDotProps) {
       {ping && !reduced && (
         <Animated.View
           pointerEvents="none"
+          // The ring must START at the dot's own size and grow OUT of it.
+          // It used to be laid out at 3× the dot before any scaling, so at
+          // the top of each 2s cycle it appeared as a solid 50%-opacity disc
+          // three times the dot, painted over whatever sat next to it — the
+          // header status line, the metric caption, the company name (seen
+          // live 2026-07-26, in every locale). Same geometry as the dot +
+          // scale 1→3 keeps it invisible at rest and never covers a
+          // neighbour at high opacity.
           style={{
             position: "absolute",
-            top: -size,
-            left: -size,
-            width: size * 3,
-            height: size * 3,
-            borderRadius: size * 1.5,
+            top: 0,
+            left: 0,
+            width: size,
+            height: size,
+            borderRadius: size / 2,
             backgroundColor: resolved,
             opacity,
             transform: [{ scale }],

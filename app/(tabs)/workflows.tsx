@@ -10,6 +10,7 @@ import { colors, gradients, radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { currency, percent } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
+import { describeJob, jobState, JOB_STATE_DOT, JOB_STATE_LABEL_KEY } from "../../lib/pipelines";
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
 import { GlassCard } from "../../components/GlassCard";
@@ -23,14 +24,10 @@ import { useT, errorMessage } from "../../lib/i18n";
 
 type DotStatus = "running" | "completed" | "failed" | "paused" | "draft";
 
-const PIPELINE_DOT: Record<string, DotStatus> = {
-  ACTIVE: "running",
-  RUNNING: "running",
-  PAUSED: "paused",
-  COMPLETED: "completed",
-  FAILED: "failed",
-  DRAFT: "draft",
-};
+// PIPELINE_DOT removed: it keyed off `pipeline.status`, which no endpoint
+// sends, so every lookup fell through to "draft". Pipeline rows now derive
+// their dot from JOB_STATE_DOT (lib/pipelines.ts). RUN_DOT below stays —
+// runs really do carry a status.
 
 const RUN_DOT: Record<string, DotStatus> = {
   RUNNING: "running",
@@ -140,16 +137,19 @@ export default function WorkflowsScreen() {
     [token, triggeringId, router, aiConsentAt, setConsentSheetVisible, t],
   );
 
-  const runningCount = pipelines.filter(
-    (p) => p.status?.toUpperCase() === "RUNNING" || p.status?.toUpperCase() === "ACTIVE",
-  ).length;
+  // Was `status === RUNNING|ACTIVE`, which no endpoint ever sends — the
+  // counter was structurally incapable of leaving zero. "How many are
+  // running right now" is a property of RUNS, not of pipeline records, and
+  // nothing here carries it. Count what the payload can actually prove:
+  // jobs that are enabled AND on a schedule.
+  const scheduledCount = pipelines.filter((p) => jobState(p) === "scheduled").length;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
       <Header
         title={t("nav.workflowsTitle")}
-        subtitle={t("workflows.subtitle", { running: runningCount, total: stats.totalRuns })}
+        subtitle={t("workflows.subtitle", { scheduled: scheduledCount, total: stats.totalRuns })}
       />
 
       <ScrollView
@@ -192,12 +192,12 @@ export default function WorkflowsScreen() {
         ) : (
           <View style={{ gap: 10, marginBottom: 14 }}>
             {pipelines.map((p) => {
-              const upper = (p.status ?? "DRAFT").toUpperCase();
-              const dotStatus = PIPELINE_DOT[upper] ?? "draft";
-              const isLive = upper === "RUNNING" || upper === "ACTIVE";
+              // Derived from real fields (enabled / trigger / lastRunAt) —
+              // see lib/pipelines.ts for why `p.status` must not be read.
+              const state = jobState(p);
+              const dotStatus = JOB_STATE_DOT[state];
               const isTriggering = triggeringId === p.id;
-              // Derive schedule hint from description or name heuristics
-              const scheduleHint = p.description ?? null;
+              const caption = describeJob(p);
 
               return (
                 <ForgeRow
@@ -208,7 +208,9 @@ export default function WorkflowsScreen() {
                   }}
                 >
                   {/* status dot */}
-                  <StatusDot status={dotStatus} ping={isLive} size={9} />
+                  {/* No ping: a pipeline record cannot tell us anything is
+                      executing right now, so a live pulse would be theatre. */}
+                  <StatusDot status={dotStatus} size={9} />
 
                   {/* name + meta */}
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -234,7 +236,7 @@ export default function WorkflowsScreen() {
                         letterSpacing: 0.1,
                       }}
                     >
-                      {`${t("workflows.stepCount", { n: p.steps?.length ?? 0 })}${scheduleHint ? ` · ${scheduleHint}` : ""}`}
+                      {`${t(JOB_STATE_LABEL_KEY[state])} · ${t("workflows.stepCount", { n: p.steps?.length ?? 0 })}${caption.agoFrom ? ` · ${timeAgo(caption.agoFrom)}` : ""}`}
                     </Text>
                   </View>
 
@@ -337,7 +339,11 @@ export default function WorkflowsScreen() {
                         fontFamily: "Inter_600SemiBold",
                       }}
                     >
-                      {`run_${r.id.slice(0, 6)}`}
+                      {/* The workflow's name, not a truncated database id:
+                          "run_cmrypm" tells the owner nothing about which of
+                          their jobs this was. Falls back to the short id only
+                          when the pipeline is not in the list we loaded. */}
+                      {pipelines.find((p) => p.id === r.pipelineId)?.name ?? `run_${r.id.slice(0, 6)}`}
                     </Text>
                     <Text
                       style={{

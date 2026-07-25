@@ -38,6 +38,7 @@ import { Header } from "../../components/Header";
 import { GlassCard } from "../../components/GlassCard";
 import { CompanyRow } from "../../components/CompanyRow";
 import { ActivityRow } from "../../components/ActivityRow";
+import { filterActivity } from "../../lib/activity";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { StatusDot } from "../../components/StatusDot";
@@ -218,6 +219,11 @@ function ForgeRunRow({ run, onPress }: ForgeRunRowProps) {
                 color: colors.textPrimary,
               }}
             >
+              {/* Still the short run id here: this section only lists RUNNING
+                  runs (usually none), and naming them would cost the dashboard
+                  another polled request purely for a label. Workflows → Recent
+                  runs shows the workflow name, where pipelines are already
+                  loaded. */}
               {`run_${run.id.slice(0, 8)}`}
             </Text>
             <Text
@@ -560,8 +566,11 @@ export default function DashboardScreen() {
       api.finance(token).then((d) => { setFinance(d); return true; }).catch(() => false),
       api.listCompanies(token).then((d) => { setCompanies(d); return true; }).catch(() => false),
       api
-        .activityLog(token, 10, 0)
-        .then((d) => { setLogs(d.logs ?? []); return true; })
+        // Fetch a wider page than we render: the audit log includes the
+        // app's own reads, so filtering a 10-row page left almost nothing.
+        // filterActivity drops read-shaped verbs — see lib/activity.ts.
+        .activityLog(token, 40, 0)
+        .then((d) => { setLogs(filterActivity(d.logs ?? [], 10)); return true; })
         .catch(() => false),
       api.me(token).then((d) => { setMe(d); return true; }).catch(() => false),
       api

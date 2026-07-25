@@ -4,8 +4,6 @@ import {
   chatErrorText,
   formatCost,
   toAssistantMessage,
-  QUICK_ACTION_KEYS,
-  QUICK_ACTION_PROMPT_KEYS,
 } from "./chat";
 
 const TEXTS = {
@@ -90,13 +88,5 @@ describe("chatErrorText", () => {
 
   it("a 400 that is NOT about providers stays generic", () => {
     expect(chatErrorText({ status: 400, message: "prompt too long" }, TEXTS)).toBe("GENERIC");
-  });
-});
-
-describe("quick actions", () => {
-  it("every action has a prompt key", () => {
-    for (const k of QUICK_ACTION_KEYS) {
-      expect(QUICK_ACTION_PROMPT_KEYS[k]).toBeTruthy();
-    }
   });
 });

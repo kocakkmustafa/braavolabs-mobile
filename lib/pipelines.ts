@@ -61,3 +61,43 @@ export function describeJob(job: JobLike): JobCaption {
   }
   return { labelKey: "job.manual", agoFrom: null, tone: "quiet" };
 }
+
+/**
+ * Lifecycle state of a job, for the dot + label on list rows.
+ *
+ * WHY NOT `pipeline.status`: it is not on the wire (see lib/api.ts). Screens
+ * read it as `(p.status ?? "DRAFT")`, which never resolves to anything but
+ * DRAFT — so every live, enabled, scheduled job in the Workflows list drew a
+ * grey "draft" dot and announced itself as a draft to screen readers, and the
+ * "N running" counter (`status === RUNNING|ACTIVE`) was structurally
+ * incapable of ever leaving zero. Derived here from fields that exist.
+ *
+ * Note what is deliberately NOT here: "running". Whether a pipeline is
+ * executing right now is a property of its RUNS, not of the pipeline record,
+ * and no pipeline endpoint carries it. Inventing it from `lastRunAt` would be
+ * a guess dressed as a fact.
+ */
+export type JobState = "scheduled" | "manual" | "paused" | "stalled";
+
+export function jobState(job: JobLike): JobState {
+  if (job.enabled === false) return "paused";
+  const scheduled = (job.trigger ?? "").toUpperCase() === "SCHEDULED";
+  if (scheduled) return job.lastRunAt ? "scheduled" : "stalled";
+  return "manual";
+}
+
+/** StatusDot name per state — `stalled` borrows the failure colour on purpose. */
+export const JOB_STATE_DOT: Record<JobState, "completed" | "paused" | "draft" | "failed"> = {
+  scheduled: "completed",
+  manual: "draft",
+  paused: "paused",
+  stalled: "failed",
+};
+
+/** i18n key per state. */
+export const JOB_STATE_LABEL_KEY: Record<JobState, string> = {
+  scheduled: "job.stateScheduled",
+  manual: "job.stateManual",
+  paused: "job.statePaused",
+  stalled: "job.stateStalled",
+};
