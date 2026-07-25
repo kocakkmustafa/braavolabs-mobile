@@ -30,7 +30,6 @@ import { colors, radii } from "../../lib/theme";
 import { useT, errorMessage } from "../../lib/i18n";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
-import { GlassCard } from "../../components/GlassCard";
 import { StatusDot } from "../../components/StatusDot";
 import { Icon } from "../../components/Icon";
 import { Button } from "../../components/Button";
@@ -448,7 +447,7 @@ export default function CompanionDetailScreen() {
         trailing={
           <Pressable
             onPress={confirmKill}
-            disabled={killBusy || !isLive}
+            disabled={killBusy || !isLive || !approvalsOnPhone}
             accessibilityRole="button"
             accessibilityLabel={t("companion.kill")}
             style={({ pressed }) => ({
@@ -498,7 +497,7 @@ export default function CompanionDetailScreen() {
         )}
       </ScrollView>
 
-      {isLive ? (
+      {isLive && approvalsOnPhone ? (
         <CompanionSteerComposer
           value={steer}
           onChange={setSteer}

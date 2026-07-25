@@ -730,7 +730,7 @@ export default function DashboardScreen() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingBottom: 120,
+          paddingBottom: 32,
         }}
         refreshControl={
           <RefreshControl
@@ -820,7 +820,7 @@ export default function DashboardScreen() {
               action={t("dashboard.viewArrow")}
               onAction={() => {
                 Haptics.selectionAsync();
-                router.push("/(tabs)/companies");
+                router.replace("/(tabs)/companies");
               }}
             >
               {t("dashboard.liveRuns")}
@@ -866,7 +866,7 @@ export default function DashboardScreen() {
           <>
             <SectLabel
               action={t("dashboard.viewAll")}
-              onAction={() => router.push("/(tabs)/companies")}
+              onAction={() => router.replace("/(tabs)/companies")}
             >
               {t("home.yourCompanies")}
             </SectLabel>

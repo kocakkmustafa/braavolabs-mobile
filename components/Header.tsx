@@ -27,7 +27,12 @@ export function Header({ title, subtitle, showLogo, live, trailing }: HeaderProp
     <View
       style={{
         paddingTop: insets.top + 14,
-        paddingHorizontal: 20,
+        // The v2 shell renders a 44pt floating menu button at top-left, ON TOP
+        // of every screen (it is a sibling of <Slot/>). Without this leading
+        // inset it covers the first glyphs of the title — and the helmet logo
+        // on Dashboard entirely.
+        paddingLeft: 68,
+        paddingRight: 20,
         paddingBottom: 12,
         flexDirection: "row",
         alignItems: "flex-start",

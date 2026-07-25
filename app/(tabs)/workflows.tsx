@@ -153,7 +153,7 @@ export default function WorkflowsScreen() {
       />
 
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 120 }}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 32 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

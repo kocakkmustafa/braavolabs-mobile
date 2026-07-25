@@ -253,7 +253,7 @@ export default function MoreScreen() {
       />
 
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 110 }}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 32 }}
         showsVerticalScrollIndicator={false}
       >
         {/* ── MONITOR group ──────────────────────────────────────── */}

@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -25,6 +24,7 @@ import {
 import { colors } from "../../lib/theme";
 import { useT } from "../../lib/i18n";
 import { BackHeader } from "../../components/BackHeader";
+import { ReportOutputRow } from "../../components/ReportOutput";
 
 /**
  * Mobile Ask (comp 01) — quick questions from the phone. Text-first: no
@@ -54,10 +54,14 @@ export default function ChatScreen() {
   const token = useAppStore((s) => s.token);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
+  const offlineMode = useAppStore((s) => s.offlineMode);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Synchronous in-flight latch — `busy` state only lands after a commit, so
+   *  two taps in the same frame both passed the state guard and double-spent. */
+  const inFlight = useRef(false);
   const scrollRef = useRef<ScrollView | null>(null);
 
   const scrollToEnd = () => requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
@@ -65,7 +69,7 @@ export default function ChatScreen() {
   const send = useCallback(
     async (text: string) => {
       const prompt = text.trim();
-      if (!prompt || busy || !token) return;
+      if (!prompt || inFlight.current || busy || !token) return;
 
       // Apple 5.1.2(i): no AI egress before the data-sharing consent is
       // confirmed — same gate the run-triggering surfaces use.
@@ -74,6 +78,7 @@ export default function ChatScreen() {
         return;
       }
 
+      inFlight.current = true;
       Haptics.selectionAsync();
       const now = Date.now();
       setMessages((m) => [...m, { id: `u${now}`, role: "user", text: prompt, at: now }]);
@@ -97,6 +102,7 @@ export default function ChatScreen() {
               });
         setMessages((m) => [...m, { id: `e${at}`, role: "error", text: text2, at }]);
       } finally {
+        inFlight.current = false;
         setBusy(false);
         scrollToEnd();
       }
@@ -104,36 +110,29 @@ export default function ChatScreen() {
     [aiConsentAt, busy, setConsentSheetVisible, t, token],
   );
 
-  /** Play "AI-generated content" affordance — long-press any answer. */
-  const reportAnswer = (msg: ChatMessage) => {
-    if (!token) return;
-    Alert.alert(t("chat.reportTitle"), t("chat.reportBody"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("chat.reportSend"),
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await api.reportContent(token, {
-              target: "chat-answer",
-              reason: "user_report",
-              details: msg.text.slice(0, 2000),
-            });
-            Alert.alert(t("chat.reportDoneTitle"), t("chat.reportDoneBody"));
-          } catch {
-            Alert.alert(t("chat.reportFailTitle"), t("chat.reportFailBody"));
-          }
-        },
-      },
-    ]);
-  };
-
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: colors.voidBase }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <BackHeader title={t("drawer.chat")} />
+
+      {/* Honesty banner: offline mode is on, but no on-device model is wired
+          yet, so this screen still routes to the cloud. Never silent. */}
+      {offlineMode ? (
+        <Text
+          style={{
+            fontFamily: "Inter_400Regular",
+            fontSize: 12.5,
+            color: colors.warning,
+            paddingHorizontal: 18,
+            paddingBottom: 6,
+            lineHeight: 18,
+          }}
+        >
+          {t("chat.offlineCloudNotice")}
+        </Text>
+      ) : null}
 
       <ScrollView
         ref={scrollRef}
@@ -184,13 +183,7 @@ export default function ChatScreen() {
                 </View>
               </View>
             ) : m.role === "assistant" ? (
-              <Pressable
-                key={m.id}
-                onLongPress={() => reportAnswer(m)}
-                accessibilityRole="text"
-                accessibilityHint={t("chat.reportHint")}
-                style={{ gap: 6 }}
-              >
+              <View key={m.id} style={{ gap: 6 }}>
                 <Text
                   style={{
                     fontFamily: "Inter_400Regular",
@@ -206,7 +199,11 @@ export default function ChatScreen() {
                     {m.meta}
                   </Text>
                 ) : null}
-              </Pressable>
+                {/* Apple 1.2 / Play AI-GC: a VISIBLE reporting affordance per
+                    answer, using the same component + reason enum as run
+                    output — a long-press-only path is not discoverable. */}
+                <ReportOutputRow target={`chat:${m.id}`} />
+              </View>
             ) : (
               <Text
                 key={m.id}
