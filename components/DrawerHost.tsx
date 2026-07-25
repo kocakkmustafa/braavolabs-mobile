@@ -1,5 +1,14 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
-import { Animated, BackHandler, I18nManager, Pressable, Text, View } from "react-native";
+import { ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  Animated,
+  BackHandler,
+  I18nManager,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { BlurView } from "expo-blur";
 import { Svg, Path } from "react-native-svg";
@@ -31,7 +40,29 @@ import { initials } from "../lib/format";
  * no logical equivalent).
  */
 
-const PANEL_W = 272;
+/**
+ * Footprint the floating hamburger claims on its edge: 14 inset + 44 button
+ * + 8 breathing room. BackHeader reserves this so a title can never run
+ * underneath the button — see DrawerChromeContext below.
+ */
+export const DRAWER_BUTTON_INSET = 66;
+
+/**
+ * Published so BackHeader knows a floating hamburger is overhead and which
+ * edge it sits on. Without this the header lays its title out across the
+ * full row and the (absolutely positioned) button paints on top of it.
+ * Invisible in LTR — a short title starts at the leading edge and never
+ * reaches the trailing-edge button — but in RTL the title flows straight
+ * into it: Arabic "الإعدادات" rendered with its middle hidden behind the
+ * button and its tail poking out the far side (seen live 2026-07-26).
+ */
+export const DrawerChromeContext = createContext<{ side: "left" | "right" } | null>(null);
+
+export function useDrawerChrome() {
+  return useContext(DrawerChromeContext);
+}
+
+const PANEL_MIN_W = 272;
 const HAIRLINE = "#14171f";
 const PANEL_BG = "#0b0d12";
 const ROW_ACTIVE = "#151a24";
@@ -68,6 +99,12 @@ interface DrawerHostProps {
 
 export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
   const insets = useSafeAreaInsets();
+  const { width: screenW } = useWindowDimensions();
+  // At accessibility text sizes every label wraps, so a fixed 272pt panel
+  // turned "Einstellungen" into "Einstellu / ngen" and pushed the account
+  // footer off-screen entirely. Grow with the screen but never cover it
+  // completely — the scrim has to stay tappable to close the drawer.
+  const panelW = Math.max(PANEL_MIN_W, Math.min(screenW * 0.86, 360));
   const t = useT();
   const router = useRouter();
   const pathname = usePathname();
@@ -126,7 +163,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
   // pushes the panel fully past whichever screen edge it is anchored to.
   const translateX = anim.interpolate({
     inputRange: [0, 1],
-    outputRange: [isRTL ? PANEL_W : -PANEL_W, 0],
+    outputRange: [isRTL ? panelW : -panelW, 0],
   });
 
   const primary = DRAWER_ITEMS.filter((i) => i.group === "primary");
@@ -146,12 +183,19 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           flexDirection: "row",
           alignItems: "center",
           paddingHorizontal: 12,
+          // Vertical padding, not a fixed height: at accessibility sizes a
+          // label takes two lines, and without room to grow the rows
+          // collided and the active row's second line fell outside its
+          // own highlight.
+          paddingVertical: 10,
           borderRadius: 14,
           backgroundColor: active ? ROW_ACTIVE : "transparent",
         }}
       >
         <Text
+          // flex so the label wraps inside the row instead of overflowing it.
           style={{
+            flex: 1,
             fontSize: 15,
             fontFamily: active ? "Inter_600SemiBold" : "Inter_400Regular",
             color: active ? colors.textPrimary : TEXT_SOFT,
@@ -165,7 +209,9 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
-      {children}
+      {/* Screens read this to keep their own chrome clear of the floating
+          button overhead (BackHeader reserves DRAWER_BUTTON_INSET). */}
+      <DrawerChromeContext.Provider value={{ side }}>{children}</DrawerChromeContext.Provider>
 
       {/* Floating hamburger — the only chrome the host adds over screens. */}
       {!open && (
@@ -231,7 +277,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           top: 0,
           bottom: 0,
           start: 0,
-          width: PANEL_W,
+          width: panelW,
           backgroundColor: PANEL_BG,
           paddingTop: insets.top + 4,
           paddingHorizontal: 14,
@@ -239,6 +285,9 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           transform: [{ translateX }],
           borderEndWidth: 1,
           borderEndColor: HAIRLINE,
+          // Wrapped labels used to paint outside the panel — visible as a
+          // sliver of text at the screen edge while the drawer was CLOSED.
+          overflow: "hidden",
         }}
       >
         <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -250,31 +299,46 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           >
             <IconClose color={colors.textSecondary} />
           </Pressable>
-          <Text style={{ fontSize: 14.5, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
+          <Text
+            // One line: at accessibility sizes the wordmark wrapped onto a
+            // second line and sat on top of the close button.
+            numberOfLines={1}
+            style={{ flex: 1, fontSize: 14.5, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}
+          >
             Braavolabs
           </Text>
         </View>
 
-        <View style={{ gap: 2, marginTop: 10 }}>{primary.map(row)}</View>
-
-        <Text
-          style={{
-            fontSize: 13,
-            color: colors.textFaint,
-            fontFamily: "Inter_400Regular",
-            paddingHorizontal: 12,
-            paddingTop: 20,
-            paddingBottom: 6,
-          }}
+        {/* Scrollable nav so the account footer stays reachable when every
+            label wraps — at XXXL it used to be pushed off-screen, leaving no
+            way to see which account you were in. */}
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingBottom: 8 }}
+          showsVerticalScrollIndicator={false}
         >
-          {t("drawer.workspace")}
-        </Text>
-        <View style={{ gap: 2 }}>{workspace.map(row)}</View>
+          <View style={{ gap: 2, marginTop: 10 }}>{primary.map(row)}</View>
 
-        {/* Account footer — real identity from the store, no invented data. */}
+          <Text
+            style={{
+              fontSize: 13,
+              color: colors.textFaint,
+              fontFamily: "Inter_400Regular",
+              paddingHorizontal: 12,
+              paddingTop: 20,
+              paddingBottom: 6,
+            }}
+          >
+            {t("drawer.workspace")}
+          </Text>
+          <View style={{ gap: 2 }}>{workspace.map(row)}</View>
+        </ScrollView>
+
+        {/* Account footer — real identity from the store, no invented data.
+            Pinned outside the ScrollView above so it stays visible no matter
+            how tall the nav list grows. */}
         <View
           style={{
-            marginTop: "auto",
             minHeight: 56,
             flexDirection: "row",
             alignItems: "center",
