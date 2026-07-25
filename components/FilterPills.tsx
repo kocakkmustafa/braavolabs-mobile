@@ -29,6 +29,14 @@ export function FilterPills<T extends string>({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      // flexGrow: 0 is load-bearing. A horizontal ScrollView dropped into a
+      // flex column stretches to eat the leftover vertical space — it only
+      // scrolls sideways, so nothing bounds its height. On the Company
+      // surface that pushed the first workspace row ~245pt down the screen
+      // (seen live 2026-07-25, iPhone 17 Pro Max). This belongs on the
+      // ScrollView's OWN style, not contentContainerStyle — the container
+      // style cannot constrain the scroller itself.
+      style={{ flexGrow: 0, flexShrink: 0 }}
       contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 12 }}
     >
       {options.map((opt) => {

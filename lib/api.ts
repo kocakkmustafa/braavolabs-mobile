@@ -675,15 +675,43 @@ export interface Company {
   createdAt: string;
   updatedAt: string;
 }
+/**
+ * Shape verified against production on 2026-07-25 (App Review tenant) for
+ * `GET /companies/:id`, `GET /pipelines` and `GET /pipelines/scheduled`.
+ *
+ * This interface previously declared `status: string` (required) and an
+ * optional `lastRun` object. NEITHER IS ON THE WIRE. Because the type
+ * asserted them, tsc green-lit `pipeline.status.toLowerCase()` and the
+ * Company surface crashed on its first real render. Treat every field below
+ * as the contract and keep the two phantom fields marked, so the next reader
+ * does not re-derive a design from them.
+ */
 export interface Pipeline {
   id: string;
   companyId: string;
   name: string;
   description: string | null;
-  status: string;
   steps: any[];
-  lastRun?: { id: string; status: string; startedAt: string; finishedAt: string | null };
   createdAt: string;
+  /** false = switched off; it will not run again regardless of `schedule`. */
+  enabled?: boolean;
+  /** Cron expression, e.g. "0 9 * * 1,3,5". null for MANUAL triggers. */
+  schedule?: string | null;
+  /** "SCHEDULED" | "MANUAL" (server enum — do not narrow, it can grow). */
+  trigger?: string | null;
+  pipelineType?: string | null;
+  /** ISO timestamp of the last run, or null if it has never run. */
+  lastRunAt?: string | null;
+  /** Only on `GET /pipelines/scheduled` — real next fire time. */
+  nextRunAt?: string | null;
+  /**
+   * @deprecated NOT RETURNED BY ANY ENDPOINT. Kept optional only because
+   * pre-existing screens still read it defensively; every such read resolves
+   * to the fallback, so anything derived from it is dead. Do not build on it.
+   */
+  status?: string;
+  /** @deprecated NOT RETURNED BY ANY ENDPOINT — use `lastRunAt`. */
+  lastRun?: { id: string; status: string; startedAt: string; finishedAt: string | null };
 }
 export interface Run {
   id: string;
