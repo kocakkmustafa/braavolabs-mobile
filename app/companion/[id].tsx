@@ -49,10 +49,13 @@ function EventRow({
   event,
   decidedActionIds,
   onDecide,
+  approvalsEnabled,
 }: {
   event: SessionEvent;
   decidedActionIds: Set<string>;
   onDecide: (actionId: string, approve: boolean) => void;
+  /** Settings → "Approvals on this phone". False = watch-only companion. */
+  approvalsEnabled: boolean;
 }) {
   const t = useT();
 
@@ -111,6 +114,10 @@ function EventRow({
         {decided ? (
           <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint }}>
             {t("companion.decisionSent")}
+          </Text>
+        ) : !approvalsEnabled ? (
+          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint }}>
+            {t("companion.approvalsOff")}
           </Text>
         ) : (
           <View style={{ flexDirection: "row", gap: 8 }}>
@@ -260,6 +267,7 @@ export default function CompanionDetailScreen() {
   }>();
   const sessionId = params.id;
   const token = useAppStore((s) => s.token);
+  const approvalsOnPhone = useAppStore((s) => s.approvalsOnPhone);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
 
@@ -472,6 +480,7 @@ export default function CompanionDetailScreen() {
             <EventRow
               key={e.seq}
               event={e}
+              approvalsEnabled={approvalsOnPhone}
               decidedActionIds={decidedActionIds}
               onDecide={decide}
             />

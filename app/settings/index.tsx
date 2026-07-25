@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
@@ -34,6 +34,10 @@ export default function SettingsScreen() {
   const user = useAppStore((s) => s.user);
   const setUser = useAppStore((s) => s.setUser);
   const clearAuth = useAppStore((s) => s.clearAuth);
+  const approvalsOnPhone = useAppStore((s) => s.approvalsOnPhone);
+  const setApprovalsOnPhone = useAppStore((s) => s.setApprovalsOnPhone);
+  const reduceMotionPref = useAppStore((s) => s.reduceMotionPref);
+  const setReduceMotionPref = useAppStore((s) => s.setReduceMotionPref);
   const t = useT();
   const locale = useLocale();
 
@@ -213,6 +217,63 @@ export default function SettingsScreen() {
                 {t("settings.trialRunsLeft", { n: me.trial.remaining })}
               </Text>
             )}
+          </View>
+        </GlassCard>
+
+        {/* ── Companion (v2) — device prefs for the phone-as-companion.
+            Honest rows only: pairing IS the account (no QR ceremony to
+            configure), redaction is a server guarantee we state, and the
+            two switches drive real behavior (approval buttons + motion). */}
+        <GlassCard padding={0} style={{ marginBottom: 20 }}>
+          <View style={{ paddingHorizontal: 14, paddingVertical: 14, gap: 2, borderBottomWidth: 1, borderBottomColor: "rgba(58,65,80,0.35)" }}>
+            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
+              {t("settings.compPairTitle")}
+            </Text>
+            <Text style={{ fontSize: 11, color: colors.textMuted, fontFamily: "Inter_400Regular" }}>
+              {t("settings.compPairSub")}
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 56, borderBottomWidth: 1, borderBottomColor: "rgba(58,65,80,0.35)" }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
+                {t("settings.compApprovalsTitle")}
+              </Text>
+              <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2, fontFamily: "Inter_400Regular" }}>
+                {t("settings.compApprovalsSub")}
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel={t("settings.compApprovalsTitle")}
+              value={approvalsOnPhone}
+              onValueChange={setApprovalsOnPhone}
+              trackColor={{ false: "#232a3a", true: colors.cyanBright }}
+              thumbColor="#ffffff"
+            />
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 56, borderBottomWidth: 1, borderBottomColor: "rgba(58,65,80,0.35)" }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
+                {t("settings.compMotionTitle")}
+              </Text>
+              <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2, fontFamily: "Inter_400Regular" }}>
+                {t("settings.compMotionSub")}
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel={t("settings.compMotionTitle")}
+              value={reduceMotionPref}
+              onValueChange={setReduceMotionPref}
+              trackColor={{ false: "#232a3a", true: colors.cyanBright }}
+              thumbColor="#ffffff"
+            />
+          </View>
+          <View style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 2 }}>
+            <Text style={{ fontSize: 11, color: colors.textMuted, fontFamily: "Inter_400Regular" }}>
+              {t("settings.compRedactSub")}
+            </Text>
+            <Text style={{ fontSize: 11, color: colors.textFaint, fontFamily: "Inter_400Regular", marginTop: 4 }}>
+              {t("settings.compManagedNote")}
+            </Text>
           </View>
         </GlassCard>
 
