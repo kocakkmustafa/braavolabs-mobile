@@ -7,6 +7,7 @@ import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { api, type Company, type Pipeline, type UserMe } from "../../lib/api";
 import { colors, radii } from "../../lib/theme";
 import { timeAgo } from "../../lib/timeAgo";
+import { describeJob } from "../../lib/pipelines";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { useT } from "../../lib/i18n";
 import { Header } from "../../components/Header";
@@ -260,9 +261,10 @@ export default function CompaniesScreen() {
               />
             ))}
 
-            {/* Always-on jobs (comp 02) — real pipelines. The Pipeline type
-                carries no cron text, so the right column is the LAST RUN
-                (status + age), never an invented schedule. */}
+            {/* Always-on jobs (comp 02) — real pipelines. The right column is
+                derived in lib/pipelines.ts from fields the API actually
+                sends (enabled / trigger / lastRunAt); see that file for why
+                `status` and `lastRun` must never be read here again. */}
             {pipelines.length > 0 && (
               <>
                 <Text
@@ -277,12 +279,16 @@ export default function CompaniesScreen() {
                   {t("companies.jobsTitle")}
                 </Text>
                 {pipelines.map((pl) => {
-                  const last = pl.lastRun;
-                  const ok = last?.status === "COMPLETED";
-                  const failed = last?.status === "FAILED";
-                  const right = last
-                    ? `${ok ? "✓" : failed ? "✗" : last.status.toLowerCase()} ${timeAgo(last.finishedAt ?? last.startedAt)}`
-                    : pl.status.toLowerCase();
+                  const caption = describeJob(pl);
+                  const right = caption.agoFrom
+                    ? timeAgo(caption.agoFrom)
+                    : t(caption.labelKey as string);
+                  const rightColor =
+                    caption.tone === "warning"
+                      ? colors.warning
+                      : caption.tone === "muted"
+                        ? colors.textMuted
+                        : colors.textFaint;
                   return (
                     <View
                       key={pl.id}
@@ -305,7 +311,7 @@ export default function CompaniesScreen() {
                         style={{
                           fontSize: 11,
                           fontFamily: "SpaceMono_400Regular",
-                          color: failed ? colors.warning : ok ? colors.cyanLight : colors.textFaint,
+                          color: rightColor,
                         }}
                       >
                         {right}
