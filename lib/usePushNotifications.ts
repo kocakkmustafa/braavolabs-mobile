@@ -59,7 +59,14 @@ export function usePushNotifications() {
       // value sneak through right after sign-out.
       if (!useAppStore.getState().token) return;
       const route = resolveNotificationRoute(data);
-      if (route) router.push(route as never);
+      if (route) {
+        // Inside the v2 shell, (tabs) routes live in a Slot = a STACK, so a
+        // push stacks identical copies (three approval taps → three back
+        // presses on the same screen). Shell routes replace; detail routes
+        // (runs/…, drafts/…) still push so their back arrow returns here.
+        if (route.startsWith("/(tabs)")) router.replace(route as never);
+        else router.push(route as never);
+      }
     }
 
     const sub = Notifications.addNotificationResponseReceivedListener(

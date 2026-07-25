@@ -1087,6 +1087,19 @@ export const api = {
   // commands (steer/approve/reject/kill), which lib/offlineRouting.ts
   // classifies the same as steerRun/decideApproval (server-run — blockable
   // while offline mode is on).
+  /**
+   * Single-shot chat (mobile Ask). Cloud cascade resolves the tenant's OWN
+   * BYOK rows server-side — no provider key ever reaches the phone. 400 when
+   * no provider is configured (surfaced as actionable text, see lib/chat.ts).
+   */
+  cascade: (token: string, prompt: string) =>
+    apiFetch<{
+      answer: string;
+      provider: string;
+      model: string;
+      totalCostUsd: number;
+    }>("/research/cascade", { method: "POST", body: JSON.stringify({ prompt }), token }),
+
   listRelaySessions: (token: string) =>
     apiFetch<{ sessions: RelaySession[] }>("/relay/sessions", { token }),
   // RN has no EventSource (see app/runs/[id].tsx) — poll with `after` set to

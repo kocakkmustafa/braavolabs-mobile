@@ -2,6 +2,13 @@ import { describe, it, expect } from "vitest";
 import { classifyPath, routeGeneration, type GenClass, type Route } from "./offlineRouting";
 
 describe("classifyPath", () => {
+  it("mobile Ask (/research/cascade) is a single-shot helper, not a server run", () => {
+    // One prompt in, one answer out — no agent loop, no tools. So offline
+    // mode may route it on-device instead of blocking the Chat screen, and it
+    // must never be misread as "unknown-write" (which would dev-warn as a leak).
+    expect(classifyPath("/research/cascade", "POST", true)).toBe("single-shot");
+  });
+
   it("classifies server-orchestrated run endpoints (with :id params)", () => {
     expect(classifyPath("/pipelines/abc123/run", "POST", true)).toBe("server-run");
     expect(classifyPath("/runs/xyz-9/steer", "POST", true)).toBe("server-run");

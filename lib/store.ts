@@ -20,6 +20,16 @@ interface AppState {
    */
   offlineMode: boolean;
   /**
+   * Companion (v2 drawer IA) device preferences — like offlineMode these are
+   * DEVICE settings, not session state: clearAuth() leaves them untouched.
+   * approvalsOnPhone=false turns the phone into a watch-only companion (the
+   * Allow/Deny buttons hide; the desktop native gate still works as always).
+   * reduceMotionPref ORs with the OS Reduce Motion setting — the app can
+   * force motion OFF, never force it back on over an OS accessibility choice.
+   */
+  approvalsOnPhone: boolean;
+  reduceMotionPref: boolean;
+  /**
    * Apple 5.1.2(i) — server-side AI data-sharing consent timestamp,
    * cached from /users/me. A non-null timestamp means consent is
    * granted; null means "not granted / not yet confirmed this session".
@@ -41,6 +51,8 @@ interface AppState {
   clearAuth: () => void;
   setUser: (user: AppState["user"]) => void;
   setOfflineMode: (offlineMode: boolean) => void;
+  setApprovalsOnPhone: (v: boolean) => void;
+  setReduceMotionPref: (v: boolean) => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -52,6 +64,8 @@ export const useAppStore = create<AppState>()(
       user: null,
       hydrated: false,
       offlineMode: false,
+      approvalsOnPhone: true,
+      reduceMotionPref: false,
       aiConsentAt: null,
       consentSheetVisible: false,
       setAiConsentAt: (v) => set({ aiConsentAt: v }),
@@ -65,6 +79,8 @@ export const useAppStore = create<AppState>()(
         set({ token: null, tenantId: null, refreshToken: null, user: null, aiConsentAt: null }),
       setUser: (user) => set({ user }),
       setOfflineMode: (offlineMode) => set({ offlineMode }),
+      setApprovalsOnPhone: (v) => set({ approvalsOnPhone: v }),
+      setReduceMotionPref: (v) => set({ reduceMotionPref: v }),
     }),
     {
       name: "braavolabs-auth",

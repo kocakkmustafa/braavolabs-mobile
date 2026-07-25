@@ -1,237 +1,275 @@
-import { Tabs } from "expo-router";
-import { Pressable, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, BackHandler, Pressable, Text, View } from "react-native";
+import { Slot, usePathname, useRouter } from "expo-router";
 import { BlurView } from "expo-blur";
-import { Svg, Rect, Path, Circle } from "react-native-svg";
+import { Svg, Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "../../lib/theme";
 import { useAuthGuard } from "../../lib/useAuthGuard";
 import { useT } from "../../lib/i18n";
+import { useAppStore } from "../../lib/store";
+import { useReducedMotion } from "../../lib/useReducedMotion";
+import { DRAWER_ITEMS, isItemActive } from "../../lib/drawer";
+import { initials } from "../../lib/format";
 
-// FORGE palette constants
-const ARC_BRIGHT = "#60A5FA"; // active tab label + rim line
-const ARC = "#3B82F6";        // rim line gradient end
-const PLASMA = "#7DD3FC";     // rim line gradient end glow
-const EMBER = "#FF7A1A";      // indicator dot on Approve tab
-const TEXT_DIM = colors.textFaint; // inactive tab label (AA-compliant #8A93A4, ref: F-09)
-const STEEL_BAR_BG = "rgba(20,23,31,0.82)"; // blurred steel bar surface
+/**
+ * v2 shell (design "Forge Mobile v2", comp 07): the tab bar is RETIRED —
+ * navigation lives in a left drawer behind a floating hamburger. Screens keep
+ * their own headers (UM3 moves them into the shell header); the shell only
+ * contributes the floating button + the drawer overlay, so nothing existing
+ * double-renders. Text-first drawer: plain rows, hairline dividers, one
+ * accent, no framed cards.
+ */
 
-// Line SVG icons matching mobile.html tab bar (stroke, no fill)
-function IconCommand({ color }: { color: string }) {
+const PANEL_W = 272;
+const HAIRLINE = "#14171f";
+const PANEL_BG = "#0b0d12";
+const ROW_ACTIVE = "#151a24";
+const TEXT_SOFT = "#c9cfda";
+
+function IconMenu({ color }: { color: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Rect x="3" y="3" width="7" height="9" rx="1.5" stroke={color} strokeWidth={1.8} />
-      <Rect x="14" y="3" width="7" height="5" rx="1.5" stroke={color} strokeWidth={1.8} />
-      <Rect x="14" y="12" width="7" height="9" rx="1.5" stroke={color} strokeWidth={1.8} />
-      <Rect x="3" y="16" width="7" height="5" rx="1.5" stroke={color} strokeWidth={1.8} />
+      <Path d="M4 7h16M4 12h16M4 17h10" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
     </Svg>
   );
 }
 
-function IconSpaces({ color }: { color: string }) {
+function IconClose({ color }: { color: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Rect x="3" y="3" width="18" height="18" rx="2" stroke={color} strokeWidth={1.8} />
-      <Path d="M3 9h18M9 21V9" stroke={color} strokeWidth={1.8} />
+      <Path d="M6 6l12 12M18 6L6 18" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
     </Svg>
   );
 }
 
-function IconFlows({ color }: { color: string }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Circle cx="6" cy="6" r="2.5" stroke={color} strokeWidth={1.8} />
-      <Circle cx="18" cy="6" r="2.5" stroke={color} strokeWidth={1.8} />
-      <Circle cx="12" cy="18" r="2.5" stroke={color} strokeWidth={1.8} />
-      <Path d="M6 8.5v3a3 3 0 0 0 3 3M18 8.5v3a3 3 0 0 1-3 3" stroke={color} strokeWidth={1.8} />
-    </Svg>
-  );
-}
-
-function IconApprove({ color }: { color: string }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Path d="M20 6L9 17l-5-5" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
-function IconMore({ color }: { color: string }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-      <Circle cx="5" cy="12" r="1.6" fill={color} />
-      <Circle cx="12" cy="12" r="1.6" fill={color} />
-      <Circle cx="19" cy="12" r="1.6" fill={color} />
-    </Svg>
-  );
-}
-
-type TabName = "index" | "companies" | "workflows" | "approvals" | "more";
-
-const TAB_DEFS: ReadonlyArray<{
-  name: TabName;
-  labelKey: string;
-  hasEmberDot?: boolean;
-  Icon: (props: { color: string }) => React.JSX.Element;
-}> = [
-  { name: "index",     labelKey: "tab.dashboard", Icon: IconCommand },
-  { name: "companies", labelKey: "tab.companies", Icon: IconSpaces },
-  { name: "workflows", labelKey: "tab.workflows", Icon: IconFlows },
-  { name: "approvals", labelKey: "tab.approvals", Icon: IconApprove, hasEmberDot: true },
-  { name: "more",      labelKey: "tab.more",      Icon: IconMore },
-];
-
-export default function TabsLayout() {
+export default function ShellLayout() {
   const { hydrated, token } = useAuthGuard();
   const insets = useSafeAreaInsets();
   const t = useT();
+  const router = useRouter();
+  const pathname = usePathname();
+  const user = useAppStore((s) => s.user);
+  const reduceMotionPref = useAppStore((s) => s.reduceMotionPref);
+  const osReduced = useReducedMotion();
+  const motionOff = osReduced || reduceMotionPref;
+
+  const [open, setOpen] = useState(false);
+  // 0 = closed, 1 = open. Drives both the panel slide and the scrim fade.
+  const anim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (motionOff) {
+      anim.setValue(open ? 1 : 0);
+      return;
+    }
+    Animated.timing(anim, {
+      toValue: open ? 1 : 0,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+  }, [open, motionOff, anim]);
+
+  // Android back closes the drawer before it navigates.
+  useEffect(() => {
+    if (!open) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setOpen(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [open]);
 
   if (!hydrated || !token) {
     return <View style={{ flex: 1, backgroundColor: colors.voidBase }} />;
   }
 
+  const go = (route: string) => {
+    setOpen(false);
+    // Shell-internal surfaces are peers → replace. Routes OUTSIDE the (tabs)
+    // shell (companion, settings) have no floating hamburger, so they are
+    // pushed instead — their BackHeader arrow then really returns here.
+    if (route.startsWith("/(tabs)")) router.replace(route as never);
+    else router.push(route as never);
+  };
+
+  const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [-PANEL_W, 0] });
+
+  const primary = DRAWER_ITEMS.filter((i) => i.group === "primary");
+  const workspace = DRAWER_ITEMS.filter((i) => i.group === "workspace");
+
+  const row = (item: (typeof DRAWER_ITEMS)[number]) => {
+    const active = isItemActive(pathname, item);
+    return (
+      <Pressable
+        key={item.key}
+        accessibilityRole="button"
+        accessibilityState={{ selected: active }}
+        accessibilityLabel={t(item.labelKey)}
+        onPress={() => go(item.route)}
+        style={{
+          minHeight: 48,
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: 12,
+          borderRadius: 14,
+          backgroundColor: active ? ROW_ACTIVE : "transparent",
+        }}
+      >
+        <Text
+          style={{
+            fontSize: 15,
+            fontFamily: active ? "Inter_600SemiBold" : "Inter_400Regular",
+            color: active ? colors.textPrimary : TEXT_SOFT,
+          }}
+        >
+          {t(item.labelKey)}
+        </Text>
+      </Pressable>
+    );
+  };
+
   return (
-    <Tabs
-      tabBar={({ state, navigation }) => (
+    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+      <Slot />
+
+      {/* Floating hamburger — the only chrome the shell adds over screens. */}
+      {!open && (
         <View
           style={{
             position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            // Account for home indicator / safe area
-            paddingBottom: insets.bottom,
-            // Blurred steel bar — matches .tabbar in forge-mobile.css
-            backgroundColor: STEEL_BAR_BG,
-            borderTopWidth: 1,
-            borderTopColor: "rgba(58,65,80,0.45)", // steel-hi translucent
+            top: insets.top + 8,
+            left: 14,
+            borderRadius: 22,
             overflow: "hidden",
           }}
         >
-          {/* Blur layer — dark + saturated, like the topbar in forge.css */}
-          <BlurView
-            tint="dark"
-            intensity={60}
-            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-          />
-
-          {/* Tab row — matches .tabbar flex layout */}
-          <View
-            style={{
-              flexDirection: "row",
-              paddingTop: 8,
-              paddingHorizontal: 16,
-              paddingBottom: 10,
-            }}
-          >
-            {state.routes.map((route, idx) => {
-              const focused = state.index === idx;
-              const meta = TAB_DEFS.find((d) => d.name === route.name);
-              if (!meta) return null;
-
-              // Localized tab label — keys exist in all 6 bundled locales
-              const label = t(meta.labelKey);
-              const iconColor = focused ? ARC_BRIGHT : TEXT_DIM;
-
-              return (
-                <Pressable
-                  key={route.key}
-                  accessibilityRole="tab"
-                  accessibilityLabel={t(meta.labelKey)}
-                  accessibilityState={{ selected: focused }}
-                  onPress={() => {
-                    const event = navigation.emit({
-                      type: "tabPress",
-                      target: route.key,
-                      canPreventDefault: true,
-                    });
-                    if (!focused && !event.defaultPrevented) {
-                      navigation.navigate(route.name as never);
-                    }
-                  }}
-                  style={{
-                    flex: 1,
-                    alignItems: "center",
-                    justifyContent: "flex-start",
-                    paddingTop: 6,
-                    gap: 4,
-                    position: "relative",
-                  }}
-                >
-                  {/* Arc rim line above active tab — matches .tab.on::before in forge-mobile.css */}
-                  {focused && (
-                    <View
-                      style={{
-                        position: "absolute",
-                        top: -8,
-                        width: 22,
-                        height: 2,
-                        borderRadius: 2,
-                        // gradient arc → plasma simulated with arc-bright tint
-                        backgroundColor: ARC,
-                        shadowColor: ARC,
-                        shadowOffset: { width: 0, height: 0 },
-                        shadowOpacity: 0.9,
-                        shadowRadius: 6,
-                        elevation: 4,
-                      }}
-                    />
-                  )}
-
-                  {/* Icon + ember indicator dot wrapper */}
-                  <View style={{ position: "relative" }}>
-                    <meta.Icon color={iconColor} />
-
-                    {/* Ember dot on Approve tab — matches .tab .dotind in forge-mobile.css */}
-                    {meta.hasEmberDot && (
-                      <View
-                        style={{
-                          position: "absolute",
-                          top: 0,
-                          right: -3,
-                          width: 6,
-                          height: 6,
-                          borderRadius: 3,
-                          backgroundColor: EMBER,
-                          shadowColor: EMBER,
-                          shadowOffset: { width: 0, height: 0 },
-                          shadowOpacity: 1,
-                          shadowRadius: 5,
-                          elevation: 3,
-                        }}
-                      />
-                    )}
-                  </View>
-
-                  {/* Micro label — 9px. Uses SpaceGrotesk (loaded in the
-                      root layout's useFonts); the previous "SpaceMono_400Regular"
-                      was never loaded and silently fell back to the system font. */}
-                  <Text
-                    style={{
-                      fontSize: 9,
-                      fontFamily: "SpaceGrotesk_500Medium",
-                      letterSpacing: 0.4,
-                      color: focused ? ARC_BRIGHT : TEXT_DIM,
-                    }}
-                    numberOfLines={1}
-                  >
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <BlurView tint="dark" intensity={50}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("drawer.menuA11y")}
+              onPress={() => setOpen(true)}
+              style={{
+                width: 44,
+                height: 44,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: "rgba(20,23,31,0.72)",
+                borderWidth: 1,
+                borderColor: "rgba(58,65,80,0.45)",
+                borderRadius: 22,
+              }}
+            >
+              <IconMenu color={colors.textSecondary} />
+            </Pressable>
+          </BlurView>
         </View>
       )}
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor: colors.voidBase },
-      }}
-    >
-      <Tabs.Screen name="index" />
-      <Tabs.Screen name="companies" />
-      <Tabs.Screen name="workflows" />
-      <Tabs.Screen name="approvals" />
-      <Tabs.Screen name="more" />
-    </Tabs>
+
+      {/* Scrim — tap to close. Kept mounted for the fade-out. */}
+      <Animated.View
+        pointerEvents={open ? "auto" : "none"}
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: "rgba(4,5,10,0.65)",
+          opacity: anim,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("drawer.closeA11y")}
+          onPress={() => setOpen(false)}
+          style={{ flex: 1 }}
+        />
+      </Animated.View>
+
+      {/* Drawer panel */}
+      <Animated.View
+        pointerEvents={open ? "auto" : "none"}
+        style={{
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: PANEL_W,
+          backgroundColor: PANEL_BG,
+          paddingTop: insets.top + 4,
+          paddingHorizontal: 14,
+          paddingBottom: Math.max(insets.bottom, 14),
+          transform: [{ translateX }],
+          borderRightWidth: 1,
+          borderRightColor: HAIRLINE,
+        }}
+      >
+        <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("drawer.closeA11y")}
+            onPress={() => setOpen(false)}
+            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", marginLeft: -10 }}
+          >
+            <IconClose color={colors.textSecondary} />
+          </Pressable>
+          <Text style={{ fontSize: 14.5, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
+            Braavolabs
+          </Text>
+        </View>
+
+        <View style={{ gap: 2, marginTop: 10 }}>{primary.map(row)}</View>
+
+        <Text
+          style={{
+            fontSize: 13,
+            color: colors.textFaint,
+            fontFamily: "Inter_400Regular",
+            paddingHorizontal: 12,
+            paddingTop: 20,
+            paddingBottom: 6,
+          }}
+        >
+          {t("drawer.workspace")}
+        </Text>
+        <View style={{ gap: 2 }}>{workspace.map(row)}</View>
+
+        {/* Account footer — real identity from the store, no invented data. */}
+        <View
+          style={{
+            marginTop: "auto",
+            minHeight: 56,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 11,
+            borderTopWidth: 1,
+            borderTopColor: HAIRLINE,
+            paddingHorizontal: 12,
+          }}
+        >
+          <View
+            style={{
+              width: 30,
+              height: 30,
+              borderRadius: 15,
+              backgroundColor: "#12151d",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={{ fontSize: 12, fontFamily: "SpaceGrotesk_500Medium", color: colors.cyanLight }}>
+              {initials(user?.name || user?.email || "•")}
+            </Text>
+          </View>
+          <Text
+            numberOfLines={1}
+            style={{ flex: 1, fontSize: 14, color: colors.textPrimary, fontFamily: "Inter_400Regular" }}
+          >
+            {user?.email ?? ""}
+          </Text>
+        </View>
+      </Animated.View>
+    </View>
   );
 }
