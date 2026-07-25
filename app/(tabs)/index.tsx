@@ -84,13 +84,19 @@ function KpiTile({
         )}
         <Text
           style={{
+            // flex so the label wraps inside the tile instead of being
+            // clipped by it.
+            flex: 1,
             fontFamily: "SpaceGrotesk_700Bold",
             fontSize: 9.5,
             letterSpacing: 0.9,
             textTransform: "uppercase",
             color: colors.textFaint,
           }}
-          numberOfLines={1}
+          // At accessibility sizes one line reduced every tile to
+          // "AKTIVE… / AUSGAB… / OFFENE… / ARBEITS…" — four unreadable
+          // labels above four numbers with nothing to name them.
+          numberOfLines={2}
         >
           {label}
         </Text>

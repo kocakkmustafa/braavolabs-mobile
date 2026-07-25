@@ -27,12 +27,15 @@ export function Header({ title, subtitle, showLogo, live, trailing }: HeaderProp
     <View
       style={{
         paddingTop: insets.top + 14,
-        // The v2 shell renders a 44pt floating menu button at top-left, ON TOP
-        // of every screen (it is a sibling of <Slot/>). Without this leading
-        // inset it covers the first glyphs of the title — and the helmet logo
-        // on Dashboard entirely.
-        paddingLeft: 68,
-        paddingRight: 20,
+        // The v2 shell renders a 44pt floating menu button on the leading
+        // edge, ON TOP of every screen (it is a sibling of <Slot/>). Without
+        // this inset it covers the first glyphs of the title — and the helmet
+        // logo on Dashboard entirely.
+        // LOGICAL, not physical: under RTL the button moves to the right edge,
+        // so a `paddingLeft` here would reserve the wrong side and leave the
+        // title exposed to it.
+        paddingStart: 68,
+        paddingEnd: 20,
         paddingBottom: 12,
         flexDirection: "row",
         alignItems: "flex-start",
@@ -52,7 +55,11 @@ export function Header({ title, subtitle, showLogo, live, trailing }: HeaderProp
         {showLogo && <HelmetLogo size={28} glow={false} />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text
-            numberOfLines={1}
+            // Two lines, not one: at accessibility text sizes a single line
+            // turned "Befehlszentrale" into "Bef…" — a page title the user
+            // cannot read at all. Wrapping costs a little vertical space;
+            // truncating costs the meaning.
+            numberOfLines={2}
             style={{
               fontFamily: "SpaceGrotesk_700Bold",
               fontWeight: "700",
