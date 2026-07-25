@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BackButton } from "./BackButton";
+import { DRAWER_BUTTON_INSET, useDrawerChrome } from "./DrawerHost";
 import { colors } from "../lib/theme";
 
 interface BackHeaderProps {
@@ -18,6 +19,22 @@ interface BackHeaderProps {
  */
 export function BackHeader({ title, trailing, onBack }: BackHeaderProps) {
   const insets = useSafeAreaInsets();
+  // A DrawerHost floats its hamburger over this row. The button is
+  // absolutely positioned, so it does not push the title — it paints ON TOP
+  // of it. In LTR that stays invisible (a left-aligned title never reaches
+  // the trailing-edge button), but in RTL the title flows straight into it:
+  // Arabic "الإعدادات" rendered with its middle hidden behind the button
+  // and its tail poking out the far side (seen live 2026-07-26). Reserving
+  // the footprint on the logical edge fixes both directions at once — and
+  // makes long titles at accessibility sizes ellipsize cleanly instead of
+  // sliding under the button.
+  const chrome = useDrawerChrome();
+  const reserve =
+    chrome?.side === "right"
+      ? { paddingEnd: DRAWER_BUTTON_INSET }
+      : chrome?.side === "left"
+        ? { paddingStart: DRAWER_BUTTON_INSET }
+        : null;
   return (
     <View
       style={{
@@ -27,6 +44,7 @@ export function BackHeader({ title, trailing, onBack }: BackHeaderProps) {
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
+        ...reserve,
       }}
     >
       <BackButton onPress={onBack} />
