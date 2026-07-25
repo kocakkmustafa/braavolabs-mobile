@@ -89,23 +89,30 @@ function EventRow({
   if (event.type === "approval-request") {
     const decided = decidedActionIds.has(event.actionId);
     return (
-      <GlassCard
-        tint="rgba(255,122,26,0.08)"
-        borderColor="rgba(255,122,26,0.35)"
-        style={{ marginBottom: 12 }}
+      <View
+        style={{
+          marginBottom: 12,
+          paddingTop: 12,
+          borderTopWidth: 1,
+          borderTopColor: "#14171f",
+        }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
-          <Icon name="contact_support" size={16} color={colors.purpleBright} />
-          <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 13, color: colors.purpleBright }}>
-            {t("companion.approvalTitle")}
-          </Text>
-        </View>
+        <Text
+          style={{
+            fontFamily: "Inter_400Regular",
+            fontSize: 14.5,
+            color: "#dfe3ea",
+            marginBottom: 8,
+          }}
+        >
+          {t("companion.approvalTitle")}
+        </Text>
         <Text
           style={{
             fontSize: 13,
-            color: colors.textPrimary,
-            fontFamily: "Inter_400Regular",
-            lineHeight: 19,
+            color: colors.warning,
+            fontFamily: "SpaceMono_400Regular",
+            lineHeight: 20,
             marginBottom: 12,
           }}
         >
@@ -120,28 +127,31 @@ function EventRow({
             {t("companion.approvalsOff")}
           </Text>
         ) : (
-          <View style={{ flexDirection: "row", gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
             <Button
               variant="primary"
-              icon="check_circle"
-              style={{ flex: 1 }}
-              fullWidth
               onPress={() => onDecide(event.actionId, true)}
             >
               {t("companion.allow")}
             </Button>
-            <Button
-              variant="danger"
-              icon="close"
-              style={{ flex: 1 }}
-              fullWidth
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("companion.deny")}
               onPress={() => onDecide(event.actionId, false)}
+              style={({ pressed }) => ({
+                minHeight: 46,
+                paddingHorizontal: 14,
+                justifyContent: "center",
+                opacity: pressed ? 0.6 : 1,
+              })}
             >
-              {t("companion.deny")}
-            </Button>
+              <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textMuted }}>
+                {t("companion.deny")}
+              </Text>
+            </Pressable>
           </View>
         )}
-      </GlassCard>
+      </View>
     );
   }
 

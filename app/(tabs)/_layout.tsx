@@ -86,8 +86,11 @@ export default function ShellLayout() {
 
   const go = (route: string) => {
     setOpen(false);
-    // replace (not push): drawer surfaces are peers, not a history stack.
-    router.replace(route as never);
+    // Shell-internal surfaces are peers → replace. Routes OUTSIDE the (tabs)
+    // shell (companion, settings) have no floating hamburger, so they are
+    // pushed instead — their BackHeader arrow then really returns here.
+    if (route.startsWith("/(tabs)")) router.replace(route as never);
+    else router.push(route as never);
   };
 
   const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [-PANEL_W, 0] });
