@@ -25,7 +25,7 @@ export interface DrawerItem {
 }
 
 export const DRAWER_ITEMS: readonly DrawerItem[] = [
-  // Chat joins as the first PRIMARY item with UM4 — not before it exists.
+  { key: "chat", route: "/chat", match: "/chat", labelKey: "drawer.chat", group: "primary" },
   { key: "company", route: "/(tabs)/companies", match: "/companies", labelKey: "drawer.company", group: "primary" },
   { key: "code", route: "/companion", match: "/companion", labelKey: "drawer.code", group: "primary" },
   { key: "settings", route: "/settings", match: "/settings", labelKey: "drawer.settings", group: "primary" },

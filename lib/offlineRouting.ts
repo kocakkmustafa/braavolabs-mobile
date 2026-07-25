@@ -84,6 +84,10 @@ const SERVER_RUN_PATTERNS: RegExp[] = [
 /** Single-shot text helpers that COULD run on-device. */
 const SINGLE_SHOT_PATTERNS: RegExp[] = [
   /^\/runs\/[^/]+\/explain$/, //         explainRun     (POST)
+  // Mobile Ask (UM4): a single prompt in, one answer out — no agent loop, no
+  // tools, no spend beyond the one completion. Same class as explainRun, so
+  // offline mode may route it on-device instead of blocking the screen.
+  /^\/research\/cascade$/, //             cascade        (POST)
 ];
 
 /**
