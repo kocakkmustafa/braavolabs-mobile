@@ -6,7 +6,7 @@ import { useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { api, type Company, type Pipeline, type UserMe } from "../../lib/api";
 import { colors, radii } from "../../lib/theme";
-import { timeAgo } from "../../lib/timeAgo";
+import { timeAgo, timeUntil } from "../../lib/timeAgo";
 import { describeJob } from "../../lib/pipelines";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { useT } from "../../lib/i18n";
@@ -124,14 +124,20 @@ export default function CompaniesScreen() {
   const load = useCallback(async () => {
     if (!token) return;
     try {
-      const [data, profile, pipes] = await Promise.all([
+      const [data, profile, pipes, scheduled] = await Promise.all([
         api.listCompanies(token),
         api.me(token).catch(() => null),
         api.listPipelines(token).catch(() => null),
+        // Scheduled jobs carry the live scheduler's real nextRunAt; merged
+        // below so the jobs list can say "in 4h" instead of only "6d ago".
+        api.listScheduledPipelines(token).catch(() => null),
       ]);
       setCompanies(data);
       if (profile) setMe(profile);
-      if (pipes) setPipelines(pipes);
+      if (pipes) {
+        const nextById = new Map((scheduled ?? []).map((p) => [p.id, p.nextRunAt ?? null]));
+        setPipelines(pipes.map((p) => (nextById.has(p.id) ? { ...p, nextRunAt: nextById.get(p.id) } : p)));
+      }
       setLoadError(false);
     } catch {
       // Keep whatever is already on screen and flag the failure so we
@@ -280,9 +286,18 @@ export default function CompaniesScreen() {
                 </Text>
                 {pipelines.map((pl) => {
                   const caption = describeJob(pl);
-                  const right = caption.agoFrom
-                    ? timeAgo(caption.agoFrom)
-                    : t(caption.labelKey as string);
+                  // dueAt first: on a monitoring surface "in 4h" is the
+                  // answer; timeUntil() returns null for a past due time
+                  // (scheduler behind) so we fall back rather than print a
+                  // reassuring "in 0m".
+                  const due = caption.dueAt ? timeUntil(caption.dueAt) : null;
+                  const right =
+                    due ??
+                    (caption.agoFrom
+                      ? timeAgo(caption.agoFrom)
+                      : caption.labelKey
+                        ? t(caption.labelKey)
+                        : timeAgo(pl.lastRunAt ?? new Date().toISOString()));
                   const rightColor =
                     caption.tone === "warning"
                       ? colors.warning

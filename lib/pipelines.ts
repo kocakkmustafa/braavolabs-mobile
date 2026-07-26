@@ -31,13 +31,22 @@ export interface JobLike {
   enabled?: boolean;
   trigger?: string | null;
   lastRunAt?: string | null;
+  /**
+   * From `GET /pipelines/scheduled` only — the live scheduler's real next
+   * fire time. Never derived from the cron string: a cron whose job the
+   * scheduler never registered would otherwise show a confident next-run for
+   * something that is silently not going to run.
+   */
+  nextRunAt?: string | null;
 }
 
 export interface JobCaption {
-  /** i18n key, or null when `agoFrom` should be rendered instead. */
+  /** i18n key, or null when a timestamp should be rendered instead. */
   labelKey: string | null;
   /** ISO timestamp to run through timeAgo(), or null. */
   agoFrom: string | null;
+  /** ISO timestamp to render as "in X" — takes precedence over agoFrom. */
+  dueAt: string | null;
   tone: JobTone;
 }
 
@@ -50,14 +59,61 @@ export interface JobCaption {
  */
 export function describeJob(job: JobLike): JobCaption {
   if (job.enabled === false) {
-    return { labelKey: "job.paused", agoFrom: null, tone: "muted" };
+    return { labelKey: "job.paused", agoFrom: null, dueAt: null, tone: "muted" };
+  }
+  // "What is about to happen" beats "what happened" on a monitoring surface —
+  // but only when the SCHEDULER gave us a real time. Present only on
+  // /pipelines/scheduled; absent everywhere else, which falls through to the
+  // last run rather than inventing a schedule.
+  if (job.nextRunAt) {
+    return { labelKey: null, agoFrom: null, dueAt: job.nextRunAt, tone: "quiet" };
   }
   if (job.lastRunAt) {
-    return { labelKey: null, agoFrom: job.lastRunAt, tone: "quiet" };
+    return { labelKey: null, agoFrom: job.lastRunAt, dueAt: null, tone: "quiet" };
   }
   if ((job.trigger ?? "").toUpperCase() === "SCHEDULED") {
     // Scheduled but never fired — the scheduler never picked it up.
-    return { labelKey: "job.neverRun", agoFrom: null, tone: "warning" };
+    return { labelKey: "job.neverRun", agoFrom: null, dueAt: null, tone: "warning" };
   }
-  return { labelKey: "job.manual", agoFrom: null, tone: "quiet" };
+  return { labelKey: "job.manual", agoFrom: null, dueAt: null, tone: "quiet" };
 }
+
+/**
+ * Lifecycle state of a job, for the dot + label on list rows.
+ *
+ * WHY NOT `pipeline.status`: it is not on the wire (see lib/api.ts). Screens
+ * read it as `(p.status ?? "DRAFT")`, which never resolves to anything but
+ * DRAFT — so every live, enabled, scheduled job in the Workflows list drew a
+ * grey "draft" dot and announced itself as a draft to screen readers, and the
+ * "N running" counter (`status === RUNNING|ACTIVE`) was structurally
+ * incapable of ever leaving zero. Derived here from fields that exist.
+ *
+ * Note what is deliberately NOT here: "running". Whether a pipeline is
+ * executing right now is a property of its RUNS, not of the pipeline record,
+ * and no pipeline endpoint carries it. Inventing it from `lastRunAt` would be
+ * a guess dressed as a fact.
+ */
+export type JobState = "scheduled" | "manual" | "paused" | "stalled";
+
+export function jobState(job: JobLike): JobState {
+  if (job.enabled === false) return "paused";
+  const scheduled = (job.trigger ?? "").toUpperCase() === "SCHEDULED";
+  if (scheduled) return job.lastRunAt ? "scheduled" : "stalled";
+  return "manual";
+}
+
+/** StatusDot name per state — `stalled` borrows the failure colour on purpose. */
+export const JOB_STATE_DOT: Record<JobState, "completed" | "paused" | "draft" | "failed"> = {
+  scheduled: "completed",
+  manual: "draft",
+  paused: "paused",
+  stalled: "failed",
+};
+
+/** i18n key per state. */
+export const JOB_STATE_LABEL_KEY: Record<JobState, string> = {
+  scheduled: "job.stateScheduled",
+  manual: "job.stateManual",
+  paused: "job.statePaused",
+  stalled: "job.stateStalled",
+};

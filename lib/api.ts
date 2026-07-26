@@ -985,6 +985,16 @@ export const api = {
     ),
   getPipeline: (token: string, id: string) =>
     apiFetch<Pipeline>(`/pipelines/${id}`, { token }),
+  /**
+   * Always-on jobs with a REAL next fire time. The server joins each
+   * pipeline's cron with the live scheduler state, so `nextRunAt` is a fact
+   * (null when no scheduler is registered) rather than something derived from
+   * the cron string client-side. Desktop has shown this since UD5; mobile
+   * only ever showed the last run, which answers "did it work?" but not the
+   * question a monitoring app exists for: "what is about to happen?".
+   */
+  listScheduledPipelines: (token: string) =>
+    apiFetch<Pipeline[]>("/pipelines/scheduled", { token }),
   triggerRun: (
     token: string,
     pipelineId: string,

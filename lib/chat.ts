@@ -75,16 +75,20 @@ export function chatErrorText(
   return texts.generic;
 }
 
-/** Quick-action rows shown above the composer on an empty thread (comp 01). */
-export const QUICK_ACTION_KEYS = [
-  "chat.quickApprovals",
-  "chat.quickToday",
-  "chat.quickCost",
-] as const;
-
-/** The prompt each quick action sends (i18n key → prompt key). */
-export const QUICK_ACTION_PROMPT_KEYS: Record<(typeof QUICK_ACTION_KEYS)[number], string> = {
-  "chat.quickApprovals": "chat.quickApprovalsPrompt",
-  "chat.quickToday": "chat.quickTodayPrompt",
-  "chat.quickCost": "chat.quickCostPrompt",
-};
+/**
+ * REMOVED — comp 01's quick-action rows ("What needs my approval?",
+ * "Summarize today's runs", "Where is my spend going?").
+ *
+ * They advertised tenant-aware answers this screen cannot produce.
+ * `POST /research/cascade` takes `{ prompt }` and nothing else: no
+ * workspaces, no runs, no approvals, no spend. Tapping "What needs my
+ * approval?" on a live tenant returned a generic paragraph about identity
+ * checks and credit-card approvals, with the model itself admitting it
+ * lacked the information — while the dashboard one screen away knew the
+ * answer was "0 pending" (seen live 2026-07-26).
+ *
+ * The screen now promises only what the endpoint delivers (see
+ * `chat.intro` + `chat.scopeNote`). Restoring the quick actions means
+ * first giving the cascade real context — a backend contract change, not
+ * a UI one.
+ */
