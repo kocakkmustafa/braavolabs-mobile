@@ -109,7 +109,7 @@
         "expo-build-properties",
         {
           "android": {
-            "kotlinVersion": "1.9.25",
+            "kotlinVersion": "2.1.20",
             "compileSdkVersion": 36,
             "targetSdkVersion": 36,
             "buildToolsVersion": "36.1.0"
@@ -119,9 +119,7 @@
           }
         }
       ],
-      "./plugins/withKotlinForceUpgrade",
-      "./plugins/withReactNativeIapFlavor",
-      "./plugins/withPlayBillingVersion"
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

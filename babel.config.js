@@ -20,7 +20,9 @@ module.exports = function (api) {
     ],
     plugins: [
       ...(stripConsole ? ["transform-remove-console"] : []),
-      "react-native-reanimated/plugin",
+      // NOTE: react-native-reanimated/plugin removed for SDK 54 / Reanimated 4.
+      // Reanimated 4 + babel-preset-expo auto-configure react-native-worklets;
+      // listing the plugin manually causes a duplicate-plugin build failure.
     ],
   };
 };
