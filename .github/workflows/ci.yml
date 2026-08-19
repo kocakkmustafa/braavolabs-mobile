@@ -29,6 +29,27 @@ jobs:
       # land on a build worker.
       - run: pnpm lint
 
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # BR-P0-005: CI did not run the test suite AT ALL — the repo had tests,
+      # and nothing executed them on push or PR. Every existing test file is
+      # covered by this one command (vitest run).
+      - run: pnpm test
+
   expo-doctor:
     runs-on: ubuntu-latest
     steps:
@@ -45,8 +66,14 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Surface SDK / dep mismatches early — Expo's recommended audit.
-      # `--check-latest=false` keeps it advisory: if Expo bumps SDK 53
-      # tomorrow, CI doesn't fail the whole repo, but the warning shows
-      # up in PR logs so we know to plan the upgrade.
-      - run: npx expo-doctor || true
+      # HARD GATE (BR-P0-005). This was `|| true` — advisory only — which meant
+      # a real SDK/dependency incompatibility could sit in the logs for weeks
+      # and only surface on a build worker. The three drifted packages that
+      # were failing this check (expo, expo-constants, expo-updates, all patch
+      # versions inside SDK 54) are aligned, so the project is at 18/18 and the
+      # gate is enforceable rather than aspirational.
+      #
+      # If Expo publishes a newer patch and this goes red on an unrelated PR:
+      # run `npx expo install --fix`, verify `pnpm test` and `pnpm lint`, and
+      # commit the bump. Do NOT restore `|| true`.
+      - run: npx expo-doctor
