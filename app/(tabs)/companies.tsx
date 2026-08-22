@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
-import { api, type Company, type Pipeline, type UserMe } from "../../lib/api";
+import { api, isCanonicalPaidPlan, type Company, type Pipeline, type UserMe } from "../../lib/api";
 import { colors, radii } from "../../lib/theme";
 import { timeAgo, timeUntil } from "../../lib/timeAgo";
 import { describeJob } from "../../lib/pipelines";
@@ -32,8 +32,7 @@ const FILTER_LABEL_KEY: Record<Filter, string> = {
   ARCHIVED: "companies.statusArchived",
 };
 
-const PAID_PLANS = new Set(["CREATOR", "PRO", "BUSINESS", "ENTERPRISE"]);
-const WEB_DASHBOARD_URL = "https://braavolabs.com/login";
+const WEB_DASHBOARD_URL = "https://app.braavolabs.com";
 
 // Map company status → StatusDot status name + whether to show ping ring
 type DotStatus = "running" | "completed" | "paused" | "draft" | "archived";
@@ -223,7 +222,7 @@ export default function CompaniesScreen() {
               // "choose a plan" (in-app IAP) then web. Plan check
               // covers both the Stripe-side plan field on the
               // tenant and the IAP-side entitlement on the user.
-              const planActive = !!me && PAID_PLANS.has(me.tenant.plan);
+              const planActive = !!me && isCanonicalPaidPlan(me.tenant.plan);
               return (
                 <EmptyState
                   icon="workspaces"

@@ -90,8 +90,7 @@ function TierCard({
   onPress: () => void;
 }) {
   const t = useT();
-  const periodLabel =
-    pkg.period === "yearly" ? t("plans.annual") : t("plans.monthly");
+  const periodLabel = t("plans.monthly");
 
   return (
     <View style={{ marginBottom: 14 }}>
@@ -216,7 +215,7 @@ function TierCard({
             }}
           >
             {" "}
-            {pkg.period === "yearly" ? t("plans.perYear") : t("plans.perMonth")}
+            {pkg.tier === "TEAM" ? t("plans.teamPeriod") : t("plans.perMonth")}
           </Text>
         </Text>
 
@@ -304,17 +303,22 @@ export default function PlansScreen() {
     setFeedback(null);
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
-      const ok = await restorePurchases(token, platform);
-      setFeedback(ok ? t("plans.restoredOk") : t("plans.restoredNone"));
+      const result = await restorePurchases(token, platform);
+      setFeedback(
+        result === "ACTIVE_CANONICAL"
+          ? t("plans.restoredOk")
+          : result === "MANUAL_REVIEW"
+            ? t("plans.restoredManualReview")
+            : t("plans.restoredNone"),
+      );
     } finally {
       setRestoring(false);
     }
   };
 
-  // Recommend the middle tier (Pro sits between Creator and Business).
-  // Falls back to the first package if none match.
+  // Team is the collaborative catalog option; fall back to the first store item.
   const recommendedId =
-    packages.find((p) => p.tier === "PRO")?.identifier ??
+    packages.find((p) => p.tier === "TEAM")?.identifier ??
     packages[0]?.identifier;
 
   return (
@@ -341,7 +345,7 @@ export default function PlansScreen() {
             marginTop: 4,
           }}
         >
-          {t("plans.subtitle")}
+          {t("plans.catalogTruth")}
         </Text>
 
         {/* ── Loading skeletons ───────────────────────────────────── */}
@@ -397,7 +401,7 @@ export default function PlansScreen() {
             <Button
               variant="ghost"
               fullWidth
-              onPress={() => openExternalUrl("https://braavolabs.com/billing")}
+              onPress={() => openExternalUrl("https://app.braavolabs.com/settings?tab=billing")}
               icon="open_in_new"
             >
               {t("plans.openBilling")}
@@ -451,12 +455,8 @@ export default function PlansScreen() {
             >
               {t("plans.whatsIncluded")}
             </Text>
-            <FeatureBullet label={t("plans.feature1")} />
-            <FeatureBullet label={t("plans.feature2")} />
-            <FeatureBullet label={t("plans.feature3")} />
-            <FeatureBullet label={t("plans.feature4")} />
-            <FeatureBullet label={t("plans.feature5")} />
-            <FeatureBullet label={t("plans.feature6")} />
+            <FeatureBullet label={t("plans.inferenceNotIncluded")} />
+            <FeatureBullet label={t("plans.byokLocalCost")} />
           </GlassCard>
         )}
 
@@ -551,7 +551,7 @@ export default function PlansScreen() {
             }}
           >
             <Pressable
-              onPress={() => openExternalUrl("https://braavolabs.com/terms")}
+              onPress={() => openExternalUrl("https://www.braavolabs.com/terms")}
               accessibilityRole="link"
               style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
             >
@@ -570,7 +570,7 @@ export default function PlansScreen() {
             <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
 
             <Pressable
-              onPress={() => openExternalUrl("https://braavolabs.com/privacy")}
+              onPress={() => openExternalUrl("https://www.braavolabs.com/privacy")}
               accessibilityRole="link"
               style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
             >

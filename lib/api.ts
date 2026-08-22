@@ -11,6 +11,21 @@
  * useful for browsing the UI without a backend.
  */
 import { t } from "./i18n";
+
+export const CANONICAL_PAID_PLANS = ["INDIVIDUAL", "TEAM"] as const;
+export type CanonicalPaidPlan = (typeof CANONICAL_PAID_PLANS)[number];
+
+const CANONICAL_PAID_PLAN_SET: ReadonlySet<string> = new Set(CANONICAL_PAID_PLANS);
+
+/**
+ * Fail-closed plan classifier for mobile consumers.
+ *
+ * Legacy and unknown values remain readable from the API during migration, but
+ * the companion must not guess that they carry a current paid entitlement.
+ */
+export function isCanonicalPaidPlan(plan: unknown): plan is CanonicalPaidPlan {
+  return typeof plan === "string" && CANONICAL_PAID_PLAN_SET.has(plan);
+}
 import { classifyPath, routeGeneration } from "./offlineRouting";
 import { isOnDeviceAvailable } from "./onDeviceLLM";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
@@ -270,11 +285,10 @@ const MOCK_USER = {
   avatarUrl: null,
   role: "OWNER",
   createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
-  // Default mock tenant is on FREE so the empty-state CTA surfaces
-  // "Choose a plan" (the realistic new-signup state). Flip to "PRO"
-  // here if you want to test the post-subscription "open web" CTA.
-  tenant: { id: "tenant-1", name: "YULALabs", slug: "yulalabs", plan: "FREE" },
-  trial: { enabled: true, used: 0, limit: 3, remaining: 3, exhausted: false },
+  // Development fixtures exercise the same current subscription state as
+  // production consumers. Legacy/ambiguous fixtures belong in migration tests.
+  tenant: { id: "tenant-1", name: "YULALabs", slug: "yulalabs", plan: "INDIVIDUAL" },
+  trial: { enabled: false, used: 0, limit: 0, remaining: 0, exhausted: true },
 };
 
 // Empty by design: new mobile users see a clean slate. Companies are
@@ -608,7 +622,7 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
   }
 
   if (path === "/billing/usage" || path === "/billing/subscription") {
-    return { plan: "PRO" } as unknown as T;
+    return { plan: "INDIVIDUAL" } as unknown as T;
   }
 
   if (path === "/billing/iap/entitlement") {
@@ -623,7 +637,7 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
   if (path === "/billing/iap/verify") {
     return {
       success: true,
-      planTier: "CREATOR",
+      planTier: "INDIVIDUAL",
       status: "active",
       expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(),
     } as unknown as T;

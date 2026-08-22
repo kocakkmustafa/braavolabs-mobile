@@ -7,7 +7,7 @@ import Constants from "expo-constants";
 import { useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { EmailVerifyBanner } from "../../components/EmailVerifyBanner";
-import { api, type UserMe } from "../../lib/api";
+import { api, isCanonicalPaidPlan, type UserMe } from "../../lib/api";
 import { colors, gradients } from "../../lib/theme";
 import { initials } from "../../lib/format";
 import { useT, useLocale } from "../../lib/i18n";
@@ -91,7 +91,9 @@ export default function SettingsScreen() {
 
   const displayName = me?.name ?? user?.name ?? t("settings.userFallback");
   const displayEmail = me?.email ?? user?.email ?? "";
-  const planName = me?.tenant?.plan ?? t("settings.planFree");
+  const planName = isCanonicalPaidPlan(me?.tenant?.plan)
+    ? me.tenant.plan
+    : t("settings.planUnavailable");
 
   return (
     <DrawerHost side="right">
@@ -204,21 +206,6 @@ export default function SettingsScreen() {
               >
                 {planName}
               </Text>
-              {/* Honest plan detail — derived from /users/me, never hardcoded.
-                  Free-trial users see their remaining trial runs; paid plans
-                  just show the plan name above. */}
-              {me?.trial?.enabled && (
-                <Text
-                  style={{
-                    fontSize: 12,
-                    color: colors.textMuted,
-                    fontFamily: "Inter_400Regular",
-                    marginLeft: "auto",
-                  }}
-                >
-                  {t("settings.trialRunsLeft", { n: me.trial.remaining })}
-                </Text>
-              )}
             </View>
           </GlassCard>
 
@@ -374,9 +361,9 @@ export default function SettingsScreen() {
               icon="open_in_new"
               tone="muted"
               title={t("settings.openWeb")}
-              subtitle="braavolabs.com"
+              subtitle="app.braavolabs.com"
               onPress={() =>
-                openExternalUrl("https://braavolabs.com/login")
+                openExternalUrl("https://app.braavolabs.com")
               }
             />
             <MoreRow
