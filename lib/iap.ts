@@ -39,31 +39,34 @@ import { api } from "./api";
  * MUST use the same identifier set, and the server's tier mapping in
  * /billing/iap/verify must agree.
  *
- * Naming convention: `com.braavolabs.<tier>.<cadence>`
- *   - tier:    creator | business | pro | enterprise
- *   - cadence: monthly | yearly
- *
- * Edit this list when you add a new tier or cadence — the Plans
- * screen filters automatically. The product ID → tier mapping lives
- * in `tierFromProduct` below; keep it aligned with the server.
+ * Canonical snapshot: Individual monthly + Team monthly. Historical product
+ * IDs live in a separate restore-only map and are never fetched for sale.
  */
-const SUBSCRIPTION_SKUS = [
-  "com.braavolabs.creator.monthly",
-  "com.braavolabs.creator.yearly",
-  "com.braavolabs.business.monthly",
-  "com.braavolabs.business.yearly",
-  "com.braavolabs.pro.monthly",
-  "com.braavolabs.pro.yearly",
-];
+export const NEW_SALE_SUBSCRIPTION_SKUS = [
+  "com.braavolabs.individual.monthly",
+  "com.braavolabs.team.monthly",
+] as const;
+
+export const LEGACY_SUBSCRIPTION_SKU_MAP: Readonly<Record<string, "INDIVIDUAL" | "TEAM" | "MANUAL_REVIEW">> = {
+  "com.braavolabs.creator.monthly": "INDIVIDUAL",
+  "com.braavolabs.creator.yearly": "INDIVIDUAL",
+  "com.braavolabs.pro.monthly": "TEAM",
+  "com.braavolabs.pro.yearly": "TEAM",
+  "com.braavolabs.business.monthly": "MANUAL_REVIEW",
+  "com.braavolabs.business.yearly": "MANUAL_REVIEW",
+  "com.braavolabs.enterprise.monthly": "MANUAL_REVIEW",
+  "com.braavolabs.enterprise.yearly": "MANUAL_REVIEW",
+};
 
 export type IapStatus = "READY" | "UNAVAILABLE" | "INITIALIZING";
+export type RestoreOutcome = "ACTIVE_CANONICAL" | "MANUAL_REVIEW" | "NONE";
 
 export interface OfferingPackage {
   identifier: string;
   productId: string;
   priceLabel: string;
-  period: "monthly" | "yearly";
-  tier: "CREATOR" | "BUSINESS" | "PRO" | "ENTERPRISE";
+  period: "monthly";
+  tier: "INDIVIDUAL" | "TEAM";
   /**
    * Android only — the Play Billing base-plan offer token, required
    * when calling requestPurchase. iOS doesn't use this.
@@ -222,7 +225,7 @@ export async function listOfferings(platform: "ios" | "android"): Promise<Offeri
   try {
     const IAP = await loadIap();
     const subs = await IAP.fetchProducts({
-      skus: SUBSCRIPTION_SKUS,
+      skus: [...NEW_SALE_SUBSCRIPTION_SKUS],
       type: "subs",
     });
 
@@ -270,19 +273,20 @@ export async function listOfferings(platform: "ios" | "android"): Promise<Offeri
   }
 }
 
-function detectPeriod(productId: string): "monthly" | "yearly" {
-  return productId.toLowerCase().includes("yearly") ? "yearly" : "monthly";
+function detectPeriod(_productId: string): "monthly" {
+  return "monthly";
 }
 
-function tierFromProduct(productId: string): OfferingPackage["tier"] {
-  // Order matters: check ENTERPRISE before PRO so "enterprise" doesn't
-  // accidentally resolve to PRO via the substring match.
-  const lower = productId.toLowerCase();
-  if (lower.includes("creator")) return "CREATOR";
-  if (lower.includes("business")) return "BUSINESS";
-  if (lower.includes("enterprise")) return "ENTERPRISE";
-  if (lower.includes("pro")) return "PRO";
+export function tierFromProduct(productId: string): OfferingPackage["tier"] {
+  if (productId === "com.braavolabs.individual.monthly") return "INDIVIDUAL";
+  if (productId === "com.braavolabs.team.monthly") return "TEAM";
   throw new Error(`Unknown product id (no tier match): ${productId}`);
+}
+
+export function legacyRestorePlanForProduct(productId: string): "INDIVIDUAL" | "TEAM" | "MANUAL_REVIEW" {
+  if (productId === "com.braavolabs.individual.monthly") return "INDIVIDUAL";
+  if (productId === "com.braavolabs.team.monthly") return "TEAM";
+  return LEGACY_SUBSCRIPTION_SKU_MAP[productId] ?? "MANUAL_REVIEW";
 }
 
 /**
@@ -301,6 +305,15 @@ export async function purchasePackage(
   platform: "ios" | "android",
   pkg: OfferingPackage,
 ): Promise<{ planTier: string; expiresAt: string }> {
+  let canonicalTier: OfferingPackage["tier"] | null = null;
+  try {
+    canonicalTier = tierFromProduct(pkg.productId);
+  } catch {
+    canonicalTier = null;
+  }
+  if (canonicalTier !== pkg.tier || pkg.period !== "monthly") {
+    throw new Error("Purchase request does not match the canonical subscription catalog");
+  }
   lastAuthToken = authToken;
   lastPlatform = platform;
   const IAP = await loadIap();
@@ -345,6 +358,16 @@ export async function purchasePackage(
     productId: pkg.productId,
   });
 
+  // The backend response is a runtime trust boundary, not a TypeScript
+  // guarantee. A HTTP-200 body must still prove a live canonical grant for
+  // the exact plan selected before we acknowledge the store transaction.
+  if (
+    restoreOutcomeForVerification(verified) !== "ACTIVE_CANONICAL" ||
+    verified.planTier !== canonicalTier
+  ) {
+    throw new Error("Purchase verification did not return a matching verified active entitlement");
+  }
+
   // Acknowledge the transaction. Google refunds the buyer after 3 days
   // if this isn't called; iOS handles auto-renewable subs automatically
   // but Apple's docs still recommend the explicit finish call.
@@ -367,21 +390,64 @@ export async function purchasePackage(
  * leave both entitlements live until the old one lapses, and StoreKit
  * replays historical transactions on restore.
  *
- * ⚠️ BUSINESS RULE — currently the pre-migration behaviour (last entry
- * the store returned), kept deliberately so this migration changes
- * nothing it doesn't have to. It is a weak rule: neither store
- * contractually guarantees "newest last".
- *
- * Alternatives worth weighing:
- *   - highest tier wins   → user always gets what they paid most for
- *   - longest period wins → yearly beats monthly
- *   - newest transactionDate wins → most recent intent (both platforms
- *     expose `transactionDate: number`)
- *   - send them all, let the backend arbitrate → server already owns the
- *     tier mapping, so this keeps a single source of truth
+ * Every unique receipt is sent to the backend in a stable order. The append-
+ * only ledger owns cross-receipt arbitration; mobile never guesses a winner.
  */
-function pickPurchaseToVerify(purchases: Purchase[]): Purchase | undefined {
-  return purchases[purchases.length - 1];
+export function sortPurchasesForRestore(purchases: Purchase[]): Purchase[] {
+  return [...purchases].sort((a, b) => {
+    const aDate = Number((a as { transactionDate?: number | string | null }).transactionDate ?? 0);
+    const bDate = Number((b as { transactionDate?: number | string | null }).transactionDate ?? 0);
+    if (aDate !== bDate) return aDate - bDate;
+    const aId = a.transactionId ?? a.purchaseToken ?? "";
+    const bId = b.transactionId ?? b.purchaseToken ?? "";
+    if (aId !== bId) return aId.localeCompare(bId);
+    return (a.productId ?? "").localeCompare(b.productId ?? "");
+  });
+}
+
+function restoreOutcomeForVerification(verification: unknown): RestoreOutcome {
+  if (!verification || typeof verification !== "object") return "NONE";
+
+  const { success, planTier, status, expiresAt } = verification as {
+    success?: unknown;
+    planTier?: unknown;
+    status?: unknown;
+    expiresAt?: unknown;
+  };
+  if (success !== true || typeof planTier !== "string" || typeof status !== "string") {
+    return "NONE";
+  }
+
+  const isCanonicalPlan = planTier === "INDIVIDUAL" || planTier === "TEAM";
+  if (isCanonicalPlan) {
+    if (status === "manual_review") return "MANUAL_REVIEW";
+    if (status !== "active" && status !== "in_grace_period") return "NONE";
+    if (typeof expiresAt !== "string") return "NONE";
+
+    const expiresAtMs = Date.parse(expiresAt);
+    return Number.isFinite(expiresAtMs) && expiresAtMs > Date.now()
+      ? "ACTIVE_CANONICAL"
+      : "NONE";
+  }
+
+  const isKnownLegacyPlan = [
+    "FREE",
+    "CREATOR",
+    "PRO",
+    "BUSINESS",
+    "ENTERPRISE",
+    "MANUAL_REVIEW",
+  ].includes(planTier);
+  if (status === "manual_review") return "MANUAL_REVIEW";
+  if (!isKnownLegacyPlan || (status !== "active" && status !== "in_grace_period")) {
+    return "NONE";
+  }
+  if (typeof expiresAt !== "string") return "NONE";
+
+  const expiresAtMs = Date.parse(expiresAt);
+  return Number.isFinite(expiresAtMs) && expiresAtMs > Date.now()
+    ? "MANUAL_REVIEW"
+    : "NONE";
 }
 
 /**
@@ -394,31 +460,45 @@ function pickPurchaseToVerify(purchases: Purchase[]): Purchase | undefined {
 export async function restorePurchases(
   authToken: string,
   platform: "ios" | "android",
-): Promise<boolean> {
+): Promise<RestoreOutcome> {
   lastAuthToken = authToken;
   const status = await ensureIapReady(platform);
-  if (status !== "READY") return false;
+  if (status !== "READY") return "NONE";
 
   try {
     const IAP = await loadIap();
     const purchases = await IAP.getAvailablePurchases();
-    if (!purchases || purchases.length === 0) return false;
+    if (!purchases || purchases.length === 0) return "NONE";
 
-    const latest = pickPurchaseToVerify(purchases);
-    if (!latest) return false;
+    const seen = new Set<string>();
+    let outcome: RestoreOutcome = "NONE";
+    for (const purchase of sortPurchasesForRestore(purchases)) {
+      const receipt = receiptForVerify(purchase, platform);
+      const productId = purchase.productId;
+      if (!receipt || !productId) continue;
 
-    const receipt = receiptForVerify(latest, platform);
-    const productId = latest.productId;
+      const replayKey = `${productId}:${receipt}`;
+      if (seen.has(replayKey)) continue;
+      seen.add(replayKey);
 
-    if (!receipt || !productId) return false;
-
-    await api.verifyIap(authToken, {
-      provider: platform === "ios" ? "apple" : "google",
-      receipt,
-      productId,
-    });
-    return true;
+      try {
+        const verification = await api.verifyIap(authToken, {
+          provider: platform === "ios" ? "apple" : "google",
+          receipt,
+          productId,
+        });
+        const receiptOutcome = restoreOutcomeForVerification(verification);
+        if (receiptOutcome === "ACTIVE_CANONICAL") {
+          outcome = "ACTIVE_CANONICAL";
+        } else if (receiptOutcome === "MANUAL_REVIEW" && outcome === "NONE") {
+          outcome = "MANUAL_REVIEW";
+        }
+      } catch (error) {
+        console.warn("[iap] restore receipt verification failed:", error);
+      }
+    }
+    return outcome;
   } catch {
-    return false;
+    return "NONE";
   }
 }
