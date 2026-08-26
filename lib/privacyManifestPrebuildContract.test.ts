@@ -70,6 +70,17 @@ function collectedFromPlist(plist: string) {
     .sort((a, b) => (a.type ?? "").localeCompare(b.type ?? ""));
 }
 
+const SOURCE_PROVEN_COLLECTED_DATA = [
+  "NSPrivacyCollectedDataTypeUserID",
+  "NSPrivacyCollectedDataTypePurchaseHistory",
+  "NSPrivacyCollectedDataTypeOtherUserContent",
+].map((type) => ({
+  type,
+  linked: true,
+  tracking: false,
+  purposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+}));
+
 describe("Expo iOS privacy-manifest prebuild contract", () => {
   const rootManifest = read("PrivacyInfo.xcprivacy");
   const appConfig = JSON.parse(read("app.json")) as {
@@ -108,6 +119,23 @@ describe("Expo iOS privacy-manifest prebuild contract", () => {
   it("does not declare location collection in source or generated manifests", () => {
     expect(JSON.stringify(config)).not.toMatch(/Location/);
     expect(rootManifest).not.toMatch(/Location/);
+  });
+
+  it("declares only the additional source-proven linked app-functionality data", () => {
+    const configCollected = normalizeCollected(config.NSPrivacyCollectedDataTypes);
+    const rootCollected = collectedFromPlist(rootManifest);
+
+    expect(configCollected).toEqual(
+      expect.arrayContaining(SOURCE_PROVEN_COLLECTED_DATA),
+    );
+    expect(rootCollected).toEqual(
+      expect.arrayContaining(SOURCE_PROVEN_COLLECTED_DATA),
+    );
+
+    const sourceAuthorities = `${JSON.stringify(config)}\n${rootManifest}`;
+    expect(sourceAuthorities).not.toMatch(
+      /NSPrivacyCollectedDataType(?:PerformanceData|OtherDiagnosticData)/,
+    );
   });
 
   const generatedPath = resolve(
