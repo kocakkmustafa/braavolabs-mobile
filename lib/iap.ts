@@ -110,32 +110,105 @@ function receiptForVerify(
 
 let initialized: Promise<boolean> | null = null;
 
-/**
- * Auth token captured from the last purchase/restore call so the
- * global purchase listener can verify out-of-band transactions
- * (interrupted purchases, renewals, App Store promo buys) with the
- * backend. Without a token we still finish the transaction so the
- * queue doesn't wedge; verification happens on the next restore.
- */
-let lastAuthToken: string | null = null;
-let lastPlatform: "ios" | "android" = "ios";
 let listenersAttached = false;
 
 type IapModule = typeof import("expo-iap");
+type PurchaseResult = { planTier: string; expiresAt: string };
+
+type PendingPurchase = {
+  authToken: string;
+  platform: "ios" | "android";
+  expectedProductId: string;
+  expectedTier: OfferingPackage["tier"];
+  processing: boolean;
+  resolve: (result: PurchaseResult) => void;
+  reject: (error: Error) => void;
+};
+
+/**
+ * A native store sheet is process-global, so only one foreground purchase can
+ * own listener events at a time. Background StoreKit/Play events intentionally
+ * have no owner here: without an authenticated request we must preserve them
+ * for a later restore rather than silently finish an unverified transaction.
+ */
+let pendingPurchase: PendingPurchase | null = null;
 
 async function loadIap(): Promise<IapModule> {
   return import("expo-iap");
 }
 
+function errorFromUnknown(error: unknown, fallback: string): Error {
+  if (error instanceof Error) return error;
+  if (error && typeof error === "object" && "message" in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string" && message.length > 0) return new Error(message);
+  }
+  return new Error(fallback);
+}
+
+function rejectPending(request: PendingPurchase, error: unknown, fallback: string): void {
+  if (pendingPurchase !== request) return;
+  pendingPurchase = null;
+  request.reject(errorFromUnknown(error, fallback));
+}
+
+function resolvePending(request: PendingPurchase, result: PurchaseResult): void {
+  if (pendingPurchase !== request) return;
+  pendingPurchase = null;
+  request.resolve(result);
+}
+
+async function handlePurchaseUpdate(
+  IAP: IapModule,
+  request: PendingPurchase,
+  purchase: Purchase,
+): Promise<void> {
+  try {
+    if (purchase.productId !== request.expectedProductId) {
+      throw new Error("Store purchase does not match the active request");
+    }
+
+    const receipt = receiptForVerify(purchase, request.platform);
+    if (!receipt) {
+      throw new Error(
+        `${request.platform} purchase succeeded but the store didn't return a transaction id. Please retry or restore purchases.`,
+      );
+    }
+
+    const verified = await api.verifyIap(request.authToken, {
+      provider: request.platform === "ios" ? "apple" : "google",
+      receipt,
+      productId: request.expectedProductId,
+    });
+
+    if (
+      restoreOutcomeForVerification(verified) !== "ACTIVE_CANONICAL" ||
+      verified.planTier !== request.expectedTier
+    ) {
+      throw new Error("Purchase verification did not return a matching verified active entitlement");
+    }
+
+    // An error event may have settled this request while verification was in
+    // flight. Never finish a transaction after its authenticated owner is gone.
+    if (pendingPurchase !== request) return;
+
+    await IAP.finishTransaction({ purchase, isConsumable: false });
+    resolvePending(request, {
+      planTier: verified.planTier,
+      expiresAt: verified.expiresAt,
+    });
+  } catch (error) {
+    rejectPending(request, error, "Purchase verification failed");
+  }
+}
+
 /**
  * Global purchase listeners.
  *
- * `purchaseUpdatedListener` catches transactions that arrive outside the
- * foreground purchase flow (purchase interrupted by app kill, Ask-to-Buy
- * approvals, auto-renewals surfaced by StoreKit, App Store promoted
- * in-app purchases). It verifies with the backend via the existing
- * /billing/iap/verify endpoint, then finishes the transaction so the
- * store queue is drained.
+ * `requestPurchase` is dispatch-only in expo-iap. Its actual outcome arrives
+ * here. Only the exact event owned by the active authenticated request may be
+ * verified and finished; ownerless background events remain in the store queue
+ * for the next authenticated restore.
  *
  * `purchaseErrorListener` is new with the expo-iap migration. Without it
  * a native-side failure (user cancel, network drop, Ask-to-Buy denial)
@@ -150,31 +223,10 @@ function attachListeners(IAP: IapModule) {
 
   try {
     IAP.purchaseUpdatedListener((purchase) => {
-      void (async () => {
-        try {
-          const receipt = receiptForVerify(purchase, lastPlatform);
-          const productId = purchase.productId;
-
-          if (receipt && productId && lastAuthToken) {
-            try {
-              await api.verifyIap(lastAuthToken, {
-                provider: lastPlatform === "ios" ? "apple" : "google",
-                receipt,
-                productId,
-              });
-            } catch (e) {
-              console.warn("[iap] background receipt verification failed:", e);
-            }
-          }
-
-          // Always finish — Google auto-refunds unacknowledged purchases
-          // after 3 days, and an unfinished iOS transaction re-fires the
-          // listener on every launch.
-          await IAP.finishTransaction({ purchase, isConsumable: false });
-        } catch (e) {
-          console.warn("[iap] purchaseUpdatedListener failed:", e);
-        }
-      })();
+      const request = pendingPurchase;
+      if (!request || request.processing) return;
+      request.processing = true;
+      void handlePurchaseUpdate(IAP, request, purchase);
     });
   } catch (e) {
     console.warn("[iap] could not attach purchaseUpdatedListener:", e);
@@ -182,9 +234,9 @@ function attachListeners(IAP: IapModule) {
 
   try {
     IAP.purchaseErrorListener((error) => {
-      // Not a crash path: the user cancelling is the most common case.
-      // Logged so an actual store misconfiguration is visible in dev.
-      console.warn("[iap] purchase error:", error?.code, error?.message);
+      const request = pendingPurchase;
+      if (!request) return;
+      rejectPending(request, error, "Purchase failed");
     });
   } catch (e) {
     console.warn("[iap] could not attach purchaseErrorListener:", e);
@@ -192,7 +244,6 @@ function attachListeners(IAP: IapModule) {
 }
 
 export async function ensureIapReady(platform: "ios" | "android"): Promise<IapStatus> {
-  lastPlatform = platform;
   if (!initialized) {
     initialized = (async () => {
       try {
@@ -304,7 +355,7 @@ export async function purchasePackage(
   authToken: string,
   platform: "ios" | "android",
   pkg: OfferingPackage,
-): Promise<{ planTier: string; expiresAt: string }> {
+): Promise<PurchaseResult> {
   let canonicalTier: OfferingPackage["tier"] | null = null;
   try {
     canonicalTier = tierFromProduct(pkg.productId);
@@ -314,72 +365,50 @@ export async function purchasePackage(
   if (canonicalTier !== pkg.tier || pkg.period !== "monthly") {
     throw new Error("Purchase request does not match the canonical subscription catalog");
   }
-  lastAuthToken = authToken;
-  lastPlatform = platform;
-  const IAP = await loadIap();
+  const status = await ensureIapReady(platform);
+  if (status !== "READY") throw new Error("In-app billing is unavailable");
+  if (pendingPurchase) throw new Error("A purchase is already in progress");
 
-  // Android requires the offerToken from the base plan; iOS doesn't.
-  const purchase = await IAP.requestPurchase(
-    platform === "android"
-      ? {
-          type: "subs",
-          request: {
-            google: {
-              skus: [pkg.productId],
-              subscriptionOffers: pkg.offerToken
-                ? [{ sku: pkg.productId, offerToken: pkg.offerToken }]
-                : undefined,
-            },
-          },
-        }
-      : {
-          type: "subs",
-          request: { apple: { sku: pkg.productId } },
-        },
-  );
+  return new Promise<PurchaseResult>((resolve, reject) => {
+    const request: PendingPurchase = {
+      authToken,
+      platform,
+      expectedProductId: pkg.productId,
+      expectedTier: canonicalTier,
+      processing: false,
+      resolve,
+      reject,
+    };
+    pendingPurchase = request;
 
-  if (!purchase) throw new Error("Purchase failed: no transaction returned");
-
-  // requestPurchase can return a single purchase or an array
-  // (Android's multi-offer support). Take the first one.
-  const tx = (Array.isArray(purchase) ? purchase[0] : purchase) as Purchase;
-
-  const receipt = receiptForVerify(tx, platform);
-
-  if (!receipt) {
-    throw new Error(
-      `${platform} purchase succeeded but the store didn't return a transaction id. Please retry or restore purchases.`,
-    );
-  }
-
-  const verified = await api.verifyIap(authToken, {
-    provider: platform === "ios" ? "apple" : "google",
-    receipt,
-    productId: pkg.productId,
+    void (async () => {
+      try {
+        const IAP = await loadIap();
+        // Dispatch only. expo-iap delivers success/error through the listeners
+        // attached by ensureIapReady; its return payload is not an outcome.
+        await IAP.requestPurchase(
+          platform === "android"
+            ? {
+                type: "subs",
+                request: {
+                  google: {
+                    skus: [pkg.productId],
+                    subscriptionOffers: pkg.offerToken
+                      ? [{ sku: pkg.productId, offerToken: pkg.offerToken }]
+                      : undefined,
+                  },
+                },
+              }
+            : {
+                type: "subs",
+                request: { apple: { sku: pkg.productId } },
+              },
+        );
+      } catch (error) {
+        rejectPending(request, error, "Purchase dispatch failed");
+      }
+    })();
   });
-
-  // The backend response is a runtime trust boundary, not a TypeScript
-  // guarantee. A HTTP-200 body must still prove a live canonical grant for
-  // the exact plan selected before we acknowledge the store transaction.
-  if (
-    restoreOutcomeForVerification(verified) !== "ACTIVE_CANONICAL" ||
-    verified.planTier !== canonicalTier
-  ) {
-    throw new Error("Purchase verification did not return a matching verified active entitlement");
-  }
-
-  // Acknowledge the transaction. Google refunds the buyer after 3 days
-  // if this isn't called; iOS handles auto-renewable subs automatically
-  // but Apple's docs still recommend the explicit finish call.
-  try {
-    await IAP.finishTransaction({ purchase: tx, isConsumable: false });
-  } catch {
-    // Best-effort — backend has already granted the entitlement based
-    // on the verified receipt, so a failed finish call doesn't break
-    // the user's plan. We surface the warning via Sentry when wired.
-  }
-
-  return { planTier: verified.planTier, expiresAt: verified.expiresAt };
 }
 
 /**
@@ -461,7 +490,6 @@ export async function restorePurchases(
   authToken: string,
   platform: "ios" | "android",
 ): Promise<RestoreOutcome> {
-  lastAuthToken = authToken;
   const status = await ensureIapReady(platform);
   if (status !== "READY") return "NONE";
 

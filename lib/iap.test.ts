@@ -11,7 +11,29 @@ const iapMock = vi.hoisted(() => ({
   requestPurchase: vi.fn(),
   finishTransaction: vi.fn().mockResolvedValue(undefined),
   getAvailablePurchases: vi.fn(),
+  emitPurchase: (_purchase: unknown) => {},
+  emitPurchaseError: (_error: unknown) => {},
 }));
+
+let purchaseUpdatedCallback: ((purchase: Purchase) => void) | null = null;
+let purchaseErrorCallback: ((error: { code?: string; message?: string }) => void) | null = null;
+
+iapMock.purchaseUpdatedListener.mockImplementation((callback) => {
+  purchaseUpdatedCallback = callback as (purchase: Purchase) => void;
+  return { remove: vi.fn() };
+});
+iapMock.purchaseErrorListener.mockImplementation((callback) => {
+  purchaseErrorCallback = callback as (error: { code?: string; message?: string }) => void;
+  return { remove: vi.fn() };
+});
+iapMock.emitPurchase = (value: unknown) => {
+  if (!purchaseUpdatedCallback) throw new Error("purchaseUpdatedListener is not attached");
+  purchaseUpdatedCallback(value as Purchase);
+};
+iapMock.emitPurchaseError = (value: unknown) => {
+  if (!purchaseErrorCallback) throw new Error("purchaseErrorListener is not attached");
+  purchaseErrorCallback(value as { code?: string; message?: string });
+};
 vi.mock("expo-iap", () => iapMock);
 
 const verifyIap = vi.hoisted(() => vi.fn());
@@ -21,6 +43,7 @@ import type { Purchase } from "expo-iap";
 import {
   LEGACY_SUBSCRIPTION_SKU_MAP,
   NEW_SALE_SUBSCRIPTION_SKUS,
+  ensureIapReady,
   legacyRestorePlanForProduct,
   listOfferings,
   purchasePackage,
@@ -71,6 +94,22 @@ function purchase(
   transactionDate: number,
 ): Purchase {
   return { productId, transactionId, transactionDate, platform: "ios" } as unknown as Purchase;
+}
+
+const INDIVIDUAL_PACKAGE = {
+  identifier: "individual-monthly",
+  productId: "com.braavolabs.individual.monthly",
+  priceLabel: "$19.00",
+  period: "monthly",
+  tier: "INDIVIDUAL",
+} as const;
+
+async function dispatchIndividualPurchase() {
+  const dispatchCount = iapMock.requestPurchase.mock.calls.length;
+  iapMock.requestPurchase.mockResolvedValue([]);
+  const result = purchasePackage("token", "ios", INDIVIDUAL_PACKAGE);
+  await vi.waitFor(() => expect(iapMock.requestPurchase).toHaveBeenCalledTimes(dispatchCount + 1));
+  return { result };
 }
 
 beforeEach(() => {
@@ -166,26 +205,119 @@ describe("canonical mobile catalog", () => {
     expect(iapMock.requestPurchase).not.toHaveBeenCalled();
   });
 
+  it("treats requestPurchase as dispatch-only and resolves from the exact listener event", async () => {
+    const { result: pending } = await dispatchIndividualPurchase();
+    let settled = false;
+    void pending.then(
+      () => { settled = true; },
+      () => { settled = true; },
+    );
+
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(verifyIap).not.toHaveBeenCalled();
+    expect(iapMock.finishTransaction).not.toHaveBeenCalled();
+
+    const tx = purchase("com.braavolabs.individual.monthly", "tx-listener", 10);
+    iapMock.emitPurchase(tx);
+
+    await expect(pending).resolves.toEqual({
+      planTier: "INDIVIDUAL",
+      expiresAt: ACTIVE_FUTURE,
+    });
+    expect(verifyIap).toHaveBeenCalledTimes(1);
+    expect(verifyIap).toHaveBeenCalledWith("token", {
+      provider: "apple",
+      receipt: "tx-listener",
+      productId: "com.braavolabs.individual.monthly",
+    });
+    expect(iapMock.finishTransaction).toHaveBeenCalledTimes(1);
+    expect(iapMock.finishTransaction).toHaveBeenCalledWith({ purchase: tx, isConsumable: false });
+  });
+
   it.each([
     [{ success: false, planTier: "INDIVIDUAL", status: "active", expiresAt: ACTIVE_FUTURE }],
     [{ success: true, planTier: "INDIVIDUAL", status: "revoked", expiresAt: ACTIVE_FUTURE }],
     [{ success: true, planTier: "INDIVIDUAL", status: "active", expiresAt: EXPIRED_PAST }],
     [{ success: true, planTier: "TEAM", status: "active", expiresAt: ACTIVE_FUTURE }],
-  ])("fails a completed store purchase closed when backend verification is not a matching live grant", async (verification) => {
-    iapMock.requestPurchase.mockResolvedValue(
-      purchase("com.braavolabs.individual.monthly", "tx-purchase", 10),
-    );
+  ])("fails a listener purchase closed when backend verification is not a matching live grant", async (verification) => {
     verifyIap.mockResolvedValue(verification);
 
+    const { result: pending } = await dispatchIndividualPurchase();
+    iapMock.emitPurchase(
+      purchase("com.braavolabs.individual.monthly", "tx-purchase", 10),
+    );
+
+    await expect(pending).rejects.toThrow(/verified active entitlement/i);
+    expect(iapMock.finishTransaction).not.toHaveBeenCalled();
+  });
+
+  it("does not finish when backend verification throws", async () => {
+    verifyIap.mockRejectedValue(new Error("verification unavailable"));
+    const { result: pending } = await dispatchIndividualPurchase();
+    iapMock.emitPurchase(
+      purchase("com.braavolabs.individual.monthly", "tx-verify-failure", 10),
+    );
+
+    await expect(pending).rejects.toThrow(/verification unavailable/i);
+    expect(iapMock.finishTransaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects a wrong-SKU listener event without verifying or finishing it", async () => {
+    const { result: pending } = await dispatchIndividualPurchase();
+    iapMock.emitPurchase(
+      purchase("com.braavolabs.team.monthly", "tx-wrong-sku", 10),
+    );
+
+    await expect(pending).rejects.toThrow(/does not match the active request/i);
+    expect(verifyIap).not.toHaveBeenCalled();
+    expect(iapMock.finishTransaction).not.toHaveBeenCalled();
+  });
+
+  it("settles a canceled purchase from purchaseErrorListener without finishing", async () => {
+    const { result: pending } = await dispatchIndividualPurchase();
+    iapMock.emitPurchaseError({ code: "E_USER_CANCELLED", message: "Purchase canceled" });
+
+    await expect(pending).rejects.toThrow(/cancel/i);
+    expect(verifyIap).not.toHaveBeenCalled();
+    expect(iapMock.finishTransaction).not.toHaveBeenCalled();
+  });
+
+  it("serializes purchase requests and releases the slot after an error event", async () => {
+    const { result: first } = await dispatchIndividualPurchase();
     await expect(
-      purchasePackage("token", "ios", {
-        identifier: "individual-monthly",
-        productId: "com.braavolabs.individual.monthly",
-        priceLabel: "$19.00",
-        period: "monthly",
-        tier: "INDIVIDUAL",
-      }),
-    ).rejects.toThrow(/verified active entitlement/i);
+      purchasePackage("token", "ios", INDIVIDUAL_PACKAGE),
+    ).rejects.toThrow(/already in progress/i);
+    expect(iapMock.requestPurchase).toHaveBeenCalledTimes(1);
+
+    iapMock.emitPurchaseError({ code: "E_NETWORK_ERROR", message: "Store unavailable" });
+    await expect(first).rejects.toThrow(/store unavailable/i);
+
+    const { result: second } = await dispatchIndividualPurchase();
+    iapMock.emitPurchaseError({ code: "E_USER_CANCELLED", message: "Purchase canceled" });
+    await expect(second).rejects.toThrow(/cancel/i);
+    expect(iapMock.requestPurchase).toHaveBeenCalledTimes(2);
+  });
+
+  it("verifies and finishes a duplicate success event exactly once", async () => {
+    const { result: pending } = await dispatchIndividualPurchase();
+    const tx = purchase("com.braavolabs.individual.monthly", "tx-duplicate", 10);
+    iapMock.emitPurchase(tx);
+    iapMock.emitPurchase(tx);
+
+    await expect(pending).resolves.toMatchObject({ planTier: "INDIVIDUAL" });
+    expect(verifyIap).toHaveBeenCalledTimes(1);
+    expect(iapMock.finishTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a no-owner background transaction unfinished for authenticated restore", async () => {
+    await ensureIapReady("ios");
+    iapMock.emitPurchase(
+      purchase("com.braavolabs.individual.monthly", "tx-background", 10),
+    );
+    await Promise.resolve();
+
+    expect(verifyIap).not.toHaveBeenCalled();
     expect(iapMock.finishTransaction).not.toHaveBeenCalled();
   });
 });
