@@ -11,6 +11,7 @@ import { api, isCanonicalPaidPlan, type UserMe } from "../../lib/api";
 import { colors, gradients } from "../../lib/theme";
 import { initials } from "../../lib/format";
 import { useT, useLocale } from "../../lib/i18n";
+import { revokePushTokenThenLogout } from "../../lib/notifications";
 
 const LOCALE_LABELS: Record<string, string> = {
   en: "English",
@@ -70,16 +71,11 @@ export default function SettingsScreen() {
           style: "destructive",
           onPress: async () => {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-            // Fire-and-forget the server-side revocation: a missing /auth/logout
-            // (e.g. flaky network) must NOT trap the user in the app, and the
-            // local auth wipe below makes the device unusable to a thief
-            // regardless. The server-side call is what prevents a previously
-            // exfiltrated refresh token from minting new sessions, so it's
-            // best-effort but always attempted.
+            // Remote cleanup is ordered DELETE-with-retry then /auth/logout,
+            // but intentionally stays asynchronous: a flaky network must not
+            // trap the user in an authenticated local session.
             if (token) {
-              api.logout(token).catch(() => {
-                /* server-side revoke best-effort; local clearAuth still runs */
-              });
+              void revokePushTokenThenLogout(token);
             }
             clearAuth();
             router.replace("/(auth)/login");

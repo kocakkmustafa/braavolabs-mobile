@@ -2,7 +2,7 @@ import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
-import { apiFetch } from "./api";
+import { api, apiFetch } from "./api";
 import { captureException } from "./observability";
 
 /**
@@ -95,12 +95,42 @@ export async function registerForPushNotifications(): Promise<string | null> {
   }
 }
 
+let cachedPushToken: string | null = null;
+let cachedPushTokenVersion = 0;
+let inFlightPushToken: Promise<string | null> | null = null;
+
+/**
+ * Resolve one push token per in-flight registration attempt. Logout may await
+ * this promise, but deliberately never starts it: signing out must not trigger
+ * a permission prompt or acquire a fresh Expo token.
+ */
+export function resolvePushTokenForSession(): Promise<string | null> {
+  if (inFlightPushToken) return inFlightPushToken;
+
+  inFlightPushToken = registerForPushNotifications()
+    .then((pushToken) => {
+      if (pushToken) {
+        cachedPushToken = pushToken;
+        cachedPushTokenVersion += 1;
+      }
+      return pushToken;
+    })
+    .finally(() => {
+      inFlightPushToken = null;
+    });
+  return inFlightPushToken;
+}
+
 /**
  * POST the token to the Braavolabs API so the backend can fan out
  * push notifications when approvals / risk events fire. The endpoint
  * is best-effort idempotent — sending the same token twice is fine.
  */
 export async function syncPushToken(authToken: string, pushToken: string) {
+  // Cache in process memory only. This lets logout revoke the exact device
+  // token without retaining an old JWT or push token on disk.
+  cachedPushToken = pushToken;
+  cachedPushTokenVersion += 1;
   try {
     await apiFetch<{ success: boolean }>("/devices/push-token", {
       method: "POST",
@@ -120,6 +150,92 @@ export async function syncPushToken(authToken: string, pushToken: string) {
     // way to reach them, and we'd never know until they complained.
     captureException(err, { source: "syncPushToken", platform: Platform.OS });
   }
+}
+
+export type PushTokenRevocationResult =
+  | { status: "not_registered"; attempts: 0 }
+  | { status: "revoked"; attempts: number }
+  | { status: "retry_exhausted"; attempts: number };
+
+type PushTokenRevocationOptions = {
+  maxAttempts?: number;
+  retryDelay?: (attempt: number) => Promise<void>;
+  unregister?: (authToken: string, pushToken: string) => Promise<unknown>;
+};
+
+const defaultRetryDelay = (attempt: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, 250 * 2 ** (attempt - 1)));
+
+/**
+ * Revoke the token using the old session credential. The credential and retry
+ * state are bounded to this process and never persisted. If no cached token or
+ * already-running resolver exists, return immediately without touching Expo's
+ * permission/token APIs.
+ */
+export async function revokePushTokenForLogout(
+  authToken: string,
+  options: PushTokenRevocationOptions = {},
+): Promise<PushTokenRevocationResult> {
+  const pushToken = cachedPushToken ?? (inFlightPushToken ? await inFlightPushToken : null);
+  if (!pushToken) return { status: "not_registered", attempts: 0 };
+
+  const tokenVersion = cachedPushTokenVersion;
+  const maxAttempts = Math.max(1, options.maxAttempts ?? 3);
+  const retryDelay = options.retryDelay ?? defaultRetryDelay;
+  const unregister = options.unregister ?? api.unregisterPushToken;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await unregister(authToken, pushToken);
+      // A new session may have re-synced this same device token while the old
+      // cleanup was running. Do not erase that newer process-memory ownership.
+      if (cachedPushTokenVersion === tokenVersion) cachedPushToken = null;
+      return { status: "revoked", attempts: attempt };
+    } catch (error) {
+      lastError = error;
+      if (attempt < maxAttempts) await retryDelay(attempt);
+    }
+  }
+
+  captureException(lastError, {
+    source: "revokePushTokenForLogout",
+    platform: Platform.OS,
+    attempts: maxAttempts,
+  });
+  return { status: "retry_exhausted", attempts: maxAttempts };
+}
+
+/**
+ * Complete remote cleanup in strict order: token DELETE retries, then exactly
+ * one /auth/logout attempt. The caller intentionally does not await this so
+ * local auth clearing and routing remain immediate even when offline.
+ */
+export async function revokePushTokenThenLogout(
+  authToken: string,
+  options: PushTokenRevocationOptions = {},
+): Promise<PushTokenRevocationResult> {
+  let result: PushTokenRevocationResult;
+  try {
+    result = await revokePushTokenForLogout(authToken, options);
+  } catch (error) {
+    captureException(error, { source: "revokePushTokenThenLogout.cleanup" });
+    result = { status: "retry_exhausted", attempts: options.maxAttempts ?? 3 };
+  }
+
+  try {
+    await api.logout(authToken);
+  } catch (error) {
+    captureException(error, { source: "revokePushTokenThenLogout.authLogout" });
+  }
+  return result;
+}
+
+/** Test isolation only; production callers must not manually drop retry state. */
+export function resetPushTokenLifecycleForTests(): void {
+  cachedPushToken = null;
+  cachedPushTokenVersion = 0;
+  inFlightPushToken = null;
 }
 
 /**
