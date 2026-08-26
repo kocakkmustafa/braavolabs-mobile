@@ -229,15 +229,16 @@ describe("canonical mobile catalog", () => {
     const authenticatedCallsites = [
       dashboardScreen.match(/const WEB_DASHBOARD_URL = "[^"]+";/)?.[0] ?? "",
       companiesScreen.match(/const WEB_DASHBOARD_URL = "[^"]+";/)?.[0] ?? "",
-      plansScreen.match(/openExternalUrl\("https:\/\/[^"?]+\/settings\?tab=billing"\)/)?.[0] ?? "",
       settingsOpenWebRow,
     ];
 
-    expect(authenticatedCallsites).toHaveLength(4);
+    expect(authenticatedCallsites).toHaveLength(3);
     for (const callsite of authenticatedCallsites) {
       expect(callsite).toContain("https://app.braavolabs.com");
       expect(callsite).not.toMatch(/https:\/\/(?:www\.)?braavolabs\.com\/(?:login|billing)/);
     }
+    expect(plansScreen).toContain("openExternalUrl(STORE_SUBSCRIPTIONS_URL)");
+    expect(plansScreen).not.toContain("https://app.braavolabs.com/settings?tab=billing");
 
     expect(settingsOpenWebRow).toContain('subtitle="app.braavolabs.com"');
     expect(settingsSupportRow).toContain('subtitle="braavolabs.com"');

@@ -246,6 +246,11 @@ function TierCard({
   );
 }
 
+const STORE_SUBSCRIPTIONS_URL =
+  Platform.OS === "ios"
+    ? "https://apps.apple.com/account/subscriptions"
+    : "https://play.google.com/store/account/subscriptions";
+
 const PRICE_SUMMARY_TIER_ORDER = ["INDIVIDUAL", "TEAM"] as const;
 
 /**
@@ -432,7 +437,7 @@ export default function PlansScreen() {
             <Button
               variant="ghost"
               fullWidth
-              onPress={() => openExternalUrl("https://app.braavolabs.com/settings?tab=billing")}
+              onPress={() => openExternalUrl(STORE_SUBSCRIPTIONS_URL)}
               icon="open_in_new"
             >
               {t("plans.openBilling")}
@@ -620,13 +625,7 @@ export default function PlansScreen() {
             <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
 
             <Pressable
-              onPress={() =>
-                openExternalUrl(
-                  Platform.OS === "ios"
-                    ? "https://apps.apple.com/account/subscriptions"
-                    : "https://play.google.com/store/account/subscriptions",
-                )
-              }
+              onPress={() => openExternalUrl(STORE_SUBSCRIPTIONS_URL)}
               accessibilityRole="link"
               style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
             >

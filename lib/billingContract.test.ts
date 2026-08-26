@@ -16,17 +16,46 @@ import { openExternalUrl } from "./safeOpenUrl";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const source = (path: string) => readFileSync(resolve(ROOT, path), "utf8");
+const APPLE_SUBSCRIPTIONS_URL = "https://apps.apple.com/account/subscriptions";
+const PLAY_SUBSCRIPTIONS_URL = "https://play.google.com/store/account/subscriptions";
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
 describe("billing recovery URL boundary", () => {
-  it("opens the exact authenticated billing origin and path", async () => {
-    const url = "https://app.braavolabs.com/settings?tab=billing";
-    await openExternalUrl(url);
-    expect(browser.openBrowserAsync).toHaveBeenCalledExactlyOnceWith(url);
-    expect(captureException).not.toHaveBeenCalled();
+  it.each([APPLE_SUBSCRIPTIONS_URL, PLAY_SUBSCRIPTIONS_URL])(
+    "opens official subscription destination %s",
+    async (url) => {
+      await openExternalUrl(url);
+      expect(browser.openBrowserAsync).toHaveBeenCalledExactlyOnceWith(url);
+      expect(captureException).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uses one platform URL authority for both Plans actions", () => {
+    const plansSource = source("app/settings/plans.tsx");
+    expect(plansSource.match(/STORE_SUBSCRIPTIONS_URL/g)).toHaveLength(3);
+    expect(plansSource.split(APPLE_SUBSCRIPTIONS_URL)).toHaveLength(2);
+    expect(plansSource.split(PLAY_SUBSCRIPTIONS_URL)).toHaveLength(2);
+    expect(plansSource).toContain('Platform.OS === "ios"');
+    expect(plansSource).not.toContain("https://app.braavolabs.com/settings?tab=billing");
+
+    const unavailableAction = plansSource.slice(
+      plansSource.indexOf('t("plans.unavailableTitle")'),
+      plansSource.indexOf("{/* ── No offerings", plansSource.indexOf('t("plans.unavailableTitle")')),
+    );
+    expect(unavailableAction).toContain("openExternalUrl(STORE_SUBSCRIPTIONS_URL)");
+    expect(unavailableAction).toContain('variant="ghost"');
+    expect(unavailableAction).toContain('icon="open_in_new"');
+
+    const footerAction = plansSource.slice(
+      plansSource.lastIndexOf("<Pressable"),
+      plansSource.indexOf("</Pressable>", plansSource.lastIndexOf("<Pressable")),
+    );
+    expect(footerAction).toContain("openExternalUrl(STORE_SUBSCRIPTIONS_URL)");
+    expect(footerAction).toContain('accessibilityRole="link"');
+    expect(footerAction).toContain("opacity: pressed ? 0.6 : 1");
   });
 
   it.each([
@@ -35,6 +64,14 @@ describe("billing recovery URL boundary", () => {
     "https://app.braavolabs.com:444/settings?tab=billing",
     "https://billing.app.braavolabs.com/",
     "https://app.braavolabs.com.attacker.test/",
+    "http://apps.apple.com/account/subscriptions",
+    "https://user@apps.apple.com/account/subscriptions",
+    "https://apps.apple.com:444/account/subscriptions",
+    "https://apps.apple.com.attacker.test/account/subscriptions",
+    "http://play.google.com/store/account/subscriptions",
+    "https://user@play.google.com/store/account/subscriptions",
+    "https://play.google.com:444/store/account/subscriptions",
+    "https://play.google.com.attacker.test/store/account/subscriptions",
     "javascript:alert(1)",
   ])("rejects non-canonical billing target %s", async (url) => {
     await openExternalUrl(url);

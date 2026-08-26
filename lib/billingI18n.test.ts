@@ -15,6 +15,9 @@ import { SUPPORTED_LOCALES, setLocale, t, type Locale } from "./i18n";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const plansScreen = readFileSync(resolve(ROOT, "app/settings/plans.tsx"), "utf8");
+const i18nSource = readFileSync(resolve(ROOT, "lib/i18n.ts"), "utf8");
+const DEAD_BILLING_COPY =
+  /billing dashboard|faturalama panel|panel de facturación|abrechnungs-dashboard|tableau de bord de facturation|لوحة الفوترة/i;
 
 const EXPECTED: Record<
   Locale,
@@ -110,6 +113,22 @@ describe("localized subscription truth", () => {
     }
   });
 
+  it("describes the platform store management action truthfully in every locale", () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      setLocale(locale, { persist: false });
+      const description = t("plans.unavailableDesc");
+      const action = t("plans.openBilling");
+
+      expect(description).toContain("App Store");
+      expect(action).toContain("App Store");
+      expect(description).not.toBe(action);
+      expect(description).not.toMatch(DEAD_BILLING_COPY);
+      expect(action).not.toMatch(DEAD_BILLING_COPY);
+    }
+
+    expect(i18nSource).not.toMatch(DEAD_BILLING_COPY);
+  });
+
   it("keeps forbidden new-sale vocabulary out of every reachable billing contract", () => {
     for (const locale of SUPPORTED_LOCALES) {
       setLocale(locale, { persist: false });
@@ -126,7 +145,6 @@ describe("localized subscription truth", () => {
       expect(billingCopy).not.toMatch(/\b(?:annual|free|trial|creator|pro|business)\b/i);
     }
 
-    const i18nSource = readFileSync(resolve(ROOT, "lib/i18n.ts"), "utf8");
     expect(i18nSource).not.toMatch(/"plans\.(?:annual|perYear|feature\d+)"/);
     expect(i18nSource).not.toMatch(/"settings\.(?:planFree|trialRunsLeft)"/);
   });
