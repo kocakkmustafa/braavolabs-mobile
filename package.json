@@ -96,6 +96,9 @@
       "ws@7.5.10": "7.5.11",
       "ws@8.20.0": "8.21.0"
     },
+    "patchedDependencies": {
+      "react-native-reanimated@4.1.7": "patches/react-native-reanimated@4.1.7.patch"
+    },
     "onlyBuiltDependencies": [
       "@sentry/cli"
     ]
