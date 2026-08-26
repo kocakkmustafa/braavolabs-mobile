@@ -246,6 +246,33 @@ function TierCard({
   );
 }
 
+const PRICE_SUMMARY_TIER_ORDER = ["INDIVIDUAL", "TEAM"] as const;
+
+/**
+ * Build the optional catalog summary only from prices returned by the active
+ * native store. Ambiguous or incomplete catalog rows fail closed instead of
+ * falling back to a fixed amount or guessing a currency.
+ */
+export function authoritativePriceSummary(
+  packages: OfferingPackage[],
+): string | null {
+  const labels = new Map<(typeof PRICE_SUMMARY_TIER_ORDER)[number], string>();
+
+  for (const pkg of packages) {
+    const tier = pkg.tier as string;
+    if (tier !== "INDIVIDUAL" && tier !== "TEAM") return null;
+    const priceLabel = pkg.priceLabel.trim();
+    if (!priceLabel || labels.has(tier)) return null;
+    labels.set(tier, priceLabel);
+  }
+
+  if (labels.size === 0) return null;
+  return PRICE_SUMMARY_TIER_ORDER
+    .filter((tier) => labels.has(tier))
+    .map((tier) => `${tier} ${labels.get(tier)}`)
+    .join(" · ");
+}
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function PlansScreen() {
   const t = useT();
@@ -320,6 +347,8 @@ export default function PlansScreen() {
   const recommendedId =
     packages.find((p) => p.tier === "TEAM")?.identifier ??
     packages[0]?.identifier;
+  const priceSummary =
+    status === "READY" ? authoritativePriceSummary(packages) : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
@@ -335,18 +364,20 @@ export default function PlansScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* ── Hero / subtitle ─────────────────────────────────────── */}
-        <Text
-          style={{
-            fontSize: 13,
-            fontFamily: "Inter_400Regular",
-            color: colors.textSecondary,
-            lineHeight: 20,
-            marginBottom: 24,
-            marginTop: 4,
-          }}
-        >
-          {t("plans.catalogTruth")}
-        </Text>
+        {priceSummary && (
+          <Text
+            style={{
+              fontSize: 13,
+              fontFamily: "Inter_400Regular",
+              color: colors.textSecondary,
+              lineHeight: 20,
+              marginBottom: 24,
+              marginTop: 4,
+            }}
+          >
+            {priceSummary}
+          </Text>
+        )}
 
         {/* ── Loading skeletons ───────────────────────────────────── */}
         {status === "INITIALIZING" && (

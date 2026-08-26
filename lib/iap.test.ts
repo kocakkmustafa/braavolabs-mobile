@@ -36,10 +36,39 @@ iapMock.emitPurchaseError = (value: unknown) => {
 };
 vi.mock("expo-iap", () => iapMock);
 
+vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
+  Pressable: () => null,
+  ScrollView: () => null,
+  Text: () => null,
+  View: () => null,
+}));
+vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
+vi.mock("expo-router", () => ({ router: { replace: vi.fn() } }));
+vi.mock("./store", () => ({ useAppStore: vi.fn() }));
+vi.mock("./safeOpenUrl", () => ({ openExternalUrl: vi.fn() }));
+vi.mock("../components/GlassCard", () => ({ GlassCard: () => null }));
+vi.mock("../components/Button", () => ({ Button: () => null }));
+vi.mock("../components/Icon", () => ({ Icon: () => null }));
+vi.mock("../components/MeshBackground", () => ({ MeshBackground: () => null }));
+vi.mock("../components/BackHeader", () => ({ BackHeader: () => null }));
+vi.mock("../components/Skeleton", () => ({ Skeleton: () => null }));
+vi.mock("./theme", () => ({
+  colors: new Proxy({}, { get: () => "#000" }),
+  gradients: {},
+  radii: { pill: 999, lg: 16 },
+}));
+vi.mock("./i18n", () => ({
+  t: (key: string) => key,
+  useT: () => (key: string) => key,
+  formatDate: (value: string) => value,
+}));
+
 const verifyIap = vi.hoisted(() => vi.fn());
 vi.mock("./api", () => ({ api: { verifyIap } }));
 
 import type { Purchase } from "expo-iap";
+import { authoritativePriceSummary } from "../app/settings/plans";
 import {
   LEGACY_SUBSCRIPTION_SKU_MAP,
   NEW_SALE_SUBSCRIPTION_SKUS,
@@ -50,6 +79,7 @@ import {
   restorePurchases,
   sortPurchasesForRestore,
   tierFromProduct,
+  type OfferingPackage,
 } from "./iap";
 
 const plansScreen = readFileSync(
@@ -104,6 +134,19 @@ const INDIVIDUAL_PACKAGE = {
   tier: "INDIVIDUAL",
 } as const;
 
+function offering(
+  tier: OfferingPackage["tier"],
+  priceLabel: string,
+): OfferingPackage {
+  return {
+    identifier: `com.braavolabs.${tier.toLowerCase()}.monthly`,
+    productId: `com.braavolabs.${tier.toLowerCase()}.monthly`,
+    priceLabel,
+    period: "monthly",
+    tier,
+  };
+}
+
 async function dispatchIndividualPurchase() {
   const dispatchCount = iapMock.requestPurchase.mock.calls.length;
   iapMock.requestPurchase.mockResolvedValue([]);
@@ -133,13 +176,43 @@ describe("canonical mobile catalog", () => {
     expect(() => tierFromProduct("com.braavolabs.creator.monthly")).toThrow(/unknown product/i);
   });
 
-  it("renders the accepted price unit and no-inference/BYOK truth through i18n", () => {
-    expect(plansScreen).toContain('t("plans.catalogTruth")');
+  it("renders only store-authoritative prices and keeps no-inference/BYOK truth through i18n", () => {
+    expect(plansScreen).not.toContain('t("plans.catalogTruth")');
+    expect(plansScreen).toContain("authoritativePriceSummary(packages)");
+    expect(plansScreen).toContain("pkg.priceLabel");
     expect(plansScreen).toContain('t("plans.inferenceNotIncluded")');
     expect(plansScreen).toContain('t("plans.byokLocalCost")');
     expect(plansScreen).toContain('pkg.tier === "TEAM" ? t("plans.teamPeriod")');
-    expect(plansScreen).not.toMatch(/Individual \$19|Inference is not included|active seat \/ month/);
+    expect(plansScreen).not.toMatch(/\$(?:19|39)\b|Individual \$19|Inference is not included|active seat \/ month/);
     expect(plansScreen).not.toMatch(/tier === "(?:CREATOR|PRO|BUSINESS|ENTERPRISE)"/);
+  });
+
+  it("derives store prices verbatim in deterministic tier order", () => {
+    expect(
+      authoritativePriceSummary([
+        offering("TEAM", "₺1.499,99"),
+        offering("INDIVIDUAL", "₺749,99"),
+      ]),
+    ).toBe("INDIVIDUAL ₺749,99 · TEAM ₺1.499,99");
+    expect(authoritativePriceSummary([offering("TEAM", "€39,99")])).toBe(
+      "TEAM €39,99",
+    );
+  });
+
+  it("fails closed for blank, duplicate, unknown, or absent offerings", () => {
+    expect(authoritativePriceSummary([])).toBeNull();
+    expect(authoritativePriceSummary([offering("TEAM", "   ")])).toBeNull();
+    expect(
+      authoritativePriceSummary([
+        offering("TEAM", "€39,99"),
+        offering("TEAM", "€39,99"),
+      ]),
+    ).toBeNull();
+    expect(
+      authoritativePriceSummary([
+        offering("ENTERPRISE" as OfferingPackage["tier"], "$99"),
+      ]),
+    ).toBeNull();
   });
 
   it("keeps every authenticated web entry on app.braavolabs.com while support stays public", () => {

@@ -133,13 +133,16 @@ describe("localized subscription truth", () => {
 
   it("renders canonical plan copy only through i18n keys", () => {
     for (const key of [
-      "plans.catalogTruth",
       "plans.teamPeriod",
       "plans.inferenceNotIncluded",
       "plans.byokLocalCost",
     ]) {
       expect(plansScreen).toContain(`t("${key}")`);
     }
+    expect(plansScreen).not.toContain('t("plans.catalogTruth")');
+    expect(plansScreen).toContain("authoritativePriceSummary(packages)");
+    expect(plansScreen).toContain("pkg.priceLabel");
+    expect(plansScreen).not.toMatch(/\$(?:19|39)\b/);
     expect(plansScreen).not.toMatch(/Individual \$19|Inference is not included|active seat \/ month/);
     expect(plansScreen).not.toContain('t("plans.annual")');
   });
