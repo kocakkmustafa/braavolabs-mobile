@@ -89,6 +89,12 @@ export interface FetchOptions extends RequestInit {
    * a one-shot, per-call consent; it does NOT change the persisted offlineMode.
    */
   forceCloud?: boolean;
+  /**
+   * Keep this request bound to its caller-supplied session. A 401 is surfaced
+   * without invoking the global refresh hook or replaying with a newer token.
+   * Defaults to false so ordinary authenticated requests retain one refresh.
+   */
+  skipAuthRefresh?: boolean;
 }
 
 export class ApiError extends Error {
@@ -208,8 +214,14 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
 
   if (MOCK_MODE) return mockFetch<T>(path, options);
 
-  const { token, headers, timeoutMs = REQUEST_TIMEOUT_MS, signal: callerSignal, ...rest } =
-    options;
+  const {
+    token,
+    headers,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+    signal: callerSignal,
+    skipAuthRefresh,
+    ...rest
+  } = options;
 
   // Internal helper so the 401-retry path can re-issue the same request
   // with a fresh access token without re-running the timeout setup twice.
@@ -243,7 +255,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     // 401 + caller passed a token + we have a refresh hook → try once
     // to refresh and replay. Skip on /auth/* paths to avoid a refresh
     // loop when the refresh itself comes back 401.
-    if (res.status === 401 && token && !path.startsWith("/auth/")) {
+    if (res.status === 401 && token && !skipAuthRefresh && !path.startsWith("/auth/")) {
       const fresh = await tryRefreshOnce();
       if (fresh) {
         res = await doFetch(fresh);
@@ -1115,6 +1127,7 @@ export const api = {
       method: "DELETE",
       body: JSON.stringify({ token: pushToken }),
       token,
+      skipAuthRefresh: true,
     }),
   getNotificationPrefs: (token: string) =>
     apiFetch<{ approvals: boolean; risks: boolean; runs: boolean; drafts: boolean }>(
