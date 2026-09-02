@@ -29,6 +29,7 @@ export function isCanonicalPaidPlan(plan: unknown): plan is CanonicalPaidPlan {
 import { classifyPath, routeGeneration } from "./offlineRouting";
 import { isOnDeviceAvailable } from "./onDeviceLLM";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
+import { assertApiBaseTrusted } from "./apiHostTrust";
 
 // Re-exported so screens can `import { type RelaySession } from "../../lib/api"`
 // alongside the rest of the API's typed shapes — lib/companion.ts is the
@@ -53,23 +54,23 @@ const API_BASE =
 
 const MOCK_MODE = process.env.EXPO_PUBLIC_MOCK === "1";
 
-// Outside of dev / mock mode, refuse to make a request unless the
-// API base is HTTPS. Android (API 28+) and iOS App Transport Security
-// would already block most cleartext calls, but on jailbroken devices
-// and pre-API-28 Android the OS-level guard is gone. Catching it in
-// JS means a build accidentally shipped with an `http://` URL fails
-// loudly before it can leak the bearer token over the wire.
+// Refuse to make a request unless the API base is one we trust for this build.
+// Android (API 28+) and iOS App Transport Security already block most cleartext
+// calls, but on jailbroken devices and pre-API-28 Android the OS-level guard is
+// gone — and neither OS checks WHICH host we talk to. Catching it in JS means a
+// build shipped with a wrong or hostile EXPO_PUBLIC_API_URL fails loudly before
+// it can leak the bearer token or an IAP receipt.
+//
+// BR-P0-004: this replaces an earlier guard that checked only the https://
+// prefix and only when EXPO_PUBLIC_ENV was exactly "production" — so the
+// `preview` profile, which distributes real builds to real testers, was never
+// checked, and no host check existed at all. See lib/apiHostTrust.ts.
 const __DEV__FLAG = (globalThis as { __DEV__?: boolean }).__DEV__;
-if (
-  !MOCK_MODE &&
-  !__DEV__FLAG &&
-  process.env.EXPO_PUBLIC_ENV === "production" &&
-  !API_BASE.startsWith("https://")
-) {
-  throw new Error(
-    `EXPO_PUBLIC_API_URL must be https:// in production. Got: ${API_BASE}`,
-  );
-}
+assertApiBaseTrusted(API_BASE, {
+  env: process.env.EXPO_PUBLIC_ENV,
+  mock: MOCK_MODE,
+  dev: __DEV__FLAG,
+});
 
 /**
  * Network requests hang forever if the server's unreachable (no
