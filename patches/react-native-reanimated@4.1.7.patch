@@ -1,0 +1,68 @@
+diff --git a/android/CMakeLists.txt b/android/CMakeLists.txt
+--- a/android/CMakeLists.txt
++++ b/android/CMakeLists.txt
+@@ -44,6 +44,7 @@ file(GLOB_RECURSE REANIMATED_ANDROID_CPP_SOURCES CONFIGURE_DEPENDS
+ 
+ find_package(fbjni REQUIRED CONFIG)
+ find_package(ReactAndroid REQUIRED CONFIG)
++find_package(react-native-worklets REQUIRED CONFIG)
+ 
+ add_library(reanimated SHARED ${REANIMATED_COMMON_CPP_SOURCES}
+                               ${REANIMATED_ANDROID_CPP_SOURCES})
+@@ -73,27 +74,12 @@
+ 
+ set_target_properties(reanimated PROPERTIES LINKER_LANGUAGE CXX)
+ 
+-if(${CMAKE_BUILD_TYPE} MATCHES "Debug")
+-  set(BUILD_TYPE "debug")
+-else()
+-  set(BUILD_TYPE "release")
+-endif()
+-
+-add_library(worklets SHARED IMPORTED)
+-
+-set_target_properties(
+-  worklets
+-  PROPERTIES
+-    IMPORTED_LOCATION
+-    "${REACT_NATIVE_WORKLETS_DIR}/android/build/intermediates/cmake/${BUILD_TYPE}/obj/${ANDROID_ABI}/libworklets.so"
+-)
+-
+ set_target_properties(reanimated PROPERTIES LINKER_LANGUAGE CXX)
+ # remove dead code sections
+ set_target_properties(reanimated PROPERTIES LINK_FLAGS "-Wl,--gc-sections")
+ 
+ target_link_libraries(reanimated log ReactAndroid::jsi fbjni::fbjni android
+-                      worklets)
++                      react-native-worklets::worklets)
+ 
+ if(ReactAndroid_VERSION_MINOR GREATER_EQUAL 76)
+   target_link_libraries(reanimated ReactAndroid::reactnative)
+diff --git a/android/build.gradle b/android/build.gradle
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -360,7 +360,22 @@ if (project != rootProject) {
+     evaluationDependsOn(":react-native-worklets")
+ 
+     afterEvaluate {
+-        tasks.getByName("externalNativeBuildDebug").dependsOn(findProject(":react-native-worklets").tasks.getByName("externalNativeBuildDebug"))
+-        tasks.getByName("externalNativeBuildRelease").dependsOn(findProject(":react-native-worklets").tasks.getByName("externalNativeBuildRelease"))
++        def workletsProject = findProject(":react-native-worklets")
++        def reanimatedProject = project
++        def appProject = rootProject.findProject(":app")
++        tasks.getByName("externalNativeBuildDebug").dependsOn(workletsProject.tasks.getByName("externalNativeBuildDebug"))
++        tasks.getByName("externalNativeBuildRelease").dependsOn(workletsProject.tasks.getByName("externalNativeBuildRelease"))
++        tasks.matching { task -> task.name.startsWith("configureCMakeDebug") }.configureEach {
++            dependsOn(workletsProject.tasks.getByName("prefabDebugPackage"))
++        }
++        tasks.matching { task -> task.name.startsWith("configureCMakeRelWithDebInfo") }.configureEach {
++            dependsOn(workletsProject.tasks.getByName("prefabReleasePackage"))
++        }
++        appProject?.tasks?.matching { task -> task.name.startsWith("configureCMakeDebug") }?.configureEach {
++            dependsOn(reanimatedProject.tasks.getByName("prefabDebugPackage"))
++        }
++        appProject?.tasks?.matching { task -> task.name.startsWith("configureCMakeRelWithDebInfo") }?.configureEach {
++            dependsOn(reanimatedProject.tasks.getByName("prefabReleasePackage"))
++        }
+     }
+ }

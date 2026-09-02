@@ -3,7 +3,7 @@ import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { useAppStore } from "./store";
 import {
-  registerForPushNotifications,
+  resolvePushTokenForSession,
   resolveNotificationRoute,
   syncPushToken,
 } from "./notifications";
@@ -41,12 +41,20 @@ export function usePushNotifications() {
     }
     if (registered.current) return;
     registered.current = true;
+    let cancelled = false;
     (async () => {
-      const pushToken = await registerForPushNotifications();
-      if (pushToken) {
+      const pushToken = await resolvePushTokenForSession();
+      if (
+        pushToken &&
+        !cancelled &&
+        useAppStore.getState().token === authToken
+      ) {
         await syncPushToken(authToken, pushToken);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [authToken]);
 
   // Tap handler — fires whether the app was foregrounded, backgrounded,

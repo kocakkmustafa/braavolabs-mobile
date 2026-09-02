@@ -11,6 +11,21 @@
  * useful for browsing the UI without a backend.
  */
 import { t } from "./i18n";
+
+export const CANONICAL_PAID_PLANS = ["INDIVIDUAL", "TEAM"] as const;
+export type CanonicalPaidPlan = (typeof CANONICAL_PAID_PLANS)[number];
+
+const CANONICAL_PAID_PLAN_SET: ReadonlySet<string> = new Set(CANONICAL_PAID_PLANS);
+
+/**
+ * Fail-closed plan classifier for mobile consumers.
+ *
+ * Legacy and unknown values remain readable from the API during migration, but
+ * the companion must not guess that they carry a current paid entitlement.
+ */
+export function isCanonicalPaidPlan(plan: unknown): plan is CanonicalPaidPlan {
+  return typeof plan === "string" && CANONICAL_PAID_PLAN_SET.has(plan);
+}
 import { classifyPath, routeGeneration } from "./offlineRouting";
 import { isOnDeviceAvailable } from "./onDeviceLLM";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
@@ -74,6 +89,12 @@ export interface FetchOptions extends RequestInit {
    * a one-shot, per-call consent; it does NOT change the persisted offlineMode.
    */
   forceCloud?: boolean;
+  /**
+   * Keep this request bound to its caller-supplied session. A 401 is surfaced
+   * without invoking the global refresh hook or replaying with a newer token.
+   * Defaults to false so ordinary authenticated requests retain one refresh.
+   */
+  skipAuthRefresh?: boolean;
 }
 
 export class ApiError extends Error {
@@ -193,8 +214,14 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
 
   if (MOCK_MODE) return mockFetch<T>(path, options);
 
-  const { token, headers, timeoutMs = REQUEST_TIMEOUT_MS, signal: callerSignal, ...rest } =
-    options;
+  const {
+    token,
+    headers,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+    signal: callerSignal,
+    skipAuthRefresh,
+    ...rest
+  } = options;
 
   // Internal helper so the 401-retry path can re-issue the same request
   // with a fresh access token without re-running the timeout setup twice.
@@ -228,7 +255,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     // 401 + caller passed a token + we have a refresh hook → try once
     // to refresh and replay. Skip on /auth/* paths to avoid a refresh
     // loop when the refresh itself comes back 401.
-    if (res.status === 401 && token && !path.startsWith("/auth/")) {
+    if (res.status === 401 && token && !skipAuthRefresh && !path.startsWith("/auth/")) {
       const fresh = await tryRefreshOnce();
       if (fresh) {
         res = await doFetch(fresh);
@@ -269,11 +296,10 @@ const MOCK_USER = {
   avatarUrl: null,
   role: "OWNER",
   createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
-  // Default mock tenant is on FREE so the empty-state CTA surfaces
-  // "Choose a plan" (the realistic new-signup state). Flip to "PRO"
-  // here if you want to test the post-subscription "open web" CTA.
-  tenant: { id: "tenant-1", name: "YULALabs", slug: "yulalabs", plan: "FREE" },
-  trial: { enabled: true, used: 0, limit: 3, remaining: 3, exhausted: false },
+  // Development fixtures exercise the same current subscription state as
+  // production consumers. Legacy/ambiguous fixtures belong in migration tests.
+  tenant: { id: "tenant-1", name: "YULALabs", slug: "yulalabs", plan: "INDIVIDUAL" },
+  trial: { enabled: false, used: 0, limit: 0, remaining: 0, exhausted: true },
 };
 
 // Empty by design: new mobile users see a clean slate. Companies are
@@ -607,7 +633,7 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
   }
 
   if (path === "/billing/usage" || path === "/billing/subscription") {
-    return { plan: "PRO" } as unknown as T;
+    return { plan: "INDIVIDUAL" } as unknown as T;
   }
 
   if (path === "/billing/iap/entitlement") {
@@ -622,7 +648,7 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
   if (path === "/billing/iap/verify") {
     return {
       success: true,
-      planTier: "CREATOR",
+      planTier: "INDIVIDUAL",
       status: "active",
       expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(),
     } as unknown as T;
@@ -1101,6 +1127,7 @@ export const api = {
       method: "DELETE",
       body: JSON.stringify({ token: pushToken }),
       token,
+      skipAuthRefresh: true,
     }),
   getNotificationPrefs: (token: string) =>
     apiFetch<{ approvals: boolean; risks: boolean; runs: boolean; drafts: boolean }>(

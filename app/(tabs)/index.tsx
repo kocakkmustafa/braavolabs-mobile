@@ -13,6 +13,7 @@ import { useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import {
   api,
+  isCanonicalPaidPlan,
   type ActivityLog,
   type Approval,
   type Company,
@@ -30,8 +31,7 @@ import { timeAgo } from "../../lib/timeAgo";
 import { useT, errorMessage } from "../../lib/i18n";
 import { LinearGradient } from "expo-linear-gradient";
 
-const PAID_PLANS = new Set(["CREATOR", "PRO", "BUSINESS", "ENTERPRISE"]);
-const WEB_DASHBOARD_URL = "https://braavolabs.com/login";
+const WEB_DASHBOARD_URL = "https://app.braavolabs.com";
 
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
@@ -894,7 +894,7 @@ export default function DashboardScreen() {
                 </View>
               ) : companies.length === 0 ? (
                 (() => {
-                  const planActive = !!me && PAID_PLANS.has(me.tenant.plan);
+                  const planActive = !!me && isCanonicalPaidPlan(me.tenant.plan);
                   return (
                     <EmptyState
                       icon="workspaces"

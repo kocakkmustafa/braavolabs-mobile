@@ -14,8 +14,9 @@
  *      community forum or status page) we update one constant and
  *      every callsite picks it up.
  *
- * The allowlist accepts only HTTPS + exact hostname matches. No
- * wildcard subdomains, no protocol relaxation. If a needed domain is
+ * The allowlist accepts only exact HTTPS origins with no embedded
+ * credentials. No wildcard subdomains, custom ports, or protocol
+ * relaxation. If a needed origin is
  * missing the call silently fails (logged to Sentry) — never falls
  * through to opening the URL anyway.
  */
@@ -24,14 +25,15 @@ import * as WebBrowser from "expo-web-browser";
 import { captureException } from "./observability";
 
 /**
- * Exact hostnames we'll open in the in-app browser. Keep alphabetical
+ * Exact origins we'll open in the in-app browser. Keep alphabetical
  * and commented so it's obvious why each is here.
  */
-const ALLOWED_HOSTNAMES: ReadonlySet<string> = new Set([
-  "apps.apple.com",       // Apple subscription management deep-link
-  "braavolabs.com",       // Our marketing + terms + privacy + dashboard
-  "play.google.com",      // Google subscription management deep-link
-  "www.braavolabs.com",   // Defensive — in case rewrites add a www prefix
+const ALLOWED_ORIGINS: ReadonlySet<string> = new Set([
+  "https://app.braavolabs.com",  // Authenticated dashboard + billing recovery
+  "https://apps.apple.com",      // Apple subscription management deep-link
+  "https://braavolabs.com",      // Legacy public links during canonical redirects
+  "https://play.google.com",     // Google subscription management deep-link
+  "https://www.braavolabs.com",  // Public terms + privacy
 ]);
 
 export async function openExternalUrl(url: string): Promise<void> {
@@ -53,11 +55,19 @@ export async function openExternalUrl(url: string): Promise<void> {
     return;
   }
 
-  if (!ALLOWED_HOSTNAMES.has(parsed.hostname)) {
-    captureException(new Error("Blocked non-allowlisted external URL"), {
-      source: "openExternalUrl.hostname",
+  if (parsed.username || parsed.password) {
+    captureException(new Error("Blocked credential-bearing external URL"), {
+      source: "openExternalUrl.credentials",
       url,
-      hostname: parsed.hostname,
+    });
+    return;
+  }
+
+  if (!ALLOWED_ORIGINS.has(parsed.origin)) {
+    captureException(new Error("Blocked non-allowlisted external URL origin"), {
+      source: "openExternalUrl.origin",
+      url,
+      origin: parsed.origin,
     });
     return;
   }

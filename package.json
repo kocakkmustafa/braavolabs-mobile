@@ -2,6 +2,10 @@
   "name": "braavolabs-mobile",
   "version": "1.0.2",
   "main": "expo-router/entry",
+  "browser": {
+    "zustand": "zustand/index.js",
+    "zustand/middleware": "zustand/middleware.js"
+  },
   "private": true,
   "description": "Braavolabs \u2014 Mobile companion for monitoring AI companies, workflows and approvals",
   "scripts": {
@@ -18,6 +22,7 @@
     "@babel/runtime": "^7.29.2",
     "@expo-google-fonts/inter": "^0.2.3",
     "@expo-google-fonts/space-grotesk": "^0.2.3",
+    "@expo/metro-runtime": "~6.1.2",
     "@expo/vector-icons": "^15.1.1",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@sentry/react-native": "~7.2.0",
@@ -56,7 +61,7 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
-    "@babel/core": "^7.25.2",
+    "@babel/core": "^7.29.6",
     "@types/react": "~19.1.17",
     "babel-plugin-transform-remove-console": "^6.9.4",
     "tailwindcss": "^3.4.17",
@@ -73,6 +78,28 @@
   },
   "packageManager": "pnpm@9.15.4",
   "pnpm": {
+    "overrides": {
+      "brace-expansion@1.1.14": "1.1.18",
+      "brace-expansion@2.1.0": "2.1.4",
+      "brace-expansion@5.0.8": "5.0.9",
+      "fast-uri@3.1.2": "3.1.5",
+      "js-yaml@3.14.2": "3.15.1",
+      "js-yaml@4.1.1": "4.3.1",
+      "nanoid@3.3.12": "3.3.18",
+      "postcss@8.4.49": "8.5.23",
+      "postcss@8.5.14": "8.5.23",
+      "postcss@8.5.16": "8.5.23",
+      "shell-quote@1.8.3": "1.9.0",
+      "undici@6.25.0": "6.28.0",
+      "undici@6.27.0": "6.28.0",
+      "uuid@7.0.3": "11.1.1",
+      "ws@6.2.3": "6.2.4",
+      "ws@7.5.10": "7.5.11",
+      "ws@8.20.0": "8.21.0"
+    },
+    "patchedDependencies": {
+      "react-native-reanimated@4.1.7": "patches/react-native-reanimated@4.1.7.patch"
+    },
     "onlyBuiltDependencies": [
       "@sentry/cli"
     ]
