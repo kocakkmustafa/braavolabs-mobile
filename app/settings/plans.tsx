@@ -16,7 +16,6 @@
 import { useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
 import { useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import {
@@ -26,6 +25,7 @@ import {
   restorePurchases,
   type OfferingPackage,
   type IapStatus,
+  type RestoreResult,
 } from "../../lib/iap";
 import { GlassCard } from "../../components/GlassCard";
 import { Button } from "../../components/Button";
@@ -34,7 +34,7 @@ import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { Skeleton } from "../../components/Skeleton";
 import { colors, gradients, radii } from "../../lib/theme";
-import { useT, formatDate } from "../../lib/i18n";
+import { useT } from "../../lib/i18n";
 
 // ─── Tier feature bullet ─────────────────────────────────────────────────────
 function FeatureBullet({ label }: { label: string }) {
@@ -80,13 +80,13 @@ function FeatureBullet({ label }: { label: string }) {
 // ─── Tier card ────────────────────────────────────────────────────────────────
 function TierCard({
   pkg,
-  isRecommended,
   loading,
+  disabled,
   onPress,
 }: {
   pkg: OfferingPackage;
-  isRecommended: boolean;
   loading: boolean;
+  disabled: boolean;
   onPress: () => void;
 }) {
   const t = useT();
@@ -94,69 +94,15 @@ function TierCard({
 
   return (
     <View style={{ marginBottom: 14 }}>
-      {/* Recommended badge row — sits above the card */}
-      {isRecommended && (
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            marginBottom: 6,
-            paddingHorizontal: 4,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 5,
-              borderWidth: 1,
-              borderColor: "rgba(96,165,250,0.40)",
-              borderRadius: radii.pill,
-              paddingVertical: 3,
-              paddingHorizontal: 10,
-            }}
-          >
-            <View
-              style={{
-                width: 5,
-                height: 5,
-                borderRadius: 999,
-                backgroundColor: colors.cyanBright,
-                shadowColor: colors.cyanBright,
-                shadowOpacity: 0.9,
-                shadowRadius: 4,
-                shadowOffset: { width: 0, height: 0 },
-              }}
-            />
-            <Text
-              style={{
-                fontSize: 10,
-                fontFamily: "Inter_600SemiBold",
-                fontWeight: "600",
-                color: colors.cyanBright,
-                textTransform: "uppercase",
-                letterSpacing: 0.16 * 10,
-              }}
-            >
-              {t("plans.recommended")}
-            </Text>
-          </View>
-        </View>
-      )}
-
       <GlassCard
-        borderColor={isRecommended ? colors.cobaltGlow : colors.glassBorder}
-        style={
-          isRecommended
-            ? {
-                shadowColor: colors.cobaltGlow,
-                shadowOpacity: 0.35,
-                shadowRadius: 28,
-                shadowOffset: { width: 0, height: 8 },
-                elevation: 12,
-              }
-            : undefined
-        }
+        borderColor={colors.cobaltGlow}
+        style={{
+          shadowColor: colors.cobaltGlow,
+          shadowOpacity: 0.35,
+          shadowRadius: 28,
+          shadowOffset: { width: 0, height: 8 },
+          elevation: 12,
+        }}
       >
         {/* Tier name row */}
         <View
@@ -215,7 +161,7 @@ function TierCard({
             }}
           >
             {" "}
-            {pkg.tier === "TEAM" ? t("plans.teamPeriod") : t("plans.perMonth")}
+            {t("plans.perMonth")}
           </Text>
         </Text>
 
@@ -234,10 +180,10 @@ function TierCard({
         {/* Subscribe CTA */}
         <Button
           onPress={onPress}
-          variant={isRecommended ? "primary" : "ghost"}
+          variant="primary"
           fullWidth
           loading={loading}
-          disabled={false}
+          disabled={disabled}
         >
           {t("plans.subscribe")}
         </Button>
@@ -251,8 +197,6 @@ const STORE_SUBSCRIPTIONS_URL =
     ? "https://apps.apple.com/account/subscriptions"
     : "https://play.google.com/store/account/subscriptions";
 
-const PRICE_SUMMARY_TIER_ORDER = ["INDIVIDUAL", "TEAM"] as const;
-
 /**
  * Build the optional catalog summary only from prices returned by the active
  * native store. Ambiguous or incomplete catalog rows fail closed instead of
@@ -261,21 +205,28 @@ const PRICE_SUMMARY_TIER_ORDER = ["INDIVIDUAL", "TEAM"] as const;
 export function authoritativePriceSummary(
   packages: OfferingPackage[],
 ): string | null {
-  const labels = new Map<(typeof PRICE_SUMMARY_TIER_ORDER)[number], string>();
+  if (packages.length !== 1 || packages[0]?.tier !== "INDIVIDUAL") return null;
+  const priceLabel = packages[0].priceLabel.trim();
+  return priceLabel ? `INDIVIDUAL ${priceLabel}` : null;
+}
 
-  for (const pkg of packages) {
-    const tier = pkg.tier as string;
-    if (tier !== "INDIVIDUAL" && tier !== "TEAM") return null;
-    const priceLabel = pkg.priceLabel.trim();
-    if (!priceLabel || labels.has(tier)) return null;
-    labels.set(tier, priceLabel);
-  }
+type RestoreFeedbackKey =
+  | "plans.restoredOk"
+  | "plans.restoredManualReview"
+  | "plans.restoredFinishPending"
+  | "plans.restoredRetryRequired"
+  | "plans.restoredAttentionRequired"
+  | "plans.restoredNone";
 
-  if (labels.size === 0) return null;
-  return PRICE_SUMMARY_TIER_ORDER
-    .filter((tier) => labels.has(tier))
-    .map((tier) => `${tier} ${labels.get(tier)}`)
-    .join(" · ");
+/** Keep simultaneously true restore states visible instead of overwriting. */
+export function restoreFeedbackKeys(result: RestoreResult): RestoreFeedbackKey[] {
+  const keys: RestoreFeedbackKey[] = [];
+  if (result.effectiveTier) keys.push("plans.restoredOk");
+  if (result.manualReviewCases.length > 0) keys.push("plans.restoredManualReview");
+  if (result.finishPending) keys.push("plans.restoredFinishPending");
+  if (result.retryRequired) keys.push("plans.restoredRetryRequired");
+  if (result.attentionRequired) keys.push("plans.restoredAttentionRequired");
+  return keys.length > 0 ? keys : ["plans.restoredNone"];
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
@@ -314,8 +265,7 @@ export default function PlansScreen() {
       const result = await purchasePackage(token, platform, pkg);
       setFeedback(
         t("plans.purchaseSuccess", {
-          tier: result.planTier,
-          date: formatDate(result.expiresAt),
+          tier: result.effectiveTier ?? result.receiptTier,
         }),
       );
     } catch (err) {
@@ -336,22 +286,17 @@ export default function PlansScreen() {
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
       const result = await restorePurchases(token, platform);
-      setFeedback(
-        result === "ACTIVE_CANONICAL"
-          ? t("plans.restoredOk")
-          : result === "MANUAL_REVIEW"
-            ? t("plans.restoredManualReview")
-            : t("plans.restoredNone"),
+      const messages = restoreFeedbackKeys(result).map((key) =>
+        key === "plans.restoredManualReview"
+          ? t(key, { count: result.manualReviewCases.length })
+          : t(key),
       );
+      setFeedback(messages.join("\n"));
     } finally {
       setRestoring(false);
     }
   };
 
-  // Team is the collaborative catalog option; fall back to the first store item.
-  const recommendedId =
-    packages.find((p) => p.tier === "TEAM")?.identifier ??
-    packages[0]?.identifier;
   const priceSummary =
     status === "READY" ? authoritativePriceSummary(packages) : null;
 
@@ -387,7 +332,6 @@ export default function PlansScreen() {
         {/* ── Loading skeletons ───────────────────────────────────── */}
         {status === "INITIALIZING" && (
           <View style={{ gap: 14 }}>
-            <Skeleton height={160} radius={radii.lg} />
             <Skeleton height={160} radius={radii.lg} />
           </View>
         )}
@@ -468,8 +412,8 @@ export default function PlansScreen() {
             <TierCard
               key={pkg.identifier}
               pkg={pkg}
-              isRecommended={pkg.identifier === recommendedId}
               loading={loadingId === pkg.identifier}
+              disabled={restoring || loadingId !== null}
               onPress={() => onPurchase(pkg)}
             />
           ))}
@@ -530,7 +474,7 @@ export default function PlansScreen() {
         {/* ── Restore purchases ───────────────────────────────────── */}
         <Pressable
           onPress={onRestore}
-          disabled={restoring || status !== "READY"}
+          disabled={restoring || loadingId !== null || status !== "READY"}
           accessibilityRole="button"
           accessibilityLabel={t("plans.restorePurchases")}
           style={({ pressed }) => ({

@@ -15,6 +15,44 @@ import { t } from "./i18n";
 export const CANONICAL_PAID_PLANS = ["INDIVIDUAL", "TEAM"] as const;
 export type CanonicalPaidPlan = (typeof CANONICAL_PAID_PLANS)[number];
 
+export type IapVerifyOutcome = "granted" | "manual_review" | "inactive";
+export type IapProviderStatus = "active" | "in_grace_period" | "inactive";
+
+/** Server-authored IAP decision. Clients finish only an explicit grant. */
+export type IapVerifyResponse =
+  | {
+      outcome: "granted";
+      receiptTier: CanonicalPaidPlan;
+      effectiveTier: CanonicalPaidPlan | null;
+      providerStatus: "active" | "in_grace_period";
+      expiresAt: string;
+      reviewCaseId?: never;
+    }
+  | {
+      outcome: "manual_review";
+      receiptTier: null;
+      effectiveTier: CanonicalPaidPlan | null;
+      providerStatus: "active" | "in_grace_period";
+      expiresAt: string;
+      /** Opaque support reference; never a receipt or store transaction id. */
+      reviewCaseId: string;
+    }
+  | {
+      outcome: "inactive";
+      receiptTier: CanonicalPaidPlan | null;
+      effectiveTier: CanonicalPaidPlan | null;
+      providerStatus: "inactive";
+      expiresAt: string | null;
+      reviewCaseId?: never;
+    };
+
+export interface IapEntitlementResponse {
+  effectiveTier: CanonicalPaidPlan | null;
+  expiresAt?: string | null;
+  provider?: "apple" | "google" | null;
+  autoRenew?: boolean | null;
+}
+
 const CANONICAL_PAID_PLAN_SET: ReadonlySet<string> = new Set(CANONICAL_PAID_PLANS);
 
 /**
@@ -639,8 +677,7 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
 
   if (path === "/billing/iap/entitlement") {
     return {
-      hasActiveMobileSubscription: false,
-      planTier: null,
+      effectiveTier: null,
       expiresAt: null,
       provider: null,
       autoRenew: null,
@@ -648,9 +685,10 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
   }
   if (path === "/billing/iap/verify") {
     return {
-      success: true,
-      planTier: "INDIVIDUAL",
-      status: "active",
+      outcome: "granted",
+      receiptTier: "INDIVIDUAL",
+      effectiveTier: "INDIVIDUAL",
+      providerStatus: "active",
       expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(),
     } as unknown as T;
   }
@@ -1230,18 +1268,12 @@ export const api = {
       productId: string;
     },
   ) =>
-    apiFetch<{ success: boolean; planTier: string; status: string; expiresAt: string }>(
+    apiFetch<IapVerifyResponse>(
       "/billing/iap/verify",
       { method: "POST", body: JSON.stringify(payload), token },
     ),
   getIapEntitlement: (token: string) =>
-    apiFetch<{
-      hasActiveMobileSubscription: boolean;
-      planTier: string | null;
-      expiresAt: string | null;
-      provider: string | null;
-      autoRenew: boolean | null;
-    }>("/billing/iap/entitlement", { token }),
+    apiFetch<IapEntitlementResponse>("/billing/iap/entitlement", { token }),
 
   // ── Auth refresh + logout + account deletion ──
   // refresh exchanges a refresh token for a new access+refresh pair.
