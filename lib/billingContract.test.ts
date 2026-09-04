@@ -99,7 +99,7 @@ describe("canonical paid-state consumers", () => {
     delete process.env.EXPO_PUBLIC_MOCK;
   });
 
-  it("recognizes only Individual and Team as active new-sale plans", () => {
+  it("recognizes Individual and Team as paid states, including restored Team", () => {
     expect(apiModule.isCanonicalPaidPlan("INDIVIDUAL")).toBe(true);
     expect(apiModule.isCanonicalPaidPlan("TEAM")).toBe(true);
     for (const value of [undefined, null, "", "FREE", "CREATOR", "PRO", "BUSINESS", "ENTERPRISE", "UNKNOWN"]) {
@@ -139,6 +139,11 @@ describe("canonical paid-state consumers", () => {
     expect(me.trial.enabled).toBe(false);
     expect(usage.plan).toBe("INDIVIDUAL");
     expect(subscription.plan).toBe("INDIVIDUAL");
-    expect(purchase.planTier).toBe("INDIVIDUAL");
+    expect(purchase).toMatchObject({
+      outcome: "granted",
+      receiptTier: "INDIVIDUAL",
+      effectiveTier: "INDIVIDUAL",
+      providerStatus: "active",
+    });
   });
 });

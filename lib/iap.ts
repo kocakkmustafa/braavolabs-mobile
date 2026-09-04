@@ -31,7 +31,15 @@
 
 import type { Purchase, ProductSubscription } from "expo-iap";
 
-import { api } from "./api";
+import {
+  api,
+  type CanonicalPaidPlan,
+  type IapVerifyResponse,
+} from "./api";
+
+function isCanonicalPaidTier(value: unknown): value is CanonicalPaidPlan {
+  return value === "INDIVIDUAL" || value === "TEAM";
+}
 
 /**
  * Subscription SKUs that match the product identifiers configured in
@@ -39,12 +47,11 @@ import { api } from "./api";
  * MUST use the same identifier set, and the server's tier mapping in
  * /billing/iap/verify must agree.
  *
- * Canonical snapshot: Individual monthly + Team monthly. Historical product
- * IDs live in a separate restore-only map and are never fetched for sale.
+ * Strict new-sale snapshot: Individual monthly only. Team and historical
+ * product IDs remain restore-only and are never fetched for sale.
  */
 export const NEW_SALE_SUBSCRIPTION_SKUS = [
   "com.braavolabs.individual.monthly",
-  "com.braavolabs.team.monthly",
 ] as const;
 
 export const LEGACY_SUBSCRIPTION_SKU_MAP: Readonly<Record<string, "INDIVIDUAL" | "TEAM" | "MANUAL_REVIEW">> = {
@@ -59,14 +66,21 @@ export const LEGACY_SUBSCRIPTION_SKU_MAP: Readonly<Record<string, "INDIVIDUAL" |
 };
 
 export type IapStatus = "READY" | "UNAVAILABLE" | "INITIALIZING";
-export type RestoreOutcome = "ACTIVE_CANONICAL" | "MANUAL_REVIEW" | "NONE";
+
+export interface RestoreResult {
+  effectiveTier: CanonicalPaidPlan | null;
+  manualReviewCases: string[];
+  finishPending: boolean;
+  retryRequired: boolean;
+  attentionRequired: boolean;
+}
 
 export interface OfferingPackage {
   identifier: string;
   productId: string;
   priceLabel: string;
   period: "monthly";
-  tier: "INDIVIDUAL" | "TEAM";
+  tier: "INDIVIDUAL";
   /**
    * Android only — the Play Billing base-plan offer token, required
    * when calling requestPurchase. iOS doesn't use this.
@@ -111,9 +125,18 @@ function receiptForVerify(
 let initialized: Promise<boolean> | null = null;
 
 let listenersAttached = false;
+const androidOfferTokens = new Map<string, string>();
+type IapOperation = "purchase" | "restore";
+let activeIapOperation: IapOperation | null = null;
+const PURCHASE_EVENT_TIMEOUT_MS = 120_000;
+const purchaseRestartRequired = new Set<string>();
 
 type IapModule = typeof import("expo-iap");
-type PurchaseResult = { planTier: string; expiresAt: string };
+type PurchaseResult = {
+  receiptTier: "INDIVIDUAL";
+  effectiveTier: CanonicalPaidPlan | null;
+  expiresAt: string;
+};
 
 type PendingPurchase = {
   authToken: string;
@@ -121,6 +144,10 @@ type PendingPurchase = {
   expectedProductId: string;
   expectedTier: OfferingPackage["tier"];
   processing: boolean;
+  eventTimeout: ReturnType<typeof setTimeout> | null;
+  dispatchSettled: boolean;
+  userSettled: boolean;
+  operationReleased: boolean;
   resolve: (result: PurchaseResult) => void;
   reject: (error: Error) => void;
 };
@@ -132,6 +159,17 @@ type PendingPurchase = {
  * for a later restore rather than silently finish an unverified transaction.
  */
 let pendingPurchase: PendingPurchase | null = null;
+
+function acquireIapOperation(operation: IapOperation): void {
+  if (activeIapOperation !== null) {
+    throw new Error("An IAP operation is already in progress");
+  }
+  activeIapOperation = operation;
+}
+
+function releaseIapOperation(operation: IapOperation): void {
+  if (activeIapOperation === operation) activeIapOperation = null;
+}
 
 async function loadIap(): Promise<IapModule> {
   return import("expo-iap");
@@ -146,16 +184,112 @@ function errorFromUnknown(error: unknown, fallback: string): Error {
   return new Error(fallback);
 }
 
+function clearPurchaseEventTimeout(request: PendingPurchase): void {
+  if (request.eventTimeout === null) return;
+  clearTimeout(request.eventTimeout);
+  request.eventTimeout = null;
+}
+
+function purchaseOperationKey(
+  platform: "ios" | "android",
+  productId: string,
+): string {
+  return `${platform}:${productId}`;
+}
+
+function maybeReleasePurchaseOperation(request: PendingPurchase): void {
+  if (
+    request.operationReleased ||
+    !request.userSettled ||
+    !request.dispatchSettled
+  ) {
+    return;
+  }
+  request.operationReleased = true;
+  releaseIapOperation("purchase");
+}
+
 function rejectPending(request: PendingPurchase, error: unknown, fallback: string): void {
   if (pendingPurchase !== request) return;
+  clearPurchaseEventTimeout(request);
   pendingPurchase = null;
+  request.userSettled = true;
   request.reject(errorFromUnknown(error, fallback));
+  maybeReleasePurchaseOperation(request);
 }
 
 function resolvePending(request: PendingPurchase, result: PurchaseResult): void {
   if (pendingPurchase !== request) return;
+  clearPurchaseEventTimeout(request);
   pendingPurchase = null;
+  request.userSettled = true;
   request.resolve(result);
+  maybeReleasePurchaseOperation(request);
+}
+
+function isIapVerifyResponse(value: unknown): value is IapVerifyResponse {
+  if (!value || typeof value !== "object") return false;
+  const response = value as Record<string, unknown>;
+  const effectiveTier = response.effectiveTier;
+  if (effectiveTier !== null && !isCanonicalPaidTier(effectiveTier)) return false;
+
+  const hasReviewCaseId = Object.prototype.hasOwnProperty.call(response, "reviewCaseId");
+  const liveStatus = response.providerStatus === "active" || response.providerStatus === "in_grace_period";
+  const expiresAt = response.expiresAt;
+  const expiryTime = typeof expiresAt === "string" ? Date.parse(expiresAt) : Number.NaN;
+  const hasLiveExpiry = Number.isFinite(expiryTime) && expiryTime > Date.now();
+
+  if (response.outcome === "granted") {
+    return (
+      isCanonicalPaidTier(response.receiptTier) &&
+      liveStatus &&
+      hasLiveExpiry &&
+      !hasReviewCaseId
+    );
+  }
+
+  if (response.outcome === "manual_review") {
+    return (
+      response.receiptTier === null &&
+      liveStatus &&
+      hasLiveExpiry &&
+      typeof response.reviewCaseId === "string" &&
+      /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(response.reviewCaseId)
+    );
+  }
+
+  if (response.outcome === "inactive") {
+    return (
+      (response.receiptTier === null || isCanonicalPaidTier(response.receiptTier)) &&
+      response.providerStatus === "inactive" &&
+      (expiresAt === null || typeof expiresAt === "string") &&
+      !hasReviewCaseId
+    );
+  }
+
+  return false;
+}
+
+function purchaseMatchesRequest(purchase: Purchase, request: PendingPurchase): boolean {
+  return (
+    purchase.productId === request.expectedProductId &&
+    (purchase as { platform?: unknown }).platform === request.platform
+  );
+}
+
+function purchaseErrorMatchesRequest(error: unknown, request: PendingPurchase): boolean {
+  if (!error || typeof error !== "object") return false;
+  const record = error as Record<string, unknown>;
+  const hasProductId = Object.prototype.hasOwnProperty.call(record, "productId");
+  const hasProductIds = Object.prototype.hasOwnProperty.call(record, "productIds");
+  if (!hasProductId && !hasProductIds) return false;
+
+  const productIds: string[] = [];
+  if (typeof record.productId === "string") productIds.push(record.productId);
+  if (Array.isArray(record.productIds)) {
+    productIds.push(...record.productIds.filter((value): value is string => typeof value === "string"));
+  }
+  return productIds.includes(request.expectedProductId);
 }
 
 async function handlePurchaseUpdate(
@@ -182,10 +316,11 @@ async function handlePurchaseUpdate(
     });
 
     if (
-      restoreOutcomeForVerification(verified) !== "ACTIVE_CANONICAL" ||
-      verified.planTier !== request.expectedTier
+      !isIapVerifyResponse(verified) ||
+      verified.outcome !== "granted" ||
+      verified.receiptTier !== request.expectedTier
     ) {
-      throw new Error("Purchase verification did not return a matching verified active entitlement");
+      throw new Error("Purchase verification did not return a matching granted entitlement");
     }
 
     // An error event may have settled this request while verification was in
@@ -194,7 +329,8 @@ async function handlePurchaseUpdate(
 
     await IAP.finishTransaction({ purchase, isConsumable: false });
     resolvePending(request, {
-      planTier: verified.planTier,
+      receiptTier: verified.receiptTier,
+      effectiveTier: verified.effectiveTier,
       expiresAt: verified.expiresAt,
     });
   } catch (error) {
@@ -215,32 +351,36 @@ async function handlePurchaseUpdate(
  * has nowhere to surface; draining it keeps the queue clean and gives
  * us one place to see why a purchase never completed.
  *
- * All failures are logged quietly — never throws, never blocks app boot.
+ * Listener failures are logged with constant redacted codes. The success
+ * listener is required for readiness; the error listener is optional because
+ * the bounded event timeout still releases requests when it is unavailable.
  */
-function attachListeners(IAP: IapModule) {
-  if (listenersAttached) return;
-  listenersAttached = true;
-
+function attachListeners(IAP: IapModule): boolean {
+  if (listenersAttached) return true;
   try {
     IAP.purchaseUpdatedListener((purchase) => {
       const request = pendingPurchase;
-      if (!request || request.processing) return;
+      if (!request || !purchaseMatchesRequest(purchase, request) || request.processing) return;
+      clearPurchaseEventTimeout(request);
       request.processing = true;
       void handlePurchaseUpdate(IAP, request, purchase);
     });
-  } catch (e) {
-    console.warn("[iap] could not attach purchaseUpdatedListener:", e);
+  } catch {
+    console.warn("[iap] purchase_updated_listener_attach_failed");
+    return false;
   }
+  listenersAttached = true;
 
   try {
     IAP.purchaseErrorListener((error) => {
       const request = pendingPurchase;
-      if (!request) return;
+      if (!request || request.processing || !purchaseErrorMatchesRequest(error, request)) return;
       rejectPending(request, error, "Purchase failed");
     });
-  } catch (e) {
-    console.warn("[iap] could not attach purchaseErrorListener:", e);
+  } catch {
+    console.warn("[iap] purchase_error_listener_attach_failed");
   }
+  return true;
 }
 
 export async function ensureIapReady(platform: "ios" | "android"): Promise<IapStatus> {
@@ -249,8 +389,7 @@ export async function ensureIapReady(platform: "ios" | "android"): Promise<IapSt
       try {
         const IAP = await loadIap();
         await IAP.initConnection();
-        attachListeners(IAP);
-        return true;
+        return attachListeners(IAP);
       } catch {
         // Module isn't installed (Expo Go) or native side failed to
         // boot (simulator with no signed-in store account). Surface as
@@ -275,42 +414,61 @@ export async function listOfferings(platform: "ios" | "android"): Promise<Offeri
 
   try {
     const IAP = await loadIap();
+    if (platform === "android") {
+      androidOfferTokens.delete(NEW_SALE_SUBSCRIPTION_SKUS[0]);
+    }
     const subs = await IAP.fetchProducts({
       skus: [...NEW_SALE_SUBSCRIPTION_SKUS],
       type: "subs",
     });
 
+    let includedApprovedProduct = false;
     return (subs ?? []).flatMap((s): OfferingPackage[] => {
       try {
         const sub = s as ProductSubscription;
         // expo-iap products key on `id`, not the old `productId`.
         const productId = sub.id;
+        if (productId !== NEW_SALE_SUBSCRIPTION_SKUS[0] || includedApprovedProduct) return [];
         const tier = tierFromProduct(productId);
         const period = detectPeriod(productId);
 
         if (platform === "android") {
-          // Take the first offer — the base plan. If we ever add
-          // promotional offers, pick the right one here.
           const android = sub as Extract<ProductSubscription, { platform: "android" }>;
-          const offer = android.subscriptionOffers?.[0];
+          const offer = android.subscriptionOffers?.find(
+            (candidate) =>
+              typeof candidate.offerTokenAndroid === "string" &&
+              candidate.offerTokenAndroid.trim().length > 0 &&
+              typeof candidate.displayPrice === "string" &&
+              candidate.displayPrice.trim().length > 0,
+          );
+          if (!offer) return [];
+          const rawOfferToken = offer.offerTokenAndroid;
+          if (typeof rawOfferToken !== "string") return [];
+          const offerToken = rawOfferToken.trim();
+          const priceLabel = offer.displayPrice.trim();
+          androidOfferTokens.set(productId, offerToken);
+          includedApprovedProduct = true;
           return [
             {
               identifier: productId,
               productId,
-              priceLabel: offer?.displayPrice ?? android.displayPrice ?? "",
+              priceLabel,
               period,
               tier,
               // Read side is `offerTokenAndroid`; request side wants `offerToken`.
-              offerToken: offer?.offerTokenAndroid ?? undefined,
+              offerToken,
             },
           ];
         }
 
+        const priceLabel = sub.displayPrice?.trim() ?? "";
+        if (!priceLabel) return [];
+        includedApprovedProduct = true;
         return [
           {
             identifier: productId,
             productId,
-            priceLabel: sub.displayPrice ?? "",
+            priceLabel,
             period,
             tier,
           },
@@ -330,14 +488,15 @@ function detectPeriod(_productId: string): "monthly" {
 
 export function tierFromProduct(productId: string): OfferingPackage["tier"] {
   if (productId === "com.braavolabs.individual.monthly") return "INDIVIDUAL";
-  if (productId === "com.braavolabs.team.monthly") return "TEAM";
   throw new Error(`Unknown product id (no tier match): ${productId}`);
 }
 
-export function legacyRestorePlanForProduct(productId: string): "INDIVIDUAL" | "TEAM" | "MANUAL_REVIEW" {
+export function legacyRestorePlanForProduct(
+  productId: string,
+): "INDIVIDUAL" | "TEAM" | "MANUAL_REVIEW" | null {
   if (productId === "com.braavolabs.individual.monthly") return "INDIVIDUAL";
   if (productId === "com.braavolabs.team.monthly") return "TEAM";
-  return LEGACY_SUBSCRIPTION_SKU_MAP[productId] ?? "MANUAL_REVIEW";
+  return LEGACY_SUBSCRIPTION_SKU_MAP[productId] ?? null;
 }
 
 /**
@@ -356,59 +515,97 @@ export async function purchasePackage(
   platform: "ios" | "android",
   pkg: OfferingPackage,
 ): Promise<PurchaseResult> {
-  let canonicalTier: OfferingPackage["tier"] | null = null;
+  const canonicalTier = "INDIVIDUAL" as const;
+  const isApprovedPackage =
+    pkg.productId === NEW_SALE_SUBSCRIPTION_SKUS[0] &&
+    pkg.tier === canonicalTier &&
+    pkg.period === "monthly" &&
+    (platform !== "android" ||
+      (typeof pkg.offerToken === "string" &&
+        pkg.offerToken.trim().length > 0 &&
+        androidOfferTokens.has(pkg.productId) &&
+        androidOfferTokens.get(pkg.productId) === pkg.offerToken));
+  if (!isApprovedPackage) {
+    throw new Error("Purchase request does not match the canonical subscription catalog; one-SKU subscription catalog required");
+  }
+  const operationKey = purchaseOperationKey(platform, pkg.productId);
+  if (purchaseRestartRequired.has(operationKey)) {
+    throw new Error("Restore purchases and restart the app before starting another purchase");
+  }
+
+  let operationRequest: PendingPurchase | null = null;
+  acquireIapOperation("purchase");
   try {
-    canonicalTier = tierFromProduct(pkg.productId);
-  } catch {
-    canonicalTier = null;
-  }
-  if (canonicalTier !== pkg.tier || pkg.period !== "monthly") {
-    throw new Error("Purchase request does not match the canonical subscription catalog");
-  }
-  const status = await ensureIapReady(platform);
-  if (status !== "READY") throw new Error("In-app billing is unavailable");
-  if (pendingPurchase) throw new Error("A purchase is already in progress");
+    const status = await ensureIapReady(platform);
+    if (status !== "READY") throw new Error("In-app billing is unavailable");
+    if (pendingPurchase) throw new Error("A purchase is already in progress");
 
-  return new Promise<PurchaseResult>((resolve, reject) => {
-    const request: PendingPurchase = {
-      authToken,
-      platform,
-      expectedProductId: pkg.productId,
-      expectedTier: canonicalTier,
-      processing: false,
-      resolve,
-      reject,
-    };
-    pendingPurchase = request;
+    return await new Promise<PurchaseResult>((resolve, reject) => {
+      const request: PendingPurchase = {
+        authToken,
+        platform,
+        expectedProductId: pkg.productId,
+        expectedTier: canonicalTier,
+        processing: false,
+        eventTimeout: null,
+        dispatchSettled: false,
+        userSettled: false,
+        operationReleased: false,
+        resolve,
+        reject,
+      };
+      operationRequest = request;
+      pendingPurchase = request;
 
-    void (async () => {
-      try {
-        const IAP = await loadIap();
-        // Dispatch only. expo-iap delivers success/error through the listeners
-        // attached by ensureIapReady; its return payload is not an outcome.
-        await IAP.requestPurchase(
-          platform === "android"
-            ? {
-                type: "subs",
-                request: {
-                  google: {
-                    skus: [pkg.productId],
-                    subscriptionOffers: pkg.offerToken
-                      ? [{ sku: pkg.productId, offerToken: pkg.offerToken }]
-                      : undefined,
+      void (async () => {
+        try {
+          const IAP = await loadIap();
+          // Dispatch only. expo-iap delivers success/error through the listeners
+          // attached by ensureIapReady; its return payload is not an outcome.
+          const dispatch = IAP.requestPurchase(
+            platform === "android"
+              ? {
+                  type: "subs",
+                  request: {
+                    google: {
+                      skus: [pkg.productId],
+                      subscriptionOffers: pkg.offerToken
+                        ? [{ sku: pkg.productId, offerToken: pkg.offerToken }]
+                        : undefined,
+                    },
                   },
+                }
+              : {
+                  type: "subs",
+                  request: { apple: { sku: pkg.productId } },
                 },
-              }
-            : {
-                type: "subs",
-                request: { apple: { sku: pkg.productId } },
-              },
-        );
-      } catch (error) {
-        rejectPending(request, error, "Purchase dispatch failed");
-      }
-    })();
-  });
+          );
+          if (pendingPurchase === request && !request.processing) {
+            request.eventTimeout = setTimeout(() => {
+              purchaseRestartRequired.add(operationKey);
+              rejectPending(
+                request,
+                new Error("Purchase confirmation timed out"),
+                "Purchase confirmation timed out",
+              );
+            }, PURCHASE_EVENT_TIMEOUT_MS);
+          }
+          await dispatch;
+        } catch (error) {
+          rejectPending(request, error, "Purchase dispatch failed");
+        } finally {
+          request.dispatchSettled = true;
+          maybeReleasePurchaseOperation(request);
+        }
+      })();
+    });
+  } finally {
+    if (operationRequest === null) {
+      releaseIapOperation("purchase");
+    } else {
+      maybeReleasePurchaseOperation(operationRequest);
+    }
+  }
 }
 
 /**
@@ -434,49 +631,11 @@ export function sortPurchasesForRestore(purchases: Purchase[]): Purchase[] {
   });
 }
 
-function restoreOutcomeForVerification(verification: unknown): RestoreOutcome {
-  if (!verification || typeof verification !== "object") return "NONE";
-
-  const { success, planTier, status, expiresAt } = verification as {
-    success?: unknown;
-    planTier?: unknown;
-    status?: unknown;
-    expiresAt?: unknown;
-  };
-  if (success !== true || typeof planTier !== "string" || typeof status !== "string") {
-    return "NONE";
-  }
-
-  const isCanonicalPlan = planTier === "INDIVIDUAL" || planTier === "TEAM";
-  if (isCanonicalPlan) {
-    if (status === "manual_review") return "MANUAL_REVIEW";
-    if (status !== "active" && status !== "in_grace_period") return "NONE";
-    if (typeof expiresAt !== "string") return "NONE";
-
-    const expiresAtMs = Date.parse(expiresAt);
-    return Number.isFinite(expiresAtMs) && expiresAtMs > Date.now()
-      ? "ACTIVE_CANONICAL"
-      : "NONE";
-  }
-
-  const isKnownLegacyPlan = [
-    "FREE",
-    "CREATOR",
-    "PRO",
-    "BUSINESS",
-    "ENTERPRISE",
-    "MANUAL_REVIEW",
-  ].includes(planTier);
-  if (status === "manual_review") return "MANUAL_REVIEW";
-  if (!isKnownLegacyPlan || (status !== "active" && status !== "in_grace_period")) {
-    return "NONE";
-  }
-  if (typeof expiresAt !== "string") return "NONE";
-
-  const expiresAtMs = Date.parse(expiresAt);
-  return Number.isFinite(expiresAtMs) && expiresAtMs > Date.now()
-    ? "MANUAL_REVIEW"
-    : "NONE";
+function isRetryableRestoreError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return true;
+  const status = (error as { status?: unknown }).status;
+  if (typeof status !== "number") return true;
+  return status >= 500 || status === 408 || status === 429;
 }
 
 /**
@@ -489,21 +648,50 @@ function restoreOutcomeForVerification(verification: unknown): RestoreOutcome {
 export async function restorePurchases(
   authToken: string,
   platform: "ios" | "android",
-): Promise<RestoreOutcome> {
-  const status = await ensureIapReady(platform);
-  if (status !== "READY") return "NONE";
-
+): Promise<RestoreResult> {
+  acquireIapOperation("restore");
   try {
-    const IAP = await loadIap();
-    const purchases = await IAP.getAvailablePurchases();
-    if (!purchases || purchases.length === 0) return "NONE";
+    return await restorePurchasesLocked(authToken, platform);
+  } finally {
+    releaseIapOperation("restore");
+  }
+}
 
+async function restorePurchasesLocked(
+  authToken: string,
+  platform: "ios" | "android",
+): Promise<RestoreResult> {
+  const manualReviewCases = new Set<string>();
+  let finishPending = false;
+  let retryRequired = false;
+  let attentionRequired = false;
+  let IAP: IapModule | null = null;
+  let purchases: Purchase[] = [];
+
+  const status = await ensureIapReady(platform);
+  if (status === "READY") {
+    try {
+      IAP = await loadIap();
+      purchases = (await IAP.getAvailablePurchases()) ?? [];
+    } catch {
+      retryRequired = true;
+      console.warn("[iap] restore_store_enumeration_failed");
+    }
+  } else {
+    retryRequired = true;
+    console.warn("[iap] restore_store_unavailable");
+  }
+
+  if (IAP) {
     const seen = new Set<string>();
-    let outcome: RestoreOutcome = "NONE";
     for (const purchase of sortPurchasesForRestore(purchases)) {
       const receipt = receiptForVerify(purchase, platform);
       const productId = purchase.productId;
-      if (!receipt || !productId) continue;
+      if (!receipt || !productId) {
+        retryRequired = true;
+        console.warn("[iap] restore_receipt_missing_fields");
+        continue;
+      }
 
       const replayKey = `${productId}:${receipt}`;
       if (seen.has(replayKey)) continue;
@@ -515,18 +703,51 @@ export async function restorePurchases(
           receipt,
           productId,
         });
-        const receiptOutcome = restoreOutcomeForVerification(verification);
-        if (receiptOutcome === "ACTIVE_CANONICAL") {
-          outcome = "ACTIVE_CANONICAL";
-        } else if (receiptOutcome === "MANUAL_REVIEW" && outcome === "NONE") {
-          outcome = "MANUAL_REVIEW";
+        if (!isIapVerifyResponse(verification)) {
+          retryRequired = true;
+          console.warn("[iap] restore_verification_contract_invalid");
+          continue;
+        }
+
+        if (verification.outcome === "manual_review") {
+          manualReviewCases.add(verification.reviewCaseId);
+        }
+
+        if (verification.outcome === "granted") {
+          try {
+            await IAP.finishTransaction({ purchase, isConsumable: false });
+          } catch {
+            finishPending = true;
+            console.warn("[iap] restore_transaction_acknowledgement_failed");
+          }
         }
       } catch (error) {
-        console.warn("[iap] restore receipt verification failed:", error);
+        if (isRetryableRestoreError(error)) {
+          retryRequired = true;
+        } else {
+          attentionRequired = true;
+        }
+        console.warn("[iap] restore_receipt_verification_failed");
       }
     }
-    return outcome;
-  } catch {
-    return "NONE";
   }
+
+  let effectiveTier: CanonicalPaidPlan | null = null;
+  try {
+    const entitlement = await api.getIapEntitlement(authToken);
+    if (isCanonicalPaidTier(entitlement.effectiveTier)) {
+      effectiveTier = entitlement.effectiveTier;
+    }
+  } catch {
+    retryRequired = true;
+    console.warn("[iap] restore_entitlement_projection_failed");
+  }
+
+  return {
+    effectiveTier,
+    manualReviewCases: [...manualReviewCases],
+    finishPending,
+    retryRequired,
+    attentionRequired,
+  };
 }

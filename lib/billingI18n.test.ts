@@ -22,74 +22,88 @@ const DEAD_BILLING_COPY =
 const EXPECTED: Record<
   Locale,
   {
-    catalog: string;
-    teamPeriod: string;
+    period: string;
     inference: string;
     providerCost: string;
     unavailable: string;
     restoredActive: string;
     restoredManualReview: string;
+    restoredFinishPending: string;
+    restoredRetryRequired: string;
+    restoredAttentionRequired: string;
     restoredNone: string;
   }
 > = {
   en: {
-    catalog: "Individual $19/month or Team $39/active seat/month.",
-    teamPeriod: "/ active seat / month",
+    period: "/mo",
     inference: "Inference is not included.",
     providerCost: "Connect tenant-owned BYOK or a local provider; provider costs are yours.",
     unavailable: "Plan status unavailable",
     restoredActive: "Purchases restored — your plan is active.",
-    restoredManualReview: "Restore found a receipt that needs manual review. Your plan was not activated.",
+    restoredManualReview: "A restored purchase needs manual review.",
+    restoredFinishPending: "Your purchase is active, but store acknowledgement is pending. Restore again to retry.",
+    restoredRetryRequired: "Some purchases could not be checked. Try restoring again.",
+    restoredAttentionRequired: "A purchase could not be restored. Contact support for review.",
     restoredNone: "No previous purchases to restore.",
   },
   tr: {
-    catalog: "Individual $19/ay veya Team aktif koltuk başına $39/ay.",
-    teamPeriod: "/ aktif koltuk / ay",
+    period: "/ay",
     inference: "Inference kullanımı dahil değildir.",
     providerCost: "Tenant'a ait BYOK veya yerel sağlayıcı bağlayın; sağlayıcı maliyetleri size aittir.",
     unavailable: "Plan durumu kullanılamıyor",
     restoredActive: "Satın almalar geri yüklendi — planın aktif.",
-    restoredManualReview: "Geri yükleme, manuel inceleme gereken bir makbuz buldu. Planın etkinleştirilmedi.",
+    restoredManualReview: "Geri yüklenen bir satın alma manuel inceleme gerektiriyor.",
+    restoredFinishPending: "Satın alman aktif, ancak mağaza onayı bekliyor. Yeniden denemek için tekrar geri yükle.",
+    restoredRetryRequired: "Bazı satın almalar doğrulanamadı. Geri yüklemeyi tekrar dene.",
+    restoredAttentionRequired: "Bir satın alma geri yüklenemedi. İnceleme için destekle iletişime geç.",
     restoredNone: "Geri yüklenecek önceki satın alma yok.",
   },
   es: {
-    catalog: "Individual $19/mes o Team $39/asiento activo/mes.",
-    teamPeriod: "/ asiento activo / mes",
+    period: "/mes",
     inference: "La inferencia no está incluida.",
     providerCost: "Conecta BYOK del tenant o un proveedor local; los costes del proveedor corren por tu cuenta.",
     unavailable: "Estado del plan no disponible",
     restoredActive: "Compras restauradas — tu plan está activo.",
-    restoredManualReview: "La restauración encontró un recibo que requiere revisión manual. Tu plan no se activó.",
+    restoredManualReview: "Una compra restaurada necesita revisión manual.",
+    restoredFinishPending: "Tu compra está activa, pero falta la confirmación de la tienda. Restaura de nuevo para reintentarlo.",
+    restoredRetryRequired: "No se pudieron comprobar algunas compras. Intenta restaurar de nuevo.",
+    restoredAttentionRequired: "No se pudo restaurar una compra. Contacta con soporte para revisarla.",
     restoredNone: "No hay compras anteriores para restaurar.",
   },
   de: {
-    catalog: "Individual $19/Monat oder Team $39/aktivem Sitz/Monat.",
-    teamPeriod: "/ aktiver Sitz / Monat",
+    period: "/Mon.",
     inference: "Inferenz ist nicht enthalten.",
     providerCost: "Verbinde tenant-eigene BYOK- oder lokale Anbieter; Anbieterkosten trägst du.",
     unavailable: "Planstatus nicht verfügbar",
     restoredActive: "Käufe wiederhergestellt — dein Plan ist aktiv.",
-    restoredManualReview: "Bei der Wiederherstellung wurde ein Beleg gefunden, der manuell geprüft werden muss. Dein Plan wurde nicht aktiviert.",
+    restoredManualReview: "Ein wiederhergestellter Kauf muss manuell geprüft werden.",
+    restoredFinishPending: "Dein Kauf ist aktiv, aber die Store-Bestätigung steht aus. Stelle erneut wieder her, um es nochmals zu versuchen.",
+    restoredRetryRequired: "Einige Käufe konnten nicht geprüft werden. Versuche die Wiederherstellung erneut.",
+    restoredAttentionRequired: "Ein Kauf konnte nicht wiederhergestellt werden. Kontaktiere den Support zur Prüfung.",
     restoredNone: "Keine früheren Käufe zur Wiederherstellung.",
   },
   fr: {
-    catalog: "Individual $19/mois ou Team $39/siège actif/mois.",
-    teamPeriod: "/ siège actif / mois",
+    period: "/mois",
     inference: "L'inférence n'est pas incluse.",
     providerCost: "Connectez le BYOK du tenant ou un fournisseur local ; les coûts du fournisseur sont à votre charge.",
     unavailable: "Statut du forfait indisponible",
     restoredActive: "Achats restaurés — votre forfait est actif.",
-    restoredManualReview: "La restauration a trouvé un reçu nécessitant une vérification manuelle. Votre forfait n’a pas été activé.",
+    restoredManualReview: "Un achat restauré nécessite une vérification manuelle.",
+    restoredFinishPending: "Votre achat est actif, mais l’accusé du store est en attente. Relancez la restauration pour réessayer.",
+    restoredRetryRequired: "Certains achats n’ont pas pu être vérifiés. Relancez la restauration.",
+    restoredAttentionRequired: "Un achat n’a pas pu être restauré. Contactez l’assistance pour vérification.",
     restoredNone: "Aucun achat précédent à restaurer.",
   },
   ar: {
-    catalog: "Individual ‏$19/شهريًا أو Team ‏$39/مقعد نشط/شهريًا.",
-    teamPeriod: "/ مقعد نشط / شهر",
+    period: "/شهر",
     inference: "تكلفة الاستدلال غير مشمولة.",
     providerCost: "اربط BYOK مملوكًا للمستأجر أو مزودًا محليًا؛ تكاليف المزود عليك.",
     unavailable: "حالة الخطة غير متاحة",
     restoredActive: "تم استرداد المشتريات — خطتك مفعّلة.",
-    restoredManualReview: "عثر الاسترداد على إيصال يحتاج إلى مراجعة يدوية. لم يتم تفعيل خطتك.",
+    restoredManualReview: "تحتاج عملية شراء مستردة إلى مراجعة يدوية.",
+    restoredFinishPending: "عملية الشراء نشطة، لكن إقرار المتجر ما زال معلقًا. أعد الاسترداد للمحاولة مرة أخرى.",
+    restoredRetryRequired: "تعذر التحقق من بعض المشتريات. حاول الاسترداد مرة أخرى.",
+    restoredAttentionRequired: "تعذر استرداد عملية شراء. تواصل مع الدعم للمراجعة.",
     restoredNone: "لا توجد مشتريات سابقة لاستردادها.",
   },
 };
@@ -101,13 +115,15 @@ describe("localized subscription truth", () => {
     for (const locale of SUPPORTED_LOCALES) {
       setLocale(locale, { persist: false });
       expect({
-        catalog: t("plans.catalogTruth"),
-        teamPeriod: t("plans.teamPeriod"),
+        period: t("plans.perMonth"),
         inference: t("plans.inferenceNotIncluded"),
         providerCost: t("plans.byokLocalCost"),
         unavailable: t("settings.planUnavailable"),
         restoredActive: t("plans.restoredOk"),
         restoredManualReview: t("plans.restoredManualReview"),
+        restoredFinishPending: t("plans.restoredFinishPending"),
+        restoredRetryRequired: t("plans.restoredRetryRequired"),
+        restoredAttentionRequired: t("plans.restoredAttentionRequired"),
         restoredNone: t("plans.restoredNone"),
       }).toEqual(EXPECTED[locale]);
     }
@@ -133,25 +149,28 @@ describe("localized subscription truth", () => {
     for (const locale of SUPPORTED_LOCALES) {
       setLocale(locale, { persist: false });
       const billingCopy = [
-        t("plans.catalogTruth"),
-        t("plans.teamPeriod"),
+        t("plans.perMonth"),
         t("plans.inferenceNotIncluded"),
         t("plans.byokLocalCost"),
         t("settings.planUnavailable"),
         t("plans.restoredOk"),
         t("plans.restoredManualReview"),
+        t("plans.restoredFinishPending"),
+        t("plans.restoredRetryRequired"),
+        t("plans.restoredAttentionRequired"),
         t("plans.restoredNone"),
       ].join(" ");
       expect(billingCopy).not.toMatch(/\b(?:annual|free|trial|creator|pro|business)\b/i);
     }
 
-    expect(i18nSource).not.toMatch(/"plans\.(?:annual|perYear|feature\d+)"/);
+    expect(i18nSource).not.toMatch(/"plans\.(?:annual|perYear|feature\d+|catalogTruth|teamPeriod)"/);
+    expect(i18nSource).not.toMatch(/\$(?:19|39)\b|active seat|aktif koltuk|asiento activo|aktiver Sitz|siège actif|مقعد نشط/i);
     expect(i18nSource).not.toMatch(/"settings\.(?:planFree|trialRunsLeft)"/);
   });
 
   it("renders canonical plan copy only through i18n keys", () => {
     for (const key of [
-      "plans.teamPeriod",
+      "plans.perMonth",
       "plans.inferenceNotIncluded",
       "plans.byokLocalCost",
     ]) {
@@ -161,22 +180,28 @@ describe("localized subscription truth", () => {
     expect(plansScreen).toContain("authoritativePriceSummary(packages)");
     expect(plansScreen).toContain("pkg.priceLabel");
     expect(plansScreen).not.toMatch(/\$(?:19|39)\b/);
-    expect(plansScreen).not.toMatch(/Individual \$19|Inference is not included|active seat \/ month/);
+    expect(plansScreen).not.toMatch(/Individual \$19|Inference is not included|active seat \/ month|TEAM|teamPeriod/);
     expect(plansScreen).not.toContain('t("plans.annual")');
   });
 
-  it("keeps active, manual-review and no-active restore messages distinct in every locale", () => {
+  it("keeps coexisting active, manual-review, finish-pending, retry, attention and no-active messages distinct in every locale", () => {
     for (const locale of SUPPORTED_LOCALES) {
       setLocale(locale, { persist: false });
       const messages = [
         t("plans.restoredOk"),
         t("plans.restoredManualReview"),
+        t("plans.restoredFinishPending"),
+        t("plans.restoredRetryRequired"),
+        t("plans.restoredAttentionRequired"),
         t("plans.restoredNone"),
       ];
-      expect(new Set(messages).size).toBe(3);
+      expect(new Set(messages).size).toBe(6);
       expect(messages).toEqual([
         EXPECTED[locale].restoredActive,
         EXPECTED[locale].restoredManualReview,
+        EXPECTED[locale].restoredFinishPending,
+        EXPECTED[locale].restoredRetryRequired,
+        EXPECTED[locale].restoredAttentionRequired,
         EXPECTED[locale].restoredNone,
       ]);
       expect(messages.join(" ")).not.toMatch(/\b(?:free|trial|creator|pro|business)\b/i);
