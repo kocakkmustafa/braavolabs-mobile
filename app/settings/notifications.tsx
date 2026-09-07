@@ -1,9 +1,10 @@
+import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import * as Notifications from "expo-notifications";
 import { useAppStore } from "../../lib/store";
 import { api } from "../../lib/api";
-import { colors } from "../../lib/theme";
+
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
@@ -55,20 +56,23 @@ const CHANNELS: Array<{
   },
 ];
 
-const TONE_BG: Record<string, string> = {
-  amber: "rgba(255,122,26,0.10)",
-  red: "rgba(255,77,77,0.10)",
-  cyan: "rgba(59,130,246,0.10)",
-  purple: "rgba(125,211,252,0.14)",
-};
-const TONE_FG: Record<string, string> = {
-  amber: "#FF7A1A",
-  red: "#FF4D4D",
-  cyan: "#60A5FA",
-  purple: "#7DD3FC",
-};
+
+
 
 export default function NotificationsSettings() {
+  const { colors } = useTheme();
+  const TONE_BG: Record<string, string> = {
+    amber: colors.surface,
+    red: colors.surface,
+    cyan: colors.selected,
+    purple: colors.selected,
+  };
+  const TONE_FG: Record<string, string> = {
+    amber: colors.warning,
+    red: colors.danger,
+    cyan: colors.primary,
+    purple: colors.secondary,
+  };
   const t = useT();
   const token = useAppStore((s) => s.token);
 
@@ -127,8 +131,8 @@ export default function NotificationsSettings() {
 
         {systemGranted === false && (
           <GlassCard
-            tint="rgba(255,122,26,0.06)"
-            borderColor="rgba(255,122,26,0.30)"
+            tint={colors.surface}
+            borderColor={colors.warning + "4D"}
             padding={12}
             style={{
               marginBottom: 16,
@@ -174,7 +178,7 @@ export default function NotificationsSettings() {
                 paddingHorizontal: 14,
                 paddingVertical: 14,
                 borderBottomWidth: i === CHANNELS.length - 1 ? 0 : 1,
-                borderBottomColor: "rgba(255,255,255,0.04)",
+                borderBottomColor: colors.glassBorder,
               }}
             >
               <View

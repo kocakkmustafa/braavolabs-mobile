@@ -1,3 +1,4 @@
+import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
@@ -12,7 +13,7 @@ import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
-import { colors } from "../../lib/theme";
+
 import { useReducedMotion } from "../../lib/useReducedMotion";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
@@ -36,6 +37,7 @@ interface ArcNodeProps {
 }
 
 function ArcNode({ isLast, show }: ArcNodeProps) {
+  const { colors } = useTheme();
   const reduced = useReducedMotion();
   const scaleY = useRef(new Animated.Value(0)).current;
 
@@ -76,7 +78,7 @@ function ArcNode({ isLast, show }: ArcNodeProps) {
             flex: 1,
             marginTop: 4,
             minHeight: 24,
-            backgroundColor: "rgba(59,130,246,0.15)",
+            backgroundColor: colors.selected,
             borderRadius: 1,
             transformOrigin: "top",
             transform: reduced ? [] : [{ scaleY }],
@@ -96,6 +98,7 @@ interface ForgeStepProps {
 }
 
 function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
+  const { colors } = useTheme();
   const reduced = useReducedMotion();
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(14)).current;
@@ -133,7 +136,7 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
       {/* Step card */}
       <View style={{ flex: 1, paddingBottom: isLast ? 0 : 14 }}>
         <GlassCard
-          tint="rgba(20,23,31,0.60)"
+          tint={colors.surface}
           borderColor={colors.steelShadow}
           padding={14}
           style={{ marginTop: 8 }}
@@ -151,7 +154,7 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
                 width: 26,
                 height: 26,
                 borderRadius: 7,
-                backgroundColor: "rgba(58,65,80,0.30)",
+                backgroundColor: colors.surfaceVariant,
                 alignItems: "center",
                 justifyContent: "center",
                 flexShrink: 0,
@@ -176,7 +179,7 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
                   fontWeight: "600",
                   fontFamily: "Inter_600SemiBold",
                   color: colors.textPrimary,
-                  letterSpacing: -0.1,
+                  letterSpacing: 0,
                 }}
               >
                 {step.name}
@@ -223,6 +226,7 @@ function CostEstimateRow({
   estimate: PipelineCostEstimate | null;
   t: (k: string, v?: Record<string, string | number>) => string;
 }) {
+  const { colors } = useTheme();
   if (!estimate) return null;
 
   let text: string;
@@ -243,9 +247,9 @@ function CostEstimateRow({
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
-        backgroundColor: "rgba(59,130,246,0.07)",
+        backgroundColor: colors.selected,
         borderWidth: 1,
-        borderColor: "rgba(59,130,246,0.22)",
+        borderColor: colors.glassBorder,
         borderRadius: 12,
         paddingVertical: 9,
         paddingHorizontal: 12,
@@ -256,7 +260,7 @@ function CostEstimateRow({
       <View style={{ flex: 1 }}>
         <Text
           style={{
-            fontFamily: "SpaceMono_400Regular",
+            fontFamily: "Inter_400Regular",
             fontSize: 12,
             color: colors.textSecondary,
           }}
@@ -281,6 +285,7 @@ function CostEstimateRow({
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function WorkflowDetail() {
+  const { colors } = useTheme();
   const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -391,7 +396,7 @@ export default function WorkflowDetail() {
           <>
             {/* ── Hero steel card: status + meta ──────────────────────── */}
             <GlassCard
-              tint="rgba(20,23,31,0.80)"
+              tint={colors.surface}
               borderColor={colors.steelHighlight}
               padding={18}
               style={{ marginBottom: 14 }}
@@ -411,9 +416,9 @@ export default function WorkflowDetail() {
                     width: 36,
                     height: 36,
                     borderRadius: 10,
-                    backgroundColor: "rgba(59,130,246,0.14)",
+                    backgroundColor: colors.selected,
                     borderWidth: 1,
-                    borderColor: "rgba(59,130,246,0.30)",
+                    borderColor: colors.glassBorder,
                     alignItems: "center",
                     justifyContent: "center",
                     flexShrink: 0,
@@ -430,7 +435,7 @@ export default function WorkflowDetail() {
                       fontWeight: "700",
                       fontFamily: "SpaceGrotesk_700Bold",
                       color: colors.textPrimary,
-                      letterSpacing: -0.3,
+                      letterSpacing: 0,
                     }}
                   >
                     {pipeline.name}
@@ -496,8 +501,8 @@ export default function WorkflowDetail() {
             {/* ── Feedback banner (arc-tinted) ─────────────────────────── */}
             {feedback && (
               <GlassCard
-                tint="rgba(59,130,246,0.07)"
-                borderColor="rgba(59,130,246,0.25)"
+                tint={colors.selected}
+                borderColor={colors.glassBorder}
                 padding={13}
                 style={{
                   flexDirection: "row",

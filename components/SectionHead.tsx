@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from "react-native";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 
 interface SectionHeadProps {
   title: string;
@@ -8,8 +8,9 @@ interface SectionHeadProps {
   onAction?: () => void;
 }
 
-/** Uppercase section label + optional cyan action link on the right. */
+/** Compact section label and optional accent action link. */
 export function SectionHead({ title, action, onAction }: SectionHeadProps) {
+  const { colors } = useTheme();
   return (
     <View
       style={{
@@ -23,7 +24,7 @@ export function SectionHead({ title, action, onAction }: SectionHeadProps) {
     >
       <Text
         style={{
-          fontFamily: "SpaceGrotesk_700Bold",
+          fontFamily: "Inter_600SemiBold",
           fontWeight: "600",
           fontSize: 14,
           color: colors.textSecondary,

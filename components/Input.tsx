@@ -1,7 +1,7 @@
 import { ReactNode, useState } from "react";
 import { TextInput, View, TextInputProps } from "react-native";
 import { Icon } from "./Icon";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 
 interface InputProps extends TextInputProps {
   icon?: string;
@@ -12,9 +12,10 @@ interface InputProps extends TextInputProps {
 /**
  * Form input — leading icon + native TextInput + optional trailing
  * slot. Border tints cyan + background tints when the input is
- * focused, mirroring `.bv-input:focus-within` from braavo.css.
+ * focused, keeping its label and placeholder legible in either appearance.
  */
 export function Input({ icon, trailing, style, onFocus, onBlur, ...rest }: InputProps) {
+  const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   return (
     <View
@@ -25,9 +26,9 @@ export function Input({ icon, trailing, style, onFocus, onBlur, ...rest }: Input
         gap: 10,
         paddingHorizontal: 14,
         paddingVertical: 12,
-        backgroundColor: focused ? "rgba(59,130,246,0.06)" : "rgba(255,255,255,0.03)",
+        backgroundColor: focused ? colors.selected : colors.surface,
         borderWidth: 1,
-        borderColor: focused ? "rgba(59,130,246,0.45)" : "rgba(255,255,255,0.08)",
+        borderColor: focused ? colors.primary : colors.glassBorder,
         borderRadius: 14,
         minHeight: 44,
       }}

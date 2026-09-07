@@ -2,13 +2,13 @@
   "expo": {
     "name": "Braavolabs",
     "slug": "braavolabs-mobile",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "braavolabs",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "backgroundColor": "#0a0d14",
+    "backgroundColor": "#232420",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.braavolabs.mobile",

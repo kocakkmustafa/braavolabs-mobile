@@ -38,6 +38,7 @@ vi.mock("./api", () => ({
 
 const captureException = vi.hoisted(() => vi.fn());
 vi.mock("./observability", () => ({ captureException }));
+vi.mock("./i18n", () => ({ t: (key: string) => key }));
 
 import {
   resetPushTokenLifecycleForTests,

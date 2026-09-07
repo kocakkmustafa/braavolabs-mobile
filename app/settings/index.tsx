@@ -8,7 +8,8 @@ import { useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { EmailVerifyBanner } from "../../components/EmailVerifyBanner";
 import { api, isCanonicalPaidPlan, type UserMe } from "../../lib/api";
-import { colors, gradients } from "../../lib/theme";
+import { useTheme } from "../../lib/useTheme";
+import { useAppearanceStore } from "../../lib/appearanceStore";
 import { initials } from "../../lib/format";
 import { useT, useLocale } from "../../lib/i18n";
 import { revokePushTokenThenLogout } from "../../lib/notifications";
@@ -31,6 +32,9 @@ import { MoreRow } from "../../components/MoreRow";
 
 // ─── Screen ──────────────────────────────────────────────────────────────────
 export default function SettingsScreen() {
+  const { colors, gradients } = useTheme();
+  const appearance = useAppearanceStore((s) => s.preference);
+  const setAppearance = useAppearanceStore((s) => s.setPreference);
   const router = useRouter();
   const token = useAppStore((s) => s.token);
   const user = useAppStore((s) => s.user);
@@ -128,15 +132,15 @@ export default function SettingsScreen() {
                 alignItems: "center",
                 justifyContent: "center",
                 shadowColor: colors.cobaltGlow,
-                shadowOpacity: 0.30,
+                shadowOpacity: 0,
                 shadowRadius: 16,
                 shadowOffset: { width: 0, height: 4 },
-                elevation: 6,
+                elevation: 0,
               }}
             >
               <Text
                 style={{
-                  color: "#fff",
+                  color: colors.onPrimary,
                   fontSize: 17,
                   fontFamily: "SpaceGrotesk_700Bold",
                   fontWeight: "700",
@@ -205,12 +209,35 @@ export default function SettingsScreen() {
             </View>
           </GlassCard>
 
+          <GlassCard style={{ marginBottom: 12 }}>
+            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary, marginBottom: 10 }}>
+              {t("settings.appearance")}
+            </Text>
+            <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
+              {(["system", "light", "dark"] as const).map((choice) => (
+                <Pressable key={choice}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: appearance === choice }}
+                  accessibilityLabel={t(`settings.appearance.${choice}`)}
+                  onPress={() => { void setAppearance(choice); }}
+                  style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 10,
+                    flexDirection: "row", alignItems: "center", gap: 12,
+                    backgroundColor: appearance === choice ? colors.selected : "transparent", opacity: pressed ? 0.7 : 1 })}>
+                  <Text style={{ flex: 1, color: colors.textPrimary, fontFamily: "Inter_400Regular", fontSize: 14 }}>
+                    {t(`settings.appearance.${choice}`)}
+                  </Text>
+                  {appearance === choice && <Icon name="check" size={18} color={colors.primary} />}
+                </Pressable>
+              ))}
+            </View>
+          </GlassCard>
+
           {/* ── Companion (v2) — device prefs for the phone-as-companion.
               Honest rows only: pairing IS the account (no QR ceremony to
               configure), redaction is a server guarantee we state, and the
               two switches drive real behavior (approval buttons + motion). */}
           <GlassCard padding={0} style={{ marginBottom: 20 }}>
-            <View style={{ paddingHorizontal: 14, paddingVertical: 14, gap: 2, borderBottomWidth: 1, borderBottomColor: "rgba(58,65,80,0.35)" }}>
+            <View style={{ paddingHorizontal: 14, paddingVertical: 14, gap: 2, borderBottomWidth: 1, borderBottomColor: colors.outlineVariant }}>
               <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
                 {t("settings.compPairTitle")}
               </Text>
@@ -218,7 +245,7 @@ export default function SettingsScreen() {
                 {t("settings.compPairSub")}
               </Text>
             </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 56, borderBottomWidth: 1, borderBottomColor: "rgba(58,65,80,0.35)" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 56, borderBottomWidth: 1, borderBottomColor: colors.outlineVariant }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
                   {t("settings.compApprovalsTitle")}
@@ -231,11 +258,11 @@ export default function SettingsScreen() {
                 accessibilityLabel={t("settings.compApprovalsTitle")}
                 value={approvalsOnPhone}
                 onValueChange={setApprovalsOnPhone}
-                trackColor={{ false: "#232a3a", true: colors.cyanBright }}
+                trackColor={{ false: colors.outlineVariant, true: colors.cyanBright }}
                 thumbColor="#ffffff"
               />
             </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 56, borderBottomWidth: 1, borderBottomColor: "rgba(58,65,80,0.35)" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 56, borderBottomWidth: 1, borderBottomColor: colors.outlineVariant }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
                   {t("settings.compMotionTitle")}
@@ -248,7 +275,7 @@ export default function SettingsScreen() {
                 accessibilityLabel={t("settings.compMotionTitle")}
                 value={reduceMotionPref}
                 onValueChange={setReduceMotionPref}
-                trackColor={{ false: "#232a3a", true: colors.cyanBright }}
+                trackColor={{ false: colors.outlineVariant, true: colors.cyanBright }}
                 thumbColor="#ffffff"
               />
             </View>
@@ -289,7 +316,7 @@ export default function SettingsScreen() {
                     width: 36,
                     height: 36,
                     borderRadius: 10,
-                    backgroundColor: "rgba(59,130,246,0.10)",
+                    backgroundColor: colors.selected,
                     alignItems: "center",
                     justifyContent: "center",
                   }}

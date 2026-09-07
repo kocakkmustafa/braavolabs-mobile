@@ -1,10 +1,11 @@
+import { useTheme } from "../../lib/useTheme";
 import { useCallback, useRef, useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type Approval } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
-import { colors, radii } from "../../lib/theme";
+import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { currency } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
@@ -22,11 +23,9 @@ type Tab = "PENDING" | "APPROVED" | "REJECTED";
 
 // Ember (#FF7A1A) — the FORGE "running / energy" accent, used as the
 // approval-card border and amount display color per the mock.
-const EMBER = "#FF7A1A";
-const EMBER_BG = "rgba(255,122,26,0.08)";
-const EMBER_BORDER = "rgba(255,122,26,0.35)";
 
 export default function ApprovalsScreen() {
+  const { colors } = useTheme();
   const t = useT();
   const token = useAppStore((s) => s.token);
 
@@ -215,9 +214,9 @@ export default function ApprovalsScreen() {
               textAlign: "center",
               marginTop: 20,
               fontSize: 11,
-              fontFamily: "JetBrainsMono_400Regular",
+              fontFamily: "Inter_400Regular",
               color: colors.textFaint,
-              letterSpacing: 0.2,
+              letterSpacing: 0,
             }}
           >
             {t("approvals.pollingNote")}
@@ -239,6 +238,7 @@ function ApprovalCard({
   disabled: boolean;
   onDecide: (d: "APPROVED" | "REJECTED") => void;
 }) {
+  const { colors } = useTheme();
   const t = useT();
   // Pick a contextual icon by reason keyword.
   const reason = approval.reason ?? t("approvals.reasonFallback");
@@ -263,15 +263,15 @@ function ApprovalCard({
       style={{
         borderRadius: radii.md,
         borderWidth: 1,
-        borderColor: EMBER_BORDER,
-        backgroundColor: EMBER_BG,
+        borderColor: (colors.warning + "59"),
+        backgroundColor: colors.surface,
         overflow: "hidden",
         // metal gradient base beneath ember tint
-        shadowColor: EMBER,
+        shadowColor: colors.warning,
         shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.12,
-        shadowRadius: 12,
-        elevation: 3,
+        shadowOpacity: 0.06,
+        shadowRadius: 6,
+        elevation: 1,
       }}
     >
       <View style={{ padding: 15 }}>
@@ -309,9 +309,9 @@ function ApprovalCard({
               marginTop: 10,
               padding: 10,
               borderRadius: radii.sm,
-              backgroundColor: "rgba(11,13,18,0.55)",
+              backgroundColor: colors.surface,
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.04)",
+              borderColor: colors.glassBorder,
             }}
           >
             {Object.entries(approval.payload)
@@ -361,8 +361,8 @@ function ApprovalCard({
               marginTop: 10,
               borderRadius: radii.sm,
               borderWidth: 1,
-              borderColor: "rgba(96,165,250,0.18)",
-              backgroundColor: "rgba(59,130,246,0.05)",
+              borderColor: colors.glassBorder,
+              backgroundColor: colors.selected,
               overflow: "hidden",
             }}
           >
@@ -375,7 +375,7 @@ function ApprovalCard({
                 paddingHorizontal: 11,
                 paddingVertical: 8,
                 borderBottomWidth: 1,
-                borderBottomColor: "rgba(96,165,250,0.12)",
+                borderBottomColor: colors.glassBorder,
               }}
             >
               <Icon
@@ -405,9 +405,9 @@ function ApprovalCard({
                 style={{
                   fontSize: 9,
                   color: colors.textFaint,
-                  fontFamily: "JetBrainsMono_400Regular",
+                  fontFamily: "Inter_400Regular",
                   textTransform: "uppercase",
-                  letterSpacing: 0.4,
+                  letterSpacing: 0,
                 }}
               >
                 {t("approvals.artifactAiLabel")}
@@ -441,7 +441,7 @@ function ApprovalCard({
                   fontSize: 12,
                   lineHeight: 18,
                   color: colors.textSecondary,
-                  fontFamily: "JetBrainsMono_400Regular",
+                  fontFamily: "Inter_400Regular",
                 }}
               >
                 {approval.artifact.body}
@@ -457,10 +457,10 @@ function ApprovalCard({
           <Text
             style={{
               fontSize: 24,
-              color: EMBER,
+              color: colors.warning,
               fontFamily: "SpaceGrotesk_700Bold",
               fontWeight: "700",
-              letterSpacing: -0.5,
+              letterSpacing: 0,
               marginTop: 8,
               marginBottom: showActions ? 12 : 0,
             }}
@@ -516,7 +516,7 @@ function ApprovalCard({
                 color:
                   approval.status === "APPROVED" ? colors.cyanBright : colors.danger,
                 textTransform: "uppercase",
-                letterSpacing: 0.5,
+                letterSpacing: 0,
               }}
             >
               {approval.status === "APPROVED" ? t("approvals.approved") : t("approvals.rejected")}
@@ -532,9 +532,10 @@ function ApprovalCard({
 
 /** Full error card — load failed and there's nothing cached to show. */
 function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
+  const { colors } = useTheme();
   const t = useT();
   return (
-    <GlassCard padding={0} borderColor="rgba(255,77,77,0.35)">
+    <GlassCard padding={0} borderColor={colors.danger + "59"}>
       <View style={{ alignItems: "center", paddingVertical: 48, paddingHorizontal: 24 }}>
         <View
           style={{
@@ -543,15 +544,15 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             borderRadius: 22,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: "rgba(255,77,77,0.08)",
+            backgroundColor: colors.surface,
             borderWidth: 1,
-            borderColor: "rgba(255,77,77,0.25)",
+            borderColor: colors.danger + "40",
             marginBottom: 20,
             shadowColor: colors.danger,
-            shadowOpacity: 0.18,
-            shadowRadius: 32,
+            shadowOpacity: 0.06,
+            shadowRadius: 6,
             shadowOffset: { width: 0, height: 0 },
-            elevation: 6,
+            elevation: 1,
           }}
         >
           <Icon name="cloud_off" size={36} color={colors.danger} />
@@ -562,7 +563,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             fontWeight: "700",
             color: colors.textPrimary,
             fontFamily: "SpaceGrotesk_700Bold",
-            letterSpacing: -0.3,
+            letterSpacing: 0,
             textAlign: "center",
             marginBottom: 8,
           }}
@@ -593,8 +594,8 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             gap: 7,
             borderRadius: radii.pill,
             borderWidth: 1,
-            borderColor: "rgba(255,122,26,0.45)",
-            backgroundColor: "rgba(255,122,26,0.10)",
+            borderColor: colors.warning + "73",
+            backgroundColor: colors.surface,
             paddingVertical: 10,
             paddingHorizontal: 22,
           })}
@@ -618,6 +619,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
 
 /** Slim ember banner — load failed but cached data is still on screen. */
 function StaleBanner({ onRetry }: { onRetry: () => void }) {
+  const { colors } = useTheme();
   const t = useT();
   return (
     <View
@@ -627,8 +629,8 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
         gap: 8,
         borderRadius: radii.sm,
         borderWidth: 1,
-        borderColor: "rgba(255,122,26,0.35)",
-        backgroundColor: "rgba(255,122,26,0.08)",
+        borderColor: colors.warning + "59",
+        backgroundColor: colors.surface,
         paddingVertical: 8,
         paddingHorizontal: 12,
         marginBottom: 12,
@@ -655,7 +657,7 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
           opacity: pressed ? 0.7 : 1,
           borderRadius: radii.pill,
           borderWidth: 1,
-          borderColor: "rgba(255,122,26,0.45)",
+          borderColor: colors.warning + "73",
           paddingVertical: 4,
           paddingHorizontal: 10,
         })}

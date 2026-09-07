@@ -1,17 +1,9 @@
 import { Pressable, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 
 export type MoreRowTone = "cyan" | "purple" | "amber" | "red" | "muted";
-
-const TONE: Record<MoreRowTone, { bg: string; color: string }> = {
-  cyan: { bg: "rgba(59,130,246,0.10)", color: colors.cyanLight },
-  purple: { bg: "rgba(37,99,235,0.18)", color: colors.purpleLight },
-  amber: { bg: "rgba(255,122,26,0.10)", color: colors.warning },
-  red: { bg: "rgba(255,77,77,0.10)", color: colors.danger },
-  muted: { bg: "rgba(255,255,255,0.04)", color: colors.textSecondary },
-};
 
 interface MoreRowProps {
   icon: string;
@@ -34,6 +26,14 @@ export function MoreRow({
   isLast,
   onPress,
 }: MoreRowProps) {
+  const { colors } = useTheme();
+  const TONE: Record<MoreRowTone, { bg: string; color: string }> = {
+    cyan: { bg: colors.selected, color: colors.cyanLight },
+    purple: { bg: colors.selected, color: colors.purpleLight },
+    amber: { bg: colors.selected, color: colors.warning },
+    red: { bg: colors.selected, color: colors.danger },
+    muted: { bg: colors.selected, color: colors.textSecondary },
+  };
   const t = TONE[tone];
   return (
     <Pressable
@@ -46,7 +46,7 @@ export function MoreRow({
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
         borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: "rgba(255,255,255,0.04)",
+        borderBottomColor: colors.glassBorder,
         minHeight: 44,
       })}
     >

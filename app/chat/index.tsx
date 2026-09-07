@@ -1,6 +1,6 @@
+import { useTheme } from "../../lib/useTheme";
 import { useCallback, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,12 +14,14 @@ import { Svg, Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppStore } from "../../lib/store";
 import { api, ApiError, OfflineBlockedError } from "../../lib/api";
-import { chatErrorText, toAssistantMessage } from "../../lib/chat";
-import { colors } from "../../lib/theme";
+import { chatErrorText, toAssistantMessage, type ChatMessage } from "../../lib/chat";
+import { chatMotion } from "../../lib/brandMotion";
+
 import { useT } from "../../lib/i18n";
 import { BackHeader } from "../../components/BackHeader";
 import { DrawerHost } from "../../components/DrawerHost";
 import { ReportOutputRow } from "../../components/ReportOutput";
+import { BrandMascot } from "../../components/BrandMascot";
 
 /**
  * Mobile Ask (comp 01) — quick questions from the phone. Text-first: no
@@ -33,17 +35,18 @@ import { ReportOutputRow } from "../../components/ReportOutput";
  * response", wired to the existing api.reportContent endpoint.
  */
 
-const HAIRLINE = "#14171f";
 
-function IconSend() {
+function IconSend({ disabled }: { disabled: boolean }) {
+  const { colors } = useTheme();
   return (
     <Svg width={19} height={19} viewBox="0 0 24 24" fill="none">
-      <Path d="M12 19V6M6 11l6-6 6 6" stroke="#fff" strokeWidth={2} strokeLinecap="round" />
+      <Path d="M12 19V6M6 11l6-6 6 6" stroke={disabled ? colors.textFaint : colors.onPrimary} strokeWidth={2} strokeLinecap="round" />
     </Svg>
   );
 }
 
 export default function ChatScreen() {
+  const { colors } = useTheme();
   const t = useT();
   const insets = useSafeAreaInsets();
   const token = useAppStore((s) => s.token);
@@ -58,6 +61,9 @@ export default function ChatScreen() {
   const setMessages = useAppStore((s) => s.setChatMessages);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  // Only a result observed here can celebrate; restored history stays quiet.
+  const [motionResult, setMotionResult] = useState<ChatMessage | null>(null);
+  const motionState = chatMotion(busy, motionResult);
   /** Synchronous in-flight latch — `busy` state only lands after a commit, so
    *  two taps in the same frame both passed the state guard and double-spent. */
   const inFlight = useRef(false);
@@ -90,10 +96,12 @@ export default function ChatScreen() {
 
       try {
         const raw = await api.cascade(token, prompt);
+        const response = toAssistantMessage(raw, Date.now(), t("chat.emptyAnswer"));
         setMessages([
           ...useAppStore.getState().chatMessages,
-          toAssistantMessage(raw, Date.now(), t("chat.emptyAnswer")),
+          response,
         ]);
+        setMotionResult(response);
       } catch (e) {
         const at = Date.now();
         const text2 =
@@ -105,7 +113,9 @@ export default function ChatScreen() {
                 rateLimited: t("chat.errRateLimited"),
                 generic: t("chat.errGeneric"),
               });
-        setMessages([...useAppStore.getState().chatMessages, { id: `e${at}`, role: "error", text: text2, at }]);
+        const response: ChatMessage = { id: `e${at}`, role: "error", text: text2, at };
+        setMessages([...useAppStore.getState().chatMessages, response]);
+        setMotionResult(response);
       } finally {
         inFlight.current = false;
         setBusy(false);
@@ -123,8 +133,7 @@ export default function ChatScreen() {
       >
         <BackHeader title={t("drawer.chat")} />
 
-        {/* Honesty banner: offline mode is on, but no on-device model is wired
-            yet, so this screen still routes to the cloud. Never silent. */}
+        {/* Show the current request policy before the user asks a question. */}
         {offlineMode ? (
           <Text
             style={{
@@ -136,9 +145,17 @@ export default function ChatScreen() {
               lineHeight: 18,
             }}
           >
-            {t("chat.offlineCloudNotice")}
+            {t("chat.offlineBlockedNotice")}
           </Text>
         ) : null}
+
+        {/* Fixed beside the header so a looping coin never scrolls offscreen. */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 18, paddingBottom: 8 }}>
+          <BrandMascot state={motionState} size={80} />
+          <Text style={{ flex: 1, fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textMuted }}>
+            {busy ? t("chat.thinking") : motionState === "success" ? t("status.completed") : motionState === "error" ? t("common.error") : t("drawer.chat")}
+          </Text>
+        </View>
 
         <ScrollView
           ref={scrollRef}
@@ -159,7 +176,7 @@ export default function ChatScreen() {
                   color: colors.textFaint,
                   lineHeight: 19,
                   borderTopWidth: 1,
-                  borderTopColor: HAIRLINE,
+                  borderTopColor: colors.glassBorder,
                   paddingTop: 12,
                 }}
               >
@@ -173,7 +190,7 @@ export default function ChatScreen() {
                   <View
                     style={{
                       maxWidth: "82%",
-                      backgroundColor: "#151a24",
+                      backgroundColor: colors.selected,
                       borderRadius: 20,
                       paddingHorizontal: 15,
                       paddingVertical: 11,
@@ -190,14 +207,14 @@ export default function ChatScreen() {
                     style={{
                       fontFamily: "Inter_400Regular",
                       fontSize: 14.5,
-                      color: "#dfe3ea",
+                      color: colors.textPrimary,
                       lineHeight: 22,
                     }}
                   >
                     {m.text}
                   </Text>
                   {m.meta ? (
-                    <Text style={{ fontFamily: "SpaceMono_400Regular", fontSize: 11, color: colors.textFaint }}>
+                    <Text style={{ fontFamily: "Inter_400Regular", fontSize: 11, color: colors.textFaint }}>
                       {m.meta}
                     </Text>
                   ) : null}
@@ -217,15 +234,6 @@ export default function ChatScreen() {
             )
           )}
 
-          {busy && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
-              <ActivityIndicator size="small" color={colors.warning} />
-              <Text style={{ fontFamily: "SpaceMono_400Regular", fontSize: 12, color: colors.textFaint }}>
-                {t("chat.thinking")}
-              </Text>
-            </View>
-          )}
-
           {messages.length > 0 && (
             <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint, lineHeight: 18 }}>
               {t("chat.desktopNudge")}
@@ -241,12 +249,12 @@ export default function ChatScreen() {
               alignItems: "center",
               gap: 10,
               borderWidth: 1,
-              borderColor: "#232a3a",
-              borderRadius: 26,
+              borderColor: colors.glassBorder,
+              borderRadius: 18,
               paddingLeft: 18,
               paddingRight: 6,
               paddingVertical: 6,
-              backgroundColor: "#0d0f15",
+              backgroundColor: colors.surface,
             }}
           >
             <TextInput
@@ -277,10 +285,10 @@ export default function ChatScreen() {
                 borderRadius: 20,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: busy || !draft.trim() ? "#232a3a" : colors.cyanBright,
+                backgroundColor: busy || !draft.trim() ? colors.surfaceVariant : colors.buttonPrimary,
               }}
             >
-              <IconSend />
+              <IconSend disabled={busy || !draft.trim()} />
             </Pressable>
           </View>
         </View>

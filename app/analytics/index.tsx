@@ -1,3 +1,4 @@
+import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, RefreshControl, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
@@ -9,7 +10,7 @@ import Svg, {
 } from "react-native-svg";
 import { useAppStore } from "../../lib/store";
 import { api, type Run } from "../../lib/api";
-import { colors, gradients } from "../../lib/theme";
+
 import { compactNumber, currency, percent, initials } from "../../lib/format";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
@@ -36,13 +37,14 @@ interface AgentPerf {
 // KPI card — compact 2-col metric tile (runs / spend)
 // ---------------------------------------------------------------------------
 function KpiCard({ label, value }: { label: string; value: string }) {
+  const { colors } = useTheme();
   return (
     <GlassCard style={{ flex: 1, padding: 14 }}>
       <Text
         style={{
           fontFamily: "Inter_600SemiBold",
           fontSize: 9.5,
-          letterSpacing: 0.1 * 10,
+          letterSpacing: 0,
           textTransform: "uppercase",
           color: colors.textFaint,
           marginBottom: 6,
@@ -79,6 +81,7 @@ function AgentBar({
   maxValue: number;
   animate: boolean;
 }) {
+  const { colors } = useTheme();
   const anim = useRef(new Animated.Value(0)).current;
   const pct = maxValue > 0 ? value / maxValue : 0;
   const [trackWidth, setTrackWidth] = useState(0);
@@ -128,7 +131,7 @@ function AgentBar({
       >
         {/* gradient fill via absolute overlay so LinearGradient stays static */}
         <LinearGradient
-          colors={["#3B82F6", "#7DD3FC"]}
+          colors={[colors.primary, colors.secondary]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 0 }}
           style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
@@ -169,6 +172,7 @@ function AgentBar({
 // Stat chip (inside agent card)
 // ---------------------------------------------------------------------------
 function Stat({ label, value }: { label: string; value: string }) {
+  const { colors } = useTheme();
   return (
     <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
       <Text
@@ -198,6 +202,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 // Screen
 // ---------------------------------------------------------------------------
 export default function AnalyticsScreen() {
+  const { colors, gradients } = useTheme();
   const t = useT();
   const token = useAppStore((s) => s.token);
 
@@ -270,7 +275,7 @@ export default function AnalyticsScreen() {
                 fontWeight: "700",
                 fontSize: 20,
                 color: colors.textPrimary,
-                letterSpacing: -0.4,
+                letterSpacing: 0,
               }}
             >
               {t("more.analytics")}
@@ -326,7 +331,7 @@ export default function AnalyticsScreen() {
               style={{
                 fontFamily: "Inter_600SemiBold",
                 fontSize: 10,
-                letterSpacing: 0.14 * 10,
+                letterSpacing: 0,
                 textTransform: "uppercase",
                 color: colors.textFaint,
               }}
@@ -342,7 +347,7 @@ export default function AnalyticsScreen() {
               fontWeight: "700",
               fontSize: 30,
               color: colors.textPrimary,
-              letterSpacing: -0.5,
+              letterSpacing: 0,
               marginBottom: 10,
             }}
           >
@@ -381,7 +386,7 @@ export default function AnalyticsScreen() {
             style={{
               fontFamily: "Inter_600SemiBold",
               fontSize: 10,
-              letterSpacing: 0.14 * 10,
+              letterSpacing: 0,
               textTransform: "uppercase",
               color: colors.textFaint,
               marginBottom: 12,
@@ -494,7 +499,7 @@ export default function AnalyticsScreen() {
                       color: colors.cobaltGlow,
                       fontFamily: "SpaceGrotesk_700Bold",
                       fontWeight: "700",
-                      letterSpacing: -0.5,
+                      letterSpacing: 0,
                     }}
                   >
                     {percent(a.successRate)}

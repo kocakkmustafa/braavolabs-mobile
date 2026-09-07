@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 
 interface FilterPillsProps<T extends string> {
   options: readonly T[];
@@ -15,9 +15,7 @@ interface FilterPillsProps<T extends string> {
 }
 
 /**
- * Horizontally-scrollable filter chips. Active pill: cyan-tinted
- * fill + brand-cyan border. Inactive: faint white surface. Mirrors
- * `.bv-fpill` from the design.
+ * Horizontally-scrollable filters with a quiet selected surface.
  */
 export function FilterPills<T extends string>({
   options,
@@ -25,6 +23,7 @@ export function FilterPills<T extends string>({
   onChange,
   renderLabel,
 }: FilterPillsProps<T>) {
+  const { colors } = useTheme();
   return (
     <ScrollView
       horizontal
@@ -65,11 +64,11 @@ export function FilterPills<T extends string>({
                 borderRadius: 999,
                 borderWidth: 1,
                 borderColor: active
-                  ? "rgba(59,130,246,0.45)"
-                  : "rgba(255,255,255,0.08)",
+                  ? colors.primary
+                  : colors.glassBorder,
                 backgroundColor: active
-                  ? "rgba(59,130,246,0.06)"
-                  : "rgba(255,255,255,0.02)",
+                  ? colors.selected
+                  : colors.surface,
               }}
             >
               <Text

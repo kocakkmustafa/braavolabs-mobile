@@ -2,18 +2,10 @@ import { Text, View } from "react-native";
 import { Icon } from "./Icon";
 import { GlassCard } from "./GlassCard";
 import { StatusDot } from "./StatusDot";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { Skeleton } from "./Skeleton";
 
 export type MetricTone = "cyan" | "purple" | "amber" | "green" | "red";
-
-const TONE: Record<MetricTone, { bg: string; color: string }> = {
-  cyan: { bg: "rgba(59,130,246,0.10)", color: colors.cyanLight },
-  purple: { bg: "rgba(37,99,235,0.18)", color: colors.purpleLight },
-  amber: { bg: "rgba(255,122,26,0.10)", color: colors.warning },
-  green: { bg: "rgba(59,130,246,0.10)", color: colors.success },
-  red: { bg: "rgba(255,77,77,0.10)", color: colors.danger },
-};
 
 interface MetricCardProps {
   icon: string;
@@ -40,6 +32,14 @@ export function MetricCard({
   live,
   loaded = true,
 }: MetricCardProps) {
+  const { colors } = useTheme();
+  const TONE: Record<MetricTone, { bg: string; color: string }> = {
+    cyan: { bg: colors.selected, color: colors.cyanLight },
+    purple: { bg: colors.selected, color: colors.purpleLight },
+    amber: { bg: colors.selected, color: colors.warning },
+    green: { bg: colors.selected, color: colors.success },
+    red: { bg: colors.selected, color: colors.danger },
+  };
   const t = TONE[tone];
   return (
     <GlassCard padding={14} style={{ position: "relative", flex: 1 }}>
@@ -69,7 +69,7 @@ export function MetricCard({
             fontSize: 26,
             color: colors.textPrimary,
             lineHeight: 28,
-            fontFamily: "SpaceGrotesk_700Bold",
+            fontFamily: "Inter_700Bold",
             fontWeight: "700",
             letterSpacing: -0.5,
           }}

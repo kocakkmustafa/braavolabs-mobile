@@ -1,6 +1,7 @@
+import { useTheme } from "../../lib/useTheme";
 import { View } from "react-native";
 import { Slot } from "expo-router";
-import { colors } from "../../lib/theme";
+
 import { useAuthGuard } from "../../lib/useAuthGuard";
 import { DrawerHost } from "../../components/DrawerHost";
 
@@ -14,6 +15,7 @@ import { DrawerHost } from "../../components/DrawerHost";
  * shell: gating Slot behind auth, same as before.
  */
 export default function ShellLayout() {
+  const { colors } = useTheme();
   const { hydrated, token } = useAuthGuard();
 
   if (!hydrated || !token) {

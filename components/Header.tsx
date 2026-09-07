@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HelmetLogo } from "./HelmetLogo";
 import { StatusDot } from "./StatusDot";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 
 interface HeaderProps {
   title: string;
@@ -22,6 +22,7 @@ interface HeaderProps {
  * dynamic island.
  */
 export function Header({ title, subtitle, showLogo, live, trailing }: HeaderProps) {
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -61,7 +62,7 @@ export function Header({ title, subtitle, showLogo, live, trailing }: HeaderProp
             // truncating costs the meaning.
             numberOfLines={2}
             style={{
-              fontFamily: "SpaceGrotesk_700Bold",
+              fontFamily: "Inter_700Bold",
               fontWeight: "700",
               fontSize: 26,
               color: colors.textPrimary,

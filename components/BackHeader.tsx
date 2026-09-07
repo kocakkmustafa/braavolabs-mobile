@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BackButton } from "./BackButton";
 import { DRAWER_BUTTON_INSET, useDrawerChrome } from "./DrawerHost";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 
 interface BackHeaderProps {
   /** Either a string or a custom React node (e.g. icon + text). */
@@ -18,6 +18,7 @@ interface BackHeaderProps {
  * trailing slot. Direct port of the design's `BackHeader`.
  */
 export function BackHeader({ title, trailing, onBack }: BackHeaderProps) {
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   // A DrawerHost floats its hamburger over this row. The button is
   // absolutely positioned, so it does not push the title — it paints ON TOP
@@ -53,7 +54,7 @@ export function BackHeader({ title, trailing, onBack }: BackHeaderProps) {
           <Text
             numberOfLines={1}
             style={{
-              fontFamily: "SpaceGrotesk_700Bold",
+              fontFamily: "Inter_700Bold",
               fontWeight: "700",
               fontSize: 20,
               color: colors.textPrimary,

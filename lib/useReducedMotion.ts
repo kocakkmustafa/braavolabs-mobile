@@ -13,7 +13,8 @@ import { useAppStore } from "./store";
  * the setting while the app is open.
  */
 export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
+  // Stay still until the OS preference is known, including query failures.
+  const [reduced, setReduced] = useState(true);
   // Settings → "Reduced motion" is ORed in here rather than checked at each
   // call site: every looping animation (mesh, ping dots, skeletons, buttons)
   // already reads this hook, and the app must be able to force reduction ON
@@ -22,12 +23,18 @@ export function useReducedMotion(): boolean {
 
   useEffect(() => {
     let mounted = true;
+    let changed = false;
     AccessibilityInfo.isReduceMotionEnabled().then((v) => {
-      if (mounted) setReduced(v);
+      if (mounted && !changed) setReduced(v);
+    }).catch(() => {
+      if (mounted && !changed) setReduced(true);
     });
     const sub = AccessibilityInfo.addEventListener(
       "reduceMotionChanged",
-      (v) => setReduced(v),
+      (v) => {
+        changed = true;
+        if (mounted) setReduced(v);
+      },
     );
     return () => {
       mounted = false;

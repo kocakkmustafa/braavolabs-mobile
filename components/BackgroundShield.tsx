@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AppState, AppStateStatus, StyleSheet, View } from "react-native";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { HelmetLogo } from "./HelmetLogo";
 
 /**
@@ -25,6 +25,7 @@ import { HelmetLogo } from "./HelmetLogo";
  * that's a heavier UX trade-off — we keep the soft overlay for now.
  */
 export function BackgroundShield() {
+  const { colors } = useTheme();
   const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
@@ -44,7 +45,7 @@ export function BackgroundShield() {
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={styles.overlay}
+      style={[styles.overlay, { backgroundColor: colors.background }]}
     >
       <HelmetLogo size={72} />
     </View>
@@ -56,7 +57,6 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 99999,
     elevation: 99999,
-    backgroundColor: colors.voidBase,
     alignItems: "center",
     justifyContent: "center",
   },

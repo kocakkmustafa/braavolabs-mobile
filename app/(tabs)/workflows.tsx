@@ -1,3 +1,4 @@
+import { useTheme } from "../../lib/useTheme";
 import { ReactNode, useCallback, useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -6,7 +7,7 @@ import { useRouter } from "expo-router";
 import { useAppStore } from "../../lib/store";
 import { api, type Pipeline, type Run } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
-import { colors, gradients, radii } from "../../lib/theme";
+import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { currency, percent } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
@@ -37,17 +38,19 @@ const RUN_DOT: Record<string, DotStatus> = {
   PENDING: "paused",
 };
 
-const RUN_DOT_COLOR: Record<string, string> = {
-  RUNNING: colors.statusRunning,  // ember
-  COMPLETED: colors.statusCompleted, // arc
-  FAILED: colors.statusFailed,    // molten
-  CANCELLED: colors.statusCancelled,
-  PENDING: colors.statusPaused,
-};
+
 
 // ─── screen ───────────────────────────────────────────────────────────────────
 
 export default function WorkflowsScreen() {
+  const { colors, gradients } = useTheme();
+  const RUN_DOT_COLOR: Record<string, string> = {
+    RUNNING: colors.statusRunning,  // ember
+    COMPLETED: colors.statusCompleted, // arc
+    FAILED: colors.statusFailed,    // molten
+    CANCELLED: colors.statusCancelled,
+    PENDING: colors.statusPaused,
+  };
   const t = useT();
   const token = useAppStore((s) => s.token);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
@@ -233,7 +236,7 @@ export default function WorkflowsScreen() {
                         fontFamily: "SpaceGrotesk_700Bold",
                         fontWeight: "400",
                         marginTop: 2,
-                        letterSpacing: 0.1,
+                        letterSpacing: 0,
                       }}
                     >
                       {`${t(JOB_STATE_LABEL_KEY[state])} · ${t("workflows.stepCount", { n: p.steps?.length ?? 0 })}${caption.agoFrom ? ` · ${timeAgo(caption.agoFrom)}` : ""}`}
@@ -253,8 +256,8 @@ export default function WorkflowsScreen() {
                       borderRadius: radii.pill,
                       overflow: "hidden",
                       shadowColor: colors.cobaltGlow,
-                      shadowOpacity: 0.35,
-                      shadowRadius: 10,
+                      shadowOpacity: 0.06,
+                      shadowRadius: 6,
                       shadowOffset: { width: 0, height: 2 },
                     })}
                   >
@@ -273,7 +276,7 @@ export default function WorkflowsScreen() {
                       <Text
                         style={{
                           fontSize: 13,
-                          color: "#fff",
+                          color: colors.onPrimary,
                           fontFamily: "Inter_600SemiBold",
                           fontWeight: "600",
                         }}
@@ -352,7 +355,7 @@ export default function WorkflowsScreen() {
                         fontFamily: "SpaceGrotesk_700Bold",
                         fontWeight: "400",
                         marginTop: 2,
-                        letterSpacing: 0.1,
+                        letterSpacing: 0,
                       }}
                     >
                       {timeAgo(r.startedAt)}
@@ -390,6 +393,7 @@ interface ForgeRowProps {
 }
 
 function ForgeRow({ children, onPress, borderAccent }: ForgeRowProps) {
+  const { colors } = useTheme();
   return (
     <Pressable
       onPress={onPress}
@@ -407,7 +411,7 @@ function ForgeRow({ children, onPress, borderAccent }: ForgeRowProps) {
           paddingVertical: 14,
           paddingHorizontal: 15,
           borderRadius: radii.md,
-          backgroundColor: "rgba(20,23,31,0.72)",
+          backgroundColor: colors.surface,
           borderWidth: 1,
           borderColor: colors.glassBorder,
           overflow: "hidden",
@@ -423,7 +427,7 @@ function ForgeRow({ children, onPress, borderAccent }: ForgeRowProps) {
             left: 18,
             right: 18,
             height: 1,
-            backgroundColor: "rgba(59,130,246,0.40)",
+            backgroundColor: colors.selected,
           }}
         />
         {/* Optional risk/status left-edge stripe */}
@@ -459,6 +463,7 @@ function KpiTile({
   label: string;
   accent?: string;
 }) {
+  const { colors } = useTheme();
   return (
     <GlassCard padding={14} style={{ flex: 1 }}>
       <Text
@@ -467,7 +472,7 @@ function KpiTile({
           color: accent ?? colors.textPrimary,
           fontFamily: "SpaceGrotesk_700Bold",
           fontWeight: "700",
-          letterSpacing: -0.5,
+          letterSpacing: 0,
           lineHeight: 26,
         }}
       >
@@ -479,7 +484,7 @@ function KpiTile({
           color: colors.textFaint,
           marginTop: 4,
           textTransform: "uppercase",
-          letterSpacing: 0.14 * 10,
+          letterSpacing: 0,
           fontFamily: "SpaceGrotesk_700Bold",
           fontWeight: "600",
         }}

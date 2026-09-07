@@ -1,8 +1,9 @@
+import { useTheme } from "../lib/useTheme";
 import { View, Image } from "react-native";
 
 interface HelmetLogoProps {
   size?: number;
-  /** Show the radial blue glow halo. Default: true. */
+  /** Show the quiet theme-aware halo. Default: true. */
   glow?: boolean;
 }
 
@@ -15,6 +16,7 @@ interface HelmetLogoProps {
  * Use sizes 28 / 56 / 108 (header logo, login mark, splash hero).
  */
 export function HelmetLogo({ size = 48, glow = true }: HelmetLogoProps) {
+  const { colors } = useTheme();
   return (
     <View
       style={{
@@ -35,8 +37,8 @@ export function HelmetLogo({ size = 48, glow = true }: HelmetLogoProps) {
             right: -size * 0.3,
             bottom: -size * 0.3,
             borderRadius: size,
-            backgroundColor: "rgba(59,130,246,0.3)",
-            opacity: 0.6,
+            backgroundColor: colors.selected,
+            opacity: 0.35,
           }}
         />
       )}

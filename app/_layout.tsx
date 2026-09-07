@@ -18,7 +18,8 @@ import {
 } from "@expo-google-fonts/space-grotesk";
 import { AppState, Platform, Pressable, Text, View } from "react-native";
 import * as Notifications from "expo-notifications";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
+import { useAppearanceStore } from "../lib/appearanceStore";
 import { usePushNotifications } from "../lib/usePushNotifications";
 import { initObservability, captureException } from "../lib/observability";
 import { ensureIapReady } from "../lib/iap";
@@ -39,6 +40,9 @@ initObservability().catch(() => {});
 initI18n().catch(() => {});
 
 export default function RootLayout() {
+  const { colors, isDark } = useTheme();
+  const appearanceHydrated = useAppearanceStore((state) => state.hydrated);
+  useEffect(() => { void useAppearanceStore.getState().hydrate(); }, []);
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -49,10 +53,10 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (fontsLoaded || fontError) {
+    if ((fontsLoaded || fontError) && appearanceHydrated) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded, fontError]);
+  }, [fontsLoaded, fontError, appearanceHydrated]);
 
   // Attach IAP connection + purchase listeners at launch so interrupted
   // purchases, Ask-to-Buy approvals and renewals get finished even when
@@ -85,14 +89,14 @@ export default function RootLayout() {
     return () => sub.remove();
   }, []);
 
-  if (!fontsLoaded && !fontError) {
+  if ((!fontsLoaded && !fontError) || !appearanceHydrated) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   }
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
       <SafeAreaProvider>
-        <StatusBar style="light" />
+        <StatusBar style={isDark ? "light" : "dark"} />
         <RootStack />
         <AIConsentGate />
         {/* Privacy overlay — must be the LAST child so it sits on top of
@@ -122,6 +126,7 @@ export function ErrorBoundary({
   error: Error;
   retry: () => Promise<void>;
 }) {
+  const { colors } = useTheme();
   useEffect(() => {
     captureException(error, { source: "expo-router.ErrorBoundary" });
   }, [error]);
@@ -165,14 +170,14 @@ export function ErrorBoundary({
         accessibilityRole="button"
         accessibilityLabel={t("errorBoundary.retry")}
         style={({ pressed }) => ({
-          backgroundColor: colors.primaryContainer,
+          backgroundColor: colors.buttonPrimary,
           paddingHorizontal: 24,
           paddingVertical: 14,
           borderRadius: 12,
           opacity: pressed ? 0.8 : 1,
         })}
       >
-        <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "700" }}>
+        <Text style={{ color: colors.onPrimary, fontSize: 16, fontWeight: "700" }}>
           {t("errorBoundary.retry")}
         </Text>
       </Pressable>
@@ -223,6 +228,7 @@ function AIConsentGate() {
  * that hooks only run inside a navigator.
  */
 function RootStack() {
+  const { colors } = useTheme();
   usePushNotifications();
   return (
     <Stack

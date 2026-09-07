@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 import { Pill, type PillTone } from "./Pill";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { timeAgo } from "../lib/timeAgo";
 import { currency } from "../lib/format";
 import type { Run } from "../lib/api";
@@ -20,18 +20,17 @@ const STATUS_TONE: Record<string, PillTone> = {
   PENDING: "amber",
 };
 
-const STATUS_COLOR: Record<string, string> = {
-  RUNNING: colors.statusRunning,
-  COMPLETED: colors.statusCompleted,
-  FAILED: colors.statusFailed,
-  CANCELLED: colors.statusCancelled,
-  PENDING: colors.statusPaused,
-};
-
 export function RunRow({ run, isLast, riskFlash }: RunRowProps) {
+  const { colors } = useTheme();
+  const STATUS_COLOR: Record<string, string> = {
+    RUNNING: colors.statusRunning,
+    COMPLETED: colors.statusCompleted,
+    FAILED: colors.statusFailed,
+    CANCELLED: colors.statusCancelled,
+    PENDING: colors.statusPaused,
+  };
   const statusUpper = run.status as string;
   const stripeColor = STATUS_COLOR[statusUpper] ?? colors.textFaint;
-  const isRunning = statusUpper === "RUNNING";
 
   return (
     <View
@@ -42,11 +41,11 @@ export function RunRow({ run, isLast, riskFlash }: RunRowProps) {
         paddingHorizontal: 14,
         paddingVertical: 12,
         borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: "rgba(255,255,255,0.04)",
+        borderBottomColor: colors.glassBorder,
         position: "relative",
       }}
     >
-      {/* Left-edge accent stripe — coloured by run status, glows when running */}
+      {/* Leading accent stripe — coloured by run status */}
       <View
         style={{
           width: 3,
@@ -54,10 +53,6 @@ export function RunRow({ run, isLast, riskFlash }: RunRowProps) {
           borderRadius: 3,
           backgroundColor: stripeColor,
           marginLeft: -8,
-          shadowColor: stripeColor,
-          shadowOpacity: isRunning ? 0.7 : 0,
-          shadowRadius: isRunning ? 8 : 0,
-          shadowOffset: { width: 0, height: 0 },
         }}
       />
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -88,7 +83,7 @@ export function RunRow({ run, isLast, riskFlash }: RunRowProps) {
           style={{
             fontSize: 14,
             color: colors.textPrimary,
-            fontFamily: "SpaceGrotesk_700Bold",
+            fontFamily: "Inter_700Bold",
             fontWeight: "700",
           }}
         >

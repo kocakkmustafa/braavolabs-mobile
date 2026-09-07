@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
  */
 vi.mock("./i18n", () => ({ t: (k: string) => k }));
 
-import { apiFetch, setOfflineModeAccessor, OfflineBlockedError } from "./api";
+import { api, apiFetch, setApiRefreshHook, setOfflineModeAccessor, OfflineBlockedError } from "./api";
 
 const okResponse = () => ({ ok: true, status: 200, json: async () => ({}) });
 
@@ -19,10 +19,12 @@ describe("apiFetch offline routing (E8 choke-point)", () => {
     fetchSpy = vi.fn(async () => okResponse());
     vi.stubGlobal("fetch", fetchSpy);
     setOfflineModeAccessor(null); // reset shared module state each test
+    setApiRefreshHook(null);
   });
 
   afterEach(() => {
     setOfflineModeAccessor(null);
+    setApiRefreshHook(null);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -55,16 +57,21 @@ describe("apiFetch offline routing (E8 choke-point)", () => {
     expect(String(fetchSpy.mock.calls[0]![0])).toContain("/auth/refresh");
   });
 
-  it("offline ON + single-shot (explain) with no on-device backend falls through to cloud (observable: fetch called)", async () => {
+  it("offline ON blocks Chat and bodyless Explain with zero fetches", async () => {
     setOfflineModeAccessor(() => true);
-    await apiFetch("/runs/r1/explain", { method: "POST" });
-    expect(fetchSpy).toHaveBeenCalledOnce();
+    await expect(api.explainRun("synthetic", "r1")).rejects.toBeInstanceOf(OfflineBlockedError);
+    await expect(api.cascade("synthetic", "synthetic prompt")).rejects.toBeInstanceOf(OfflineBlockedError);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("offline ON + unknown write reaches the cloud, not blocked", async () => {
+  it("offline ON blocks unknown writes with or without bodies", async () => {
     setOfflineModeAccessor(() => true);
-    await apiFetch("/companies", { method: "POST", body: "{}" });
-    expect(fetchSpy).toHaveBeenCalledOnce();
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+      for (const body of [undefined, "{}"]) {
+        await expect(apiFetch("/future", { method, body })).rejects.toBeInstanceOf(OfflineBlockedError);
+      }
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("offline OFF: a server-run path egresses normally (no block)", async () => {
@@ -83,5 +90,54 @@ describe("apiFetch offline routing (E8 choke-point)", () => {
     // Without forceCloud this server-run is OfflineBlockedError; with it, it egresses.
     await apiFetch("/pipelines/p1/run", { method: "POST", body: "{}", forceCloud: true });
     expect(fetchSpy).toHaveBeenCalledOnce();
+    await expect(apiFetch("/runs/r1/steer", { method: "POST", body: "{}" })).rejects.toBeInstanceOf(OfflineBlockedError);
+    expect(fetchSpy).toHaveBeenCalledOnce();
+  });
+
+  it("rechecks the preference after a 401 refresh and preserves the typed block", async () => {
+    let offline = false;
+    setOfflineModeAccessor(() => offline);
+    setApiRefreshHook(async () => { offline = true; return "synthetic-fresh"; });
+    fetchSpy.mockResolvedValueOnce({ ...okResponse(), ok: false, status: 401 });
+    await expect(api.explainRun("synthetic-old", "r1")).rejects.toBeInstanceOf(OfflineBlockedError);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains IAP verification and explicit same-action permission across auth refresh", async () => {
+    setOfflineModeAccessor(() => true);
+    setApiRefreshHook(async () => "synthetic-fresh");
+    for (const [path, forceCloud] of [["/billing/iap/verify", false], ["/pipelines/p1/run", true]] as const) {
+      fetchSpy.mockClear();
+      fetchSpy.mockResolvedValueOnce({ ...okResponse(), ok: false, status: 401 });
+      await apiFetch(path, { method: "POST", body: "{}", token: "synthetic-old", forceCloud });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("preserves every inventoried account, billing, consent and lifecycle mutation", async () => {
+    setOfflineModeAccessor(() => true);
+    const mutations: [string, string][] = [
+      ["POST", "/auth/login"], ["POST", "/auth/register"], ["POST", "/auth/forgot-password"],
+      ["POST", "/auth/verify-email/resend"], ["POST", "/auth/apple/mobile"],
+      ["POST", "/auth/google/mobile"], ["POST", "/auth/github/mobile"], ["POST", "/auth/refresh"],
+      ["POST", "/auth/logout"], ["POST", "/devices/push-token"], ["DELETE", "/devices/push-token"],
+      ["PATCH", "/devices/notification-prefs"], ["POST", "/users/me/ai-consent"],
+      ["POST", "/users/me/report-content"], ["DELETE", "/users/me"],
+      ["PATCH", "/companies/c1"], ["DELETE", "/companies/c1"], ["POST", "/billing/iap/verify"],
+    ];
+    for (const [method, path] of mutations) await apiFetch(path, { method, body: "{}" });
+    expect(fetchSpy).toHaveBeenCalledTimes(18);
+  });
+
+  it("blocks URL aliases before fetch for reads and company lifecycle mutations", async () => {
+    setOfflineModeAccessor(() => true);
+    for (const path of ["/research/cascade#fragment", "/research/ca\tscade", "/research/dummy/../cascade", "/research/%63ascade"]) {
+      for (const method of ["GET", "HEAD"]) {
+        await expect(apiFetch(path, { method })).rejects.toBeInstanceOf(OfflineBlockedError);
+      }
+    }
+    await expect(api.archiveCompany("synthetic", "..\u0000")).rejects.toBeInstanceOf(OfflineBlockedError);
+    await expect(api.archiveCompany("synthetic", "..\u001f")).rejects.toBeInstanceOf(OfflineBlockedError);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

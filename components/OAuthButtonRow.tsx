@@ -10,7 +10,7 @@ import {
 import * as AppleAuthentication from "expo-apple-authentication";
 import { FontAwesome } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { useT, messageForOAuthCode, errorMessage } from "../lib/i18n";
 import {
   signInWithApple,
@@ -54,6 +54,7 @@ export function OAuthButtonRow({
   handlers: OAuthHandlers;
   showDivider?: boolean;
 }) {
+  const { colors, isDark } = useTheme();
   const t = useT();
   const [busy, setBusy] = useState<null | "apple" | "google" | "github">(null);
 
@@ -100,7 +101,9 @@ export function OAuthButtonRow({
                 AppleAuthentication.AppleAuthenticationButtonType.CONTINUE
               }
               buttonStyle={
-                AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+                isDark
+                  ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+                  : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
               }
               cornerRadius={12}
               style={{ width: "100%", height: 50 }}
@@ -149,9 +152,9 @@ export function OAuthButtonRow({
 
       {showDivider && (
         <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>{t("auth.orDivider")}</Text>
-          <View style={styles.dividerLine} />
+          <View style={[styles.dividerLine, { backgroundColor: colors.outlineVariant }]} />
+          <Text style={[styles.dividerText, { color: colors.textMuted }]}>{t("auth.orDivider")}</Text>
+          <View style={[styles.dividerLine, { backgroundColor: colors.outlineVariant }]} />
         </View>
       )}
     </View>
@@ -255,11 +258,9 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.outlineVariant,
   },
   dividerText: {
     fontSize: 11,
-    color: colors.textMuted,
     fontFamily: "Inter_500Medium",
     textTransform: "uppercase",
     letterSpacing: 0.8,

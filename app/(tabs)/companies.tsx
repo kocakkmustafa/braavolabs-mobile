@@ -1,3 +1,4 @@
+import { useTheme } from "../../lib/useTheme";
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -5,7 +6,7 @@ import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { api, isCanonicalPaidPlan, type Company, type Pipeline, type UserMe } from "../../lib/api";
-import { colors, radii } from "../../lib/theme";
+import { radii } from "../../lib/theme";
 import { timeAgo, timeUntil } from "../../lib/timeAgo";
 import { describeJob } from "../../lib/pipelines";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -53,6 +54,7 @@ const STATUS_LABEL_KEY: Record<Company["status"], string> = {
 
 /** Single workspace list row — `.steel-card.flat.mli` pattern from THE FORGE mock. */
 function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }) {
+  const { colors } = useTheme();
   const router = useRouter();
   const t = useT();
   const dotStatus = STATUS_DOT[company.status] ?? "draft";
@@ -82,7 +84,7 @@ function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }
         gap: 11,
         paddingVertical: 14,
         borderTopWidth: 1,
-        borderTopColor: "#14171f",
+        borderTopColor: colors.glassBorder,
       })}
     >
       <View style={{ marginTop: 6 }}>
@@ -107,6 +109,7 @@ function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }
 }
 
 export default function CompaniesScreen() {
+  const { colors } = useTheme();
   const token = useAppStore((s) => s.token);
   const router = useRouter();
   const t = useT();
@@ -312,7 +315,7 @@ export default function CompaniesScreen() {
                         gap: 12,
                         minHeight: 46,
                         borderTopWidth: 1,
-                        borderTopColor: "#14171f",
+                        borderTopColor: colors.glassBorder,
                       }}
                     >
                       <Text
@@ -324,7 +327,7 @@ export default function CompaniesScreen() {
                       <Text
                         style={{
                           fontSize: 11,
-                          fontFamily: "SpaceMono_400Regular",
+                          fontFamily: "Inter_400Regular",
                           color: rightColor,
                         }}
                       >
@@ -346,9 +349,10 @@ export default function CompaniesScreen() {
 
 /** Full error card — load failed and there's nothing cached to show. */
 function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
+  const { colors } = useTheme();
   const t = useT();
   return (
-    <GlassCard padding={0} borderColor="rgba(255,77,77,0.35)">
+    <GlassCard padding={0} borderColor={colors.danger + "59"}>
       <View style={{ alignItems: "center", paddingVertical: 48, paddingHorizontal: 24 }}>
         <View
           style={{
@@ -357,15 +361,15 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             borderRadius: 22,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: "rgba(255,77,77,0.08)",
+            backgroundColor: colors.surface,
             borderWidth: 1,
-            borderColor: "rgba(255,77,77,0.25)",
+            borderColor: colors.danger + "40",
             marginBottom: 20,
             shadowColor: colors.danger,
-            shadowOpacity: 0.18,
-            shadowRadius: 32,
+            shadowOpacity: 0.06,
+            shadowRadius: 6,
             shadowOffset: { width: 0, height: 0 },
-            elevation: 6,
+            elevation: 1,
           }}
         >
           <Icon name="cloud_off" size={36} color={colors.danger} />
@@ -376,7 +380,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             fontWeight: "700",
             color: colors.textPrimary,
             fontFamily: "SpaceGrotesk_700Bold",
-            letterSpacing: -0.3,
+            letterSpacing: 0,
             textAlign: "center",
             marginBottom: 8,
           }}
@@ -407,8 +411,8 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             gap: 7,
             borderRadius: radii.pill,
             borderWidth: 1,
-            borderColor: "rgba(255,122,26,0.45)",
-            backgroundColor: "rgba(255,122,26,0.10)",
+            borderColor: colors.warning + "73",
+            backgroundColor: colors.surface,
             paddingVertical: 10,
             paddingHorizontal: 22,
           })}
@@ -432,6 +436,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
 
 /** Slim ember banner — load failed but cached data is still on screen. */
 function StaleBanner({ onRetry }: { onRetry: () => void }) {
+  const { colors } = useTheme();
   const t = useT();
   return (
     <View
@@ -441,8 +446,8 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
         gap: 8,
         borderRadius: radii.sm,
         borderWidth: 1,
-        borderColor: "rgba(255,122,26,0.35)",
-        backgroundColor: "rgba(255,122,26,0.08)",
+        borderColor: colors.warning + "59",
+        backgroundColor: colors.surface,
         paddingVertical: 8,
         paddingHorizontal: 12,
         marginBottom: 12,
@@ -469,7 +474,7 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
           opacity: pressed ? 0.7 : 1,
           borderRadius: radii.pill,
           borderWidth: 1,
-          borderColor: "rgba(255,122,26,0.45)",
+          borderColor: colors.warning + "73",
           paddingVertical: 4,
           paddingHorizontal: 10,
         })}

@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 import Constants from "expo-constants";
 import { api, apiFetch } from "./api";
 import { captureException } from "./observability";
+import { t } from "./i18n";
 
 /**
  * Foreground notification behaviour — show banner + play sound when an
@@ -32,27 +33,64 @@ Notifications.setNotificationHandler({
  * risk alerts (informational). Android shows the channel name in
  * system settings so users can mute one without the other.
  */
+function androidChannelLabels() {
+  return {
+    approvals: { name: t("notifications.approvals"), description: t("notifications.channelApprovalsDesc") },
+    risks: { name: t("notifications.riskShield"), description: t("notifications.channelRisksDesc") },
+    default: { name: t("notifications.channelActivity"), description: t("notifications.channelActivityDesc") },
+  };
+}
+
+// Serialize creation and locale refresh: an older locale's delayed native write
+// cannot overwrite a later locale. A failure must not poison the next job.
+let channelUpdates: Promise<void> = Promise.resolve();
+function queueChannelUpdate(update: () => Promise<void>): Promise<void> {
+  const next = channelUpdates.catch(() => {}).then(update);
+  channelUpdates = next;
+  return next;
+}
+
 async function ensureAndroidChannels() {
   if (Platform.OS !== "android") return;
-  await Notifications.setNotificationChannelAsync("approvals", {
-    name: "Approvals",
-    description: "Spend gates that need your decision",
-    importance: Notifications.AndroidImportance.HIGH,
-    sound: "default",
-    vibrationPattern: [0, 250, 250, 250],
-    lightColor: "#00d1ff",
+  await queueChannelUpdate(async () => {
+    const labels = androidChannelLabels();
+    await Notifications.setNotificationChannelAsync("approvals", {
+      ...labels.approvals,
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: "default",
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: "#00d1ff",
+    });
+    await Notifications.setNotificationChannelAsync("risks", {
+      ...labels.risks,
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: "default",
+      lightColor: "#f87171",
+    });
+    await Notifications.setNotificationChannelAsync("default", {
+      ...labels.default,
+      importance: Notifications.AndroidImportance.DEFAULT,
+      lightColor: "#a4e6ff",
+    });
   });
-  await Notifications.setNotificationChannelAsync("risks", {
-    name: "Risk Shield",
-    description: "Cost anomalies, brand violations, runaway loops",
-    importance: Notifications.AndroidImportance.HIGH,
-    sound: "default",
-    lightColor: "#f87171",
-  });
-  await Notifications.setNotificationChannelAsync("default", {
-    name: "Activity",
-    importance: Notifications.AndroidImportance.DEFAULT,
-    lightColor: "#a4e6ff",
+}
+
+/** Refresh only existing OS channel metadata. No creation, deletion, permission,
+ * push token or network operation. Existing importance is required by Expo's
+ * setter; sound/vibration/user settings are deliberately not resubmitted.
+ */
+export async function refreshAndroidChannelLabels(): Promise<void> {
+  if (Platform.OS !== "android") return;
+  await queueChannelUpdate(async () => {
+    const labels = androidChannelLabels();
+    for (const id of ["approvals", "risks", "default"] as const) {
+      const existing = await Notifications.getNotificationChannelAsync(id);
+      if (!existing) continue;
+      await Notifications.setNotificationChannelAsync(id, {
+        ...labels[id],
+        importance: existing.importance,
+      });
+    }
   });
 }
 

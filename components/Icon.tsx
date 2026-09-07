@@ -1,3 +1,4 @@
+import { useTheme } from "../lib/useTheme";
 import { MaterialIcons } from "@expo/vector-icons";
 import { ComponentProps } from "react";
 
@@ -76,11 +77,11 @@ interface IconProps {
   color?: string;
 }
 
-// Default tint = the theme's textPrimary token (#E8EBF0). The previous
-// "#e1e2eb" was a near-duplicate off-token literal not defined in theme.ts.
-export function Icon({ name, size = 20, color = "#E8EBF0" }: IconProps) {
+// Resolve the default tint on every appearance change.
+export function Icon({ name, size = 20, color }: IconProps) {
+  const { colors } = useTheme();
   const resolved =
     NAME_OVERRIDES[name] ??
     ((name.replace(/_/g, "-") as MIName) || ("help" as MIName));
-  return <MaterialIcons name={resolved} size={size} color={color} />;
+  return <MaterialIcons name={resolved} size={size} color={color ?? colors.textPrimary} />;
 }

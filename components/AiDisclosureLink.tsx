@@ -1,6 +1,6 @@
 import { Pressable, Text, View } from "react-native";
 import { Icon } from "./Icon";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
 import { openExternalUrl } from "../lib/safeOpenUrl";
 
@@ -20,6 +20,7 @@ import { openExternalUrl } from "../lib/safeOpenUrl";
  * friction.
  */
 export function AiDisclosureLink() {
+  const { colors } = useTheme();
   const t = useT();
   return (
     <Pressable

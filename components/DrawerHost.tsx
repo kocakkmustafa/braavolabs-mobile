@@ -10,10 +10,9 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { usePathname, useRouter } from "expo-router";
-import { BlurView } from "expo-blur";
 import { Svg, Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
 import { useAppStore } from "../lib/store";
 import { useReducedMotion } from "../lib/useReducedMotion";
@@ -63,10 +62,6 @@ export function useDrawerChrome() {
 }
 
 const PANEL_MIN_W = 272;
-const HAIRLINE = "#14171f";
-const PANEL_BG = "#0b0d12";
-const ROW_ACTIVE = "#151a24";
-const TEXT_SOFT = "#c9cfda";
 
 function IconMenu({ color }: { color: string }) {
   return (
@@ -98,6 +93,11 @@ interface DrawerHostProps {
 }
 
 export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
+  const { colors } = useTheme();
+  const HAIRLINE = colors.glassBorder;
+  const PANEL_BG = colors.sidebar;
+  const ROW_ACTIVE = colors.selected;
+  const TEXT_SOFT = colors.textSecondary;
   const insets = useSafeAreaInsets();
   const { width: screenW } = useWindowDimensions();
   // At accessibility text sizes every label wraps, so a fixed 272pt panel
@@ -224,7 +224,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
             overflow: "hidden",
           }}
         >
-          <BlurView tint="dark" intensity={50}>
+          <View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("drawer.menuA11y")}
@@ -234,15 +234,15 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
                 height: 44,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: "rgba(20,23,31,0.72)",
+                backgroundColor: colors.surface,
                 borderWidth: 1,
-                borderColor: "rgba(58,65,80,0.45)",
+                borderColor: colors.glassBorder,
                 borderRadius: 22,
               }}
             >
               <IconMenu color={colors.textSecondary} />
             </Pressable>
-          </BlurView>
+          </View>
         </View>
       )}
 
@@ -256,7 +256,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           left: 0,
           right: 0,
           bottom: 0,
-          backgroundColor: "rgba(4,5,10,0.65)",
+          backgroundColor: colors.overlay,
           opacity: anim,
         }}
       >
@@ -353,12 +353,12 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
               width: 30,
               height: 30,
               borderRadius: 15,
-              backgroundColor: "#12151d",
+              backgroundColor: colors.selected,
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            <Text style={{ fontSize: 12, fontFamily: "SpaceGrotesk_500Medium", color: colors.cyanLight }}>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: colors.cyanLight }}>
               {initials(user?.name || user?.email || "•")}
             </Text>
           </View>

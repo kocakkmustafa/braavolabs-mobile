@@ -11,6 +11,8 @@
  * useful for browsing the UI without a backend.
  */
 import { t } from "./i18n";
+import { normalizeRiskEvents } from "./riskEvents";
+export type { RiskEvent } from "./riskEvents";
 
 export const CANONICAL_PAID_PLANS = ["INDIVIDUAL", "TEAM"] as const;
 export type CanonicalPaidPlan = (typeof CANONICAL_PAID_PLANS)[number];
@@ -145,9 +147,9 @@ export class ApiError extends Error {
 
 /**
  * Thrown by apiFetch when offline mode is ON and the request is a
- * server-orchestrated run (or another path that cannot run on-device). It never
- * hit the network — so it is NOT an ApiError. Callers catch it to offer an
- * explicit "run in the cloud?" affordance instead of silently egressing.
+ * request requiring AI/control permission. This dispatch was blocked, but a
+ * prior attempt may already have received a 401 before the setting changed.
+ * Callers may offer explicit permission for this action; it is not an ApiError.
  */
 export class OfflineBlockedError extends Error {
   constructor(public path: string) {
@@ -199,57 +201,18 @@ async function tryRefreshOnce(): Promise<string | null> {
 }
 
 export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
-  // ── Offline / on-device routing (E8) ──────────────────────────────────
-  // The single consumer of the user's `offlineMode` preference. Decides —
-  // BEFORE any egress, mock or real — whether this request may leave the
-  // device. Placed ABOVE the MOCK short-circuit so a `blocked` decision is a
-  // real product even in mock/dev, and offlineMode can never be silently
-  // bypassed. offlineMode defaults false and the accessor is wired at boot,
-  // so normal (online) use is unaffected. Decision logic lives in the pure,
-  // node-tested lib/offlineRouting.ts.
-  const offlineMode = !options.forceCloud && (offlineModeAccessor?.() ?? false);
-  if (offlineMode) {
-    const cls = classifyPath(path, options.method ?? "GET", options.body != null);
-    if (cls !== "infra") {
-      const route = routeGeneration({
-        offlineMode,
-        onDeviceAvailable: isOnDeviceAvailable(),
-        cls,
-      });
-      if (route === "blocked") {
-        // Server-orchestrated run — cannot run on-device. Caller offers a
-        // "run in the cloud?" affordance instead of a silent egress.
-        throw new OfflineBlockedError(path);
-      }
-      if (route === "on-device") {
-        // Dormant until the E8 native adapter (lib/onDeviceLLM.native.ts) is
-        // wired (plan-e8 T4). Today isOnDeviceAvailable() is always false, so
-        // routeGeneration never returns "on-device" and this line is
-        // unreachable. It is a FAILING GUARD on purpose: if a future build
-        // registers a backend but forgets to dispatch single-shot generation
-        // to generateOnDevice() here, we must NOT silently fall through to the
-        // cloud fetch below — that would re-introduce the exact privacy leak
-        // FAZ A fixes. Fail loudly until on-device dispatch is implemented.
-        throw new Error(
-          "on-device generation not wired — refusing to silently route to the cloud while offline mode is ON (plan-e8 T4)",
-        );
-      }
-      if (route === "cloud-with-warning" && __DEV__FLAG) {
-        // Never a SILENT egress while offline: a single-shot helper fell back
-        // to cloud (no on-device backend yet) or an allowlist-unknown write
-        // reached the cloud. The Settings screen shows the standing "cloud
-        // routing" indicator to the user; this dev-only warning flags a
-        // possibly-new generative endpoint so it can be promoted into the
-        // offlineRouting allowlist.
-        console.warn(
-          "[offline] cloud egress while offline mode ON:",
-          options.method ?? "GET",
-          path,
-          `(${cls})`,
-        );
-      }
-    }
-  }
+  // Read the current preference at every dispatch, including a 401 replay.
+  // A backend registration alone cannot authorize egress or claim native AI.
+  const assertRouting = () => {
+    if (options.forceCloud || !(offlineModeAccessor?.() ?? false)) return;
+    const route = routeGeneration({
+      offlineMode: true,
+      onDeviceAvailable: isOnDeviceAvailable(),
+      cls: classifyPath(path, options.method ?? "GET", options.body != null),
+    });
+    if (route !== "cloud") throw new OfflineBlockedError(path);
+  };
+  assertRouting();
 
   if (MOCK_MODE) return mockFetch<T>(path, options);
 
@@ -259,6 +222,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     timeoutMs = REQUEST_TIMEOUT_MS,
     signal: callerSignal,
     skipAuthRefresh,
+    forceCloud: _forceCloud,
     ...rest
   } = options;
 
@@ -268,6 +232,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   // session as `token: null`; treating it the same as `undefined` (no
   // Authorization header) keeps the caller types simple.
   const doFetch = async (accessToken: string | null | undefined): Promise<Response> => {
+    assertRouting();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const onCallerAbort = () => controller.abort();
@@ -316,7 +281,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     if (err instanceof Error && err.name === "AbortError") {
       throw new ApiError(0, t("common.networkError"));
     }
-    if (err instanceof ApiError) throw err;
+    if (err instanceof ApiError || err instanceof OfflineBlockedError) throw err;
     throw new ApiError(0, t("common.networkError"));
   }
 }
@@ -865,14 +830,6 @@ export interface Draft {
   status: "DRAFT" | "APPROVED" | "PUBLISHED" | "REJECTED";
   createdAt: string;
 }
-export interface RiskEvent {
-  id: string;
-  companyId: string;
-  type: string;
-  severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
-  message: string;
-  createdAt: string;
-}
 export interface ActivityLog {
   id: string;
   action: string;
@@ -992,8 +949,8 @@ export const api = {
       `/dashboard/activity?limit=${limit}&offset=${offset}`,
       { token },
     ),
-  riskEvents: (token: string, limit = 50) =>
-    apiFetch<RiskEvent[]>(`/dashboard/risk-events?limit=${limit}`, { token }),
+  riskEvents: async (token: string, limit = 50) =>
+    normalizeRiskEvents(await apiFetch<unknown>(`/dashboard/risk-events?limit=${limit}`, { token })),
   agentPerformance: (token: string) =>
     apiFetch<{
       agents: Array<{

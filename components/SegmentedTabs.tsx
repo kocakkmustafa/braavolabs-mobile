@@ -1,7 +1,6 @@
 import { Pressable, Text, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
-import { colors, gradients } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 
 interface Option<T extends string> {
   value: T;
@@ -16,24 +15,23 @@ interface SegmentedTabsProps<T extends string> {
 }
 
 /**
- * Pill-shaped segmented control — active segment fills with the brand
- * gradient, sits inside a translucent surface track. Mirrors the
- * design's `SegmentedTabs` component.
+ * Flat segmented control with a high-contrast selected action.
  */
 export function SegmentedTabs<T extends string>({
   options,
   value,
   onChange,
 }: SegmentedTabsProps<T>) {
+  const { colors } = useTheme();
   return (
     <View
       style={{
         flexDirection: "row",
         padding: 4,
         gap: 4,
-        backgroundColor: "rgba(255,255,255,0.04)",
+        backgroundColor: colors.selected,
         borderWidth: 1,
-        borderColor: "rgba(255,255,255,0.06)",
+        borderColor: colors.glassBorder,
         borderRadius: 14,
         marginHorizontal: 16,
         marginBottom: 16,
@@ -59,7 +57,7 @@ export function SegmentedTabs<T extends string>({
                 fontFamily: "Inter_600SemiBold",
                 letterSpacing: 0.4,
                 textTransform: "uppercase",
-                color: active ? colors.voidDeepest : colors.textSecondary,
+                color: active ? colors.onPrimary : colors.textSecondary,
               }}
             >
               {opt.label}
@@ -73,9 +71,7 @@ export function SegmentedTabs<T extends string>({
                   alignItems: "center",
                   justifyContent: "center",
                   borderRadius: 9,
-                  backgroundColor: active
-                    ? "rgba(5,8,16,0.25)"
-                    : "rgba(255,255,255,0.08)",
+                  backgroundColor: active ? "transparent" : colors.surface,
                 }}
               >
                 <Text
@@ -83,7 +79,7 @@ export function SegmentedTabs<T extends string>({
                     fontSize: 10,
                     fontWeight: "700",
                     fontFamily: "Inter_700Bold",
-                    color: active ? colors.voidDeepest : colors.textSecondary,
+                    color: active ? colors.onPrimary : colors.textSecondary,
                   }}
                 >
                   {opt.count}
@@ -107,13 +103,9 @@ export function SegmentedTabs<T extends string>({
             }}
           >
             {active ? (
-              <LinearGradient
-                colors={[gradients.brand[0], gradients.brand[1], gradients.brand[2]]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-              >
+              <View style={{ backgroundColor: colors.buttonPrimary }}>
                 {inner}
-              </LinearGradient>
+              </View>
             ) : (
               inner
             )}

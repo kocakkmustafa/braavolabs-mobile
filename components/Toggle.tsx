@@ -1,9 +1,8 @@
 import { useEffect, useRef } from "react";
 import { Animated, Pressable } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
-import { colors } from "../lib/theme";
-import { t } from "../lib/i18n";
+import { useTheme } from "../lib/useTheme";
+import { useT } from "../lib/i18n";
 
 interface ToggleProps {
   value: boolean;
@@ -19,10 +18,11 @@ interface ToggleProps {
 }
 
 /**
- * Native-feeling switch — gradient track when on, white knob, brand
- * cyan glow shadow when active. Mirrors `.bv-toggle` from the design.
+ * Native-feeling switch with a flat, high-contrast track.
  */
 export function Toggle({ value, onValueChange, disabled, accessibilityLabel }: ToggleProps) {
+  const { colors } = useTheme();
+  const t = useT();
   const anim = useRef(new Animated.Value(value ? 1 : 0)).current;
 
   useEffect(() => {
@@ -53,29 +53,16 @@ export function Toggle({ value, onValueChange, disabled, accessibilityLabel }: T
       accessibilityState={{ checked: value, disabled }}
       accessibilityLabel={accessibilityLabel ?? t("common.toggle")}
     >
-      {/* Track — when ON, gradient cyan→cobalt with glow shadow. */}
+      {/* Track preserves the existing switch geometry. */}
       <Animated.View
         style={{
           width: 44,
           height: 26,
           borderRadius: 13,
           overflow: "hidden",
-          backgroundColor: value ? "transparent" : "rgba(255,255,255,0.10)",
-          shadowColor: colors.cyanBright,
-          shadowOpacity: value ? 0.3 : 0,
-          shadowRadius: 16,
-          shadowOffset: { width: 0, height: 0 },
-          elevation: value ? 6 : 0,
+          backgroundColor: value ? colors.buttonPrimary : colors.outlineVariant,
         }}
       >
-        {value && (
-          <LinearGradient
-            colors={[colors.cyanBright, colors.cobaltGlow]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-          />
-        )}
         <Animated.View
           style={{
             position: "absolute",
@@ -83,12 +70,8 @@ export function Toggle({ value, onValueChange, disabled, accessibilityLabel }: T
             width: 22,
             height: 22,
             borderRadius: 11,
-            backgroundColor: "#fff",
+            backgroundColor: value ? colors.onPrimary : colors.surface,
             transform: [{ translateX: knobX }],
-            shadowColor: "#000",
-            shadowOpacity: 0.3,
-            shadowRadius: 3,
-            shadowOffset: { width: 0, height: 1 },
           }}
         />
       </Animated.View>

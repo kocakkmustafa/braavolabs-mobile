@@ -3,9 +3,9 @@ import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { Icon } from "./Icon";
 import { api } from "../lib/api";
-import { t } from "../lib/i18n";
+import { useT } from "../lib/i18n";
 import { useAppStore } from "../lib/store";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { useState } from "react";
 
 /**
@@ -25,6 +25,8 @@ export const AI_PROVIDERS =
   "Anthropic, OpenAI, Google, Mistral, Groq, OpenRouter, DeepSeek, Kimi (Moonshot), Qwen (Alibaba)";
 
 export function AIConsentSheet() {
+  const { colors } = useTheme();
+  const t = useT();
   const token = useAppStore((s) => s.token);
   const visible = useAppStore((s) => s.consentSheetVisible);
   const setVisible = useAppStore((s) => s.setConsentSheetVisible);
@@ -47,23 +49,23 @@ export function AIConsentSheet() {
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={() => setVisible(false)}>
-      <View style={{ flex: 1, backgroundColor: "rgba(4,5,8,0.82)", justifyContent: "flex-end" }}>
+      <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "flex-end" }}>
         <GlassCard style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: "86%" }}>
           <ScrollView showsVerticalScrollIndicator={false}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 }}>
               <Icon name="shield" size={20} color={colors.cobaltGlow} />
               <Text
                 style={{
-                  color: colors.textPrimary ?? "#E8EBF0",
+                  color: colors.textPrimary,
                   fontSize: 18,
-                  fontFamily: "SpaceGrotesk_700Bold",
+                  fontFamily: "Inter_700Bold",
                 }}
               >
                 {t("consent.title")}
               </Text>
             </View>
 
-            <Text style={{ color: "#9AA3B2", fontSize: 14, lineHeight: 21, marginBottom: 12 }}>
+            <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 21, marginBottom: 12 }}>
               {t("consent.body")}
             </Text>
 
@@ -71,16 +73,16 @@ export function AIConsentSheet() {
               style={{
                 borderRadius: 14,
                 borderWidth: 1,
-                borderColor: "rgba(59,130,246,0.28)",
-                backgroundColor: "rgba(59,130,246,0.06)",
+                borderColor: colors.glassBorder,
+                backgroundColor: colors.selected,
                 padding: 14,
                 marginBottom: 12,
               }}
             >
-              <Text style={{ color: "#60A5FA", fontSize: 11, letterSpacing: 1.2, marginBottom: 6 }}>
+              <Text style={{ color: colors.primary, fontSize: 11, letterSpacing: 1.2, marginBottom: 6 }}>
                 {t("consent.providersLabel").toUpperCase()}
               </Text>
-              <Text style={{ color: "#C8CFDA", fontSize: 13, lineHeight: 20 }}>{AI_PROVIDERS}</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20 }}>{AI_PROVIDERS}</Text>
               <Text style={{ color: colors.textFaint, fontSize: 12, lineHeight: 18, marginTop: 8 }}>
                 {t("consent.selfHostedNote")}
               </Text>

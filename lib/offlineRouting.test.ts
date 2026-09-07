@@ -30,8 +30,8 @@ describe("classifyPath", () => {
 
   it("classifies infra: auth/push writes, reads, and the cost-estimate GET", () => {
     expect(classifyPath("/auth/refresh", "POST", true)).toBe("infra"); // known infra write — must silent-cloud even offline
-    expect(classifyPath("/auth/apple", "POST", true)).toBe("infra");
-    expect(classifyPath("/devices", "POST", true)).toBe("infra"); // registerPushToken
+    expect(classifyPath("/auth/apple/mobile", "POST", true)).toBe("infra");
+    expect(classifyPath("/devices/push-token", "POST", true)).toBe("infra");
     expect(classifyPath("/users/me", "GET", false)).toBe("infra");
     expect(classifyPath("/pipelines/abc/cost-estimate", "GET", false)).toBe("infra");
     expect(classifyPath("/approvals?status=PENDING", "GET", false)).toBe("infra");
@@ -44,7 +44,7 @@ describe("classifyPath", () => {
     expect(classifyPath("/pipelines/p1", "PATCH", true)).toBe("unknown-write");
   });
 
-  it("treats unknown reads / bodyless requests as infra (login/reads never get blocked or warned)", () => {
+  it("preserves reads and the known bodyless company archive", () => {
     expect(classifyPath("/companies", "GET", false)).toBe("infra");
     expect(classifyPath("/companies/c1", "DELETE", false)).toBe("infra");
     expect(classifyPath("/some/new/read", "GET", false)).toBe("infra");
@@ -56,7 +56,7 @@ describe("classifyPath", () => {
   });
 });
 
-describe("routeGeneration — HYBRID offline policy", () => {
+describe("routeGeneration — AI request blocking", () => {
   const CLASSES: GenClass[] = ["server-run", "single-shot", "infra", "unknown-write"];
 
   it("offline OFF: everything goes to the cloud (unchanged behavior)", () => {
@@ -81,22 +81,20 @@ describe("routeGeneration — HYBRID offline policy", () => {
     expect(routeGeneration({ offlineMode: true, onDeviceAvailable: true, cls: "single-shot" })).toBe("on-device");
   });
 
-  it("offline ON + single-shot + NO backend (today's reality): cloud-with-warning, NEVER silent-cloud or blocked", () => {
+  it("offline ON + single-shot + NO backend blocks the request", () => {
     const r = routeGeneration({ offlineMode: true, onDeviceAvailable: false, cls: "single-shot" });
-    expect(r).toBe("cloud-with-warning");
+    expect(r).toBe("blocked");
     expect(r).not.toBe("cloud");
-    expect(r).not.toBe("blocked");
   });
 
-  it("offline ON + unknown-write: cloud-with-warning — egress is never SILENT while offline", () => {
-    expect(routeGeneration({ offlineMode: true, onDeviceAvailable: false, cls: "unknown-write" })).toBe("cloud-with-warning");
-    expect(routeGeneration({ offlineMode: true, onDeviceAvailable: true, cls: "unknown-write" })).toBe("cloud-with-warning");
+  it("offline ON + unknown-write blocks regardless of native availability", () => {
+    expect(routeGeneration({ offlineMode: true, onDeviceAvailable: false, cls: "unknown-write" })).toBe("blocked");
+    expect(routeGeneration({ offlineMode: true, onDeviceAvailable: true, cls: "unknown-write" })).toBe("blocked");
   });
 
   it("INVARIANT: while offline ON, no class silently reaches the cloud", () => {
-    // Every route while offline must be either blocked, on-device, or an
-    // EXPLICIT cloud-with-warning — never a bare 'cloud' except for infra
-    // (auth/reads), which is intentional and safe (no user AI content).
+    // Reads and specifically inventoried non-generative writes retain network
+    // access. AI and unrecognized mutations require a separate explicit action.
     for (const cls of CLASSES) {
       for (const onDeviceAvailable of [true, false]) {
         const r = routeGeneration({ offlineMode: true, onDeviceAvailable, cls });

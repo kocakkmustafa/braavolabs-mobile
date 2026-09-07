@@ -21,6 +21,7 @@ vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("./api", () => ({ apiFetch: vi.fn() }));
 vi.mock("./observability", () => ({ captureException: vi.fn() }));
+vi.mock("./i18n", () => ({ t: (key: string) => key }));
 
 import { resolveNotificationRoute } from "./notifications";
 
