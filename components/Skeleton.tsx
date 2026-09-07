@@ -1,3 +1,4 @@
+import { useTheme } from "../lib/useTheme";
 import { useEffect, useRef } from "react";
 import { Animated, DimensionValue, ViewStyle } from "react-native";
 import { useReducedMotion } from "../lib/useReducedMotion";
@@ -11,6 +12,7 @@ interface SkeletonProps {
 
 /** Shimmering placeholder — equivalent of `.animate-shimmer` on web. */
 export function Skeleton({ width = "100%", height = 16, radius = 8, style }: SkeletonProps) {
+  const { colors } = useTheme();
   const opacity = useRef(new Animated.Value(0.3)).current;
   const reduced = useReducedMotion();
 
@@ -41,7 +43,7 @@ export function Skeleton({ width = "100%", height = 16, radius = 8, style }: Ske
           width,
           height,
           borderRadius: radius,
-          backgroundColor: "rgba(255,255,255,0.06)",
+          backgroundColor: colors.outlineVariant,
           opacity,
         },
         style,

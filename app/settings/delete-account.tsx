@@ -1,3 +1,4 @@
+import { useTheme } from "../../lib/useTheme";
 /**
  * Account deletion screen.
  *
@@ -19,10 +20,11 @@ import { api } from "../../lib/api";
 import { GlassCard } from "../../components/GlassCard";
 import { Input } from "../../components/Input";
 import { Icon } from "../../components/Icon";
-import { colors } from "../../lib/theme";
+
 import { useT, errorMessage } from "../../lib/i18n";
 
 export default function DeleteAccountScreen() {
+  const { colors } = useTheme();
   const t = useT();
   const token = useAppStore((s) => s.token);
   const clearAuth = useAppStore((s) => s.clearAuth);
@@ -106,12 +108,14 @@ export default function DeleteAccountScreen() {
             marginTop: 24,
             paddingVertical: 14,
             borderRadius: 12,
-            backgroundColor: ready ? colors.danger : "rgba(255,77,77,0.2)",
+            backgroundColor: colors.surface,
+            borderWidth: 1,
+            borderColor: ready ? colors.danger : colors.glassBorder,
             alignItems: "center",
             opacity: loading ? 0.6 : 1,
           }}
         >
-          <Text style={{ color: ready ? "#fff" : colors.textFaint, fontSize: 14, fontWeight: "700" }}>
+          <Text style={{ color: ready ? colors.danger : colors.textFaint, fontSize: 14, fontWeight: "700" }}>
             {loading ? t("deleteAccount.deleting") : t("deleteAccount.confirmButton")}
           </Text>
         </Pressable>

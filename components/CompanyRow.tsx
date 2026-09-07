@@ -1,10 +1,9 @@
 import { Pressable, Text, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
 import { StatusDot } from "./StatusDot";
-import { colors, gradients } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { initials } from "../lib/format";
 import { useT } from "../lib/i18n";
 import type { Company } from "../lib/api";
@@ -22,6 +21,7 @@ const STATUS_DOT: Record<string, Parameters<typeof StatusDot>[0]["status"]> = {
 };
 
 export function CompanyRow({ company, isLast }: CompanyRowProps) {
+  const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
   const dotStatus = STATUS_DOT[company.status] ?? "draft";
@@ -44,7 +44,7 @@ export function CompanyRow({ company, isLast }: CompanyRowProps) {
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
         borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: "rgba(255,255,255,0.04)",
+        borderBottomColor: colors.glassBorder,
         minHeight: 44,
       })}
     >
@@ -56,34 +56,27 @@ export function CompanyRow({ company, isLast }: CompanyRowProps) {
           paddingVertical: 12,
         }}
       >
-        <LinearGradient
-          colors={[gradients.brand[0], gradients.brand[1], gradients.brand[2]]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+        <View
           style={{
             width: 40,
             height: 40,
             borderRadius: 12,
             alignItems: "center",
             justifyContent: "center",
-            shadowColor: colors.cyanBright,
-            shadowOpacity: 0.2,
-            shadowRadius: 16,
-            shadowOffset: { width: 0, height: 4 },
-            elevation: 4,
+            backgroundColor: colors.selected,
           }}
         >
           <Text
             style={{
-              color: colors.voidDeepest,
+              color: colors.textPrimary,
               fontWeight: "700",
               fontSize: 15,
-              fontFamily: "SpaceGrotesk_700Bold",
+              fontFamily: "Inter_700Bold",
             }}
           >
             {initials(company.name)}
           </Text>
-        </LinearGradient>
+        </View>
 
         <View style={{ flex: 1, minWidth: 0 }}>
           <View

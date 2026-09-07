@@ -1,3 +1,4 @@
+import { useTheme } from "../../lib/useTheme";
 import { useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { BackHeader } from "../../components/BackHeader";
@@ -10,7 +11,7 @@ import { api } from "../../lib/api";
 import { t, formatDate } from "../../lib/i18n";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { useAppStore } from "../../lib/store";
-import { colors } from "../../lib/theme";
+
 
 /**
  * Settings → AI Data — Apple 5.1.2(i) ongoing control surface.
@@ -19,6 +20,7 @@ import { colors } from "../../lib/theme";
  * re-gates run-triggering surfaces.
  */
 export default function AIDataScreen() {
+  const { colors } = useTheme();
   const token = useAppStore((s) => s.token);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setAiConsentAt = useAppStore((s) => s.setAiConsentAt);
@@ -67,7 +69,7 @@ export default function AIDataScreen() {
               {formatDate(aiConsentAt)}
             </Text>
           ) : null}
-          <Text style={{ color: "#9AA3B2", fontSize: 13, lineHeight: 19, marginBottom: 14 }}>
+          <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 19, marginBottom: 14 }}>
             {t("consent.body")}
           </Text>
           {granted ? (
@@ -83,10 +85,10 @@ export default function AIDataScreen() {
 
         {/* Providers card */}
         <GlassCard padding={16} style={{ marginBottom: 14 }}>
-          <Text style={{ color: "#60A5FA", fontSize: 11, letterSpacing: 1.2, marginBottom: 8 }}>
+          <Text style={{ color: colors.primary, fontSize: 11, letterSpacing: 0, marginBottom: 8 }}>
             {t("consent.providersLabel").toUpperCase()}
           </Text>
-          <Text style={{ color: "#C8CFDA", fontSize: 13, lineHeight: 20 }}>{AI_PROVIDERS}</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20 }}>{AI_PROVIDERS}</Text>
           <Text style={{ color: colors.steelMid, fontSize: 12, lineHeight: 18, marginTop: 10 }}>
             {t("consent.selfHostedNote")}
           </Text>

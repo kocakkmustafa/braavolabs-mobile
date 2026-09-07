@@ -1,3 +1,5 @@
+// Static NativeWind fallbacks; rendered UI resolves mode via useTheme.
+const { dark: p } = require("./lib/palette-primitives.json");
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
@@ -5,77 +7,77 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // ── THE FORGE — semantic tokens (prefer these in new code) ──
-        void: "#06070A",
-        obsidian: "#0B0D12",
-        gunmetal: "#14171F",
-        steel: "#232833",
-        "steel-hi": "#3A4150",
-        arc: "#3B82F6",
-        "arc-bright": "#60A5FA",
-        plasma: "#7DD3FC",
-        ember: "#FF7A1A",
-        molten: "#FF4D4D",
-        "text-hi": "#E8EBF0",
-        "text-mid": "#9AA3B2",
-        "text-dim": "#5B6473",
+        // ── BRAAVOLABS — semantic tokens (prefer these in new code) ──
+        void: p.canvas,
+        obsidian: p.surface,
+        gunmetal: p.surface,
+        steel: p.border,
+        "steel-hi": p.border,
+        arc: p.accent,
+        "arc-bright": p.accent,
+        plasma: p.accent,
+        ember: p.warm,
+        molten: p.danger,
+        "text-hi": p.ink,
+        "text-mid": p.muted,
+        "text-dim": p.muted,
 
-        // ── Prior keys, remapped to FORGE values (screens re-skin automatically) ──
+        // ── Prior keys, remapped to workbench values (screens re-skin automatically) ──
         // Voids / surfaces
-        "void-deepest": "#050609",
-        "void-base": "#06070A",
-        "void-surface": "#0B0D12",
-        "void-elevated": "#14171F",
+        "void-deepest": p.sidebar,
+        "void-base": p.canvas,
+        "void-surface": p.surface,
+        "void-elevated": p.surface,
 
         // Arc (was cobalt — the emblem rim light)
-        "cobalt-glow": "#3B82F6",
-        "cobalt-deep": "#2563EB",
-        "cobalt-shadow": "#1E3A8A",
+        "cobalt-glow": p.accent,
+        "cobalt-deep": p.accent,
+        "cobalt-shadow": p.border,
 
         // Arc-bright / plasma (was cyan)
-        "cyan-bright": "#60A5FA",
-        "cyan-light": "#7DD3FC",
+        "cyan-bright": p.accent,
+        "cyan-light": p.accent,
 
         // Ember / molten (was purple)
-        "purple-bright": "#FF7A1A",
-        "purple-light": "#FFB07A",
+        "purple-bright": p.warm,
+        "purple-light": p.warm,
 
         // Steel (hammered metal)
-        "steel-highlight": "#3A4150",
-        "steel-mid": "#5B6473",
-        "steel-shadow": "#232833",
+        "steel-highlight": p.border,
+        "steel-mid": p.muted,
+        "steel-shadow": p.border,
 
         // Text
-        "text-primary": "#E8EBF0",
-        "text-secondary": "#9AA3B2",
-        "text-muted": "#9AA3B2",
-        "text-faint": "#5B6473",
+        "text-primary": p.ink,
+        "text-secondary": p.muted,
+        "text-muted": p.muted,
+        "text-faint": p.muted,
 
-        // Semantic (FORGE: ok = arc, energy = ember, danger = molten)
-        success: "#3B82F6",
-        warning: "#FF7A1A",
-        danger: "#FF4D4D",
-        info: "#60A5FA",
+        // Semantic (workbench: ok = arc, energy = ember, danger = molten)
+        success: p.accent,
+        warning: p.warm,
+        danger: p.danger,
+        info: p.accent,
 
         // Status
-        "status-running": "#FF7A1A",
-        "status-completed": "#3B82F6",
-        "status-paused": "#3A4150",
-        "status-failed": "#FF4D4D",
-        "status-cancelled": "#5B6473",
+        "status-running": p.warm,
+        "status-completed": p.accent,
+        "status-paused": p.border,
+        "status-failed": p.danger,
+        "status-cancelled": p.muted,
 
         // Legacy aliases (kept while screens migrate)
-        background: "#06070A",
-        surface: "#0B0D12",
-        "on-surface": "#E8EBF0",
-        "on-surface-variant": "#9AA3B2",
-        primary: "#60A5FA",
-        "primary-container": "#3B82F6",
-        secondary: "#7DD3FC",
-        "secondary-container": "#2563EB",
-        outline: "#5B6473",
-        "outline-variant": "#232833",
-        error: "#FF4D4D",
+        background: p.canvas,
+        surface: p.surface,
+        "on-surface": p.ink,
+        "on-surface-variant": p.muted,
+        primary: p.accent,
+        "primary-container": p.button,
+        secondary: p.accent,
+        "secondary-container": p.accent,
+        outline: p.muted,
+        "outline-variant": p.border,
+        error: p.danger,
       },
       fontFamily: {
         display: ["SpaceGrotesk_700Bold"],
@@ -88,9 +90,9 @@ module.exports = {
       },
       borderRadius: {
         lg: "1rem", // 16
-        xl: "1.25rem", // 20 — FORGE card radius
+        xl: "1.25rem", // 20 — workbench card radius
         "2xl": "1.25rem",
-        "3xl": "1.5rem", // 24 — FORGE hero radius
+        "3xl": "1.5rem", // 24 — workbench hero radius
       },
     },
   },

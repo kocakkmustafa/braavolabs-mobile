@@ -1,10 +1,12 @@
+import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, RefreshControl, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type Draft, type Company } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
-import { colors } from "../../lib/theme";
+import { getDraftPresentation } from "../../lib/presentationLabels";
+
 import { timeAgo } from "../../lib/timeAgo";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
@@ -18,6 +20,7 @@ import { FilterPills } from "../../components/FilterPills";
 import { useT, errorMessage } from "../../lib/i18n";
 
 export default function DraftsScreen() {
+  const { colors } = useTheme();
   const t = useT();
   const token = useAppStore((s) => s.token);
 
@@ -80,7 +83,7 @@ export default function DraftsScreen() {
                 fontSize: 26,
                 fontWeight: "700",
                 color: colors.textPrimary,
-                letterSpacing: -0.4,
+                letterSpacing: 0,
                 textTransform: "uppercase",
                 lineHeight: 28,
               }}
@@ -93,7 +96,7 @@ export default function DraftsScreen() {
                   fontFamily: "Inter_400Regular",
                   fontSize: 11,
                   color: colors.textFaint,
-                  letterSpacing: 0.1,
+                  letterSpacing: 0,
                 }}
               >
                 {t("drafts.awaitingReview", { n: pendingCount })}
@@ -177,8 +180,10 @@ function DraftCard({
   draft: Draft;
   onDecide: (send: boolean) => void | Promise<void>;
 }) {
+  const { colors } = useTheme();
   const t = useT();
   const isPending = draft.status === "DRAFT";
+  const presentation = getDraftPresentation(draft.status);
 
   // Channel pill tone: linkedin/blog → plasma (purple slot), else arc (cyan slot)
   const channelTone: "cyan" | "purple" =
@@ -217,7 +222,7 @@ function DraftCard({
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <StatusDot
-            status={draft.status === "DRAFT" ? "paused" : "completed"}
+            status={presentation.dotStatus}
             size={6}
           />
           <Text
@@ -228,7 +233,7 @@ function DraftCard({
               fontFamily: "Inter_400Regular",
             }}
           >
-            {draft.status.toLowerCase()}
+            {t(presentation.labelKey)}
           </Text>
         </View>
 
@@ -254,7 +259,7 @@ function DraftCard({
             fontFamily: "Inter_500Medium",
             fontWeight: "500",
             marginBottom: 4,
-            letterSpacing: -0.1,
+            letterSpacing: 0,
           }}
         >
           {draft.title}

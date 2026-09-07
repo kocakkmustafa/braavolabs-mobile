@@ -1,3 +1,4 @@
+import { useTheme } from "../lib/useTheme";
 import { ReactNode } from "react";
 import { Text, View, ViewStyle } from "react-native";
 
@@ -11,53 +12,20 @@ interface PillProps {
   style?: ViewStyle;
 }
 
-const TONE: Record<
-  PillTone,
-  { bg: string; border: string; text: string }
-> = {
-  cyan: {
-    bg: "rgba(59,130,246,0.10)",
-    border: "rgba(59,130,246,0.25)",
-    text: "#60A5FA",
-  },
-  purple: {
-    bg: "rgba(125,211,252,0.10)",
-    border: "rgba(125,211,252,0.25)",
-    text: "#7DD3FC",
-  },
-  amber: {
-    bg: "rgba(255,122,26,0.10)",
-    border: "rgba(255,122,26,0.30)",
-    text: "#FF7A1A",
-  },
-  // NOTE: "green" is a legacy tone NAME only — it renders arc-blue
-  // (#3B82F6), NOT green. FORGE has no green: ok/done reads as arc-blue.
-  // Kept for back-compat with existing callers; prefer mapping
-  // success/approved states to this tone for the correct arc-blue output.
-  green: {
-    bg: "rgba(59,130,246,0.10)",
-    border: "rgba(59,130,246,0.25)",
-    text: "#3B82F6",
-  },
-  red: {
-    bg: "rgba(255,77,77,0.10)",
-    border: "rgba(255,77,77,0.30)",
-    text: "#FF4D4D",
-  },
-  muted: {
-    bg: "rgba(20,23,31,0.55)",
-    border: "#232833",
-    text: "#9AA3B2",
-  },
-};
-
 /**
- * Capsule label — uppercase, bordered, tinted. The tone determines
- * background + border + text colour together. Mirrors `.bv-pill-*`
- * from braavo.css.
+ * Compact semantic status label on a quiet bordered surface.
  */
 export function Pill({ children, tone = "cyan", leading, style }: PillProps) {
-  const t = TONE[tone];
+  const { colors } = useTheme();
+  const toneColors: Record<PillTone, string> = {
+    cyan: colors.primary,
+    purple: colors.secondary,
+    amber: colors.warning,
+    green: colors.success,
+    red: colors.danger,
+    muted: colors.textSecondary,
+  };
+  const t = { bg: colors.selected, border: colors.glassBorder, text: toneColors[tone] };
   return (
     <View
       style={[

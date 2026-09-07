@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useTheme } from "../../lib/useTheme";
+import { useState } from "react";
 import {
-  Animated,
-  Easing,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -10,75 +9,17 @@ import {
 } from "react-native";
 import { Link } from "expo-router";
 import { api } from "../../lib/api";
-import { colors, radii } from "../../lib/theme";
+import { radii } from "../../lib/theme";
 import { Button } from "../../components/Button";
 import { HelmetLogo } from "../../components/HelmetLogo";
 import { Icon } from "../../components/Icon";
 import { Input } from "../../components/Input";
 import { MeshBackground } from "../../components/MeshBackground";
-import { useReducedMotion } from "../../lib/useReducedMotion";
 import { useT, errorMessage } from "../../lib/i18n";
 
-/**
- * Pulsing halo ring behind the emblem — mirrors the EmblemHalo from
- * login.tsx. Animates scale + opacity on a 5s ease-in-out loop;
- * skipped when the OS reduce-motion flag is set.
- */
-function EmblemHalo({ size }: { size: number }) {
-  const anim = useRef(new Animated.Value(0)).current;
-  const reduced = useReducedMotion();
-
-  useEffect(() => {
-    if (reduced) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(anim, {
-          toValue: 1,
-          duration: 2500,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(anim, {
-          toValue: 0,
-          duration: 2500,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [anim, reduced]);
-
-  const scale = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1.0, 1.12],
-  });
-  const opacity = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.55, 0.9],
-  });
-
-  const haloSize = size * 1.6;
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={{
-        position: "absolute",
-        width: haloSize,
-        height: haloSize,
-        top: -(haloSize - size) / 2,
-        left: -(haloSize - size) / 2,
-        borderRadius: haloSize / 2,
-        backgroundColor: "rgba(59,130,246,0.28)",
-        transform: [{ scale }],
-        opacity,
-      }}
-    />
-  );
-}
 
 export default function ForgotPasswordScreen() {
+  const { colors } = useTheme();
   const t = useT();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -130,7 +71,6 @@ export default function ForgotPasswordScreen() {
                 marginBottom: 22,
               }}
             >
-              <EmblemHalo size={96} />
               <HelmetLogo size={96} glow={false} />
             </View>
 
@@ -142,7 +82,7 @@ export default function ForgotPasswordScreen() {
                 fontWeight: "600",
                 color: colors.textPrimary,
                 textAlign: "center",
-                letterSpacing: -0.3,
+                letterSpacing: 0,
                 lineHeight: 30,
                 textTransform: "uppercase",
               }}
@@ -182,11 +122,11 @@ export default function ForgotPasswordScreen() {
               {error && (
                 <View
                   style={{
-                    backgroundColor: "rgba(255,77,77,0.10)",
+                    backgroundColor: colors.surface,
                     borderRadius: radii.sm,
                     padding: 12,
                     borderWidth: 1,
-                    borderColor: "rgba(255,77,77,0.25)",
+                    borderColor: colors.danger + "40",
                   }}
                 >
                   <Text
@@ -229,15 +169,15 @@ export default function ForgotPasswordScreen() {
                   borderRadius: radii.lg,
                   alignItems: "center",
                   justifyContent: "center",
-                  backgroundColor: "rgba(59,130,246,0.10)",
+                  backgroundColor: colors.selected,
                   borderWidth: 1,
-                  borderColor: "rgba(59,130,246,0.30)",
+                  borderColor: colors.glassBorder,
                   marginBottom: 18,
                   shadowColor: colors.cobaltGlow,
-                  shadowOpacity: 0.22,
-                  shadowRadius: 32,
+                  shadowOpacity: 0.06,
+                  shadowRadius: 6,
                   shadowOffset: { width: 0, height: 0 },
-                  elevation: 6,
+                  elevation: 1,
                 }}
               >
                 <Icon name="mark_email_read" size={36} color={colors.cobaltGlow} />
@@ -250,7 +190,7 @@ export default function ForgotPasswordScreen() {
                   color: colors.textPrimary,
                   fontFamily: "SpaceGrotesk_700Bold",
                   marginBottom: 8,
-                  letterSpacing: -0.3,
+                  letterSpacing: 0,
                   textTransform: "uppercase",
                 }}
               >

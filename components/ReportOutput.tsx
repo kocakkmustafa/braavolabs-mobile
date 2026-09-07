@@ -5,9 +5,9 @@ import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { Icon } from "./Icon";
 import { api } from "../lib/api";
-import { t } from "../lib/i18n";
+import { useT } from "../lib/i18n";
 import { useAppStore } from "../lib/store";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 
 /**
  * "Report output" affordance for AI-generated content (Apple 1.2 /
@@ -18,6 +18,8 @@ import { colors } from "../lib/theme";
 const REASON_KEYS = ["harmful", "inaccurate", "spam", "other"] as const;
 
 export function ReportOutputRow({ target }: { target: string }) {
+  const { colors } = useTheme();
+  const t = useT();
   const token = useAppStore((s) => s.token);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<(typeof REASON_KEYS)[number]>("harmful");
@@ -75,7 +77,7 @@ export function ReportOutputRow({ target }: { target: string }) {
         <View
           style={{
             flex: 1,
-            backgroundColor: "rgba(4,5,8,0.82)",
+            backgroundColor: colors.overlay,
             justifyContent: "center",
             padding: 20,
           }}
@@ -94,13 +96,13 @@ export function ReportOutputRow({ target }: { target: string }) {
                     style={{
                       color: colors.textPrimary,
                       fontSize: 16,
-                      fontFamily: "SpaceGrotesk_700Bold",
+                      fontFamily: "Inter_700Bold",
                     }}
                   >
                     {t("report.title")}
                   </Text>
                 </View>
-                <Text style={{ color: "#9AA3B2", fontSize: 13, lineHeight: 19, marginBottom: 14 }}>
+                <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 19, marginBottom: 14 }}>
                   {t("report.body")}
                 </Text>
 
@@ -118,10 +120,10 @@ export function ReportOutputRow({ target }: { target: string }) {
                           borderRadius: 999,
                           borderWidth: 1,
                           borderColor: active ? colors.cobaltGlow : colors.steelShadow,
-                          backgroundColor: active ? "rgba(59,130,246,0.12)" : "transparent",
+                          backgroundColor: active ? colors.selected : "transparent",
                         }}
                       >
-                        <Text style={{ color: active ? "#60A5FA" : "#9AA3B2", fontSize: 12.5 }}>
+                        <Text style={{ color: active ? colors.primary : colors.textSecondary, fontSize: 12.5 }}>
                           {t(`report.reason.${k}`)}
                         </Text>
                       </Pressable>
@@ -149,7 +151,7 @@ export function ReportOutputRow({ target }: { target: string }) {
                 />
 
                 {failed && (
-                  <Text style={{ color: "#FF4D4D", fontSize: 12, marginBottom: 10 }}>
+                  <Text style={{ color: colors.danger, fontSize: 12, marginBottom: 10 }}>
                     {t("report.failed")}
                   </Text>
                 )}

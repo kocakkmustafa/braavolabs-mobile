@@ -1,6 +1,6 @@
 import { View, Text } from "react-native";
 import { HelmetLogo } from "./HelmetLogo";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 
 interface LogoProps {
   size?: "sm" | "md" | "lg";
@@ -14,6 +14,7 @@ interface LogoProps {
  * gradient text component directly.
  */
 export function Logo({ size = "md", showWordmark = true }: LogoProps) {
+  const { colors } = useTheme();
   const dim = size === "sm" ? 28 : size === "md" ? 40 : 56;
   const fontSize = size === "sm" ? 13 : size === "md" ? 16 : 22;
 
@@ -23,11 +24,11 @@ export function Logo({ size = "md", showWordmark = true }: LogoProps) {
       {showWordmark && (
         <Text
           style={{
-            fontFamily: "SpaceGrotesk_700Bold",
+            fontFamily: "Inter_700Bold",
             fontWeight: "700",
             fontSize,
             letterSpacing: -0.4,
-            color: colors.cyanLight,
+            color: colors.textPrimary,
           }}
         >
           BRAAVO

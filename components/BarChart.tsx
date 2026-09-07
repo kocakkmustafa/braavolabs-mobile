@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { compactNumber } from "../lib/format";
 
 interface Datum {
@@ -31,6 +31,7 @@ export function BarChart({
   barHeight = 8,
   showValues = true,
 }: BarChartProps) {
+  const { colors } = useTheme();
   const max = Math.max(...data.map((d) => d.value), 1);
 
   return (
@@ -75,7 +76,7 @@ export function BarChart({
               style={{
                 height: barHeight,
                 borderRadius: barHeight / 2,
-                backgroundColor: "rgba(255,255,255,0.04)",
+                backgroundColor: colors.selected,
                 overflow: "hidden",
               }}
             >

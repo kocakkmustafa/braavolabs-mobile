@@ -1,7 +1,7 @@
 import { Text, View } from "react-native";
 import { Icon } from "./Icon";
 import { StatusDot } from "./StatusDot";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 
 type StepStatus = "completed" | "running" | "pending";
 
@@ -11,30 +11,30 @@ interface StepRowProps {
   isLast?: boolean;
 }
 
-const TONE: Record<StepStatus, { bg: string; border: string; color: string }> = {
-  completed: {
-    bg: "rgba(59,130,246,0.18)",
-    border: "rgba(59,130,246,0.40)",
-    color: colors.success,
-  },
-  running: {
-    bg: "rgba(59,130,246,0.18)",
-    border: "rgba(59,130,246,0.45)",
-    color: colors.cyanLight,
-  },
-  pending: {
-    bg: "rgba(255,255,255,0.05)",
-    border: "rgba(255,255,255,0.08)",
-    color: colors.textMuted,
-  },
-};
-
 /**
  * Numbered step in a workflow detail. Completed steps show a check;
  * running steps get a cyan ring + outward ping dot; pending steps
  * just show their step number in muted grey.
  */
 export function StepRow({ step, index, isLast }: StepRowProps) {
+  const { colors } = useTheme();
+  const TONE: Record<StepStatus, { bg: string; border: string; color: string }> = {
+    completed: {
+      bg: colors.selected,
+      border: colors.glassBorder,
+      color: colors.success,
+    },
+    running: {
+      bg: colors.selected,
+      border: colors.glassBorder,
+      color: colors.cyanLight,
+    },
+    pending: {
+      bg: colors.selected,
+      border: colors.glassBorder,
+      color: colors.textMuted,
+    },
+  };
   const status: StepStatus = step.status ?? "pending";
   const t = TONE[status];
 
@@ -47,7 +47,7 @@ export function StepRow({ step, index, isLast }: StepRowProps) {
         paddingHorizontal: 14,
         paddingVertical: 14,
         borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: "rgba(255,255,255,0.04)",
+        borderBottomColor: colors.glassBorder,
       }}
     >
       <View
@@ -69,7 +69,7 @@ export function StepRow({ step, index, isLast }: StepRowProps) {
             style={{
               fontSize: 12,
               fontWeight: "700",
-              fontFamily: "SpaceGrotesk_700Bold",
+              fontFamily: "Inter_700Bold",
               color: t.color,
             }}
           >

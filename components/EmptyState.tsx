@@ -1,7 +1,7 @@
 import { Text, View } from "react-native";
 import { Icon } from "./Icon";
 import { Button } from "./Button";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 
 interface EmptyStateProps {
   icon?: string;
@@ -19,9 +19,7 @@ interface EmptyStateProps {
 }
 
 /**
- * Soft-glow empty state — rounded icon square in cyan tint,
- * headline + description + optional CTA. Mirrors the design's
- * EmptyState pattern.
+ * Quiet empty state with a semantic icon, explanation and optional actions.
  */
 export function EmptyState({
   icon = "auto_awesome",
@@ -32,6 +30,7 @@ export function EmptyState({
   secondaryActionLabel,
   onSecondaryAction,
 }: EmptyStateProps) {
+  const { colors } = useTheme();
   return (
     <View
       style={{
@@ -47,15 +46,10 @@ export function EmptyState({
           borderRadius: 22,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "rgba(59,130,246,0.06)",
+          backgroundColor: colors.selected,
           borderWidth: 1,
-          borderColor: "rgba(59,130,246,0.12)",
+          borderColor: colors.glassBorder,
           marginBottom: 20,
-          shadowColor: colors.cyanBright,
-          shadowOpacity: 0.18,
-          shadowRadius: 32,
-          shadowOffset: { width: 0, height: 0 },
-          elevation: 6,
         }}
       >
         <Icon name={icon} size={36} color={colors.cyanLight} />
@@ -65,7 +59,7 @@ export function EmptyState({
           fontSize: 18,
           fontWeight: "700",
           color: colors.textPrimary,
-          fontFamily: "SpaceGrotesk_700Bold",
+          fontFamily: "Inter_700Bold",
           letterSpacing: -0.3,
           textAlign: "center",
           marginBottom: 8,

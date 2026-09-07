@@ -1,3 +1,5 @@
+import type { ThemeColors } from "../../lib/palette";
+import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -13,9 +15,9 @@ import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAppStore } from "../../lib/store";
-import { api, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
+import { api, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
-import { colors, radii, statusStyles } from "../../lib/theme";
+import { radii } from "../../lib/theme";
 import { useT, errorMessage } from "../../lib/i18n";
 import { mdToText } from "../../lib/markdown";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -27,12 +29,14 @@ import { Button } from "../../components/Button";
 import { StatusDot } from "../../components/StatusDot";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
+import { BrandMascot } from "../../components/BrandMascot";
+import { runMotion } from "../../lib/brandMotion";
 
 // RN has no EventSource; poll while the run is live (web uses SSE).
 const LIVE = ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL"];
 
 // ─── Step node colours ────────────────────────────────────────────────────────
-function nodeColor(status: string): string {
+function nodeColor(status: string, colors: ThemeColors): string {
   const s = (status ?? "").toUpperCase();
   if (s === "RUNNING") return colors.purpleBright; // ember
   if (s === "COMPLETED" || s === "OK" || s === "DONE") return colors.cobaltGlow; // arc
@@ -50,7 +54,8 @@ function NodeRail({
   status: string;
   isLast: boolean;
 }) {
-  const col = nodeColor(status);
+  const { colors } = useTheme();
+  const col = nodeColor(status, colors);
   const isRunning = (status ?? "").toUpperCase() === "RUNNING";
   return (
     <View style={{ width: 22, alignItems: "center" }}>
@@ -65,17 +70,17 @@ function NodeRail({
           borderColor: col,
           marginTop: 14,
           shadowColor: col,
-          shadowOpacity: isRunning ? 0.7 : 0.4,
-          shadowRadius: isRunning ? 10 : 8,
+          shadowOpacity: 0,
+          shadowRadius: 0,
           shadowOffset: { width: 0, height: 0 },
-          elevation: isRunning ? 6 : 4,
+          elevation: 0,
           flexShrink: 0,
         }}
       />
       {/* Gradient connector line */}
       {!isLast && (
         <LinearGradient
-          colors={[col, "rgba(59,130,246,0.15)"]}
+          colors={[col, colors.selected]}
           style={{ flex: 1, width: 2, marginTop: 3 }}
         />
       )}
@@ -85,6 +90,7 @@ function NodeRail({
 
 /** Tool-call chip — mono style from the mock. */
 function ToolChip({ toolName }: { toolName: string }) {
+  const { colors } = useTheme();
   return (
     <View
       style={{
@@ -101,7 +107,7 @@ function ToolChip({ toolName }: { toolName: string }) {
     >
       <Text
         style={{
-          fontFamily: "SpaceMono_400Regular",
+          fontFamily: "Inter_400Regular",
           fontSize: 10.5,
           color: colors.textSecondary,
         }}
@@ -120,6 +126,7 @@ function StepNode({
   step: RunStepDetail;
   isLast: boolean;
 }) {
+  const { colors } = useTheme();
   const t = useT();
   const statusUp = (step.status ?? "").toUpperCase();
   const isRunning = statusUp === "RUNNING";
@@ -131,14 +138,14 @@ function StepNode({
 
       <View style={{ flex: 1, paddingBottom: 12 }}>
         <GlassCard
-          tint={isRunning ? "rgba(255,122,26,0.06)" : "rgba(20,23,31,0.72)"}
-          borderColor={isRunning ? "rgba(255,122,26,0.35)" : colors.glassBorder}
+          tint={colors.surface}
+          borderColor={isRunning ? colors.warning + "59" : colors.glassBorder}
           padding={12}
         >
           {/* Who — arc-bright mono */}
           <Text
             style={{
-              fontFamily: "SpaceMono_400Regular",
+              fontFamily: "Inter_400Regular",
               fontSize: 10.5,
               color: colors.cyanBright,
               marginBottom: 2,
@@ -196,6 +203,7 @@ function SteerComposer({
   busy: boolean;
   feedback: string | null;
 }) {
+  const { colors } = useTheme();
   const t = useT();
   return (
     <View
@@ -228,17 +236,17 @@ function SteerComposer({
           flexDirection: "row",
           alignItems: "center",
           gap: 8,
-          backgroundColor: "#171b24",
+          backgroundColor: colors.surface,
           borderWidth: 1,
           borderColor: colors.steelHighlight,
           borderRadius: 16,
           paddingHorizontal: 14,
           paddingVertical: 9,
           shadowColor: "#000",
-          shadowOpacity: 0.5,
-          shadowRadius: 24,
-          shadowOffset: { width: 0, height: 8 },
-          elevation: 12,
+          shadowOpacity: 0.06,
+          shadowRadius: 6,
+          shadowOffset: { width: 0, height: 2 },
+          elevation: 1,
         }}
       >
         <TextInput
@@ -269,7 +277,7 @@ function SteerComposer({
           accessibilityLabel={t("runDetail.sendSteering")}
         >
           <LinearGradient
-            colors={[colors.cyanBright, colors.cobaltGlow, colors.cobaltDeep]}
+            colors={[colors.buttonPrimary, colors.buttonPrimary]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={{
@@ -282,7 +290,7 @@ function SteerComposer({
           >
             <Text
               style={{
-                color: "#fff",
+                color: colors.onPrimary,
                 fontSize: 15,
                 lineHeight: 18,
                 fontFamily: "Inter_600SemiBold",
@@ -316,6 +324,7 @@ function BurnMeterCard({
   live: boolean;
   t: (k: string, v?: Record<string, string | number>) => string;
 }) {
+  const { colors } = useTheme();
   const hasBudget = budgetUsd != null && budgetUsd > 0;
   const ratio = hasBudget ? costUsd / (budgetUsd as number) : 0;
   const pct = Math.min(ratio * 100, 100);
@@ -330,7 +339,7 @@ function BurnMeterCard({
 
   return (
     <GlassCard
-      tint="rgba(20,23,31,0.72)"
+      tint={colors.surface}
       borderColor={colors.glassBorder}
       style={{ marginBottom: 12 }}
       padding={14}
@@ -338,11 +347,11 @@ function BurnMeterCard({
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: hasBudget ? 10 : 6 }}>
         <Text
           style={{
-            fontFamily: "SpaceMono_400Regular",
+            fontFamily: "Inter_400Regular",
             fontSize: 10.5,
             color: colors.textFaint,
             textTransform: "uppercase",
-            letterSpacing: 0.2,
+            letterSpacing: 0,
           }}
         >
           {t("cost.spendTitle")}
@@ -353,7 +362,7 @@ function BurnMeterCard({
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
         <Text
           style={{
-            fontFamily: "SpaceMono_400Regular",
+            fontFamily: "Inter_400Regular",
             fontSize: 20,
             color: hasBudget ? fillColor : colors.textPrimary,
           }}
@@ -361,7 +370,7 @@ function BurnMeterCard({
           {fmtSpendUsd(costUsd)}
         </Text>
         {hasBudget ? (
-          <Text style={{ fontFamily: "SpaceMono_400Regular", fontSize: 11, color: colors.textFaint }}>
+          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 11, color: colors.textFaint }}>
             {t("cost.budget", { amount: fmtSpendUsd(budgetUsd as number) })}
           </Text>
         ) : null}
@@ -400,6 +409,7 @@ function BurnMeterCard({
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function RunDetailScreen() {
+  const { colors } = useTheme();
   const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const token = useAppStore((s) => s.token);
@@ -457,6 +467,14 @@ export default function RunDetailScreen() {
   const pendingInput = (run?.approvals ?? []).filter(
     (a) => a.type === "INPUT" && a.status === "PENDING",
   );
+  const motionState = runMotion(run?.status, run?.approvals?.some((approval) => approval.status === "PENDING"), Boolean(run?.error));
+  const motionLabel = motionState === "attention"
+    ? t("companion.approvalTitle")
+    : motionState === "error"
+      ? t("status.failed")
+      : ["RUNNING", "COMPLETED", "PENDING", "PAUSED", "CANCELLED"].includes(run?.status ?? "")
+        ? t(`status.${run!.status.toLowerCase()}`)
+        : t("runDetail.headerFallback");
   const cost =
     typeof run?.costUsd === "number"
       ? run.costUsd
@@ -485,7 +503,7 @@ export default function RunDetailScreen() {
       setExplain(res);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      setExplainErr(errorMessage(e, t("runExplain.error")));
+      setExplainErr(e instanceof OfflineBlockedError ? t("chat.errOfflineBlocked") : errorMessage(e, t("runExplain.error")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setExplainBusy(false);
@@ -558,10 +576,10 @@ export default function RunDetailScreen() {
       )}
       <Text
         style={{
-          fontFamily: "SpaceMono_400Regular",
+          fontFamily: "Inter_400Regular",
           fontSize: 11,
           color: colors.textFaint,
-          letterSpacing: 0.1,
+          letterSpacing: 0,
         }}
       >
         {isRunning ? t("runDetail.runningPrefix") : ""}
@@ -590,7 +608,7 @@ export default function RunDetailScreen() {
                 fontWeight: "700",
                 fontSize: 20,
                 color: colors.textPrimary,
-                letterSpacing: -0.4,
+                letterSpacing: 0,
               }}
             >
               {run?.pipeline?.name ?? t("runDetail.headerFallback")}
@@ -599,6 +617,15 @@ export default function RunDetailScreen() {
           </View>
         }
       />
+
+      {loaded && run && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingBottom: 8 }}>
+          <BrandMascot state={motionState} size={80} />
+          <Text style={{ flex: 1, fontFamily: "Inter_400Regular", fontSize: 13, color: colors.textMuted, lineHeight: 19 }}>
+            {motionLabel}
+          </Text>
+        </View>
+      )}
 
       <ScrollView
         contentContainerStyle={{
@@ -628,19 +655,19 @@ export default function RunDetailScreen() {
             {/* Run-level error */}
             {run.error ? (
               <GlassCard
-                tint="rgba(255,77,77,0.06)"
-                borderColor="rgba(255,77,77,0.28)"
+                tint={colors.surface}
+                borderColor={colors.danger + "47"}
                 style={{ marginBottom: 12 }}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
                   <Icon name="error" size={14} color={colors.danger} />
                   <Text
                     style={{
-                      fontFamily: "SpaceMono_400Regular",
+                      fontFamily: "Inter_400Regular",
                       fontSize: 10.5,
                       color: colors.danger,
                       textTransform: "uppercase",
-                      letterSpacing: 0.1,
+                      letterSpacing: 0,
                     }}
                   >
                     {t("runDetail.runError")}
@@ -673,8 +700,8 @@ export default function RunDetailScreen() {
                       paddingHorizontal: 12,
                       borderRadius: 10,
                       borderWidth: 1,
-                      borderColor: "rgba(59,130,246,0.3)",
-                      backgroundColor: "rgba(59,130,246,0.08)",
+                      borderColor: colors.glassBorder,
+                      backgroundColor: colors.selected,
                       opacity: explainBusy ? 0.6 : pressed ? 0.8 : 1,
                     })}
                   >
@@ -711,20 +738,20 @@ export default function RunDetailScreen() {
                       marginTop: 12,
                       padding: 13,
                       borderRadius: radii.sm,
-                      backgroundColor: "rgba(59,130,246,0.06)",
+                      backgroundColor: colors.selected,
                       borderWidth: 1,
-                      borderColor: "rgba(59,130,246,0.22)",
+                      borderColor: colors.glassBorder,
                     }}
                   >
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 7 }}>
                       <Icon name="auto_awesome" size={14} color={colors.cobaltGlow} />
                       <Text
                         style={{
-                          fontFamily: "SpaceMono_400Regular",
+                          fontFamily: "Inter_400Regular",
                           fontSize: 10,
                           color: colors.cobaltGlow,
                           textTransform: "uppercase",
-                          letterSpacing: 0.2,
+                          letterSpacing: 0,
                         }}
                       >
                         {t("runExplain.title")}
@@ -748,11 +775,11 @@ export default function RunDetailScreen() {
                         <View style={{ flex: 1 }}>
                           <Text
                             style={{
-                              fontFamily: "SpaceMono_400Regular",
+                              fontFamily: "Inter_400Regular",
                               fontSize: 9.5,
                               color: colors.textFaint,
                               textTransform: "uppercase",
-                              letterSpacing: 0.2,
+                              letterSpacing: 0,
                               marginBottom: 2,
                             }}
                           >
@@ -800,8 +827,8 @@ export default function RunDetailScreen() {
             {/* Agent → human: ask_user question (run paused on INPUT) */}
             {pendingInput.length > 0 ? (
               <GlassCard
-                tint="rgba(255,122,26,0.08)"
-                borderColor="rgba(255,122,26,0.35)"
+                tint={colors.surface}
+                borderColor={colors.warning + "59"}
                 style={{ marginBottom: 12 }}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
@@ -834,9 +861,9 @@ export default function RunDetailScreen() {
                   placeholderTextColor={colors.textFaint}
                   multiline
                   style={{
-                    backgroundColor: "rgba(255,255,255,0.04)",
+                    backgroundColor: colors.surfaceVariant,
                     borderWidth: 1,
-                    borderColor: "rgba(255,122,26,0.22)",
+                    borderColor: colors.warning + "38",
                     borderRadius: radii.sm,
                     padding: 12,
                     color: colors.textPrimary,

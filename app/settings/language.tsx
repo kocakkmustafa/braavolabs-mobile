@@ -1,3 +1,4 @@
+import { useTheme } from "../../lib/useTheme";
 /**
  * Settings → Language.
  *
@@ -11,7 +12,7 @@
 
 import { Pressable, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { colors, radii } from "../../lib/theme";
+import { radii } from "../../lib/theme";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
@@ -28,6 +29,7 @@ const OPTIONS: Array<{ code: Locale; name: string; native: string; rtl?: boolean
 ];
 
 export default function LanguageScreen() {
+  const { colors } = useTheme();
   const t = useT();
   const current = useLocale();
 
@@ -44,7 +46,7 @@ export default function LanguageScreen() {
             fontFamily: "Inter_600SemiBold",
             color: colors.textFaint,
             textTransform: "uppercase",
-            letterSpacing: 0.8,
+            letterSpacing: 0,
             paddingHorizontal: 4,
             marginBottom: 8,
           }}
@@ -75,7 +77,7 @@ export default function LanguageScreen() {
                   opacity: pressed ? 0.7 : 1,
                   // arc tint on selected row
                   backgroundColor: isSelected
-                    ? "rgba(59,130,246,0.07)"
+                    ? colors.selected
                     : "transparent",
                   borderBottomWidth: i === OPTIONS.length - 1 ? 0 : 1,
                   borderBottomColor: colors.glassBorder,
@@ -89,8 +91,8 @@ export default function LanguageScreen() {
                     height: 36,
                     borderRadius: radii.sm,
                     backgroundColor: isSelected
-                      ? "rgba(59,130,246,0.12)"
-                      : "rgba(58,65,80,0.40)",
+                      ? colors.selected
+                      : colors.surfaceVariant,
                     alignItems: "center",
                     justifyContent: "center",
                   }}

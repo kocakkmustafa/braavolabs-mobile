@@ -1,3 +1,4 @@
+import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -5,7 +6,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type ActivityLog, type Company, type Pipeline } from "../../lib/api";
-import { colors, gradients, radii } from "../../lib/theme";
+import { radii } from "../../lib/theme";
 import { initials } from "../../lib/format";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
@@ -19,8 +20,10 @@ import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
 import { useT, errorMessage } from "../../lib/i18n";
+import { getAgentActivity } from "../../lib/agentPresentation";
 
 export default function CompanyDetail() {
+  const { colors } = useTheme();
   const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -118,7 +121,7 @@ export default function CompanyDetail() {
                   fontWeight: "700",
                   fontSize: 20,
                   color: colors.textPrimary,
-                  letterSpacing: -0.4,
+                  letterSpacing: 0,
                 }}
               >
                 {company.name}
@@ -134,7 +137,7 @@ export default function CompanyDetail() {
                     fontSize: 12,
                     color: isRunning ? colors.purpleBright : colors.textMuted,
                     fontFamily: "Inter_400Regular",
-                    letterSpacing: 0.1,
+                    letterSpacing: 0,
                   }}
                 >
                   {isRunning ? t("companyDetail.running") : t("companyDetail.paused")}
@@ -217,7 +220,7 @@ export default function CompanyDetail() {
                     <AgentCard
                       key={agent.id ?? agent.name}
                       name={agent.name ?? agent.type ?? t("companyDetail.agentFallback")}
-                      activity={agent.currentActivity ?? agent.status ?? t("companyDetail.agentIdle")}
+                      activity={getAgentActivity(agent.currentActivity, agent.status, t)}
                       running={
                         agent.status === "RUNNING" ||
                         agent.currentActivity != null
@@ -319,6 +322,7 @@ function AgentCard({
   activity: string;
   running: boolean;
 }) {
+  const { colors } = useTheme();
   return (
     <View
       style={{
@@ -328,7 +332,7 @@ function AgentCard({
         borderRadius: radii.md,
         borderWidth: 1,
         borderColor: running
-          ? "rgba(255,122,26,0.25)"
+          ? colors.warning + "40"
           : colors.glassBorder,
         padding: 14,
         // Arc rim-light on top edge
@@ -345,8 +349,8 @@ function AgentCard({
           right: 16,
           height: 1,
           backgroundColor: running
-            ? "rgba(255,122,26,0.50)"
-            : "rgba(59,130,246,0.35)",
+            ? colors.warning + "80"
+            : colors.selected,
         }}
       />
 
@@ -361,7 +365,7 @@ function AgentCard({
             fontWeight: "600",
             color: colors.textFaint,
             textTransform: "uppercase",
-            letterSpacing: 0.6,
+            letterSpacing: 0,
           }}
         >
           {name}
@@ -395,6 +399,7 @@ function ActivityNode({
   log: ActivityLog;
   isLast: boolean;
 }) {
+  const { colors } = useTheme();
   const isRunning =
     log.action.includes("start") || log.action.includes("run");
 
@@ -434,7 +439,7 @@ function ActivityNode({
           padding={12}
           style={{
             borderColor: isRunning
-              ? "rgba(255,122,26,0.22)"
+              ? colors.warning + "38"
               : colors.glassBorder,
           }}
         >

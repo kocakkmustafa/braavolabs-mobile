@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 
 interface SparkLineProps {
   data: number[];
@@ -20,10 +20,12 @@ interface SparkLineProps {
  */
 export function SparkLine({
   data,
-  color = colors.primaryContainer,
+  color: customColor,
   height = 40,
   area = true,
 }: SparkLineProps) {
+  const { colors } = useTheme();
+  const color = customColor ?? colors.primaryContainer;
   const [width, setWidth] = useState(0);
 
   if (data.length < 2 || width === 0) {

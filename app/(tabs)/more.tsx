@@ -1,10 +1,11 @@
+import { useTheme } from "../../lib/useTheme";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api } from "../../lib/api";
-import { colors, radii } from "../../lib/theme";
+import { radii } from "../../lib/theme";
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
 import { Icon } from "../../components/Icon";
@@ -22,14 +23,15 @@ function initials(name: string | null, email: string): string {
 
 // ─── Section label (forge mono-caps, matches .sectlabel) ─────────────────────
 function SectionLabel({ children }: { children: string }) {
+  const { colors } = useTheme();
   return (
     <Text
       style={{
-        fontFamily: "SpaceMono_400Regular",
+        fontFamily: "Inter_400Regular",
         fontSize: 10,
         color: colors.textFaint,
         textTransform: "uppercase",
-        letterSpacing: 2,
+        letterSpacing: 0,
         marginTop: 20,
         marginBottom: 10,
         paddingHorizontal: 2,
@@ -42,6 +44,7 @@ function SectionLabel({ children }: { children: string }) {
 
 // ─── Icon tile: steel border + arc-bright stroke icon (matches .mli .ic) ─────
 function IconTile({ icon, tone }: { icon: string; tone: "arc" | "ember" | "molten" | "muted" }) {
+  const { colors } = useTheme();
   const toneColor: Record<typeof tone, string> = {
     arc: colors.cyanBright,    // arc-bright = #60A5FA
     ember: colors.purpleBright, // ember = #FF7A1A
@@ -49,10 +52,10 @@ function IconTile({ icon, tone }: { icon: string; tone: "arc" | "ember" | "molte
     muted: colors.textSecondary,
   };
   const toneBg: Record<typeof tone, string> = {
-    arc: "rgba(59,130,246,0.10)",
-    ember: "rgba(255,122,26,0.10)",
-    molten: "rgba(255,77,77,0.10)",
-    muted: "rgba(255,255,255,0.04)",
+    arc: colors.selected,
+    ember: colors.surface,
+    molten: colors.surface,
+    muted: colors.surfaceVariant,
   };
   return (
     <View
@@ -75,11 +78,14 @@ function IconTile({ icon, tone }: { icon: string; tone: "arc" | "ember" | "molte
 
 // ─── Ember badge (matches .mli .badge) ───────────────────────────────────────
 function Badge({ count }: { count: number }) {
+  const { colors } = useTheme();
   if (count <= 0) return null;
   return (
     <View
       style={{
-        backgroundColor: colors.purpleBright, // ember
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.warning + "59",
         borderRadius: 6,
         paddingHorizontal: 7,
         paddingVertical: 1,
@@ -88,10 +94,10 @@ function Badge({ count }: { count: number }) {
     >
       <Text
         style={{
-          fontFamily: "SpaceMono_400Regular",
+          fontFamily: "Inter_400Regular",
           fontSize: 10,
           fontWeight: "600",
-          color: "#1a0e03",
+          color: colors.warning,
         }}
       >
         {count}
@@ -112,6 +118,7 @@ interface ForgeRowProps {
 }
 
 function ForgeRow({ icon, tone, title, subtitle, badge, isLast, onPress }: ForgeRowProps) {
+  const { colors } = useTheme();
   return (
     <Pressable
       onPress={() => {
@@ -128,7 +135,7 @@ function ForgeRow({ icon, tone, title, subtitle, badge, isLast, onPress }: Forge
         paddingHorizontal: 15,
         paddingVertical: 14,
         borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: "rgba(255,255,255,0.04)",
+        borderBottomColor: colors.glassBorder,
         minHeight: 44,
       })}
     >
@@ -147,7 +154,7 @@ function ForgeRow({ icon, tone, title, subtitle, badge, isLast, onPress }: Forge
         {subtitle && (
           <Text
             style={{
-              fontFamily: "SpaceMono_400Regular",
+              fontFamily: "Inter_400Regular",
               fontSize: 10.5,
               color: colors.textFaint,
               marginTop: 2,
@@ -165,6 +172,7 @@ function ForgeRow({ icon, tone, title, subtitle, badge, isLast, onPress }: Forge
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function MoreScreen() {
+  const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
   const user = useAppStore((s) => s.user);
@@ -233,7 +241,7 @@ export default function MoreScreen() {
               width: 34,
               height: 34,
               borderRadius: radii.pill,
-              backgroundColor: colors.cobaltDeep,
+              backgroundColor: colors.selected,
               alignItems: "center",
               justifyContent: "center",
             }}
@@ -243,7 +251,7 @@ export default function MoreScreen() {
                 fontFamily: "Inter_600SemiBold",
                 fontSize: 12,
                 fontWeight: "600",
-                color: "#fff",
+                color: colors.textPrimary,
               }}
             >
               {av}
@@ -276,7 +284,7 @@ export default function MoreScreen() {
               left: 18,
               right: 18,
               height: 1,
-              backgroundColor: "rgba(59,130,246,0.45)",
+              backgroundColor: colors.selected,
             }}
           />
           <ForgeRow
@@ -332,7 +340,7 @@ export default function MoreScreen() {
               left: 18,
               right: 18,
               height: 1,
-              backgroundColor: "rgba(59,130,246,0.45)",
+              backgroundColor: colors.selected,
             }}
           />
           <ForgeRow

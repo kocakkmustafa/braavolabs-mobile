@@ -1,3 +1,4 @@
+import { useTheme } from "../../lib/useTheme";
 /**
  * Plans / In-App Purchase screen — THE FORGE redesign.
  *
@@ -33,11 +34,12 @@ import { Icon } from "../../components/Icon";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { Skeleton } from "../../components/Skeleton";
-import { colors, gradients, radii } from "../../lib/theme";
+import { radii } from "../../lib/theme";
 import { useT } from "../../lib/i18n";
 
 // ─── Tier feature bullet ─────────────────────────────────────────────────────
 function FeatureBullet({ label }: { label: string }) {
+  const { colors } = useTheme();
   return (
     <View
       style={{
@@ -56,10 +58,10 @@ function FeatureBullet({ label }: { label: string }) {
           backgroundColor: colors.cobaltGlow,
           marginTop: 5,
           shadowColor: colors.cobaltGlow,
-          shadowOpacity: 0.7,
+          shadowOpacity: 0.06,
           shadowRadius: 5,
           shadowOffset: { width: 0, height: 0 },
-          elevation: 4,
+          elevation: 1,
         }}
       />
       <Text
@@ -89,6 +91,7 @@ function TierCard({
   disabled: boolean;
   onPress: () => void;
 }) {
+  const { colors } = useTheme();
   const t = useT();
   const periodLabel = t("plans.monthly");
 
@@ -98,10 +101,10 @@ function TierCard({
         borderColor={colors.cobaltGlow}
         style={{
           shadowColor: colors.cobaltGlow,
-          shadowOpacity: 0.35,
-          shadowRadius: 28,
+          shadowOpacity: 0.06,
+          shadowRadius: 6,
           shadowOffset: { width: 0, height: 8 },
-          elevation: 12,
+          elevation: 1,
         }}
       >
         {/* Tier name row */}
@@ -120,7 +123,7 @@ function TierCard({
               fontWeight: "700",
               color: colors.textPrimary,
               textTransform: "uppercase",
-              letterSpacing: -0.3,
+              letterSpacing: 0,
             }}
           >
             {pkg.tier}
@@ -131,7 +134,7 @@ function TierCard({
               fontFamily: "Inter_400Regular",
               color: colors.textFaint,
               textTransform: "uppercase",
-              letterSpacing: 0.08 * 11,
+              letterSpacing: 0,
             }}
           >
             {periodLabel}
@@ -145,7 +148,7 @@ function TierCard({
             fontFamily: "SpaceGrotesk_700Bold",
             fontWeight: "700",
             color: colors.textPrimary,
-            letterSpacing: -1,
+            letterSpacing: 0,
             marginBottom: 4,
             lineHeight: 40,
           }}
@@ -231,6 +234,7 @@ export function restoreFeedbackKeys(result: RestoreResult): RestoreFeedbackKey[]
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function PlansScreen() {
+  const { colors } = useTheme();
   const t = useT();
   const token = useAppStore((s) => s.token);
   const [status, setStatus] = useState<IapStatus>("INITIALIZING");
@@ -339,8 +343,8 @@ export default function PlansScreen() {
         {/* ── IAP unavailable ─────────────────────────────────────── */}
         {status === "UNAVAILABLE" && (
           <GlassCard
-            borderColor="rgba(255,122,26,0.35)"
-            tint="rgba(255,122,26,0.06)"
+            borderColor={colors.warning + "59"}
+            tint={colors.surface}
           >
             {/* Ember icon */}
             <View
@@ -348,7 +352,7 @@ export default function PlansScreen() {
                 width: 40,
                 height: 40,
                 borderRadius: 12,
-                backgroundColor: "rgba(255,122,26,0.12)",
+                backgroundColor: colors.surface,
                 alignItems: "center",
                 justifyContent: "center",
                 marginBottom: 12,
@@ -429,7 +433,7 @@ export default function PlansScreen() {
                 fontWeight: "600",
                 color: colors.textFaint,
                 textTransform: "uppercase",
-                letterSpacing: 0.14 * 10,
+                letterSpacing: 0,
                 marginBottom: 14,
               }}
             >
@@ -446,14 +450,14 @@ export default function PlansScreen() {
             borderColor={
               feedback.toLowerCase().includes("fail") ||
               feedback.toLowerCase().includes("error")
-                ? "rgba(255,77,77,0.35)"
-                : "rgba(59,130,246,0.35)"
+                ? colors.danger + "59"
+                : colors.selected
             }
             tint={
               feedback.toLowerCase().includes("fail") ||
               feedback.toLowerCase().includes("error")
-                ? "rgba(255,77,77,0.06)"
-                : "rgba(59,130,246,0.06)"
+                ? colors.danger + "0F"
+                : colors.selected
             }
             style={{ marginTop: 4, marginBottom: 4 }}
           >

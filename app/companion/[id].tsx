@@ -1,3 +1,4 @@
+import { useTheme } from "../../lib/useTheme";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -26,7 +27,7 @@ import {
 } from "../../lib/companion";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { useFocusPoll } from "../../lib/useFocusPoll";
-import { colors, radii } from "../../lib/theme";
+import { radii } from "../../lib/theme";
 import { useT, errorMessage } from "../../lib/i18n";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
@@ -35,6 +36,8 @@ import { Icon } from "../../components/Icon";
 import { Button } from "../../components/Button";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
+import { BrandMascot } from "../../components/BrandMascot";
+import { companionMotion, companionMotionStatus } from "../../lib/brandMotion";
 
 // RN has no EventSource — this screen polls while the session is live,
 // exactly like app/runs/[id].tsx does for server-orchestrated runs (see
@@ -56,6 +59,7 @@ function EventRow({
   /** Settings → "Approvals on this phone". False = watch-only companion. */
   approvalsEnabled: boolean;
 }) {
+  const { colors } = useTheme();
   const t = useT();
 
   if (event.type === "output") {
@@ -73,7 +77,7 @@ function EventRow({
         <Text
           selectable
           style={{
-            fontFamily: "SpaceMono_400Regular",
+            fontFamily: "Inter_400Regular",
             fontSize: 12,
             color: colors.textSecondary,
             lineHeight: 18,
@@ -93,14 +97,14 @@ function EventRow({
           marginBottom: 12,
           paddingTop: 12,
           borderTopWidth: 1,
-          borderTopColor: "#14171f",
+          borderTopColor: colors.glassBorder,
         }}
       >
         <Text
           style={{
             fontFamily: "Inter_400Regular",
             fontSize: 14.5,
-            color: "#dfe3ea",
+            color: colors.textPrimary,
             marginBottom: 8,
           }}
         >
@@ -110,7 +114,7 @@ function EventRow({
           style={{
             fontSize: 13,
             color: colors.warning,
-            fontFamily: "SpaceMono_400Regular",
+            fontFamily: "Inter_400Regular",
             lineHeight: 20,
             marginBottom: 12,
           }}
@@ -189,6 +193,7 @@ function CompanionSteerComposer({
   busy: boolean;
   feedback: string | null;
 }) {
+  const { colors } = useTheme();
   const t = useT();
   return (
     <View
@@ -220,7 +225,7 @@ function CompanionSteerComposer({
           flexDirection: "row",
           alignItems: "center",
           gap: 8,
-          backgroundColor: "#171b24",
+          backgroundColor: colors.surface,
           borderWidth: 1,
           borderColor: colors.steelHighlight,
           borderRadius: 16,
@@ -252,12 +257,12 @@ function CompanionSteerComposer({
           })}
         >
           <LinearGradient
-            colors={[colors.cyanBright, colors.cobaltGlow, colors.cobaltDeep]}
+            colors={[colors.buttonPrimary, colors.buttonPrimary]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={{ width: 38, height: 38, borderRadius: 11, alignItems: "center", justifyContent: "center" }}
           >
-            <Text style={{ color: "#fff", fontSize: 15, lineHeight: 18, fontFamily: "Inter_600SemiBold" }}>↑</Text>
+            <Text style={{ color: colors.onPrimary, fontSize: 15, lineHeight: 18, fontFamily: "Inter_600SemiBold" }}>↑</Text>
           </LinearGradient>
         </Pressable>
       </View>
@@ -266,6 +271,7 @@ function CompanionSteerComposer({
 }
 
 export default function CompanionDetailScreen() {
+  const { colors } = useTheme();
   const t = useT();
   const params = useLocalSearchParams<{
     id: string;
@@ -322,6 +328,15 @@ export default function CompanionDetailScreen() {
   }, [events, params.status]);
 
   const isLive = !ended && liveStatus !== "ended";
+  // Preserve existing control behavior above; the decoration needs evidence
+  // and must never treat a missing navigation status as active work.
+  const motionStatus = useMemo(() => companionMotionStatus(events, params.status), [events, params.status]);
+  const motionState = companionMotion(motionStatus, ended);
+  const motionLabel = ended || motionStatus === "ended"
+    ? t("companion.status.ended")
+    : motionStatus === "running" || motionStatus === "idle"
+      ? t(`companion.status.${motionStatus}`)
+      : t("companion.noEvents");
 
   const sendSteer = async () => {
     if (!token || !sessionId || !steer.trim()) return;
@@ -428,7 +443,7 @@ export default function CompanionDetailScreen() {
                 fontWeight: "700",
                 fontSize: 18,
                 color: colors.textPrimary,
-                letterSpacing: -0.3,
+                letterSpacing: 0,
               }}
             >
               {headerTitle}
@@ -437,7 +452,7 @@ export default function CompanionDetailScreen() {
               {isLive ? <StatusDot status="running" size={6} ping /> : null}
               <Text
                 numberOfLines={1}
-                style={{ fontFamily: "SpaceMono_400Regular", fontSize: 10.5, color: colors.textFaint }}
+                style={{ fontFamily: "Inter_400Regular", fontSize: 10.5, color: colors.textFaint }}
               >
                 {params.cwd || t(`companion.status.${liveStatus}`)}
               </Text>
@@ -458,9 +473,9 @@ export default function CompanionDetailScreen() {
               paddingVertical: 7,
               paddingHorizontal: 11,
               borderRadius: 999,
-              backgroundColor: "rgba(255,77,77,0.10)",
+              backgroundColor: colors.surface,
               borderWidth: 1,
-              borderColor: "rgba(255,77,77,0.30)",
+              borderColor: colors.danger + "4D",
             })}
           >
             <Icon name="power_settings_new" size={14} color={colors.danger} />
@@ -470,6 +485,15 @@ export default function CompanionDetailScreen() {
           </Pressable>
         }
       />
+
+      {loadedOnce && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingBottom: 8 }}>
+          <BrandMascot state={motionState} size={80} />
+          <Text style={{ flex: 1, fontFamily: "Inter_400Regular", fontSize: 13, color: colors.textMuted, lineHeight: 19 }}>
+            {motionLabel}
+          </Text>
+        </View>
+      )}
 
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: isLive ? 16 : 40 }}

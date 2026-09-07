@@ -1,3 +1,4 @@
+import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
@@ -11,7 +12,8 @@ import {
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type RiskEvent } from "../../lib/api";
-import { colors, radii } from "../../lib/theme";
+import { getRiskSeverityPresentation, getRiskTypeLabel } from "../../lib/presentationLabels";
+import { radii } from "../../lib/theme";
 import { timeAgo } from "../../lib/timeAgo";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
@@ -22,64 +24,8 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { useT } from "../../lib/i18n";
 
-// Left-border accent + dot variant per severity — matches the mock's
-// HARD-STOP (molten), COST-STOP (ember), BRAND-CHECK (arc) pattern.
-const SEV_TONE: Record<
-  RiskEvent["severity"],
-  {
-    /** Left-border accent color */
-    border: string;
-    /** Dot status for StatusDot (risk=molten, running=ember, ok=arc) */
-    dotStatus: "high" | "medium" | "low";
-    /** Colored label text color */
-    labelColor: string;
-    /** Human label shown next to the dot */
-    label: string;
-    /** Subtle card tint */
-    tint: string;
-  }
-> = {
-  CRITICAL: {
-    border: "#FF4D4D", // --molten
-    dotStatus: "high",
-    labelColor: "#FF4D4D",
-    label: "HARD-STOP",
-    tint: "rgba(255,77,77,0.05)",
-  },
-  HIGH: {
-    border: "#FF4D4D", // --molten
-    dotStatus: "high",
-    labelColor: "#FF4D4D",
-    label: "HARD-STOP",
-    tint: "rgba(255,77,77,0.05)",
-  },
-  MEDIUM: {
-    border: "#FF7A1A", // --ember
-    dotStatus: "medium",
-    labelColor: "#FF7A1A",
-    label: "COST-STOP",
-    tint: "rgba(255,122,26,0.04)",
-  },
-  LOW: {
-    border: "#3B82F6", // --arc
-    dotStatus: "low",
-    labelColor: "#60A5FA",
-    label: "BRAND-CHECK",
-    tint: "rgba(59,130,246,0.05)",
-  },
-};
-
-const TYPE_ICON: Record<string, string> = {
-  "cost.anomaly": "paid",
-  "loop.detected": "content_copy",
-  "brand.violation": "campaign",
-  "compliance": "gavel",
-  "tone": "campaign",
-  "duplicate": "content_copy",
-  "latency": "speed",
-};
-
 export default function RisksScreen() {
+  const { colors } = useTheme();
   const t = useT();
   const token = useAppStore((s) => s.token);
 
@@ -135,6 +81,7 @@ export default function RisksScreen() {
   const high = events.filter((e) => e.severity === "HIGH" || e.severity === "CRITICAL").length;
   const med = events.filter((e) => e.severity === "MEDIUM").length;
   const low = events.filter((e) => e.severity === "LOW").length;
+  const unknown = events.filter((e) => e.severity === "UNKNOWN").length;
 
   // Connection failed and we have nothing cached — show the error card
   // instead of summary zeros + "All clear". With cached events on screen
@@ -157,7 +104,7 @@ export default function RisksScreen() {
                   fontWeight: "700",
                   color: colors.textPrimary,
                   fontFamily: "SpaceGrotesk_700Bold",
-                  letterSpacing: -0.4,
+                  letterSpacing: 0,
                   lineHeight: 24,
                 }}
               >
@@ -207,10 +154,11 @@ export default function RisksScreen() {
               gap: 12,
             }}
           >
-            <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
               <SummaryBadge count={high} color={colors.danger} label={t("risks.badgeHigh")} />
               <SummaryBadge count={med} color={colors.warning} label={t("risks.badgeMed")} />
               <SummaryBadge count={low} color={colors.cobaltGlow} label={t("risks.badgeLow")} />
+              {unknown > 0 && <SummaryBadge count={unknown} color={colors.textMuted} label={t("status.unknown")} />}
             </View>
             <Text
               style={{
@@ -256,6 +204,7 @@ export default function RisksScreen() {
 // ─── Summary badge ──────────────────────────────────────────────────────────
 
 function SummaryBadge({ count, color, label }: { count: number; color: string; label: string }) {
+  const { colors } = useTheme();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
       <Text
@@ -264,7 +213,7 @@ function SummaryBadge({ count, color, label }: { count: number; color: string; l
           fontWeight: "700",
           color: count > 0 ? color : colors.textFaint,
           fontFamily: "SpaceGrotesk_700Bold",
-          letterSpacing: -0.3,
+          letterSpacing: 0,
         }}
       >
         {count}
@@ -286,7 +235,7 @@ function SummaryBadge({ count, color, label }: { count: number; color: string; l
 
 /**
  * One risk event card — flat steel with a left-border accent colored by
- * severity (molten HARD-STOP / ember COST-STOP / arc BRAND-CHECK).
+ * actual severity, with a neutral tone when the server does not supply it.
  *
  * Matches the mock's `.steel-card.flat.mcard` layout:
  *   [dot] [colored label]  …  [time right-aligned]
@@ -296,14 +245,15 @@ function SummaryBadge({ count, color, label }: { count: number; color: string; l
  * fires on first mount to draw the eye — left-border flashes brighter.
  */
 function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
+  const { colors } = useTheme();
   const t = useT();
-  const sev = SEV_TONE[risk.severity] ?? SEV_TONE.LOW;
-  const sevLabelKey =
-    sev.dotStatus === "high"
-      ? "risks.sevHardStop"
-      : sev.dotStatus === "medium"
-      ? "risks.sevCostStop"
-      : "risks.sevBrandCheck";
+  const presentation = getRiskSeverityPresentation(risk.severity);
+  const accent = {
+    high: colors.danger,
+    medium: colors.warning,
+    low: colors.primary,
+    cancelled: colors.textMuted,
+  }[presentation.dotStatus];
 
   // One-shot border-glow: 0 → peak → settle. We animate opacity of an
   // overlay view so we avoid re-measuring the card geometry.
@@ -340,12 +290,12 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
       style={{
         borderRadius: 16,
         overflow: "hidden",
-        backgroundColor: sev.tint,
+        backgroundColor: presentation.dotStatus === "low" ? colors.selected : colors.surface,
         borderWidth: 1,
         borderColor: colors.glassBorder,
         // Left accent border — key FORGE detail from the mock
         borderLeftWidth: 3,
-        borderLeftColor: sev.border,
+        borderLeftColor: accent,
       }}
     >
       {/* Flash overlay for new high-severity events */}
@@ -359,7 +309,7 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
             left: 0,
             right: 0,
             bottom: 0,
-            backgroundColor: sev.border,
+            backgroundColor: accent,
             opacity: flashOpacity,
             zIndex: 1,
           }}
@@ -371,13 +321,14 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
         <View
           style={{
             flexDirection: "row",
+            flexWrap: "wrap",
             alignItems: "center",
             gap: 9,
             marginBottom: 8,
           }}
         >
           <StatusDot
-            status={sev.dotStatus}
+            status={presentation.dotStatus}
             size={8}
             ping={risk.severity === "HIGH" || risk.severity === "CRITICAL"}
           />
@@ -386,13 +337,13 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
             style={{
               fontSize: 11,
               fontWeight: "600",
-              color: sev.labelColor,
+              color: accent,
               fontFamily: "Inter_600SemiBold",
-              letterSpacing: 0.8,
+              letterSpacing: 0,
               textTransform: "uppercase",
             }}
           >
-            {t(sevLabelKey)}
+            {t(presentation.labelKey)}
           </Text>
 
           {/* type tag in dim text — keeps it readable without extra chrome */}
@@ -403,7 +354,7 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
               fontFamily: "Inter_400Regular",
             }}
           >
-            {risk.type}
+            {t(getRiskTypeLabel(risk.type))}
           </Text>
 
           {/* Time pushed to the right */}
@@ -428,7 +379,7 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
             fontFamily: "Inter_400Regular",
           }}
         >
-          {risk.message}
+          {risk.message ?? t("risks.noDetails")}
         </Text>
       </View>
     </View>
@@ -439,9 +390,10 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
 
 /** Full error card — load failed and there's nothing cached to show. */
 function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
+  const { colors } = useTheme();
   const t = useT();
   return (
-    <GlassCard padding={0} borderColor="rgba(255,77,77,0.35)">
+    <GlassCard padding={0} borderColor={colors.danger + "59"}>
       <View style={{ alignItems: "center", paddingVertical: 48, paddingHorizontal: 24 }}>
         <View
           style={{
@@ -450,15 +402,15 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             borderRadius: 22,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: "rgba(255,77,77,0.08)",
+            backgroundColor: colors.surface,
             borderWidth: 1,
-            borderColor: "rgba(255,77,77,0.25)",
+            borderColor: colors.danger + "40",
             marginBottom: 20,
             shadowColor: colors.danger,
-            shadowOpacity: 0.18,
-            shadowRadius: 32,
+            shadowOpacity: 0.06,
+            shadowRadius: 6,
             shadowOffset: { width: 0, height: 0 },
-            elevation: 6,
+            elevation: 1,
           }}
         >
           <Icon name="cloud_off" size={36} color={colors.danger} />
@@ -469,7 +421,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             fontWeight: "700",
             color: colors.textPrimary,
             fontFamily: "SpaceGrotesk_700Bold",
-            letterSpacing: -0.3,
+            letterSpacing: 0,
             textAlign: "center",
             marginBottom: 8,
           }}
@@ -500,8 +452,8 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             gap: 7,
             borderRadius: radii.pill,
             borderWidth: 1,
-            borderColor: "rgba(255,122,26,0.45)",
-            backgroundColor: "rgba(255,122,26,0.10)",
+            borderColor: colors.warning + "73",
+            backgroundColor: colors.surface,
             paddingVertical: 10,
             paddingHorizontal: 22,
           })}
@@ -525,6 +477,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
 
 /** Slim ember banner — load failed but cached data is still on screen. */
 function StaleBanner({ onRetry }: { onRetry: () => void }) {
+  const { colors } = useTheme();
   const t = useT();
   return (
     <View
@@ -534,8 +487,8 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
         gap: 8,
         borderRadius: radii.sm,
         borderWidth: 1,
-        borderColor: "rgba(255,122,26,0.35)",
-        backgroundColor: "rgba(255,122,26,0.08)",
+        borderColor: colors.warning + "59",
+        backgroundColor: colors.surface,
         paddingVertical: 8,
         paddingHorizontal: 12,
         marginBottom: 12,
@@ -562,7 +515,7 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
           opacity: pressed ? 0.7 : 1,
           borderRadius: radii.pill,
           borderWidth: 1,
-          borderColor: "rgba(255,122,26,0.45)",
+          borderColor: colors.warning + "73",
           paddingVertical: 4,
           paddingHorizontal: 10,
         })}

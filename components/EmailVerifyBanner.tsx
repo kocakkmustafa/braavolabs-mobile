@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { api } from "../lib/api";
 import { useT } from "../lib/i18n";
 
@@ -24,6 +24,7 @@ export function EmailVerifyBanner({
   token: string;
   email: string;
 }) {
+  const { colors } = useTheme();
   const t = useT();
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">(
     "idle",
@@ -47,9 +48,9 @@ export function EmailVerifyBanner({
         marginBottom: 16,
         padding: 14,
         borderRadius: 14,
-        backgroundColor: "rgba(255,122,26,0.08)",
+        backgroundColor: colors.selected,
         borderWidth: 1,
-        borderColor: "rgba(255,122,26,0.25)",
+        borderColor: colors.glassBorder,
       }}
     >
       <View
@@ -91,9 +92,9 @@ export function EmailVerifyBanner({
           paddingVertical: 6,
           paddingHorizontal: 12,
           borderRadius: 8,
-          backgroundColor: "rgba(255,122,26,0.15)",
+          backgroundColor: colors.selected,
           borderWidth: 1,
-          borderColor: "rgba(255,122,26,0.30)",
+          borderColor: colors.glassBorder,
           opacity: pressed ? 0.7 : 1,
         })}
       >

@@ -2,10 +2,12 @@ import { useEffect, useRef } from "react";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { useAppStore } from "./store";
+import { useLocale } from "./i18n";
 import {
   resolvePushTokenForSession,
   resolveNotificationRoute,
   syncPushToken,
+  refreshAndroidChannelLabels,
 } from "./notifications";
 
 /**
@@ -30,6 +32,13 @@ export function usePushNotifications() {
   const router = useRouter();
   const authToken = useAppStore((s) => s.token);
   const registered = useRef(false);
+  const locale = useLocale();
+
+  // Locale changes update existing OS labels only; never re-register a token
+  // or ask for notification permission. This also catches stored-locale boot.
+  useEffect(() => {
+    refreshAndroidChannelLabels().catch(() => {});
+  }, [locale]);
 
   // Register & sync on first authed render. Reset on sign-out so the
   // next sign-in re-syncs (otherwise device A keeps pushing to user A's

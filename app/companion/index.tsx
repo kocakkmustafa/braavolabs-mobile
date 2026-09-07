@@ -1,3 +1,4 @@
+import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -5,7 +6,7 @@ import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type RelaySession } from "../../lib/api";
 import { relayStatusTone } from "../../lib/companion";
-import { colors } from "../../lib/theme";
+
 import { timeAgo } from "../../lib/timeAgo";
 import { useT } from "../../lib/i18n";
 import { BackHeader } from "../../components/BackHeader";
@@ -21,15 +22,16 @@ import { EmptyState } from "../../components/EmptyState";
  * companion slice (list + poll; detail metadata rides as query params).
  */
 
-const HAIRLINE = "#14171f";
 
-const TONE_COLOR: Record<ReturnType<typeof relayStatusTone>, string> = {
-  cyan: colors.cyanLight,
-  muted: colors.textFaint,
-  red: colors.danger,
-};
+
 
 function SessionRow({ session, onPress }: { session: RelaySession; onPress: () => void }) {
+  const { colors } = useTheme();
+  const TONE_COLOR: Record<ReturnType<typeof relayStatusTone>, string> = {
+    cyan: colors.cyanLight,
+    muted: colors.textFaint,
+    red: colors.danger,
+  };
   const t = useT();
   const tone = relayStatusTone(session.status);
   const statusLabel = t(`companion.status.${session.status}`);
@@ -52,7 +54,7 @@ function SessionRow({ session, onPress }: { session: RelaySession; onPress: () =
         gap: 11,
         paddingVertical: 14,
         borderTopWidth: 1,
-        borderTopColor: HAIRLINE,
+        borderTopColor: colors.glassBorder,
       })}
     >
       <View style={{ marginTop: 6 }}>
@@ -79,7 +81,7 @@ function SessionRow({ session, onPress }: { session: RelaySession; onPress: () =
       </View>
       <Text
         style={{
-          fontFamily: "SpaceMono_400Regular",
+          fontFamily: "Inter_400Regular",
           fontSize: 11,
           color: TONE_COLOR[tone],
           marginTop: 4,
@@ -92,6 +94,7 @@ function SessionRow({ session, onPress }: { session: RelaySession; onPress: () =
 }
 
 export default function CompanionListScreen() {
+  const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
   const token = useAppStore((s) => s.token);

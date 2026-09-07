@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
 import { StatusDot } from "./StatusDot";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
 import { jobState, JOB_STATE_DOT, JOB_STATE_LABEL_KEY } from "../lib/pipelines";
 import type { Pipeline } from "../lib/api";
@@ -19,6 +19,7 @@ interface PipelineRowProps {
 // that exist (lib/pipelines.ts).
 
 export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
+  const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
   const state = jobState(pipeline);
@@ -40,7 +41,7 @@ export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
         borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: "rgba(255,255,255,0.04)",
+        borderBottomColor: colors.glassBorder,
         minHeight: 44,
       })}
     >
@@ -57,9 +58,9 @@ export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
             width: 36,
             height: 36,
             borderRadius: 10,
-            backgroundColor: "rgba(59,130,246,0.10)",
+            backgroundColor: colors.selected,
             borderWidth: 1,
-            borderColor: "rgba(59,130,246,0.20)",
+            borderColor: colors.glassBorder,
             alignItems: "center",
             justifyContent: "center",
           }}

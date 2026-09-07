@@ -1,6 +1,7 @@
 import { Text, View } from "react-native";
 import { Icon } from "./Icon";
-import { colors, describeAction, iconForAction } from "../lib/theme";
+import { describeAction, iconForAction } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { timeAgo } from "../lib/timeAgo";
 import type { ActivityLog } from "../lib/api";
 
@@ -14,7 +15,8 @@ interface ActivityRowProps {
  * "{verb} {target}" inline + relative time on the right.
  */
 export function ActivityRow({ log, isLast }: ActivityRowProps) {
-  const { verb, tone } = describeAction(log.action);
+  const { colors } = useTheme();
+  const { verb, tone } = describeAction(log.action, colors);
   const icon = iconForAction(log.action);
   const rawTarget =
     typeof log.payload === "object" && log.payload !== null && "target" in log.payload
@@ -32,7 +34,7 @@ export function ActivityRow({ log, isLast }: ActivityRowProps) {
         gap: 12,
         paddingVertical: 10,
         borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: "rgba(255,255,255,0.03)",
+        borderBottomColor: colors.glassBorder,
       }}
     >
       <View

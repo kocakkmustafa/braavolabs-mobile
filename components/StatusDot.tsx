@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Animated, View } from "react-native";
-import { colors } from "../lib/theme";
+import { useTheme } from "../lib/useTheme";
 import { useReducedMotion } from "../lib/useReducedMotion";
 
 type StatusName =
@@ -28,32 +28,28 @@ interface StatusDotProps {
   ping?: boolean;
 }
 
-const STATUS_COLOR: Record<StatusName, string> = {
-  running: colors.statusRunning,
-  active: colors.statusRunning,
-  completed: colors.statusCompleted,
-  approved: colors.statusCompleted,
-  paused: colors.statusPaused,
-  pending: colors.statusPaused,
-  medium: colors.statusPaused,
-  failed: colors.statusFailed,
-  rejected: colors.statusFailed,
-  high: colors.statusFailed,
-  cancelled: colors.statusCancelled,
-  draft: colors.textMuted,
-  archived: colors.textFaint,
-  low: colors.cyanLight,
-};
-
 /**
- * Coloured dot (with optional outward ping) for status indicators.
- * Running/active variants get a subtle box-shadow glow that bleeds
- * cyan into the surrounding pixels — matches the design's `bv-dot
- * .bv-running` rule.
+ * Semantic status dot with the existing reduced-motion-aware live ping.
  */
 export function StatusDot({ status, color, size = 8, ping }: StatusDotProps) {
+  const { colors } = useTheme();
+  const STATUS_COLOR: Record<StatusName, string> = {
+    running: colors.statusRunning,
+    active: colors.statusRunning,
+    completed: colors.statusCompleted,
+    approved: colors.statusCompleted,
+    paused: colors.statusPaused,
+    pending: colors.statusPaused,
+    medium: colors.statusPaused,
+    failed: colors.statusFailed,
+    rejected: colors.statusFailed,
+    high: colors.statusFailed,
+    cancelled: colors.statusCancelled,
+    draft: colors.textMuted,
+    archived: colors.textFaint,
+    low: colors.cyanLight,
+  };
   const resolved = color ?? (status ? STATUS_COLOR[status] : colors.statusRunning);
-  const isLive = status === "running" || status === "active";
 
   const scale = useRef(new Animated.Value(1)).current;
   const opacity = useRef(new Animated.Value(0.5)).current;
@@ -89,11 +85,6 @@ export function StatusDot({ status, color, size = 8, ping }: StatusDotProps) {
         borderRadius: size / 2,
         backgroundColor: resolved,
         position: "relative",
-        shadowColor: resolved,
-        shadowOpacity: isLive ? 0.7 : 0,
-        shadowRadius: isLive ? 6 : 0,
-        shadowOffset: { width: 0, height: 0 },
-        elevation: isLive ? 4 : 0,
       }}
     >
       {ping && !reduced && (
