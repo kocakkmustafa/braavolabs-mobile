@@ -21,6 +21,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
 import { useT, errorMessage } from "../../lib/i18n";
 import { getAgentActivity } from "../../lib/agentPresentation";
+import { getCompanyPresentation } from "../../lib/presentationLabels";
 
 export default function CompanyDetail() {
   const { colors } = useTheme();
@@ -102,14 +103,15 @@ export default function CompanyDetail() {
     );
   };
 
-  const isRunning = company?.status === "ACTIVE";
+  const isActive = company?.status === "ACTIVE";
+  const presentation = getCompanyPresentation(company?.status);
   const agentCount = company?.agents?.length ?? 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
 
-      {/* FORGE header — back + company name + status sub-line (running dot · N agents) */}
+      {/* FORGE header — back + company name + status sub-line (status dot · N agents) */}
       <BackHeader
         title={
           loaded && company ? (
@@ -128,19 +130,18 @@ export default function CompanyDetail() {
               </Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <StatusDot
-                  status={isRunning ? "running" : "paused"}
-                  ping={isRunning}
+                  status={presentation.dotStatus}
                   size={7}
                 />
                 <Text
                   style={{
                     fontSize: 12,
-                    color: isRunning ? colors.purpleBright : colors.textMuted,
+                    color: isActive ? colors.purpleBright : colors.textMuted,
                     fontFamily: "Inter_400Regular",
                     letterSpacing: 0,
                   }}
                 >
-                  {isRunning ? t("companyDetail.running") : t("companyDetail.paused")}
+                  {t(presentation.labelKey)}
                   {agentCount > 0 ? ` · ${t("companyDetail.agentCount", { n: agentCount })}` : ""}
                 </Text>
               </View>

@@ -1,7 +1,14 @@
-import type { Draft } from "./api";
+import type { Company, Draft } from "./api";
 import type { RiskSeverity } from "./riskEvents";
 
 const UNKNOWN = Object.freeze({ labelKey: "status.unknown", dotStatus: "cancelled" } as const);
+const COMPANY_PRESENTATIONS = {
+  ACTIVE: { labelKey: "status.active", dotStatus: "active" },
+  PAUSED: { labelKey: "status.paused", dotStatus: "paused" },
+  DRAFT: { labelKey: "status.draft", dotStatus: "draft" },
+  ARCHIVED: { labelKey: "status.archived", dotStatus: "archived" },
+} as const satisfies Record<Company["status"], { labelKey: string; dotStatus: "active" | "paused" | "draft" | "archived" }>;
+
 const DRAFT_PRESENTATIONS = {
   DRAFT: { labelKey: "status.draft", dotStatus: "paused" },
   APPROVED: { labelKey: "status.approved", dotStatus: "completed" },
@@ -33,6 +40,10 @@ function ownValue<T extends object>(mapping: T, value: unknown): T[keyof T] | un
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(mapping, value)
     ? mapping[value as keyof T]
     : undefined;
+}
+
+export function getCompanyPresentation(status: unknown) {
+  return ownValue(COMPANY_PRESENTATIONS, status) ?? UNKNOWN;
 }
 
 export function getDraftPresentation(status: unknown) {
