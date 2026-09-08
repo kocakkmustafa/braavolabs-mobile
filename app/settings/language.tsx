@@ -60,6 +60,7 @@ export default function LanguageScreen() {
             const isSelected = current === opt.code;
             return (
               <Pressable
+                cssInterop={false}
                 key={opt.code}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: isSelected }}

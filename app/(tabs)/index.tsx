@@ -194,6 +194,7 @@ function ForgeRunRow({ run, onPress }: ForgeRunRowProps) {
 
   return (
     <Pressable
+      cssInterop={false}
       onPress={onPress}
       style={({ pressed }) => ({ opacity: pressed ? 0.82 : 1 })}
     >
@@ -404,6 +405,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
           {t("common.connErrorSub")}
         </Text>
         <Pressable
+          cssInterop={false}
           onPress={onRetry}
           accessibilityRole="button"
           accessibilityLabel={t("common.retry")}
@@ -471,6 +473,7 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
         {t("common.staleData")}
       </Text>
       <Pressable
+        cssInterop={false}
         onPress={onRetry}
         hitSlop={6}
         accessibilityRole="button"
@@ -663,6 +666,7 @@ export default function DashboardScreen() {
         }
         trailing={
           <Pressable
+            cssInterop={false}
             hitSlop={6}
             onPress={() => router.push("/settings")}
             style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}

@@ -268,6 +268,7 @@ function SteerComposer({
 
         {/* Arc ↑ send button */}
         <Pressable
+          cssInterop={false}
           onPress={onSend}
           disabled={busy || !value.trim()}
           style={({ pressed }) => ({
@@ -688,6 +689,7 @@ export default function RunDetailScreen() {
                 {/* AI explain affordance (D2) — only for FAILED runs */}
                 {isFailed ? (
                   <Pressable
+                    cssInterop={false}
                     onPress={runExplain}
                     disabled={explainBusy}
                     style={({ pressed }) => ({

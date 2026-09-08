@@ -477,6 +477,7 @@ export default function PlansScreen() {
 
         {/* ── Restore purchases ───────────────────────────────────── */}
         <Pressable
+          cssInterop={false}
           onPress={onRestore}
           disabled={restoring || loadingId !== null || status !== "READY"}
           accessibilityRole="button"
@@ -535,6 +536,7 @@ export default function PlansScreen() {
             }}
           >
             <Pressable
+              cssInterop={false}
               onPress={() => openExternalUrl("https://www.braavolabs.com/terms")}
               accessibilityRole="link"
               style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
@@ -554,6 +556,7 @@ export default function PlansScreen() {
             <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
 
             <Pressable
+              cssInterop={false}
               onPress={() => openExternalUrl("https://www.braavolabs.com/privacy")}
               accessibilityRole="link"
               style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
@@ -573,6 +576,7 @@ export default function PlansScreen() {
             <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
 
             <Pressable
+              cssInterop={false}
               onPress={() => openExternalUrl(STORE_SUBSCRIPTIONS_URL)}
               accessibilityRole="link"
               style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}

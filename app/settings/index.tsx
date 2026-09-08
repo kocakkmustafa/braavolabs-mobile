@@ -215,7 +215,7 @@ export default function SettingsScreen() {
             </Text>
             <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
               {(["system", "light", "dark"] as const).map((choice) => (
-                <Pressable key={choice}
+                <Pressable cssInterop={false} key={choice}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: appearance === choice }}
                   accessibilityLabel={t(`settings.appearance.${choice}`)}
@@ -292,6 +292,7 @@ export default function SettingsScreen() {
           {/* ── Offline / on-device list link ────────────────────────── */}
           <GlassCard padding={0} style={{ marginBottom: 20 }}>
             <Pressable
+              cssInterop={false}
               onPress={() => {
                 Haptics.selectionAsync();
                 router.push("/settings/offline");

@@ -164,6 +164,7 @@ export function ErrorBoundary({
         {t("errorBoundary.body")}
       </Text>
       <Pressable
+        cssInterop={false}
         onPress={() => {
           retry().catch(() => {});
         }}

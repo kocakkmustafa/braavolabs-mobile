@@ -28,6 +28,7 @@ export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
 
   return (
     <Pressable
+      cssInterop={false}
       onPress={() => {
         Haptics.selectionAsync();
         router.push(`/workflows/${pipeline.id}`);

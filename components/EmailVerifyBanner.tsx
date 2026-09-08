@@ -85,6 +85,7 @@ export function EmailVerifyBanner({
         {t("verifyBanner.body", { email })}
       </Text>
       <Pressable
+        cssInterop={false}
         onPress={handleResend}
         disabled={state === "sending" || state === "sent"}
         style={({ pressed }) => ({

@@ -17,6 +17,7 @@ export function BackButton({ onPress }: BackButtonProps) {
   const router = useRouter();
   return (
     <Pressable
+      cssInterop={false}
       onPress={onPress ?? (() => router.back())}
       hitSlop={8}
       accessibilityRole="button"

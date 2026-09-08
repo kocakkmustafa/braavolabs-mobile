@@ -37,6 +37,7 @@ export function MoreRow({
   const t = TONE[tone];
   return (
     <Pressable
+      cssInterop={false}
       onPress={() => {
         Haptics.selectionAsync();
         onPress?.();

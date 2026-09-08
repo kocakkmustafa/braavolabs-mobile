@@ -583,6 +583,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
           {t("common.connErrorSub")}
         </Text>
         <Pressable
+          cssInterop={false}
           onPress={onRetry}
           accessibilityRole="button"
           accessibilityLabel={t("common.retry")}
@@ -649,6 +650,7 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
         {t("common.staleData")}
       </Text>
       <Pressable
+        cssInterop={false}
         onPress={onRetry}
         hitSlop={6}
         accessibilityRole="button"
