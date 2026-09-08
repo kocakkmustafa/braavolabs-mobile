@@ -1,3 +1,4 @@
+import { AnimatedView } from "../../components/NativeAnimated";
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, RefreshControl, ScrollView, Text, View } from "react-native";
@@ -137,7 +138,7 @@ function AgentBar({
           style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
         />
         {/* mask: animated white overlay from right hides gradient */}
-        <Animated.View
+        <AnimatedView
           style={{
             position: "absolute",
             top: 0,

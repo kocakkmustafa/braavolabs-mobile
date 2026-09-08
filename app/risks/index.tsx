@@ -1,3 +1,4 @@
+import { AnimatedView } from "../../components/NativeAnimated";
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -300,7 +301,7 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
     >
       {/* Flash overlay for new high-severity events */}
       {shouldFlash && (
-        <Animated.View
+        <AnimatedView
           pointerEvents="none"
           style={{
             position: "absolute",

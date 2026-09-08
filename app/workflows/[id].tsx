@@ -1,3 +1,4 @@
+import { AnimatedView } from "../../components/NativeAnimated";
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -72,7 +73,7 @@ function ArcNode({ isLast, show }: ArcNodeProps) {
 
       {/* Connector rail — animated scaleY from top */}
       {!isLast && (
-        <Animated.View
+        <AnimatedView
           style={{
             width: 2,
             flex: 1,
@@ -124,7 +125,7 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
   }, [show, reduced, index, opacity, translateY]);
 
   return (
-    <Animated.View
+    <AnimatedView
       style={[
         { flexDirection: "row", gap: 14 },
         !reduced && { opacity, transform: [{ translateY }] },
@@ -201,7 +202,7 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
           </View>
         </GlassCard>
       </View>
-    </Animated.View>
+    </AnimatedView>
   );
 }
 
