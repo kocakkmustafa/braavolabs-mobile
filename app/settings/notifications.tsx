@@ -1,6 +1,6 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import * as Notifications from "expo-notifications";
 import { useAppStore } from "../../lib/store";
 import { api } from "../../lib/api";
@@ -61,6 +61,8 @@ const CHANNELS: Array<{
 
 export default function NotificationsSettings() {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.5;
   const TONE_BG: Record<string, string> = {
     amber: colors.surface,
     red: colors.surface,
@@ -136,15 +138,15 @@ export default function NotificationsSettings() {
             padding={12}
             style={{
               marginBottom: 16,
-              flexDirection: "row",
-              alignItems: "center",
+              flexDirection: largeText ? "column" : "row",
+              alignItems: largeText ? "stretch" : "center",
               gap: 10,
             }}
           >
             <Icon name="notifications_off" size={18} color={colors.warning} />
             <Text
               style={{
-                flex: 1,
+                flex: largeText ? undefined : 1,
                 fontSize: 12,
                 color: colors.textSecondary,
                 fontFamily: "Inter_400Regular",
@@ -152,7 +154,11 @@ export default function NotificationsSettings() {
             >
               {t("notifications.osOffBanner")}
             </Text>
-            <Pressable onPress={() => Linking.openSettings()} hitSlop={8}>
+            <Pressable
+              onPress={() => Linking.openSettings()}
+              hitSlop={8}
+              style={largeText ? { alignSelf: "flex-start" } : undefined}
+            >
               <Text
                 style={{
                   fontSize: 12,

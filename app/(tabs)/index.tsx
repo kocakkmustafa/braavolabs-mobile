@@ -7,6 +7,7 @@ import {
   ScrollView,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -55,6 +56,7 @@ interface KpiTileProps {
   dotStatus?: "running" | "ok" | "risk";
   warn?: boolean;
   loaded?: boolean;
+  largeText?: boolean;
 }
 
 function KpiTile({
@@ -63,6 +65,7 @@ function KpiTile({
   dotStatus,
   warn,
   loaded = true,
+  largeText = false,
 }: KpiTileProps) {
   const { colors } = useTheme();
   return (
@@ -99,7 +102,7 @@ function KpiTile({
           // At accessibility sizes one line reduced every tile to
           // "AKTIVE… / AUSGAB… / OFFENE… / ARBEITS…" — four unreadable
           // labels above four numbers with nothing to name them.
-          numberOfLines={2}
+          numberOfLines={largeText ? undefined : 2}
         >
           {label}
         </Text>
@@ -506,6 +509,8 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
 
 export default function DashboardScreen() {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.5;
   const router = useRouter();
   const token = useAppStore((s) => s.token);
   const user = useAppStore((s) => s.user);
@@ -650,66 +655,71 @@ export default function DashboardScreen() {
   const showConnError = loaded && loadError && !hasData;
   const showStaleBanner = loaded && loadError && hasData;
 
+  const header = (
+    <Header
+      expanded={largeText}
+      title={t("nav.commandCenter")}
+      showLogo
+      live
+      subtitle={
+        lastUpdated
+          ? t("dashboard.liveUpdated", { time: timeAgo(lastUpdated.toISOString()) })
+          : t("dashboard.liveSyncing")
+      }
+      trailing={
+        <Pressable
+          cssInterop={false}
+          hitSlop={6}
+          onPress={() => router.push("/settings")}
+          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+        >
+          <View
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: radii.sm,
+              backgroundColor: colors.surfaceVariant,
+              borderWidth: 1,
+              borderColor: colors.glassBorder,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <LinearGradient
+              colors={[colors.primary, colors.primary, colors.primary]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 9,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text
+                style={{
+                  color: colors.voidDeepest,
+                  fontWeight: "700",
+                  fontSize: 12,
+                  fontFamily: "SpaceGrotesk_700Bold",
+                }}
+              >
+                {initials(user?.name ?? user?.email ?? "U")}
+              </Text>
+            </LinearGradient>
+          </View>
+        </Pressable>
+      }
+    />
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
 
       {/* ── Header ── */}
-      <Header
-        title={t("nav.commandCenter")}
-        showLogo
-        live
-        subtitle={
-          lastUpdated
-            ? t("dashboard.liveUpdated", { time: timeAgo(lastUpdated.toISOString()) })
-            : t("dashboard.liveSyncing")
-        }
-        trailing={
-          <Pressable
-            cssInterop={false}
-            hitSlop={6}
-            onPress={() => router.push("/settings")}
-            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-          >
-            <View
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: radii.sm,
-                backgroundColor: colors.surfaceVariant,
-                borderWidth: 1,
-                borderColor: colors.glassBorder,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <LinearGradient
-                colors={[colors.primary, colors.primary, colors.primary]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 9,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Text
-                  style={{
-                    color: colors.voidDeepest,
-                    fontWeight: "700",
-                    fontSize: 12,
-                    fontFamily: "SpaceGrotesk_700Bold",
-                  }}
-                >
-                  {initials(user?.name ?? user?.email ?? "U")}
-                </Text>
-              </LinearGradient>
-            </View>
-          </Pressable>
-        }
-      />
+      {!largeText && header}
 
       <ScrollView
         contentContainerStyle={{
@@ -725,6 +735,7 @@ export default function DashboardScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
+        {largeText && <View style={{ marginHorizontal: -16 }}>{header}</View>}
         {/* ── Offline / unreachable states ── */}
         {showStaleBanner && <StaleBanner onRetry={onRefresh} />}
         {showConnError && <ConnErrorCard onRetry={onRefresh} />}
@@ -757,8 +768,9 @@ export default function DashboardScreen() {
             }}
           >
             {/* Active runs — ember dot */}
-            <View style={{ flexBasis: "48%", flexGrow: 1 }}>
+            <View style={{ flexBasis: largeText ? "100%" : "48%", flexGrow: 1 }}>
               <KpiTile
+                largeText={largeText}
                 label={t("dashboard.kpiActiveRuns")}
                 value={health?.activeRuns ?? 0}
                 dotStatus="running"
@@ -766,8 +778,9 @@ export default function DashboardScreen() {
               />
             </View>
             {/* Spend — warn with ember value if above threshold */}
-            <View style={{ flexBasis: "48%", flexGrow: 1 }}>
+            <View style={{ flexBasis: largeText ? "100%" : "48%", flexGrow: 1 }}>
               <KpiTile
+                largeText={largeText}
                 label={t("dashboard.kpiSpend")}
                 value={spendDisplay}
                 dotStatus="risk"
@@ -776,8 +789,9 @@ export default function DashboardScreen() {
               />
             </View>
             {/* Approvals — arc dot */}
-            <View style={{ flexBasis: "48%", flexGrow: 1 }}>
+            <View style={{ flexBasis: largeText ? "100%" : "48%", flexGrow: 1 }}>
               <KpiTile
+                largeText={largeText}
                 label={t("dashboard.pendingApprovals")}
                 value={health?.pendingApprovals ?? 0}
                 dotStatus="ok"
@@ -785,8 +799,9 @@ export default function DashboardScreen() {
               />
             </View>
             {/* Connected workspaces — arc dot */}
-            <View style={{ flexBasis: "48%", flexGrow: 1 }}>
+            <View style={{ flexBasis: largeText ? "100%" : "48%", flexGrow: 1 }}>
               <KpiTile
+                largeText={largeText}
                 label={t("dashboard.kpiWorkspaces")}
                 value={companies.length}
                 dotStatus="ok"

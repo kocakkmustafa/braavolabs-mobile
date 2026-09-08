@@ -1,0 +1,483 @@
+import { readFileSync } from "node:fs";
+import { URL } from "node:url";
+import { runInNewContext } from "node:vm";
+import { describe, expect, it, vi } from "vitest";
+import ts from "typescript";
+import { DRAWER_ITEMS, isItemActive } from "./drawer";
+import { initials } from "./format";
+
+vi.mock("react-native", () => ({
+  I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() },
+  Platform: { OS: "ios" },
+}));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(), setItem: vi.fn() } }));
+import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
+
+const files = {
+  DrawerHost: "../components/DrawerHost.tsx",
+  BackHeader: "../components/BackHeader.tsx",
+  MoreRow: "../components/MoreRow.tsx",
+  BackButton: "../components/BackButton.tsx",
+  SettingsScreen: "../app/settings/index.tsx",
+  LanguageScreen: "../app/settings/language.tsx",
+};
+type Screen = keyof typeof files;
+type Props = Record<string, any>;
+type Element = { type: string; props: Props; children: unknown[] };
+type Locale = (typeof SUPPORTED_LOCALES)[number];
+type Mode = { locale: Locale; os: "ios" | "android" | "web"; rtl: boolean };
+const modes: Mode[] = SUPPORTED_LOCALES.flatMap(locale => [false, true].flatMap(rtl =>
+  (["ios", "android", "web"] as const).map(os => ({ locale, os, rtl }))));
+const sources = Object.fromEntries(Object.entries(files).map(([name, path]) => {
+  const text = readFileSync(new URL(path, import.meta.url), "utf8");
+  return [name, ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)];
+})) as Record<Screen, ts.SourceFile>;
+const compiled = Object.fromEntries(Object.entries(sources).map(([name, source]) => {
+  const fn = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
+  if (!fn) throw new Error(`${name} source function missing`);
+  const constants = source.statements.filter(node => ts.isVariableStatement(node)
+    && node.declarationList.declarations.some(d => ["OPTIONS", "LOCALE_LABELS", "PANEL_MIN_W", "DRAWER_BUTTON_INSET"].includes(d.name.getText(source))));
+  return [name, ts.transpileModule([...constants, fn].map(node => node.getText(source)).join("\n"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, jsxFactory: "element", jsxFragmentFactory: "Fragment" },
+  }).outputText];
+})) as Record<Screen, string>;
+
+function nodes(value: unknown): Element[] {
+  if (Array.isArray(value)) return value.flatMap(nodes);
+  if (!value || typeof value !== "object" || !("type" in value)) return [];
+  const el = value as Element;
+  return [el, ...el.children.flatMap(nodes)];
+}
+const label = (el: Element) => el.children.filter(child => typeof child === "string" || typeof child === "number").join("");
+function textNode(tree: Element, value: string) {
+  const matches = nodes(tree).filter(el => el.type === "Text" && label(el) === value);
+  expect(matches, `actual Text: ${value}`).toHaveLength(1);
+  return matches[0];
+}
+
+// Actual source functions/JSX and closures are executed. RN primitives are Node
+// records; native effects/API calls are explicit spies, not a device or UI mount.
+function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}) {
+  setLocale(mode.locale, { persist: false });
+  const calls = {
+    back: vi.fn(), push: vi.fn(), replace: vi.fn(), selection: vi.fn(), notification: vi.fn(),
+    setLocale: vi.fn(), setAppearance: vi.fn(), approvals: vi.fn(), motion: vi.fn(),
+    clearAuth: vi.fn(), setUser: vi.fn(), openExternal: vi.fn(), revokeLogout: vi.fn(),
+    setState: vi.fn(), apiMe: vi.fn(), alert: vi.fn(), timing: vi.fn((_value: unknown, _config: Props) => ({ start: vi.fn() })),
+  };
+  const colors = new Proxy({} as Record<string, string>, { get: (_target, key) => `color:${String(key)}` });
+  const user = { id: "fixture-id", name: "Fixture User", email: "fixture@example.test" };
+  const store = {
+    token: "fixture-token", user, setUser: calls.setUser, clearAuth: calls.clearAuth,
+    approvalsOnPhone: true, setApprovalsOnPhone: calls.approvals,
+    reduceMotionPref: false, setReduceMotionPref: calls.motion,
+  };
+  const effects: Array<() => unknown> = [];
+  class Value {
+    value: number;
+    constructor(value: number) { this.value = value; }
+    setValue = vi.fn();
+    interpolate = (range: unknown) => ({ range });
+  }
+  const context = {
+    exports: {}, Platform: { OS: mode.os }, I18nManager: { isRTL: mode.rtl },
+    element: (type: string, nodeProps: Props | null, ...children: unknown[]): Element => ({ type, props: nodeProps ?? {}, children }),
+    Fragment: "Fragment", useTheme: () => ({ colors, gradients: { brand: ["a", "b", "c"] } }),
+    useT: () => t, useLocale: () => mode.locale, setLocale: calls.setLocale,
+    useRouter: () => ({ back: calls.back, push: calls.push, replace: calls.replace }),
+    usePathname: () => options.pathname ?? "/settings",
+    useAppStore: (select: (value: typeof store) => unknown) => select(store),
+    useAppearanceStore: (select: (value: Props) => unknown) => select({ preference: "system", setPreference: calls.setAppearance }),
+    useSafeAreaInsets: () => ({ top: 20, bottom: 12, left: 0, right: 0 }),
+    useWindowDimensions: () => ({ width: 390, height: 844 }), useReducedMotion: () => false,
+    useState: () => [name === "DrawerHost" ? options.open ?? true : options.me ?? null, calls.setState],
+    useRef: (value: unknown) => ({ current: value }), useCallback: (fn: unknown) => fn,
+    useEffect: (fn: () => unknown) => { effects.push(fn); },
+    useDrawerChrome: () => options.chrome ?? null, DRAWER_BUTTON_INSET: 66,
+    DrawerChromeContext: { Provider: "DrawerChromeProvider" }, DRAWER_ITEMS, isItemActive,
+    Animated: { Value, timing: calls.timing }, BackHandler: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
+    Haptics: { selectionAsync: calls.selection, notificationAsync: calls.notification, NotificationFeedbackType: { Warning: "warning" } },
+    Alert: { alert: calls.alert }, api: { me: calls.apiMe },
+    isCanonicalPaidPlan: (plan: unknown) => plan === "TEAM",
+    revokePushTokenThenLogout: calls.revokeLogout, openExternalUrl: calls.openExternal,
+    initials, radii: { sm: 10 }, Constants: { expoConfig: { version: "1.0.4" } },
+    ...Object.fromEntries(["View", "Text", "Pressable", "ScrollView", "Switch", "AnimatedView", "Icon", "IconMenu", "IconClose", "BackButton", "BackHeader", "DrawerHost", "MeshBackground", "GlassCard", "LinearGradient", "EmailVerifyBanner", "MoreRow", "Button"].map(value => [value, value])),
+  };
+  const fn = runInNewContext(`${compiled[name]}\n${name};`, context) as (props: Props) => Element;
+  return { tree: fn(props), calls, colors, effects };
+}
+
+const settingsKeys = [
+  "settings.plan", "settings.planUnavailable", "settings.appearance",
+  ...["system", "light", "dark"].map(choice => `settings.appearance.${choice}`),
+  "settings.compPairTitle", "settings.compPairSub", "settings.compApprovalsTitle", "settings.compApprovalsSub",
+  "settings.compMotionTitle", "settings.compMotionSub", "settings.compRedactSub", "settings.compManagedNote",
+  "settings.offline", "settings.offlineSubtitle",
+];
+const expectedNames = ["English", "Türkçe", "Español", "Deutsch", "Français", "العربية"];
+const expectedEnglishNames = ["English", "Turkish", "Spanish", "German", "French", "Arabic · RTL"];
+
+function expectLeading(el: Element, mode: Mode) {
+  expect(el.props.style.textAlign).toBe(mode.os === "web" ? undefined : "left");
+  expect(el.props.style.writingDirection).toBeUndefined();
+}
+
+describe("scoped native RTL chrome", () => {
+  it("touches exactly 21 existing Text slots with web-preserving native leading alignment", () => {
+    const counts: Partial<Record<Screen, number>> = {};
+    for (const [name, source] of Object.entries(sources)) {
+      let count = 0;
+      function visit(node: ts.Node) {
+        if (ts.isJsxElement(node) && node.openingElement.tagName.getText(source) === "Text") {
+          const style = node.openingElement.attributes.properties.find(attr => ts.isJsxAttribute(attr) && attr.name.getText(source) === "style");
+          if (style?.getText(source).includes('textAlign: Platform.OS === "web" ? undefined : "left"')) count++;
+        }
+        ts.forEachChild(node, visit);
+      }
+      visit(source);
+      counts[name as Screen] = count;
+    }
+    expect(counts).toEqual({ DrawerHost: 2, BackHeader: 1, MoreRow: 2, BackButton: 0, SettingsScreen: 14, LanguageScreen: 2 });
+  });
+
+  it.each(modes)("$locale / $os / effective RTL=$rtl emits the correct scoped Text and glyph props", mode => {
+    const drawer = render("DrawerHost", mode, { children: "screen", side: "right" }).tree;
+    for (const key of [...DRAWER_ITEMS.map(item => item.labelKey), "drawer.workspace"]) expectLeading(textNode(drawer, t(key)), mode);
+    for (const value of ["Braavolabs", "fixture@example.test", "FU"]) expect(textNode(drawer, value).props.style.textAlign).toBeUndefined();
+
+    const header = render("BackHeader", mode, { title: t("nav.settings") }).tree;
+    const title = textNode(header, t("nav.settings"));
+    expectLeading(title, mode);
+    expect(title.props.numberOfLines).toBe(1);
+
+    const more = render("MoreRow", mode, { icon: "shield", title: t("settings.aiData"), subtitle: t("settings.aiDataSubtitle") }).tree;
+    expectLeading(textNode(more, t("settings.aiData")), mode);
+    expectLeading(textNode(more, t("settings.aiDataSubtitle")), mode);
+    expect(nodes(more).filter(el => el.type === "Icon").map(el => el.props.name)).toEqual(["shield", mode.rtl ? "chevron_left" : "chevron_right"]);
+    const back = render("BackButton", mode).tree;
+    expect(nodes(back).find(el => el.type === "Icon")?.props.name).toBe(mode.rtl ? "chevron_right" : "chevron_left");
+
+    const settings = render("SettingsScreen", mode).tree;
+    for (const key of settingsKeys) expectLeading(textNode(settings, t(key)), mode);
+    for (const value of ["Fixture User", "fixture@example.test", "FU"]) expect(textNode(settings, value).props.style.textAlign).toBeUndefined();
+    expect(textNode(settings, t("settings.versionStamp", { version: "1.0.4" })).props.style.textAlign).toBe("center");
+    const offline = nodes(settings).find(el => el.type === "Pressable" && el.props.accessibilityLabel === `${t("settings.offline")}, ${t("settings.offlineSubtitle")}`)!;
+    expect(nodes(offline).filter(el => el.type === "Icon").map(el => el.props.name)).toEqual(["shield", mode.rtl ? "chevron_left" : "chevron_right"]);
+
+    const language = render("LanguageScreen", mode).tree;
+    expectLeading(textNode(language, t("settings.language")), mode);
+    expectLeading(textNode(language, t(mode.locale === "ar" ? "language.rtlNote" : "language.note")), mode);
+    const radios = nodes(language).filter(el => el.props.accessibilityRole === "radio");
+    expect(radios.map(el => el.props.accessibilityLabel)).toEqual(expectedNames);
+    radios.forEach((radio, index) => {
+      const texts = nodes(radio).filter(el => el.type === "Text");
+      expect(texts.map(label)).toEqual([expectedNames[index], expectedEnglishNames[index]]);
+      expect(texts.map(el => el.props.style.textAlign)).toEqual([undefined, undefined]);
+      expect(radio.props.accessibilityState.checked).toBe(SUPPORTED_LOCALES[index] === mode.locale);
+    });
+  });
+
+  it.each([false, true])("keeps BackHeader custom nodes and chrome geometry with effective RTL=%s", rtl => {
+    const mode: Mode = { locale: "ar", os: "ios", rtl };
+    const custom = { type: "CustomTitle", props: {}, children: ["unchanged"] };
+    for (const side of ["left", "right", undefined]) {
+      const { tree } = render("BackHeader", mode, { title: custom, trailing: "trailing" }, { chrome: side ? { side } : null });
+      expect(nodes(tree)).toContain(custom);
+      expect(nodes(tree).filter(el => el.type === "Text")).toHaveLength(0);
+      expect(tree.children.at(-1)).toBe("trailing");
+      expect(tree.props.style).toEqual({ paddingTop: 28, paddingHorizontal: 12, paddingBottom: 8, flexDirection: "row", alignItems: "center", gap: 8,
+        ...(side === "right" ? { paddingEnd: 66 } : side === "left" ? { paddingStart: 66 } : {}) });
+    }
+  });
+
+  it.each([false, true])("retains BackButton and MoreRow callbacks, hit areas and pressed styles for RTL=%s", rtl => {
+    const mode: Mode = { locale: "ar", os: "ios", rtl };
+    const custom = vi.fn();
+    const back = render("BackButton", mode, { onPress: custom });
+    back.tree.props.onPress();
+    expect(custom).toHaveBeenCalledTimes(1);
+    expect(back.calls.back).not.toHaveBeenCalled();
+    expect(back.tree.props).toMatchObject({ cssInterop: false, hitSlop: 8, accessibilityRole: "button", accessibilityLabel: t("common.back") });
+    expect(back.tree.props.style({ pressed: true })).toEqual({ opacity: 0.6 });
+    expect(nodes(back.tree).find(el => el.type === "View")?.props.style).toMatchObject({ width: 40, height: 40, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center" });
+    const defaultBack = render("BackButton", mode);
+    defaultBack.tree.props.onPress();
+    expect(defaultBack.calls.back).toHaveBeenCalledTimes(1);
+
+    const pressed = vi.fn();
+    const more = render("MoreRow", mode, { icon: "language", title: "Title", subtitle: "Subtitle", onPress: pressed, isLast: true });
+    more.tree.props.onPress();
+    expect(more.calls.selection).toHaveBeenCalledTimes(1);
+    expect(pressed).toHaveBeenCalledTimes(1);
+    expect(more.tree.props).toMatchObject({ cssInterop: false, accessibilityRole: "button", accessibilityLabel: "Title, Subtitle" });
+    expect(more.tree.props.style({ pressed: true })).toEqual({ opacity: 0.7, borderBottomWidth: 0, borderBottomColor: "color:glassBorder", minHeight: 44 });
+  });
+
+  it.each(SUPPORTED_LOCALES)("%s keeps settings and locale selection controls wired to their existing callbacks", locale => {
+    const mode: Mode = { locale, os: "ios", rtl: locale === "ar" };
+    const settings = render("SettingsScreen", mode);
+    const all = nodes(settings.tree);
+    const switches = all.filter(el => el.type === "Switch");
+    expect(switches.map(el => el.props.accessibilityLabel)).toEqual([t("settings.compApprovalsTitle"), t("settings.compMotionTitle")]);
+    expect(switches.map(el => el.props.value)).toEqual([true, false]);
+    switches[0].props.onValueChange(false); switches[1].props.onValueChange(true);
+    expect(settings.calls.approvals).toHaveBeenCalledExactlyOnceWith(false);
+    expect(settings.calls.motion).toHaveBeenCalledExactlyOnceWith(true);
+    const appearance = all.filter(el => el.props.accessibilityRole === "radio");
+    appearance.forEach(el => el.props.onPress());
+    expect(settings.calls.setAppearance.mock.calls).toEqual([["system"], ["light"], ["dark"]]);
+    const more = all.filter(el => el.type === "MoreRow");
+    expect(more).toHaveLength(7);
+    more.forEach(el => el.props.onPress());
+    const offline = all.find(el => el.props.accessibilityLabel === `${t("settings.offline")}, ${t("settings.offlineSubtitle")}`)!;
+    offline.props.onPress();
+    expect(settings.calls.push.mock.calls.map(args => args[0])).toEqual(["/settings/notifications", "/settings/plans", "/settings/ai-data", "/settings/language", "/settings/delete-account", "/settings/offline"]);
+    expect(settings.calls.openExternal.mock.calls).toEqual([["https://app.braavolabs.com"], ["https://braavolabs.com"]]);
+    const logout = all.find(el => el.type === "Button" && label(el) === t("auth.signOut"))!;
+    expect(logout.props).toMatchObject({ variant: "ghost", fullWidth: true, icon: "logout", style: { marginBottom: 16 } });
+    logout.props.onPress();
+    expect(settings.calls.clearAuth).not.toHaveBeenCalled();
+    expect(settings.calls.alert.mock.calls[0].slice(0, 2)).toEqual([t("logout.title"), t("logout.body")]);
+    settings.calls.alert.mock.calls[0][2].find((choice: Props) => choice.style === "destructive").onPress();
+    expect(settings.calls.revokeLogout).toHaveBeenCalledExactlyOnceWith("fixture-token");
+    expect(settings.calls.clearAuth).toHaveBeenCalledTimes(1);
+    expect(settings.calls.replace).toHaveBeenCalledExactlyOnceWith("/(auth)/login");
+    expect(settings.calls.apiMe).not.toHaveBeenCalled();
+
+    const language = render("LanguageScreen", mode);
+    const radios = nodes(language.tree).filter(el => el.props.accessibilityRole === "radio");
+    radios.forEach(el => el.props.onPress());
+    expect(language.calls.setLocale.mock.calls).toEqual(SUPPORTED_LOCALES.map(code => [code]));
+    expect(language.calls.selection).toHaveBeenCalledTimes(6);
+    expect(nodes(language.tree).filter(el => el.type === "Icon" && el.props.name === "check_circle")).toHaveLength(1);
+    expect(nodes(language.tree).filter(el => el.type === "Icon" && el.props.name === "format_textdirection_r_to_l")).toHaveLength(locale === "ar" ? 0 : 1);
+    radios.forEach(el => expect(el.props.style({ pressed: true })).toMatchObject({ minHeight: 52, paddingHorizontal: 14, paddingVertical: 14, flexDirection: "row", gap: 12, opacity: 0.7 }));
+  });
+
+  it("keeps a canonical paid plan label, profile values and non-mutating render", () => {
+    const mode: Mode = { locale: "tr", os: "ios", rtl: false };
+    const { tree, calls } = render("SettingsScreen", mode, {}, { me: { name: "Actual Name", email: "actual@example.test", tenant: { plan: "TEAM" }, emailVerifiedAt: "fixture" } });
+    expectLeading(textNode(tree, "TEAM"), mode);
+    expect(textNode(tree, "Actual Name").props.style.textAlign).toBeUndefined();
+    expect(textNode(tree, "actual@example.test").props.style.textAlign).toBeUndefined();
+    expect(calls.apiMe).not.toHaveBeenCalled();
+    expect(calls.clearAuth).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("retains drawer active/push/replace/close and slide policy for RTL=%s", rtl => {
+    const mode: Mode = { locale: "ar", os: "ios", rtl };
+    const { tree, calls, effects } = render("DrawerHost", mode, { side: "right", children: "screen" });
+    const items = nodes(tree).filter(el => el.type === "Pressable" && el.props.accessibilityState);
+    expect(items).toHaveLength(DRAWER_ITEMS.length);
+    items.forEach((el, index) => {
+      expect(el.props.accessibilityLabel).toBe(t(DRAWER_ITEMS[index].labelKey));
+      el.props.onPress();
+    });
+    expect(calls.push.mock.calls).toEqual([["/chat"], ["/companion"]]);
+    expect(calls.replace.mock.calls).toEqual(DRAWER_ITEMS.filter(item => item.route.startsWith("/(tabs)")).map(item => [item.route]));
+    expect(calls.setState.mock.calls).toEqual(DRAWER_ITEMS.map(() => [false]));
+    const panel = nodes(tree).find(el => el.type === "AnimatedView" && el.props.style.transform)!;
+    expect(panel.props.style).toMatchObject({ start: 0, width: 335.4, overflow: "hidden", paddingHorizontal: 14, paddingTop: 24, paddingBottom: 14 });
+    expect(panel.props.style.transform[0].translateX.range).toEqual({ inputRange: [0, 1], outputRange: [rtl ? 335.4 : -335.4, 0] });
+    effects[0]();
+    expect(calls.timing.mock.calls[0][1]).toEqual({ toValue: 1, duration: 220, useNativeDriver: true });
+    const close = nodes(tree).filter(el => el.type === "Pressable" && el.props.accessibilityLabel === t("drawer.closeA11y"));
+    expect(close).toHaveLength(2);
+    close.forEach(el => el.props.onPress());
+    expect(calls.setState).toHaveBeenCalledTimes(DRAWER_ITEMS.length + 2);
+  });
+});
+
+describe("installed native alignment conversion guard", () => {
+  it("uses RN 0.81.5 iOS conversion and the separate Android legacy/TextInput Java helper", () => {
+    const root = "../node_modules/react-native/";
+    expect(JSON.parse(readFileSync(new URL(`${root}package.json`, import.meta.url), "utf8")).version).toBe("0.81.5");
+    const ios = readFileSync(new URL(`${root}ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm`, import.meta.url), "utf8");
+    const block = ios.match(/if \(textAttributes\.layoutDirection\.value_or\(LayoutDirection::LeftToRight\) == LayoutDirection::RightToLeft\) \{([\s\S]*?)\n    \}/)?.[1];
+    expect(block).toBeDefined();
+    const convertIOS = runInNewContext(`(textAlignment, rtl) => { const TextAlignment = { Left: "left", Right: "right" }; if (rtl) { ${block!.replaceAll("TextAlignment::", "TextAlignment.")} } return textAlignment; }`) as (value: string, rtl: boolean) => string;
+    const android = readFileSync(new URL(`${root}ReactAndroid/src/main/java/com/facebook/react/views/text/TextAttributeProps.java`, import.meta.url), "utf8");
+    // This helper is used by TextInput; it is not the Fabric Text alignment path.
+    const input = readFileSync(new URL(`${root}ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt`, import.meta.url), "utf8");
+    expect(input).toContain("TextAttributeProps.getTextAlignment(");
+    const left = android.match(/"left"\.equals\(textAlignPropValue\)\) \{\s*return ([^;]+);/)?.[1];
+    const right = android.match(/"right"\.equals\(textAlignPropValue\)\) \{\s*return ([^;]+);/)?.[1];
+    expect(left).toBeDefined(); expect(right).toBeDefined();
+    for (const rtl of [false, true]) {
+      expect(convertIOS("left", rtl)).toBe(rtl ? "right" : "left");
+      expect(convertIOS("right", rtl)).toBe(rtl ? "left" : "right");
+      expect(runInNewContext(left!, { isRTL: rtl, Gravity: { LEFT: "left", RIGHT: "right" } })).toBe(rtl ? "right" : "left");
+      expect(runInNewContext(right!, { isRTL: rtl, Gravity: { LEFT: "left", RIGHT: "right" } })).toBe(rtl ? "left" : "right");
+    }
+    const paragraph = readFileSync(new URL(`${root}ReactCommon/react/renderer/components/text/ParagraphShadowNode.cpp`, import.meta.url), "utf8");
+    expect(paragraph).toMatch(/textAttributes\.layoutDirection\s*=\s*YGNodeLayoutGetDirection\(&yogaNode_\) == YGDirectionRTL\s*\? LayoutDirection::RightToLeft\s*: LayoutDirection::LeftToRight/);
+  });
+});
+
+const rnAndroidRoot = "../node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/text/";
+const androidFabricSources = {
+  manager: "ReactTextViewManager.kt",
+  layout: "TextLayoutManager.kt",
+  view: "ReactTextView.java",
+  update: "ReactTextUpdate.kt",
+  attributes: "TextAttributeProps.java",
+};
+type AndroidFabricSources = Record<keyof typeof androidFabricSources, string>;
+const installedAndroid = Object.fromEntries(Object.entries(androidFabricSources).map(([key, name]) =>
+  [key, readFileSync(new URL(`${rnAndroidRoot}${name}`, import.meta.url), "utf8")])) as AndroidFabricSources;
+
+function kotlinBody(source: string, name: string) {
+  const match = new RegExp(`\\bfun ${name}\\([\\s\\S]*?\\)\\s*:\\s*[\\w.?]+\\s*\\{`).exec(source);
+  if (!match) throw new Error(`Installed Kotlin function missing: ${name}`);
+  const start = match.index + match[0].length;
+  let depth = 1;
+  for (let i = start; i < source.length; i++) {
+    if (source[i] === "{") depth++;
+    if (source[i] === "}" && --depth === 0) return source.slice(start, i);
+  }
+  throw new Error(`Unclosed installed Kotlin function: ${name}`);
+}
+
+const withoutComments = (source: string) => source.replace(/\/\/[^\n]*/g, "");
+const flat = (source: string) => withoutComments(source).replace(/\s+/g, " ").trim();
+
+// Narrow syntax normalization of the installed four functions, not a rewritten
+// alignment algorithm or a Kotlin/native render test. Expressions and branches
+// come from RN bytes; Android's FIRSTSTRONG_LTR result is an explicit fixture.
+function normalizeAlignmentKotlin(body: string) {
+  return withoutComments(body)
+    .replace(/\b(?:val|var)\s+/g, "let ")
+    .replaceAll(".toInt()", "")
+    .replace(/if \(([^()\n]+)\)\s*((?:Layout.Alignment|Gravity)\.\w+)\s*else\s*((?:Layout.Alignment|Gravity)\.\w+)/g, "($1 ? $2 : $3)")
+    .replace(/return when \(alignment\) \{([\s\S]*?)\}/, (_whole, arms: string) => {
+      const cases = arms.trim().split("\n").map(arm => {
+        const match = arm.trim().match(/^(Layout.Alignment.\w+) -> (.+)$/);
+        if (!match) throw new Error(`Unsupported installed Kotlin when arm: ${arm}`);
+        return `case ${match[1]}: return ${match[2]};`;
+      });
+      return `switch (alignment) { ${cases.join(" ")} default: throw new Error("Unknown alignment"); }`;
+    });
+}
+
+class MapBufferFixture {
+  constructor(private entries: Record<number, unknown>) {}
+  get count() { return Object.keys(this.entries).length; }
+  contains(key: number) { return Object.hasOwn(this.entries, key); }
+  getMapBuffer(key: number) {
+    const value = this.entries[key];
+    if (!(value instanceof MapBufferFixture)) throw new Error(`Missing fixture buffer: ${key}`);
+    return value;
+  }
+  getString(key: number) {
+    const value = this.entries[key];
+    if (typeof value !== "string") throw new Error(`Missing fixture string: ${key}`);
+    return value;
+  }
+}
+
+function androidFabricConverter(source: AndroidFabricSources, scriptRTL: boolean) {
+  const signatures = {
+    isRTL: "attributedString",
+    getTextAlignmentAttr: "attributedString",
+    getTextAlignment: "attributedString, spanned, alignmentAttr",
+    getTextGravity: "attributedString, spanned",
+  };
+  const code = Object.entries(signatures).map(([name, args]) =>
+    `function ${name}(${args}) { ${normalizeAlignmentKotlin(kotlinBody(source.layout, name))} }`).join("\n");
+  const direction = source.attributes.match(/public static int getLayoutDirection\(@Nullable String layoutDirection\) \{([\s\S]*?)\n  \}/)?.[1];
+  if (!direction) throw new Error("Installed Java layout-direction converter missing");
+  const directionCode = direction.replace("int androidLayoutDirection;", "let androidLayoutDirection;")
+    .replace(/"(\w+)"\.equals\(layoutDirection\)/g, '(layoutDirection === "$1")');
+  const heuristic = vi.fn(() => scriptRTL);
+  return {
+    heuristic,
+    convert: runInNewContext(`
+      TextAttributeProps.getLayoutDirection = function(layoutDirection) { ${directionCode} };
+      ${code}
+      getTextGravity;
+    `, {
+      AS_KEY_FRAGMENTS: 2, FR_KEY_TEXT_ATTRIBUTES: 5,
+      TextAttributeProps: { TA_KEY_ALIGNMENT: 12, TA_KEY_LAYOUT_DIRECTION: 23 },
+      LayoutDirection: { RTL: "rtl", LTR: "ltr" }, ReactConstants: { UNSET: -1, TAG: "fixture" }, FLog: { w: vi.fn() },
+      Layout: { Alignment: { ALIGN_NORMAL: "normal", ALIGN_OPPOSITE: "opposite", ALIGN_CENTER: "center" } },
+      Gravity: { LEFT: "left", RIGHT: "right", CENTER_HORIZONTAL: "center" },
+      TextDirectionHeuristics: { FIRSTSTRONG_LTR: { isRtl: heuristic } },
+    }) as (attributes: MapBufferFixture, text: string) => string,
+  };
+}
+
+function paragraphBuffer(rtl: boolean, alignment: string | null) {
+  return new MapBufferFixture({ 2: new MapBufferFixture({ 0: new MapBufferFixture({
+    5: new MapBufferFixture({ 23: rtl ? "rtl" : "ltr", ...(alignment === null ? {} : { 12: alignment }) }),
+  }) }) });
+}
+
+const alignmentMatrix = [false, true].flatMap(paragraphRTL => [false, true].flatMap(scriptRTL =>
+  (["left", "right", "center", null] as const).map(alignment => ({ paragraphRTL, scriptRTL, alignment,
+    physical: alignment === "center" ? "center" : (paragraphRTL !== (alignment === "right") ? "right" : "left"),
+  }))));
+
+function assertFabricAndroidContract(source: AndroidFabricSources) {
+  const manager = flat(source.manager), layout = flat(source.layout), view = flat(source.view), update = flat(source.update);
+  expect(manager).toContain("val stateMapBuffer = stateWrapper.stateDataMapBuffer return if (stateMapBuffer != null) { getReactTextUpdate(view, props, stateMapBuffer)");
+  expect(manager).toContain("val attributedString: MapBuffer = state.getMapBuffer(TX_STATE_KEY_ATTRIBUTED_STRING.toInt())");
+  expect(manager).toContain("return ReactTextUpdate( spanned, -1, false, TextLayoutManager.getTextGravity(attributedString, spanned), textBreakStrategy,");
+  expect(manager).toContain("val update = extraData as ReactTextUpdate");
+  expect(manager).toContain("view.setText(update)");
+  expect(update).toContain("public val textAlign: Int");
+  expect(update).toContain("ReactConstants.UNSET.toFloat(), ReactConstants.UNSET.toFloat(), ReactConstants.UNSET.toFloat(), ReactConstants.UNSET.toFloat(), textAlign, textBreakStrategy, justificationMode)");
+  expect(view).toContain("int nextTextAlign = update.getTextAlign(); if (nextTextAlign != getGravityHorizontal()) { setGravityHorizontal(nextTextAlign);");
+  expect(view).toContain("setGravity( (getGravity() & ~Gravity.HORIZONTAL_GRAVITY_MASK & ~Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) | gravityHorizontal);");
+  expect(layout).toContain("val alignment = getTextAlignment(attributedString, text, alignmentAttr)");
+  expect(layout).toContain("return createLayout( text, boring, width, widthYogaMeasureMode, includeFontPadding, textBreakStrategy, hyphenationFrequency, alignment,");
+  expect(layout).toContain(".setAlignment(alignment)");
+  expect(layout).toContain("TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(spanned, 0, spanned.length)");
+  // Numeric fixture keys are tied to the actual MapBuffer schema, not guessed.
+  expect(layout).toContain("const val AS_KEY_FRAGMENTS: Int = 2");
+  expect(layout).toContain("const val FR_KEY_TEXT_ATTRIBUTES: Int = 5");
+  expect(source.attributes).toContain("TA_KEY_ALIGNMENT = 12;");
+  expect(source.attributes).toContain("TA_KEY_LAYOUT_DIRECTION = 23;");
+  for (const row of alignmentMatrix) {
+    const { convert } = androidFabricConverter(source, row.scriptRTL);
+    expect(convert(paragraphBuffer(row.paragraphRTL, row.alignment), row.scriptRTL ? "العربية" : "Latin")).toBe(row.physical);
+  }
+}
+
+const fabricMutations: Array<[string, keyof AndroidFabricSources, string, string]> = [
+  ["Fabric state path", "manager", "stateWrapper.stateDataMapBuffer", "stateWrapper.stateData"],
+  ["manager gravity handoff", "manager", "TextLayoutManager.getTextGravity(attributedString, spanned)", "Gravity.LEFT"],
+  ["alignment attribute", "layout", "return textAttributes.getString(TextAttributeProps.TA_KEY_ALIGNMENT.toInt())", "return null"],
+  ["paragraph direction", "layout", "==\n        LayoutDirection.RTL", "==\n        LayoutDirection.LTR"],
+  ["script direction heuristic", "layout", "TextDirectionHeuristics.FIRSTSTRONG_LTR", "TextDirectionHeuristics.FIRSTSTRONG_RTL"],
+  ["right alignment branch", "layout", 'alignmentAttr == "right"', 'alignmentAttr == "left"'],
+  ["physical gravity", "layout", "ALIGN_NORMAL -> if (swapLeftAndRight) Gravity.RIGHT else Gravity.LEFT", "ALIGN_NORMAL -> if (swapLeftAndRight) Gravity.LEFT else Gravity.RIGHT"],
+  ["measurement alignment", "layout", "getTextAlignment(attributedString, text, alignmentAttr)", "getTextAlignment(attributedString, text, null)"],
+  ["update alignment property", "update", "public val textAlign: Int", "public val ignoredAlign: Int"],
+  ["native view gravity application", "view", "setGravityHorizontal(nextTextAlign);", "setGravityHorizontal(0);"],
+];
+
+describe("Android Fabric Text path mutation rejection", () => {
+  it("accepts the actual installed Fabric state, Kotlin alignment, update and native gravity chain", () => {
+    assertFabricAndroidContract(installedAndroid);
+  });
+  it.each(alignmentMatrix)("extracts Kotlin semantics: paragraphRTL=$paragraphRTL scriptRTL=$scriptRTL alignment=$alignment", row => {
+    const { convert, heuristic } = androidFabricConverter(installedAndroid, row.scriptRTL);
+    const text = row.scriptRTL ? "العربية" : "Latin";
+    expect(convert(paragraphBuffer(row.paragraphRTL, row.alignment), text)).toBe(row.physical);
+    expect(heuristic).toHaveBeenCalledTimes(2);
+    expect(heuristic).toHaveBeenNthCalledWith(1, text, 0, text.length);
+    expect(heuristic).toHaveBeenNthCalledWith(2, text, 0, text.length);
+  });
+  it.each([false, true])("uses the installed missing/empty-fragment and no-direction fallbacks with scriptRTL=%s", scriptRTL => {
+    const { convert } = androidFabricConverter(installedAndroid, scriptRTL);
+    const text = scriptRTL ? "العربية" : "Latin";
+    const buffers = [new MapBufferFixture({}), new MapBufferFixture({ 2: new MapBufferFixture({}) }),
+      new MapBufferFixture({ 2: new MapBufferFixture({ 0: new MapBufferFixture({ 5: new MapBufferFixture({ 12: "left" }) }) }) })];
+    buffers.forEach(buffer => expect(convert(buffer, text)).toBe("left"));
+  });
+  it.each(fabricMutations)("rejects changed %s in installed source", (_name, key, before, after) => {
+    expect(installedAndroid[key]).toContain(before);
+    const changed = { ...installedAndroid, [key]: installedAndroid[key].replaceAll(before, after) };
+    expect(() => assertFabricAndroidContract(changed)).toThrow();
+  });
+});
