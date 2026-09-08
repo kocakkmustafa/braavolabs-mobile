@@ -4,6 +4,7 @@ import {
   Animated,
   BackHandler,
   I18nManager,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -32,8 +33,9 @@ import { initials } from "../lib/format";
  *
  * RTL: lib/i18n.ts flips I18nManager.forceRTL for Arabic (effective after an
  * app restart, like every other RTL surface in this app — see
- * `language.rtlNote`). Flexbox rows and text alignment mirror automatically,
- * but the floating button's screen-edge anchor and the panel's slide
+ * `language.rtlNote`). Flexbox rows mirror automatically; native labels use
+ * explicit leading alignment while web keeps its default. The floating
+ * button's screen-edge anchor and the panel's slide
  * transform are physical values RN does NOT mirror on its own, so both are
  * derived from `isRTL` below (logical `start`/`end` where the style system
  * supports them, a hand-computed sign for the Animated translateX, which has
@@ -196,6 +198,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
         <Text
           // flex so the label wraps inside the row instead of overflowing it.
           style={{
+            textAlign: Platform.OS === "web" ? undefined : "left",
             flex: 1,
             fontSize: 15,
             fontFamily: active ? "Inter_600SemiBold" : "Inter_400Regular",
@@ -322,6 +325,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
 
           <Text
             style={{
+              textAlign: Platform.OS === "web" ? undefined : "left",
               fontSize: 13,
               color: colors.textFaint,
               fontFamily: "Inter_400Regular",

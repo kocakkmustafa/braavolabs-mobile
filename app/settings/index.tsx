@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Alert, I18nManager, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
@@ -182,6 +182,7 @@ export default function SettingsScreen() {
           <GlassCard style={{ marginBottom: 12 }}>
             <Text
               style={{
+                textAlign: Platform.OS === "web" ? undefined : "left",
                 fontSize: 11,
                 fontWeight: "600",
                 fontFamily: "Inter_600SemiBold",
@@ -196,6 +197,7 @@ export default function SettingsScreen() {
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <Text
                 style={{
+                  textAlign: Platform.OS === "web" ? undefined : "left",
                   fontSize: 20,
                   fontWeight: "600",
                   fontFamily: "SpaceGrotesk_700Bold",
@@ -210,7 +212,7 @@ export default function SettingsScreen() {
           </GlassCard>
 
           <GlassCard style={{ marginBottom: 12 }}>
-            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary, marginBottom: 10 }}>
+            <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary, marginBottom: 10 }}>
               {t("settings.appearance")}
             </Text>
             <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
@@ -223,7 +225,7 @@ export default function SettingsScreen() {
                   style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 10,
                     flexDirection: "row", alignItems: "center", gap: 12,
                     backgroundColor: appearance === choice ? colors.selected : "transparent", opacity: pressed ? 0.7 : 1 })}>
-                  <Text style={{ flex: 1, color: colors.textPrimary, fontFamily: "Inter_400Regular", fontSize: 14 }}>
+                  <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", flex: 1, color: colors.textPrimary, fontFamily: "Inter_400Regular", fontSize: 14 }}>
                     {t(`settings.appearance.${choice}`)}
                   </Text>
                   {appearance === choice && <Icon name="check" size={18} color={colors.primary} />}
@@ -238,19 +240,19 @@ export default function SettingsScreen() {
               two switches drive real behavior (approval buttons + motion). */}
           <GlassCard padding={0} style={{ marginBottom: 20 }}>
             <View style={{ paddingHorizontal: 14, paddingVertical: 14, gap: 2, borderBottomWidth: 1, borderBottomColor: colors.outlineVariant }}>
-              <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
+              <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
                 {t("settings.compPairTitle")}
               </Text>
-              <Text style={{ fontSize: 11, color: colors.textMuted, fontFamily: "Inter_400Regular" }}>
+              <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 11, color: colors.textMuted, fontFamily: "Inter_400Regular" }}>
                 {t("settings.compPairSub")}
               </Text>
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 56, borderBottomWidth: 1, borderBottomColor: colors.outlineVariant }}>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
+                <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
                   {t("settings.compApprovalsTitle")}
                 </Text>
-                <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2, fontFamily: "Inter_400Regular" }}>
+                <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 11, color: colors.textMuted, marginTop: 2, fontFamily: "Inter_400Regular" }}>
                   {t("settings.compApprovalsSub")}
                 </Text>
               </View>
@@ -264,10 +266,10 @@ export default function SettingsScreen() {
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 56, borderBottomWidth: 1, borderBottomColor: colors.outlineVariant }}>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
+                <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
                   {t("settings.compMotionTitle")}
                 </Text>
-                <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 2, fontFamily: "Inter_400Regular" }}>
+                <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 11, color: colors.textMuted, marginTop: 2, fontFamily: "Inter_400Regular" }}>
                   {t("settings.compMotionSub")}
                 </Text>
               </View>
@@ -280,10 +282,10 @@ export default function SettingsScreen() {
               />
             </View>
             <View style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 2 }}>
-              <Text style={{ fontSize: 11, color: colors.textMuted, fontFamily: "Inter_400Regular" }}>
+              <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 11, color: colors.textMuted, fontFamily: "Inter_400Regular" }}>
                 {t("settings.compRedactSub")}
               </Text>
-              <Text style={{ fontSize: 11, color: colors.textFaint, fontFamily: "Inter_400Regular", marginTop: 4 }}>
+              <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 11, color: colors.textFaint, fontFamily: "Inter_400Regular", marginTop: 4 }}>
                 {t("settings.compManagedNote")}
               </Text>
             </View>
@@ -327,6 +329,7 @@ export default function SettingsScreen() {
                 <View style={{ flex: 1 }}>
                   <Text
                     style={{
+                      textAlign: Platform.OS === "web" ? undefined : "left",
                       fontSize: 14,
                       fontWeight: "600",
                       fontFamily: "Inter_600SemiBold",
@@ -337,6 +340,7 @@ export default function SettingsScreen() {
                   </Text>
                   <Text
                     style={{
+                      textAlign: Platform.OS === "web" ? undefined : "left",
                       fontSize: 11,
                       color: colors.textMuted,
                       marginTop: 2,
@@ -346,7 +350,7 @@ export default function SettingsScreen() {
                     {t("settings.offlineSubtitle")}
                   </Text>
                 </View>
-                <Icon name="chevron_right" size={20} color={colors.textFaint} />
+                <Icon name={I18nManager.isRTL ? "chevron_left" : "chevron_right"} size={20} color={colors.textFaint} />
               </View>
             </Pressable>
           </GlassCard>

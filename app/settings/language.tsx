@@ -10,7 +10,7 @@ import { useTheme } from "../../lib/useTheme";
  * THE FORGE re-skin: steel rows, arc-active selected locale, check icon.
  */
 
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { radii } from "../../lib/theme";
 import { BackHeader } from "../../components/BackHeader";
@@ -41,6 +41,7 @@ export default function LanguageScreen() {
         {/* ── Section label ───────────────────────────────────────────── */}
         <Text
           style={{
+            textAlign: Platform.OS === "web" ? undefined : "left",
             fontSize: 11,
             fontWeight: "600",
             fontFamily: "Inter_600SemiBold",
@@ -155,6 +156,7 @@ export default function LanguageScreen() {
         {/* ── Footer note ─────────────────────────────────────────────── */}
         <Text
           style={{
+            textAlign: Platform.OS === "web" ? undefined : "left",
             fontSize: 11,
             color: colors.textFaint,
             paddingHorizontal: 4,

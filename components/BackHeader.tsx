@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BackButton } from "./BackButton";
 import { DRAWER_BUTTON_INSET, useDrawerChrome } from "./DrawerHost";
@@ -54,6 +54,7 @@ export function BackHeader({ title, trailing, onBack }: BackHeaderProps) {
           <Text
             numberOfLines={1}
             style={{
+              textAlign: Platform.OS === "web" ? undefined : "left",
               fontFamily: "Inter_700Bold",
               fontWeight: "700",
               fontSize: 20,

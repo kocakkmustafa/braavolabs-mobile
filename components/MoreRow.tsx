@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from "react-native";
+import { I18nManager, Platform, Pressable, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
 import { useTheme } from "../lib/useTheme";
@@ -75,6 +75,7 @@ export function MoreRow({
         <View style={{ flex: 1 }}>
           <Text
             style={{
+              textAlign: Platform.OS === "web" ? undefined : "left",
               fontSize: 14,
               fontWeight: "600",
               fontFamily: "Inter_600SemiBold",
@@ -86,6 +87,7 @@ export function MoreRow({
           {subtitle && (
             <Text
               style={{
+                textAlign: Platform.OS === "web" ? undefined : "left",
                 fontSize: 11,
                 color: colors.textMuted,
                 marginTop: 2,
@@ -96,7 +98,7 @@ export function MoreRow({
             </Text>
           )}
         </View>
-        <Icon name="chevron_right" size={20} color={colors.textFaint} />
+        <Icon name={I18nManager.isRTL ? "chevron_left" : "chevron_right"} size={20} color={colors.textFaint} />
       </View>
     </Pressable>
   );
