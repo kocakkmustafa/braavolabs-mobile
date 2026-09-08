@@ -14,6 +14,8 @@ interface HeaderProps {
   live?: boolean;
   /** Right-aligned slot — usually a profile button or count badge. */
   trailing?: ReactNode;
+  /** Full-width, scroll-hosted layout; opt in only where the screen supports it. */
+  expanded?: boolean;
 }
 
 /**
@@ -21,9 +23,57 @@ interface HeaderProps {
  * safe area + a generous gap so the title sits comfortably below the
  * dynamic island.
  */
-export function Header({ title, subtitle, showLogo, live, trailing }: HeaderProps) {
+export function Header({ title, subtitle, showLogo, live, trailing, expanded = false }: HeaderProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  if (expanded) {
+    return (
+      <View style={{ paddingTop: insets.top + 14, paddingBottom: 12 }}>
+        <View
+          style={{
+            minHeight: 44,
+            paddingStart: 68,
+            paddingEnd: 20,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          {showLogo && <HelmetLogo size={28} glow={false} />}
+          {trailing}
+        </View>
+        <View style={{ paddingHorizontal: 20, marginTop: 12 }}>
+          <Text
+            style={{
+              fontFamily: "Inter_700Bold",
+              fontWeight: "700",
+              fontSize: 26,
+              color: colors.textPrimary,
+              letterSpacing: -0.5,
+            }}
+          >
+            {title}
+          </Text>
+          {subtitle && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+              {live && <StatusDot status="running" ping size={6} />}
+              <Text
+                style={{
+                  flex: 1,
+                  fontSize: 12,
+                  color: colors.textMuted,
+                  fontFamily: "Inter_400Regular",
+                }}
+              >
+                {subtitle}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  }
   return (
     <View
       style={{
