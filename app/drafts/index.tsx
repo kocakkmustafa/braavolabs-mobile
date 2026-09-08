@@ -17,6 +17,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/Button";
 import { FilterPills } from "../../components/FilterPills";
+import { ReportOutputRow } from "../../components/ReportOutput";
 import { useT, errorMessage } from "../../lib/i18n";
 
 export default function DraftsScreen() {
@@ -301,6 +302,8 @@ function DraftCard({
           {draft.content}
         </Text>
       </View>
+
+      <ReportOutputRow target={`draft:${draft.id}`} />
 
       {/* Action row — only for pending drafts */}
       {isPending && (
