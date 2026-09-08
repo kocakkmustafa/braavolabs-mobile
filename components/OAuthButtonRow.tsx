@@ -178,6 +178,7 @@ function ProviderButton({
 }) {
   return (
     <Pressable
+      cssInterop={false}
       onPress={onPress}
       disabled={loading}
       style={({ pressed }) => [

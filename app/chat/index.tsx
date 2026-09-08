@@ -158,6 +158,7 @@ export default function ChatScreen() {
         </View>
 
         <ScrollView
+          cssInterop={false}
           ref={scrollRef}
           contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 18, gap: 18 }}
           keyboardDismissMode="interactive"

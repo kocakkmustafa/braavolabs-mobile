@@ -41,6 +41,7 @@ function SessionRow({ session, onPress }: { session: RelaySession; onPress: () =
 
   return (
     <Pressable
+      cssInterop={false}
       onPress={() => {
         Haptics.selectionAsync();
         onPress();

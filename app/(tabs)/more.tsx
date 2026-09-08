@@ -121,6 +121,7 @@ function ForgeRow({ icon, tone, title, subtitle, badge, isLast, onPress }: Forge
   const { colors } = useTheme();
   return (
     <Pressable
+      cssInterop={false}
       onPress={() => {
         Haptics.selectionAsync();
         onPress?.();

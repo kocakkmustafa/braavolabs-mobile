@@ -245,6 +245,7 @@ export default function WorkflowsScreen() {
 
                   {/* arc pill run button — btn-primary btn-sm */}
                   <Pressable
+                    cssInterop={false}
                     onPress={() => triggerPipelineRun(p)}
                     disabled={isTriggering}
                     accessibilityRole="button"
@@ -396,6 +397,7 @@ function ForgeRow({ children, onPress, borderAccent }: ForgeRowProps) {
   const { colors } = useTheme();
   return (
     <Pressable
+      cssInterop={false}
       onPress={onPress}
       accessibilityRole="button"
       style={({ pressed }) => ({

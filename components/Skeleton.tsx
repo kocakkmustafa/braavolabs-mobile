@@ -1,3 +1,4 @@
+import { AnimatedView } from "./NativeAnimated";
 import { useTheme } from "../lib/useTheme";
 import { useEffect, useRef } from "react";
 import { Animated, DimensionValue, ViewStyle } from "react-native";
@@ -37,7 +38,7 @@ export function Skeleton({ width = "100%", height = 16, radius = 8, style }: Ske
   }, [opacity, reduced]);
 
   return (
-    <Animated.View
+    <AnimatedView
       style={[
         {
           width,

@@ -138,6 +138,7 @@ function EventRow({
               {t("companion.allow")}
             </Button>
             <Pressable
+              cssInterop={false}
               accessibilityRole="button"
               accessibilityLabel={t("companion.deny")}
               onPress={() => onDecide(event.actionId, false)}
@@ -249,6 +250,7 @@ function CompanionSteerComposer({
           onSubmitEditing={onSend}
         />
         <Pressable
+          cssInterop={false}
           onPress={onSend}
           disabled={busy || !value.trim()}
           accessibilityLabel={t("companion.sendSteer")}
@@ -461,6 +463,7 @@ export default function CompanionDetailScreen() {
         }
         trailing={
           <Pressable
+            cssInterop={false}
             onPress={confirmKill}
             disabled={killBusy || !isLive || !approvalsOnPhone}
             accessibilityRole="button"

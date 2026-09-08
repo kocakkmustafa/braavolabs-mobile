@@ -1,3 +1,4 @@
+import { AnimatedImage } from "./NativeAnimated";
 import { useEffect, useRef } from "react";
 import { Animated, Easing } from "react-native";
 
@@ -21,7 +22,7 @@ export function ThinkingCoin({ animate, size = 24 }: { animate: boolean; size?: 
   }, [animate, turn]);
 
   return (
-    <Animated.Image
+    <AnimatedImage
       source={require("../assets/brand/coin-front-a.png")}
       accessible={false}
       accessibilityElementsHidden

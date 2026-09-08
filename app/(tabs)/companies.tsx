@@ -68,6 +68,7 @@ function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }
 
   return (
     <Pressable
+      cssInterop={false}
       onPress={() => {
         Haptics.selectionAsync();
         router.push(`/companies/${company.id}`);
@@ -400,6 +401,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
           {t("common.connErrorSub")}
         </Text>
         <Pressable
+          cssInterop={false}
           onPress={onRetry}
           accessibilityRole="button"
           accessibilityLabel={t("common.retry")}
@@ -466,6 +468,7 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
         {t("common.staleData")}
       </Text>
       <Pressable
+        cssInterop={false}
         onPress={onRetry}
         hitSlop={6}
         accessibilityRole="button"

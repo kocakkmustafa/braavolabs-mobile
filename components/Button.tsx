@@ -46,6 +46,7 @@ export function Button({
 
   return (
     <Pressable
+      cssInterop={false}
       onPress={handlePress}
       disabled={disabled || loading}
       accessibilityRole="button"

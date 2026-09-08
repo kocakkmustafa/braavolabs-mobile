@@ -24,6 +24,7 @@ export function AiDisclosureLink() {
   const t = useT();
   return (
     <Pressable
+      cssInterop={false}
       onPress={() => openExternalUrl("https://braavolabs.com/privacy")}
       accessibilityRole="link"
       accessibilityLabel={t("auth.aiDisclosure")}

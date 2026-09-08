@@ -1,3 +1,4 @@
+import { AnimatedView } from "./NativeAnimated";
 import { useEffect, useRef } from "react";
 import { Animated, Pressable } from "react-native";
 import * as Haptics from "expo-haptics";
@@ -54,7 +55,7 @@ export function Toggle({ value, onValueChange, disabled, accessibilityLabel }: T
       accessibilityLabel={accessibilityLabel ?? t("common.toggle")}
     >
       {/* Track preserves the existing switch geometry. */}
-      <Animated.View
+      <AnimatedView
         style={{
           width: 44,
           height: 26,
@@ -63,7 +64,7 @@ export function Toggle({ value, onValueChange, disabled, accessibilityLabel }: T
           backgroundColor: value ? colors.buttonPrimary : colors.outlineVariant,
         }}
       >
-        <Animated.View
+        <AnimatedView
           style={{
             position: "absolute",
             top: 2,
@@ -74,7 +75,7 @@ export function Toggle({ value, onValueChange, disabled, accessibilityLabel }: T
             transform: [{ translateX: knobX }],
           }}
         />
-      </Animated.View>
+      </AnimatedView>
     </Pressable>
   );
 }

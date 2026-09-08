@@ -1,3 +1,4 @@
+import { AnimatedView } from "./NativeAnimated";
 import { ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   Animated,
@@ -248,7 +249,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
 
       {/* Scrim — tap to close. Kept mounted for the fade-out. Covers the
           full screen symmetrically, so it needs no RTL handling. */}
-      <Animated.View
+      <AnimatedView
         pointerEvents={open ? "auto" : "none"}
         style={{
           position: "absolute",
@@ -266,11 +267,11 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           onPress={() => setOpen(false)}
           style={{ flex: 1 }}
         />
-      </Animated.View>
+      </AnimatedView>
 
       {/* Drawer panel — anchored to the leading edge (start), slides in from
           there; both mirror automatically under RTL. */}
-      <Animated.View
+      <AnimatedView
         pointerEvents={open ? "auto" : "none"}
         style={{
           position: "absolute",
@@ -369,7 +370,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
             {user?.email ?? ""}
           </Text>
         </View>
-      </Animated.View>
+      </AnimatedView>
     </View>
   );
 }

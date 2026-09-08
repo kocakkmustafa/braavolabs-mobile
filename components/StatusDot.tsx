@@ -1,3 +1,4 @@
+import { AnimatedView } from "./NativeAnimated";
 import { useEffect, useRef } from "react";
 import { Animated, View } from "react-native";
 import { useTheme } from "../lib/useTheme";
@@ -88,7 +89,7 @@ export function StatusDot({ status, color, size = 8, ping }: StatusDotProps) {
       }}
     >
       {ping && !reduced && (
-        <Animated.View
+        <AnimatedView
           pointerEvents="none"
           // The ring must START at the dot's own size and grow OUT of it.
           // It used to be laid out at 3× the dot before any scaling, so at

@@ -31,6 +31,7 @@ export function CompanyRow({ company, isLast }: CompanyRowProps) {
 
   return (
     <Pressable
+      cssInterop={false}
       onPress={() => {
         Haptics.selectionAsync();
         router.push(`/companies/${company.id}`);

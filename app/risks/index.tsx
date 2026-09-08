@@ -1,3 +1,4 @@
+import { AnimatedView } from "../../components/NativeAnimated";
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -300,7 +301,7 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
     >
       {/* Flash overlay for new high-severity events */}
       {shouldFlash && (
-        <Animated.View
+        <AnimatedView
           pointerEvents="none"
           style={{
             position: "absolute",
@@ -441,6 +442,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
           {t("common.connErrorSub")}
         </Text>
         <Pressable
+          cssInterop={false}
           onPress={onRetry}
           accessibilityRole="button"
           accessibilityLabel={t("common.retry")}
@@ -507,6 +509,7 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
         {t("common.staleData")}
       </Text>
       <Pressable
+        cssInterop={false}
         onPress={onRetry}
         hitSlop={6}
         accessibilityRole="button"
