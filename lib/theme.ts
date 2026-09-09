@@ -24,6 +24,7 @@ export function describeAction(action: string, palette: ThemeColors = colors): {
     "run.fail": { verb: t("action.failed"), tone: palette.danger },
     "run.failed": { verb: t("action.failed"), tone: palette.danger },
     "run.stop": { verb: t("action.stopped"), tone: palette.danger },
+    "run.steer": { verb: t("action.steerQueued"), tone: palette.textFaint },
     "run_step.complete": { verb: t("action.stepDone"), tone: palette.primary },
     "auth.login": { verb: t("action.signedIn"), tone: palette.textFaint }, // AA-compliant text-dim (ref: F-09)
     "auth.logout": { verb: t("action.signedOut"), tone: palette.textFaint }, // AA-compliant text-dim (ref: F-09)
@@ -34,6 +35,7 @@ export function describeAction(action: string, palette: ThemeColors = colors): {
     "draft.publish": { verb: t("action.published"), tone: palette.primary },
     "company.build": { verb: t("action.built"), tone: palette.primary },
     "company.create": { verb: t("action.created"), tone: palette.primary },
+    "company.archive": { verb: t("status.archived"), tone: palette.textFaint },
     "integration.save": { verb: t("action.connected"), tone: palette.secondary },
     "governance.cost_anomaly": { verb: t("action.riskCaught"), tone: palette.danger },
   };

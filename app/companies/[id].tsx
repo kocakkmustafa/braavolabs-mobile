@@ -1,12 +1,12 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Alert, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type ActivityLog, type Company, type Pipeline } from "../../lib/api";
-import { radii } from "../../lib/theme";
+import { describeAction, radii } from "../../lib/theme";
 import { initials } from "../../lib/format";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
@@ -25,6 +25,8 @@ import { getCompanyPresentation } from "../../lib/presentationLabels";
 
 export default function CompanyDetail() {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.5;
   const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -117,7 +119,7 @@ export default function CompanyDetail() {
           loaded && company ? (
             <View style={{ gap: 2 }}>
               <Text
-                numberOfLines={1}
+                numberOfLines={largeText ? undefined : 1}
                 style={{
                   fontFamily: "SpaceGrotesk_700Bold",
                   fontWeight: "700",
@@ -139,6 +141,8 @@ export default function CompanyDetail() {
                     color: isActive ? colors.purpleBright : colors.textMuted,
                     fontFamily: "Inter_400Regular",
                     letterSpacing: 0,
+                    flexShrink: 1,
+                    minWidth: 0,
                   }}
                 >
                   {t(presentation.labelKey)}
@@ -324,10 +328,13 @@ function AgentCard({
   running: boolean;
 }) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= 1.5;
   return (
     <View
       style={{
-        flex: 1,
+        flexBasis: largeText ? "100%" : "48%",
+        flexGrow: 1,
         minWidth: 0,
         backgroundColor: colors.voidElevated,
         borderRadius: radii.md,
@@ -358,14 +365,12 @@ function AgentCard({
       {/* Label row: agent name + running dot */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Text
-          numberOfLines={1}
           style={{
             flex: 1,
             fontSize: 11,
             fontFamily: "Inter_600SemiBold",
             fontWeight: "600",
             color: colors.textFaint,
-            textTransform: "uppercase",
             letterSpacing: 0,
           }}
         >
@@ -376,7 +381,7 @@ function AgentCard({
 
       {/* Current activity */}
       <Text
-        numberOfLines={2}
+        numberOfLines={largeText ? undefined : 2}
         style={{
           fontSize: 13,
           fontFamily: "Inter_400Regular",
@@ -392,7 +397,7 @@ function AgentCard({
   );
 }
 
-/* ─── Live-activity node row (FORGE .mnode from mock) ─── */
+/* ─── Historical activity node row (FORGE .mnode from mock) ─── */
 function ActivityNode({
   log,
   isLast,
@@ -401,8 +406,7 @@ function ActivityNode({
   isLast: boolean;
 }) {
   const { colors } = useTheme();
-  const isRunning =
-    log.action.includes("start") || log.action.includes("run");
+  const { tone } = describeAction(log.action, colors);
 
   return (
     <View style={{ flexDirection: "row", gap: 12, paddingVertical: 0 }}>
@@ -416,8 +420,7 @@ function ActivityNode({
       >
         {/* Node dot */}
         <StatusDot
-          status={isRunning ? "running" : "completed"}
-          ping={isRunning}
+          color={tone}
           size={8}
         />
         {/* Connector line */}
@@ -439,9 +442,7 @@ function ActivityNode({
         <GlassCard
           padding={12}
           style={{
-            borderColor: isRunning
-              ? colors.warning + "38"
-              : colors.glassBorder,
+            borderColor: colors.glassBorder,
           }}
         >
           <ActivityRow log={log} isLast />

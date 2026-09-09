@@ -28,7 +28,6 @@ export function SectionHead({ title, action, onAction }: SectionHeadProps) {
           fontWeight: "600",
           fontSize: 14,
           color: colors.textSecondary,
-          textTransform: "uppercase",
           letterSpacing: 1.2,
         }}
       >
