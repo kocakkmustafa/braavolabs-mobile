@@ -21,7 +21,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
 import { useT, errorMessage } from "../../lib/i18n";
 import { getAgentActivity } from "../../lib/agentPresentation";
-import { getCompanyPresentation } from "../../lib/presentationLabels";
+import { getCompanyPresentation, getPrimitiveLabel } from "../../lib/presentationLabels";
 
 export default function CompanyDetail() {
   const { colors } = useTheme();
@@ -64,9 +64,14 @@ export default function CompanyDetail() {
 
   const setStatus = async (next: "ACTIVE" | "PAUSED") => {
     if (!token || !id || acting) return;
+    if (!((company?.status === "ACTIVE" && next === "PAUSED") ||
+          (company?.status === "PAUSED" && next === "ACTIVE"))) return;
     setActing(true);
     try {
       const updated = await api.setCompanyStatus(token, id, next);
+      if (updated?.success !== true || updated.status !== next) {
+        throw new Error("COMPANY_STATUS_RESPONSE");
+      }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setCompany((prev) => (prev ? { ...prev, status: updated.status } : prev));
     } catch (e) {
@@ -201,7 +206,7 @@ export default function CompanyDetail() {
                   >
                     {company.primitives.map((p: string, i: number) => (
                       <Pill key={p} tone={i === 0 ? "cyan" : i === 1 ? "purple" : "muted"}>
-                        {p}
+                        {getPrimitiveLabel(p, t)}
                       </Pill>
                     ))}
                   </View>
@@ -253,7 +258,7 @@ export default function CompanyDetail() {
             )}
 
             {/* Pause / Activity ghost-button row (FORGE: .btn-ghost pair) */}
-            {company.status !== "ARCHIVED" && (
+            {(company.status === "ACTIVE" || company.status === "PAUSED") && (
               <View style={{ flexDirection: "row", gap: 10, marginBottom: 20 }}>
                 {company.status === "ACTIVE" ? (
                   <Button

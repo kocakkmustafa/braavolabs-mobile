@@ -36,6 +36,19 @@ export const SUPPORTED_LOCALES: Locale[] = ["en", "tr", "es", "de", "fr", "ar"];
 type Dict = Record<string, string>;
 
 const EN: Dict = {
+  "primitive.acquisition": "Acquisition",
+  "primitive.sales": "Sales",
+  "primitive.delivery": "Delivery",
+  "primitive.content": "Content",
+  "primitive.operations": "Operations",
+  "primitive.finance": "Finance",
+  "primitive.analytics": "Analytics",
+  "primitive.memory": "Memory",
+  "primitive.governance": "Governance",
+  "workflowDetail.companyPaused": "This workspace is paused. Resume it before starting a run.",
+  "workflowDetail.companyArchived": "Archived workspaces cannot start new runs.",
+  "workflowDetail.companyUnavailable": "Workspace status is unavailable. Refresh before starting a run.",
+  "workflowDetail.companyConflict": "This run cannot start in the current workspace state. Refresh to check its status.",
   // Auth
   "auth.signIn": "Sign in",
   "auth.signOut": "Sign out",
@@ -561,6 +574,19 @@ const EN: Dict = {
 };
 
 const TR: Dict = {
+  "primitive.acquisition": "Müşteri edinimi",
+  "primitive.sales": "Satış",
+  "primitive.delivery": "Teslimat",
+  "primitive.content": "İçerik",
+  "primitive.operations": "Operasyonlar",
+  "primitive.finance": "Finans",
+  "primitive.analytics": "Analiz",
+  "primitive.memory": "Bellek",
+  "primitive.governance": "Yönetişim",
+  "workflowDetail.companyPaused": "Bu çalışma alanı duraklatıldı. Çalıştırma başlatmadan önce sürdürün.",
+  "workflowDetail.companyArchived": "Arşivlenmiş çalışma alanlarında yeni çalıştırmalar başlatılamaz.",
+  "workflowDetail.companyUnavailable": "Çalışma alanının durumu alınamadı. Çalıştırma başlatmadan önce yenileyin.",
+  "workflowDetail.companyConflict": "Çalışma alanının mevcut durumunda bu çalıştırma başlatılamaz. Durumu kontrol etmek için yenileyin.",
   "auth.signIn": "Giriş yap",
   "auth.signOut": "Çıkış yap",
   "auth.signUp": "Hesap oluştur",
@@ -1076,6 +1102,19 @@ const TR: Dict = {
 };
 
 const ES: Dict = {
+  "primitive.acquisition": "Captación",
+  "primitive.sales": "Ventas",
+  "primitive.delivery": "Entrega",
+  "primitive.content": "Contenido",
+  "primitive.operations": "Operaciones",
+  "primitive.finance": "Finanzas",
+  "primitive.analytics": "Análisis",
+  "primitive.memory": "Memoria",
+  "primitive.governance": "Gobernanza",
+  "workflowDetail.companyPaused": "Este espacio de trabajo está en pausa. Reanúdalo antes de iniciar una ejecución.",
+  "workflowDetail.companyArchived": "Los espacios de trabajo archivados no pueden iniciar nuevas ejecuciones.",
+  "workflowDetail.companyUnavailable": "El estado del espacio de trabajo no está disponible. Actualiza antes de iniciar una ejecución.",
+  "workflowDetail.companyConflict": "Esta ejecución no puede iniciarse con el estado actual del espacio de trabajo. Actualiza para comprobarlo.",
   "auth.signIn": "Iniciar sesión",
   "auth.signOut": "Cerrar sesión",
   "auth.signUp": "Crear cuenta",
@@ -1591,6 +1630,19 @@ const ES: Dict = {
 };
 
 const DE: Dict = {
+  "primitive.acquisition": "Kundengewinnung",
+  "primitive.sales": "Vertrieb",
+  "primitive.delivery": "Auslieferung",
+  "primitive.content": "Inhalte",
+  "primitive.operations": "Betrieb",
+  "primitive.finance": "Finanzen",
+  "primitive.analytics": "Analysen",
+  "primitive.memory": "Gedächtnis",
+  "primitive.governance": "Governance",
+  "workflowDetail.companyPaused": "Dieser Arbeitsbereich ist pausiert. Setze ihn fort, bevor du einen Lauf startest.",
+  "workflowDetail.companyArchived": "Archivierte Arbeitsbereiche können keine neuen Läufe starten.",
+  "workflowDetail.companyUnavailable": "Der Status des Arbeitsbereichs ist nicht verfügbar. Aktualisiere die Ansicht, bevor du einen Lauf startest.",
+  "workflowDetail.companyConflict": "Dieser Lauf kann im aktuellen Zustand des Arbeitsbereichs nicht starten. Aktualisiere die Ansicht, um den Status zu prüfen.",
   "auth.signIn": "Anmelden",
   "auth.signOut": "Abmelden",
   "auth.signUp": "Konto erstellen",
@@ -2106,6 +2158,19 @@ const DE: Dict = {
 };
 
 const FR: Dict = {
+  "primitive.acquisition": "Acquisition",
+  "primitive.sales": "Ventes",
+  "primitive.delivery": "Livraison",
+  "primitive.content": "Contenu",
+  "primitive.operations": "Opérations",
+  "primitive.finance": "Finances",
+  "primitive.analytics": "Analyse",
+  "primitive.memory": "Mémoire",
+  "primitive.governance": "Gouvernance",
+  "workflowDetail.companyPaused": "Cet espace de travail est en pause. Reprenez-le avant de lancer une exécution.",
+  "workflowDetail.companyArchived": "Les espaces de travail archivés ne peuvent pas lancer de nouvelles exécutions.",
+  "workflowDetail.companyUnavailable": "Le statut de l’espace de travail est indisponible. Actualisez avant de lancer une exécution.",
+  "workflowDetail.companyConflict": "Cette exécution ne peut pas démarrer dans l’état actuel de l’espace de travail. Actualisez pour vérifier son statut.",
   "auth.signIn": "Se connecter",
   "auth.signOut": "Se déconnecter",
   "auth.signUp": "Créer un compte",
@@ -2621,6 +2686,19 @@ const FR: Dict = {
 };
 
 const AR: Dict = {
+  "primitive.acquisition": "اكتساب العملاء",
+  "primitive.sales": "المبيعات",
+  "primitive.delivery": "التسليم",
+  "primitive.content": "المحتوى",
+  "primitive.operations": "العمليات",
+  "primitive.finance": "الشؤون المالية",
+  "primitive.analytics": "التحليلات",
+  "primitive.memory": "الذاكرة",
+  "primitive.governance": "الحوكمة",
+  "workflowDetail.companyPaused": "مساحة العمل هذه متوقفة مؤقتًا. استأنفها قبل بدء تشغيل جديد.",
+  "workflowDetail.companyArchived": "لا يمكن لمساحات العمل المؤرشفة بدء عمليات تشغيل جديدة.",
+  "workflowDetail.companyUnavailable": "حالة مساحة العمل غير متاحة. حدّث الصفحة قبل بدء تشغيل جديد.",
+  "workflowDetail.companyConflict": "لا يمكن بدء هذا التشغيل في الحالة الحالية لمساحة العمل. حدّث الصفحة للتحقق من حالتها.",
   "auth.signIn": "تسجيل الدخول",
   "auth.signOut": "تسجيل الخروج",
   "auth.signUp": "إنشاء حساب",

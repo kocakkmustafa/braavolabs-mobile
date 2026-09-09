@@ -763,6 +763,7 @@ export default function DashboardScreen() {
             zeros would be fabricated, not observed) ── */}
         {!showConnError && (
           <View
+            key={largeText ? "kpi-large" : "kpi-compact"}
             style={{
               flexDirection: "row",
               flexWrap: "wrap",

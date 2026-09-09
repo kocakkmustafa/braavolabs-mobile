@@ -11,7 +11,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
 
 type Props = Record<string, any>;
-type Node = { type: string; props: Props; children: unknown[] };
+type Node = { type: string; props: Props; children: unknown[]; key?: string };
 type Locale = (typeof SUPPORTED_LOCALES)[number];
 const paths = { header: "../components/Header.tsx", dashboard: "../app/(tabs)/index.tsx", notifications: "../app/settings/notifications.tsx", section: "../components/SectionHead.tsx", language: "../app/settings/language.tsx" };
 const source = Object.fromEntries(Object.entries(paths).map(([key, path]) => [key, readFileSync(new URL(path, import.meta.url), "utf8")])) as Record<keyof typeof paths, string>;
@@ -48,8 +48,11 @@ function textNode(tree: unknown, text: string) {
 const colors = new Proxy({} as Record<string, string>, { get: (_target, key) => `color:${String(key)}` });
 const trailing = { type: "Trailing", props: { marker: "preserve" }, children: [] };
 function element(type: string | ((props: Props) => Node), props: Props | null, ...children: unknown[]): Node {
-  if (typeof type === "function") return { type: type.name, props: props ?? {}, children: [type({ ...props, children })] };
-  return { type, props: props ?? {}, children };
+  // React keeps reconciliation keys outside component props.
+  const { key, ...elementProps } = props ?? {};
+  const identity = key == null ? {} : { key: String(key) };
+  if (typeof type === "function") return { type: type.name, props: elementProps, children: [type({ ...elementProps, children })], ...identity };
+  return { type, props: elementProps, children, ...identity };
 }
 function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
   let cursor = 0;
@@ -202,6 +205,34 @@ describe("expanded Header and dashboard actual TSX", () => {
     const refresh = ofType(result.tree, "ScrollView")[0].props.refreshControl as Node;
     expect(refresh.type).toBe("RefreshControl");
     expect(refresh.props).toMatchObject({ refreshing: false, tintColor: colors.cyanBright, onRefresh: expect.any(Function) });
+  });
+  it.each(SUPPORTED_LOCALES)("%s keys only the KPI subtree by the existing large-text threshold", locale => {
+    setLocale(locale, { persist: false });
+    const keys = [1, 1.499, 1.5, 3.571, 1.499].map(fontScale => {
+      const result = renderDashboard(fontScale);
+      const { tree } = result;
+      const tile = ofType(tree, "KpiTile")[0];
+      const wrapper = nodes(tree).find(node => node.children.includes(tile))!;
+      const grid = nodes(tree).find(node => node.children.includes(wrapper))!;
+      const expectedKey = fontScale >= 1.5 ? "kpi-large" : "kpi-compact";
+      expect(grid.key).toBe(expectedKey);
+      expect(grid.props.key).toBeUndefined();
+      expect(nodes(tree).filter(node => node.key === expectedKey)).toEqual([grid]);
+      expect(ofType(grid, "Header")).toHaveLength(0);
+      expect(ofType(grid, "ScrollView")).toHaveLength(0);
+      expect(tree.key).toBeUndefined();
+      expect(ofType(tree, "Header")[0].key).toBeUndefined();
+      expect(ofType(tree, "ScrollView")[0].key).toBeUndefined();
+      assertDashboardLayout(tree, fontScale >= 1.5);
+      expect(ofType(grid, "KpiTile").map(node => node.props.value)).toEqual([7, "$1.2k", 3, 1]);
+      expect(result.poll).toHaveBeenCalledOnce();
+      expect(result.poll.mock.calls[0][1]).toEqual({ intervalMs: 15000 });
+      expect(result.api).not.toHaveBeenCalled();
+      expect(result.effect).not.toHaveBeenCalled();
+      expect(result.setState).not.toHaveBeenCalled();
+      return grid.key;
+    });
+    expect(keys).toEqual(["kpi-compact", "kpi-compact", "kpi-large", "kpi-large", "kpi-compact"]);
   });
   it.each([1, 3.571].flatMap(fontScale => ["loading", "fresh", "stale", "unreachable"].map(mode => ({ fontScale, mode }))))("preserves $mode data visibility at $fontScale", ({ fontScale, mode }) => {
     const { tree, api } = renderDashboard(fontScale, { loaded: mode !== "loading", error: ["stale", "unreachable"].includes(mode), noData: mode === "unreachable" });
