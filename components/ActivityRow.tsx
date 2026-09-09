@@ -1,4 +1,4 @@
-import { Text, View } from "react-native";
+import { Text, View, useWindowDimensions } from "react-native";
 import { Icon } from "./Icon";
 import { describeAction, iconForAction } from "../lib/theme";
 import { useTheme } from "../lib/useTheme";
@@ -16,6 +16,7 @@ interface ActivityRowProps {
  */
 export function ActivityRow({ log, isLast }: ActivityRowProps) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const { verb, tone } = describeAction(log.action, colors);
   const icon = iconForAction(log.action);
   const rawTarget =
@@ -54,6 +55,7 @@ export function ActivityRow({ log, isLast }: ActivityRowProps) {
       </View>
       <View style={{ flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap" }}>
         <Text
+          key={`activity-copy-${fontScale}`}
           numberOfLines={1}
           style={{
             fontSize: 13,
