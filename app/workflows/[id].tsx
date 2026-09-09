@@ -12,8 +12,9 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
-import { api, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
+import { api, ApiError, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
+import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
 
 import { useReducedMotion } from "../../lib/useReducedMotion";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -341,7 +342,8 @@ export default function WorkflowDetail() {
   }, [load]);
 
   const handleRun = async () => {
-    if (!token || !id) return;
+    if (!token || !id || running) return;
+    if (getCompanyRunBlockKey(pipeline?.company?.status) !== null) return;
     // Apple 5.1.2(i): consent before runs route data to AI providers.
     if (aiConsentAt === null) {
       setConsentSheetVisible(true);
@@ -366,11 +368,15 @@ export default function WorkflowDetail() {
       }
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setFeedback(errorMessage(e, t("workflowDetail.runFailed")));
+      setFeedback(e instanceof ApiError && e.status === 409
+        ? t("workflowDetail.companyConflict")
+        : errorMessage(e, t("workflowDetail.runFailed")));
     } finally {
       setRunning(false);
     }
   };
+
+  const runBlockKey = getCompanyRunBlockKey(pipeline?.company?.status);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
@@ -489,9 +495,18 @@ export default function WorkflowDetail() {
             <CostEstimateRow estimate={estimate} t={t} />
 
             {/* ── Arc-pill run trigger ─────────────────────────────────── */}
+            {runBlockKey && (
+              <GlassCard padding={13} style={{ marginBottom: 10 }}>
+                <Text accessibilityRole="alert" style={{ color: colors.textSecondary, fontFamily: "Inter_400Regular", fontSize: 13, lineHeight: 20 }}>
+                  {t(runBlockKey)}
+                </Text>
+              </GlassCard>
+            )}
             <Button
               onPress={handleRun}
               loading={running}
+              disabled={runBlockKey !== null}
+              accessibilityHint={runBlockKey ? t(runBlockKey) : undefined}
               icon="play_arrow"
               fullWidth
               style={{ marginBottom: 14 }}
@@ -512,7 +527,7 @@ export default function WorkflowDetail() {
                   marginBottom: 16,
                 }}
               >
-                <Icon name="check_circle" size={18} color={colors.cobaltGlow} />
+                <Icon name="info" size={18} color={colors.cobaltGlow} />
                 <Text
                   style={{
                     flex: 1,

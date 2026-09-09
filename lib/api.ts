@@ -719,11 +719,13 @@ export interface Company {
 export interface Pipeline {
   id: string;
   companyId: string;
+  /** Included by GET /pipelines/:id; lists may omit it. Unknown values fail closed. */
+  company?: { status?: string | null } | null;
   name: string;
   description: string | null;
   steps: any[];
   createdAt: string;
-  /** false = switched off; it will not run again regardless of `schedule`. */
+  /** false disables scheduled/webhook triggers, not an explicit manual Run. */
   enabled?: boolean;
   /** Cron expression, e.g. "0 9 * * 1,3,5". null for MANUAL triggers. */
   schedule?: string | null;
@@ -986,11 +988,10 @@ export const api = {
   setCompanyStatus: (
     token: string,
     id: string,
-    status: "ACTIVE" | "PAUSED" | "DRAFT" | "ARCHIVED",
+    status: "ACTIVE" | "PAUSED",
   ) =>
-    apiFetch<Company>(`/companies/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
+    apiFetch<{ success: boolean; status: "ACTIVE" | "PAUSED" }>(`/companies/${id}/${status === "PAUSED" ? "pause" : "resume"}`, {
+      method: "POST",
       token,
     }),
   archiveCompany: (token: string, id: string) =>

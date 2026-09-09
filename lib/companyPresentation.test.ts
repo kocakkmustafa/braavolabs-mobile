@@ -79,10 +79,11 @@ function elements(tree: unknown): Node[] {
   return [node, ...node.children.flatMap(elements)];
 }
 
-function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOCALES)[number]; agents?: number; absent?: boolean; loaded?: boolean; acting?: boolean; fontScale?: number } = {}) {
+function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOCALES)[number]; agents?: number; absent?: boolean; loaded?: boolean; acting?: boolean; fontScale?: number; primitives?: string[] } = {}) {
   setLocale(options.locale ?? "en", { persist: false });
   const company = options.absent ? null : {
-    id: "company-id", name: "Fixture company", status, description: null,
+    id: "company-id", name: "Fixture company", status, description: options.primitives ? "Customer description unchanged" : null,
+    primitives: options.primitives ?? [],
     agents: Array.from({ length: options.agents ?? 0 }, (_, i) => ({ id: `agent-${i}`, name: `Agent ${i}`, status: "IDLE" })),
     pipelines: [],
     // Deliberately different from agents.length: preserve the existing count source.
@@ -93,7 +94,7 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
   const alert = vi.fn<(title: string, body: string, buttons: AlertButton[]) => void>();
   const api = {
     getCompany: vi.fn(), companyActivity: vi.fn(),
-    setCompanyStatus: vi.fn(async (_token: string, _id: string, next: string) => ({ status: next })),
+    setCompanyStatus: vi.fn(async (_token: string, _id: string, next: string) => ({ success: true, status: next })),
     archiveCompany: vi.fn(async () => undefined),
   };
   const back = vi.fn();
@@ -104,11 +105,15 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
     Fragment: "Fragment",
     useTheme: () => ({ colors }), useT: () => t,
     useWindowDimensions: () => ({ fontScale: options.fontScale ?? 1 }),
-    useState: () => [state[stateIndex++], vi.fn()],
+    useState: () => {
+      const index = stateIndex++;
+      return [state[index], (next: unknown) => { state[index] = typeof next === "function" ? next(state[index]) : next; }];
+    },
     useCallback: (callback: unknown) => callback, useEffect: effect,
     useLocalSearchParams: () => ({ id: "company-id" }), useRouter: () => ({ back }),
     useAppStore: (selector: (store: { token: string }) => unknown) => selector({ token: "fixture-only-token" }),
     getCompanyPresentation: presentation.getCompanyPresentation,
+    getPrimitiveLabel: presentation.getPrimitiveLabel,
     getAgentActivity: () => "Idle", radii: { lg: 16 }, api, Alert: { alert },
     Haptics: { notificationAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Warning: "warning", Error: "error" } },
     errorMessage: (_error: unknown, fallback: string) => fallback,
@@ -119,7 +124,8 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
   expect(header).toBeDefined();
   const title = elements(header!.props.title);
   const titleTexts = title.filter(node => node.type === "Text");
-  return { nodes, header: header!, title, titleTexts, api, alert, back };
+  const rerender = () => { stateIndex = 0; return elements(render()); };
+  return { nodes, header: header!, title, titleTexts, api, alert, back, company, state, rerender };
 }
 
 describe("company status presentation", () => {
@@ -133,7 +139,7 @@ describe("company status presentation", () => {
 
 describe("actual company detail TSX header", () => {
   it("imports the shared company presentation helper", () => {
-    expect(text).toMatch(/import\s*\{\s*getCompanyPresentation\s*\}\s*from\s*["']\.\.\/\.\.\/lib\/presentationLabels["']/);
+    expect(text).toMatch(/import\s*\{[^}]*\bgetCompanyPresentation\b[^}]*\}\s*from\s*["']\.\.\/\.\.\/lib\/presentationLabels["']/);
   });
   it.each(SUPPORTED_LOCALES.flatMap(locale => states.map(([status, , dotStatus], index) => ({ locale, status, dotStatus, index }))))(
     "$locale $status has no live ping and preserves header geometry/count", ({ locale, status, dotStatus, index }) => {
@@ -177,19 +183,26 @@ describe("actual company detail TSX header", () => {
     expect(nodes.filter(node => node.type === "Skeleton")).toHaveLength(options.loaded === false ? 3 : 0);
   });
 
-  it.each([...states.map(([status]) => status), "IDLE"])("retains the existing action/archive guards for %s", async status => {
+  it.each([...states.map(([status]) => status), "IDLE"])("offers only valid lifecycle transitions and preserves archive for %s", async status => {
     const { nodes, api, alert, back } = renderDetail(status);
     const buttons = nodes.filter(node => node.type === "Button");
     if (status === "ARCHIVED") {
       expect(buttons).toEqual([]);
       return;
     }
-    expect(buttons.map(node => node.children.join(""))).toEqual([t(status === "ACTIVE" ? "companyDetail.pause" : "companyDetail.resume"), t("companyDetail.archive")]);
-    expect(buttons[0].props).toMatchObject({ variant: "ghost", icon: status === "ACTIVE" ? "pause" : "play_arrow", loading: false, style: { flex: 1 }, fullWidth: true });
-    await (buttons[0].props.onPress as () => Promise<void>)();
-    expect(api.setCompanyStatus).toHaveBeenCalledExactlyOnceWith("fixture-only-token", "company-id", status === "ACTIVE" ? "PAUSED" : "ACTIVE");
-    expect(buttons[1].props).toMatchObject({ variant: "danger", icon: "archive", disabled: false, fullWidth: true, style: { marginTop: 4 } });
-    (buttons[1].props.onPress as () => void)();
+    const canToggle = status === "ACTIVE" || status === "PAUSED";
+    expect(buttons.map(node => node.children.join(""))).toEqual([
+      ...(canToggle ? [t(status === "ACTIVE" ? "companyDetail.pause" : "companyDetail.resume")] : []),
+      t("companyDetail.archive"),
+    ]);
+    if (canToggle) {
+      expect(buttons[0].props).toMatchObject({ variant: "ghost", icon: status === "ACTIVE" ? "pause" : "play_arrow", loading: false, style: { flex: 1 }, fullWidth: true });
+      await (buttons[0].props.onPress as () => Promise<void>)();
+      expect(api.setCompanyStatus).toHaveBeenCalledExactlyOnceWith("fixture-only-token", "company-id", status === "ACTIVE" ? "PAUSED" : "ACTIVE");
+    } else expect(api.setCompanyStatus).not.toHaveBeenCalled();
+    const archiveButton = buttons[buttons.length - 1];
+    expect(archiveButton.props).toMatchObject({ variant: "danger", icon: "archive", disabled: false, fullWidth: true, style: { marginTop: 4 } });
+    (archiveButton.props.onPress as () => void)();
     expect(api.archiveCompany).not.toHaveBeenCalled();
     const [title, body, choices] = alert.mock.calls[0];
     expect([title, body]).toEqual([t("companyDetail.archiveTitle"), t("companyDetail.archiveBody")]);
@@ -211,6 +224,49 @@ describe("actual company detail TSX header", () => {
 });
 
 describe("actual company text at the existing accessibility breakpoint", () => {
+  it.each(["ACTIVE", "PAUSED"])("uses verified returned state and updates controls after %s", async status => {
+    const fixture = renderDetail(status);
+    const next = status === "ACTIVE" ? "PAUSED" : "ACTIVE";
+    await (fixture.nodes.find(node => node.type === "Button")!.props.onPress as () => Promise<void>)();
+    expect((fixture.state[0] as { status: string }).status).toBe(next);
+    const labels = fixture.rerender().filter(node => node.type === "Button").map(node => node.children.join(""));
+    expect(labels[0]).toBe(t(next === "ACTIVE" ? "companyDetail.pause" : "companyDetail.resume"));
+  });
+
+  it.each(["PAUSED", "DRAFT", "ARCHIVED", "UNKNOWN", undefined])("a stale ACTIVE closure cannot pause %s", async status => {
+    const fixture = renderDetail("ACTIVE");
+    fixture.company!.status = status;
+    await (fixture.nodes.find(node => node.type === "Button")!.props.onPress as () => Promise<void>)();
+    expect(fixture.api.setCompanyStatus).not.toHaveBeenCalled();
+  });
+
+  it.each([{ success: false, status: "PAUSED" }, { success: true, status: "ACTIVE" }, { success: true }, null])("does not invent success for invalid lifecycle response %j", async response => {
+    const fixture = renderDetail("ACTIVE");
+    fixture.api.setCompanyStatus.mockResolvedValueOnce(response as never);
+    await (fixture.nodes.find(node => node.type === "Button")!.props.onPress as () => Promise<void>)();
+    expect((fixture.state[0] as { status: string }).status).toBe("ACTIVE");
+    expect(fixture.alert).toHaveBeenCalledExactlyOnceWith(t("common.error"), t("companyDetail.updateStatusFailed"));
+    expect(fixture.state[4]).toBe(false);
+  });
+
+  it.each(([
+    ["en", ["Acquisition", "Sales", "Delivery", "Content", "Operations", "Finance", "Analytics", "Memory", "Governance"]],
+    ["tr", ["Müşteri edinimi", "Satış", "Teslimat", "İçerik", "Operasyonlar", "Finans", "Analiz", "Bellek", "Yönetişim"]],
+    ["es", ["Captación", "Ventas", "Entrega", "Contenido", "Operaciones", "Finanzas", "Análisis", "Memoria", "Gobernanza"]],
+    ["de", ["Kundengewinnung", "Vertrieb", "Auslieferung", "Inhalte", "Betrieb", "Finanzen", "Analysen", "Gedächtnis", "Governance"]],
+    ["fr", ["Acquisition", "Ventes", "Livraison", "Contenu", "Opérations", "Finances", "Analyse", "Mémoire", "Gouvernance"]],
+    ["ar", ["اكتساب العملاء", "المبيعات", "التسليم", "المحتوى", "العمليات", "الشؤون المالية", "التحليلات", "الذاكرة", "الحوكمة"]],
+  ] as const))("%s localizes exactly nine fixed primitives and leaves arbitrary labels/names untouched", (locale, labels) => {
+    const known = ["ACQUISITION", "SALES", "DELIVERY", "CONTENT", "OPERATIONS", "FINANCE", "ANALYTICS", "MEMORY", "GOVERNANCE"];
+    const future = ["CUSTOM_PRIMITIVE", "Sales", "__proto__", "constructor", "Customer label — اسم"];
+    const fixture = renderDetail("ACTIVE", { locale, primitives: [...known, ...future] });
+    expect(fixture.nodes.filter(node => node.type === "Pill").map(node => node.children.join(""))).toEqual([...labels, ...future]);
+    expect(fixture.titleTexts[0].children).toEqual(["Fixture company"]);
+    expect(fixture.nodes.some(node => node.type === "Text" && node.children.join("") === "Customer description unchanged")).toBe(true);
+    for (let index = 0; index < known.length; index++) expect(presentation.getPrimitiveLabel(known[index], t)).toBe(labels[index]);
+    for (const value of future) expect(presentation.getPrimitiveLabel(value, t)).toBe(value);
+  });
+
   it.each([1, 1.499, 1.5, 3.571])("scale %s keeps the full title and reserves the status dot", fontScale => {
     const { titleTexts } = renderDetail("ARCHIVED", { fontScale, agents: 3 });
     expect(titleTexts[0].children).toEqual(["Fixture company"]);
