@@ -67,7 +67,9 @@ export function getRiskTypeLabel(type: unknown) {
 }
 
 /** Translate only known product categories; future/user labels remain literal text. */
-export function getPrimitiveLabel(value: string, translate: (key: string) => string): string {
+export function getPrimitiveLabel(value: string, translate: (key: string) => string, uppercaseLocale?: string): string {
   const key = ownValue(PRIMITIVE_LABELS, value);
-  return key ? translate(key) : value;
+  if (!key) return value;
+  const label = translate(key);
+  return uppercaseLocale === undefined ? label : label.toLocaleUpperCase(uppercaseLocale);
 }

@@ -19,7 +19,7 @@ import { PipelineRow } from "../../components/PipelineRow";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
-import { useT, errorMessage } from "../../lib/i18n";
+import { useT, useLocale, errorMessage } from "../../lib/i18n";
 import { getAgentActivity } from "../../lib/agentPresentation";
 import { getCompanyPresentation, getPrimitiveLabel } from "../../lib/presentationLabels";
 
@@ -28,6 +28,7 @@ export default function CompanyDetail() {
   const { fontScale } = useWindowDimensions();
   const largeText = fontScale >= 1.5;
   const t = useT();
+  const locale = useLocale();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const token = useAppStore((s) => s.token);
@@ -205,8 +206,8 @@ export default function CompanyDetail() {
                     }}
                   >
                     {company.primitives.map((p: string, i: number) => (
-                      <Pill key={p} tone={i === 0 ? "cyan" : i === 1 ? "purple" : "muted"}>
-                        {getPrimitiveLabel(p, t)}
+                      <Pill key={p} tone={i === 0 ? "cyan" : i === 1 ? "purple" : "muted"} uppercase={false}>
+                        {getPrimitiveLabel(p, t, locale)}
                       </Pill>
                     ))}
                   </View>

@@ -73,15 +73,15 @@ function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
     ...Object.fromEntries(["View", "Text", "HelmetLogo", "StatusDot", "ScrollView", "Pressable", "RefreshControl", "MeshBackground", "BackHeader", "GlassCard", "Icon", "Toggle", "Skeleton", "SectLabel", "CompanyRow", "ActivityRow", "EmptyState", "ConnErrorCard", "StaleBanner", "ForgeRunRow", "ApprovalCard", "LinearGradient"].map(name => [name, name])),
   } };
 }
-function renderHeader(props: Props, code = headerCode) {
-  const ctx = context();
+function renderHeader(props: Props, code = headerCode, platform = "ios") {
+  const ctx = context(1, [], platform);
   return (runInNewContext(`${code}\nHeader;`, ctx.value) as (props: Props) => Node)(props);
 }
 function renderDashboard(fontScale: number, options: Props = {}, code = dashboardCode) {
   const noData = options.noData ?? false;
-  const state = [noData ? null : { activeRuns: 7, pendingApprovals: 3 }, null, noData ? null : { totalCostUsd: 1200 },
+  const state = [noData ? null : (options.health ?? { activeRuns: 7, pendingApprovals: 3 }), null, noData ? null : { totalCostUsd: 1200 },
     noData ? [] : [{ id: "company" }], [], null, [], [], options.loaded ?? true, options.error ?? false, false];
-  const ctx = context(fontScale, state);
+  const ctx = context(fontScale, state, options.platform ?? "ios");
   const tree = (runInNewContext(`${headerCode}\n${code}\nDashboardScreen;`, ctx.value) as () => Node)();
   return { tree, ...ctx.calls };
 }
@@ -110,6 +110,18 @@ function assertDashboardLayout(tree: Node, large: boolean) {
     expect(textNode(tile, tile.props.label).props.numberOfLines).toBe(large ? undefined : 2);
   });
   expect(tiles.map(tile => tile.props.value)).toEqual([7, "$1.2k", 3, 1]);
+}
+function assertGreeting(tree: Node, text: string, large: boolean, platform = "ios") {
+  const greeting = textNode(tree, text);
+  expect(greeting.key).toBe(large ? "greet-large" : "greet-compact");
+  expect(greeting.props.key).toBeUndefined();
+  expect(ofType(tree, "ScrollView")[0].children).toContain(greeting);
+  expect(nodes(tree).filter(node => node.key === greeting.key)).toEqual([greeting]);
+  expect(greeting.props.style).toEqual({ fontFamily: "SpaceGrotesk_700Bold", fontSize: 12,
+    color: colors.textSecondary, marginTop: 4, marginBottom: 14, letterSpacing: 0,
+    textAlign: platform === "web" ? undefined : "left" });
+  expect(greeting.props.numberOfLines).toBeUndefined();
+  return greeting;
 }
 function assertBanner(tree: Node, large: boolean) {
   const description = textNode(tree, t("notifications.osOffBanner"));
@@ -184,7 +196,7 @@ describe("expanded Header and dashboard actual TSX", () => {
     const tree = renderHeader({ title: t("nav.commandCenter"), subtitle: "fixture subtitle", showLogo: true, live: true, trailing, expanded: true });
     const title = textNode(tree, t("nav.commandCenter"));
     expect(title.props.numberOfLines).toBeUndefined();
-    expect(title.props.style).toEqual({ fontFamily: "Inter_700Bold", fontWeight: "700", fontSize: 26, color: colors.textPrimary, letterSpacing: -0.5 });
+    expect(title.props.style).toEqual({ fontFamily: "Inter_700Bold", fontWeight: "700", fontSize: 26, color: colors.textPrimary, letterSpacing: -0.5, textAlign: "left" });
     const titleParent = nodes(tree).find(node => node.children.includes(title))!;
     expect(titleParent.props.style).toMatchObject({ paddingHorizontal: 20 });
     const row = nodes(tree).find(node => node.children.includes(trailing))!;
@@ -192,6 +204,57 @@ describe("expanded Header and dashboard actual TSX", () => {
     expect(ofType(tree, "HelmetLogo")[0].props).toEqual({ size: 28, glow: false });
     expect(ofType(tree, "StatusDot")[0].props).toEqual({ status: "running", ping: true, size: 6 });
     expect(ofType(tree, "Trailing")).toEqual([trailing]);
+  });
+  it.each(SUPPORTED_LOCALES)("%s applies native-leading only to the expanded title and subtitle", locale => {
+    setLocale(locale, { persist: false });
+    for (const platform of ["ios", "android", "web"]) {
+      const title = t("nav.commandCenter");
+      const subtitle = t("dashboard.liveUpdated", { time: "fixture time" });
+      const tree = renderHeader({ title, subtitle, expanded: true, showLogo: true, live: true, trailing }, headerCode, platform);
+      const texts = [textNode(tree, title), textNode(tree, subtitle)];
+      texts.forEach(node => {
+        expect(node.props.style.textAlign).toBe(platform === "web" ? undefined : "left");
+        expect(node.props.style.writingDirection).toBeUndefined();
+        expect(node.props.style.textTransform).toBeUndefined();
+        expect(node.props.numberOfLines).toBeUndefined();
+      });
+      expect(texts.map(label)).toEqual([title, subtitle]);
+      expect(texts[1].props.style).toMatchObject({ flex: 1, fontSize: 12, color: colors.textMuted, fontFamily: "Inter_400Regular" });
+      const normal = renderHeader({ title, subtitle, trailing }, headerCode, platform);
+      expect(textNode(normal, title).props.style.textAlign).toBeUndefined();
+      expect(textNode(normal, subtitle).props.style.textAlign).toBeUndefined();
+      expect(ofType(tree, "Trailing")).toEqual([trailing]);
+    }
+  });
+  it.each(SUPPORTED_LOCALES)("%s rekeys only the greeting Text at the existing threshold", locale => {
+    setLocale(locale, { persist: false });
+    const text = [t("dashboard.runsStreaming", { n: 7 }), t("dashboard.approvalsWaiting", { n: 3 })].join(" · ");
+    const keys = [1, 1.499, 1.5, 3.571, 1.499].map(fontScale => {
+      const result = renderDashboard(fontScale);
+      const greeting = assertGreeting(result.tree, text, fontScale >= 1.5);
+      expect(result.tree.key).toBeUndefined();
+      expect(ofType(result.tree, "Header")[0].key).toBeUndefined();
+      const scroll = ofType(result.tree, "ScrollView")[0];
+      expect(scroll.key).toBeUndefined();
+      expect(scroll.props.refreshControl.props).toMatchObject({ refreshing: false, onRefresh: expect.any(Function) });
+      assertDashboardLayout(result.tree, fontScale >= 1.5);
+      expect(result.poll).toHaveBeenCalledOnce();
+      expect(result.poll.mock.calls[0][1]).toEqual({ intervalMs: 15000 });
+      expect(result.api).not.toHaveBeenCalled();
+      expect(result.effect).not.toHaveBeenCalled();
+      expect(result.setState).not.toHaveBeenCalled();
+      ofType(result.tree, "Header")[0].props.trailing.props.onPress();
+      expect(result.push).toHaveBeenCalledExactlyOnceWith("/settings");
+      return greeting.key;
+    });
+    expect(keys).toEqual(["greet-compact", "greet-compact", "greet-large", "greet-large", "greet-compact"]);
+    for (const platform of ["ios", "android", "web"]) {
+      for (const fontScale of [1, 3.571]) {
+        const result = renderDashboard(fontScale, { platform, health: { activeRuns: 0, pendingApprovals: 0 } });
+        assertGreeting(result.tree, t("dashboard.updatedAt", { time: "fixture time" }), fontScale >= 1.5, platform);
+        expect(result.api).not.toHaveBeenCalled();
+      }
+    }
   });
   it.each(SUPPORTED_LOCALES.flatMap(locale => [1, 1.499, 1.5, 3.571].map(fontScale => ({ locale, fontScale }))))("$locale scale=$fontScale places one Header and four truthful tiles", ({ locale, fontScale }) => {
     setLocale(locale, { persist: false });
@@ -240,6 +303,8 @@ describe("expanded Header and dashboard actual TSX", () => {
     expect(ofType(tree, "ConnErrorCard")).toHaveLength(mode === "unreachable" ? 1 : 0);
     expect(ofType(tree, "StaleBanner")).toHaveLength(mode === "stale" ? 1 : 0);
     if (mode === "loading") expect(ofType(tree, "Skeleton").length).toBeGreaterThanOrEqual(4);
+    const greetings = nodes(tree).filter(node => node.key === (fontScale >= 1.5 ? "greet-large" : "greet-compact"));
+    expect(greetings).toHaveLength(["loading", "unreachable"].includes(mode) ? 0 : 1);
     expect(api).not.toHaveBeenCalled();
   });
 });
@@ -272,6 +337,13 @@ describe("Notifications actual TSX permission layout", () => {
 });
 
 describe("large-text source mutation rejection", () => {
+  it("rejects removal of the greeting reconciliation key from actual TSX", () => {
+    const before = 'key={largeText ? "greet-large" : "greet-compact"}';
+    expect(source.dashboard).toContain(before);
+    const code = compile(source.dashboard.replace(before, ""), ["KpiTile", "DashboardScreen"]);
+    const result = renderDashboard(3.571, { health: { activeRuns: 0, pendingApprovals: 0 } }, code);
+    expect(() => assertGreeting(result.tree, t("dashboard.updatedAt", { time: "fixture time" }), true)).toThrow();
+  });
   const dashboardMutations = [
     ["threshold includes exactly 1.5", "fontScale >= 1.5", "fontScale > 1.5", 1.5],
     ["expanded header remains in scroll", "{largeText && <View style={{ marginHorizontal: -16 }}>{header}</View>}", "{false && <View style={{ marginHorizontal: -16 }}>{header}</View>}", 3.571],

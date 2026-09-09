@@ -15,7 +15,7 @@ vi.mock("react-native", () => ({
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn(), setItem: vi.fn() },
 }));
-import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
+import { SUPPORTED_LOCALES, getLocale, setLocale, t } from "./i18n";
 
 const states = [
   ["ACTIVE", "status.active", "active"],
@@ -70,6 +70,31 @@ const compiledActivity = ts.transpileModule(activityNode.getText(source), {
 }).outputText;
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] };
+const pillSource = ts.createSourceFile("Pill.tsx", readFileSync(new URL("../components/Pill.tsx", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const pill = pillSource.statements.find(
+  (node): node is ts.FunctionDeclaration => ts.isFunctionDeclaration(node) && node.name?.text === "Pill",
+);
+if (!pill) throw new Error("Pill source function is missing");
+const compiledPill = ts.transpileModule(pill.getText(pillSource), {
+  compilerOptions: {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+    jsx: ts.JsxEmit.React, jsxFactory: "element",
+  },
+}).outputText;
+// Execute the production Pill body, including its final Text props. No native
+// casing is simulated: the caller must supply final text and disable recasing.
+const renderPill = runInNewContext(`${compiledPill}\nPill;`, {
+  exports: {}, View: "View", Text: "Text", useTheme: () => ({ colors: getPalette("light") }),
+  element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
+}) as (props: Record<string, unknown>) => Node;
+
+function finalPillText(node: Node): Node {
+  const tree = renderPill({ ...node.props, children: node.children.length === 1 ? node.children[0] : node.children });
+  const texts = elements(tree).filter(child => child.type === "Text");
+  expect(texts).toHaveLength(1);
+  return texts[0];
+}
+
 type AlertButton = { text: string; style?: string; onPress?: () => void | Promise<void> };
 const colors = { purpleBright: "existing-purple", textMuted: "existing-muted", textPrimary: "existing-primary" };
 function elements(tree: unknown): Node[] {
@@ -103,7 +128,7 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
     exports: {},
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
     Fragment: "Fragment",
-    useTheme: () => ({ colors }), useT: () => t,
+    useTheme: () => ({ colors }), useT: () => t, useLocale: () => getLocale(),
     useWindowDimensions: () => ({ fontScale: options.fontScale ?? 1 }),
     useState: () => {
       const index = stateIndex++;
@@ -250,21 +275,29 @@ describe("actual company text at the existing accessibility breakpoint", () => {
   });
 
   it.each(([
-    ["en", ["Acquisition", "Sales", "Delivery", "Content", "Operations", "Finance", "Analytics", "Memory", "Governance"]],
-    ["tr", ["Müşteri edinimi", "Satış", "Teslimat", "İçerik", "Operasyonlar", "Finans", "Analiz", "Bellek", "Yönetişim"]],
-    ["es", ["Captación", "Ventas", "Entrega", "Contenido", "Operaciones", "Finanzas", "Análisis", "Memoria", "Gobernanza"]],
-    ["de", ["Kundengewinnung", "Vertrieb", "Auslieferung", "Inhalte", "Betrieb", "Finanzen", "Analysen", "Gedächtnis", "Governance"]],
-    ["fr", ["Acquisition", "Ventes", "Livraison", "Contenu", "Opérations", "Finances", "Analyse", "Mémoire", "Gouvernance"]],
-    ["ar", ["اكتساب العملاء", "المبيعات", "التسليم", "المحتوى", "العمليات", "الشؤون المالية", "التحليلات", "الذاكرة", "الحوكمة"]],
-  ] as const))("%s localizes exactly nine fixed primitives and leaves arbitrary labels/names untouched", (locale, labels) => {
+    ["en", ["Acquisition", "Sales", "Delivery", "Content", "Operations", "Finance", "Analytics", "Memory", "Governance"], ["ACQUISITION", "SALES", "DELIVERY", "CONTENT", "OPERATIONS", "FINANCE", "ANALYTICS", "MEMORY", "GOVERNANCE"]],
+    ["tr", ["Müşteri edinimi", "Satış", "Teslimat", "İçerik", "Operasyonlar", "Finans", "Analiz", "Bellek", "Yönetişim"], ["MÜŞTERİ EDİNİMİ", "SATIŞ", "TESLİMAT", "İÇERİK", "OPERASYONLAR", "FİNANS", "ANALİZ", "BELLEK", "YÖNETİŞİM"]],
+    ["es", ["Captación", "Ventas", "Entrega", "Contenido", "Operaciones", "Finanzas", "Análisis", "Memoria", "Gobernanza"], ["CAPTACIÓN", "VENTAS", "ENTREGA", "CONTENIDO", "OPERACIONES", "FINANZAS", "ANÁLISIS", "MEMORIA", "GOBERNANZA"]],
+    ["de", ["Kundengewinnung", "Vertrieb", "Auslieferung", "Inhalte", "Betrieb", "Finanzen", "Analysen", "Gedächtnis", "Governance"], ["KUNDENGEWINNUNG", "VERTRIEB", "AUSLIEFERUNG", "INHALTE", "BETRIEB", "FINANZEN", "ANALYSEN", "GEDÄCHTNIS", "GOVERNANCE"]],
+    ["fr", ["Acquisition", "Ventes", "Livraison", "Contenu", "Opérations", "Finances", "Analyse", "Mémoire", "Gouvernance"], ["ACQUISITION", "VENTES", "LIVRAISON", "CONTENU", "OPÉRATIONS", "FINANCES", "ANALYSE", "MÉMOIRE", "GOUVERNANCE"]],
+    ["ar", ["اكتساب العملاء", "المبيعات", "التسليم", "المحتوى", "العمليات", "الشؤون المالية", "التحليلات", "الذاكرة", "الحوكمة"], ["اكتساب العملاء", "المبيعات", "التسليم", "المحتوى", "العمليات", "الشؤون المالية", "التحليلات", "الذاكرة", "الحوكمة"]],
+  ] as const))("%s localizes exactly nine fixed primitives and leaves arbitrary labels/names untouched", (locale, labels, uppercase) => {
     const known = ["ACQUISITION", "SALES", "DELIVERY", "CONTENT", "OPERATIONS", "FINANCE", "ANALYTICS", "MEMORY", "GOVERNANCE"];
     const future = ["CUSTOM_PRIMITIVE", "Sales", "__proto__", "constructor", "Customer label — اسم"];
     const fixture = renderDetail("ACTIVE", { locale, primitives: [...known, ...future] });
-    expect(fixture.nodes.filter(node => node.type === "Pill").map(node => node.children.join(""))).toEqual([...labels, ...future]);
+    const renderedTexts = fixture.nodes.filter(node => node.type === "Pill").map(finalPillText);
+    expect(renderedTexts.map(node => node.children.join(""))).toEqual([...uppercase, ...future]);
+    for (const node of renderedTexts) expect(node.props.style).toMatchObject({ textTransform: "none" });
     expect(fixture.titleTexts[0].children).toEqual(["Fixture company"]);
     expect(fixture.nodes.some(node => node.type === "Text" && node.children.join("") === "Customer description unchanged")).toBe(true);
-    for (let index = 0; index < known.length; index++) expect(presentation.getPrimitiveLabel(known[index], t)).toBe(labels[index]);
-    for (const value of future) expect(presentation.getPrimitiveLabel(value, t)).toBe(value);
+    for (let index = 0; index < known.length; index++) {
+      expect(presentation.getPrimitiveLabel(known[index], t)).toBe(labels[index]);
+      expect(presentation.getPrimitiveLabel(known[index], t, locale)).toBe(uppercase[index]);
+    }
+    for (const value of future) {
+      expect(presentation.getPrimitiveLabel(value, t)).toBe(value);
+      expect(presentation.getPrimitiveLabel(value, t, locale)).toBe(value);
+    }
   });
 
   it.each([1, 1.499, 1.5, 3.571])("scale %s keeps the full title and reserves the status dot", fontScale => {
@@ -293,6 +326,62 @@ describe("actual company text at the existing accessibility breakpoint", () => {
         expect(elements(tree).filter(node => node.type === "StatusDot").map(node => node.props)).toEqual(running ? [{ status: "running", ping: true, size: 6 }] : []);
       }
     }
+  });
+});
+
+describe("actual primitive Pill Text casing", () => {
+  it.each([
+    ["CONTENT", "İÇERİK"], ["ANALYTICS", "ANALİZ"],
+    ["ACQUISITION", "MÜŞTERİ EDİNİMİ"], ["FINANCE", "FİNANS"],
+  ])("TR %s reaches the final Text as %s without native recasing", (primitive, expected) => {
+    const fixture = renderDetail("ARCHIVED", { locale: "tr", primitives: [primitive] });
+    const node = finalPillText(fixture.nodes.find(child => child.type === "Pill")!);
+    expect(node.children).toEqual([expected]);
+    expect(node.props.style).toMatchObject({ textTransform: "none" });
+    expect(fixture.api.setCompanyStatus).not.toHaveBeenCalled();
+    expect(fixture.api.archiveCompany).not.toHaveBeenCalled();
+  });
+
+  it("uses the current app locale on EN → TR → EN rerenders and preserves custom text", () => {
+    const custom = ["ContentCreator", "İstanbul i ı", "Sales", "__proto__", "constructor", ""];
+    const fixture = renderDetail("ACTIVE", { locale: "en", primitives: ["CONTENT", "FINANCE", ...custom] });
+    for (const [locale, expected] of [
+      ["en", ["CONTENT", "FINANCE"]], ["tr", ["İÇERİK", "FİNANS"]], ["en", ["CONTENT", "FINANCE"]],
+    ] as const) {
+      setLocale(locale, { persist: false });
+      const texts = fixture.rerender().filter(node => node.type === "Pill").map(finalPillText);
+      expect(texts.map(node => node.children.join(""))).toEqual([...expected, ...custom]);
+      for (const node of texts) expect(node.props.style).toMatchObject({ textTransform: "none" });
+    }
+  });
+
+  it.each([undefined, true])("keeps other Pill consumers' uppercase=%s behavior and presentation", uppercase => {
+    const leading: Node = { type: "Icon", props: {}, children: [] };
+    const child: Node = { type: "Text", props: {}, children: ["Unmodified child"] };
+    const tree = renderPill({ children: child, leading, style: { marginTop: 3 }, ...(uppercase === undefined ? {} : { uppercase }) });
+    const palette = getPalette("light");
+    expect(tree.children[0]).toBe(leading);
+    const textNode = tree.children[1] as Node;
+    expect(textNode.children).toEqual([child]);
+    expect(textNode.props.style).toEqual({
+      color: palette.primary, fontSize: 11, fontWeight: "600", fontFamily: "Inter_600SemiBold",
+      letterSpacing: 0.4, textTransform: "uppercase",
+    });
+    expect(tree.props.style).toEqual([{
+      flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 4,
+      borderRadius: 999, backgroundColor: palette.selected, borderWidth: 1,
+      borderColor: palette.glassBorder, alignSelf: "flex-start",
+    }, { marginTop: 3 }]);
+  });
+
+  it("lets an explicit Pill opt-out preserve mixed literal text and its tone", () => {
+    const tree = renderPill({ children: "i ı İ I — اسم", uppercase: false, tone: "muted" });
+    const node = elements(tree).find(child => child.type === "Text")!;
+    expect(node.children).toEqual(["i ı İ I — اسم"]);
+    expect(node.props.style).toEqual({
+      color: getPalette("light").textSecondary, fontSize: 11, fontWeight: "600",
+      fontFamily: "Inter_600SemiBold", letterSpacing: 0.4, textTransform: "none",
+    });
   });
 });
 

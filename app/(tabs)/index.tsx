@@ -746,6 +746,7 @@ export default function DashboardScreen() {
         {/* ── Greeting status line (mono, dim) ── */}
         {loaded && !showConnError && (
           <Text
+            key={largeText ? "greet-large" : "greet-compact"}
             style={{
               fontFamily: "SpaceGrotesk_700Bold",
               fontSize: 12,
@@ -753,6 +754,7 @@ export default function DashboardScreen() {
               marginTop: 4,
               marginBottom: 14,
               letterSpacing: 0,
+              textAlign: Platform.OS === "web" ? undefined : "left",
             }}
           >
             {greetLine}
