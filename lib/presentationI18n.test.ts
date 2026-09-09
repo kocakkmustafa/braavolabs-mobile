@@ -12,6 +12,8 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
 import { getDraftPresentation, getRiskSeverityPresentation, getRiskTypeLabel } from "./presentationLabels";
+import { describeAction } from "./theme";
+import { getPalette } from "./palette";
 
 const expected = {
   en: ["Published", "Critical", "Unknown"],
@@ -44,6 +46,25 @@ function dictionaries() {
 }
 
 describe("presentation labels and full six-locale parity", () => {
+  it.each(([
+    ["en", "Archived", "Steering queued"],
+    ["tr", "Arşivlendi", "Yönlendirme sıraya alındı"],
+    ["es", "Archivado", "Instrucción en cola"],
+    ["de", "Archiviert", "Anweisung eingereiht"],
+    ["fr", "Archivé", "Instruction mise en attente"],
+    ["ar", "مؤرشف", "تمت إضافة التوجيه إلى قائمة الانتظار"],
+  ] as const).flatMap(([locale, archived, queued]) => [
+    { locale, action: "company.archive", verb: archived },
+    { locale, action: "run.steer", verb: queued },
+  ]))("$locale $action names a historical event without asserting execution", ({ locale, action, verb }) => {
+    setLocale(locale, { persist: false });
+    for (const mode of ["light", "dark"] as const) {
+      const palette = getPalette(mode);
+      expect(describeAction(action, palette)).toEqual({ verb, tone: palette.textFaint });
+      expect(describeAction("future.action", palette)).toEqual({ verb: "future · action", tone: palette.textMuted });
+    }
+  });
+
   it.each(SUPPORTED_LOCALES)("%s resolves every actual presentation key without English/key fallback", locale => {
     const dicts = dictionaries();
     const dictionary = dicts[locale]!;

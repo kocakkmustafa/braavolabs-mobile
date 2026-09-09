@@ -46,7 +46,6 @@ export default function LanguageScreen() {
             fontWeight: "600",
             fontFamily: "Inter_600SemiBold",
             color: colors.textFaint,
-            textTransform: "uppercase",
             letterSpacing: 0,
             paddingHorizontal: 4,
             marginBottom: 8,

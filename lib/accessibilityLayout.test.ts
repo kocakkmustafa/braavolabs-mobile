@@ -13,14 +13,14 @@ import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
 type Props = Record<string, any>;
 type Node = { type: string; props: Props; children: unknown[] };
 type Locale = (typeof SUPPORTED_LOCALES)[number];
-const paths = { header: "../components/Header.tsx", dashboard: "../app/(tabs)/index.tsx", notifications: "../app/settings/notifications.tsx" };
+const paths = { header: "../components/Header.tsx", dashboard: "../app/(tabs)/index.tsx", notifications: "../app/settings/notifications.tsx", section: "../components/SectionHead.tsx", language: "../app/settings/language.tsx" };
 const source = Object.fromEntries(Object.entries(paths).map(([key, path]) => [key, readFileSync(new URL(path, import.meta.url), "utf8")])) as Record<keyof typeof paths, string>;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 function compile(text: string, names: string[]) {
   const file = ts.createSourceFile("fixture.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const statements = file.statements.filter(node =>
     (ts.isFunctionDeclaration(node) && names.includes(node.name?.text ?? "")) ||
-    (ts.isVariableStatement(node) && node.declarationList.declarations.some(d => ["CHANNELS", "WEB_DASHBOARD_URL"].includes(d.name.getText(file)))));
+    (ts.isVariableStatement(node) && node.declarationList.declarations.some(d => ["CHANNELS", "WEB_DASHBOARD_URL", "OPTIONS"].includes(d.name.getText(file)))));
   expect(statements.filter(ts.isFunctionDeclaration)).toHaveLength(names.length);
   return ts.transpileModule(statements.map(node => node.getText(file)).join("\n"), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, jsxFactory: "element", jsxFragmentFactory: "Fragment" },
@@ -29,6 +29,9 @@ function compile(text: string, names: string[]) {
 const headerCode = compile(source.header, ["Header"]);
 const dashboardCode = compile(source.dashboard, ["KpiTile", "DashboardScreen"]);
 const notificationCode = compile(source.notifications, ["NotificationsSettings"]);
+const sectLabelCode = compile(source.dashboard, ["SectLabel"]);
+const sectionCode = compile(source.section, ["SectionHead"]);
+const languageCode = compile(source.language, ["LanguageScreen"]);
 function nodes(tree: unknown): Node[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
   if (!tree || typeof tree !== "object" || !("type" in tree)) return [];
@@ -48,12 +51,13 @@ function element(type: string | ((props: Props) => Node), props: Props | null, .
   if (typeof type === "function") return { type: type.name, props: props ?? {}, children: [type({ ...props, children })] };
   return { type, props: props ?? {}, children };
 }
-function context(fontScale = 1, state: unknown[] = []) {
+function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
   let cursor = 0;
   const calls = { push: vi.fn(), replace: vi.fn(), effect: vi.fn(), poll: vi.fn(), openSettings: vi.fn(), permissions: vi.fn(), setState: vi.fn(), updatePrefs: vi.fn(async () => undefined), getPrefs: vi.fn(async () => ({})), api: vi.fn() };
   const api = new Proxy({ getNotificationPrefs: calls.getPrefs, updateNotificationPrefs: calls.updatePrefs }, { get: (target, key) => Reflect.get(target, key) ?? calls.api });
   return { calls, value: {
     exports: {}, element, Fragment: "Fragment", useTheme: () => ({ colors }), useT: () => t,
+    Platform: { OS: platform }, useLocale: () => "tr", setLocale: vi.fn(),
     useWindowDimensions: () => ({ width: 390, height: 844, fontScale, scale: 3 }),
     useSafeAreaInsets: () => ({ top: 20, bottom: 12, left: 0, right: 0 }),
     useRouter: () => ({ push: calls.push, replace: calls.replace }),
@@ -138,6 +142,34 @@ describe("unchanged default Header actual-tree contract", () => {
 });
 
 describe("expanded Header and dashboard actual TSX", () => {
+  it.each(SUPPORTED_LOCALES)("%s preserves translated case and native-leading label alignment", locale => {
+    setLocale(locale, { persist: false });
+    for (const platform of ["ios", "android", "web"]) {
+      const ctx = () => context(1, [], platform).value;
+      const tile = (runInNewContext(`${dashboardCode}\nKpiTile;`, ctx()) as (props: Props) => Node)({ label: t("dashboard.kpiActiveRuns"), value: 7 });
+      const sectionLabel = (runInNewContext(`${sectLabelCode}\nSectLabel;`, ctx()) as (props: Props) => Node)({ children: t("home.activity") });
+      const sectionHead = (runInNewContext(`${sectionCode}\nSectionHead;`, ctx()) as (props: Props) => Node)({ title: t("companyDetail.liveActivity") });
+      const language = (runInNewContext(`${languageCode}\nLanguageScreen;`, ctx()) as () => Node)();
+      const labels = [textNode(tile, t("dashboard.kpiActiveRuns")), textNode(sectionLabel, t("home.activity")), textNode(sectionHead, t("companyDetail.liveActivity")), textNode(language, t("settings.language"))];
+      labels.forEach(node => expect(node.props.style.textTransform).toBeUndefined());
+      labels.slice(0, 2).forEach(node => expect(node.props.style.textAlign).toBe(platform === "web" ? undefined : "left"));
+      expect(textNode(tile, "7").props.style.textAlign).toBeUndefined();
+      expect(labels.map(label)).toEqual(["dashboard.kpiActiveRuns", "home.activity", "companyDetail.liveActivity", "settings.language"].map(key => t(key)));
+      if (locale === "tr") expect(labels.map(label)).toEqual(["Aktif çalıştırmalar", "Etkinlik", "Canlı etkinlik", "Dil"]);
+    }
+  });
+  it.each([1, 1.499, 1.5, 3.571])("scale %s lets original avatar initials grow inside minimum dimensions", fontScale => {
+    const { tree } = renderDashboard(fontScale);
+    const avatar = ofType(tree, "Header")[0].props.trailing;
+    const outer = ofType(avatar, "View")[0];
+    const inner = ofType(avatar, "LinearGradient")[0];
+    for (const [node, size] of [[outer, 40], [inner, 32]] as const) {
+      expect(node.props.style).toMatchObject({ minWidth: size, minHeight: size, padding: 4 });
+      expect(node.props.style.width).toBeUndefined();
+      expect(node.props.style.height).toBeUndefined();
+    }
+    expect(textNode(avatar, initials("Fixture User")).props.style).toMatchObject({ fontSize: 12, fontWeight: "700", fontFamily: "SpaceGrotesk_700Bold" });
+  });
   it.each(SUPPORTED_LOCALES)("%s gives the actual large KpiTile label unlimited lines", locale => {
     setLocale(locale, { persist: false });
     const tile = (runInNewContext(`${dashboardCode}\nKpiTile;`, context().value) as (props: Props) => Node)({ label: t("dashboard.kpiActiveRuns"), value: 7, loaded: true, largeText: true });

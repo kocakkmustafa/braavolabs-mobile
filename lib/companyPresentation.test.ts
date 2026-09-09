@@ -4,6 +4,9 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import * as presentation from "./presentationLabels";
+import { describeAction } from "./theme";
+import { getPalette } from "./palette";
+import type { ActivityLog } from "./api";
 
 vi.mock("react-native", () => ({
   I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() },
@@ -45,6 +48,26 @@ const compiled = ts.transpileModule(detail.getText(source), {
     jsx: ts.JsxEmit.React, jsxFactory: "element", jsxFragmentFactory: "Fragment",
   },
 }).outputText;
+const card = source.statements.find(
+  (node): node is ts.FunctionDeclaration => ts.isFunctionDeclaration(node) && node.name?.text === "AgentCard",
+);
+if (!card) throw new Error("AgentCard source function is missing");
+const compiledCard = ts.transpileModule(card.getText(source), {
+  compilerOptions: {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+    jsx: ts.JsxEmit.React, jsxFactory: "element", jsxFragmentFactory: "Fragment",
+  },
+}).outputText;
+const activityNode = source.statements.find(
+  (node): node is ts.FunctionDeclaration => ts.isFunctionDeclaration(node) && node.name?.text === "ActivityNode",
+);
+if (!activityNode) throw new Error("ActivityNode source function is missing");
+const compiledActivity = ts.transpileModule(activityNode.getText(source), {
+  compilerOptions: {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+    jsx: ts.JsxEmit.React, jsxFactory: "element", jsxFragmentFactory: "Fragment",
+  },
+}).outputText;
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] };
 type AlertButton = { text: string; style?: string; onPress?: () => void | Promise<void> };
@@ -56,7 +79,7 @@ function elements(tree: unknown): Node[] {
   return [node, ...node.children.flatMap(elements)];
 }
 
-function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOCALES)[number]; agents?: number; absent?: boolean; loaded?: boolean; acting?: boolean } = {}) {
+function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOCALES)[number]; agents?: number; absent?: boolean; loaded?: boolean; acting?: boolean; fontScale?: number } = {}) {
   setLocale(options.locale ?? "en", { persist: false });
   const company = options.absent ? null : {
     id: "company-id", name: "Fixture company", status, description: null,
@@ -80,6 +103,7 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
     Fragment: "Fragment",
     useTheme: () => ({ colors }), useT: () => t,
+    useWindowDimensions: () => ({ fontScale: options.fontScale ?? 1 }),
     useState: () => [state[stateIndex++], vi.fn()],
     useCallback: (callback: unknown) => callback, useEffect: effect,
     useLocalSearchParams: () => ({ id: "company-id" }), useRouter: () => ({ back }),
@@ -122,7 +146,7 @@ describe("actual company detail TSX header", () => {
           color: colors.textPrimary, letterSpacing: 0,
         } });
         expect(titleTexts[1].children.join("")).toBe(expectedLabels[locale][index] + (agents ? ` · ${expectedAgentCount[locale]}` : ""));
-        expect(titleTexts[1].props.style).toEqual({ fontSize: 12, color: status === "ACTIVE" ? colors.purpleBright : colors.textMuted, fontFamily: "Inter_400Regular", letterSpacing: 0 });
+        expect(titleTexts[1].props.style).toEqual({ fontSize: 12, color: status === "ACTIVE" ? colors.purpleBright : colors.textMuted, fontFamily: "Inter_400Regular", letterSpacing: 0, flexShrink: 1, minWidth: 0 });
         expect(title.filter(node => node.type === "View").map(node => node.props.style)).toEqual([{ gap: 2 }, { flexDirection: "row", alignItems: "center", gap: 6 }]);
         const dots = title.filter(node => node.type === "StatusDot");
         expect(dots).toHaveLength(1);
@@ -183,5 +207,77 @@ describe("actual company detail TSX header", () => {
     expect(buttons[1].props.disabled).toBe(true);
     await (buttons[0].props.onPress as () => Promise<void>)();
     expect(api.setCompanyStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe("actual company text at the existing accessibility breakpoint", () => {
+  it.each([1, 1.499, 1.5, 3.571])("scale %s keeps the full title and reserves the status dot", fontScale => {
+    const { titleTexts } = renderDetail("ARCHIVED", { fontScale, agents: 3 });
+    expect(titleTexts[0].children).toEqual(["Fixture company"]);
+    expect(titleTexts[0].props.numberOfLines).toBe(fontScale >= 1.5 ? undefined : 1);
+    expect(titleTexts[1].props.style).toMatchObject({ flexShrink: 1, minWidth: 0 });
+  });
+  it.each([1, 1.499, 1.5, 3.571])("scale %s preserves three long arbitrary agent names/activity", fontScale => {
+    const render = runInNewContext(`${compiledCard}\nAgentCard;`, {
+      exports: {}, View: "View", Text: "Text", StatusDot: "StatusDot",
+      element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
+      useTheme: () => ({ colors }), useWindowDimensions: () => ({ fontScale }), radii: { md: 12 },
+    }) as (props: { name: string; activity: string; running: boolean }) => Node;
+    for (const name of ["Content Creator — Customer supplied", "Performance Analyst — Exact Name", "Outreach Specialist — İsim محفوظ"]) {
+      for (const running of [false, true]) {
+        const activity = "Unmodified activity / غير معروف / Bilinmiyor";
+        const tree = render({ name, activity, running });
+        const texts = elements(tree).filter(node => node.type === "Text");
+        expect(tree.props.style).toMatchObject({ flexBasis: fontScale >= 1.5 ? "100%" : "48%", flexGrow: 1, minWidth: 0 });
+        expect((tree.props.style as Record<string, unknown>).flex).toBeUndefined();
+        expect(texts.map(node => node.children)).toEqual([[name], [activity]]);
+        expect(texts[0].props.numberOfLines).toBeUndefined();
+        expect((texts[0].props.style as Record<string, unknown>).textTransform).toBeUndefined();
+        expect(texts[1].props.numberOfLines).toBe(fontScale >= 1.5 ? undefined : 2);
+        expect(elements(tree).filter(node => node.type === "StatusDot").map(node => node.props)).toEqual(running ? [{ status: "running", ping: true, size: 6 }] : []);
+      }
+    }
+  });
+});
+
+describe("actual historical ActivityNode never implies present running state", () => {
+  it.each([
+    "run.start", "run.execute", "run.completed", "run.complete", "run.failed", "run.fail",
+    "run.stop", "run.steer", "run_step.complete", "company.archive", "future.run", "startup.custom",
+  ])("%s preserves action tone, exact log and timeline layout", action => {
+    for (const locale of SUPPORTED_LOCALES) {
+      setLocale(locale, { persist: false });
+      for (const mode of ["light", "dark"] as const) {
+        const palette = getPalette(mode);
+        const classify = vi.fn(describeAction);
+        const render = runInNewContext(`${compiledActivity}\nActivityNode;`, {
+          exports: {}, View: "View", StatusDot: "StatusDot", GlassCard: "GlassCard", ActivityRow: "ActivityRow",
+          element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
+          useTheme: () => ({ colors: palette }), describeAction: classify,
+        }) as (props: { log: ActivityLog; isLast: boolean }) => Node;
+        const log = Object.freeze({ id: "fixture-event", action, actor: "Unmodified actor", payload: Object.freeze({ target: "Exact target — محفوظ" }), createdAt: "2026-09-09T00:00:00Z" });
+        for (const isLast of [false, true]) {
+          classify.mockClear();
+          const tree = render({ log, isLast });
+          const all = elements(tree);
+          const tone = describeAction(action, palette).tone;
+          expect(all.filter(node => node.type === "StatusDot").map(node => node.props)).toEqual([{ color: tone, size: 8 }]);
+          expect(classify).toHaveBeenCalledExactlyOnceWith(action, palette);
+          if (["future.run", "startup.custom"].includes(action)) expect(tone).toBe(palette.textMuted);
+          const rows = all.filter(node => node.type === "ActivityRow");
+          expect(rows).toHaveLength(1);
+          expect(rows[0].props.log).toBe(log);
+          expect(rows[0].props.isLast).toBe(true);
+          const glass = all.filter(node => node.type === "GlassCard");
+          expect(glass).toHaveLength(1);
+          expect(glass[0].props).toEqual({ padding: 12, style: { borderColor: palette.glassBorder } });
+          expect(all.find(node => node.children.includes(glass[0]))!.props.style).toEqual({ flex: 1, paddingBottom: isLast ? 0 : 10 });
+          const views = all.filter(node => node.type === "View");
+          expect(tree.props.style).toEqual({ flexDirection: "row", gap: 12, paddingVertical: 0 });
+          expect(views.find(node => (node.props.style as Record<string, unknown>).width === 28)!.props.style).toEqual({ width: 28, alignItems: "center", paddingTop: 16 });
+          expect(views.filter(node => (node.props.style as Record<string, unknown>).width === 1).map(node => node.props.style)).toEqual(isLast ? [] : [{ flex: 1, width: 1, marginTop: 6, backgroundColor: palette.glassBorder, minHeight: 16 }]);
+        }
+      }
+    }
   });
 });
