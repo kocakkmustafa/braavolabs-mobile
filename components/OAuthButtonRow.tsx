@@ -57,6 +57,9 @@ export function OAuthButtonRow({
   const { colors, isDark } = useTheme();
   const t = useT();
   const [busy, setBusy] = useState<null | "apple" | "google" | "github">(null);
+  const showApple = oauthAvailability.apple && Platform.OS === "ios";
+
+  if (!showApple && !oauthAvailability.google && !oauthAvailability.github) return null;
 
   const wrap = async (
     provider: "apple" | "google" | "github",
@@ -89,7 +92,7 @@ export function OAuthButtonRow({
 
   return (
     <View style={{ gap: 10 }}>
-      {oauthAvailability.apple && Platform.OS === "ios" && (
+      {showApple && (
         <View style={{ height: 50 }}>
           {busy === "apple" ? (
             <View style={[styles.disabledOverlay, { backgroundColor: "#000" }]}>

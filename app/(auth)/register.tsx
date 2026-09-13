@@ -257,7 +257,12 @@ export default function RegisterScreen() {
               secureTextEntry={!showPassword}
               autoComplete="new-password"
               trailing={
-                <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={12}>
+                <Pressable
+                  onPress={() => setShowPassword((v) => !v)}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(showPassword ? "auth.hidePassword" : "auth.showPassword")}
+                >
                   <Icon
                     name={showPassword ? "visibility_off" : "visibility"}
                     size={18}

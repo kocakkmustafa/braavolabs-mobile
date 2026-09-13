@@ -119,6 +119,8 @@ function renderButton(mode: ColorMode, props: Props = {}) {
     Fragment: "Fragment",
     Pressable: "Pressable", View: "View", Text: "Text", Icon: "Icon", ActivityIndicator: "ActivityIndicator",
     useTheme: () => ({ colors: getPalette(mode) }),
+    useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
+    Platform: { OS: "android" },
     Haptics: { impactAsync, ImpactFeedbackStyle: { Light: "light" } },
   }) as (props: Props) => Element;
   const tree = render({ children: "Giriş yap", onPress, ...props });
