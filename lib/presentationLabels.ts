@@ -36,6 +36,14 @@ const RISK_TYPE_LABELS = {
   "run.stop": "risks.typeRunStop",
 } as const;
 
+const PRIMITIVE_LABELS = {
+  ACQUISITION: "primitive.acquisition", SALES: "primitive.sales",
+  DELIVERY: "primitive.delivery", CONTENT: "primitive.content",
+  OPERATIONS: "primitive.operations", FINANCE: "primitive.finance",
+  ANALYTICS: "primitive.analytics", MEMORY: "primitive.memory",
+  GOVERNANCE: "primitive.governance",
+} as const;
+
 function ownValue<T extends object>(mapping: T, value: unknown): T[keyof T] | undefined {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(mapping, value)
     ? mapping[value as keyof T]
@@ -56,4 +64,12 @@ export function getRiskSeverityPresentation(severity: unknown) {
 
 export function getRiskTypeLabel(type: unknown) {
   return ownValue(RISK_TYPE_LABELS, type) ?? "risks.typeUnknown";
+}
+
+/** Translate only known product categories; future/user labels remain literal text. */
+export function getPrimitiveLabel(value: string, translate: (key: string) => string, uppercaseLocale?: string): string {
+  const key = ownValue(PRIMITIVE_LABELS, value);
+  if (!key) return value;
+  const label = translate(key);
+  return uppercaseLocale === undefined ? label : label.toLocaleUpperCase(uppercaseLocale);
 }

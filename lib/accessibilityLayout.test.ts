@@ -11,16 +11,16 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
 
 type Props = Record<string, any>;
-type Node = { type: string; props: Props; children: unknown[] };
+type Node = { type: string; props: Props; children: unknown[]; key?: string };
 type Locale = (typeof SUPPORTED_LOCALES)[number];
-const paths = { header: "../components/Header.tsx", dashboard: "../app/(tabs)/index.tsx", notifications: "../app/settings/notifications.tsx" };
+const paths = { header: "../components/Header.tsx", dashboard: "../app/(tabs)/index.tsx", notifications: "../app/settings/notifications.tsx", section: "../components/SectionHead.tsx", language: "../app/settings/language.tsx" };
 const source = Object.fromEntries(Object.entries(paths).map(([key, path]) => [key, readFileSync(new URL(path, import.meta.url), "utf8")])) as Record<keyof typeof paths, string>;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 function compile(text: string, names: string[]) {
   const file = ts.createSourceFile("fixture.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const statements = file.statements.filter(node =>
     (ts.isFunctionDeclaration(node) && names.includes(node.name?.text ?? "")) ||
-    (ts.isVariableStatement(node) && node.declarationList.declarations.some(d => ["CHANNELS", "WEB_DASHBOARD_URL"].includes(d.name.getText(file)))));
+    (ts.isVariableStatement(node) && node.declarationList.declarations.some(d => ["CHANNELS", "WEB_DASHBOARD_URL", "OPTIONS"].includes(d.name.getText(file)))));
   expect(statements.filter(ts.isFunctionDeclaration)).toHaveLength(names.length);
   return ts.transpileModule(statements.map(node => node.getText(file)).join("\n"), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, jsxFactory: "element", jsxFragmentFactory: "Fragment" },
@@ -29,6 +29,9 @@ function compile(text: string, names: string[]) {
 const headerCode = compile(source.header, ["Header"]);
 const dashboardCode = compile(source.dashboard, ["KpiTile", "DashboardScreen"]);
 const notificationCode = compile(source.notifications, ["NotificationsSettings"]);
+const sectLabelCode = compile(source.dashboard, ["SectLabel"]);
+const sectionCode = compile(source.section, ["SectionHead"]);
+const languageCode = compile(source.language, ["LanguageScreen"]);
 function nodes(tree: unknown): Node[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
   if (!tree || typeof tree !== "object" || !("type" in tree)) return [];
@@ -45,15 +48,19 @@ function textNode(tree: unknown, text: string) {
 const colors = new Proxy({} as Record<string, string>, { get: (_target, key) => `color:${String(key)}` });
 const trailing = { type: "Trailing", props: { marker: "preserve" }, children: [] };
 function element(type: string | ((props: Props) => Node), props: Props | null, ...children: unknown[]): Node {
-  if (typeof type === "function") return { type: type.name, props: props ?? {}, children: [type({ ...props, children })] };
-  return { type, props: props ?? {}, children };
+  // React keeps reconciliation keys outside component props.
+  const { key, ...elementProps } = props ?? {};
+  const identity = key == null ? {} : { key: String(key) };
+  if (typeof type === "function") return { type: type.name, props: elementProps, children: [type({ ...elementProps, children })], ...identity };
+  return { type, props: elementProps, children, ...identity };
 }
-function context(fontScale = 1, state: unknown[] = []) {
+function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
   let cursor = 0;
   const calls = { push: vi.fn(), replace: vi.fn(), effect: vi.fn(), poll: vi.fn(), openSettings: vi.fn(), permissions: vi.fn(), setState: vi.fn(), updatePrefs: vi.fn(async () => undefined), getPrefs: vi.fn(async () => ({})), api: vi.fn() };
   const api = new Proxy({ getNotificationPrefs: calls.getPrefs, updateNotificationPrefs: calls.updatePrefs }, { get: (target, key) => Reflect.get(target, key) ?? calls.api });
   return { calls, value: {
     exports: {}, element, Fragment: "Fragment", useTheme: () => ({ colors }), useT: () => t,
+    Platform: { OS: platform }, useLocale: () => "tr", setLocale: vi.fn(),
     useWindowDimensions: () => ({ width: 390, height: 844, fontScale, scale: 3 }),
     useSafeAreaInsets: () => ({ top: 20, bottom: 12, left: 0, right: 0 }),
     useRouter: () => ({ push: calls.push, replace: calls.replace }),
@@ -66,15 +73,15 @@ function context(fontScale = 1, state: unknown[] = []) {
     ...Object.fromEntries(["View", "Text", "HelmetLogo", "StatusDot", "ScrollView", "Pressable", "RefreshControl", "MeshBackground", "BackHeader", "GlassCard", "Icon", "Toggle", "Skeleton", "SectLabel", "CompanyRow", "ActivityRow", "EmptyState", "ConnErrorCard", "StaleBanner", "ForgeRunRow", "ApprovalCard", "LinearGradient"].map(name => [name, name])),
   } };
 }
-function renderHeader(props: Props, code = headerCode) {
-  const ctx = context();
+function renderHeader(props: Props, code = headerCode, platform = "ios") {
+  const ctx = context(1, [], platform);
   return (runInNewContext(`${code}\nHeader;`, ctx.value) as (props: Props) => Node)(props);
 }
 function renderDashboard(fontScale: number, options: Props = {}, code = dashboardCode) {
   const noData = options.noData ?? false;
-  const state = [noData ? null : { activeRuns: 7, pendingApprovals: 3 }, null, noData ? null : { totalCostUsd: 1200 },
+  const state = [noData ? null : (options.health ?? { activeRuns: 7, pendingApprovals: 3 }), null, noData ? null : { totalCostUsd: 1200 },
     noData ? [] : [{ id: "company" }], [], null, [], [], options.loaded ?? true, options.error ?? false, false];
-  const ctx = context(fontScale, state);
+  const ctx = context(fontScale, state, options.platform ?? "ios");
   const tree = (runInNewContext(`${headerCode}\n${code}\nDashboardScreen;`, ctx.value) as () => Node)();
   return { tree, ...ctx.calls };
 }
@@ -103,6 +110,18 @@ function assertDashboardLayout(tree: Node, large: boolean) {
     expect(textNode(tile, tile.props.label).props.numberOfLines).toBe(large ? undefined : 2);
   });
   expect(tiles.map(tile => tile.props.value)).toEqual([7, "$1.2k", 3, 1]);
+}
+function assertGreeting(tree: Node, text: string, large: boolean, platform = "ios") {
+  const greeting = textNode(tree, text);
+  expect(greeting.key).toBe(large ? "greet-large" : "greet-compact");
+  expect(greeting.props.key).toBeUndefined();
+  expect(ofType(tree, "ScrollView")[0].children).toContain(greeting);
+  expect(nodes(tree).filter(node => node.key === greeting.key)).toEqual([greeting]);
+  expect(greeting.props.style).toEqual({ fontFamily: "SpaceGrotesk_700Bold", fontSize: 12,
+    color: colors.textSecondary, marginTop: 4, marginBottom: 14, letterSpacing: 0,
+    textAlign: platform === "web" ? undefined : "left" });
+  expect(greeting.props.numberOfLines).toBeUndefined();
+  return greeting;
 }
 function assertBanner(tree: Node, large: boolean) {
   const description = textNode(tree, t("notifications.osOffBanner"));
@@ -138,6 +157,34 @@ describe("unchanged default Header actual-tree contract", () => {
 });
 
 describe("expanded Header and dashboard actual TSX", () => {
+  it.each(SUPPORTED_LOCALES)("%s preserves translated case and native-leading label alignment", locale => {
+    setLocale(locale, { persist: false });
+    for (const platform of ["ios", "android", "web"]) {
+      const ctx = () => context(1, [], platform).value;
+      const tile = (runInNewContext(`${dashboardCode}\nKpiTile;`, ctx()) as (props: Props) => Node)({ label: t("dashboard.kpiActiveRuns"), value: 7 });
+      const sectionLabel = (runInNewContext(`${sectLabelCode}\nSectLabel;`, ctx()) as (props: Props) => Node)({ children: t("home.activity") });
+      const sectionHead = (runInNewContext(`${sectionCode}\nSectionHead;`, ctx()) as (props: Props) => Node)({ title: t("companyDetail.liveActivity") });
+      const language = (runInNewContext(`${languageCode}\nLanguageScreen;`, ctx()) as () => Node)();
+      const labels = [textNode(tile, t("dashboard.kpiActiveRuns")), textNode(sectionLabel, t("home.activity")), textNode(sectionHead, t("companyDetail.liveActivity")), textNode(language, t("settings.language"))];
+      labels.forEach(node => expect(node.props.style.textTransform).toBeUndefined());
+      labels.slice(0, 2).forEach(node => expect(node.props.style.textAlign).toBe(platform === "web" ? undefined : "left"));
+      expect(textNode(tile, "7").props.style.textAlign).toBeUndefined();
+      expect(labels.map(label)).toEqual(["dashboard.kpiActiveRuns", "home.activity", "companyDetail.liveActivity", "settings.language"].map(key => t(key)));
+      if (locale === "tr") expect(labels.map(label)).toEqual(["Aktif çalıştırmalar", "Etkinlik", "Canlı etkinlik", "Dil"]);
+    }
+  });
+  it.each([1, 1.499, 1.5, 3.571])("scale %s lets original avatar initials grow inside minimum dimensions", fontScale => {
+    const { tree } = renderDashboard(fontScale);
+    const avatar = ofType(tree, "Header")[0].props.trailing;
+    const outer = ofType(avatar, "View")[0];
+    const inner = ofType(avatar, "LinearGradient")[0];
+    for (const [node, size] of [[outer, 40], [inner, 32]] as const) {
+      expect(node.props.style).toMatchObject({ minWidth: size, minHeight: size, padding: 4 });
+      expect(node.props.style.width).toBeUndefined();
+      expect(node.props.style.height).toBeUndefined();
+    }
+    expect(textNode(avatar, initials("Fixture User")).props.style).toMatchObject({ fontSize: 12, fontWeight: "700", fontFamily: "SpaceGrotesk_700Bold" });
+  });
   it.each(SUPPORTED_LOCALES)("%s gives the actual large KpiTile label unlimited lines", locale => {
     setLocale(locale, { persist: false });
     const tile = (runInNewContext(`${dashboardCode}\nKpiTile;`, context().value) as (props: Props) => Node)({ label: t("dashboard.kpiActiveRuns"), value: 7, loaded: true, largeText: true });
@@ -149,7 +196,7 @@ describe("expanded Header and dashboard actual TSX", () => {
     const tree = renderHeader({ title: t("nav.commandCenter"), subtitle: "fixture subtitle", showLogo: true, live: true, trailing, expanded: true });
     const title = textNode(tree, t("nav.commandCenter"));
     expect(title.props.numberOfLines).toBeUndefined();
-    expect(title.props.style).toEqual({ fontFamily: "Inter_700Bold", fontWeight: "700", fontSize: 26, color: colors.textPrimary, letterSpacing: -0.5 });
+    expect(title.props.style).toEqual({ fontFamily: "Inter_700Bold", fontWeight: "700", fontSize: 26, color: colors.textPrimary, letterSpacing: -0.5, textAlign: "left" });
     const titleParent = nodes(tree).find(node => node.children.includes(title))!;
     expect(titleParent.props.style).toMatchObject({ paddingHorizontal: 20 });
     const row = nodes(tree).find(node => node.children.includes(trailing))!;
@@ -157,6 +204,57 @@ describe("expanded Header and dashboard actual TSX", () => {
     expect(ofType(tree, "HelmetLogo")[0].props).toEqual({ size: 28, glow: false });
     expect(ofType(tree, "StatusDot")[0].props).toEqual({ status: "running", ping: true, size: 6 });
     expect(ofType(tree, "Trailing")).toEqual([trailing]);
+  });
+  it.each(SUPPORTED_LOCALES)("%s applies native-leading only to the expanded title and subtitle", locale => {
+    setLocale(locale, { persist: false });
+    for (const platform of ["ios", "android", "web"]) {
+      const title = t("nav.commandCenter");
+      const subtitle = t("dashboard.liveUpdated", { time: "fixture time" });
+      const tree = renderHeader({ title, subtitle, expanded: true, showLogo: true, live: true, trailing }, headerCode, platform);
+      const texts = [textNode(tree, title), textNode(tree, subtitle)];
+      texts.forEach(node => {
+        expect(node.props.style.textAlign).toBe(platform === "web" ? undefined : "left");
+        expect(node.props.style.writingDirection).toBeUndefined();
+        expect(node.props.style.textTransform).toBeUndefined();
+        expect(node.props.numberOfLines).toBeUndefined();
+      });
+      expect(texts.map(label)).toEqual([title, subtitle]);
+      expect(texts[1].props.style).toMatchObject({ flex: 1, fontSize: 12, color: colors.textMuted, fontFamily: "Inter_400Regular" });
+      const normal = renderHeader({ title, subtitle, trailing }, headerCode, platform);
+      expect(textNode(normal, title).props.style.textAlign).toBeUndefined();
+      expect(textNode(normal, subtitle).props.style.textAlign).toBeUndefined();
+      expect(ofType(tree, "Trailing")).toEqual([trailing]);
+    }
+  });
+  it.each(SUPPORTED_LOCALES)("%s rekeys only the greeting Text at the existing threshold", locale => {
+    setLocale(locale, { persist: false });
+    const text = [t("dashboard.runsStreaming", { n: 7 }), t("dashboard.approvalsWaiting", { n: 3 })].join(" · ");
+    const keys = [1, 1.499, 1.5, 3.571, 1.499].map(fontScale => {
+      const result = renderDashboard(fontScale);
+      const greeting = assertGreeting(result.tree, text, fontScale >= 1.5);
+      expect(result.tree.key).toBeUndefined();
+      expect(ofType(result.tree, "Header")[0].key).toBeUndefined();
+      const scroll = ofType(result.tree, "ScrollView")[0];
+      expect(scroll.key).toBeUndefined();
+      expect(scroll.props.refreshControl.props).toMatchObject({ refreshing: false, onRefresh: expect.any(Function) });
+      assertDashboardLayout(result.tree, fontScale >= 1.5);
+      expect(result.poll).toHaveBeenCalledOnce();
+      expect(result.poll.mock.calls[0][1]).toEqual({ intervalMs: 15000 });
+      expect(result.api).not.toHaveBeenCalled();
+      expect(result.effect).not.toHaveBeenCalled();
+      expect(result.setState).not.toHaveBeenCalled();
+      ofType(result.tree, "Header")[0].props.trailing.props.onPress();
+      expect(result.push).toHaveBeenCalledExactlyOnceWith("/settings");
+      return greeting.key;
+    });
+    expect(keys).toEqual(["greet-compact", "greet-compact", "greet-large", "greet-large", "greet-compact"]);
+    for (const platform of ["ios", "android", "web"]) {
+      for (const fontScale of [1, 3.571]) {
+        const result = renderDashboard(fontScale, { platform, health: { activeRuns: 0, pendingApprovals: 0 } });
+        assertGreeting(result.tree, t("dashboard.updatedAt", { time: "fixture time" }), fontScale >= 1.5, platform);
+        expect(result.api).not.toHaveBeenCalled();
+      }
+    }
   });
   it.each(SUPPORTED_LOCALES.flatMap(locale => [1, 1.499, 1.5, 3.571].map(fontScale => ({ locale, fontScale }))))("$locale scale=$fontScale places one Header and four truthful tiles", ({ locale, fontScale }) => {
     setLocale(locale, { persist: false });
@@ -171,12 +269,42 @@ describe("expanded Header and dashboard actual TSX", () => {
     expect(refresh.type).toBe("RefreshControl");
     expect(refresh.props).toMatchObject({ refreshing: false, tintColor: colors.cyanBright, onRefresh: expect.any(Function) });
   });
+  it.each(SUPPORTED_LOCALES)("%s keys only the KPI subtree by the existing large-text threshold", locale => {
+    setLocale(locale, { persist: false });
+    const keys = [1, 1.499, 1.5, 3.571, 1.499].map(fontScale => {
+      const result = renderDashboard(fontScale);
+      const { tree } = result;
+      const tile = ofType(tree, "KpiTile")[0];
+      const wrapper = nodes(tree).find(node => node.children.includes(tile))!;
+      const grid = nodes(tree).find(node => node.children.includes(wrapper))!;
+      const expectedKey = fontScale >= 1.5 ? "kpi-large" : "kpi-compact";
+      expect(grid.key).toBe(expectedKey);
+      expect(grid.props.key).toBeUndefined();
+      expect(nodes(tree).filter(node => node.key === expectedKey)).toEqual([grid]);
+      expect(ofType(grid, "Header")).toHaveLength(0);
+      expect(ofType(grid, "ScrollView")).toHaveLength(0);
+      expect(tree.key).toBeUndefined();
+      expect(ofType(tree, "Header")[0].key).toBeUndefined();
+      expect(ofType(tree, "ScrollView")[0].key).toBeUndefined();
+      assertDashboardLayout(tree, fontScale >= 1.5);
+      expect(ofType(grid, "KpiTile").map(node => node.props.value)).toEqual([7, "$1.2k", 3, 1]);
+      expect(result.poll).toHaveBeenCalledOnce();
+      expect(result.poll.mock.calls[0][1]).toEqual({ intervalMs: 15000 });
+      expect(result.api).not.toHaveBeenCalled();
+      expect(result.effect).not.toHaveBeenCalled();
+      expect(result.setState).not.toHaveBeenCalled();
+      return grid.key;
+    });
+    expect(keys).toEqual(["kpi-compact", "kpi-compact", "kpi-large", "kpi-large", "kpi-compact"]);
+  });
   it.each([1, 3.571].flatMap(fontScale => ["loading", "fresh", "stale", "unreachable"].map(mode => ({ fontScale, mode }))))("preserves $mode data visibility at $fontScale", ({ fontScale, mode }) => {
     const { tree, api } = renderDashboard(fontScale, { loaded: mode !== "loading", error: ["stale", "unreachable"].includes(mode), noData: mode === "unreachable" });
     expect(ofType(tree, "KpiTile")).toHaveLength(mode === "unreachable" ? 0 : 4);
     expect(ofType(tree, "ConnErrorCard")).toHaveLength(mode === "unreachable" ? 1 : 0);
     expect(ofType(tree, "StaleBanner")).toHaveLength(mode === "stale" ? 1 : 0);
     if (mode === "loading") expect(ofType(tree, "Skeleton").length).toBeGreaterThanOrEqual(4);
+    const greetings = nodes(tree).filter(node => node.key === (fontScale >= 1.5 ? "greet-large" : "greet-compact"));
+    expect(greetings).toHaveLength(["loading", "unreachable"].includes(mode) ? 0 : 1);
     expect(api).not.toHaveBeenCalled();
   });
 });
@@ -209,6 +337,13 @@ describe("Notifications actual TSX permission layout", () => {
 });
 
 describe("large-text source mutation rejection", () => {
+  it("rejects removal of the greeting reconciliation key from actual TSX", () => {
+    const before = 'key={largeText ? "greet-large" : "greet-compact"}';
+    expect(source.dashboard).toContain(before);
+    const code = compile(source.dashboard.replace(before, ""), ["KpiTile", "DashboardScreen"]);
+    const result = renderDashboard(3.571, { health: { activeRuns: 0, pendingApprovals: 0 } }, code);
+    expect(() => assertGreeting(result.tree, t("dashboard.updatedAt", { time: "fixture time" }), true)).toThrow();
+  });
   const dashboardMutations = [
     ["threshold includes exactly 1.5", "fontScale >= 1.5", "fontScale > 1.5", 1.5],
     ["expanded header remains in scroll", "{largeText && <View style={{ marginHorizontal: -16 }}>{header}</View>}", "{false && <View style={{ marginHorizontal: -16 }}>{header}</View>}", 3.571],

@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HelmetLogo } from "./HelmetLogo";
 import { StatusDot } from "./StatusDot";
@@ -51,6 +51,7 @@ export function Header({ title, subtitle, showLogo, live, trailing, expanded = f
               fontSize: 26,
               color: colors.textPrimary,
               letterSpacing: -0.5,
+              textAlign: Platform.OS === "web" ? undefined : "left",
             }}
           >
             {title}
@@ -64,6 +65,7 @@ export function Header({ title, subtitle, showLogo, live, trailing, expanded = f
                   fontSize: 12,
                   color: colors.textMuted,
                   fontFamily: "Inter_400Regular",
+                  textAlign: Platform.OS === "web" ? undefined : "left",
                 }}
               >
                 {subtitle}

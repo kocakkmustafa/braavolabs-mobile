@@ -8,6 +8,7 @@ import {
   ScrollView,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { Link, useRouter } from "expo-router";
 import { useAppStore } from "../../lib/store";
@@ -29,6 +30,7 @@ import type {
 
 export default function LoginScreen() {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const t = useT();
   const router = useRouter();
   const setAuth = useAppStore((s) => s.setAuth);
@@ -154,6 +156,7 @@ export default function LoginScreen() {
 
             {/* sub — .mauth p */}
             <Text
+              key={Platform.OS === "android" ? `login-subtitle-${fontScale}` : undefined}
               style={{
                 color: colors.textSecondary,
                 fontSize: 13.5,
@@ -200,7 +203,12 @@ export default function LoginScreen() {
               secureTextEntry={!showPassword}
               autoComplete="password"
               trailing={
-                <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={12}>
+                <Pressable
+                  onPress={() => setShowPassword((v) => !v)}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel={t(showPassword ? "auth.hidePassword" : "auth.showPassword")}
+                >
                   <Icon
                     name={showPassword ? "visibility_off" : "visibility"}
                     size={18}
@@ -212,6 +220,7 @@ export default function LoginScreen() {
 
             {/* Forgot password — arc-bright link, right-aligned */}
             <Link
+              key={Platform.OS === "android" ? `login-forgot-${fontScale}` : undefined}
               href="/(auth)/forgot-password"
               style={{
                 color: colors.cyanLight,
@@ -275,6 +284,7 @@ export default function LoginScreen() {
         }}
       >
         <Text
+          key={Platform.OS === "android" ? `login-footer-${fontScale}` : undefined}
           style={{
             fontSize: 12,
             color: colors.textMuted,

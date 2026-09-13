@@ -7,6 +7,8 @@ export type PillTone = "cyan" | "purple" | "amber" | "green" | "red" | "muted";
 interface PillProps {
   children: ReactNode;
   tone?: PillTone;
+  /** Disable when the caller supplies locale-aware casing or literal text. */
+  uppercase?: boolean;
   /** Rendered inside the pill before children — usually an Icon. */
   leading?: ReactNode;
   style?: ViewStyle;
@@ -15,7 +17,7 @@ interface PillProps {
 /**
  * Compact semantic status label on a quiet bordered surface.
  */
-export function Pill({ children, tone = "cyan", leading, style }: PillProps) {
+export function Pill({ children, tone = "cyan", uppercase = true, leading, style }: PillProps) {
   const { colors } = useTheme();
   const toneColors: Record<PillTone, string> = {
     cyan: colors.primary,
@@ -52,7 +54,7 @@ export function Pill({ children, tone = "cyan", leading, style }: PillProps) {
           fontWeight: "600",
           fontFamily: "Inter_600SemiBold",
           letterSpacing: 0.4,
-          textTransform: "uppercase",
+          textTransform: uppercase ? "uppercase" : "none",
         }}
       >
         {children}

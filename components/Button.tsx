@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { ActivityIndicator, Pressable, Text, View, ViewStyle } from "react-native";
+import { ActivityIndicator, Platform, Pressable, Text, View, ViewStyle, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
 import { useTheme } from "../lib/useTheme";
@@ -33,6 +33,7 @@ export function Button({
   accessibilityHint,
 }: ButtonProps) {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const primary = variant === "primary";
   const danger = variant === "danger";
   const tone = primary ? colors.onPrimary : danger ? colors.danger : colors.textPrimary;
@@ -83,6 +84,7 @@ export function Button({
           <>
             {icon && <Icon name={icon} size={18} color={tone} />}
             <Text
+              key={Platform.OS === "android" ? `button-label-${fontScale}` : undefined}
               style={{
                 color: tone,
                 fontWeight: "600",

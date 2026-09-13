@@ -2,6 +2,7 @@ import { useTheme } from "../../lib/useTheme";
 import { useCallback, useState } from "react";
 import {
   Alert,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -96,7 +97,7 @@ function KpiTile({
             fontFamily: "SpaceGrotesk_700Bold",
             fontSize: 9.5,
             letterSpacing: 0,
-            textTransform: "uppercase",
+            textAlign: Platform.OS === "web" ? undefined : "left",
             color: colors.textFaint,
           }}
           // At accessibility sizes one line reduced every tile to
@@ -128,7 +129,7 @@ function KpiTile({
   );
 }
 
-// ─── FORGE section label (mono, uppercase, dim) ───────────────────────────────
+// ─── FORGE section label (mono, translated case, dim) ────────────────────────
 
 interface SectLabelProps {
   dotStatus?: "running" | "ok";
@@ -161,7 +162,7 @@ function SectLabel({ dotStatus, children, action, onAction }: SectLabelProps) {
           fontFamily: "SpaceGrotesk_700Bold",
           fontSize: 10,
           letterSpacing: 0,
-          textTransform: "uppercase",
+          textAlign: Platform.OS === "web" ? undefined : "left",
           color: colors.textFaint,
           flex: 1,
         }}
@@ -675,8 +676,9 @@ export default function DashboardScreen() {
         >
           <View
             style={{
-              width: 40,
-              height: 40,
+              minWidth: 40,
+              minHeight: 40,
+              padding: 4,
               borderRadius: radii.sm,
               backgroundColor: colors.surfaceVariant,
               borderWidth: 1,
@@ -690,8 +692,9 @@ export default function DashboardScreen() {
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={{
-                width: 32,
-                height: 32,
+                minWidth: 32,
+                minHeight: 32,
+                padding: 4,
                 borderRadius: 9,
                 alignItems: "center",
                 justifyContent: "center",
@@ -743,6 +746,7 @@ export default function DashboardScreen() {
         {/* ── Greeting status line (mono, dim) ── */}
         {loaded && !showConnError && (
           <Text
+            key={largeText ? "greet-large" : "greet-compact"}
             style={{
               fontFamily: "SpaceGrotesk_700Bold",
               fontSize: 12,
@@ -750,6 +754,7 @@ export default function DashboardScreen() {
               marginTop: 4,
               marginBottom: 14,
               letterSpacing: 0,
+              textAlign: Platform.OS === "web" ? undefined : "left",
             }}
           >
             {greetLine}
@@ -760,6 +765,7 @@ export default function DashboardScreen() {
             zeros would be fabricated, not observed) ── */}
         {!showConnError && (
           <View
+            key={largeText ? "kpi-large" : "kpi-compact"}
             style={{
               flexDirection: "row",
               flexWrap: "wrap",

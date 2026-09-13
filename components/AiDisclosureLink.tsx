@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Icon } from "./Icon";
 import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
@@ -21,6 +21,7 @@ import { openExternalUrl } from "../lib/safeOpenUrl";
  */
 export function AiDisclosureLink() {
   const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const t = useT();
   return (
     <Pressable
@@ -43,6 +44,7 @@ export function AiDisclosureLink() {
       >
         <Icon name="auto_awesome" size={12} color={colors.textMuted} />
         <Text
+          key={Platform.OS === "android" ? `ai-disclosure-${fontScale}` : undefined}
           style={{
             fontSize: 11,
             color: colors.textMuted,
