@@ -1,11 +1,12 @@
 import { useTheme } from "../../lib/useTheme";
-import { ReactNode, useCallback, useState } from "react";
+import { ReactNode, useCallback, useRef, useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useAppStore } from "../../lib/store";
-import { api, type Pipeline, type Run } from "../../lib/api";
+import { api, ApiError, type Pipeline, type Run } from "../../lib/api";
+import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -66,8 +67,9 @@ export default function WorkflowsScreen() {
   }>({ totalRuns: 0, successRate: 0, cost: 0 });
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  // Pipeline id with a run trigger in flight — disables that row's pill
-  // so double-taps can't double-trigger.
+  // Keep a synchronous lock as well as visual state: two taps can arrive
+  // before React rerenders with the new triggeringId.
+  const triggerInFlight = useRef(false);
   const [triggeringId, setTriggeringId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -101,27 +103,31 @@ export default function WorkflowsScreen() {
     setRefreshing(false);
   }, [load]);
 
-  // Mirrors the run trigger on the workflow detail screen: fire the API,
-  // jump to the new run on success, surface failures honestly.
+  // List payloads may omit company state. Revalidate before each dispatch,
+  // including a cloud retry after the user has considered the offline prompt.
   const triggerPipelineRun = useCallback(
     async (p: Pipeline) => {
-      if (!token || triggeringId !== null) return;
+      if (!token || triggerInFlight.current) return;
       // Apple 5.1.2(i): explicit consent before a run can send workspace
       // data to a third-party AI provider.
       if (aiConsentAt === null) {
         setConsentSheetVisible(true);
         return;
       }
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      triggerInFlight.current = true;
       setTriggeringId(p.id);
       try {
-        const outcome = await withOfflineFallback((opts) =>
-          api.triggerRun(token, p.id, undefined, opts),
-        );
-        if (!outcome.ran) {
-          setTriggeringId(null);
-          return;
-        }
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        const outcome = await withOfflineFallback(async (opts) => {
+          const fresh = await api.getPipeline(token, p.id);
+          const blockKey = getCompanyRunBlockKey(fresh?.company?.status);
+          if (blockKey !== null) {
+            Alert.alert(t("common.error"), t(blockKey));
+            return null;
+          }
+          return api.triggerRun(token, p.id, undefined, opts);
+        });
+        if (!outcome.ran || outcome.result === null) return;
         const run = outcome.result;
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         if (run?.id) {
@@ -131,13 +137,16 @@ export default function WorkflowsScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         Alert.alert(
           t("common.error"),
-          errorMessage(e, t("workflows.startRunFailed")),
+          e instanceof ApiError && e.status === 409
+            ? t("workflowDetail.companyConflict")
+            : errorMessage(e, t("workflows.startRunFailed")),
         );
       } finally {
+        triggerInFlight.current = false;
         setTriggeringId(null);
       }
     },
-    [token, triggeringId, router, aiConsentAt, setConsentSheetVisible, t],
+    [token, router, aiConsentAt, setConsentSheetVisible, t],
   );
 
   // Was `status === RUNNING|ACTIVE`, which no endpoint ever sends — the
@@ -200,6 +209,7 @@ export default function WorkflowsScreen() {
               const state = jobState(p);
               const dotStatus = JOB_STATE_DOT[state];
               const isTriggering = triggeringId === p.id;
+              const isRunDisabled = triggeringId !== null;
               const caption = describeJob(p);
 
               return (
@@ -247,12 +257,12 @@ export default function WorkflowsScreen() {
                   <Pressable
                     cssInterop={false}
                     onPress={() => triggerPipelineRun(p)}
-                    disabled={isTriggering}
+                    disabled={isRunDisabled}
                     accessibilityRole="button"
                     accessibilityLabel={t("workflows.runA11y", { name: p.name })}
-                    accessibilityState={{ disabled: isTriggering, busy: isTriggering }}
+                    accessibilityState={{ disabled: isRunDisabled, busy: isTriggering }}
                     style={({ pressed }) => ({
-                      opacity: isTriggering ? 0.55 : pressed ? 0.8 : 1,
+                      opacity: isRunDisabled ? 0.55 : pressed ? 0.8 : 1,
                       transform: [{ scale: pressed ? 0.96 : 1 }],
                       borderRadius: radii.pill,
                       overflow: "hidden",
