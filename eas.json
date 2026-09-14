@@ -4,6 +4,15 @@
     "appVersionSource": "remote"
   },
   "build": {
+    "acceptance-simulator": {
+      "extends": "production",
+      "distribution": "internal",
+      "environment": "production",
+      "autoIncrement": false,
+      "ios": {
+        "simulator": true
+      }
+    },
     "development": {
       "developmentClient": true,
       "distribution": "internal",
