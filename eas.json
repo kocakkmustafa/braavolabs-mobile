@@ -4,6 +4,15 @@
     "appVersionSource": "remote"
   },
   "build": {
+    "acceptance-android": {
+      "extends": "production",
+      "distribution": "internal",
+      "environment": "production",
+      "autoIncrement": false,
+      "android": {
+        "buildType": "apk"
+      }
+    },
     "development": {
       "developmentClient": true,
       "distribution": "internal",
