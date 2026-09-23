@@ -1,24 +1,24 @@
-# Assets
+# Mobile assets
 
-Drop the following PNGs in this directory before submitting to the
-stores. They're referenced from `app.json`; until you add them, Expo
-uses its built-in defaults (which is fine for development).
+The following PNGs are present and configured in `app.json` (verified 2026-09-22).
+The native splash uses the `expo-splash-screen` plugin.
 
-| File                  | Size            | Purpose                          |
-| --------------------- | --------------- | -------------------------------- |
-| `icon.png`            | 1024×1024       | App icon (iOS + Play Store)      |
-| `adaptive-icon.png`   | 1024×1024       | Android adaptive foreground       |
-| `splash.png`          | 1284×2778 (any) | Splash logo, transparent bg ok   |
-| `favicon.png`         | 48×48           | Web favicon                      |
+| File | Actual dimensions | Use |
+| --- | --- | --- |
+| `icon.png` | 1024 × 1024 | iOS and application icon |
+| `adaptive-icon.png` | 1024 × 1024 | Android adaptive foreground |
+| `splash.png` | 1284 × 2778 | Splash image |
+| `favicon.png` | 48 × 48 | Web favicon |
+| `play-icon-512.png` | 512 × 512 | Play listing icon |
+| `play-feature-graphic.png` | 1024 × 500 | Play feature graphic |
 
-After adding the files, re-enable the references in `app.json`:
+The app icon is RGB without an alpha channel. The adaptive foreground retains
+transparency. These checks verify local files and references; they do not prove
+store upload or approval.
 
-```json
-"icon": "./assets/icon.png",
-"splash": { "image": "./assets/splash.png", ... },
-"android": { "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", ... } },
-"web": { "favicon": "./assets/favicon.png", ... }
-```
-
-The brand reference is the cyan→purple gradient logo from the web app
-(`packages/ui/public/braavolabs-logo.png` in the braavolabs.com repo).
+Capture listing screenshots from a fresh accepted native build. Keep each image
+with its platform, locale, build/source identity and actual screen description.
+Use clearly synthetic demonstration content and avoid personal information.
+Screenshots of unimplemented or inaccessible features must not be presented as
+current product behavior. Provider-specific device sizes and final upload remain
+part of the release checks in `../MANUAL-DEPLOY.md`.

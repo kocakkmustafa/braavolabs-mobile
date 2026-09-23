@@ -195,16 +195,19 @@ export default function MoreScreen() {
         ]);
         if (cancelled) return;
 
-        // Sum awaiting-review drafts across the first company (same as drafts screen)
-        if (companies.length > 0) {
+        // The badge represents actionable drafts in every active workspace.
+        const activeCompanies = companies.filter((company) => company.status === "ACTIVE");
+        if (activeCompanies.length > 0) {
           try {
-            const drafts = await api.listDrafts(token!, companies[0].id);
+            const draftLists = await Promise.all(activeCompanies.map((company) => api.listDrafts(token!, company.id)));
             if (!cancelled) {
-              setDraftCount(drafts.filter((d) => d.status === "DRAFT").length);
+              setDraftCount(draftLists.reduce((sum, drafts) => sum + drafts.filter((draft) => draft.status === "PENDING").length, 0));
             }
           } catch {
-            // non-fatal
+            if (!cancelled) setDraftCount(0);
           }
+        } else {
+          setDraftCount(0);
         }
 
         if (!cancelled) {

@@ -107,6 +107,48 @@ const matrix = (["ios", "android"] as const).flatMap(os => Array.from({ length: 
     availability: { apple: !!(mask & 1), google: !!(mask & 2), github: !!(mask & 4) } })))).flat();
 
 describe("actual OAuth row provider visibility", () => {
+  it("uses the official full-color Google image within the white labeled sign-in button", () => {
+    const logo = readFileSync(new URL("../assets/google-g.png", import.meta.url));
+    expect(logo.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect([logo.readUInt32BE(16), logo.readUInt32BE(20)]).toEqual([200, 204]);
+
+    const glyph = runInNewContext(`${compile(`${declaration("components/OAuthButtonRow.tsx", "styles")}\n${declaration("components/OAuthButtonRow.tsx", "GoogleGlyph")}`)}\nGoogleGlyph;`, {
+      exports: {}, element, StyleSheet: { create: (value: unknown) => value }, Image: "Image", Platform: { OS: "android" },
+      require: (path: string) => path,
+    }) as () => Element;
+    expect(glyph()).toMatchObject({
+      type: "Image",
+      props: { source: "../assets/google-g.png", resizeMode: "contain", style: { width: 20, height: 20 } },
+    });
+
+    setLocale("tr", { persist: false });
+    const google = providerButton(oauthFixture("android", { apple: false, google: true, github: false }).rerender(), "google");
+    expect(google.props).toMatchObject({ label: t("auth.continueWithGoogle"), background: "#ffffff", textColor: "#1f1f1f", googleBrand: true });
+    expect(readFileSync(new URL("../assets/fonts/GoogleSans-OFL.txt", import.meta.url), "utf8")).toContain("SIL OPEN FONT LICENSE Version 1.1");
+    expect(readFileSync(new URL("../assets/fonts/GoogleSans-Medium.ttf", import.meta.url)).byteLength).toBeGreaterThan(100_000);
+    expect(readFileSync(new URL("../app/_layout.tsx", import.meta.url), "utf8")).toContain('GoogleSans_500Medium: require("../assets/fonts/GoogleSans-Medium.ttf")');
+
+    for (const os of ["ios", "android"] as const) {
+      const button = runInNewContext(`${compile(`${declaration("components/OAuthButtonRow.tsx", "styles")}\n${declaration("components/OAuthButtonRow.tsx", "ProviderButton")}`)}\nProviderButton;`, {
+        exports: {}, element, StyleSheet: { create: (value: unknown) => value }, Platform: { OS: os },
+        Pressable: "Pressable", ActivityIndicator: "ActivityIndicator", View: "View", Text: "Text", Fragment: "Fragment",
+      }) as (props: Props) => Element;
+      const rendered = button({ ...google.props, icon: "official-logo", loading: false, onPress: () => {} });
+      const buttonStyle = Object.assign({}, ...(rendered.props.style as (state: { pressed: boolean }) => object[])({ pressed: false }));
+      expect(buttonStyle).toMatchObject({ borderWidth: 1, borderColor: "#747775", paddingHorizontal: os === "ios" ? 16 : 12, gap: os === "ios" ? 12 : 10 });
+      const label = elements(rendered).find(node => node.type === "Text");
+      expect(label).toBeDefined();
+      const labelStyle = Object.assign({}, ...(label!.props.style as object[]));
+      expect(labelStyle).toMatchObject({ fontFamily: "GoogleSans_500Medium", fontSize: 14, fontWeight: "500", lineHeight: 20, color: "#1f1f1f" });
+
+      const github = button({ label: t("auth.continueWithGithub"), background: "#1f2328", textColor: "#ffffff", icon: "github", loading: false, onPress: () => {} });
+      const githubStyle = Object.assign({}, ...(github.props.style as (state: { pressed: boolean }) => object[])({ pressed: false }));
+      expect(githubStyle).not.toHaveProperty("borderWidth");
+      const githubLabel = elements(github).find(node => node.type === "Text");
+      expect(Object.assign({}, ...(githubLabel!.props.style as object[]))).toMatchObject({ fontFamily: "Inter_600SemiBold", fontSize: 15 });
+    }
+  });
+
   it.each(matrix)("$os availability=$mask divider=$showDivider", ({ os, availability, showDivider }) => {
     const f = oauthFixture(os, availability);
     const tree = f.rerender(showDivider);
@@ -203,7 +245,7 @@ function screenFixture(name: keyof typeof screenCode, os: OS, locale: Locale) {
     Platform: { OS: os }, useRouter: () => ({ replace: calls.replace }),
     useAppStore: (select: (value: unknown) => unknown) => select({ setAuth: calls.setAuth }),
     api: calls, openExternalUrl: calls.openExternalUrl, radii: { sm: 8 },
-    ...Object.fromEntries(["View", "Text", "ScrollView", "KeyboardAvoidingView", "Pressable", "Link", "Button", "Input", "Icon", "MeshBackground", "HelmetLogo", "OAuthButtonRow", "AiDisclosureLink"].map(value => [value, value])),
+    ...Object.fromEntries(["View", "Text", "ScrollView", "KeyboardAvoidingView", "Pressable", "Link", "Button", "Input", "Icon", "MeshBackground", "HelmetLogo", "OAuthButtonRow", "AiDisclosureLink", "AccountDeletionNotice"].map(value => [value, value])),
   }) as () => Element;
   const rerender = () => { state.reset(); return elements(render()); };
   return { rerender, calls };

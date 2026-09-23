@@ -15,17 +15,19 @@ your workspaces, workflows, approvals and risk events on the go.
   **steer the agent** (inject guidance), and **answer an `ask_user`
   question** to resume it — all from your pocket.
 - **Push deep-links** — a run notification opens straight to that run.
-- **Offline / on-device mode** — Settings → Offline toggles a device-level
-  preference + an on-device Gemma seam (`lib/onDeviceLLM`). The native model
-  binding ships with a standalone EAS build (see `docs/on-device-inference.md`);
-  until then it falls back to the cloud BYOK router.
+- **Offline / on-device mode** — Settings → Offline blocks AI-generation and
+  agent-run requests. Account/workspace reads and allowed non-generative actions
+  retain network access; push, telemetry, billing and updates are outside this
+  control. A blocked AI request requires explicit per-request cloud consent.
+  `lib/onDeviceLLM` provides a local inference interface, but this source does
+  not include a native model binding. An EAS build alone does not add one.
 - **Workspace terminology** + i18n across all 6 locales (en/tr/es/de/fr/ar).
 
 ## Stack
 
 | Layer         | Choice                                        |
 | ------------- | --------------------------------------------- |
-| Framework     | Expo SDK 52 + React Native 0.76 (New Arch)    |
+| Framework     | Expo SDK 54 + React Native 0.81.5 (New Arch)    |
 | Routing       | Expo Router (file-based, typed routes)        |
 | Styling       | NativeWind v4 (Tailwind v3.4 compatible)      |
 | State         | Zustand + Expo SecureStore persistence        |
@@ -72,10 +74,10 @@ settings/notifications  # Per-channel push toggles
 ## Setup
 
 ```bash
-cd Apps/Braavo
+cd ventures/braavolabs/mobile
 
 # 1. Install
-pnpm install        # or npm install / yarn
+pnpm install --frozen-lockfile
 
 # 2. Point at your API (see lib/api.ts for the contract)
 cp .env.example .env
@@ -83,14 +85,14 @@ cp .env.example .env
 #   EXPO_PUBLIC_MOCK=1   # set to 0 once a real API is reachable
 
 # 3. Run
-pnpm start          # Expo dev server (Expo Go QR)
+pnpm start          # Metro for a compatible native development build
 pnpm ios            # iOS simulator
 pnpm android        # Android emulator
 ```
 
 For real devices over the wire (push notifications, deep links, real
-Expo Push tokens) you need an EAS preview build — see **DEPLOY.md
-Stage 2** for the full sequence.
+Expo Push tokens) you need an authorized signed native build. See
+[MANUAL-DEPLOY.md](./MANUAL-DEPLOY.md) for provider and release gates.
 
 ## Live data & push
 
@@ -230,25 +232,25 @@ again on a fresh clone):
 
 | Symptom | Root cause | Fix |
 | --- | --- | --- |
-| `Cannot find module 'react-native-worklets/plugin'` | `nativewind ^4.1` auto-bumped to 4.2.3 which expects Reanimated 4's worklets package; we run RN 0.76 + Reanimated 3.16 | Pin `"nativewind": "4.1.23"` (exact, no caret) in `package.json` |
+| `Cannot find module 'react-native-worklets/plugin'` | `nativewind ^4.1` auto-bumped to 4.2.3 which expects Reanimated 4's worklets package; the former SDK52 stack used RN0.76 + Reanimated3.16 | Pin `"nativewind": "4.1.23"` (exact, no caret) in `package.json` |
 | `Unable to resolve "react-native-css-interop/jsx-runtime"` | pnpm strict isolation hides transitive deps of nativewind from Metro's resolver | `.npmrc` with `node-linker=hoisted`, then `rm -rf node_modules && pnpm install` |
 | `Cannot find module @babel/runtime/helpers/interopRequireDefault` | Babel-transformed code references `@babel/runtime` helpers but it's not a direct dep | `pnpm add @babel/runtime` |
 | `Attempted to navigate before mounting the Root Layout` | Calling `router.replace()` inside a `useEffect` on the very first render fires before the Slot/Stack is mounted | Use `<Redirect href={...}>` declaratively (see `app/index.tsx`) |
 | Bundling stuck / weird stale errors after a dependency change | Metro cache still serving the old graph | `pnpm start --clear` (the `--clear` flag busts the transform cache) |
 
 If `expo doctor` recommends version bumps for `@expo/vector-icons` or
-`react-native`, those are advisory and currently safe to ignore; the
-pinned set above is the known-good combo for SDK 52 + RN 0.76.
+`react-native`, those are advisory and currently safe to ignore; the current SDK54/RN0.81.5 set is pinned in the lockfile. Recheck the
+exception against Expo Doctor and native builds before changing it.
 
 ## Deploy
 
-End-to-end deploy steps live in **[DEPLOY.md](./DEPLOY.md)** —
-6 stages from local backend migration through App Store launch.
+End-to-end deploy steps live in **[MANUAL-DEPLOY.md](./MANUAL-DEPLOY.md)** —
+Provider actions, signed builds and publication require separate authorization.
 Quick cheat:
 
 | Goal                    | Command(s)                                          |
 | ----------------------- | --------------------------------------------------- |
-| Local dev (Expo Go)     | `pnpm start` (Mac LAN IP in `.env`)                 |
+| Local native development     | `pnpm start` (Mac LAN IP in `.env`)                 |
 | Internal preview build  | `eas login && eas init && eas build -p ios --profile preview` |
 | Production iOS submit   | `eas build -p ios --profile production && eas submit -p ios`  |
 | OTA hotfix (no review)  | `eas update --branch production -m "fix: …"`        |

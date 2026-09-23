@@ -50,6 +50,7 @@ export default function RootLayout() {
     Inter_700Bold,
     SpaceGrotesk_500Medium,
     SpaceGrotesk_700Bold,
+    GoogleSans_500Medium: require("../assets/fonts/GoogleSans-Medium.ttf"),
   });
 
   useEffect(() => {

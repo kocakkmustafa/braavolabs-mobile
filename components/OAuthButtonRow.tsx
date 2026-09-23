@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -125,8 +126,9 @@ export function OAuthButtonRow({
         <ProviderButton
           label={t("auth.continueWithGoogle")}
           background="#ffffff"
-          textColor="#202124"
+          textColor="#1f1f1f"
           icon={<GoogleGlyph />}
+          googleBrand
           loading={busy === "google"}
           onPress={() =>
             wrap("google", async () => {
@@ -171,6 +173,7 @@ function ProviderButton({
   icon,
   loading,
   onPress,
+  googleBrand = false,
 }: {
   label: string;
   background: string;
@@ -178,6 +181,7 @@ function ProviderButton({
   icon: React.ReactNode;
   loading: boolean;
   onPress: () => void;
+  googleBrand?: boolean;
 }) {
   return (
     <Pressable
@@ -186,6 +190,7 @@ function ProviderButton({
       disabled={loading}
       style={({ pressed }) => [
         styles.providerButton,
+        googleBrand && styles.googleButton,
         { backgroundColor: background, opacity: pressed && !loading ? 0.8 : 1 },
       ]}
       accessibilityRole="button"
@@ -199,7 +204,8 @@ function ProviderButton({
           <Text
             style={[
               styles.providerLabel,
-              { color: textColor, fontFamily: "Inter_600SemiBold" },
+              googleBrand && styles.googleLabel,
+              { color: textColor, fontFamily: googleBrand ? "GoogleSans_500Medium" : "Inter_600SemiBold" },
             ]}
           >
             {label}
@@ -210,20 +216,9 @@ function ProviderButton({
   );
 }
 
-/**
- * Inline Google "G" logo rendered as 4 coloured arcs. Avoids shipping
- * Google's official PNG (which would require updating their attribution
- * file every redesign) and keeps the bundle a few KB smaller.
- *
- * Visually close to the official G; if Apple/Google ever flags it the
- * fallback is to drop in their official PNG at the same 18×18 box.
- */
+/** Google's official, standard-color G on the white sign-in button. */
 function GoogleGlyph() {
-  return (
-    <View style={styles.googleGlyph}>
-      <Text style={styles.googleG}>G</Text>
-    </View>
-  );
+  return <Image source={require("../assets/google-g.png")} style={styles.googleGlyph} resizeMode="contain" />;
 }
 
 const styles = StyleSheet.create({
@@ -236,6 +231,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     gap: 12,
   },
+  googleButton: {
+    borderWidth: 1,
+    borderColor: "#747775",
+    paddingHorizontal: Platform.OS === "ios" ? 16 : 12,
+    gap: Platform.OS === "ios" ? 12 : 10,
+  },
   providerIcon: {
     width: 20,
     height: 20,
@@ -246,6 +247,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
     letterSpacing: -0.1,
+  },
+  googleLabel: {
+    fontSize: 14,
+    fontWeight: "500",
+    lineHeight: 20,
+    letterSpacing: 0,
   },
   disabledOverlay: {
     height: 50,
@@ -272,13 +279,5 @@ const styles = StyleSheet.create({
   googleGlyph: {
     width: 20,
     height: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  googleG: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#4285F4",
-    fontFamily: "Inter_700Bold",
   },
 });

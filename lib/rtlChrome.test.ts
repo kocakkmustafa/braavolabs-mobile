@@ -227,11 +227,11 @@ describe("scoped native RTL chrome", () => {
     appearance.forEach(el => el.props.onPress());
     expect(settings.calls.setAppearance.mock.calls).toEqual([["system"], ["light"], ["dark"]]);
     const more = all.filter(el => el.type === "MoreRow");
-    expect(more).toHaveLength(7);
+    expect(more).toHaveLength(8);
     more.forEach(el => el.props.onPress());
     const offline = all.find(el => el.props.accessibilityLabel === `${t("settings.offline")}, ${t("settings.offlineSubtitle")}`)!;
     offline.props.onPress();
-    expect(settings.calls.push.mock.calls.map(args => args[0])).toEqual(["/settings/notifications", "/settings/plans", "/settings/ai-data", "/settings/language", "/settings/delete-account", "/settings/offline"]);
+    expect(settings.calls.push.mock.calls.map(args => args[0])).toEqual(["/settings/notifications", "/settings/plans", "/settings/ai-data", "/settings/language", "/settings/font-licenses", "/settings/delete-account", "/settings/offline"]);
     expect(settings.calls.openExternal.mock.calls).toEqual([["https://app.braavolabs.com"], ["https://braavolabs.com"]]);
     const logout = all.find(el => el.type === "Button" && label(el) === t("auth.signOut"))!;
     expect(logout.props).toMatchObject({ variant: "ghost", fullWidth: true, icon: "logout", style: { marginBottom: 16 } });

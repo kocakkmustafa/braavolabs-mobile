@@ -3,10 +3,11 @@ import { getDraftPresentation, getRiskSeverityPresentation, getRiskTypeLabel } f
 
 describe("truthful presentation labels", () => {
   it.each([
-    ["DRAFT", "status.draft", "paused"],
+    ["PENDING", "status.pending", "paused"],
     ["APPROVED", "status.approved", "completed"],
     ["PUBLISHED", "status.published", "completed"],
     ["REJECTED", "status.rejected", "failed"],
+    ["ARCHIVED", "status.archived", "archived"],
   ])("draft %s has its own translated label and semantic dot", (status, labelKey, dotStatus) => {
     expect(getDraftPresentation(status)).toEqual({ labelKey, dotStatus });
   });

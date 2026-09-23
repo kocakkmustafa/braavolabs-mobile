@@ -402,6 +402,12 @@ export default function SettingsScreen() {
               onPress={() => openExternalUrl("https://braavolabs.com")}
             />
             <MoreRow
+              icon="description"
+              tone="muted"
+              title={t("settings.fontLicenses")}
+              onPress={() => router.push("/settings/font-licenses")}
+            />
+            <MoreRow
               icon="delete_forever"
               tone="muted"
               title={t("settings.deleteAccount")}

@@ -1,7 +1,16 @@
 # Manual Deploy — Remaining Steps
 
-Everything that still needs human hands or a real device. Code, infra,
-store metadata, and reviewer test data are all done.
+Current local preparation (2026-09-22): source tests, dependency audit and
+iOS/Android JavaScript exports passed. Native acceptance is tracked separately
+in the portfolio evidence. Provider state, reviewer account validity, store
+metadata and signed distribution have not been revalidated. The older steps
+below are an operator reference, not completion evidence.
+
+Keep reviewer passwords in the approved secret store or the private store
+reviewer-access field, never in repository documentation. An earlier revision
+of this document contained a reviewer password. Its validity and rotation must
+be checked by the account owner before submission; no account mutation occurred
+during local preparation.
 
 ---
 
@@ -67,7 +76,7 @@ eas submit --platform android --latest   # → Play Internal track
 
 ## 4 · Android OAuth Client ID (3 min, after Android build)
 
-Apple Sign In and GitHub OAuth work the moment the build lands. Google Sign In on Android needs its own OAuth client tied to the release keystore's SHA-1.
+Apple, Google and GitHub sign-in require their respective provider configuration and real-device acceptance. GitHub also needs `EXPO_PUBLIC_GITHUB_CLIENT_ID`; a successful build alone does not verify OAuth.
 
 ```bash
 # Get the SHA-1 from EAS
@@ -81,7 +90,7 @@ eas credentials              # → Android → Production → Keystore → SHA-1
 # → Copy the new Client ID, set it in two places:
 ```
 
-- Mobile `.env`: `GOOGLE_ANDROID_CLIENT_ID=<id>` (and EAS secret with the same name)
+- Mobile `.env`: `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=<client-id>` (configure the same public variable in the authorized EAS build environment).
 - Lightsail prod `.env`: `GOOGLE_ANDROID_CLIENT_ID=<id>`, then `docker compose restart api`
 
 ---
@@ -91,7 +100,7 @@ eas credentials              # → Android → Production → Keystore → SHA-1
 Apple wants one screenshot of the subscription paywall per product. The same image is accepted for all six.
 
 1. Open the build in the iOS simulator (or a real iPad Pro 12.9").
-2. Sign in as `appreview@braavolabs.com` / `BraavoReview!2026`.
+2. Sign in with the dedicated reviewer account using credentials retrieved from the approved secret store.
 3. Settings → Plans → tap any tier to reach the StoreKit paywall.
 4. ⌘+S in the simulator (or device screenshot) — save as PNG, min 640×920.
 5. In App Store Connect → each of the six subscriptions → Review Information → upload the same file.
@@ -136,7 +145,7 @@ Apple needs separate screenshot sets for iPhone 6.7" and iPad 12.9" (min 3 per).
 Install via TestFlight (iOS) and Play Internal (Android), then walk through:
 
 - Sign in with Apple / Google / GitHub (cycle all three)
-- Sign in with email — `appreview@braavolabs.com` / `BraavoReview!2026`
+- Sign in with the dedicated reviewer account using credentials obtained from the approved secret store.
 - Tap into Aurora Coffee Co, open the Outbound Wholesale Reps pipeline, kick off a manual run
 - Approve the pending $850 LinkedIn spend
 - Subscribe to the Creator tier via the StoreKit / Play Billing sheet (use a sandbox tester on iOS, license tester on Android)
@@ -150,8 +159,8 @@ If anything fails, the API logs are at `ssh ubuntu@63.180.74.27 "sudo docker log
 
 For convenience when you talk to a reviewer or want to test as one yourself:
 
-- **Email**: `appreview@braavolabs.com`
-- **Password**: `BraavoReview!2026`
+- **Reviewer access**: retrieve the authorized account from the approved secret store; revalidate access before submission.
+- **Password**: maintained only in the approved secret store and private reviewer-access field.
 - **Tenant plan**: Business (all features unlocked)
 - **Pre-seeded content**: 3 sample companies (Aurora Coffee Co, Helio Skincare, Forge Fitness Apparel), 5 pipelines, 5 runs (3 completed + 2 awaiting approval), 2 pending approvals ($1,200 influencer campaign + $850 LinkedIn tooling)
 

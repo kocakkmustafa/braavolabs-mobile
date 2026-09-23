@@ -10,11 +10,12 @@ const COMPANY_PRESENTATIONS = {
 } as const satisfies Record<Company["status"], { labelKey: string; dotStatus: "active" | "paused" | "draft" | "archived" }>;
 
 const DRAFT_PRESENTATIONS = {
-  DRAFT: { labelKey: "status.draft", dotStatus: "paused" },
+  PENDING: { labelKey: "status.pending", dotStatus: "paused" },
   APPROVED: { labelKey: "status.approved", dotStatus: "completed" },
   PUBLISHED: { labelKey: "status.published", dotStatus: "completed" },
   REJECTED: { labelKey: "status.rejected", dotStatus: "failed" },
-} as const satisfies Record<Draft["status"], { labelKey: string; dotStatus: "paused" | "completed" | "failed" }>;
+  ARCHIVED: { labelKey: "status.archived", dotStatus: "archived" },
+} as const satisfies Record<Draft["status"], { labelKey: string; dotStatus: "paused" | "completed" | "failed" | "archived" }>;
 
 const SEVERITY_PRESENTATIONS = {
   LOW: { labelKey: "status.low", dotStatus: "low" },

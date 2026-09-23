@@ -33,6 +33,7 @@ const ALLOWED_ORIGINS: ReadonlySet<string> = new Set([
   "https://apps.apple.com",      // Apple subscription management deep-link
   "https://braavolabs.com",      // Legacy public links during canonical redirects
   "https://play.google.com",     // Google subscription management deep-link
+  "https://support.apple.com",   // Official Sign in with Apple access-removal help
   "https://www.braavolabs.com",  // Public terms + privacy
 ]);
 

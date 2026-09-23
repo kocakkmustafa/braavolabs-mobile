@@ -72,7 +72,7 @@ describe("presentation labels and full six-locale parity", () => {
     setLocale(locale, { persist: false });
     expect([t("status.published"), t("status.critical"), t("status.unknown")]).toEqual(expected[locale]);
     const keys = [
-      ...["DRAFT", "APPROVED", "PUBLISHED", "REJECTED", "future"].map(s => getDraftPresentation(s).labelKey),
+      ...["PENDING", "APPROVED", "PUBLISHED", "REJECTED", "ARCHIVED", "future"].map(s => getDraftPresentation(s).labelKey),
       ...["LOW", "MEDIUM", "HIGH", "CRITICAL", "UNKNOWN"].map(s => getRiskSeverityPresentation(s).labelKey),
       ...["governance.hard_stop", "governance.loop_stop", "governance.cost_anomaly_stop", "governance.spam_stop", "governance.brand_violation_stop", "run.failed", "run.stop", "future"].map(getRiskTypeLabel),
       "risks.noDetails",
