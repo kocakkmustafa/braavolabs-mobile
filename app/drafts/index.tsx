@@ -1,11 +1,12 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, RefreshControl, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type Draft, type Company } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getDraftPresentation } from "../../lib/presentationLabels";
+import { canDecideDraft, canSendDraft, draftContentPreview, draftDecisionConfirmed } from "../../lib/draftPresentation";
 
 import { timeAgo } from "../../lib/timeAgo";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -30,24 +31,29 @@ export default function DraftsScreen() {
   const [activeCompanyId, setActiveCompanyId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const requestId = useRef(0);
 
   const load = useCallback(async () => {
     if (!token) return;
+    const currentRequest = ++requestId.current;
     try {
       const cs = await api.listCompanies(token);
+      if (currentRequest !== requestId.current) return;
       setCompanies(cs);
-      const target = activeCompanyId ?? cs[0]?.id ?? null;
+      const target = cs.some((c) => c.id === activeCompanyId)
+        ? activeCompanyId
+        : cs[0]?.id ?? null;
       setActiveCompanyId(target);
       if (target) {
         const ds = await api.listDrafts(token, target);
-        setDrafts(ds);
+        if (currentRequest === requestId.current) setDrafts(ds);
       } else {
         setDrafts([]);
       }
     } catch {
       // ignore
     } finally {
-      setLoaded(true);
+      if (currentRequest === requestId.current) setLoaded(true);
     }
   }, [token, activeCompanyId]);
 
@@ -62,13 +68,8 @@ export default function DraftsScreen() {
     setRefreshing(false);
   }, [load]);
 
-  const filterOptions: string[] = ["ALL", ...companies.map((c) => c.name)];
-  const activeName =
-    activeCompanyId === null
-      ? "ALL"
-      : companies.find((c) => c.id === activeCompanyId)?.name ?? "ALL";
-
-  const pendingCount = drafts.filter((d) => d.status === "DRAFT").length;
+  const activeCompany = companies.find((c) => c.id === activeCompanyId);
+  const pendingCount = drafts.filter((d) => canDecideDraft(d.status, activeCompany?.status)).length;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
@@ -109,15 +110,16 @@ export default function DraftsScreen() {
 
       {companies.length > 0 && (
         <FilterPills
-          options={filterOptions}
-          value={activeName}
-          onChange={(v) => {
-            const target = companies.find((c) => c.name === v);
-            setActiveCompanyId(target?.id ?? companies[0]?.id ?? null);
+          options={companies.map((c) => c.id)}
+          value={activeCompanyId ?? companies[0]!.id}
+          onChange={(companyId) => {
+            if (companyId === activeCompanyId) return;
+            ++requestId.current;
+            setDrafts([]);
+            setLoaded(false);
+            setActiveCompanyId(companyId);
           }}
-          // Only the synthetic "ALL" sentinel is translated; the rest are
-          // real company names (user data) and render verbatim.
-          renderLabel={(opt) => (opt === "ALL" ? t("drafts.filterAll") : opt)}
+          renderLabel={(companyId) => companies.find((c) => c.id === companyId)?.name ?? companyId}
         />
       )}
 
@@ -151,14 +153,23 @@ export default function DraftsScreen() {
               <DraftCard
                 key={d.id}
                 draft={d}
+                companyStatus={activeCompany?.status}
                 onDecide={async (send) => {
-                  if (!token) return;
+                  if (!token || !canDecideDraft(d.status, activeCompany?.status) || (send && !canSendDraft(d, activeCompany?.status))) return;
                   try {
                     const outcome = await withOfflineFallback((opts) =>
                       api.approveDraft(token, d.id, send, opts),
                     );
                     if (!outcome.ran) return;
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                    if (!draftDecisionConfirmed(send, outcome.result.status)) {
+                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                      Alert.alert(
+                        t(send ? "drafts.sendNotCompletedTitle" : "common.error"),
+                        t(send ? "drafts.sendNotCompletedBody" : "drafts.actionFailed"),
+                      );
+                    } else {
+                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                    }
                     await load();
                   } catch (e) {
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -176,19 +187,23 @@ export default function DraftsScreen() {
 
 function DraftCard({
   draft,
+  companyStatus,
   onDecide,
 }: {
   draft: Draft;
+  companyStatus: Company["status"] | undefined;
   onDecide: (send: boolean) => void | Promise<void>;
 }) {
   const { colors } = useTheme();
   const t = useT();
-  const isPending = draft.status === "DRAFT";
+  const isPending = draft.status === "PENDING";
+  const canDecide = canDecideDraft(draft.status, companyStatus);
+  const canSend = canSendDraft(draft, companyStatus);
   const presentation = getDraftPresentation(draft.status);
 
   // Channel pill tone: linkedin/blog → plasma (purple slot), else arc (cyan slot)
   const channelTone: "cyan" | "purple" =
-    /linkedin/i.test(draft.channel) || /blog/i.test(draft.channel)
+    /linkedin/i.test(draft.channel ?? "") || /blog/i.test(draft.channel ?? "")
       ? "purple"
       : "cyan";
 
@@ -219,7 +234,7 @@ function DraftCard({
           marginBottom: 10,
         }}
       >
-        <Pill tone={channelTone}>{draft.channel}</Pill>
+        <Pill tone={channelTone}>{draft.channel ?? t("drafts.channelUnspecified")}</Pill>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <StatusDot
@@ -267,27 +282,13 @@ function DraftCard({
         </Text>
       )}
 
-      {/* Run · channel mono note — mirrors "run_7f3a · agent:content" in the mock */}
-      {draft.pipelineRunId ? (
-        <Text
-          style={{
-            fontSize: 12,
-            color: colors.textFaint,
-            fontFamily: "Inter_400Regular",
-            marginBottom: 10,
-          }}
-        >
-          {`${draft.pipelineRunId} · agent:${draft.channel.toLowerCase()}`}
-        </Text>
-      ) : null}
-
       {/* Preview text with arc left-border */}
       <View
         style={{
           borderLeftWidth: 2,
           borderLeftColor: colors.cobaltGlow,
           paddingLeft: 11,
-          marginBottom: isPending ? 0 : 2,
+          marginBottom: canDecide ? 0 : 2,
         }}
       >
         <Text
@@ -299,23 +300,25 @@ function DraftCard({
             fontFamily: "Inter_400Regular",
           }}
         >
-          {draft.content}
+          {draftContentPreview(draft.content) ?? t("drafts.previewUnavailable")}
         </Text>
       </View>
 
       <ReportOutputRow target={`draft:${draft.id}`} />
 
       {/* Action row — only for pending drafts */}
-      {isPending && (
+        {canDecide && (
         <View style={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
-          <Button
-            variant="primary"
-            onPress={() => confirm(true)}
-            style={{ flex: 1 }}
-            fullWidth
-          >
-            {t("drafts.publish")}
-          </Button>
+          {canSend && (
+            <Button
+              variant="primary"
+              onPress={() => confirm(true)}
+              style={{ flex: 1 }}
+              fullWidth
+            >
+              {t("drafts.publish")}
+            </Button>
+          )}
           <Button
             variant="ghost"
             onPress={() => confirm(false)}
@@ -325,6 +328,11 @@ function DraftCard({
             {t("drafts.approve")}
           </Button>
         </View>
+      )}
+      {isPending && !canDecide && (
+        <Text style={{ color: colors.textFaint, fontSize: 11, marginTop: 10 }}>
+          {t("drafts.actionsUnavailable")}
+        </Text>
       )}
     </GlassCard>
   );

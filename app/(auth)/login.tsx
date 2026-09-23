@@ -21,6 +21,7 @@ import { Input } from "../../components/Input";
 import { MeshBackground } from "../../components/MeshBackground";
 import { OAuthButtonRow } from "../../components/OAuthButtonRow";
 import { AiDisclosureLink } from "../../components/AiDisclosureLink";
+import { AccountDeletionNotice } from "../../components/AccountDeletionNotice";
 import type {
   AppleResult,
   GoogleResult,
@@ -108,6 +109,7 @@ export default function LoginScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+      <AccountDeletionNotice />
       <MeshBackground />
       <KeyboardAvoidingView
         style={{ flex: 1 }}

@@ -365,11 +365,11 @@ const MOCK_APPROVALS: Array<{
 const MOCK_DRAFTS: Array<{
   id: string;
   companyId: string;
-  pipelineRunId: string;
-  channel: string;
-  title: string | null;
-  content: string;
-  status: "DRAFT" | "APPROVED";
+  type: "SOCIAL_POST" | "EMAIL" | "BLOG_POST" | "AD_COPY" | "VIDEO_SCRIPT";
+  channel: string | null;
+  title: string;
+  content: unknown;
+  status: "PENDING" | "APPROVED" | "PUBLISHED" | "REJECTED" | "ARCHIVED";
   createdAt: string;
 }> = [];
 
@@ -825,11 +825,11 @@ export interface Approval {
 export interface Draft {
   id: string;
   companyId: string;
-  pipelineRunId: string | null;
-  channel: string;
-  title: string | null;
-  content: string;
-  status: "DRAFT" | "APPROVED" | "PUBLISHED" | "REJECTED";
+  type: "SOCIAL_POST" | "EMAIL" | "BLOG_POST" | "AD_COPY" | "VIDEO_SCRIPT";
+  channel: string | null;
+  title: string;
+  content: unknown;
+  status: "PENDING" | "APPROVED" | "PUBLISHED" | "REJECTED" | "ARCHIVED";
   createdAt: string;
 }
 export interface ActivityLog {
@@ -1263,7 +1263,7 @@ export const api = {
   // Guideline 5.1.1(v) requires this surface in-app or the build is
   // rejected. Body is { confirm: "DELETE" } per the web contract.
   deleteAccount: (token: string) =>
-    apiFetch<{ success: boolean }>("/users/me", {
+    apiFetch<{ success: boolean; appleAccessRemovalRequired?: boolean }>("/users/me", {
       method: "DELETE",
       body: JSON.stringify({ confirm: "DELETE" }),
       token,

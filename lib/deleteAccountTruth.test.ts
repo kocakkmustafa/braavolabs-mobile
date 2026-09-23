@@ -59,7 +59,7 @@ type Translator = {
   t: (key: string, vars?: Record<string, string | number>) => string;
   errorMessage: (error: unknown, fallback?: string) => string;
 };
-type Options = { confirm?: string; loading?: boolean; error?: string | null; token?: string | null; wait?: Promise<void>; reject?: unknown };
+type Options = { confirm?: string; loading?: boolean; error?: string | null; token?: string | null; wait?: Promise<void>; reject?: unknown; appleAccessRemovalRequired?: boolean };
 const locales = Object.keys(reviewedCopy) as Locale[];
 const platforms: PlatformName[] = ["ios", "android"];
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -111,8 +111,9 @@ function harness(locale: Locale = "en", os: PlatformName = "ios", options: Optio
     calls.push(["deleteAccount", token]);
     if (options.wait) await options.wait;
     if (options.reject !== undefined) throw options.reject;
-    return { success: true };
+    return { success: true, appleAccessRemovalRequired: options.appleAccessRemovalRequired ?? false };
   });
+  const showAccountDeletionNotice = vi.fn();
   const clearAuth = vi.fn(() => { calls.push(["clearAuth"]); });
   const replace = vi.fn((route: string) => { calls.push(["replace", route]); });
   const back = vi.fn(() => { calls.push(["back"]); });
@@ -127,7 +128,7 @@ function harness(locale: Locale = "en", os: PlatformName = "ios", options: Optio
       return [state[index], (value: unknown) => { state[index] = value; calls.push(["setState", index, value]); }];
     },
     useAppStore: (select: (store: Props) => unknown) => select({ token: options.token === undefined ? "synthetic-test-token" : options.token, clearAuth }),
-    router: { back, replace }, api: { deleteAccount },
+    router: { back, replace }, api: { deleteAccount }, showAccountDeletionNotice,
   };
   runInNewContext(code, context, { timeout: 1000 });
   const current = () => {
@@ -138,7 +139,7 @@ function harness(locale: Locale = "en", os: PlatformName = "ios", options: Optio
     expect(buttons).toHaveLength(1);
     return { tree, all, button: buttons[0] };
   };
-  return { actual, calls, state, current, deleteAccount, clearAuth, replace, back };
+  return { actual, calls, state, current, deleteAccount, clearAuth, replace, back, showAccountDeletionNotice };
 }
 type Harness = ReturnType<typeof harness>;
 function expectNoDeletionActivity(h: Harness) {
@@ -147,6 +148,7 @@ function expectNoDeletionActivity(h: Harness) {
   expect(h.replace).not.toHaveBeenCalled();
 }
 function expectSafeFailure(h: Harness, expectedKey: string) {
+  expect(h.showAccountDeletionNotice).not.toHaveBeenCalled();
   expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
   expect(h.clearAuth).not.toHaveBeenCalled();
   expect(h.replace).not.toHaveBeenCalled();
@@ -210,6 +212,13 @@ describe("actual delete-account conditional copy and preserved store interpolati
 });
 
 describe("actual delete-account handler with state, auth, router and API spies", () => {
+  it.each([true, false])("keeps only the deletion outcome before auth cleanup: Apple=%s", async (appleAccessRemovalRequired) => {
+    const h = harness("en", "ios", { confirm: "DELETE", appleAccessRemovalRequired });
+    await h.current().button.props.onPress();
+    expect(h.showAccountDeletionNotice).toHaveBeenCalledExactlyOnceWith(appleAccessRemovalRequired);
+    expect(h.showAccountDeletionNotice.mock.invocationCallOrder[0]).toBeLessThan(h.clearAuth.mock.invocationCallOrder[0]);
+    expect(h.replace).toHaveBeenCalledExactlyOnceWith("/(auth)/login");
+  });
   for (const locale of locales) {
     it(`empty, wrong and missing-token guards: ${locale}`, async () => {
       const rejected: Options[] = [{ confirm: "" }, { confirm: " " }, { confirm: "WRONG" }, { confirm: "DELETE", token: null }];

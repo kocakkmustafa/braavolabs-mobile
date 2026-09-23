@@ -18,11 +18,11 @@ jobs:
 
       - uses: pnpm/action-setup@v3
         with:
-          version: 9
+          version: 9.15.4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 26.9.0
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -32,6 +32,7 @@ jobs:
       # day-to-day errors (missing imports, prop-shape drift) before they
       # land on a build worker.
       - run: pnpm lint
+      - run: pnpm audit --audit-level=moderate
 
   test:
     runs-on: ubuntu-latest
@@ -41,11 +42,11 @@ jobs:
 
       - uses: pnpm/action-setup@v3
         with:
-          version: 9
+          version: 9.15.4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 26.9.0
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -63,11 +64,11 @@ jobs:
 
       - uses: pnpm/action-setup@v3
         with:
-          version: 9
+          version: 9.15.4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 26.9.0
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile

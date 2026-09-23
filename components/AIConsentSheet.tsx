@@ -18,11 +18,11 @@ import { useState } from "react";
  * only run-triggering surfaces re-prompt.
  */
 
-// Cloud providers that can receive data when the workspace's BYOK config
-// (or the free-tier Groq trial pool) routes a run. Self-hosted endpoints
-// (Ollama / LM Studio / custom) stay on the user's own hardware.
+// Named cloud providers that can receive data when the workspace's BYOK config
+// (or the free-tier Groq trial pool) routes a run. Ollama / LM Studio / custom
+// URLs may be self-hosted or remote; the localized disclosure says so below.
 export const AI_PROVIDERS =
-  "Anthropic, OpenAI, Google, Mistral, Groq, OpenRouter, DeepSeek, Kimi (Moonshot), Qwen (Alibaba)";
+  "Anthropic, OpenAI, Google, Mistral, Groq, OpenRouter, DeepSeek, Kimi (Moonshot), Qwen (Alibaba), Cerebras, Zhipu (Z.ai)";
 
 export function AIConsentSheet() {
   const { colors } = useTheme();

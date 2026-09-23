@@ -20,6 +20,7 @@ import { api } from "../../lib/api";
 import { GlassCard } from "../../components/GlassCard";
 import { Input } from "../../components/Input";
 import { Icon } from "../../components/Icon";
+import { showAccountDeletionNotice } from "../../lib/accountDeletionNotice";
 
 import { useT, errorMessage } from "../../lib/i18n";
 
@@ -44,7 +45,8 @@ export default function DeleteAccountScreen() {
     setLoading(true);
     setError(null);
     try {
-      await api.deleteAccount(token);
+      const result = await api.deleteAccount(token);
+      showAccountDeletionNotice(result.appleAccessRemovalRequired === true);
       clearAuth();
       router.replace("/(auth)/login");
     } catch (err) {

@@ -74,6 +74,7 @@ const SOURCE_PROVEN_COLLECTED_DATA = [
   "NSPrivacyCollectedDataTypeUserID",
   "NSPrivacyCollectedDataTypePurchaseHistory",
   "NSPrivacyCollectedDataTypeOtherUserContent",
+  "NSPrivacyCollectedDataTypeProductInteraction",
 ].map((type) => ({
   type,
   linked: true,

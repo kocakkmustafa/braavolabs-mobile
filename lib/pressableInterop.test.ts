@@ -222,7 +222,7 @@ it("keeps caller style precedence and custom accessibility text", () => {
 it.each(["idle", "pressed", "loading"])("actual ProviderButton preserves %s paint and geometry", state => {
   const { element } = runtime();
   const render = runInNewContext(`${providerCode}\nProviderButton;`, {
-    element, Fragment: "Fragment", StyleSheet: { create: (styles: unknown) => styles },
+    element, Fragment: "Fragment", StyleSheet: { create: (styles: unknown) => styles }, Platform: { OS: "android" },
     Pressable: "Pressable", View: "View", Text: "Text", ActivityIndicator: "ActivityIndicator",
   }) as (props: Props) => Element;
   const tree = render({ label: "Continue", background: "#1f2328", textColor: "#fff", loading: state === "loading", onPress: vi.fn(), icon: "icon" });

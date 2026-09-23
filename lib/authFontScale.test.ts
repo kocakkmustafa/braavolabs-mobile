@@ -96,7 +96,7 @@ function fixture(name: Name, os: OS = "android", initial: unknown[] = [], code =
     useAppStore: (select: (value: unknown) => unknown) => select({ setAuth: calls.setAuth }),
     api: calls, openExternalUrl: calls.openExternalUrl, radii: { sm: 8, lg: 16 },
     Haptics: { impactAsync: calls.impactAsync, ImpactFeedbackStyle: { Light: "light" } },
-    ...Object.fromEntries(["View", "Text", "ScrollView", "KeyboardAvoidingView", "Pressable", "Link", "Button", "Input", "Icon", "MeshBackground", "HelmetLogo", "OAuthButtonRow", "AiDisclosureLink", "ActivityIndicator"].map(type => [type, type])),
+    ...Object.fromEntries(["View", "Text", "ScrollView", "KeyboardAvoidingView", "Pressable", "Link", "Button", "Input", "Icon", "MeshBackground", "HelmetLogo", "OAuthButtonRow", "AiDisclosureLink", "AccountDeletionNotice", "ActivityIndicator"].map(type => [type, type])),
   }, { timeout: 1000 }) as (props: Props) => Node;
   return {
     values, calls, dimensions,
@@ -193,7 +193,7 @@ describe("auth form and shared-consumer preservation", () => {
       }
       if (name === "RegisterScreen") expect(one(tree, node => node.props.accessibilityRole === "checkbox").props.accessibilityState).toEqual({ checked: true });
       if (sent) expect(content(tree)).toContain("fixture@example.invalid");
-      const protectedTypes = ["View", "Stack", "Screen", "ScrollView", "KeyboardAvoidingView", "Input", "TextInput", "Pressable", "Button", "OAuthButtonRow", "AiDisclosureLink"];
+      const protectedTypes = ["View", "Stack", "Screen", "ScrollView", "KeyboardAvoidingView", "Input", "TextInput", "Pressable", "Button", "OAuthButtonRow", "AiDisclosureLink", "AccountDeletionNotice"];
       for (const node of all.filter(node => protectedTypes.includes(node.type))) expect(node.key).toBeUndefined();
       const snapshot = stable(tree);
       if (baseline === undefined) baseline = snapshot;

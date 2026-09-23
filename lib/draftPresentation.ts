@@ -1,0 +1,40 @@
+import type { Company, Draft } from "./api";
+
+function nonemptyText(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/** Prisma Draft.content is JSON, while older clients may have stored text. */
+export function draftContentPreview(content: unknown): string | null {
+  const legacyText = nonemptyText(content);
+  if (legacyText) return legacyText;
+  if (content === null || typeof content !== "object" || Array.isArray(content)) return null;
+
+  const record = content as Record<string, unknown>;
+  const body = nonemptyText(record.body);
+  const hashtags = Array.isArray(record.hashtags)
+    ? record.hashtags
+        .filter((tag): tag is string => typeof tag === "string")
+        .map((tag) => tag.trim())
+        .filter((tag) => /^#?[^\s#]{1,64}$/u.test(tag))
+        .slice(0, 8)
+        .map((tag) => `#${tag.replace(/^#/, "")}`)
+    : [];
+  const tags = [...new Set(hashtags)].filter((tag) => !body?.includes(tag)).join(" ");
+  return [body, tags || null].filter(Boolean).join("\n") || null;
+}
+
+/** Only active workspaces may approve or publish pending content. */
+export function canDecideDraft(status: Draft["status"], companyStatus: Company["status"] | undefined): boolean {
+  return status === "PENDING" && companyStatus === "ACTIVE";
+}
+
+/** Only email has an implemented external delivery path in the server. */
+export function canSendDraft(draft: Draft, companyStatus: Company["status"] | undefined): boolean {
+  return canDecideDraft(draft.status, companyStatus) && draft.type === "EMAIL";
+}
+
+/** A successful HTTP response alone cannot prove the requested transition. */
+export function draftDecisionConfirmed(send: boolean, returnedStatus: Draft["status"]): boolean {
+  return send ? returnedStatus === "PUBLISHED" : returnedStatus === "APPROVED";
+}
