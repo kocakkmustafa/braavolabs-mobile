@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, I18nManager, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import Constants from "expo-constants";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { EmailVerifyBanner } from "../../components/EmailVerifyBanner";
 import { api, isCanonicalPaidPlan, type UserMe } from "../../lib/api";
@@ -37,6 +37,7 @@ export default function SettingsScreen() {
   const setAppearance = useAppearanceStore((s) => s.setPreference);
   const router = useRouter();
   const token = useAppStore((s) => s.token);
+  const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const user = useAppStore((s) => s.user);
   const setUser = useAppStore((s) => s.setUser);
   const clearAuth = useAppStore((s) => s.clearAuth);
@@ -47,12 +48,25 @@ export default function SettingsScreen() {
   const t = useT();
   const locale = useLocale();
 
-  const [me, setMe] = useState<UserMe | null>(null);
+  const [loadedMe, setMe] = useState<UserMe | null>(null);
+  const meGeneration = useRef(sessionGeneration);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  // Hide the previous owner's cached profile during the very first render
+  // after a boundary, before the effect has cleared/reloaded local state.
+  const me = meGeneration.current === sessionGeneration ? loadedMe : null;
 
   const load = useCallback(async () => {
     if (!token) return;
+    const session = getAuthSessionSnapshot();
+    if (!mounted.current || session.token !== token) return;
     try {
       const u = await api.me(token);
+      if (!mounted.current || !isAuthSessionCurrent(session)) return;
+      meGeneration.current = session.generation;
       setMe(u);
       setUser({ id: u.id, email: u.email, name: u.name });
     } catch {
@@ -61,10 +75,13 @@ export default function SettingsScreen() {
   }, [token, setUser]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    setMe(null);
+    void load();
+  }, [load, sessionGeneration]);
 
   const handleLogout = () => {
+    const session = getAuthSessionSnapshot();
+    if (!mounted.current || session.token !== token) return;
     Alert.alert(
       t("logout.title"),
       t("logout.body"),
@@ -74,6 +91,7 @@ export default function SettingsScreen() {
           text: t("auth.signOut"),
           style: "destructive",
           onPress: async () => {
+            if (!mounted.current || !isAuthSessionCurrent(session)) return;
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
             // Remote cleanup is ordered DELETE-with-retry then /auth/logout,
             // but intentionally stays asynchronous: a flaky network must not

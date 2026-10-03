@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useRouter } from "expo-router";
+import { useRouter, useSegments } from "expo-router";
 import { useAppStore } from "./store";
 
 /**
@@ -11,12 +11,21 @@ export function useAuthGuard() {
   const router = useRouter();
   const token = useAppStore((s) => s.token);
   const hydrated = useAppStore((s) => s.hydrated);
+  const segments = useSegments();
+  const routeKey = segments.join("/");
+  const isAuthRoute = segments[0] === "(auth)";
 
   useEffect(() => {
-    if (hydrated && !token) {
+    // Navigation can retain this guard after logout. An anonymous deep link
+    // must redirect again even when auth state has not changed. The auth
+    // group stays accessible and must not trigger a login redirect loop.
+    // A login may finish after this render but before the passive effect.
+    // Re-read at dispatch so its stale anonymous snapshot cannot undo login.
+    const current = useAppStore.getState();
+    if (current.hydrated && !current.token && !isAuthRoute) {
       router.replace("/(auth)/login");
     }
-  }, [hydrated, token, router]);
+  }, [hydrated, token, router, routeKey, isAuthRoute]);
 
   return { token, hydrated };
 }

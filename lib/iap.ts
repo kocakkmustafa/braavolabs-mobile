@@ -635,7 +635,7 @@ function isRetryableRestoreError(error: unknown): boolean {
   if (!error || typeof error !== "object") return true;
   const status = (error as { status?: unknown }).status;
   if (typeof status !== "number") return true;
-  return status >= 500 || status === 408 || status === 429;
+  return status === 0 || status >= 500 || status === 408 || status === 429;
 }
 
 /**

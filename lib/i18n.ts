@@ -581,7 +581,7 @@ const EN: Dict = {
   "common.networkError": "Couldn't reach the server — check your connection and try again.",
   "common.serverError": "Something went wrong on our end. Please try again shortly.",
   "common.invalidInput": "Please check your details and try again.",
-  "oauth.unavailable": "This sign-in option isn't available on this device.",
+  "oauth.unavailable": "This sign-in option is unavailable. Use email and password instead.",
   "oauth.network": "Couldn't reach the sign-in service — check your connection.",
   "oauth.failed": "Sign-in failed — please try again.",
 };
@@ -1122,7 +1122,7 @@ const TR: Dict = {
   "common.networkError": "Sunucuya ulaşılamadı — bağlantını kontrol edip tekrar dene.",
   "common.serverError": "Bizim tarafımızda bir sorun oluştu. Lütfen birazdan tekrar dene.",
   "common.invalidInput": "Girdiğin bilgileri kontrol et.",
-  "oauth.unavailable": "Bu giriş seçeneği bu cihazda kullanılamıyor.",
+  "oauth.unavailable": "Bu giriş seçeneği kullanılamıyor. E-posta ve şifrenizle giriş yapın.",
   "oauth.network": "Giriş hizmetine ulaşılamadı — bağlantını kontrol et.",
   "oauth.failed": "Giriş başarısız — lütfen tekrar dene.",
 };
@@ -1663,7 +1663,7 @@ const ES: Dict = {
   "common.networkError": "No se pudo conectar con el servidor — comprueba tu conexión e inténtalo de nuevo.",
   "common.serverError": "Algo salió mal por nuestra parte. Inténtalo de nuevo en breve.",
   "common.invalidInput": "Revisa los datos introducidos e inténtalo de nuevo.",
-  "oauth.unavailable": "Esta opción de inicio de sesión no está disponible en este dispositivo.",
+  "oauth.unavailable": "Esta opción de inicio de sesión no está disponible. Usa tu correo y contraseña.",
   "oauth.network": "No se pudo conectar con el servicio de inicio de sesión — comprueba tu conexión.",
   "oauth.failed": "Error al iniciar sesión — inténtalo de nuevo.",
 };
@@ -2204,7 +2204,7 @@ const DE: Dict = {
   "common.networkError": "Server nicht erreichbar — prüfe deine Verbindung und versuche es erneut.",
   "common.serverError": "Auf unserer Seite ist etwas schiefgelaufen. Bitte versuche es gleich erneut.",
   "common.invalidInput": "Bitte überprüfe deine Angaben und versuche es erneut.",
-  "oauth.unavailable": "Diese Anmeldeoption ist auf diesem Gerät nicht verfügbar.",
+  "oauth.unavailable": "Diese Anmeldeoption ist nicht verfügbar. Melde dich mit E-Mail und Passwort an.",
   "oauth.network": "Anmeldedienst nicht erreichbar — prüfe deine Verbindung.",
   "oauth.failed": "Anmeldung fehlgeschlagen — bitte versuche es erneut.",
 };
@@ -2745,7 +2745,7 @@ const FR: Dict = {
   "common.networkError": "Impossible de joindre le serveur — vérifiez votre connexion et réessayez.",
   "common.serverError": "Un problème est survenu de notre côté. Veuillez réessayer dans un instant.",
   "common.invalidInput": "Veuillez vérifier vos informations et réessayer.",
-  "oauth.unavailable": "Cette option de connexion n'est pas disponible sur cet appareil.",
+  "oauth.unavailable": "Cette option de connexion n'est pas disponible. Utilisez votre e-mail et mot de passe.",
   "oauth.network": "Impossible de joindre le service de connexion — vérifiez votre connexion.",
   "oauth.failed": "Échec de la connexion — veuillez réessayer.",
 };
@@ -3286,7 +3286,7 @@ const AR: Dict = {
   "common.networkError": "تعذّر الوصول إلى الخادم — تحقّق من اتصالك وحاول مرة أخرى.",
   "common.serverError": "حدث خطأ من جانبنا. يُرجى المحاولة مرة أخرى بعد قليل.",
   "common.invalidInput": "يرجى التحقّق من بياناتك والمحاولة مرة أخرى.",
-  "oauth.unavailable": "خيار تسجيل الدخول هذا غير متاح على هذا الجهاز.",
+  "oauth.unavailable": "خيار تسجيل الدخول هذا غير متاح. استخدم البريد الإلكتروني وكلمة المرور.",
   "oauth.network": "تعذّر الوصول إلى خدمة تسجيل الدخول — تحقّق من اتصالك.",
   "oauth.failed": "فشل تسجيل الدخول — يُرجى المحاولة مرة أخرى.",
 };

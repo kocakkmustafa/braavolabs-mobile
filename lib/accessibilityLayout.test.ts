@@ -65,6 +65,8 @@ function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
     useSafeAreaInsets: () => ({ top: 20, bottom: 12, left: 0, right: 0 }),
     useRouter: () => ({ push: calls.push, replace: calls.replace }),
     useState: () => [state[cursor++], calls.setState], useCallback: (fn: unknown) => fn, useEffect: calls.effect,
+    useRef: (value: unknown) => ({ current: value }), useFocusEffect: calls.effect,
+    AppState: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
     useFocusPoll: (...args: unknown[]) => { calls.poll(...args); return { lastUpdated: new Date("2026-09-08T10:00:00Z") }; },
     useAppStore: (select: (store: Props) => unknown) => select({ token: "fixture-token", user: { name: "Fixture User" } }),
     Linking: { openSettings: calls.openSettings }, Notifications: { getPermissionsAsync: calls.permissions }, api,

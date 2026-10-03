@@ -4,9 +4,9 @@ import { GlassCard } from "./GlassCard";
 import { Icon } from "./Icon";
 import { api } from "../lib/api";
 import { useT } from "../lib/i18n";
-import { useAppStore } from "../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { useTheme } from "../lib/useTheme";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * Apple 5.1.2(i) — third-party AI data-sharing consent.
@@ -28,22 +28,32 @@ export function AIConsentSheet() {
   const { colors } = useTheme();
   const t = useT();
   const token = useAppStore((s) => s.token);
+  const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const visible = useAppStore((s) => s.consentSheetVisible);
   const setVisible = useAppStore((s) => s.setConsentSheetVisible);
   const setAiConsentAt = useAppStore((s) => s.setAiConsentAt);
   const [busy, setBusy] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => { setBusy(false); }, [sessionGeneration]);
 
   async function grant() {
     if (!token || busy) return;
+    const session = getAuthSessionSnapshot();
+    if (!mounted.current || session.token !== token) return;
     setBusy(true);
     try {
       const res = await api.setAiConsent(token, true);
+      if (!mounted.current || !isAuthSessionCurrent(session)) return;
       setAiConsentAt(res.aiConsentAt ?? new Date().toISOString());
       setVisible(false);
     } catch {
       // Keep the sheet open; the user can retry or dismiss.
     } finally {
-      setBusy(false);
+      if (mounted.current && isAuthSessionCurrent(session)) setBusy(false);
     }
   }
 

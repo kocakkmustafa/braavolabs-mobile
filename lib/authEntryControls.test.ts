@@ -10,7 +10,12 @@ vi.mock("react-native", () => ({
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn(), setItem: vi.fn() },
 }));
+vi.mock("./secureStorage", () => ({ secureStorage: {
+  getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
+} }));
 import { SUPPORTED_LOCALES, setLocale, t, messageForOAuthCode, errorMessage, type Locale } from "./i18n";
+import { getAuthSessionSnapshot, isAuthSessionCurrent } from "./store";
+import { SessionChangedError } from "./api";
 
 type Props = Record<string, unknown>;
 type Element = { type: string; props: Props; children: unknown[] };
@@ -82,6 +87,8 @@ function oauthFixture(os: OS, availability: Availability, busy: Provider | null 
     useTheme: () => { hooks.push("theme"); return { colors: {}, isDark: true }; },
     useT: () => { hooks.push("translation"); return t; },
     useState: (value: unknown) => { hooks.push("state"); return state.useState(value); },
+    useRef: (value: unknown) => ({ current: value }), useEffect: () => {},
+    getAuthSessionSnapshot, isAuthSessionCurrent, SessionChangedError,
     Platform: { OS: os }, oauthAvailability: availability, OAuthError, messageForOAuthCode, errorMessage,
     Haptics: { impactAsync: impact, ImpactFeedbackStyle: { Light: "light" } },
     signInWithApple: native.apple, signInWithGoogle: native.google, signInWithGithub: native.github,
@@ -241,6 +248,8 @@ function screenFixture(name: keyof typeof screenCode, os: OS, locale: Locale) {
   const calls = { login: vi.fn(), register: vi.fn(), loginWithApple: vi.fn(), loginWithGoogle: vi.fn(), loginWithGithub: vi.fn(), setAuth: vi.fn(), replace: vi.fn(), openExternalUrl: vi.fn() };
   const render = runInNewContext(`${screenCode[name]}\n${name};`, {
     exports: {}, element, Fragment: "Fragment", useState: state.useState, useTheme: () => ({ colors: {} }), useT: () => t,
+    useRef: (value: unknown) => ({ current: value }), useEffect: () => {},
+    getAuthSessionSnapshot, isAuthSessionCurrent, SessionChangedError,
     useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
     Platform: { OS: os }, useRouter: () => ({ replace: calls.replace }),
     useAppStore: (select: (value: unknown) => unknown) => select({ setAuth: calls.setAuth }),

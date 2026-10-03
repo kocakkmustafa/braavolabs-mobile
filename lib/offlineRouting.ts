@@ -47,6 +47,7 @@ const INFRA_MUTATIONS = new Set([
   "POST /auth/verify-email/resend",
   "POST /auth/apple/mobile",
   "POST /auth/google/mobile",
+  "POST /auth/google/mobile/code",
   "POST /auth/github/mobile",
   "POST /auth/refresh",
   "POST /auth/logout",

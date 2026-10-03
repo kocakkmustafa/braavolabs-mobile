@@ -1,17 +1,22 @@
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { DRAWER_ITEMS, isItemActive } from "./drawer";
 import { initials } from "./format";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 
 vi.mock("react-native", () => ({
   I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() },
   Platform: { OS: "ios" },
 }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(), setItem: vi.fn() } }));
+vi.mock("./secureStorage", () => ({ secureStorage: {
+  getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
+} }));
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
+beforeAll(async () => { await useAppStore.persist.rehydrate(); });
 
 const files = {
   DrawerHost: "../components/DrawerHost.tsx",
@@ -67,6 +72,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
   };
   const colors = new Proxy({} as Record<string, string>, { get: (_target, key) => `color:${String(key)}` });
   const user = { id: "fixture-id", name: "Fixture User", email: "fixture@example.test" };
+  if (name === "SettingsScreen") useAppStore.getState().setAuth("fixture-token", "fixture-tenant", user);
   const store = {
     token: "fixture-token", user, setUser: calls.setUser, clearAuth: calls.clearAuth,
     approvalsOnPhone: true, setApprovalsOnPhone: calls.approvals,
@@ -87,6 +93,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     useRouter: () => ({ back: calls.back, push: calls.push, replace: calls.replace }),
     usePathname: () => options.pathname ?? "/settings",
     useAppStore: (select: (value: typeof store) => unknown) => select(store),
+    getAuthSessionSnapshot, isAuthSessionCurrent,
     useAppearanceStore: (select: (value: Props) => unknown) => select({ preference: "system", setPreference: calls.setAppearance }),
     useSafeAreaInsets: () => ({ top: 20, bottom: 12, left: 0, right: 0 }),
     useWindowDimensions: () => ({ width: 390, height: 844 }), useReducedMotion: () => false,

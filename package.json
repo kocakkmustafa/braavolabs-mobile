@@ -7,7 +7,7 @@
     "zustand/middleware": "zustand/middleware.js"
   },
   "private": true,
-  "description": "Braavolabs — Mobile companion for monitoring AI companies, workflows and approvals",
+  "description": "Braavolabs \u2014 Mobile companion for monitoring AI companies, workflows and approvals",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
@@ -25,6 +25,7 @@
     "@expo/metro-runtime": "~6.1.2",
     "@expo/vector-icons": "^15.1.1",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-google-signin/google-signin": "16.1.5",
     "@sentry/react-native": "~7.2.0",
     "expo": "~54.0.37",
     "expo-apple-authentication": "^8.0.8",
@@ -106,7 +107,8 @@
     "patchedDependencies": {
       "react-native-reanimated@4.1.7": "patches/react-native-reanimated@4.1.7.patch",
       "decode-uri-component@0.5.0": "patches/decode-uri-component@0.5.0.patch",
-      "metro@0.83.3": "patches/metro@0.83.3.patch"
+      "metro@0.83.3": "patches/metro@0.83.3.patch",
+      "metro@0.83.7": "patches/metro@0.83.7.patch"
     },
     "onlyBuiltDependencies": [
       "@sentry/cli"

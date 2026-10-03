@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
+import { AppState } from "react-native";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
-import { useAppStore } from "./store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 import { useLocale } from "./i18n";
 import {
   resolvePushTokenForSession,
@@ -31,7 +32,10 @@ import {
 export function usePushNotifications() {
   const router = useRouter();
   const authToken = useAppStore((s) => s.token);
-  const registered = useRef(false);
+  const generation = useAppStore((s) => s.sessionGeneration);
+  const userId = useAppStore((s) => s.user?.id ?? null);
+  const tenantId = useAppStore((s) => s.tenantId);
+  const registered = useRef<ReturnType<typeof getAuthSessionSnapshot> | null>(null);
   const locale = useLocale();
 
   // Locale changes update existing OS labels only; never re-register a token
@@ -40,31 +44,43 @@ export function usePushNotifications() {
     refreshAndroidChannelLabels().catch(() => {});
   }, [locale]);
 
-  // Register & sync on first authed render. Reset on sign-out so the
-  // next sign-in re-syncs (otherwise device A keeps pushing to user A's
-  // backend record after user B logs in on the same hardware).
+  // A registration belongs to the account/session, not its rotating bearer.
+  // Foreground retries may use an already granted OS permission, never prompt.
   useEffect(() => {
     if (!authToken) {
-      registered.current = false;
+      registered.current = null;
       return;
     }
-    if (registered.current) return;
-    registered.current = true;
+    const owner = getAuthSessionSnapshot();
     let cancelled = false;
-    (async () => {
-      const pushToken = await resolvePushTokenForSession();
-      if (
-        pushToken &&
-        !cancelled &&
-        useAppStore.getState().token === authToken
-      ) {
-        await syncPushToken(authToken, pushToken);
+    let registering = false;
+    const shouldContinue = () => !cancelled && isAuthSessionCurrent(owner);
+    const register = async (allowRequest: boolean) => {
+      if (!shouldContinue() || registering ||
+          (registered.current && isAuthSessionCurrent(registered.current))) return;
+      registering = true;
+      try {
+        const pushToken = await resolvePushTokenForSession({ allowRequest, shouldContinue });
+        if (!pushToken || !shouldContinue()) return;
+        const token = useAppStore.getState().token;
+        if (!token) return;
+        const synced = await syncPushToken(token, pushToken);
+        if (synced && shouldContinue()) registered.current = owner;
+      } catch {
+        // Native permission/token failures remain a soft failure and retryable.
+      } finally {
+        registering = false;
       }
-    })();
+    };
+    void register(true);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void register(false);
+    });
     return () => {
       cancelled = true;
+      sub.remove();
     };
-  }, [authToken]);
+  }, [Boolean(authToken), generation, userId, tenantId]);
 
   // Tap handler — fires whether the app was foregrounded, backgrounded,
   // or cold-started by the notification. The auth gate is read from the
