@@ -1178,6 +1178,20 @@ describe("fail-closed restore outcome", () => {
     expect(iapMock.finishTransaction).not.toHaveBeenCalled();
   });
 
+  it("keeps a receipt retryable after a status 0 timeout or network failure", async () => {
+    const productId = "com.braavolabs.individual.monthly";
+    const offline = Object.assign(new Error("network unavailable"), { name: "ApiError", status: 0 });
+    arrange([purchase(productId, "tx-network", 10)], { [productId]: offline });
+    const result = await restorePurchases("token", "ios");
+    expect(result).toMatchObject({ retryRequired: true, attentionRequired: false, finishPending: false });
+    expect(restoreFeedbackKeys(result)).toEqual(["plans.restoredRetryRequired"]);
+    expect(verifyIap).toHaveBeenCalledExactlyOnceWith("token", {
+      provider: "apple", receipt: "tx-network", productId,
+    });
+    expect(getIapEntitlement).toHaveBeenCalledExactlyOnceWith("token");
+    expect(iapMock.finishTransaction).not.toHaveBeenCalled();
+  });
+
   it("never logs raw receipts, tokens, or provider error text", async () => {
     const sentinel = "RAW-RECEIPT-TOKEN-DO-NOT-LOG";
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

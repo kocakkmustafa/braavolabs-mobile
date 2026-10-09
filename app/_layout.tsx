@@ -1,5 +1,5 @@
 import "../global.css";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -36,10 +36,16 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 initObservability().catch(() => {});
 
 // Locale resolution: stored override → OS locale → English.
-// Awaited at the top so the first render gets the right strings.
-initI18n().catch(() => {});
+// Keep the splash visible until the stored/device locale has resolved.
+const localeReady = initI18n().catch(() => {});
 
 export default function RootLayout() {
+  const [localeHydrated, setLocaleHydrated] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    localeReady.then(() => { if (mounted) setLocaleHydrated(true); });
+    return () => { mounted = false; };
+  }, []);
   const { colors, isDark } = useTheme();
   const appearanceHydrated = useAppearanceStore((state) => state.hydrated);
   useEffect(() => { void useAppearanceStore.getState().hydrate(); }, []);
@@ -54,10 +60,10 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if ((fontsLoaded || fontError) && appearanceHydrated) {
+    if ((fontsLoaded || fontError) && appearanceHydrated && localeHydrated) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded, fontError, appearanceHydrated]);
+  }, [fontsLoaded, fontError, appearanceHydrated, localeHydrated]);
 
   // Attach IAP connection + purchase listeners at launch so interrupted
   // purchases, Ask-to-Buy approvals and renewals get finished even when
@@ -90,7 +96,7 @@ export default function RootLayout() {
     return () => sub.remove();
   }, []);
 
-  if ((!fontsLoaded && !fontError) || !appearanceHydrated) {
+  if ((!fontsLoaded && !fontError) || !appearanceHydrated || !localeHydrated) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   }
 

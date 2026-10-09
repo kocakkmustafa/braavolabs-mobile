@@ -26,9 +26,9 @@ describe("real locale lifecycle wiring", () => {
     expect(localeEffect).toBeDefined();
     expect(localeEffect!.getText(source)).toContain("refreshAndroidChannelLabels()");
     expect(localeEffect!.getText(source)).not.toMatch(/resolvePushToken|syncPushToken|requestPermissions|apiFetch/);
-    const authEffect = effects.find(effect => effect.arguments[1]?.getText(source) === "[authToken]");
-    expect(authEffect!.getText(source)).toContain("resolvePushTokenForSession()");
-    expect(authEffect!.getText(source)).toContain("await syncPushToken(authToken, pushToken)");
+    const authEffect = effects.find(effect => effect.arguments[1]?.getText(source).includes("authToken"));
+    expect(authEffect!.getText(source)).toContain("resolvePushTokenForSession({ allowRequest, shouldContinue })");
+    expect(authEffect!.getText(source)).toContain("await syncPushToken(token, pushToken)");
     expect(authEffect!.getText(source)).not.toContain("locale");
   });
 });

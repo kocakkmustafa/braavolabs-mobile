@@ -1,8 +1,16 @@
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
+import { SessionChangedError } from "./api";
+
+vi.mock("./i18n", () => ({ t: (key: string) => key }));
+vi.mock("./secureStorage", () => ({ secureStorage: {
+  getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
+} }));
+beforeAll(async () => { await useAppStore.persist.rehydrate(); });
 
 // Reviewed conditional copy is embedded so CI never depends on a scratch file.
 // These are source-function tests with native/state/API spies, not erasure tests.
@@ -104,6 +112,9 @@ const textLabels = (all: ElementNode[]) => all.filter(node => node.type === "Tex
 
 function harness(locale: Locale = "en", os: PlatformName = "ios", options: Options = {}, code = screenCode) {
   const actual = translations(locale, os);
+  const token = options.token === undefined ? "synthetic-test-token" : options.token;
+  if (token) useAppStore.getState().setAuth(token, "synthetic-tenant", { id: "synthetic-user", email: "fixture@example.invalid", name: "Fixture" });
+  else useAppStore.getState().clearAuth();
   const calls: unknown[][] = [];
   const state: unknown[] = [options.confirm ?? "", options.loading ?? false, options.error ?? null];
   let cursor = 0;
@@ -114,7 +125,7 @@ function harness(locale: Locale = "en", os: PlatformName = "ios", options: Optio
     return { success: true, appleAccessRemovalRequired: options.appleAccessRemovalRequired ?? false };
   });
   const showAccountDeletionNotice = vi.fn();
-  const clearAuth = vi.fn(() => { calls.push(["clearAuth"]); });
+  const clearAuth = vi.fn(() => { calls.push(["clearAuth"]); useAppStore.getState().clearAuth(); });
   const replace = vi.fn((route: string) => { calls.push(["replace", route]); });
   const back = vi.fn(() => { calls.push(["back"]); });
   const context = {
@@ -127,7 +138,9 @@ function harness(locale: Locale = "en", os: PlatformName = "ios", options: Optio
       const index = cursor++;
       return [state[index], (value: unknown) => { state[index] = value; calls.push(["setState", index, value]); }];
     },
-    useAppStore: (select: (store: Props) => unknown) => select({ token: options.token === undefined ? "synthetic-test-token" : options.token, clearAuth }),
+    useRef: (value: unknown) => ({ current: value }), useEffect: () => {},
+    useAppStore: (select: (store: Props) => unknown) => select({ ...useAppStore.getState(), clearAuth }),
+    getAuthSessionSnapshot, isAuthSessionCurrent, SessionChangedError,
     router: { back, replace }, api: { deleteAccount }, showAccountDeletionNotice,
   };
   runInNewContext(code, context, { timeout: 1000 });

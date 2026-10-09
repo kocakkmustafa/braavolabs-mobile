@@ -65,8 +65,15 @@ function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
     useSafeAreaInsets: () => ({ top: 20, bottom: 12, left: 0, right: 0 }),
     useRouter: () => ({ push: calls.push, replace: calls.replace }),
     useState: () => [state[cursor++], calls.setState], useCallback: (fn: unknown) => fn, useEffect: calls.effect,
+    useRef: (value: unknown) => ({ current: value }), useFocusEffect: calls.effect,
+    AppState: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
     useFocusPoll: (...args: unknown[]) => { calls.poll(...args); return { lastUpdated: new Date("2026-09-08T10:00:00Z") }; },
     useAppStore: (select: (store: Props) => unknown) => select({ token: "fixture-token", user: { name: "Fixture User" } }),
+    // This layout-only compiler strips imports; decision callbacks are exercised
+    // by approval-handlers.test.ts against the real production hook.
+    useApprovalDecision: () => vi.fn(async () => {}),
+    getAuthSessionSnapshot: () => ({ generation: 1, token: "fixture-token" }),
+    isAuthSessionCurrent: () => true,
     Linking: { openSettings: calls.openSettings }, Notifications: { getPermissionsAsync: calls.permissions }, api,
     initials, currency, timeAgo: () => "fixture time", isCanonicalPaidPlan: () => false,
     radii: { sm: 8, lg: 16 }, Haptics: { selectionAsync: vi.fn(), impactAsync: vi.fn(), ImpactFeedbackStyle: { Light: "light" } },

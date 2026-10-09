@@ -1,5 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -12,8 +12,8 @@ import {
 import * as Haptics from "expo-haptics";
 import { Svg, Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAppStore } from "../../lib/store";
-import { api, ApiError, OfflineBlockedError } from "../../lib/api";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { api, ApiError, OfflineBlockedError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
 import { chatErrorText, toAssistantMessage, type ChatMessage } from "../../lib/chat";
 import { chatMotion } from "../../lib/brandMotion";
 
@@ -50,6 +50,7 @@ export default function ChatScreen() {
   const t = useT();
   const insets = useSafeAreaInsets();
   const token = useAppStore((s) => s.token);
+  const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
   const offlineMode = useAppStore((s) => s.offlineMode);
@@ -66,8 +67,15 @@ export default function ChatScreen() {
   const motionState = chatMotion(busy, motionResult);
   /** Synchronous in-flight latch — `busy` state only lands after a commit, so
    *  two taps in the same frame both passed the state guard and double-spent. */
-  const inFlight = useRef(false);
+  const inFlight = useRef<AuthSessionSnapshot | null>(null);
   const scrollRef = useRef<ScrollView | null>(null);
+
+  useEffect(() => {
+    inFlight.current = null;
+    setDraft("");
+    setBusy(false);
+    setMotionResult(null);
+  }, [sessionGeneration]);
 
   const scrollToEnd = () => requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
 
@@ -75,15 +83,17 @@ export default function ChatScreen() {
     async (text: string) => {
       const prompt = text.trim();
       if (!prompt || inFlight.current || busy || !token) return;
+      const session = getAuthSessionSnapshot();
+      if (session.token !== token) return;
 
       // Apple 5.1.2(i): no AI egress before the data-sharing consent is
       // confirmed — same gate the run-triggering surfaces use.
-      if (aiConsentAt === null) {
+      if (useAppStore.getState().aiConsentAt === null) {
         setConsentSheetVisible(true);
         return;
       }
 
-      inFlight.current = true;
+      inFlight.current = session;
       Haptics.selectionAsync();
       const now = Date.now();
       // useAppStore.getState() (not the `messages` closure) so two updates in
@@ -96,6 +106,7 @@ export default function ChatScreen() {
 
       try {
         const raw = await api.cascade(token, prompt);
+        if (!isAuthSessionCurrent(session)) return;
         const response = toAssistantMessage(raw, Date.now(), t("chat.emptyAnswer"));
         setMessages([
           ...useAppStore.getState().chatMessages,
@@ -103,6 +114,7 @@ export default function ChatScreen() {
         ]);
         setMotionResult(response);
       } catch (e) {
+        if (!isAuthSessionCurrent(session) || e instanceof SessionChangedError) return;
         const at = Date.now();
         const text2 =
           e instanceof OfflineBlockedError
@@ -117,12 +129,17 @@ export default function ChatScreen() {
         setMessages([...useAppStore.getState().chatMessages, response]);
         setMotionResult(response);
       } finally {
-        inFlight.current = false;
-        setBusy(false);
-        scrollToEnd();
+        // A's finally cannot release a newer B request's latch or busy state.
+        if (inFlight.current === session) {
+          inFlight.current = null;
+          if (isAuthSessionCurrent(session)) {
+            setBusy(false);
+            scrollToEnd();
+          }
+        }
       }
     },
-    [aiConsentAt, busy, setConsentSheetVisible, t, token],
+    [aiConsentAt, busy, setConsentSheetVisible, setMessages, t, token],
   );
 
   return (

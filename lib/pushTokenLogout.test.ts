@@ -172,12 +172,12 @@ describe("push-token logout lifecycle", () => {
     );
   });
 
-  it("guards a stale registration POST with cancellation and live-auth equality", () => {
-    const source = readFileSync(resolve(ROOT, "lib/usePushNotifications.ts"), "utf8");
-    expect(source).toContain("resolvePushTokenForSession");
-    expect(source).toMatch(/let cancelled = false/);
-    expect(source).toMatch(/useAppStore\.getState\(\)\.token === authToken/);
-    expect(source).toMatch(/return \(\) => \{\s*cancelled = true;/);
+  it("does not prompt or acquire a token during a denied foreground attempt", async () => {
+    notificationMock.getPermissionsAsync.mockResolvedValue({ status: "denied" });
+    await expect(resolvePushTokenForSession({ allowRequest: false })).resolves.toBeNull();
+    expect(notificationMock.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(notificationMock.getExpoPushTokenAsync).not.toHaveBeenCalled();
+    expect(apiMock.apiFetch).not.toHaveBeenCalled();
   });
 
   it("starts async cleanup before immediate local clear and routing", () => {

@@ -7,11 +7,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({ I18nManager: { allowRTL: vi.fn(), forceRTL: vi.fn() }, Platform: { OS: "ios" } }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(), setItem: vi.fn() } }));
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined) } }));
-vi.mock("./api", () => ({ api: {}, setApiRefreshHook: vi.fn(), setOfflineModeAccessor: vi.fn() }));
+vi.mock("./api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./api")>(),
+  api: {}, setApiRefreshHook: vi.fn(), setAuthSessionAccessor: vi.fn(), setOfflineModeAccessor: vi.fn(),
+}));
 const openBrowserAsync = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("expo-web-browser", () => ({ openBrowserAsync }));
 vi.mock("./observability", () => ({ captureException: vi.fn() }));
-import { useAppStore } from "./store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 import { SUPPORTED_LOCALES, setLocale, t, type Locale } from "./i18n";
 import { APPLE_ACCESS_REMOVAL_URL, dismissAccountDeletionNotice, showAccountDeletionNotice, useAccountDeletionNotice } from "./accountDeletionNotice";
 import { openExternalUrl } from "./safeOpenUrl";
@@ -42,6 +45,8 @@ function render(code: string, name: string, locale: Locale) {
     dismissAccountDeletionNotice, APPLE_ACCESS_REMOVAL_URL, openExternalUrl,
     useAppStore: (select: (state: ReturnType<typeof useAppStore.getState>) => unknown) => select(useAppStore.getState()),
     useState: (value: unknown) => [value, vi.fn()], useWindowDimensions: () => ({ fontScale: 2 }),
+    useRef: (value: unknown) => ({ current: value }), useEffect: () => {},
+    getAuthSessionSnapshot, isAuthSessionCurrent,
     useRouter: () => ({ replace: vi.fn() }), Platform: { OS: "ios" }, radii: {},
   };
   runInNewContext(code, context);

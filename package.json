@@ -7,7 +7,7 @@
     "zustand/middleware": "zustand/middleware.js"
   },
   "private": true,
-  "description": "Braavolabs — Mobile companion for monitoring AI companies, workflows and approvals",
+  "description": "Braavolabs \u2014 Mobile companion for monitoring AI companies, workflows and approvals",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
@@ -25,6 +25,7 @@
     "@expo/metro-runtime": "~6.1.2",
     "@expo/vector-icons": "^15.1.1",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-google-signin/google-signin": "16.1.5",
     "@sentry/react-native": "~7.2.0",
     "expo": "~54.0.37",
     "expo-apple-authentication": "^8.0.8",
@@ -79,10 +80,10 @@
   "packageManager": "pnpm@9.15.4",
   "pnpm": {
     "overrides": {
-      "brace-expansion@1.1.14": "1.1.18",
-      "brace-expansion@2.1.0": "2.1.4",
-      "brace-expansion@5.0.8": "5.0.9",
-      "fast-uri@3.1.2": "3.1.6",
+      "brace-expansion@1.1.14": "1.1.21",
+      "brace-expansion@2.1.0": "2.1.7",
+      "brace-expansion@5.0.8": "5.0.12",
+      "fast-uri@3.1.2": "3.1.8",
       "js-yaml@3.14.2": "3.15.2",
       "js-yaml@4.1.1": "4.3.2",
       "nanoid@3.3.12": "3.3.18",
@@ -90,8 +91,8 @@
       "postcss@8.5.14": "8.5.23",
       "postcss@8.5.16": "8.5.23",
       "shell-quote@1.8.3": "1.9.0",
-      "undici@6.25.0": "6.28.0",
-      "undici@6.27.0": "6.28.0",
+      "undici@6.25.0": "6.28.1",
+      "undici@6.27.0": "6.28.1",
       "uuid@7.0.3": "11.1.1",
       "ws@6.2.3": "6.2.4",
       "ws@7.5.10": "7.5.11",
@@ -106,7 +107,8 @@
     "patchedDependencies": {
       "react-native-reanimated@4.1.7": "patches/react-native-reanimated@4.1.7.patch",
       "decode-uri-component@0.5.0": "patches/decode-uri-component@0.5.0.patch",
-      "metro@0.83.3": "patches/metro@0.83.3.patch"
+      "metro@0.83.3": "patches/metro@0.83.3.patch",
+      "metro@0.83.7": "patches/metro@0.83.7.patch"
     },
     "onlyBuiltDependencies": [
       "@sentry/cli"

@@ -94,29 +94,41 @@ export async function refreshAndroidChannelLabels(): Promise<void> {
   });
 }
 
+type PushRegistrationOptions = {
+  allowRequest?: boolean;
+  /** Rechecked before each new permission/token dispatch; already-started native calls cannot be cancelled. */
+  shouldContinue?: () => boolean;
+};
+
 /**
  * Request OS permission and resolve to an Expo push token. Returns
  * `null` when permission is denied or the device is a simulator —
  * callers should treat that as a soft failure (no push, but the rest
  * of the app still works fine).
  */
-export async function registerForPushNotifications(): Promise<string | null> {
-  if (!Device.isDevice) {
+export async function registerForPushNotifications(
+  { allowRequest = true, shouldContinue = () => true }: PushRegistrationOptions = {},
+): Promise<string | null> {
+  if (!shouldContinue() || !Device.isDevice) {
     // Simulators / emulators don't get real push tokens.
     return null;
   }
 
-  await ensureAndroidChannels();
+  // The first-login prompt needs Android channels. A foreground check must
+  // neither prompt nor resubmit channel defaults over the user's preferences.
+  if (allowRequest) await ensureAndroidChannels();
 
+  if (!shouldContinue()) return null;
   const { status: existing } = await Notifications.getPermissionsAsync();
+  if (!shouldContinue()) return null;
   let status = existing;
 
-  if (existing !== "granted") {
+  if (existing !== "granted" && allowRequest) {
     const req = await Notifications.requestPermissionsAsync();
     status = req.status;
   }
 
-  if (status !== "granted") return null;
+  if (status !== "granted" || !shouldContinue()) return null;
 
   try {
     const projectId =
@@ -136,16 +148,46 @@ export async function registerForPushNotifications(): Promise<string | null> {
 let cachedPushToken: string | null = null;
 let cachedPushTokenVersion = 0;
 let inFlightPushToken: Promise<string | null> | null = null;
+let inFlightAllowsRequest = true;
+let inFlightShouldContinue: (() => boolean) | null = null;
 
 /**
  * Resolve one push token per in-flight registration attempt. Logout may await
  * this promise, but deliberately never starts it: signing out must not trigger
  * a permission prompt or acquire a fresh Expo token.
  */
-export function resolvePushTokenForSession(): Promise<string | null> {
-  if (inFlightPushToken) return inFlightPushToken;
+export function resolvePushTokenForSession(
+  options: PushRegistrationOptions = {},
+): Promise<string | null> {
+  const { allowRequest = true, shouldContinue } = options;
+  if (shouldContinue && !shouldContinue()) return Promise.resolve(null);
 
-  inFlightPushToken = registerForPushNotifications()
+  if (inFlightPushToken) {
+    const pending = inFlightPushToken;
+    const previousAllowsRequest = inFlightAllowsRequest;
+    const previousShouldContinue = inFlightShouldContinue;
+    // Preserve the shared promise for legacy callers without an owner guard.
+    if (!shouldContinue && !previousShouldContinue && !(allowRequest && !previousAllowsRequest)) return pending;
+    return pending.then(token => {
+      if (shouldContinue && !shouldContinue()) return null;
+      if (token) return token;
+      // A readonly attempt, or a cancelled starter, must not consume a live
+      // login's opportunity to register. Only the still-current caller retries.
+      if ((allowRequest && !previousAllowsRequest) || (previousShouldContinue && !previousShouldContinue())) {
+        return resolvePushTokenForSession(options);
+      }
+      return null;
+    }, error => {
+      if (shouldContinue && !shouldContinue()) return null;
+      // A retired starter's native failure must not retire a live joiner too.
+      if (previousShouldContinue && !previousShouldContinue()) return resolvePushTokenForSession(options);
+      throw error;
+    });
+  }
+
+  inFlightAllowsRequest = allowRequest;
+  inFlightShouldContinue = shouldContinue ?? null;
+  const pending = registerForPushNotifications({ allowRequest, shouldContinue })
     .then((pushToken) => {
       if (pushToken) {
         cachedPushToken = pushToken;
@@ -154,8 +196,13 @@ export function resolvePushTokenForSession(): Promise<string | null> {
       return pushToken;
     })
     .finally(() => {
-      inFlightPushToken = null;
+      if (inFlightPushToken === pending) {
+        inFlightPushToken = null;
+        inFlightAllowsRequest = true;
+        inFlightShouldContinue = null;
+      }
     });
+  inFlightPushToken = pending;
   return inFlightPushToken;
 }
 
@@ -164,7 +211,7 @@ export function resolvePushTokenForSession(): Promise<string | null> {
  * push notifications when approvals / risk events fire. The endpoint
  * is best-effort idempotent — sending the same token twice is fine.
  */
-export async function syncPushToken(authToken: string, pushToken: string) {
+export async function syncPushToken(authToken: string, pushToken: string): Promise<boolean> {
   // Cache in process memory only. This lets logout revoke the exact device
   // token without retaining an old JWT or push token on disk.
   cachedPushToken = pushToken;
@@ -180,6 +227,7 @@ export async function syncPushToken(authToken: string, pushToken: string) {
       }),
       token: authToken,
     });
+    return true;
   } catch (err) {
     // Endpoint may not be deployed yet — fail open so the app still
     // boots. BUT surface the failure to Sentry so operators see the
@@ -187,6 +235,7 @@ export async function syncPushToken(authToken: string, pushToken: string) {
     // dashboard saw "push enabled" while the server actually had no
     // way to reach them, and we'd never know until they complained.
     captureException(err, { source: "syncPushToken", platform: Platform.OS });
+    return false;
   }
 }
 
@@ -274,6 +323,8 @@ export function resetPushTokenLifecycleForTests(): void {
   cachedPushToken = null;
   cachedPushTokenVersion = 0;
   inFlightPushToken = null;
+  inFlightAllowsRequest = true;
+  inFlightShouldContinue = null;
 }
 
 /**

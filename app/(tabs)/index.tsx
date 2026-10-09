@@ -12,7 +12,8 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { useAppStore } from "../../lib/store";
+import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../../lib/store";
+import { useApprovalDecision } from "../../lib/useApprovalDecision";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import {
   api,
@@ -514,6 +515,7 @@ export default function DashboardScreen() {
   const largeText = fontScale >= 1.5;
   const router = useRouter();
   const token = useAppStore((s) => s.token);
+  const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const user = useAppStore((s) => s.user);
   const t = useT();
 
@@ -581,22 +583,21 @@ export default function DashboardScreen() {
   // Approve/Deny spend money (or halt a pipeline), so confirm first —
   // the same guard the Approvals tab uses. A single mis-tap on the
   // dashboard card must not debit a spend or stop a run silently.
-  const decide = useCallback(
-    async (id: string, decision: "APPROVED" | "REJECTED") => {
-      if (!token) return;
-      try {
-        const outcome = await withOfflineFallback((opts) =>
-          api.decideApproval(token, id, decision, undefined, opts),
-        );
-        if (!outcome.ran) return;
-        setApprovals((prev) => prev.filter((a) => a.id !== id));
-      } catch (e) {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert(t("common.error"), errorMessage(e, t("dashboard.decideFailed")));
-      }
+  const decide = useApprovalDecision({
+    scopeKey: sessionGeneration,
+    captureSession: getAuthSessionSnapshot,
+    isSessionCurrent: (session) => !!session.token && isAuthSessionCurrent(session),
+    request: (id, decision) => withOfflineFallback((opts) => api.decideApproval(token!, id, decision, undefined, opts)),
+    onCommit: (id) => setApprovals((prev) => prev.filter((a) => a.id !== id)),
+    onBlocked: (reason) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
     },
-    [token, t],
-  );
+    onError: (e) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), errorMessage(e, t("dashboard.decideFailed")));
+    },
+  });
 
   const handleApprove = useCallback(
     (id: string) => {

@@ -2,7 +2,8 @@ import { useTheme } from "../../lib/useTheme";
 import { useCallback, useRef, useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { useAppStore } from "../../lib/store";
+import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../../lib/store";
+import { useApprovalDecision } from "../../lib/useApprovalDecision";
 import { api, type Approval } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
@@ -28,6 +29,7 @@ export default function ApprovalsScreen() {
   const { colors } = useTheme();
   const t = useT();
   const token = useAppStore((s) => s.token);
+  const sessionGeneration = useAppStore((s) => s.sessionGeneration);
 
   const [tab, setTab] = useState<Tab>("PENDING");
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -80,6 +82,27 @@ export default function ApprovalsScreen() {
     setRefreshing(false);
   }, [load]);
 
+  const submitDecision = useApprovalDecision({
+    scopeKey: sessionGeneration,
+    captureSession: getAuthSessionSnapshot,
+    isSessionCurrent: (session) => !!session.token && isAuthSessionCurrent(session),
+    request: (id, decision) => withOfflineFallback((opts) => api.decideApproval(token!, id, decision, undefined, opts)),
+    onBusy: (id, active) => setBusy(active ? id : null),
+    onCommit: (id) => {
+      setApprovals((prev) => prev.filter((a) => a.id !== id));
+      setPendingCount((c) => Math.max(0, c - 1));
+    },
+    onSuccess: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); },
+    onBlocked: (reason) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
+    },
+    onError: (e) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), errorMessage(e, t("approvals.decideFailed")));
+    },
+  });
+
   const decide = (id: string, decision: "APPROVED" | "REJECTED") => {
     Alert.alert(
       decision === "APPROVED" ? t("approvals.approveTitle") : t("approvals.rejectTitle"),
@@ -91,27 +114,7 @@ export default function ApprovalsScreen() {
         {
           text: decision === "APPROVED" ? t("approvals.approve") : t("approvals.reject"),
           style: decision === "APPROVED" ? "default" : "destructive",
-          onPress: async () => {
-            if (!token) return;
-            setBusy(id);
-            try {
-              const outcome = await withOfflineFallback((opts) =>
-                api.decideApproval(token, id, decision, undefined, opts),
-              );
-              if (!outcome.ran) {
-                setBusy(null);
-                return;
-              }
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              setApprovals((prev) => prev.filter((a) => a.id !== id));
-              setPendingCount((c) => Math.max(0, c - 1));
-            } catch (e) {
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-              Alert.alert(t("common.error"), errorMessage(e, t("approvals.decideFailed")));
-            } finally {
-              setBusy(null);
-            }
-          },
+          onPress: () => submitDecision(id, decision),
         },
       ],
     );

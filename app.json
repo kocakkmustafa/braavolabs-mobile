@@ -24,6 +24,10 @@
               "braavolabs"
             ]
           }
+        ],
+        "CFBundleLocalizations": [
+          "en",
+          "tr"
         ]
       },
       "privacyManifests": {
@@ -188,7 +192,8 @@
       ],
       "./plugins/withPodDeploymentTargetFloor.cjs",
       "./plugins/withSceneLifecycle.cjs",
-      "expo-web-browser"
+      "expo-web-browser",
+      "./plugins/withGoogleOAuthScheme.cjs"
     ],
     "experiments": {
       "typedRoutes": true

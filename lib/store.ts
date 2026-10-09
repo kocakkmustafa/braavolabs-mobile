@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { secureStorage } from "./secureStorage";
-import { api, setApiRefreshHook, setOfflineModeAccessor } from "./api";
+import { api, ApiError, setApiRefreshHook, setAuthSessionAccessor, setOfflineModeAccessor, type AuthSessionSnapshot } from "./api";
 import type { ChatMessage } from "./chat";
 
 /**
@@ -10,8 +10,13 @@ import type { ChatMessage } from "./chat";
  * unboundedly. Applied inside setChatMessages(), not at call sites.
  */
 const MAX_PERSISTED_CHAT_MESSAGES = 40;
+// Captured before each storage read. Zustand discards older overlapping
+// hydration calls; this also protects against login/logout during that read.
+let hydrationGeneration = 0;
 
 interface AppState {
+  /** Runtime boundary; excluded from persistence. Refresh keeps it stable. */
+  sessionGeneration: number;
   token: string | null;
   refreshToken: string | null;
   tenantId: string | null;
@@ -78,6 +83,7 @@ interface AppState {
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
+      sessionGeneration: 0,
       token: null,
       refreshToken: null,
       tenantId: null,
@@ -92,7 +98,13 @@ export const useAppStore = create<AppState>()(
       setAiConsentAt: (v) => set({ aiConsentAt: v }),
       setConsentSheetVisible: (v) => set({ consentSheetVisible: v }),
       setAuth: (token, tenantId, user, refreshToken) =>
-        set({ token, tenantId, user, refreshToken: refreshToken ?? null }),
+        set((state) => ({
+          token, tenantId, user, refreshToken: refreshToken ?? null,
+          sessionGeneration: state.sessionGeneration + 1,
+          ...(state.user?.id !== user?.id || state.tenantId !== tenantId
+            ? { chatMessages: [], aiConsentAt: null, consentSheetVisible: false }
+            : {}),
+        })),
       // Reset aiConsentAt on sign-out: it is persisted, so without this a
       // previous account's consent timestamp could rehydrate and pass the
       // run-trigger gate for the NEXT user before /users/me corrects it.
@@ -100,15 +112,22 @@ export const useAppStore = create<AppState>()(
       // the field doc comment above), unlike offlineMode/approvalsOnPhone/
       // reduceMotionPref, which are device prefs clearAuth leaves alone.
       clearAuth: () =>
-        set({
+        set((state) => ({
+          sessionGeneration: state.sessionGeneration + 1,
           token: null,
           tenantId: null,
           refreshToken: null,
           user: null,
           aiConsentAt: null,
+          consentSheetVisible: false,
           chatMessages: [],
-        }),
-      setUser: (user) => set({ user }),
+        })),
+      setUser: (user) => set((state) => ({
+        user,
+        ...(state.user?.id !== user?.id
+          ? { sessionGeneration: state.sessionGeneration + 1, chatMessages: [], aiConsentAt: null, consentSheetVisible: false }
+          : {}),
+      })),
       setOfflineMode: (offlineMode) => set({ offlineMode }),
       setApprovalsOnPhone: (v) => set({ approvalsOnPhone: v }),
       setReduceMotionPref: (v) => set({ reduceMotionPref: v }),
@@ -122,33 +141,67 @@ export const useAppStore = create<AppState>()(
     {
       name: "braavolabs-auth",
       storage: createJSONStorage(() => secureStorage),
-      onRehydrateStorage: () => (state, error) => {
-        // Always mark hydrated so the splash never hangs — even if the
-        // secure-store read failed (locked / unavailable keychain, missing
-        // entitlement, corrupt value). A failed read just means "no
-        // session" → the user lands on /(auth)/login, the correct fallback.
-        if (error) {
-          console.warn(
-            "[store] secure rehydrate failed; continuing unauthenticated",
-            error,
-          );
-        }
-        useAppStore.setState({ hydrated: true });
+      partialize: ({ sessionGeneration: _generation, ...state }) => state,
+      merge: (persisted, current) => {
+        // The read may contain A while the runtime has already logged in B
+        // or signed out. Preserve that newer generation and all its state.
+        if (current.sessionGeneration !== hydrationGeneration) return current;
+        // Normal hydration establishes a runtime owner; a serialized counter
+        // must never restore an earlier generation.
+        return {
+          ...current, ...(persisted as Partial<AppState>),
+          sessionGeneration: current.sessionGeneration + 1,
+        };
+      },
+      onRehydrateStorage: (state) => {
+        hydrationGeneration = state.sessionGeneration;
+        return (_state, error) => {
+          // Finish even when the keychain read fails. Keep the current owner
+          // intact; without a newer login the anonymous defaults remain.
+          if (error) {
+            console.warn(
+              "[store] secure rehydrate failed; keeping current session",
+              error,
+            );
+          }
+          useAppStore.setState({ hydrated: true });
+        };
       },
     },
   ),
 );
+
+export function getAuthSessionSnapshot(): AuthSessionSnapshot {
+  const state = useAppStore.getState();
+  return { generation: state.sessionGeneration, token: state.token,
+    userId: state.user?.id ?? null, tenantId: state.tenantId };
+}
+
+/** Anonymous auth flows also have an owner; token rotation preserves it. */
+export function isAuthSessionCurrent(session: AuthSessionSnapshot): boolean {
+  const current = getAuthSessionSnapshot();
+  return (current.token === null) === (session.token === null) && current.generation === session.generation &&
+    current.userId === session.userId && current.tenantId === session.tenantId;
+}
 
 // Wire the offlineMode accessor into apiFetch (E8) so the egress choke-point
 // can read the user's offline preference without importing the store into
 // api.ts (avoids a circular import; keeps lib/offlineRouting.ts pure). Mirrors
 // the setApiRefreshHook wiring below.
 setOfflineModeAccessor(() => useAppStore.getState().offlineMode);
+setAuthSessionAccessor(getAuthSessionSnapshot);
+useAppStore.subscribe((state, previous) => {
+  if (state.sessionGeneration !== previous.sessionGeneration) {
+    // Drop retired bearer lineage immediately at logout/login/owner changes;
+    // an old detached refresh still cannot clear the next promise's identity.
+    setAuthSessionAccessor(getAuthSessionSnapshot);
+  }
+});
 
 // Wire the refresh hook into apiFetch so 401 responses transparently
-// retry once with a fresh access token. Returning null tells apiFetch
-// to surface the 401 as ApiError(401), which the auth guard catches
-// and bounces the user back to the login screen.
+// retry once with a fresh access token. Transient refresh failures surface the
+// original 401 while retaining local data. Current-session refresh revocation
+// clears auth so the token-based guard returns the user to the login screen.
 //
 // The server's /auth/refresh now returns the canonical `{ token,
 // refreshToken, user, tenant }` so a role / tenant change since the
@@ -156,20 +209,35 @@ setOfflineModeAccessor(() => useAppStore.getState().offlineMode);
 // to the client immediately. Earlier this path reused the cached
 // `tenantId` and `user` from state — which would leave the device
 // pointing at a stale workspace until the next full sign-in.
-setApiRefreshHook(async () => {
-  const { refreshToken, setAuth, clearAuth } = useAppStore.getState();
-  if (!refreshToken) return null;
+setApiRefreshHook(async (requestedSession) => {
+  const session = getAuthSessionSnapshot();
+  const { refreshToken } = useAppStore.getState();
+  if (!session.token || !refreshToken || (requestedSession && !isAuthSessionCurrent(requestedSession))) return null;
+  const stillOwnsRefresh = () => isAuthSessionCurrent(session) &&
+    useAppStore.getState().token === session.token && useAppStore.getState().refreshToken === refreshToken;
   try {
     const next = await api.refresh(refreshToken);
+    if (!stillOwnsRefresh()) return null;
+    const current = useAppStore.getState();
     const nextUser = next.user
       ? { id: next.user.id, email: next.user.email, name: next.user.name }
-      : useAppStore.getState().user;
-    const nextTenantId = next.tenant?.id ?? useAppStore.getState().tenantId ?? "";
-    setAuth(next.token, nextTenantId, nextUser, next.refreshToken);
-    return next.token;
-  } catch {
-    // Refresh itself failed — wipe local auth so guards redirect.
-    clearAuth();
+      : current.user;
+    const nextTenantId = next.tenant?.id ?? current.tenantId ?? "";
+    const boundary = (nextUser?.id ?? null) !== session.userId || nextTenantId !== session.tenantId;
+    // Refresh preserves this session unless the canonical account/tenant
+    // actually changed. In that case discard per-owner data and forbid replay.
+    useAppStore.setState({
+      token: next.token, refreshToken: next.refreshToken ?? null, user: nextUser, tenantId: nextTenantId,
+      ...(boundary ? { sessionGeneration: current.sessionGeneration + 1,
+        chatMessages: [], aiConsentAt: null, consentSheetVisible: false } : {}),
+    });
+    return boundary ? null : next.token;
+  } catch (error) {
+    // A transport outage or server 5xx cannot revoke consent/private history.
+    // A late A failure is equally unable to clear a newly authenticated B.
+    if (stillOwnsRefresh() && error instanceof ApiError && error.status === 401) {
+      useAppStore.getState().clearAuth();
+    }
     return null;
   }
 });

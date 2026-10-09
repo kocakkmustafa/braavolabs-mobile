@@ -425,9 +425,11 @@ const EN: Dict = {
   "approvals.awaitingCall": "{amount} awaiting your call",
   "approvals.approveTitle": "Approve action?",
   "approvals.rejectTitle": "Reject action?",
-  "approvals.approveBody": "The pipeline will continue and any spend will be debited.",
+  "approvals.approveBody": "Record approval for this action?",
   "approvals.rejectBody": "The pipeline will halt. You can review the audit trail later.",
   "approvals.decideFailed": "Failed to decide",
+  "approvals.handoffIncomplete": "Approval recorded; handoff could not complete: {reason}. Check the run.",
+  "approvals.handoffNeedsAttention": "Needs attention",
   "approvals.deny": "Deny",
   "approvals.emptyPendingTitle": "Caught up",
   "approvals.emptyApprovedTitle": "No approved actions yet",
@@ -563,7 +565,7 @@ const EN: Dict = {
   "deleteAccount.confirmButton": "Permanently delete my account",
   "deleteAccount.error": "Could not delete account",
   "dashboard.confirmApproveTitle": "Approve action?",
-  "dashboard.confirmApproveBody": "The pipeline will continue and any spend will be debited.",
+  "dashboard.confirmApproveBody": "Record approval for this action?",
   "dashboard.confirmDenyTitle": "Deny action?",
   "dashboard.confirmDenyBody": "The pipeline will halt. You can review the audit trail later.",
   // ── Added 2026-06-23 (T3 i18n: verify banner, filter chips, error mapping) ──
@@ -581,7 +583,7 @@ const EN: Dict = {
   "common.networkError": "Couldn't reach the server — check your connection and try again.",
   "common.serverError": "Something went wrong on our end. Please try again shortly.",
   "common.invalidInput": "Please check your details and try again.",
-  "oauth.unavailable": "This sign-in option isn't available on this device.",
+  "oauth.unavailable": "This sign-in option is unavailable. Use email and password instead.",
   "oauth.network": "Couldn't reach the sign-in service — check your connection.",
   "oauth.failed": "Sign-in failed — please try again.",
 };
@@ -966,9 +968,11 @@ const TR: Dict = {
   "approvals.awaitingCall": "{amount} kararını bekliyor",
   "approvals.approveTitle": "İşlem onaylansın mı?",
   "approvals.rejectTitle": "İşlem reddedilsin mi?",
-  "approvals.approveBody": "İş akışı devam edecek ve oluşan harcama hesaptan düşülecek.",
+  "approvals.approveBody": "Bu işlem için onay kaydedilsin mi?",
   "approvals.rejectBody": "İş akışı duracak. Denetim kaydını daha sonra inceleyebilirsin.",
   "approvals.decideFailed": "Karar verilemedi",
+  "approvals.handoffIncomplete": "Onay kaydedildi; devir tamamlanamadı: {reason}. Çalıştırmayı kontrol edin.",
+  "approvals.handoffNeedsAttention": "İlgilenilmesi gerekiyor",
   "approvals.deny": "Reddet",
   "approvals.emptyPendingTitle": "Her şey güncel",
   "approvals.emptyApprovedTitle": "Henüz onaylanan işlem yok",
@@ -1104,7 +1108,7 @@ const TR: Dict = {
   "deleteAccount.confirmButton": "Hesabımı kalıcı olarak sil",
   "deleteAccount.error": "Hesap silinemedi",
   "dashboard.confirmApproveTitle": "Eylem onaylansın mı?",
-  "dashboard.confirmApproveBody": "İş akışı devam edecek ve oluşacak harcama hesabınıza yansıyacak.",
+  "dashboard.confirmApproveBody": "Bu işlem için onay kaydedilsin mi?",
   "dashboard.confirmDenyTitle": "Eylem reddedilsin mi?",
   "dashboard.confirmDenyBody": "İş akışı duracak. Denetim kaydını daha sonra inceleyebilirsiniz.",
   // ── Added 2026-06-23 (T3 i18n: verify banner, filter chips, error mapping) ──
@@ -1122,7 +1126,7 @@ const TR: Dict = {
   "common.networkError": "Sunucuya ulaşılamadı — bağlantını kontrol edip tekrar dene.",
   "common.serverError": "Bizim tarafımızda bir sorun oluştu. Lütfen birazdan tekrar dene.",
   "common.invalidInput": "Girdiğin bilgileri kontrol et.",
-  "oauth.unavailable": "Bu giriş seçeneği bu cihazda kullanılamıyor.",
+  "oauth.unavailable": "Bu giriş seçeneği kullanılamıyor. E-posta ve şifrenizle giriş yapın.",
   "oauth.network": "Giriş hizmetine ulaşılamadı — bağlantını kontrol et.",
   "oauth.failed": "Giriş başarısız — lütfen tekrar dene.",
 };
@@ -1507,9 +1511,11 @@ const ES: Dict = {
   "approvals.awaitingCall": "{amount} a la espera de tu decisión",
   "approvals.approveTitle": "¿Aprobar la acción?",
   "approvals.rejectTitle": "¿Rechazar la acción?",
-  "approvals.approveBody": "El pipeline continuará y cualquier gasto se cargará.",
+  "approvals.approveBody": "¿Registrar la aprobación de esta acción?",
   "approvals.rejectBody": "El pipeline se detendrá. Puedes revisar el registro de auditoría más tarde.",
   "approvals.decideFailed": "No se pudo decidir",
+  "approvals.handoffIncomplete": "Aprobación registrada; no se pudo completar el traspaso: {reason}. Revisa la ejecución.",
+  "approvals.handoffNeedsAttention": "Requiere atención",
   "approvals.deny": "Denegar",
   "approvals.emptyPendingTitle": "Todo al día",
   "approvals.emptyApprovedTitle": "Aún no hay acciones aprobadas",
@@ -1645,7 +1651,7 @@ const ES: Dict = {
   "deleteAccount.confirmButton": "Eliminar mi cuenta permanentemente",
   "deleteAccount.error": "No se pudo eliminar la cuenta",
   "dashboard.confirmApproveTitle": "¿Aprobar acción?",
-  "dashboard.confirmApproveBody": "El pipeline continuará y se cargará cualquier gasto.",
+  "dashboard.confirmApproveBody": "¿Registrar la aprobación de esta acción?",
   "dashboard.confirmDenyTitle": "¿Rechazar acción?",
   "dashboard.confirmDenyBody": "El pipeline se detendrá. Puedes revisar el registro de auditoría más tarde.",
   // ── Added 2026-06-23 (T3 i18n) — native-review-bekliyor ──
@@ -1663,7 +1669,7 @@ const ES: Dict = {
   "common.networkError": "No se pudo conectar con el servidor — comprueba tu conexión e inténtalo de nuevo.",
   "common.serverError": "Algo salió mal por nuestra parte. Inténtalo de nuevo en breve.",
   "common.invalidInput": "Revisa los datos introducidos e inténtalo de nuevo.",
-  "oauth.unavailable": "Esta opción de inicio de sesión no está disponible en este dispositivo.",
+  "oauth.unavailable": "Esta opción de inicio de sesión no está disponible. Usa tu correo y contraseña.",
   "oauth.network": "No se pudo conectar con el servicio de inicio de sesión — comprueba tu conexión.",
   "oauth.failed": "Error al iniciar sesión — inténtalo de nuevo.",
 };
@@ -2048,9 +2054,11 @@ const DE: Dict = {
   "approvals.awaitingCall": "{amount} warten auf deine Entscheidung",
   "approvals.approveTitle": "Aktion freigeben?",
   "approvals.rejectTitle": "Aktion ablehnen?",
-  "approvals.approveBody": "Die Pipeline läuft weiter und etwaige Ausgaben werden belastet.",
+  "approvals.approveBody": "Genehmigung für diese Aktion erfassen?",
   "approvals.rejectBody": "Die Pipeline wird angehalten. Du kannst den Prüfprotokoll später ansehen.",
   "approvals.decideFailed": "Entscheidung fehlgeschlagen",
+  "approvals.handoffIncomplete": "Genehmigung erfasst; die Übergabe konnte nicht abgeschlossen werden: {reason}. Prüfe den Lauf.",
+  "approvals.handoffNeedsAttention": "Aufmerksamkeit erforderlich",
   "approvals.deny": "Verweigern",
   "approvals.emptyPendingTitle": "Alles erledigt",
   "approvals.emptyApprovedTitle": "Noch keine freigegebenen Aktionen",
@@ -2186,7 +2194,7 @@ const DE: Dict = {
   "deleteAccount.confirmButton": "Mein Konto dauerhaft löschen",
   "deleteAccount.error": "Konto konnte nicht gelöscht werden",
   "dashboard.confirmApproveTitle": "Aktion freigeben?",
-  "dashboard.confirmApproveBody": "Die Pipeline läuft weiter und anfallende Ausgaben werden belastet.",
+  "dashboard.confirmApproveBody": "Genehmigung für diese Aktion erfassen?",
   "dashboard.confirmDenyTitle": "Aktion ablehnen?",
   "dashboard.confirmDenyBody": "Die Pipeline wird angehalten. Du kannst das Audit-Protokoll später prüfen.",
   // ── Added 2026-06-23 (T3 i18n) — native-review-bekliyor ──
@@ -2204,7 +2212,7 @@ const DE: Dict = {
   "common.networkError": "Server nicht erreichbar — prüfe deine Verbindung und versuche es erneut.",
   "common.serverError": "Auf unserer Seite ist etwas schiefgelaufen. Bitte versuche es gleich erneut.",
   "common.invalidInput": "Bitte überprüfe deine Angaben und versuche es erneut.",
-  "oauth.unavailable": "Diese Anmeldeoption ist auf diesem Gerät nicht verfügbar.",
+  "oauth.unavailable": "Diese Anmeldeoption ist nicht verfügbar. Melde dich mit E-Mail und Passwort an.",
   "oauth.network": "Anmeldedienst nicht erreichbar — prüfe deine Verbindung.",
   "oauth.failed": "Anmeldung fehlgeschlagen — bitte versuche es erneut.",
 };
@@ -2589,9 +2597,11 @@ const FR: Dict = {
   "approvals.awaitingCall": "{amount} en attente de votre décision",
   "approvals.approveTitle": "Approuver l'action ?",
   "approvals.rejectTitle": "Refuser l'action ?",
-  "approvals.approveBody": "Le pipeline continuera et toute dépense sera débitée.",
+  "approvals.approveBody": "Enregistrer l’approbation de cette action ?",
   "approvals.rejectBody": "Le pipeline s'arrêtera. Vous pourrez consulter le journal d'audit plus tard.",
   "approvals.decideFailed": "Échec de la décision",
+  "approvals.handoffIncomplete": "Approbation enregistrée ; le transfert n’a pas pu aboutir : {reason}. Vérifiez l’exécution.",
+  "approvals.handoffNeedsAttention": "Intervention nécessaire",
   "approvals.deny": "Refuser",
   "approvals.emptyPendingTitle": "Tout est à jour",
   "approvals.emptyApprovedTitle": "Aucune action approuvée pour le moment",
@@ -2727,7 +2737,7 @@ const FR: Dict = {
   "deleteAccount.confirmButton": "Supprimer définitivement mon compte",
   "deleteAccount.error": "Impossible de supprimer le compte",
   "dashboard.confirmApproveTitle": "Approuver l'action ?",
-  "dashboard.confirmApproveBody": "Le pipeline continuera et toute dépense sera débitée.",
+  "dashboard.confirmApproveBody": "Enregistrer l’approbation de cette action ?",
   "dashboard.confirmDenyTitle": "Refuser l'action ?",
   "dashboard.confirmDenyBody": "Le pipeline s'arrêtera. Vous pourrez consulter le journal d'audit plus tard.",
   // ── Added 2026-06-23 (T3 i18n) — native-review-bekliyor ──
@@ -2745,7 +2755,7 @@ const FR: Dict = {
   "common.networkError": "Impossible de joindre le serveur — vérifiez votre connexion et réessayez.",
   "common.serverError": "Un problème est survenu de notre côté. Veuillez réessayer dans un instant.",
   "common.invalidInput": "Veuillez vérifier vos informations et réessayer.",
-  "oauth.unavailable": "Cette option de connexion n'est pas disponible sur cet appareil.",
+  "oauth.unavailable": "Cette option de connexion n'est pas disponible. Utilisez votre e-mail et mot de passe.",
   "oauth.network": "Impossible de joindre le service de connexion — vérifiez votre connexion.",
   "oauth.failed": "Échec de la connexion — veuillez réessayer.",
 };
@@ -3130,9 +3140,11 @@ const AR: Dict = {
   "approvals.awaitingCall": "{amount} في انتظار قرارك",
   "approvals.approveTitle": "هل تريد الموافقة على الإجراء؟",
   "approvals.rejectTitle": "هل تريد رفض الإجراء؟",
-  "approvals.approveBody": "ستستمر سلسلة العمليات وسيتم خصم أي إنفاق.",
+  "approvals.approveBody": "هل تريد تسجيل الموافقة على هذا الإجراء؟",
   "approvals.rejectBody": "ستتوقف سلسلة العمليات. يمكنك مراجعة سجل التدقيق لاحقًا.",
   "approvals.decideFailed": "تعذّر اتخاذ القرار",
+  "approvals.handoffIncomplete": "تم تسجيل الموافقة؛ تعذّر إكمال التسليم: {reason}. تحقق من التشغيل.",
+  "approvals.handoffNeedsAttention": "يحتاج إلى متابعة",
   "approvals.deny": "رفض",
   "approvals.emptyPendingTitle": "كل شيء محدّث",
   "approvals.emptyApprovedTitle": "لا توجد إجراءات معتمدة بعد",
@@ -3268,7 +3280,7 @@ const AR: Dict = {
   "deleteAccount.confirmButton": "حذف حسابي نهائيًا",
   "deleteAccount.error": "تعذّر حذف الحساب",
   "dashboard.confirmApproveTitle": "الموافقة على الإجراء؟",
-  "dashboard.confirmApproveBody": "سيستمر المسار وسيُخصم أي إنفاق.",
+  "dashboard.confirmApproveBody": "هل تريد تسجيل الموافقة على هذا الإجراء؟",
   "dashboard.confirmDenyTitle": "رفض الإجراء؟",
   "dashboard.confirmDenyBody": "سيتوقف المسار. يمكنك مراجعة سجل التدقيق لاحقًا.",
   // ── Added 2026-06-23 (T3 i18n) — native-review-bekliyor ──
@@ -3286,7 +3298,7 @@ const AR: Dict = {
   "common.networkError": "تعذّر الوصول إلى الخادم — تحقّق من اتصالك وحاول مرة أخرى.",
   "common.serverError": "حدث خطأ من جانبنا. يُرجى المحاولة مرة أخرى بعد قليل.",
   "common.invalidInput": "يرجى التحقّق من بياناتك والمحاولة مرة أخرى.",
-  "oauth.unavailable": "خيار تسجيل الدخول هذا غير متاح على هذا الجهاز.",
+  "oauth.unavailable": "خيار تسجيل الدخول هذا غير متاح. استخدم البريد الإلكتروني وكلمة المرور.",
   "oauth.network": "تعذّر الوصول إلى خدمة تسجيل الدخول — تحقّق من اتصالك.",
   "oauth.failed": "فشل تسجيل الدخول — يُرجى المحاولة مرة أخرى.",
 };
@@ -3297,6 +3309,7 @@ const DICTIONARIES: Record<Locale, Dict> = { en: EN, tr: TR, es: ES, de: DE, fr:
 
 const STORAGE_KEY = "braavolabs:locale";
 let activeLocale: Locale = "en";
+let localeRevision = 0;
 const subscribers = new Set<() => void>();
 
 function notify() {
@@ -3306,33 +3319,38 @@ function notify() {
 /**
  * Initialise the active locale from storage (highest priority) →
  * device locale → `en`. Call once at app boot, before the first
- * `t()` reads. The OS-locale path uses `expo-localization` if
- * available; the dynamic-require keeps the helper usable in
- * test/dev environments where expo-localization isn't installed.
+ * `t()` reads. The device fallback uses the JS engine's Intl locale;
+ * native/device behavior is qualified separately. A later explicit
+ * selection must win over a pending storage read.
  */
 export async function initI18n(): Promise<void> {
+  const startingRevision = localeRevision;
   let stored: Locale | null = null;
+  let storageTimeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    // A stalled native storage bridge must not keep the splash forever.
+    const raw = await Promise.race([
+      AsyncStorage.getItem(STORAGE_KEY),
+      new Promise<null>((resolve) => {
+        storageTimeout = setTimeout(() => resolve(null), 2000);
+      }),
+    ]);
     if (raw && (SUPPORTED_LOCALES as string[]).includes(raw)) {
       stored = raw as Locale;
     }
   } catch {
     /* ignore */
+  } finally {
+    if (storageTimeout !== undefined) clearTimeout(storageTimeout);
   }
+  if (localeRevision !== startingRevision) return;
   if (stored) {
     setLocale(stored, { persist: false });
     return;
   }
 
-  // Best-effort OS lookup. We can't do `require("expo-localization")`
-  // because Metro statically resolves require() calls at bundle time —
-  // when the package isn't a dependency (the lib was designed to work
-  // standalone), Metro replaces the missing module with `undefined` and
-  // the call throws "Requiring unknown module" before the try/catch
-  // runs. Instead, use globalThis Intl + the RN platform's native
-  // NSLocale bridge through the global ExponentConstants symbol which
-  // Expo Go exposes universally.
+  // Best-effort device lookup through Intl; no optional native module
+  // or Expo Go-specific globals are required.
   let osLocale: string | undefined;
   try {
     const intlLocale = (Intl as { DateTimeFormat?: () => { resolvedOptions: () => { locale: string } } })
@@ -3373,6 +3391,7 @@ export function formatDate(
 
 export function setLocale(next: Locale, options: { persist?: boolean } = { persist: true }): void {
   if (!(SUPPORTED_LOCALES as string[]).includes(next)) return;
+  localeRevision++;
   activeLocale = next;
   if (options.persist) {
     AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
