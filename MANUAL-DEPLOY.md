@@ -1,6 +1,6 @@
 # Manual Deploy — Remaining Steps
 
-Current local preparation (2026-09-22): source tests, dependency audit and
+Historical local preparation (2026-09-22): source tests, dependency audit and
 iOS/Android JavaScript exports passed. Native acceptance is tracked separately
 in the portfolio evidence. Provider state, reviewer account validity, store
 metadata and signed distribution have not been revalidated. The older steps
@@ -16,21 +16,39 @@ during local preparation.
 
 ## 2026-10-15 · Candidate and release gates
 
-The current local source candidate is `1bca74fbd819f6cfc36da5704e8b3a52d45e4214`
+The Simulator-tested source was `1bca74fbd819f6cfc36da5704e8b3a52d45e4214`
 (tree `5384bde671ebe132acbc115ebc383fa5f32d4333`), on
 `consolidation/mobile-5384bde6`. Remote main is `b62a1bb8c95b26ee77fd5aee2bb593dfd2f4d8e0`;
-it is an ancestor, with 59 changed paths to the candidate. Preserve the local
+it is an ancestor, with 59 changed paths to that historical candidate. Preserve the local
 commit and review its complete delta together. Replacing only package/app/lock
 with remote versions would break the tested configuration/source pairing;
 auth, locale, notification and OAuth source changes belong to the same candidate
-review. No merge, reset or dependency update is part of this local preparation.
+review.
+
+The later 2026-10-15 dependency preparation starts from local commit
+`39df549ac9c920f414a7eae78d45b96f6d1991e0`. It selects compression **1.8.2**,
+source-map-js **1.2.2**, shell-quote **1.11.0**, and postcss-selector-parser
+**7.1.6**, retaining Expo **54.0.37**, React Native **0.81.5**, NativeWind
+**4.1.23**, and the existing Metro/Reanimated patches. Its lock SHA-256 is
+`60cbc28c57ad4dc116f41f0d44f36076c7c422ee97ec4e42817b479356e64f08`.
+An additional pnpm patch computes selector-parser's keyframe-percentage regex
+once per word; 7.1.6 otherwise repeats it for every class marker and remains
+quadratic for digit-prefixed flat selectors. This patch preserves parser APIs
+and percentage handling, and is covered by dependency regression tests.
+Audit still fails on node-forge **1.4.0**, braces **3.0.3** (HIGH), and
+sprintf-js **1.0.3** (MODERATE); no patched upstream release is available for
+those findings. No advisory suppression or audit-threshold change was applied.
+
+This dependency graph is a separate source candidate. The previous Simulator
+binary and screenshots do not validate it. Record its final commit/tree and
+obtain fresh native/binary/provider acceptance before publication.
 
 - [ ] Review the complete remote-to-candidate diff and keep dependency/security
   HOLDs explicit. A previous audit is not a fresh security clearance.
 - [ ] Bind source commit/tree, `package.json`, `app.json`, lock SHA, installed
   dependency graph, SDK, build configuration and final binary in one receipt.
 - [ ] The 2026-10-13 normal-signing Simulator mock cold-reopen PASS belongs to
-  this source only (see the [dated QA report](/Users/mustafakaankocak/Documents/Codex/2026-10-13/task-4/RESUME-REPORT.md)). It does not
+  that historical source/binary only (see the [dated QA report](/Users/mustafakaankocak/Documents/Codex/2026-10-13/task-4/RESUME-REPORT.md)). It does not
   establish real-account, OAuth, IAP, production or physical-device acceptance.
 - [ ] Capture listing screens from the final accepted build, per platform and
   EN/TR locale. Record source/build, actual pixel dimensions, screen purpose,
