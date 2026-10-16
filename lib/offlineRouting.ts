@@ -14,6 +14,8 @@ export type Route = "cloud" | "on-device" | "blocked";
 
 /** Server-orchestrated agent-run endpoints (see api.ts line refs in plan-e8). */
 const SERVER_RUN_PATTERNS: RegExp[] = [
+  // An explicit tenant model must never be substituted with an on-device model.
+  /^\/research\/cascade\/selected$/,
   /^\/pipelines\/[^/]+\/run$/, //        triggerRun     (POST)
   /^\/runs\/[^/]+\/steer$/, //           steerRun       (POST)
   /^\/approvals\/[^/]+\/decide$/, //     decideApproval (POST) — ask_user answer + SPEND

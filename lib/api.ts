@@ -71,6 +71,7 @@ import { classifyPath, routeGeneration } from "./offlineRouting";
 import { isOnDeviceAvailable } from "./onDeviceLLM";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
 import { assertApiBaseTrusted } from "./apiHostTrust";
+import { parseAskOptions, parseAskSelection, parseSelectedAskAnswer, type AskSelection } from "./askSelection";
 
 // Re-exported so screens can `import { type RelaySession } from "../../lib/api"`
 // alongside the rest of the API's typed shapes — lib/companion.ts is the
@@ -1275,6 +1276,17 @@ export const api = {
       model: string;
       totalCostUsd: number;
     }>("/research/cascade", { method: "POST", body: JSON.stringify({ prompt }), token }),
+
+  askModelOptions: async (token: string, opts?: { signal?: AbortSignal }) =>
+    parseAskOptions(await apiFetch<unknown>("/research/cascade/options", { token, signal: opts?.signal })),
+  selectedCascade: async (token: string, prompt: string, choice: AskSelection) => {
+    if (!prompt.trim() || prompt.length > 4000) throw new RangeError("Ask prompt must contain 1 to 4000 characters");
+    const selection = parseAskSelection(choice);
+    const result = await apiFetch<unknown>("/research/cascade/selected", {
+      method: "POST", body: JSON.stringify({ prompt, selection }), token,
+    });
+    return parseSelectedAskAnswer(result, selection);
+  },
 
   listRelaySessions: (token: string) =>
     apiFetch<{ sessions: RelaySession[] }>("/relay/sessions", { token }),

@@ -165,9 +165,25 @@ Component primitives:
 
 ## API contract
 
-`lib/api.ts` mirrors the web's `packages/ui/lib/api.ts` 1:1 for the
-endpoints we consume. When the backend gains a new field, update both
-clients in lockstep — the response shapes are intentionally identical.
+**Mobile Ask selection.** Automatic remains the default. The model picker
+discovers tenant-configured provider/model pairs through
+`GET /research/cascade/options` and requires `exact-single-v1` before applying
+an explicit choice. Only advertised reasoning efforts are offered. Selected
+questions go to `POST /research/cascade/selected`; a failure keeps the prompt
+and choice, and never silently switches to Automatic. An older server shows
+an unsupported state; the user can explicitly apply Automatic. Choices are
+transient per signed-in session. No provider credentials reach the phone.
+
+The accepted backend contract is
+[`platform/docs/cascade-selection.md`](../platform/docs/cascade-selection.md),
+implemented locally at platform `baa2d42de16582630ed69f63d232d647590bc200`.
+This source integration does not imply those endpoints are deployed. Local
+acceptance covers decoder, client, actual screen/picker closures and synthetic
+localhost HTTP; native rendering and live-provider acceptance remain separate.
+
+`lib/api.ts` follows the same backend contracts as the web client, with
+mobile-specific adapters for the endpoints consumed here. Keep shared
+response shapes aligned when the backend changes.
 
 The base URL comes from `EXPO_PUBLIC_API_URL`. Auth tokens persist via
 Zustand + Expo SecureStore (Keychain on iOS, EncryptedSharedPreferences

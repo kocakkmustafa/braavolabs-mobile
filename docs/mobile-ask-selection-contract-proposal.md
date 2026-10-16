@@ -1,6 +1,11 @@
 # Mobile Ask — exact model selection contract proposal
 
-Status: **PROPOSED; API owner review pending.** No backend or mobile runtime change is authorized by this document. The next mobile UI step follows agreement on this contract. No live inference is needed to implement or test the proposal.
+Status: **Historical proposal; accepted and implemented locally.** The API
+owner's definitive contract is [platform/docs/cascade-selection.md](../../platform/docs/cascade-selection.md),
+at platform `baa2d42de16582630ed69f63d232d647590bc200`. Mobile implementation
+and synthetic acceptance followed separate user authorization. Neither source
+change establishes deployment, live inference or native UI acceptance. The
+original proposal and source readback below are retained for traceability.
 
 Source readback: mobile `fffc74a7b5a8599fa537f63026e0a4f72abcaaf1`; platform `c114b0af994d9db253fd0bea4ac3820a1f791938`. Existing code sources are `packages/api/src/modules/research/{research.router,cascade.service}.ts`, `services/{compare-options,multi-model,reasoning-effort,provider-chain}.ts` in the sibling platform repo. API and CLI sources were read only.
 
