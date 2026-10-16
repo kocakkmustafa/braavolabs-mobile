@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
@@ -39,19 +40,22 @@ const compiled = Object.fromEntries(Object.entries(screens).map(([key, [path, na
 
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
-function fixture(screen: keyof typeof screens) {
+function fixture(screen: keyof typeof screens, opts: { consent?: string | null } = {}) {
   const state: unknown[] = [], refs: Array<{ current: unknown }> = [];
   let slot = 0, ref = 0;
   let load!: () => Promise<void>;
   let pollEnabled = false;
   const alert = vi.fn(), notification = vi.fn();
+  const session = { generation: 1, token: "synthetic-token" as string | null, userId: "synthetic-user", tenantId: "synthetic-tenant" };
   const render = runInNewContext(compiled[screen], {
-    exports: {}, Fragment: "Fragment", LIVE: ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL"], POLL_INTERVAL_MS: 2500,
+    exports: {}, Fragment: "Fragment", LIVE: ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL"], STOPPABLE: ["RUNNING", "PAUSED", "WAITING_APPROVAL"], POLL_INTERVAL_MS: 2500,
     element: (type: string, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => t,
     useLocalSearchParams: () => ({ id: "fixture-session", surface: "cli", status: "running" }),
     useRouter: () => ({ push: vi.fn() }),
-    useAppStore: (select: (state: unknown) => unknown) => select({ token: "synthetic-token", aiConsentAt: "synthetic-consent", approvalsOnPhone: true }),
+    useAppStore: (select: (state: unknown) => unknown) => select({ token: "synthetic-token", aiConsentAt: opts.consent === undefined ? "synthetic-consent" : opts.consent, approvalsOnPhone: true }),
+    getAuthSessionSnapshot: () => ({ ...session }),
+    isAuthSessionCurrent: (snapshot: typeof session) => snapshot.generation === session.generation && snapshot.token === session.token,
     useState: (initial: unknown) => {
       const current = slot++;
       if (!(current in state)) state[current] = typeof initial === "function" ? initial() : initial;
@@ -72,7 +76,7 @@ function fixture(screen: keyof typeof screens) {
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes(render()); };
   rerender();
-  return { rerender, load: () => load(), alert, notification, pollEnabled: () => pollEnabled };
+  return { rerender, load: () => load(), alert, notification, session, pollEnabled: () => pollEnabled };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -166,5 +170,111 @@ describe("mobile failed commands give visible feedback", () => {
     expect(f.rerender().find(n => n.type === "TextInput")?.props.value).toBe("synthetic answer");
     expect(f.notification).not.toHaveBeenCalledWith("success");
     expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ decision: "APPROVED", note: "synthetic answer" });
+  });
+});
+
+describe("server-run stop source flow", () => {
+  const stopButton = (f: ReturnType<typeof fixture>) => f.rerender().find(n => n.type === "Button" && n.children.includes(t("runDetail.stop")));
+  const confirmation = (f: ReturnType<typeof fixture>) => f.alert.mock.calls.at(-1)![2].find((button: { style: string }) => button.style === "destructive");
+
+  it.each(["RUNNING", "PAUSED", "WAITING_APPROVAL"])("%s: explicit confirm stops the run even without AI consent", async status => {
+    const f = fixture("run", { consent: null });
+    fetcher.mockResolvedValueOnce(ok({ ...run, status })); await f.load();
+    stopButton(f)!.props.onPress();
+    expect(fetcher).toHaveBeenCalledTimes(1); // Opening confirmation never writes.
+    fetcher.mockResolvedValueOnce(ok({ success: true, status: "CANCELLED" }));
+    await confirmation(f).onPress();
+    expect(String(fetcher.mock.calls[1][0])).toMatch(/\/runs\/fixture-session\/stop$/);
+    expect(fetcher.mock.calls[1][1].method).toBe("POST");
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({});
+    expect(stopButton(f)).toBeUndefined();
+    expect(f.rerender().some(n => n.type === "SteerComposer")).toBe(false);
+    expect(f.notification).toHaveBeenCalledExactlyOnceWith("success");
+  });
+
+  it.each(["PENDING", "COMPLETED", "FAILED", "CANCELLED", "STOPPED"])("%s offers no unsupported stop action", async status => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok({ ...run, status })); await f.load();
+    expect(stopButton(f)).toBeUndefined();
+  });
+
+  it("cancel or an expired auth confirmation cannot dispatch a stop", async () => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    const cancel = f.alert.mock.calls[0][2].find((button: { style: string }) => button.style === "cancel");
+    expect(cancel.onPress).toBeUndefined();
+    f.session.generation++; f.session.token = null;
+    await confirmation(f).onPress();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(f.notification).not.toHaveBeenCalled();
+  });
+
+  it("same-frame confirmations dispatch only one stop", async () => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    let complete!: (value: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    const press = confirmation(f).onPress;
+    const first = press(), second = press();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    complete(ok({ success: true, status: "CANCELLED" }));
+    await Promise.all([first, second]);
+    expect(f.notification).toHaveBeenCalledExactlyOnceWith("success");
+  });
+
+  it("failed stop preserves progress, displays a safe error, and permits retry", async () => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await confirmation(f).onPress();
+    expect(f.alert).toHaveBeenLastCalledWith(t("common.error"), t("common.networkError"));
+    expect(f.notification).not.toHaveBeenCalledWith("success");
+    expect(stopButton(f)?.props.loading).toBe(false);
+    expect(f.rerender().some(n => n.type === "SteerComposer")).toBe(true);
+  });
+
+  it("an older poll cannot resurrect running controls after confirmed stop", async () => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    let complete!: (value: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    const stalePoll = f.load();
+    stopButton(f)!.props.onPress();
+    fetcher.mockResolvedValueOnce(ok({ success: true, status: "CANCELLED" }));
+    await confirmation(f).onPress();
+    complete(ok(run)); await stalePoll;
+    expect(stopButton(f)).toBeUndefined();
+    expect(f.rerender().some(n => n.type === "SteerComposer")).toBe(false);
+  });
+
+  it("stopping WAITING_APPROVAL hides pending input and rejects stale answer/steer callbacks", async () => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok({ ...run, status: "WAITING_APPROVAL", approvals: [{ id: "a1", type: "INPUT", status: "PENDING", description: "Synthetic question" }] }));
+    await f.load();
+    f.rerender().find(n => n.type === "TextInput")!.props.onChangeText("old answer");
+    f.rerender().find(n => n.type === "SteerComposer")!.props.onChange("old guidance");
+    const staleAnswer = f.rerender().find(n => n.type === "Button" && n.children.includes(t("runDetail.sendAnswer")))!.props.onPress;
+    const staleSteer = f.rerender().find(n => n.type === "SteerComposer")!.props.onSend;
+    stopButton(f)!.props.onPress();
+    fetcher.mockResolvedValueOnce(ok({ success: true, status: "CANCELLED" })); await confirmation(f).onPress();
+    expect(f.rerender().some(n => n.type === "TextInput" || n.type === "Button" && n.children.includes(t("runDetail.sendAnswer")))).toBe(false);
+    await staleAnswer(); await staleSteer();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("a late stop acknowledgement cannot celebrate after auth ownership changes", async () => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    let complete!: (value: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    const pending = confirmation(f).onPress();
+    f.session.generation++; f.session.token = null;
+    complete(ok({ success: true, status: "CANCELLED" })); await pending;
+    expect(f.notification).not.toHaveBeenCalled();
+    expect(stopButton(f)).toBeDefined();
   });
 });

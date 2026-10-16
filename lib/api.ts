@@ -1132,6 +1132,19 @@ export const api = {
       forceCloud: opts?.forceCloud,
     }),
   getRun: (token: string, id: string) => apiFetch<RunDetail>(`/runs/${id}`, { token }),
+  // Existing server control operation: records cancellation, not a guarantee
+  // that an already-dispatched provider call has been interrupted or refunded.
+  stopRun: async (token: string, runId: string) => {
+    const result = await apiFetch<{ success: boolean; status: string }>(`/runs/${encodeURIComponent(runId)}/stop`, {
+      method: "POST",
+      body: JSON.stringify({}),
+      token,
+    });
+    if (result?.success !== true || result.status !== "CANCELLED") {
+      throw new ApiError(502, "Invalid run stop acknowledgement");
+    }
+    return { success: true, status: "CANCELLED" } as const;
+  },
   // Mid-run steering — inject operator guidance into a live run; the agent
   // loop drains it on its next turn (pocket control).
   steerRun: (token: string, runId: string, content: string, opts?: { forceCloud?: boolean }) =>

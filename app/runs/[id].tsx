@@ -15,7 +15,7 @@ import {
 import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
@@ -35,6 +35,8 @@ import { runMotion } from "../../lib/brandMotion";
 
 // RN has no EventSource; poll while the run is live (web uses SSE).
 const LIVE = ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL"];
+// Mirrors the existing /runs/:id/stop contract; PENDING is not stoppable there.
+const STOPPABLE = ["RUNNING", "PAUSED", "WAITING_APPROVAL"];
 
 // ─── Step node colours ────────────────────────────────────────────────────────
 function nodeColor(status: string, colors: ThemeColors): string {
@@ -431,15 +433,25 @@ export default function RunDetailScreen() {
   const [explainBusy, setExplainBusy] = useState(false);
   const [explainErr, setExplainErr] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [stopBusy, setStopBusy] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopInFlight = useRef(false);
+  const stopRevision = useRef(0);
+  const currentRun = useRef<RunDetail | null>(null);
+  currentRun.current = run;
 
   const load = useCallback(async () => {
     if (!token || !id) return;
+    const revision = stopRevision.current;
     try {
       const r = await api.getRun(token, id);
+      // A read started before a successful stop cannot restore live controls.
+      if (revision !== stopRevision.current) return;
+      currentRun.current = r;
       setRun(r);
       setLoadError(null);
     } catch (e) {
+      if (revision !== stopRevision.current) return;
       // Retain known progress while making a failed refresh visible.
       setLoadError(e instanceof ApiError && e.status === 404 ? t("runDetail.notFound") : errorMessage(e));
     } finally {
@@ -467,9 +479,10 @@ export default function RunDetailScreen() {
   }, [load]);
 
   const isLive = run ? LIVE.includes(run.status) : false;
+  const canStop = run ? STOPPABLE.includes(run.status) : false;
   const isRunning = run?.status === "RUNNING";
   const isFailed = run?.status?.toUpperCase() === "FAILED";
-  const pendingInput = (run?.approvals ?? []).filter(
+  const pendingInput = (isLive ? run?.approvals ?? [] : []).filter(
     (a) => a.type === "INPUT" && a.status === "PENDING",
   );
   const motionState = runMotion(run?.status, run?.approvals?.some((approval) => approval.status === "PENDING"), Boolean(run?.error));
@@ -515,8 +528,44 @@ export default function RunDetailScreen() {
     }
   };
 
+  const confirmStop = () => {
+    if (!token || !run || !canStop || stopInFlight.current) return;
+    const session = getAuthSessionSnapshot();
+    if (session.token !== token) return;
+    const runId = run.id;
+    Alert.alert(t("runDetail.stopTitle"), t("runDetail.stopBody"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("runDetail.stop"), style: "destructive",
+        onPress: async () => {
+          if (stopInFlight.current || !isAuthSessionCurrent(session) || currentRun.current?.id !== runId || !STOPPABLE.includes(currentRun.current.status)) return;
+          stopInFlight.current = true;
+          setStopBusy(true);
+          try {
+            const result = await api.stopRun(token, runId);
+            if (!isAuthSessionCurrent(session)) return;
+            stopRevision.current++;
+            if (currentRun.current?.id === runId) {
+              currentRun.current = { ...currentRun.current, status: result.status };
+            }
+            setRun((current) => current?.id === runId ? { ...current, status: result.status } : current);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          } catch (e) {
+            if (!isAuthSessionCurrent(session)) return;
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+            Alert.alert(t("common.error"), errorMessage(e, t("runDetail.stopFailed")));
+          } finally {
+            stopInFlight.current = false;
+            setStopBusy(false);
+          }
+        },
+      },
+    ]);
+  };
+
   const sendSteer = async () => {
     if (!token || !run || !steer.trim()) return;
+    if (currentRun.current?.id !== run.id || !LIVE.includes(currentRun.current.status)) return;
     if (aiConsentAt === null) {
       setConsentSheetVisible(true);
       return;
@@ -544,6 +593,7 @@ export default function RunDetailScreen() {
 
   const sendAnswer = async (approvalId: string) => {
     if (!token || !run || !answer.trim()) return;
+    if (currentRun.current?.id !== run.id || !LIVE.includes(currentRun.current.status)) return;
     // Apple 5.1.2(i): answering an ask_user prompt feeds new user text back into
     // the running agent/LLM loop — gate on AI consent (E8 Q3). SPEND approvals
     // in approvals.tsx / index.tsx are control decisions, intentionally not gated.
@@ -648,6 +698,17 @@ export default function RunDetailScreen() {
           />
         }
       >
+        {canStop ? (
+          <Button
+            onPress={confirmStop}
+            variant="danger"
+            icon="stop"
+            loading={stopBusy}
+            style={{ marginBottom: 12 }}
+          >
+            {t("runDetail.stop")}
+          </Button>
+        ) : null}
         {loadError && run ? (
           <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>
             {loadError}
