@@ -54,6 +54,8 @@ function render(name: "ChatScreen" | "SettingsScreen") {
   const replace = vi.fn();
   const alert = vi.fn();
   const revokeLogout = vi.fn();
+  const openURL = vi.fn().mockResolvedValue(undefined);
+  const openExternalUrl = vi.fn().mockResolvedValue(undefined);
   let slot = 0;
   let refSlot = 0;
   const context = {
@@ -84,6 +86,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     requestAnimationFrame: vi.fn(),
     Haptics: { selectionAsync: vi.fn(), notificationAsync: vi.fn(), NotificationFeedbackType: { Warning: "warning" } },
     Platform: { OS: "ios" }, I18nManager: { isRTL: false }, Alert: { alert }, revokePushTokenThenLogout: revokeLogout,
+    Linking: { openURL }, openExternalUrl,
     Constants: { expoConfig: { version: "1.0.4" } },
     api: client.api, ApiError: client.ApiError, OfflineBlockedError: client.OfflineBlockedError,
     SessionChangedError: client.SessionChangedError, isCanonicalPaidPlan: client.isCanonicalPaidPlan,
@@ -98,7 +101,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     return context.exports.default();
   };
   rerender();
-  return { callbacks, stateWrites, effects, rerender, replace, alert, revokeLogout,
+  return { callbacks, stateWrites, effects, rerender, replace, alert, revokeLogout, openURL, openExternalUrl,
     unmount: () => cleanups.forEach(cleanup => cleanup()),
   };
 }
@@ -113,6 +116,12 @@ function logoutButton(value: unknown): { onPress: () => void } | undefined {
   if (!value || typeof value !== "object" || !("children" in value)) return undefined;
   const node = value as { type: string; props: { onPress: () => void }; children: unknown[] };
   return node.type === "Button" && text(node) === "auth.signOut" ? node.props : logoutButton(node.children);
+}
+function settingsRow(value: unknown, title: string): { subtitle?: string; onPress: () => unknown } | undefined {
+  if (Array.isArray(value)) return value.map(node => settingsRow(node, title)).find(Boolean);
+  if (!value || typeof value !== "object" || !("children" in value)) return undefined;
+  const node = value as { type: string; props: { title: string; subtitle?: string; onPress: () => unknown }; children: unknown[] };
+  return node.type === "MoreRow" && node.props.title === title ? node.props : settingsRow(node.children, title);
 }
 
 beforeEach(async () => {
@@ -130,6 +139,27 @@ afterEach(() => {
 });
 
 describe("actual Chat and Settings closures keep their original session", () => {
+  it("Help opens only the shared support mail draft without attaching account data", async () => {
+    const screen = render("SettingsScreen");
+    const before = app.useAppStore.getState();
+    const row = settingsRow(screen.rerender(), "settings.helpSupport")!;
+    expect(row.subtitle).toBe("support@yulalab.com");
+    await row.onPress();
+    expect(screen.openURL).toHaveBeenCalledExactlyOnceWith("mailto:support@yulalab.com");
+    expect(screen.openExternalUrl).not.toHaveBeenCalled();
+    expect(app.useAppStore.getState()).toBe(before);
+  });
+
+  it("a missing mail handler keeps the shared address visible and leaves the session intact", async () => {
+    const screen = render("SettingsScreen");
+    const before = app.useAppStore.getState();
+    screen.openURL.mockRejectedValueOnce(new Error("synthetic no mail handler"));
+    await settingsRow(screen.rerender(), "settings.helpSupport")!.onPress();
+    expect(screen.alert).toHaveBeenCalledExactlyOnceWith("common.error", "support@yulalab.com");
+    expect(screen.openExternalUrl).not.toHaveBeenCalled();
+    expect(app.useAppStore.getState()).toBe(before);
+  });
+
   it.each(["success", "failure"] as const)("drops stale A chat %s without appending to B or clearing B", async outcome => {
     const reply = deferred<Awaited<ReturnType<typeof client.api.cascade>>>();
     vi.spyOn(client.api, "cascade").mockImplementationOnce(() => reply.promise);

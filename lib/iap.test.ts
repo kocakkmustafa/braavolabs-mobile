@@ -284,7 +284,7 @@ describe("canonical mobile catalog", () => {
     expect(iapMock.finishTransaction).not.toHaveBeenCalled();
   });
 
-  it("keeps every authenticated web entry on app.braavolabs.com while support stays public", () => {
+  it("keeps authenticated web entries on app.braavolabs.com and Help on the shared support email", () => {
     const settingsOpenWebStart = settingsScreen.indexOf('title={t("settings.openWeb")}');
     const settingsOpenWebEnd = settingsScreen.indexOf("/>", settingsOpenWebStart);
     const settingsOpenWebRow = settingsScreen.slice(settingsOpenWebStart, settingsOpenWebEnd + 2);
@@ -310,8 +310,8 @@ describe("canonical mobile catalog", () => {
     expect(plansScreen).not.toContain("https://app.braavolabs.com/settings?tab=billing");
 
     expect(settingsOpenWebRow).toContain('subtitle="app.braavolabs.com"');
-    expect(settingsSupportRow).toContain('subtitle="braavolabs.com"');
-    expect(settingsSupportRow).toContain('openExternalUrl("https://braavolabs.com")');
+    expect(settingsSupportRow).toContain('subtitle="support@yulalab.com"');
+    expect(settingsSupportRow).toContain('Linking.openURL("mailto:support@yulalab.com")');
 
     const publicAuthenticatedLiterals = sourceFilesUnder(APP_ROOT).flatMap((path) => {
       const contents = readFileSync(path, "utf8");

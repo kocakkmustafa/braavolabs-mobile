@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, I18nManager, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Alert, I18nManager, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
@@ -416,8 +416,10 @@ export default function SettingsScreen() {
               icon="help"
               tone="muted"
               title={t("settings.helpSupport")}
-              subtitle="braavolabs.com"
-              onPress={() => openExternalUrl("https://braavolabs.com")}
+              subtitle="support@yulalab.com"
+              onPress={() => Linking.openURL("mailto:support@yulalab.com").catch(() => {
+                Alert.alert(t("common.error"), "support@yulalab.com");
+              })}
             />
             <MoreRow
               icon="description"
