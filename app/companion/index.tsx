@@ -8,7 +8,7 @@ import { api, type RelaySession } from "../../lib/api";
 import { relayStatusTone } from "../../lib/companion";
 
 import { timeAgo } from "../../lib/timeAgo";
-import { useT } from "../../lib/i18n";
+import { useT, errorMessage } from "../../lib/i18n";
 import { BackHeader } from "../../components/BackHeader";
 import { DrawerHost } from "../../components/DrawerHost";
 import { StatusDot } from "../../components/StatusDot";
@@ -103,15 +103,17 @@ export default function CompanionListScreen() {
   const [sessions, setSessions] = useState<RelaySession[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
     try {
       const res = await api.listRelaySessions(token);
       setSessions(res.sessions);
-    } catch {
-      // Relay unreachable / offline — keep last-good list rather than
-      // blanking the screen (same posture as the runs list screens).
+      setLoadError(null);
+    } catch (e) {
+      // Keep the last-good list, but do not present an outage as an empty account.
+      setLoadError(errorMessage(e));
     } finally {
       setLoaded(true);
     }
@@ -150,6 +152,11 @@ export default function CompanionListScreen() {
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.cobaltGlow} />
           }
         >
+          {loadError && sessions.length > 0 ? (
+            <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>
+              {loadError}
+            </Text>
+          ) : null}
           {!loaded ? (
             <View style={{ gap: 12, paddingTop: 8 }}>
               <Skeleton height={48} radius={10} />
@@ -158,8 +165,10 @@ export default function CompanionListScreen() {
           ) : sessions.length === 0 ? (
             <EmptyState
               icon="devices"
-              title={t("companion.emptyTitle")}
-              description={t("companion.emptyDesc")}
+              title={loadError ? t("common.error") : t("companion.emptyTitle")}
+              description={loadError ?? t("companion.emptyDesc")}
+              actionLabel={loadError ? t("common.retry") : undefined}
+              onAction={loadError ? load : undefined}
             />
           ) : (
             <>

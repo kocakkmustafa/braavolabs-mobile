@@ -296,6 +296,7 @@ export default function CompanionDetailScreen() {
   const [steerBusy, setSteerBusy] = useState(false);
   const [steerMsg, setSteerMsg] = useState<string | null>(null);
   const [killBusy, setKillBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const afterRef = useRef(0);
 
   const poll = useCallback(async () => {
@@ -307,6 +308,9 @@ export default function CompanionDetailScreen() {
         setEvents((prev) => mergeSessionEvents(prev, result.events));
       }
       if (shouldStopPolling(result)) setEnded(true);
+      setLoadError(null);
+    } catch (e) {
+      setLoadError(errorMessage(e));
     } finally {
       setLoadedOnce(true);
     }
@@ -401,8 +405,9 @@ export default function CompanionDetailScreen() {
         return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {
+    } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), errorMessage(e));
     } finally {
       setKillBusy(false);
     }
@@ -502,6 +507,11 @@ export default function CompanionDetailScreen() {
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: isLive ? 16 : 40 }}
         keyboardShouldPersistTaps="handled"
       >
+        {loadError && events.length > 0 ? (
+          <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>
+            {loadError}
+          </Text>
+        ) : null}
         {!loadedOnce ? (
           <>
             <Skeleton height={60} radius={radii.md} style={{ marginBottom: 10 }} />
@@ -509,7 +519,13 @@ export default function CompanionDetailScreen() {
           </>
         ) : events.length === 0 ? (
           <View style={{ marginTop: 24 }}>
-            <EmptyState icon="bolt" title={t("companion.noEvents")} />
+            <EmptyState
+              icon="bolt"
+              title={loadError ? t("common.error") : t("companion.noEvents")}
+              description={loadError ?? undefined}
+              actionLabel={loadError ? t("common.retry") : undefined}
+              onAction={loadError ? poll : undefined}
+            />
           </View>
         ) : (
           events.map((e) => (

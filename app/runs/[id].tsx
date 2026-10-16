@@ -2,6 +2,7 @@ import type { ThemeColors } from "../../lib/palette";
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,7 +16,7 @@ import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAppStore } from "../../lib/store";
-import { api, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
+import { api, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { useT, errorMessage } from "../../lib/i18n";
@@ -429,6 +430,7 @@ export default function RunDetailScreen() {
   const [explain, setExplain] = useState<RunExplanation | null>(null);
   const [explainBusy, setExplainBusy] = useState(false);
   const [explainErr, setExplainErr] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async () => {
@@ -436,8 +438,10 @@ export default function RunDetailScreen() {
     try {
       const r = await api.getRun(token, id);
       setRun(r);
-    } catch {
-      // ignore — keep last good state
+      setLoadError(null);
+    } catch (e) {
+      // Retain known progress while making a failed refresh visible.
+      setLoadError(e instanceof ApiError && e.status === 404 ? t("runDetail.notFound") : errorMessage(e));
     } finally {
       setLoaded(true);
     }
@@ -559,8 +563,9 @@ export default function RunDetailScreen() {
       setAnswer("");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await load();
-    } catch {
+    } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), errorMessage(e));
     } finally {
       setAnswerBusy(false);
     }
@@ -643,6 +648,11 @@ export default function RunDetailScreen() {
           />
         }
       >
+        {loadError && run ? (
+          <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>
+            {loadError}
+          </Text>
+        ) : null}
         {!loaded ? (
           <>
             <Skeleton height={56} radius={radii.md} style={{ marginBottom: 10 }} />
@@ -650,7 +660,13 @@ export default function RunDetailScreen() {
             <Skeleton height={100} radius={radii.md} />
           </>
         ) : !run ? (
-          <EmptyState icon="bolt" title={t("runDetail.notFound")} />
+          <EmptyState
+            icon="bolt"
+            title={loadError ? t("common.error") : t("runDetail.notFound")}
+            description={loadError ?? undefined}
+            actionLabel={loadError ? t("common.retry") : undefined}
+            onAction={loadError ? load : undefined}
+          />
         ) : (
           <>
             {/* Run-level error */}

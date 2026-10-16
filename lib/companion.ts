@@ -133,7 +133,11 @@ export function mergeSessionEvents(
 ): SessionEvent[] {
   if (incoming.length === 0) return prev;
   const seen = new Set(prev.map((e) => e.seq));
-  const fresh = incoming.filter((e) => !seen.has(e.seq));
+  const fresh = incoming.filter((e) => {
+    if (seen.has(e.seq)) return false;
+    seen.add(e.seq);
+    return true;
+  });
   if (fresh.length === 0) return prev;
   return [...prev, ...fresh].sort((a, b) => a.seq - b.seq);
 }
