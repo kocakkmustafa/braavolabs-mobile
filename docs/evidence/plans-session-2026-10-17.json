@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "utc": "2026-10-17T17:16:24.472432+00:00",
+  "scope": "Plans UI operation ownership, same-frame dispatch and restore error recovery",
+  "baseSourceCommit": "88a9c34176ca90eca9b267dcfb3d11902e7b0559",
+  "changedRuntimeFiles": [
+    "app/settings/plans.tsx"
+  ],
+  "newRegressionFile": "lib/plansSession.test.ts",
+  "sourceSha256": {
+    "app/settings/plans.tsx": "b9b3284b7bede2365b8d211f55381631061d8876c53db35bf7128797295d1d35",
+    "lib/plansSession.test.ts": "7b18969d522eae24c2422ba00be0f59cc341d057f33d178b729382a600412f01"
+  },
+  "verification": {
+    "initialNewCases": {
+      "total": 14,
+      "pass": 2,
+      "failedAssertions": 12
+    },
+    "finalNewCases": 18,
+    "finalAffectedTests": 126,
+    "passed": 126,
+    "typecheckExit": 0,
+    "diffCheckExit": 0,
+    "testFiles": [
+      "lib/plansSession.test.ts",
+      "lib/iap.test.ts",
+      "lib/billingContract.test.ts",
+      "lib/billingI18n.test.ts"
+    ]
+  },
+  "evidenceTier": "Node source/closure fixtures: real Plans JSX and real Zustand; native store/results and React scheduling synthetic",
+  "limits": [
+    "No StoreKit/Play transaction or real purchase/restore acceptance",
+    "No new mobile native build or device acceptance",
+    "No security audit/clearance; dependency graph/patches and receipt/entitlement core unchanged",
+    "Existing 88a9c341 native Ask receipt remains historical, not a native pass for this change",
+    "No remote push/CI/deploy/store upload or new credential"
+  ],
+  "localEvidenceRoot": "/Users/mustafakaankocak/Documents/Codex/2026-10-17/task-10"
+}
