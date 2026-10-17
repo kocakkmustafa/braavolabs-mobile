@@ -1,5 +1,7 @@
 # Manual Deploy — Remaining Steps
 
+Current preparation: see [2026-10-17 local release preparation](docs/release/2026-10-17-local-preparation.md) for the verified offline export command, generated native/privacy parity and remaining gates. The deployment/build/submit commands below are historical references; they do not authorize a new paid run, backend deployment or store upload. Backend production acceptance remains closed.
+
 Historical local preparation (2026-09-22): source tests, dependency audit and
 iOS/Android JavaScript exports passed. Native acceptance is tracked separately
 in the portfolio evidence. Provider state, reviewer account validity, store
