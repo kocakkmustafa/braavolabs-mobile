@@ -1,15 +1,17 @@
 {
   "schemaVersion": 1,
-  "utc": "2026-10-17T17:16:24.472432+00:00",
-  "scope": "Plans UI operation ownership, same-frame dispatch and restore error recovery",
+  "utc": "2026-10-17T17:29:13.815730+00:00",
+  "scope": "Plans UI session ownership, single dispatch, restore error recovery and effective-entitlement truth",
   "baseSourceCommit": "88a9c34176ca90eca9b267dcfb3d11902e7b0559",
   "changedRuntimeFiles": [
-    "app/settings/plans.tsx"
+    "app/settings/plans.tsx",
+    "lib/i18n.ts"
   ],
   "newRegressionFile": "lib/plansSession.test.ts",
   "sourceSha256": {
-    "app/settings/plans.tsx": "b9b3284b7bede2365b8d211f55381631061d8876c53db35bf7128797295d1d35",
-    "lib/plansSession.test.ts": "7b18969d522eae24c2422ba00be0f59cc341d057f33d178b729382a600412f01"
+    "app/settings/plans.tsx": "46bd0d83857b1bb3718c70c9730e30f546374000aa4d2751c8d1965833295fa0",
+    "lib/plansSession.test.ts": "d8c664acdaf9e55b8b37f34bf24537581e9bef126e564be6d437cabce2617403",
+    "lib/i18n.ts": "f1fe2781dbc103df4a8bffa1b6ec2216cc1e966d32cb789d7dd685bff96d14c0"
   },
   "verification": {
     "initialNewCases": {
@@ -17,9 +19,9 @@
       "pass": 2,
       "failedAssertions": 12
     },
-    "finalNewCases": 18,
-    "finalAffectedTests": 126,
-    "passed": 126,
+    "finalNewCases": 20,
+    "finalAffectedTests": 128,
+    "passed": 128,
     "typecheckExit": 0,
     "diffCheckExit": 0,
     "testFiles": [
@@ -27,7 +29,13 @@
       "lib/iap.test.ts",
       "lib/billingContract.test.ts",
       "lib/billingI18n.test.ts"
-    ]
+    ],
+    "additionalReceiptBoundaryRed": {
+      "selectedCases": 2,
+      "pass": 1,
+      "failed": 1,
+      "otherCasesSkipped": 18
+    }
   },
   "evidenceTier": "Node source/closure fixtures: real Plans JSX and real Zustand; native store/results and React scheduling synthetic",
   "limits": [
@@ -37,5 +45,13 @@
     "Existing 88a9c341 native Ask receipt remains historical, not a native pass for this change",
     "No remote push/CI/deploy/store upload or new credential"
   ],
-  "localEvidenceRoot": "/Users/mustafakaankocak/Documents/Codex/2026-10-17/task-10"
+  "localEvidenceRoot": "/Users/mustafakaankocak/Documents/Codex/2026-10-17/task-10",
+  "backendInterfaceReadOnly": {
+    "source": "87290e0c743b94293b2f23be4f7fda0b84cc780d",
+    "files": [
+      "packages/api/src/modules/billing/iap/router.ts",
+      "packages/api/src/modules/billing/iap/__tests__/catalog-contract.test.ts"
+    ],
+    "reason": "receiptTier and current effectiveTier are separate; current entitlement may be null; no backend change/deploy"
+  }
 }

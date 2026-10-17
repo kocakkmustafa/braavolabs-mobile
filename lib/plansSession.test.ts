@@ -128,6 +128,21 @@ describe("Plans operation and feedback ownership", () => {
     expect(text(form.controls().tree)).toContain(action === "purchase" ? "plans.purchaseSuccess:INDIVIDUAL" : "plans.restoredOk");
   });
 
+  it("does not claim an active plan when a verified receipt has no effective entitlement", async () => {
+    const form = await screen();
+    form.purchasePackage.mockResolvedValueOnce({ receiptTier: "INDIVIDUAL", effectiveTier: null });
+    await form.controls().purchase();
+    expect(text(form.controls().tree)).toContain("plans.purchaseNeedsAttention");
+    expect(text(form.controls().tree)).not.toContain("plans.purchaseSuccess");
+  });
+
+  it("uses the effective Team entitlement instead of the Individual receipt tier", async () => {
+    const form = await screen();
+    form.purchasePackage.mockResolvedValueOnce({ receiptTier: "INDIVIDUAL", effectiveTier: "TEAM" });
+    await form.controls().purchase();
+    expect(text(form.controls().tree)).toContain("plans.purchaseSuccess:TEAM");
+  });
+
   it("handles a restore rejection with safe retry feedback and releases the button", async () => {
     const form = await screen();
     form.restorePurchases.mockRejectedValueOnce(new Error("private native failure"));

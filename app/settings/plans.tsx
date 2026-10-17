@@ -304,9 +304,11 @@ export default function PlansScreen() {
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
       const result = await purchasePackage(session.token, platform, pkg);
-      feedback = t("plans.purchaseSuccess", {
-        tier: result.effectiveTier ?? result.receiptTier,
-      });
+      // A verified receipt and the account's current entitlement are distinct.
+      // Never promise an active plan using only the receipt's product tier.
+      feedback = result.effectiveTier
+        ? t("plans.purchaseSuccess", { tier: result.effectiveTier })
+        : t("plans.purchaseNeedsAttention");
     } catch (err) {
       // Store cancellation stays silent. Never expose raw native errors.
       const msg = err instanceof Error ? err.message : "";
