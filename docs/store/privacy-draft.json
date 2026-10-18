@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "status": "DRAFT_SOURCE_AND_PINNED_SDK_NOT_FINAL_BINARY",
+  "appManifestSha256": "bb6200eb2142057a4bbd22d9935aa5f20bce34780d8530736859dc392201f6b7",
+  "sdk": {
+    "pod": "Sentry/HybridSDK",
+    "version": "8.56.1",
+    "manifestSha256": "118b16e0e97ffe8b6f1f01b7e04f68e5da764474a4d39d2933b0eeaef3cdc0ca",
+    "sourceUrl": "https://raw.githubusercontent.com/getsentry/sentry-cocoa/8.56.1/Sources/Resources/PrivacyInfo.xcprivacy",
+    "collectedTypes": [
+      "NSPrivacyCollectedDataTypeCrashData",
+      "NSPrivacyCollectedDataTypePerformanceData",
+      "NSPrivacyCollectedDataTypeOtherDiagnosticData"
+    ]
+  },
+  "categories": [
+    {
+      "type": "NSPrivacyCollectedDataTypeCrashData",
+      "linked": false,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app",
+        "Sentry/HybridSDK 8.56.1"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeDeviceID",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeEmailAddress",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeName",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeOtherDiagnosticData",
+      "linked": false,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "Sentry/HybridSDK 8.56.1"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeOtherUserContent",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypePerformanceData",
+      "linked": false,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "Sentry/HybridSDK 8.56.1"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeProductInteraction",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypePurchaseHistory",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeUserID",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    }
+  ],
+  "ascSnapshotUtc": "2026-10-17T17:17:45Z",
+  "proposedAdditions": [
+    "NSPrivacyCollectedDataTypePurchaseHistory",
+    "NSPrivacyCollectedDataTypeOtherUserContent",
+    "NSPrivacyCollectedDataTypeProductInteraction"
+  ],
+  "ascDiagnosticCategoriesExplainedBySdk": [
+    "NSPrivacyCollectedDataTypePerformanceData",
+    "NSPrivacyCollectedDataTypeOtherDiagnosticData"
+  ],
+  "finalBinaryVerified": false,
+  "portalWritten": false,
+  "ownerReviewRequired": true,
+  "openChecks": [
+    "Final resolved SDKs/merged app and production runtime collection/linkage",
+    "Current authenticated ASC readback before owner-approved edits",
+    "Google Play Data Safety collection/sharing/retention questions need complete vendor/runtime mapping; no automatic copy of Apple labels"
+  ]
+}
