@@ -26,8 +26,14 @@
           }
         ],
         "CFBundleLocalizations": [
+          "tr",
           "en",
-          "tr"
+          "es-419",
+          "pt-BR",
+          "de",
+          "fr",
+          "ja",
+          "ar"
         ]
       },
       "privacyManifests": {

@@ -25,14 +25,16 @@ const states = [
 ] as const;
 const unknowns = ["IDLE", "future", "UNKNOWN", "__proto__", "constructor", "toString", "hasOwnProperty", "", null, undefined, 1, {}, Object.create(null), ["ACTIVE"]];
 const expectedLabels = {
+  "pt-BR": ["Ativo", "Pausado", "Rascunho", "Arquivado", "Desconhecido"],
+  ja: ["有効", "一時停止中", "下書き", "アーカイブ済み", "不明"],
   en: ["Active", "Paused", "Draft", "Archived", "Unknown"],
   tr: ["Aktif", "Duraklatıldı", "Taslak", "Arşivlendi", "Bilinmiyor"],
-  es: ["Activo", "En pausa", "Borrador", "Archivado", "Desconocido"],
+  "es-419": ["Activo", "En pausa", "Borrador", "Archivado", "Desconocido"],
   de: ["Aktiv", "Pausiert", "Entwurf", "Archiviert", "Unbekannt"],
   fr: ["Actif", "En pause", "Brouillon", "Archivé", "Inconnu"],
   ar: ["نشط", "متوقف مؤقتًا", "مسودة", "مؤرشف", "غير معروف"],
 };
-const expectedAgentCount = { en: "2 agents", tr: "2 ajan", es: "2 agentes", de: "2 Agenten", fr: "2 agents", ar: "2 وكلاء" };
+const expectedAgentCount = { "pt-BR": "2 agentes", ja: "2個のエージェント", en: "2 agents", tr: "2 ajan", "es-419": "2 agentes", de: "2 Agenten", fr: "2 agents", ar: "2 وكلاء" };
 
 const text = readFileSync(new URL("../app/companies/[id].tsx", import.meta.url), "utf8");
 const source = ts.createSourceFile("company.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -277,7 +279,7 @@ describe("actual company text at the existing accessibility breakpoint", () => {
   it.each(([
     ["en", ["Acquisition", "Sales", "Delivery", "Content", "Operations", "Finance", "Analytics", "Memory", "Governance"], ["ACQUISITION", "SALES", "DELIVERY", "CONTENT", "OPERATIONS", "FINANCE", "ANALYTICS", "MEMORY", "GOVERNANCE"]],
     ["tr", ["Müşteri edinimi", "Satış", "Teslimat", "İçerik", "Operasyonlar", "Finans", "Analiz", "Bellek", "Yönetişim"], ["MÜŞTERİ EDİNİMİ", "SATIŞ", "TESLİMAT", "İÇERİK", "OPERASYONLAR", "FİNANS", "ANALİZ", "BELLEK", "YÖNETİŞİM"]],
-    ["es", ["Captación", "Ventas", "Entrega", "Contenido", "Operaciones", "Finanzas", "Análisis", "Memoria", "Gobernanza"], ["CAPTACIÓN", "VENTAS", "ENTREGA", "CONTENIDO", "OPERACIONES", "FINANZAS", "ANÁLISIS", "MEMORIA", "GOBERNANZA"]],
+    ["es-419", ["Captación", "Ventas", "Entrega", "Contenido", "Operaciones", "Finanzas", "Análisis", "Memoria", "Gobernanza"], ["CAPTACIÓN", "VENTAS", "ENTREGA", "CONTENIDO", "OPERACIONES", "FINANZAS", "ANÁLISIS", "MEMORIA", "GOBERNANZA"]],
     ["de", ["Kundengewinnung", "Vertrieb", "Auslieferung", "Inhalte", "Betrieb", "Finanzen", "Analysen", "Gedächtnis", "Governance"], ["KUNDENGEWINNUNG", "VERTRIEB", "AUSLIEFERUNG", "INHALTE", "BETRIEB", "FINANZEN", "ANALYSEN", "GEDÄCHTNIS", "GOVERNANCE"]],
     ["fr", ["Acquisition", "Ventes", "Livraison", "Contenu", "Opérations", "Finances", "Analyse", "Mémoire", "Gouvernance"], ["ACQUISITION", "VENTES", "LIVRAISON", "CONTENU", "OPÉRATIONS", "FINANCES", "ANALYSE", "MÉMOIRE", "GOUVERNANCE"]],
     ["ar", ["اكتساب العملاء", "المبيعات", "التسليم", "المحتوى", "العمليات", "الشؤون المالية", "التحليلات", "الذاكرة", "الحوكمة"], ["اكتساب العملاء", "المبيعات", "التسليم", "المحتوى", "العمليات", "الشؤون المالية", "التحليلات", "الذاكرة", "الحوكمة"]],

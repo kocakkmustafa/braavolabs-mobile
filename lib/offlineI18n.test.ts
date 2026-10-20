@@ -9,9 +9,11 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
 
 const labels = {
+"pt-BR": ["Bloquear novas solicitações de IA","A IA no dispositivo não está disponível nesta versão."],
+"ja": ["新しいAIリクエストをブロック","このバージョンでは端末上でのAI実行を利用できません。"],
   en: ["Block new AI requests", "On-device AI is not available in this version."],
   tr: ["Yeni yapay zekâ isteklerini engelle", "Bu sürümde cihaz içinde çalışan yapay zekâ bulunmuyor."],
-  es: ["Bloquear nuevas solicitudes de IA", "La IA en el dispositivo no está disponible en esta versión."],
+  "es-419": ["Bloquear nuevas solicitudes de IA", "La IA en el dispositivo no está disponible en esta versión."],
   de: ["Neue KI-Anfragen blockieren", "KI auf dem Gerät ist in dieser Version nicht verfügbar."],
   fr: ["Bloquer les nouvelles requêtes IA", "L’IA sur l’appareil n’est pas disponible dans cette version."],
   ar: ["حظر طلبات الذكاء الاصطناعي الجديدة", "الذكاء الاصطناعي على الجهاز غير متاح في هذا الإصدار."],

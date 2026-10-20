@@ -3,6 +3,8 @@ import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
+import PT_BR from "./locales/pt-BR";
+import JA from "./locales/ja";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 import { SessionChangedError } from "./api";
 
@@ -29,12 +31,26 @@ const reviewedCopy = {
     "deleteAccount.bullet2": "Son üyeyseniz şirketler, bu şirketlerin saklanan entegrasyon kimlik bilgileri, iş akışı kayıtları ve kiracı etkinlik kayıtları silinir.",
     "deleteAccount.bullet3": "Başka üyeler kalırsa ortak çalışma alanı verileri, hesap ayrıntıları içerebilen etkinlik kayıtları ve mağaza abonelik kayıtları kiracıda kalır."
   },
-  "es": {
+  "es-419": {
     "deleteAccount.warning": "Tu cuenta de usuario se eliminará de forma permanente. Si eres el último miembro, también se eliminarán tu tenant y sus empresas. Esta acción no se puede deshacer.",
     "deleteAccount.whatErased": "Qué ocurre",
     "deleteAccount.bullet1": "Se eliminan tu registro de usuario, incluidos los datos de inicio de sesión, y los registros de dispositivos vinculados a ti.",
     "deleteAccount.bullet2": "Si eres el último miembro, se eliminan las empresas, sus credenciales de integración almacenadas, los registros de flujos de trabajo y los registros de actividad del tenant.",
     "deleteAccount.bullet3": "Si quedan otros miembros, los datos compartidos del espacio de trabajo, los registros de actividad que pueden incluir datos de la cuenta y los registros de suscripciones de tienda permanecen con el tenant."
+  },
+  "pt-BR": {
+    "deleteAccount.warning": "Sua conta de usuário será excluída permanentemente. Se você for o último membro, sua organização e as empresas dela também serão excluídas. Esta ação não pode ser desfeita.",
+    "deleteAccount.whatErased": "O que acontece",
+    "deleteAccount.bullet1": "Seu registro de usuário, incluindo dados de acesso, e os registros de dispositivos vinculados são excluídos.",
+    "deleteAccount.bullet2": "Se você for o último membro, serão excluídas as empresas, suas credenciais de integração armazenadas, os registros dos fluxos de trabalho e os logs de atividade da organização.",
+    "deleteAccount.bullet3": "Se outros membros permanecerem, os dados compartilhados do espaço de trabalho, os logs de atividade que podem incluir detalhes da conta e os registros de assinaturas da loja permanecem com a organização."
+  },
+  "ja": {
+    "deleteAccount.warning": "ユーザーアカウントは完全に削除されます。最後のメンバーの場合は、組織とその会社も削除されます。この操作は取り消せません。",
+    "deleteAccount.whatErased": "削除による変更",
+    "deleteAccount.bullet1": "ログイン情報を含むユーザー記録と、紐づく端末の記録が削除されます。",
+    "deleteAccount.bullet2": "最後のメンバーの場合は、会社、保存された連携用の認証情報、ワークフローの記録、組織のアクティビティログが削除されます。",
+    "deleteAccount.bullet3": "ほかのメンバーが残る場合、共有ワークスペースのデータ、アカウント情報を含む可能性があるアクティビティログ、ストアのサブスクリプション記録は組織に残ります。"
   },
   "de": {
     "deleteAccount.warning": "Ihr Benutzerkonto wird dauerhaft gelöscht. Wenn Sie das letzte Mitglied sind, werden auch Ihr Mandant und dessen Unternehmen gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden.",
@@ -97,7 +113,7 @@ expect(declarations).toHaveLength(variables.size + functions.size);
 const i18nCode = compile(declarations.map(node => node.getText(messages)).join("\n"));
 
 function translations(locale: Locale, os: PlatformName): Translator {
-  const context = { exports: {} as Translator, Platform: { OS: os }, activeLocale: locale };
+  const context = { exports: {} as Translator, Platform: { OS: os }, activeLocale: locale, PT_BR, JA };
   runInNewContext(i18nCode, context, { timeout: 1000 });
   return context.exports;
 }

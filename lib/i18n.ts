@@ -18,18 +18,31 @@
  *     first read, with a hint to restart the app — Expo Router
  *     doesn't yet support live RTL flips mid-session.
  *
- * The bundled locales mirror the web project: en, tr, es, de, fr,
- * ar. Strings here are the subset of web keys that map to mobile's
+ * The bundled locales are tr, en, es-419, pt-BR, de, fr, ja and ar.
+ * Legacy es preferences resolve to es-419. Strings here are the subset of web keys that map to mobile's
  * "read + approve" surface plus a handful mobile-specific ones
  * (Push consent prompt, IAP screen).
  */
 
+import PT_BR from "./locales/pt-BR";
+import JA from "./locales/ja";
+import { setFormatLocaleAccessor } from "./format";
 import { I18nManager, Platform } from "react-native";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-export type Locale = "en" | "tr" | "es" | "de" | "fr" | "ar";
-export const SUPPORTED_LOCALES: Locale[] = ["en", "tr", "es", "de", "fr", "ar"];
+export type Locale = "tr" | "en" | "es-419" | "pt-BR" | "de" | "fr" | "ja" | "ar";
+export const SUPPORTED_LOCALES: Locale[] = ["tr", "en", "es-419", "pt-BR", "de", "fr", "ja", "ar"];
+
+/** Canonical BCP47 labels; old es preferences remain compatible. */
+export function resolveLocale(raw: unknown): Locale | null {
+  if (typeof raw !== "string") return null;
+  const tag = raw.trim().replace(/_/g, "-").toLowerCase();
+  if (tag === "es" || tag.startsWith("es-")) return "es-419";
+  if (tag === "pt" || tag.startsWith("pt-")) return "pt-BR";
+  return SUPPORTED_LOCALES.find(locale => locale.toLowerCase() === tag) ??
+    SUPPORTED_LOCALES.find(locale => locale === tag.split("-")[0]) ?? null;
+}
 
 // ── Locale dictionaries (compact subset; web has the full set) ──
 
@@ -92,7 +105,7 @@ const EN: Dict = {
   "common.save": "Save",
   "common.retry": "Retry",
   "errorBoundary.title": "Something went wrong",
-  "errorBoundary.body": "This screen ran into an unexpected error. You can try again — your data is safe.",
+  "errorBoundary.body": "You can retry. Check any pending action before submitting it again.",
   "errorBoundary.retry": "Try again",
   "common.loading": "Loading…",
   "common.error": "Something went wrong",
@@ -251,7 +264,7 @@ const EN: Dict = {
   "settings.compRedactSub": "Secrets stay redacted in the stream — keys and tokens never reach this phone.",
   "settings.compManagedNote": "Keys, MCP servers, hosts and spend caps are managed in the desktop app.",
   "companion.approvalsOff": "Approvals are off on this phone — turn them on in Settings.",
-  "companion.summary": "{total} local session(s) · {running} running",
+  "companion.summary": "{total} local session(s) · {running} open records",
   "companies.jobsTitle": "Always-on jobs",
   "job.paused": "Paused",
   "job.neverRun": "never ran",
@@ -508,15 +521,15 @@ const EN: Dict = {
   "companion.approvalTitle": "The agent needs your decision",
   "companion.allow": "Allow",
   "companion.deny": "Deny",
-  "companion.decisionSent": "Sent — the session will pick it up shortly.",
+  "companion.decisionSent": "Request accepted by the relay. The local result is not yet confirmed.",
   "companion.decisionFailed": "Failed to send",
   "companion.steerPlaceholder": "Steer this session…",
   "companion.sendSteer": "Send steering",
-  "companion.steerSent": "Sent — the session picks it up shortly.",
+  "companion.steerSent": "Request accepted by the relay. The local result is not yet confirmed.",
   "companion.steerFailed": "Failed to send",
   "companion.kill": "Kill",
   "companion.killTitle": "Kill this session?",
-  "companion.killBody": "This stops the local session immediately. Any in-progress work will be interrupted.",
+  "companion.killBody": "Request that the connected local session stop. A relay acknowledgement does not confirm that the process has stopped. If the connection is lost, check the local computer.",
   "drafts.awaitingReview": "{n} awaiting review",
   "drafts.emptyDesc": "When pipelines produce content, it lands here for review.",
   "drafts.actionFailed": "Failed",
@@ -608,6 +621,11 @@ const EN: Dict = {
   "oauth.unavailable": "This sign-in option is unavailable. Use email and password instead.",
   "oauth.network": "Couldn't reach the sign-in service — check your connection.",
   "oauth.failed": "Sign-in failed — please try again.",
+  "companion.status.active": "Open session record",
+  "companion.commandRequested": "Request accepted by the relay. The local result is not yet confirmed.",
+  "companion.historyLimited": "Recent activity only (up to 500 events). Earlier events are not shown here; check the local computer.",
+
+  "companion.commandUnknown": "The result is unknown. Check the local session before retrying.",
 };
 
 const TR: Dict = {
@@ -662,7 +680,7 @@ const TR: Dict = {
   "common.save": "Kaydet",
   "common.retry": "Tekrar dene",
   "errorBoundary.title": "Bir şeyler ters gitti",
-  "errorBoundary.body": "Bu ekranda beklenmeyen bir hata oluştu. Tekrar deneyebilirsin — verilerin güvende.",
+  "errorBoundary.body": "Yeniden deneyebilirsiniz. Bekleyen bir işlemi tekrar göndermeden önce sonucunu kontrol edin.",
   "errorBoundary.retry": "Tekrar dene",
   "common.loading": "Yükleniyor…",
   "common.error": "Bir sorun oluştu",
@@ -816,7 +834,7 @@ const TR: Dict = {
   "settings.compRedactSub": "Akışta sırlar redakte kalır — anahtarlar ve token'lar bu telefona hiç ulaşmaz.",
   "settings.compManagedNote": "Anahtarlar, MCP sunucuları, host'lar ve harcama limitleri masaüstü uygulamasında yönetilir.",
   "companion.approvalsOff": "Bu telefonda onaylar kapalı — Ayarlar'dan açabilirsin.",
-  "companion.summary": "{total} lokal oturum · {running} koşuyor",
+  "companion.summary": "{total} yerel oturum · {running} açık kayıt",
   "companies.jobsTitle": "Sürekli işler",
   "job.paused": "Duraklatıldı",
   "job.neverRun": "hiç koşmadı",
@@ -1073,15 +1091,15 @@ const TR: Dict = {
   "companion.approvalTitle": "Ajanın kararına ihtiyacı var",
   "companion.allow": "İzin ver",
   "companion.deny": "Reddet",
-  "companion.decisionSent": "Gönderildi — oturum kısa süre içinde devralacak.",
+  "companion.decisionSent": "İstek relay tarafından kabul edildi. Yerel sonuç henüz doğrulanmadı.",
   "companion.decisionFailed": "Gönderilemedi",
   "companion.steerPlaceholder": "Bu oturumu yönlendir…",
   "companion.sendSteer": "Yönlendirmeyi gönder",
-  "companion.steerSent": "Gönderildi — oturum kısa süre içinde devralacak.",
+  "companion.steerSent": "İstek relay tarafından kabul edildi. Yerel sonuç henüz doğrulanmadı.",
   "companion.steerFailed": "Gönderilemedi",
   "companion.kill": "Sonlandır",
   "companion.killTitle": "Bu oturum sonlandırılsın mı?",
-  "companion.killBody": "Bu, lokal oturumu hemen durdurur. Devam eden iş yarıda kesilir.",
+  "companion.killBody": "Bağlı yerel oturumun durmasını isteyin. Relay onayı sürecin durduğunu doğrulamaz. Bağlantı kesildiyse yerel bilgisayarı kontrol edin.",
   "drafts.awaitingReview": "{n} inceleme bekliyor",
   "drafts.emptyDesc": "İş akışları içerik ürettiğinde, inceleme için burada görünür.",
   "drafts.actionFailed": "Başarısız",
@@ -1173,6 +1191,11 @@ const TR: Dict = {
   "oauth.unavailable": "Bu giriş seçeneği kullanılamıyor. E-posta ve şifrenizle giriş yapın.",
   "oauth.network": "Giriş hizmetine ulaşılamadı — bağlantını kontrol et.",
   "oauth.failed": "Giriş başarısız — lütfen tekrar dene.",
+  "companion.status.active": "Açık oturum kaydı",
+  "companion.commandRequested": "İstek relay tarafından kabul edildi. Yerel sonuç henüz doğrulanmadı.",
+  "companion.historyLimited": "Yalnız son etkinlikler gösterilir (en fazla 500 olay). Önceki olaylar burada gösterilmez; yerel bilgisayarı kontrol edin.",
+
+  "companion.commandUnknown": "Sonuç bilinmiyor. Tekrar denemeden önce yerel oturumu kontrol edin.",
 };
 
 const ES: Dict = {
@@ -1227,7 +1250,7 @@ const ES: Dict = {
   "common.save": "Guardar",
   "common.retry": "Reintentar",
   "errorBoundary.title": "Algo salió mal",
-  "errorBoundary.body": "Esta pantalla encontró un error inesperado. Puedes volver a intentarlo: tus datos están a salvo.",
+  "errorBoundary.body": "Puedes volver a intentarlo. Revisa cualquier acción pendiente antes de enviarla de nuevo.",
   "errorBoundary.retry": "Reintentar",
   "common.loading": "Cargando…",
   "common.error": "Algo salió mal",
@@ -1279,7 +1302,7 @@ const ES: Dict = {
   "logout.title": "Cerrar sesión",
   "logout.body": "Tendrás que iniciar sesión de nuevo para monitorizar tus espacios de trabajo.",
   "empty.workspaceTitle": "Bienvenido",
-  "empty.workspaceDesc": "Empieza con una suscripción y luego crea tu primera empresa de IA desde la web — el flujo de escritorio (10 min) maneja la carga de archivos y las claves BYOK mejor que el móvil.",
+  "empty.workspaceDesc": "Empieza con una suscripción y luego crea tu primera empresa de IA desde la web — el flujo de escritorio (10 min) maneja la carga de archivos y las claves BYOK mejor que el celular.",
   "empty.subscribe": "Elegir plan",
   "empty.openWeb": "Abrir panel web",
   "empty.alreadySubscribed": "Ya suscrito — abrir web",
@@ -1306,7 +1329,7 @@ const ES: Dict = {
   "notifications.title": "Notificaciones",
   "notifications.approvals": "Aprobaciones",
   "notifications.channelApprovalsDesc": "Decisiones de gasto que requieren tu aprobación",
-  "notifications.channelRisksDesc": "Anomalías de coste, infracciones de marca y bucles descontrolados",
+  "notifications.channelRisksDesc": "Anomalías de costo, infracciones de marca y bucles descontrolados",
   "notifications.channelActivity": "Actividad",
   "notifications.channelActivityDesc": "Actualizaciones generales de actividad",
   "notifications.approvalsDesc": "Cuando la IA necesita tu decisión",
@@ -1328,13 +1351,13 @@ const ES: Dict = {
   "workflows.steps": "Pasos",
   "workflows.noSteps": "Sin pasos configurados",
 
-  // Estimación de coste + medidor de gasto (D3)
+  // Estimación de costo + medidor de gasto (D3)
   "cost.estimate": "Est. {low}–{high} esta ejecución",
   "cost.estimateModel": "{model}",
   "cost.estimateFree": "Gratis esta ejecución · se ejecuta en tu propio hardware",
   "cost.estimateUnknown": "Estimación no disponible para este modelo",
   "cost.estimateNotConfigured": "Añade un proveedor de IA para ver una estimación",
-  "cost.estimateNote": "Estimación basada en el uso típico de tokens — el coste real se muestra en vivo.",
+  "cost.estimateNote": "Estimación basada en el uso típico de tokens — el costo real se muestra en vivo.",
   "cost.estimateBadge": "estimación",
   "cost.spendTitle": "Gasto en vivo",
   "cost.budget": "presupuesto {amount}",
@@ -1381,7 +1404,7 @@ const ES: Dict = {
   "settings.compRedactSub": "Los secretos permanecen censurados en el flujo — las claves y tokens nunca llegan a este teléfono.",
   "settings.compManagedNote": "Las claves, servidores MCP, hosts y límites de gasto se gestionan en la app de escritorio.",
   "companion.approvalsOff": "Las aprobaciones están desactivadas en este teléfono — actívalas en Ajustes.",
-  "companion.summary": "{total} sesión(es) local(es) · {running} en ejecución",
+  "companion.summary": "{total} sesión(es) local(es) · {running} registros abiertos",
   "companies.jobsTitle": "Trabajos siempre activos",
   "job.paused": "En pausa",
   "job.neverRun": "nunca se ejecutó",
@@ -1433,7 +1456,7 @@ const ES: Dict = {
   "plans.title": "Planes",
   "plans.subtitle": "Suscríbete a través de {store}. Tu suscripción se aplica automáticamente en la app autenticada.",
   "plans.inferenceNotIncluded": "La inferencia no está incluida.",
-  "plans.byokLocalCost": "Conecta BYOK del tenant o un proveedor local; los costes del proveedor corren por tu cuenta.",
+  "plans.byokLocalCost": "Conecta BYOK del tenant o un proveedor local; los costos del proveedor corren por tu cuenta.",
   "plans.loading": "Cargando tienda…",
   "plans.unavailableTitle": "Pago dentro de la app no disponible",
   "plans.unavailableDesc": "Esta versión no puede acceder a {store} — generalmente ocurre en Expo Go o un simulador sin cuenta de tienda. Gestiona tu suscripción en {store}.",
@@ -1623,7 +1646,7 @@ const ES: Dict = {
   "runDetail.steerFailed": "No se pudo enviar",
   "runDetail.stop": "Detener ejecución",
   "runDetail.stopTitle": "¿Detener esta ejecución?",
-  "runDetail.stopBody": "Se cancelará la ejecución. El trabajo ya iniciado puede finalizar y los costes ya generados se mantienen.",
+  "runDetail.stopBody": "Se cancelará la ejecución. El trabajo ya iniciado puede finalizar y los costos ya generados se mantienen.",
   "runDetail.stopFailed": "No se pudo detener la ejecución.",
   // Companion (parte 3) — observa/dirige/aprueba una sesión LOCAL de escritorio/CLI
   "companion.title": "Código",
@@ -1638,15 +1661,15 @@ const ES: Dict = {
   "companion.approvalTitle": "El agente necesita tu decisión",
   "companion.allow": "Permitir",
   "companion.deny": "Denegar",
-  "companion.decisionSent": "Enviado — la sesión lo tomará en breve.",
+  "companion.decisionSent": "El relay aceptó la solicitud. El resultado local aún no está confirmado.",
   "companion.decisionFailed": "No se pudo enviar",
   "companion.steerPlaceholder": "Dirige esta sesión…",
   "companion.sendSteer": "Enviar orientación",
-  "companion.steerSent": "Enviado — la sesión lo tomará en breve.",
+  "companion.steerSent": "El relay aceptó la solicitud. El resultado local aún no está confirmado.",
   "companion.steerFailed": "No se pudo enviar",
   "companion.kill": "Terminar",
   "companion.killTitle": "¿Terminar esta sesión?",
-  "companion.killBody": "Esto detiene la sesión local de inmediato. Cualquier trabajo en curso se interrumpirá.",
+  "companion.killBody": "Solicita detener la sesión local conectada. La confirmación del relay no confirma que el proceso se haya detenido. Si se pierde la conexión, revisa la computadora local.",
   "drafts.awaitingReview": "{n} en espera de revisión",
   "drafts.emptyDesc": "Cuando los flujos generan contenido, aparece aquí para revisión.",
   "drafts.actionFailed": "Error",
@@ -1669,7 +1692,7 @@ const ES: Dict = {
   "status.unknown": "Desconocido",
   "risks.typeHardStop": "Evento de parada manual",
   "risks.typeLoop": "Evento de bucle",
-  "risks.typeCost": "Anomalía de coste",
+  "risks.typeCost": "Anomalía de costo",
   "risks.typeSpam": "Evento de contacto",
   "risks.typeBrand": "Evento de seguridad de marca",
   "risks.typeRunFailed": "Fallo de ejecución",
@@ -1738,6 +1761,11 @@ const ES: Dict = {
   "oauth.unavailable": "Esta opción de inicio de sesión no está disponible. Usa tu correo y contraseña.",
   "oauth.network": "No se pudo conectar con el servicio de inicio de sesión — comprueba tu conexión.",
   "oauth.failed": "Error al iniciar sesión — inténtalo de nuevo.",
+  "companion.status.active": "Registro de sesión abierto",
+  "companion.commandRequested": "El relay aceptó la solicitud. El resultado local aún no está confirmado.",
+  "companion.historyLimited": "Solo se muestra la actividad reciente (hasta 500 eventos). Los eventos anteriores no se muestran aquí; revisa la computadora local.",
+
+  "companion.commandUnknown": "Se desconoce el resultado. Revisa la sesión local antes de reintentar.",
 };
 
 const DE: Dict = {
@@ -1792,7 +1820,7 @@ const DE: Dict = {
   "common.save": "Speichern",
   "common.retry": "Wiederholen",
   "errorBoundary.title": "Etwas ist schiefgelaufen",
-  "errorBoundary.body": "Auf diesem Bildschirm ist ein unerwarteter Fehler aufgetreten. Du kannst es erneut versuchen – deine Daten sind sicher.",
+  "errorBoundary.body": "Sie können es erneut versuchen. Prüfen Sie ausstehende Aktionen, bevor Sie diese erneut senden.",
   "errorBoundary.retry": "Erneut versuchen",
   "common.loading": "Wird geladen…",
   "common.error": "Etwas ist schiefgelaufen",
@@ -1946,7 +1974,7 @@ const DE: Dict = {
   "settings.compRedactSub": "Geheimnisse bleiben im Stream geschwärzt — Schlüssel und Tokens erreichen dieses Telefon nie.",
   "settings.compManagedNote": "Schlüssel, MCP-Server, Hosts und Ausgabenlimits werden in der Desktop-App verwaltet.",
   "companion.approvalsOff": "Freigaben sind auf diesem Telefon deaktiviert — aktiviere sie in den Einstellungen.",
-  "companion.summary": "{total} lokale Sitzung(en) · {running} laufend",
+  "companion.summary": "{total} lokale Sitzung(en) · {running} offene Einträge",
   "companies.jobsTitle": "Daueraufträge",
   "job.paused": "Pausiert",
   "job.neverRun": "nie gelaufen",
@@ -2203,15 +2231,15 @@ const DE: Dict = {
   "companion.approvalTitle": "Der Agent braucht deine Entscheidung",
   "companion.allow": "Erlauben",
   "companion.deny": "Ablehnen",
-  "companion.decisionSent": "Gesendet — die Sitzung übernimmt es in Kürze.",
+  "companion.decisionSent": "Die Anfrage wurde vom Relay angenommen. Das lokale Ergebnis ist noch nicht bestätigt.",
   "companion.decisionFailed": "Senden fehlgeschlagen",
   "companion.steerPlaceholder": "Diese Sitzung steuern…",
   "companion.sendSteer": "Steuerung senden",
-  "companion.steerSent": "Gesendet — die Sitzung übernimmt es in Kürze.",
+  "companion.steerSent": "Die Anfrage wurde vom Relay angenommen. Das lokale Ergebnis ist noch nicht bestätigt.",
   "companion.steerFailed": "Senden fehlgeschlagen",
   "companion.kill": "Beenden",
   "companion.killTitle": "Diese Sitzung beenden?",
-  "companion.killBody": "Dies stoppt die lokale Sitzung sofort. Laufende Arbeiten werden unterbrochen.",
+  "companion.killBody": "Fordern Sie das Beenden der verbundenen lokalen Sitzung an. Die Relay-Bestätigung bestätigt nicht, dass der Prozess beendet wurde. Prüfen Sie bei Verbindungsverlust den lokalen Computer.",
   "drafts.awaitingReview": "{n} warten auf Prüfung",
   "drafts.emptyDesc": "Wenn Pipelines Inhalte erzeugen, erscheinen sie hier zur Prüfung.",
   "drafts.actionFailed": "Fehlgeschlagen",
@@ -2303,6 +2331,11 @@ const DE: Dict = {
   "oauth.unavailable": "Diese Anmeldeoption ist nicht verfügbar. Melde dich mit E-Mail und Passwort an.",
   "oauth.network": "Anmeldedienst nicht erreichbar — prüfe deine Verbindung.",
   "oauth.failed": "Anmeldung fehlgeschlagen — bitte versuche es erneut.",
+  "companion.status.active": "Offener Sitzungseintrag",
+  "companion.commandRequested": "Die Anfrage wurde vom Relay angenommen. Das lokale Ergebnis ist noch nicht bestätigt.",
+  "companion.historyLimited": "Nur die letzten Aktivitäten (bis zu 500 Ereignisse). Frühere Ereignisse werden hier nicht angezeigt; prüfen Sie den lokalen Computer.",
+
+  "companion.commandUnknown": "Das Ergebnis ist unbekannt. Prüfen Sie vor einem erneuten Versuch die lokale Sitzung.",
 };
 
 const FR: Dict = {
@@ -2357,7 +2390,7 @@ const FR: Dict = {
   "common.save": "Enregistrer",
   "common.retry": "Réessayer",
   "errorBoundary.title": "Une erreur s'est produite",
-  "errorBoundary.body": "Cet écran a rencontré une erreur inattendue. Vous pouvez réessayer — vos données sont en sécurité.",
+  "errorBoundary.body": "Vous pouvez réessayer. Vérifiez toute action en attente avant de la renvoyer.",
   "errorBoundary.retry": "Réessayer",
   "common.loading": "Chargement…",
   "common.error": "Une erreur s'est produite",
@@ -2511,7 +2544,7 @@ const FR: Dict = {
   "settings.compRedactSub": "Les secrets restent masqués dans le flux — les clés et jetons n'atteignent jamais ce téléphone.",
   "settings.compManagedNote": "Les clés, serveurs MCP, hôtes et plafonds de dépenses se gèrent dans l'app de bureau.",
   "companion.approvalsOff": "Les approbations sont désactivées sur ce téléphone — activez-les dans les Réglages.",
-  "companion.summary": "{total} session(s) locale(s) · {running} en cours",
+  "companion.summary": "{total} session(s) locale(s) · {running} enregistrements ouverts",
   "companies.jobsTitle": "Tâches permanentes",
   "job.paused": "En pause",
   "job.neverRun": "jamais exécuté",
@@ -2768,15 +2801,15 @@ const FR: Dict = {
   "companion.approvalTitle": "L'agent a besoin de votre décision",
   "companion.allow": "Autoriser",
   "companion.deny": "Refuser",
-  "companion.decisionSent": "Envoyé — la session le prendra en compte sous peu.",
+  "companion.decisionSent": "La demande a été acceptée par le relais. Le résultat local reste à confirmer.",
   "companion.decisionFailed": "Échec de l'envoi",
   "companion.steerPlaceholder": "Orienter cette session…",
   "companion.sendSteer": "Envoyer l'orientation",
-  "companion.steerSent": "Envoyé — la session le prendra en compte sous peu.",
+  "companion.steerSent": "La demande a été acceptée par le relais. Le résultat local reste à confirmer.",
   "companion.steerFailed": "Échec de l'envoi",
   "companion.kill": "Arrêter",
   "companion.killTitle": "Arrêter cette session ?",
-  "companion.killBody": "Cela arrête immédiatement la session locale. Tout travail en cours sera interrompu.",
+  "companion.killBody": "Demandez l’arrêt de la session locale connectée. L’accusé du relais ne confirme pas l’arrêt du processus. En cas de perte de connexion, vérifiez l’ordinateur local.",
   "drafts.awaitingReview": "{n} en attente de relecture",
   "drafts.emptyDesc": "Lorsque les pipelines produisent du contenu, il apparaît ici pour relecture.",
   "drafts.actionFailed": "Échec",
@@ -2868,6 +2901,11 @@ const FR: Dict = {
   "oauth.unavailable": "Cette option de connexion n'est pas disponible. Utilisez votre e-mail et mot de passe.",
   "oauth.network": "Impossible de joindre le service de connexion — vérifiez votre connexion.",
   "oauth.failed": "Échec de la connexion — veuillez réessayer.",
+  "companion.status.active": "Session enregistrée ouverte",
+  "companion.commandRequested": "La demande a été acceptée par le relais. Le résultat local reste à confirmer.",
+  "companion.historyLimited": "Activité récente uniquement (500 événements maximum). Les événements antérieurs ne sont pas affichés ici ; vérifiez l’ordinateur local.",
+
+  "companion.commandUnknown": "Le résultat est inconnu. Vérifiez la session locale avant de réessayer.",
 };
 
 const AR: Dict = {
@@ -2922,7 +2960,7 @@ const AR: Dict = {
   "common.save": "حفظ",
   "common.retry": "إعادة المحاولة",
   "errorBoundary.title": "حدث خطأ ما",
-  "errorBoundary.body": "واجهت هذه الشاشة خطأ غير متوقع. يمكنك المحاولة مرة أخرى — بياناتك آمنة.",
+  "errorBoundary.body": "يمكنك إعادة المحاولة. تحقق من أي إجراء معلّق قبل إرساله مرة أخرى.",
   "errorBoundary.retry": "إعادة المحاولة",
   "common.loading": "جارٍ التحميل…",
   "common.error": "حدث خطأ ما",
@@ -3076,7 +3114,7 @@ const AR: Dict = {
   "settings.compRedactSub": "تبقى الأسرار محجوبة في البث — المفاتيح والرموز لا تصل إلى هذا الهاتف أبدًا.",
   "settings.compManagedNote": "تُدار المفاتيح وخوادم MCP والمضيفون وحدود الإنفاق في تطبيق سطح المكتب.",
   "companion.approvalsOff": "الموافقات متوقفة على هذا الهاتف — فعّلها من الإعدادات.",
-  "companion.summary": "{total} جلسة محلية · {running} قيد التشغيل",
+  "companion.summary": "{total} جلسة محلية · {running} سجل مفتوح",
   "companies.jobsTitle": "المهام الدائمة",
   "job.paused": "موقوف",
   "job.neverRun": "لم يعمل قط",
@@ -3333,15 +3371,15 @@ const AR: Dict = {
   "companion.approvalTitle": "يحتاج الوكيل إلى قرارك",
   "companion.allow": "سماح",
   "companion.deny": "رفض",
-  "companion.decisionSent": "تم الإرسال — ستتلقاه الجلسة قريبًا.",
+  "companion.decisionSent": "قبل المرحّل الطلب. لم يتم تأكيد النتيجة المحلية بعد.",
   "companion.decisionFailed": "فشل الإرسال",
   "companion.steerPlaceholder": "وجّه هذه الجلسة…",
   "companion.sendSteer": "إرسال التوجيه",
-  "companion.steerSent": "تم الإرسال — ستتلقاه الجلسة قريبًا.",
+  "companion.steerSent": "قبل المرحّل الطلب. لم يتم تأكيد النتيجة المحلية بعد.",
   "companion.steerFailed": "فشل الإرسال",
   "companion.kill": "إنهاء",
   "companion.killTitle": "هل تريد إنهاء هذه الجلسة؟",
-  "companion.killBody": "سيؤدي هذا إلى إيقاف الجلسة المحلية فورًا. سيتم مقاطعة أي عمل قيد التنفيذ.",
+  "companion.killBody": "اطلب إيقاف الجلسة المحلية المتصلة. إقرار المرحّل لا يؤكد توقف العملية. إذا انقطع الاتصال، تحقق من الكمبيوتر المحلي.",
   "drafts.awaitingReview": "{n} في انتظار المراجعة",
   "drafts.emptyDesc": "عندما تنتج المسارات محتوى، يظهر هنا للمراجعة.",
   "drafts.actionFailed": "فشل",
@@ -3433,9 +3471,14 @@ const AR: Dict = {
   "oauth.unavailable": "خيار تسجيل الدخول هذا غير متاح. استخدم البريد الإلكتروني وكلمة المرور.",
   "oauth.network": "تعذّر الوصول إلى خدمة تسجيل الدخول — تحقّق من اتصالك.",
   "oauth.failed": "فشل تسجيل الدخول — يُرجى المحاولة مرة أخرى.",
+  "companion.status.active": "سجل جلسة مفتوح",
+  "companion.commandRequested": "قبل المرحّل الطلب. لم يتم تأكيد النتيجة المحلية بعد.",
+  "companion.historyLimited": "يُعرض النشاط الأخير فقط (حتى 500 حدث). لا تُعرض الأحداث السابقة هنا؛ تحقق من الكمبيوتر المحلي.",
+
+  "companion.commandUnknown": "النتيجة غير معروفة. تحقق من الجلسة المحلية قبل إعادة المحاولة.",
 };
 
-const DICTIONARIES: Record<Locale, Dict> = { en: EN, tr: TR, es: ES, de: DE, fr: FR, ar: AR };
+const DICTIONARIES: Record<Locale, Dict> = { tr: TR, en: EN, "es-419": ES, "pt-BR": PT_BR, de: DE, fr: FR, ja: JA, ar: AR };
 
 // ── Active-locale state + subscribers ───────────────────────
 
@@ -3467,9 +3510,7 @@ export async function initI18n(): Promise<void> {
         storageTimeout = setTimeout(() => resolve(null), 2000);
       }),
     ]);
-    if (raw && (SUPPORTED_LOCALES as string[]).includes(raw)) {
-      stored = raw as Locale;
-    }
+    stored = resolveLocale(raw);
   } catch {
     /* ignore */
   } finally {
@@ -3488,15 +3529,15 @@ export async function initI18n(): Promise<void> {
     const intlLocale = (Intl as { DateTimeFormat?: () => { resolvedOptions: () => { locale: string } } })
       .DateTimeFormat?.()
       .resolvedOptions().locale;
-    if (intlLocale) osLocale = intlLocale.slice(0, 2).toLowerCase();
+    if (intlLocale) osLocale = intlLocale;
   } catch {
     /* Intl might not be available in some RN engines — fall through */
   }
-  const inferred = osLocale && (SUPPORTED_LOCALES as string[]).includes(osLocale)
-    ? (osLocale as Locale)
-    : "en";
+  const inferred = resolveLocale(osLocale) ?? "en";
   setLocale(inferred, { persist: false });
 }
+
+setFormatLocaleAccessor(() => activeLocale);
 
 export function getLocale(): Locale {
   return activeLocale;
@@ -3521,8 +3562,9 @@ export function formatDate(
   }
 }
 
-export function setLocale(next: Locale, options: { persist?: boolean } = { persist: true }): void {
-  if (!(SUPPORTED_LOCALES as string[]).includes(next)) return;
+export function setLocale(requested: Locale | "es", options: { persist?: boolean } = { persist: true }): void {
+  const next = resolveLocale(requested);
+  if (!next) return;
   localeRevision++;
   activeLocale = next;
   if (options.persist) {

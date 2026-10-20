@@ -67,7 +67,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
   const calls = {
     back: vi.fn(), push: vi.fn(), replace: vi.fn(), selection: vi.fn(), notification: vi.fn(),
     setLocale: vi.fn(), setAppearance: vi.fn(), approvals: vi.fn(), motion: vi.fn(),
-    clearAuth: vi.fn(), setUser: vi.fn(), openExternal: vi.fn(), revokeLogout: vi.fn(),
+    clearAuth: vi.fn(), setUser: vi.fn(), openExternal: vi.fn(), openMail: vi.fn().mockResolvedValue(undefined), revokeLogout: vi.fn(),
     setState: vi.fn(), apiMe: vi.fn(), alert: vi.fn(), timing: vi.fn((_value: unknown, _config: Props) => ({ start: vi.fn() })),
   };
   const colors = new Proxy({} as Record<string, string>, { get: (_target, key) => `color:${String(key)}` });
@@ -86,7 +86,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     interpolate = (range: unknown) => ({ range });
   }
   const context = {
-    exports: {}, Platform: { OS: mode.os }, I18nManager: { isRTL: mode.rtl },
+    exports: {}, Platform: { OS: mode.os }, I18nManager: { isRTL: mode.rtl }, Linking: { openURL: calls.openMail },
     element: (type: string, nodeProps: Props | null, ...children: unknown[]): Element => ({ type, props: nodeProps ?? {}, children }),
     Fragment: "Fragment", useTheme: () => ({ colors, gradients: { brand: ["a", "b", "c"] } }),
     useT: () => t, useLocale: () => mode.locale, setLocale: calls.setLocale,
@@ -121,8 +121,9 @@ const settingsKeys = [
   "settings.compMotionTitle", "settings.compMotionSub", "settings.compRedactSub", "settings.compManagedNote",
   "settings.offline", "settings.offlineSubtitle",
 ];
-const expectedNames = ["English", "Türkçe", "Español", "Deutsch", "Français", "العربية"];
-const expectedEnglishNames = ["English", "Turkish", "Spanish", "German", "French", "Arabic · RTL"];
+const expectedCodes = ["en", "tr", "es-419", "pt-BR", "ja", "de", "fr", "ar"];
+const expectedNames = ["English", "Türkçe", "Español (Latinoamérica)", "Português (Brasil)", "日本語", "Deutsch", "Français", "العربية"];
+const expectedEnglishNames = ["English", "Turkish", "Latin American Spanish", "Brazilian Portuguese", "Japanese", "German", "French", "Arabic · RTL"];
 
 function expectLeading(el: Element, mode: Mode) {
   expect(el.props.style.textAlign).toBe(mode.os === "web" ? undefined : "left");
@@ -180,7 +181,7 @@ describe("scoped native RTL chrome", () => {
       const texts = nodes(radio).filter(el => el.type === "Text");
       expect(texts.map(label)).toEqual([expectedNames[index], expectedEnglishNames[index]]);
       expect(texts.map(el => el.props.style.textAlign)).toEqual([undefined, undefined]);
-      expect(radio.props.accessibilityState.checked).toBe(SUPPORTED_LOCALES[index] === mode.locale);
+      expect(radio.props.accessibilityState.checked).toBe(expectedCodes[index] === mode.locale);
     });
   });
 
@@ -239,7 +240,8 @@ describe("scoped native RTL chrome", () => {
     const offline = all.find(el => el.props.accessibilityLabel === `${t("settings.offline")}, ${t("settings.offlineSubtitle")}`)!;
     offline.props.onPress();
     expect(settings.calls.push.mock.calls.map(args => args[0])).toEqual(["/settings/notifications", "/settings/plans", "/settings/ai-data", "/settings/language", "/settings/font-licenses", "/settings/delete-account", "/settings/offline"]);
-    expect(settings.calls.openExternal.mock.calls).toEqual([["https://app.braavolabs.com"], ["https://braavolabs.com"]]);
+    expect(settings.calls.openExternal.mock.calls).toEqual([["https://app.braavolabs.com"]]);
+    expect(settings.calls.openMail).toHaveBeenCalledExactlyOnceWith("mailto:support@yulalab.com");
     const logout = all.find(el => el.type === "Button" && label(el) === t("auth.signOut"))!;
     expect(logout.props).toMatchObject({ variant: "ghost", fullWidth: true, icon: "logout", style: { marginBottom: 16 } });
     logout.props.onPress();
@@ -254,8 +256,8 @@ describe("scoped native RTL chrome", () => {
     const language = render("LanguageScreen", mode);
     const radios = nodes(language.tree).filter(el => el.props.accessibilityRole === "radio");
     radios.forEach(el => el.props.onPress());
-    expect(language.calls.setLocale.mock.calls).toEqual(SUPPORTED_LOCALES.map(code => [code]));
-    expect(language.calls.selection).toHaveBeenCalledTimes(6);
+    expect(language.calls.setLocale.mock.calls).toEqual(expectedCodes.map(code => [code]));
+    expect(language.calls.selection).toHaveBeenCalledTimes(8);
     expect(nodes(language.tree).filter(el => el.type === "Icon" && el.props.name === "check_circle")).toHaveLength(1);
     expect(nodes(language.tree).filter(el => el.type === "Icon" && el.props.name === "format_textdirection_r_to_l")).toHaveLength(locale === "ar" ? 0 : 1);
     radios.forEach(el => expect(el.props.style({ pressed: true })).toMatchObject({ minHeight: 52, paddingHorizontal: 14, paddingVertical: 14, flexDirection: "row", gap: 12, opacity: 0.7 }));

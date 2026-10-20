@@ -34,6 +34,31 @@ const EXPECTED: Record<
     restoredNone: string;
   }
 > = {
+"pt-BR": {
+  "period": "/mês",
+  "inference": "A inferência não está incluída.",
+  "providerCost": "Conecte chaves BYOK da organização ou um provedor local; os custos do provedor são por sua conta.",
+  "unavailable": "Status do plano indisponível",
+  "restoredActive": "Compras restauradas — seu plano está ativo.",
+  "restoredManualReview": "Uma compra restaurada precisa de análise manual.",
+  "restoredFinishPending": "Sua compra está ativa, mas a confirmação junto à loja está pendente. Restaure novamente para tentar outra vez.",
+  "restoredRetryRequired": "Não foi possível verificar algumas compras. Tente restaurar novamente.",
+  "restoredAttentionRequired": "Não foi possível restaurar uma compra. Entre em contato com o suporte para análise.",
+  "restoredNone": "Nenhuma compra anterior para restaurar."
+},
+"ja": {
+  "period": "/月",
+  "inference": "推論の費用は含まれません。",
+  "providerCost": "組織所有のBYOKキーまたはローカルプロバイダーを接続してください。プロバイダーの費用はお客様の負担です。",
+  "unavailable": "プランの状態を取得できません",
+  "restoredActive": "購入を復元しました。プランは有効です。",
+  "restoredManualReview": "復元した購入には手動での確認が必要です。",
+  "restoredFinishPending": "購入は有効ですが、ストアへの確認処理が保留中です。再度復元してお試しください。",
+  "restoredRetryRequired": "一部の購入を確認できませんでした。もう一度復元してください。",
+  "restoredAttentionRequired": "購入を復元できませんでした。サポートに確認をご依頼ください。",
+  "restoredNone": "復元できる過去の購入はありません。"
+},
+
   en: {
     period: "/mo",
     inference: "Inference is not included.",
@@ -58,10 +83,10 @@ const EXPECTED: Record<
     restoredAttentionRequired: "Bir satın alma geri yüklenemedi. İnceleme için destekle iletişime geç.",
     restoredNone: "Geri yüklenecek önceki satın alma yok.",
   },
-  es: {
+  "es-419": {
     period: "/mes",
     inference: "La inferencia no está incluida.",
-    providerCost: "Conecta BYOK del tenant o un proveedor local; los costes del proveedor corren por tu cuenta.",
+    providerCost: "Conecta BYOK del tenant o un proveedor local; los costos del proveedor corren por tu cuenta.",
     unavailable: "Estado del plan no disponible",
     restoredActive: "Compras restauradas — tu plan está activo.",
     restoredManualReview: "Una compra restaurada necesita revisión manual.",
@@ -109,8 +134,8 @@ const EXPECTED: Record<
 };
 
 describe("localized subscription truth", () => {
-  it("covers the exact six-locale catalog without a fallback locale", () => {
-    expect(SUPPORTED_LOCALES).toEqual(["en", "tr", "es", "de", "fr", "ar"]);
+  it("covers the exact eight-locale catalog without a fallback locale", () => {
+    expect(SUPPORTED_LOCALES).toEqual(["tr", "en", "es-419", "pt-BR", "de", "fr", "ja", "ar"]);
 
     for (const locale of SUPPORTED_LOCALES) {
       setLocale(locale, { persist: false });

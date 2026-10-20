@@ -17,7 +17,9 @@ import { revokePushTokenThenLogout } from "../../lib/notifications";
 const LOCALE_LABELS: Record<string, string> = {
   en: "English",
   tr: "Türkçe",
-  es: "Español",
+  "es-419": "Español (Latinoamérica)",
+  "pt-BR": "Português (Brasil)",
+  ja: "日本語",
   de: "Deutsch",
   fr: "Français",
   ar: "العربية",

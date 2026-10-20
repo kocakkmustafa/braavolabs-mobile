@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import ts from "typescript";
+import PT_BR from "./locales/pt-BR";
+import JA from "./locales/ja";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -32,6 +34,9 @@ function languageRuntime(storageResult: Promise<string | null>, deviceLocale = "
     exports,
     Intl: { DateTimeFormat: () => ({ resolvedOptions: () => ({ locale: deviceLocale }) }) },
     require: (name: string) => {
+      if (name === "./locales/pt-BR") return { default: PT_BR };
+      if (name === "./locales/ja") return { default: JA };
+      if (name === "./format") return { setFormatLocaleAccessor: vi.fn() };
       if (name === "react-native") return { I18nManager: direction, Platform: { OS: "ios" } };
       if (name === "@react-native-async-storage/async-storage") return { default: storage };
       if (name === "react") return { useSyncExternalStore: () => undefined };
@@ -42,7 +47,7 @@ function languageRuntime(storageResult: Promise<string | null>, deviceLocale = "
 }
 
 describe("new handoff-based localization qualification", () => {
-  it.each(["en", "tr", "es", "de", "fr", "ar"])("saved %s takes priority over the engine locale without re-persisting it", async locale => {
+  it.each(["tr", "en", "es-419", "pt-BR", "de", "fr", "ja", "ar"])("saved %s takes priority over the engine locale without re-persisting it", async locale => {
     const h = languageRuntime(Promise.resolve(locale), "en-US");
     await h.language.initI18n();
     expect(h.language.getLocale()).toBe(locale);
@@ -52,7 +57,7 @@ describe("new handoff-based localization qualification", () => {
     expect(h.language.t("approvals.handoffNeedsAttention")).not.toBe("approvals.handoffNeedsAttention");
   });
 
-  it.each([[null, "tr-TR", "tr"], ["invalid", "ar-SA", "ar"], [null, "ja-JP", "en"]])("invalid or absent saved value %s falls back from %s to %s", async (stored, engine, expected) => {
+  it.each([[null, "tr-TR", "tr"], ["invalid", "ar-SA", "ar"], [null, "ja-JP", "ja"], [null, "pt-BR", "pt-BR"], ["es", "en-US", "es-419"], ["invalid", "ko-KR", "en"]])("invalid or absent saved value %s falls back from %s to %s", async (stored, engine, expected) => {
     const h = languageRuntime(Promise.resolve(stored), engine!);
     await h.language.initI18n();
     expect(h.language.getLocale()).toBe(expected);
@@ -107,9 +112,9 @@ describe("new handoff-based localization qualification", () => {
     expect(h.language.getLocale()).toBe("de");
   });
 
-  it("the iOS source metadata declares EN/TR without changing privacy or OAuth declarations", () => {
+  it("the iOS source metadata declares eight locales without changing privacy or OAuth declarations", () => {
     const config = JSON.parse(readFileSync(resolve(process.cwd(), "app.json"), "utf8"));
-    expect(config.expo.ios.infoPlist.CFBundleLocalizations).toEqual(["en", "tr"]);
+    expect(config.expo.ios.infoPlist.CFBundleLocalizations).toEqual(["tr", "en", "es-419", "pt-BR", "de", "fr", "ja", "ar"]);
     const h = languageRuntime(Promise.resolve(null));
     expect(config.expo.ios.infoPlist.CFBundleLocalizations.every((locale: string) => h.language.SUPPORTED_LOCALES.includes(locale))).toBe(true);
     expect(config.expo.ios.infoPlist.CFBundleURLTypes).toEqual([{ CFBundleURLSchemes: ["braavolabs"] }]);
@@ -117,13 +122,14 @@ describe("new handoff-based localization qualification", () => {
   });
 });
 
-type Element = { type: unknown; children: unknown[] };
+type Element = { type: unknown; props?: Record<string, unknown>; children: unknown[] };
 function rootHarness(localeReady: Promise<void>) {
   const effects: Array<{ deps: unknown[]; cleanup?: () => void }> = [];
   const values: unknown[] = [];
   let stateIndex = 0, effectIndex = 0, mounted = true;
   const lateWrites: unknown[] = [];
   let scheduled: Array<() => void> = [];
+  let auth = { hydrated: true, sessionGeneration: 1, user: { id: "A" }, tenantId: "t-A", token: "A" };
   const hide = vi.fn().mockResolvedValue(undefined);
   const exports: Record<string, any> = {};
   const appearance = Object.assign((select: (state: { hydrated: boolean }) => unknown) => select({ hydrated: true }), { getState: () => ({ hydrate: vi.fn() }) });
@@ -149,6 +155,7 @@ function rootHarness(localeReady: Promise<void>) {
     "expo-font": { useFonts: () => [true, null] },
     "../lib/i18n": { initI18n: () => localeReady, t: (key: string) => key },
     "../lib/appearanceStore": { useAppearanceStore: appearance },
+    "../lib/store": { useAppStore: (select: (state: typeof auth) => unknown) => select(auth) },
     "../lib/useTheme": { useTheme: () => ({ colors: { background: "#111" }, isDark: true }) },
     "../lib/observability": { initObservability: vi.fn().mockResolvedValue(undefined), captureException: vi.fn() },
     "react-native-gesture-handler": { GestureHandlerRootView: "GestureHandlerRootView" },
@@ -158,7 +165,7 @@ function rootHarness(localeReady: Promise<void>) {
   };
   runInNewContext(compile("app/_layout.tsx"), {
     exports, console,
-    element: (type: unknown, _props: unknown, ...children: unknown[]) => ({ type, children }),
+    element: (type: unknown, props: Record<string, unknown>, ...children: unknown[]) => ({ type, props, children }),
     require: (name: string) => {
       if (name in boundary) return boundary[name];
       if (["../global.css", "../lib/usePushNotifications", "../lib/iap", "../lib/api", "../lib/store", "../components/AIConsentSheet", "../components/BackgroundShield", "@expo-google-fonts/inter", "@expo-google-fonts/space-grotesk"].includes(name) || name.endsWith(".ttf")) return {};
@@ -166,13 +173,36 @@ function rootHarness(localeReady: Promise<void>) {
     },
   });
   return {
-    hide, lateWrites,
+    hide, lateWrites, changeAuth: (next: Partial<typeof auth>) => { auth = { ...auth, ...next }; },
     render: () => { stateIndex = 0; effectIndex = 0; scheduled = []; const tree = exports.default() as Element; for (const effect of scheduled) effect(); return tree; },
     unmount: () => { mounted = false; for (const effect of effects) effect?.cleanup?.(); },
   };
 }
 
 describe("actual root source waits for locale hydration", () => {
+  it("auth hydration hides retained navigation and owner changes replace its key without bearer resets", async () => {
+    const h = rootHarness(Promise.resolve());
+    h.changeAuth({ hydrated: false });
+    h.render(); await flush();
+    expect(h.render().type).toBe("View");
+    h.changeAuth({ hydrated: true });
+    function ownerKey(node: Element): unknown {
+      if (typeof node.type === "function" && node.type.name === "RootStack") return node.props?.key;
+      for (const child of node.children) {
+        if (child && typeof child === "object" && "children" in child) {
+          const found = ownerKey(child as Element);
+          if (found !== undefined) return found;
+        }
+      }
+      return undefined;
+    }
+    const first = ownerKey(h.render());
+    expect(first).toBeDefined();
+    h.changeAuth({ token: "rotated-A" }); expect(ownerKey(h.render())).toBe(first);
+    h.changeAuth({ sessionGeneration: 2, user: { id: "B" }, tenantId: "t-B" });
+    expect(ownerKey(h.render())).not.toBe(first);
+  });
+
   it("does not reveal the app or hide its splash while the saved locale read is pending", async () => {
     const pending = deferred<void>();
     const h = rootHarness(pending.promise);

@@ -47,6 +47,12 @@ export default function RootLayout() {
     return () => { mounted = false; };
   }, []);
   const { colors, isDark } = useTheme();
+  const authHydrated = useAppStore(state => state.hydrated);
+  const generation = useAppStore(state => state.sessionGeneration);
+  const userId = useAppStore(state => state.user?.id ?? null);
+  const tenantId = useAppStore(state => state.tenantId);
+  // Reset every retained route's local state on a new owner, never on bearer rotation.
+  const navigationOwner = JSON.stringify([generation, userId, tenantId]);
   const appearanceHydrated = useAppearanceStore((state) => state.hydrated);
   useEffect(() => { void useAppearanceStore.getState().hydrate(); }, []);
   const [fontsLoaded, fontError] = useFonts({
@@ -60,10 +66,10 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if ((fontsLoaded || fontError) && appearanceHydrated && localeHydrated) {
+    if ((fontsLoaded || fontError) && appearanceHydrated && localeHydrated && authHydrated) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded, fontError, appearanceHydrated, localeHydrated]);
+  }, [fontsLoaded, fontError, appearanceHydrated, localeHydrated, authHydrated]);
 
   // Attach IAP connection + purchase listeners at launch so interrupted
   // purchases, Ask-to-Buy approvals and renewals get finished even when
@@ -96,7 +102,7 @@ export default function RootLayout() {
     return () => sub.remove();
   }, []);
 
-  if ((!fontsLoaded && !fontError) || !appearanceHydrated || !localeHydrated) {
+  if ((!fontsLoaded && !fontError) || !appearanceHydrated || !localeHydrated || !authHydrated) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   }
 
@@ -104,7 +110,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
       <SafeAreaProvider>
         <StatusBar style={isDark ? "light" : "dark"} />
-        <RootStack />
+        <RootStack key={navigationOwner} />
         <AIConsentGate />
         {/* Privacy overlay — must be the LAST child so it sits on top of
             everything else when the app is sent to the background. */}

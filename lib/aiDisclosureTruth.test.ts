@@ -42,7 +42,9 @@ describe("AI third-party disclosure", () => {
   it.each([
     ["en", /remote/i, /operator/i],
     ["tr", /uzak/i, /işleten/i],
-    ["es", /remot/i, /operador/i],
+    ["es-419", /remot/i, /operador/i],
+    ["pt-BR", /remot/i, /operador/i],
+    ["ja", /リモート/, /運営者/],
     ["de", /remote/i, /Betreiber/i],
     ["fr", /distant/i, /opérateur/i],
     ["ar", /بعيدة/, /المشغِّلة/],

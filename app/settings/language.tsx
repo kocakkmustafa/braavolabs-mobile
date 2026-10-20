@@ -22,7 +22,9 @@ import { setLocale, useLocale, useT, type Locale } from "../../lib/i18n";
 const OPTIONS: Array<{ code: Locale; name: string; native: string; rtl?: boolean }> = [
   { code: "en", name: "English", native: "English" },
   { code: "tr", name: "Turkish", native: "Türkçe" },
-  { code: "es", name: "Spanish", native: "Español" },
+  { code: "es-419", name: "Latin American Spanish", native: "Español (Latinoamérica)" },
+  { code: "pt-BR", name: "Brazilian Portuguese", native: "Português (Brasil)" },
+  { code: "ja", name: "Japanese", native: "日本語" },
   { code: "de", name: "German", native: "Deutsch" },
   { code: "fr", name: "French", native: "Français" },
   { code: "ar", name: "Arabic", native: "العربية", rtl: true },

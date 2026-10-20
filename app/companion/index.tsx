@@ -1,11 +1,11 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, type RelaySession } from "../../lib/api";
-import { relayStatusTone } from "../../lib/companion";
+import { companionScopeKey, relayStatusTone } from "../../lib/companion";
 
 import { timeAgo } from "../../lib/timeAgo";
 import { useT, errorMessage } from "../../lib/i18n";
@@ -59,12 +59,7 @@ function SessionRow({ session, onPress }: { session: RelaySession; onPress: () =
       })}
     >
       <View style={{ marginTop: 6 }}>
-        <StatusDot
-          {...(session.status === "running"
-            ? { status: "running" as const, ping: true }
-            : { color: TONE_COLOR[tone] })}
-          size={7}
-        />
+        <StatusDot color={TONE_COLOR[tone]} size={7} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text
@@ -95,10 +90,28 @@ function SessionRow({ session, onPress }: { session: RelaySession; onPress: () =
 }
 
 export default function CompanionListScreen() {
+  const generation = useAppStore(s => s.sessionGeneration);
+  const userId = useAppStore(s => s.user?.id ?? null);
+  const tenantId = useAppStore(s => s.tenantId);
+  const hydrated = useAppStore(s => s.hydrated);
+  const token = useAppStore(s => s.token);
+  const scope = companionScopeKey({ generation, userId, tenantId });
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  if (!hydrated) return null;
+  if (!token || !userId || !tenantId) return <Redirect href="/(auth)/login" />;
+  return <CompanionListBody key={scope} scope={scope} currentScope={currentScope} />;
+}
+
+export function CompanionListBody({ scope, currentScope }: { scope: string; currentScope: { current: string } }) {
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
   const token = useAppStore((s) => s.token);
+
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const current = () => mounted.current && currentScope.current === scope;
 
   const [sessions, setSessions] = useState<RelaySession[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -106,16 +119,19 @@ export default function CompanionListScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!token || !current()) return;
+    const owner = getAuthSessionSnapshot();
     try {
       const res = await api.listRelaySessions(token);
+      if (!current() || !isAuthSessionCurrent(owner)) return;
       setSessions(res.sessions);
       setLoadError(null);
     } catch (e) {
+      if (!current() || !isAuthSessionCurrent(owner)) return;
       // Keep the last-good list, but do not present an outage as an empty account.
       setLoadError(errorMessage(e));
     } finally {
-      setLoaded(true);
+      if (current() && isAuthSessionCurrent(owner)) setLoaded(true);
     }
   }, [token]);
 
@@ -124,22 +140,20 @@ export default function CompanionListScreen() {
   }, [load]);
 
   const onRefresh = useCallback(async () => {
+    if (!current()) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setRefreshing(true);
     await load();
-    setRefreshing(false);
+    if (current()) setRefreshing(false);
   }, [load]);
 
   const openSession = (s: RelaySession) => {
-    const params = new URLSearchParams();
-    params.set("surface", s.surface);
-    if (s.label) params.set("label", s.label);
-    if (s.cwd) params.set("cwd", s.cwd);
-    params.set("status", s.status);
-    router.push(`/companion/${s.sessionId}?${params.toString()}` as never);
+    if (!current()) return;
+    // Labels/cwd are fetched under the detail screen's current owner.
+    router.push(`/companion/${s.sessionId}` as never);
   };
 
-  const running = sessions.filter((s) => s.status === "running").length;
+  const running = sessions.filter((s) => s.status === "active").length;
 
   return (
     <DrawerHost side="right">

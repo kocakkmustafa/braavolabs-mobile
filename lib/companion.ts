@@ -17,7 +17,8 @@
 // ─── Wire types (mirror the relay control-plane contract) ──────────────────
 
 export type RelaySessionSurface = "desktop" | "cli";
-export type RelaySessionStatus = "running" | "idle" | "ended";
+export type RelaySessionStatus = "active" | "ended";
+export type RelayAgentStatus = "running" | "idle" | "ended";
 
 export interface RelaySession {
   sessionId: string;
@@ -55,7 +56,7 @@ export interface AuditEvent extends SessionEventBase {
 }
 export interface StatusEvent extends SessionEventBase {
   type: "status";
-  state: RelaySessionStatus;
+  state: RelayAgentStatus;
 }
 
 /** Discriminated union of every event the poll endpoint can return. */
@@ -139,7 +140,7 @@ export function mergeSessionEvents(
     return true;
   });
   if (fresh.length === 0) return prev;
-  return [...prev, ...fresh].sort((a, b) => a.seq - b.seq);
+  return [...prev, ...fresh].sort((a, b) => a.seq - b.seq).slice(-500);
 }
 
 /**
@@ -166,7 +167,7 @@ export function summarizeEvent(event: SessionEvent): string {
  *  StatusPill/StatusDot maps (which don't know "idle") so this stays a
  *  purely additive helper local to Companion screens. */
 export function relayStatusTone(
-  status: RelaySessionStatus,
+  status: RelaySessionStatus | RelayAgentStatus,
 ): "cyan" | "muted" | "red" {
   if (status === "running") return "cyan";
   if (status === "ended") return "muted";
@@ -293,4 +294,9 @@ export function base64Decode(b64: string): string {
     bytes.push((n >> 16) & 0xff, (n >> 8) & 0xff);
   }
   return utf8Decode(bytes);
+}
+
+/** A rotating bearer is not a new owner; a fresh login generation/resource is. */
+export function companionScopeKey(owner: { generation: number; userId: string | null; tenantId: string | null }, resource = "list"): string {
+  return JSON.stringify([owner.generation, owner.userId, owner.tenantId, resource]);
 }

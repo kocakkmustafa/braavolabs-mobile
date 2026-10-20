@@ -1,5 +1,6 @@
 import type { ThemeColors } from "../../lib/palette";
 import { useTheme } from "../../lib/useTheme";
+import { useFocusPoll } from "../../lib/useFocusPoll";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -434,28 +435,32 @@ export default function RunDetailScreen() {
   const [explainErr, setExplainErr] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [stopBusy, setStopBusy] = useState(false);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const loadInFlight = useRef(false);
   const stopInFlight = useRef(false);
   const stopRevision = useRef(0);
   const currentRun = useRef<RunDetail | null>(null);
   currentRun.current = run;
 
-  const load = useCallback(async () => {
-    if (!token || !id) return;
+  const load = useCallback(async (signal?: AbortSignal) => {
+    if (!token || !id || loadInFlight.current) return;
+    loadInFlight.current = true;
+    const owner = getAuthSessionSnapshot();
     const revision = stopRevision.current;
+    const valid = () => revision === stopRevision.current && isAuthSessionCurrent(owner) && !signal?.aborted;
     try {
-      const r = await api.getRun(token, id);
+      const r = await api.getRun(token, id, { signal });
       // A read started before a successful stop cannot restore live controls.
-      if (revision !== stopRevision.current) return;
+      if (!valid()) return;
       currentRun.current = r;
       setRun(r);
       setLoadError(null);
     } catch (e) {
-      if (revision !== stopRevision.current) return;
+      if (!valid()) return;
       // Retain known progress while making a failed refresh visible.
       setLoadError(e instanceof ApiError && e.status === 404 ? t("runDetail.notFound") : errorMessage(e));
     } finally {
-      setLoaded(true);
+      loadInFlight.current = false;
+      if (valid()) setLoaded(true);
     }
   }, [token, id]);
 
@@ -463,14 +468,8 @@ export default function RunDetailScreen() {
     load();
   }, [load]);
 
-  // Poll every 4s while the run is live; stop on terminal status / unmount.
-  useEffect(() => {
-    if (!run || !LIVE.includes(run.status)) return;
-    pollRef.current = setInterval(load, 4000);
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-  }, [run?.status, load]);
+  // Completion-based, foreground/focus-bound polling; no overlapping reads.
+  useFocusPoll(load, { intervalMs: 4000, enabled: Boolean(run && LIVE.includes(run.status)) });
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

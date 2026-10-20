@@ -1,3 +1,5 @@
+import PT_BR from "./locales/pt-BR";
+import JA from "./locales/ja";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
@@ -16,21 +18,24 @@ import { describeAction } from "./theme";
 import { getPalette } from "./palette";
 
 const expected = {
+"pt-BR": ["Publicado","Crítico","Desconhecido"],
+"ja": ["公開済み","緊急","不明"],
   en: ["Published", "Critical", "Unknown"],
   tr: ["Yayımlandı", "Kritik", "Bilinmiyor"],
-  es: ["Publicado", "Crítico", "Desconocido"],
+  "es-419": ["Publicado", "Crítico", "Desconocido"],
   de: ["Veröffentlicht", "Kritisch", "Unbekannt"],
   fr: ["Publié", "Critique", "Inconnu"],
   ar: ["منشور", "حرج", "غير معروف"],
 };
 
-function dictionaries() {
+function dictionaries(): Record<string, Record<string, string>> {
   const source = ts.createSourceFile("i18n.ts", readFileSync(new URL("./i18n.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
   const result: Record<string, Record<string, string>> = {};
   for (const statement of source.statements) {
     if (!ts.isVariableStatement(statement)) continue;
     for (const declaration of statement.declarationList.declarations) {
-      const name = declaration.name.getText(source).toLowerCase();
+      const rawName = declaration.name.getText(source).toLowerCase();
+      const name = rawName === "es" ? "es-419" : rawName;
       if (!(name in expected) || !declaration.initializer || !ts.isObjectLiteralExpression(declaration.initializer)) continue;
       const entries = declaration.initializer.properties.map(property => {
         if (!ts.isPropertyAssignment(property) || !ts.isStringLiteral(property.name) || !ts.isStringLiteral(property.initializer)) {
@@ -42,10 +47,10 @@ function dictionaries() {
       expect(Object.keys(result[name]!).length, `${name} duplicate keys`).toBe(entries.length);
     }
   }
-  return result;
+  return { ...result, "pt-BR": PT_BR, ja: JA };
 }
 
-describe("presentation labels and full six-locale parity", () => {
+describe("presentation labels and full eight-locale parity", () => {
   it.each(([
     ["en", "Archived", "Steering queued"],
     ["tr", "Arşivlendi", "Yönlendirme sıraya alındı"],

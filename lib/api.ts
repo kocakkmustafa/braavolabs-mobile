@@ -312,60 +312,54 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     ...rest
   } = options;
 
-  // Internal helper so the 401-retry path can re-issue the same request
-  // with a fresh access token without re-running the timeout setup twice.
-  // `accessToken` accepts `null` because the store models a signed-out
-  // session as `token: null`; treating it the same as `undefined` (no
-  // Authorization header) keeps the caller types simple.
+  // One deadline covers headers, body decoding, refresh and the single replay.
+  // Promise.race also settles callers when a stalled native bridge ignores abort.
+  const controller = new AbortController();
+  let rejectDeadline!: (error: Error) => void;
+  const deadline = new Promise<never>((_, reject) => { rejectDeadline = reject; });
+  const abort = () => {
+    controller.abort();
+    const error = new Error("Request aborted");
+    error.name = "AbortError";
+    rejectDeadline(error);
+  };
+  const timer = setTimeout(abort, timeoutMs);
+  callerSignal?.addEventListener("abort", abort, { once: true });
+  if (callerSignal?.aborted) abort();
   const doFetch = async (accessToken: string | null | undefined): Promise<Response> => {
     assertOwner();
     assertRouting();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const onCallerAbort = () => controller.abort();
-    if (callerSignal) callerSignal.addEventListener("abort", onCallerAbort);
-    try {
-      return await fetch(`${API_BASE}${path}`, {
-        headers: {
-          "Content-Type": "application/json",
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-          ...headers,
-        },
-        signal: controller.signal,
-        ...rest,
-      });
-    } finally {
-      clearTimeout(timer);
-      if (callerSignal) callerSignal.removeEventListener("abort", onCallerAbort);
-    }
+    if (controller.signal.aborted) { const error = new Error("Request aborted"); error.name = "AbortError"; throw error; }
+    return fetch(`${API_BASE}${path}`, {
+      headers: {
+        "Content-Type": "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...headers,
+      },
+      ...rest,
+      signal: controller.signal,
+    });
   };
 
   try {
-    let res = await doFetch(token);
-    assertOwner();
-
-    // 401 + caller passed a token + we have a refresh hook → try once
-    // to refresh and replay. Skip on /auth/* paths to avoid a refresh
-    // loop when the refresh itself comes back 401.
-    if (res.status === 401 && token && !skipAuthRefresh && !path.startsWith("/auth/")) {
-      const fresh = await tryRefreshOnce(session, token);
+    return await Promise.race([deadline, (async () => {
+      let res = await doFetch(token);
       assertOwner();
-      if (fresh) {
-        res = await doFetch(fresh);
+      if (res.status === 401 && token && !skipAuthRefresh && !path.startsWith("/auth/")) {
+        const fresh = await tryRefreshOnce(session, token);
         assertOwner();
+        if (fresh) { res = await doFetch(fresh); assertOwner(); }
       }
-    }
-
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        assertOwner();
+        throw new ApiError(res.status, body.error ?? `API error: ${res.status}`);
+      }
+      if (res.status === 204) return undefined as T;
+      const result = await res.json();
       assertOwner();
-      throw new ApiError(res.status, body.error ?? `API error: ${res.status}`);
-    }
-
-    if (res.status === 204) return undefined as T;
-    const result = await res.json();
-    assertOwner();
-    return result;
+      return result as T;
+    })()]);
   } catch (err) {
     // A stale failure must never look like a current-account auth or network
     // failure to a screen. JSON decoding can also span an account change.
@@ -379,6 +373,10 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     }
     if (err instanceof ApiError || err instanceof OfflineBlockedError || err instanceof SessionChangedError) throw err;
     throw new ApiError(0, t("common.networkError"));
+  }
+  finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", abort);
   }
 }
 
@@ -498,7 +496,7 @@ const MOCK_RELAY_SESSIONS: RelaySession[] = [
     surface: "desktop",
     label: "Braavolabs Desktop — MacBook Pro",
     cwd: "~/braavolabs-worktrees/mobile-companion",
-    status: "running",
+    status: "active",
     createdAt: new Date(Date.now() - 12 * 60000).toISOString(),
   },
   {
@@ -506,7 +504,7 @@ const MOCK_RELAY_SESSIONS: RelaySession[] = [
     surface: "cli",
     label: "braavo CLI",
     cwd: "~/projects/api",
-    status: "idle",
+    status: "active",
     createdAt: new Date(Date.now() - 3 * 3600000).toISOString(),
   },
 ];
@@ -1132,7 +1130,7 @@ export const api = {
       token,
       forceCloud: opts?.forceCloud,
     }),
-  getRun: (token: string, id: string) => apiFetch<RunDetail>(`/runs/${id}`, { token }),
+  getRun: (token: string, id: string, opts?: { signal?: AbortSignal }) => apiFetch<RunDetail>(`/runs/${id}`, { token, signal: opts?.signal }),
   // Existing server control operation: records cancellation, not a guarantee
   // that an already-dispatched provider call has been interrupted or refunded.
   stopRun: async (token: string, runId: string) => {
@@ -1288,16 +1286,16 @@ export const api = {
     return parseSelectedAskAnswer(result, selection);
   },
 
-  listRelaySessions: (token: string) =>
-    apiFetch<{ sessions: RelaySession[] }>("/relay/sessions", { token }),
+  listRelaySessions: (token: string, opts?: { signal?: AbortSignal }) =>
+    apiFetch<{ sessions: RelaySession[] }>("/relay/sessions", { token, signal: opts?.signal }),
   // RN has no EventSource (see app/runs/[id].tsx) — poll with `after` set to
   // the last seq already rendered; the server returns only events with
   // seq > after. lib/companion.ts's nextPollAfter/shouldStopPolling/
   // mergeSessionEvents hold the client-side bookkeeping for this loop.
-  pollRelayEvents: (token: string, sessionId: string, after: number) =>
+  pollRelayEvents: (token: string, sessionId: string, after: number, opts?: { signal?: AbortSignal }) =>
     apiFetch<RelayEventsPoll>(
       `/relay/sessions/${sessionId}/events/poll?after=${after}`,
-      { token },
+      { token, signal: opts?.signal },
     ),
   sendRelayCommand: (
     token: string,
