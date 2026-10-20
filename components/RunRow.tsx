@@ -1,6 +1,7 @@
 import { Text, View } from "react-native";
 import { Pill, type PillTone } from "./Pill";
 import { useTheme } from "../lib/useTheme";
+import { useT } from "../lib/i18n";
 import { timeAgo } from "../lib/timeAgo";
 import { currency } from "../lib/format";
 import type { Run } from "../lib/api";
@@ -22,6 +23,7 @@ const STATUS_TONE: Record<string, PillTone> = {
 
 export function RunRow({ run, isLast, riskFlash }: RunRowProps) {
   const { colors } = useTheme();
+  const t = useT();
   const STATUS_COLOR: Record<string, string> = {
     RUNNING: colors.statusRunning,
     COMPLETED: colors.statusCompleted,
@@ -87,10 +89,10 @@ export function RunRow({ run, isLast, riskFlash }: RunRowProps) {
             fontWeight: "700",
           }}
         >
-          {currency(run.costUsd ?? 0, 2)}
+          {currency(run.costUsd, 2)}
         </Text>
         <Pill tone={STATUS_TONE[statusUpper] ?? "muted"} style={{ marginTop: 4 }}>
-          {statusUpper}
+          {t(`status.${statusUpper.toLowerCase()}`)}
         </Pill>
       </View>
     </View>

@@ -61,4 +61,19 @@ describe("device appearance preference", () => {
     expect(writes).toEqual(["light", "dark", "system"]);
     expect(store.getState().preference).toBe("system");
   });
+  it("exposes a failed save without reverting the current appearance", async () => {
+    const store = createAppearanceStore({ getItem: async () => null, setItem: async () => { throw Error("unavailable"); } });
+    await store.getState().setPreference("light");
+    expect(store.getState()).toMatchObject({ preference: "light", persistenceFailed: true });
+  });
+  it("does not let an older write failure label the newer successful choice as failed", async () => {
+    let fail!: (e: Error) => void;
+    const setItem = vi.fn().mockImplementationOnce(() => new Promise((_ok, reject) => { fail = reject; })).mockResolvedValue(undefined);
+    const store = createAppearanceStore({ getItem: async () => null, setItem });
+    const first = store.getState().setPreference("light"); await Promise.resolve();
+    const second = store.getState().setPreference("dark"); fail(new Error("late old failure"));
+    await Promise.all([first, second]);
+    expect(store.getState()).toMatchObject({ preference: "dark", persistenceFailed: false });
+    expect(setItem.mock.calls.map(call => call[1])).toEqual(["light", "dark"]);
+  });
 });

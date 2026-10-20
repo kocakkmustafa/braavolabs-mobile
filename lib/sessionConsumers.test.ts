@@ -71,7 +71,7 @@ function screen(name: Screen) {
   const context = {
     exports: {} as Record<string, () => Element>,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
-    useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }),
+    useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }), useReducedMotion: () => true,
     useT: () => (key: string) => key, t: (key: string) => key, formatDate: (value: string) => value,
     errorMessage: () => "delete-safe-error", openExternalUrl: vi.fn(), AI_PROVIDERS: "source provider fixture",
     router: { replace, back: vi.fn() }, Alert: { alert }, showAccountDeletionNotice: showNotice,

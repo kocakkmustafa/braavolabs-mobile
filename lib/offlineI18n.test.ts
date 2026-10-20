@@ -9,6 +9,12 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
 
 const labels = {
+  it: ["Blocca nuove richieste AI", "L’AI sul dispositivo non è disponibile in questa versione."],
+  ko: ["새 AI 요청 차단", "이 버전에서는 기기 내 AI를 사용할 수 없습니다."],
+  id: ["Blokir permintaan AI baru", "AI di perangkat tidak tersedia dalam versi ini."],
+  pl: ["Blokuj nowe żądania AI", "AI na urządzeniu nie jest dostępna w tej wersji."],
+  hi: ["नए AI अनुरोध रोकें", "इस संस्करण में डिवाइस पर AI उपलब्ध नहीं है।"],
+  "zh-Hans": ["阻止新的 AI 请求", "此版本不支持设备端 AI。"],
 "pt-BR": ["Bloquear novas solicitações de IA","A IA no dispositivo não está disponível nesta versão."],
 "ja": ["新しいAIリクエストをブロック","このバージョンでは端末上でのAI実行を利用できません。"],
   en: ["Block new AI requests", "On-device AI is not available in this version."],

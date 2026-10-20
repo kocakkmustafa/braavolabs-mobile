@@ -468,7 +468,7 @@ function ApprovalCard({
               marginBottom: showActions ? 12 : 0,
             }}
           >
-            {currency(Number(approval.costUsd ?? 0), 2)}
+            {currency(approval.costUsd, 2)}
           </Text>
         ) : showActions ? (
           <View style={{ height: 12 }} />

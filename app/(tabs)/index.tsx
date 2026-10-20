@@ -252,7 +252,7 @@ function ForgeRunRow({ run, onPress }: ForgeRunRowProps) {
               color: colors.textSecondary,
             }}
           >
-            {currency(run.costUsd ?? 0, 2)}
+            {currency(run.costUsd, 2)}
           </Text>
         </View>
       </GlassCard>
@@ -322,7 +322,7 @@ function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
           letterSpacing: 0,
         }}
       >
-        {currency(approval.costUsd ?? 0, 2)}
+        {currency(approval.costUsd, 2)}
       </Text>
       {/* actions */}
       <View style={{ flexDirection: "row", gap: 8 }}>
@@ -632,14 +632,10 @@ export default function DashboardScreen() {
   const greetLine =
     greetParts.length > 0 ? greetParts.join(" · ") : (lastUpdated ? t("dashboard.updatedAt", { time: timeAgo(lastUpdated.toISOString()) }) : t("dashboard.syncing"));
 
-  // Spend display — show $Xk format matching mock's "$2.4k/4k" style
-  const spendValue = finance?.totalCostUsd ?? 0;
-  const spendDisplay =
-    spendValue >= 1000
-      ? `$${(spendValue / 1000).toFixed(1)}k`
-      : currency(spendValue, 0);
+  const spendValue = finance?.totalCostUsd;
+  const spendDisplay = currency(spendValue, 0);
   // Warn if spend is non-trivial (> $200 threshold as a proxy for the "warn ember" state)
-  const spendWarn = spendValue > 200;
+  const spendWarn = spendValue != null && Number(spendValue) > 200;
 
   // Error-vs-empty: with NOTHING fetched yet, zeros / "Quiet day" /
   // the welcome funnel would be fabrications — show the error card

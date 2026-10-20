@@ -5,6 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import PT_BR from "./locales/pt-BR";
 import JA from "./locales/ja";
+import { EXTERNAL_DICTIONARIES } from "./testing/localeCatalogues";
+import * as localeRegistry from "./localeRegistry";
+import * as localePlural from "./localePlural";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -34,6 +37,10 @@ function languageRuntime(storageResult: Promise<string | null>, deviceLocale = "
     exports,
     Intl: { DateTimeFormat: () => ({ resolvedOptions: () => ({ locale: deviceLocale }) }) },
     require: (name: string) => {
+      const locale = name.replace("./locales/", "");
+      if (locale in EXTERNAL_DICTIONARIES) return { default: EXTERNAL_DICTIONARIES[locale as keyof typeof EXTERNAL_DICTIONARIES] };
+      if (name === "./localeRegistry") return localeRegistry;
+      if (name === "./localePlural") return localePlural;
       if (name === "./locales/pt-BR") return { default: PT_BR };
       if (name === "./locales/ja") return { default: JA };
       if (name === "./format") return { setFormatLocaleAccessor: vi.fn() };
@@ -47,7 +54,7 @@ function languageRuntime(storageResult: Promise<string | null>, deviceLocale = "
 }
 
 describe("new handoff-based localization qualification", () => {
-  it.each(["tr", "en", "es-419", "pt-BR", "de", "fr", "ja", "ar"])("saved %s takes priority over the engine locale without re-persisting it", async locale => {
+  it.each(localeRegistry.SUPPORTED_LOCALES)("saved %s takes priority over the engine locale without re-persisting it", async locale => {
     const h = languageRuntime(Promise.resolve(locale), "en-US");
     await h.language.initI18n();
     expect(h.language.getLocale()).toBe(locale);
@@ -57,7 +64,7 @@ describe("new handoff-based localization qualification", () => {
     expect(h.language.t("approvals.handoffNeedsAttention")).not.toBe("approvals.handoffNeedsAttention");
   });
 
-  it.each([[null, "tr-TR", "tr"], ["invalid", "ar-SA", "ar"], [null, "ja-JP", "ja"], [null, "pt-BR", "pt-BR"], ["es", "en-US", "es-419"], ["invalid", "ko-KR", "en"]])("invalid or absent saved value %s falls back from %s to %s", async (stored, engine, expected) => {
+  it.each([[null, "tr-TR", "tr"], ["invalid", "ar-SA", "ar"], [null, "ja-JP", "ja"], [null, "pt-BR", "pt-BR"], ["es", "en-US", "es-419"], ["invalid", "ko-KR", "ko"], ["invalid", "nl-NL", "en"]])("invalid or absent saved value %s falls back from %s to %s", async (stored, engine, expected) => {
     const h = languageRuntime(Promise.resolve(stored), engine!);
     await h.language.initI18n();
     expect(h.language.getLocale()).toBe(expected);
@@ -112,10 +119,11 @@ describe("new handoff-based localization qualification", () => {
     expect(h.language.getLocale()).toBe("de");
   });
 
-  it("the iOS source metadata declares eight locales without changing privacy or OAuth declarations", () => {
+  it("the iOS source metadata matches all fourteen registry locales without changing privacy or OAuth declarations", () => {
     const config = JSON.parse(readFileSync(resolve(process.cwd(), "app.json"), "utf8"));
-    expect(config.expo.ios.infoPlist.CFBundleLocalizations).toEqual(["tr", "en", "es-419", "pt-BR", "de", "fr", "ja", "ar"]);
+    expect(config.expo.ios.infoPlist.CFBundleLocalizations).toEqual(["tr", "en", "es-419", "pt-BR", "de", "fr", "ja", "ar", "it", "ko", "id", "pl", "hi", "zh-Hans"]);
     const h = languageRuntime(Promise.resolve(null));
+    expect(config.expo.ios.infoPlist.CFBundleLocalizations).toEqual([...h.language.SUPPORTED_LOCALES]);
     expect(config.expo.ios.infoPlist.CFBundleLocalizations.every((locale: string) => h.language.SUPPORTED_LOCALES.includes(locale))).toBe(true);
     expect(config.expo.ios.infoPlist.CFBundleURLTypes).toEqual([{ CFBundleURLSchemes: ["braavolabs"] }]);
     expect(config.expo.ios.infoPlist.ITSAppUsesNonExemptEncryption).toBe(false);
@@ -154,6 +162,7 @@ function rootHarness(localeReady: Promise<void>) {
     "expo-splash-screen": { preventAutoHideAsync: vi.fn().mockResolvedValue(undefined), hideAsync: hide },
     "expo-font": { useFonts: () => [true, null] },
     "../lib/i18n": { initI18n: () => localeReady, t: (key: string) => key },
+    "../lib/useReducedMotion": { useReducedMotion: () => true },
     "../lib/appearanceStore": { useAppearanceStore: appearance },
     "../lib/store": { useAppStore: (select: (state: typeof auth) => unknown) => select(auth) },
     "../lib/useTheme": { useTheme: () => ({ colors: { background: "#111" }, isDark: true }) },

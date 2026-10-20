@@ -25,6 +25,12 @@ const states = [
 ] as const;
 const unknowns = ["IDLE", "future", "UNKNOWN", "__proto__", "constructor", "toString", "hasOwnProperty", "", null, undefined, 1, {}, Object.create(null), ["ACTIVE"]];
 const expectedLabels = {
+  it: ["Attivo", "In pausa", "Bozza", "Archiviato", "Sconosciuto"],
+  ko: ["활성", "일시 중지됨", "초안", "보관됨", "알 수 없음"],
+  id: ["Aktif", "Dijeda", "Draf", "Diarsipkan", "Tidak diketahui"],
+  pl: ["Aktywne", "Wstrzymane", "Wersja robocza", "Zarchiwizowane", "Nieznane"],
+  hi: ["सक्रिय", "विराम दिया गया", "ड्राफ़्ट", "संग्रहीत", "अज्ञात"],
+  "zh-Hans": ["活跃", "已暂停", "草稿", "已归档", "未知"],
   "pt-BR": ["Ativo", "Pausado", "Rascunho", "Arquivado", "Desconhecido"],
   ja: ["有効", "一時停止中", "下書き", "アーカイブ済み", "不明"],
   en: ["Active", "Paused", "Draft", "Archived", "Unknown"],
@@ -34,7 +40,7 @@ const expectedLabels = {
   fr: ["Actif", "En pause", "Brouillon", "Archivé", "Inconnu"],
   ar: ["نشط", "متوقف مؤقتًا", "مسودة", "مؤرشف", "غير معروف"],
 };
-const expectedAgentCount = { "pt-BR": "2 agentes", ja: "2個のエージェント", en: "2 agents", tr: "2 ajan", "es-419": "2 agentes", de: "2 Agenten", fr: "2 agents", ar: "2 وكلاء" };
+const expectedAgentCount = { it: "Agenti: 2", ko: "에이전트 2개", id: "Agen: 2", pl: "2 agenci", hi: "एजेंट: 2", "zh-Hans": "2 个代理", "pt-BR": "2 agentes", ja: "2個のエージェント", en: "2 agents", tr: "2 ajan", "es-419": "2 agentes", de: "2 Agenten", fr: "2 agents", ar: "وكيلان" };
 
 const text = readFileSync(new URL("../app/companies/[id].tsx", import.meta.url), "utf8");
 const source = ts.createSourceFile("company.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

@@ -40,6 +40,7 @@ function render(code: string, name: string, locale: Locale) {
     element: (type: string, props: Record<string, any> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     ...Object.fromEntries(["Modal", "View", "ScrollView", "Text", "Button", "KeyboardAvoidingView", "MeshBackground", "HelmetLogo", "OAuthButtonRow", "AiDisclosureLink", "AccountDeletionNotice", "Input", "Pressable", "Icon", "Link"].map(name => [name, name])),
     useTheme: () => ({ colors: new Proxy({}, { get: (_target, key) => String(key) }) }),
+    useReducedMotion: () => true,
     useT: () => t, useLocale: () => locale,
     useAccountDeletionNotice: (select: (state: ReturnType<typeof useAccountDeletionNotice.getState>) => unknown) => select(useAccountDeletionNotice.getState()),
     dismissAccountDeletionNotice, APPLE_ACCESS_REMOVAL_URL, openExternalUrl,

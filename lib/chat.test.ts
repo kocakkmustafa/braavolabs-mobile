@@ -23,10 +23,10 @@ describe("formatCost", () => {
     expect(formatCost(0.01)).toBe("$0.01");
     expect(formatCost(0.012)).toBe("$0.01"); // cents round, as money reads
   });
-  it("collapses zero / invalid to $0", () => {
+  it("distinguishes real zero, invalid and signed amounts", () => {
     expect(formatCost(0)).toBe("$0");
-    expect(formatCost(Number.NaN)).toBe("$0");
-    expect(formatCost(-1)).toBe("$0");
+    expect(formatCost(Number.NaN)).toBe("—");
+    expect(formatCost(-1)).toBe("-$1.00");
   });
 });
 
@@ -39,12 +39,13 @@ describe("answerMeta", () => {
       "openai · gpt-5 · $0.42",
     );
   });
-  it("omits fields the server didn't send but always shows a cost", () => {
-    expect(answerMeta({})).toBe("$0");
-    expect(answerMeta({ model: "gpt-5" })).toBe("gpt-5 · $0");
+  it("keeps missing cost unavailable instead of claiming the request was free", () => {
+    expect(answerMeta({})).toBe("—");
+    expect(answerMeta({ model: "gpt-5" })).toBe("gpt-5 · —");
   });
-  it("ignores non-string / non-number junk", () => {
-    expect(answerMeta({ provider: 42, model: null, totalCostUsd: "1.00" } as never)).toBe("$0");
+  it("accepts numeric DB strings and ignores non-string provider/model junk", () => {
+    expect(answerMeta({ provider: 42, model: null, totalCostUsd: "1.00" } as never)).toBe("$1.00");
+    expect(answerMeta({ totalCostUsd: {} })).toBe("—");
   });
 });
 

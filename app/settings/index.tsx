@@ -46,6 +46,7 @@ export default function SettingsScreen() {
   const approvalsOnPhone = useAppStore((s) => s.approvalsOnPhone);
   const setApprovalsOnPhone = useAppStore((s) => s.setApprovalsOnPhone);
   const reduceMotionPref = useAppStore((s) => s.reduceMotionPref);
+  const appearanceSaveFailed = useAppearanceStore(state => state.persistenceFailed);
   const setReduceMotionPref = useAppStore((s) => s.setReduceMotionPref);
   const t = useT();
   const locale = useLocale();
@@ -235,6 +236,7 @@ export default function SettingsScreen() {
             <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary, marginBottom: 10 }}>
               {t("settings.appearance")}
             </Text>
+            {appearanceSaveFailed && <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 8 }}>{t("settings.appearanceSaveFailed")}</Text>}
             <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
               {(["system", "light", "dark"] as const).map((choice) => (
                 <Pressable cssInterop={false} key={choice}

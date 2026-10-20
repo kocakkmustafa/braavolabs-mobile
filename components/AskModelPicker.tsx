@@ -1,3 +1,4 @@
+import { useReducedMotion } from "../lib/useReducedMotion";
 import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useT } from "../lib/i18n";
@@ -18,6 +19,7 @@ interface Props {
 /** Draft choices stay inside the sheet until Apply; Cancel never changes mode. */
 export function AskModelPicker({ selection, options, status, busy, onLoad, onCancelLoad, onApply }: Props) {
   const { colors } = useTheme();
+  const reduced = useReducedMotion();
   const t = useT();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<AskSelection | null>(null);
@@ -46,8 +48,8 @@ export function AskModelPicker({ selection, options, status, busy, onLoad, onCan
       </Pressable>
       {note ? <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{note}</Text> : null}
 
-      <Modal visible={open} transparent animationType="slide" onRequestClose={cancel}>
-        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: "#00000099" }}>
+      <Modal visible={open} transparent animationType={reduced ? "none" : "slide"} onRequestClose={cancel}>
+        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: colors.overlay }}>
           <View accessibilityViewIsModal style={{ width: "100%", maxWidth: 520, maxHeight: "85%", borderRadius: 20, padding: 18, backgroundColor: colors.surface }}>
             <Text accessibilityRole="header" style={{ fontSize: 18, fontFamily: "Inter_600SemiBold", color: colors.textPrimary, marginBottom: 14 }}>{t("chat.modelChoose")}</Text>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 10 }}>

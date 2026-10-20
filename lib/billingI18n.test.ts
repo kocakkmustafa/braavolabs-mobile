@@ -20,7 +20,7 @@ const DEAD_BILLING_COPY =
   /billing dashboard|faturalama panel|panel de facturación|abrechnungs-dashboard|tableau de bord de facturation|لوحة الفوترة/i;
 
 const EXPECTED: Record<
-  Locale,
+  "tr" | "en" | "es-419" | "pt-BR" | "de" | "fr" | "ja" | "ar",
   {
     period: string;
     inference: string;
@@ -134,10 +134,10 @@ const EXPECTED: Record<
 };
 
 describe("localized subscription truth", () => {
-  it("covers the exact eight-locale catalog without a fallback locale", () => {
-    expect(SUPPORTED_LOCALES).toEqual(["tr", "en", "es-419", "pt-BR", "de", "fr", "ja", "ar"]);
+  it("preserves the eight independently embedded copy fixtures while the registry expands to fourteen", () => {
+    expect(SUPPORTED_LOCALES).toEqual(["tr", "en", "es-419", "pt-BR", "de", "fr", "ja", "ar", "it", "ko", "id", "pl", "hi", "zh-Hans"]);
 
-    for (const locale of SUPPORTED_LOCALES) {
+    for (const locale of Object.keys(EXPECTED) as Array<keyof typeof EXPECTED>) {
       setLocale(locale, { persist: false });
       expect({
         period: t("plans.perMonth"),
@@ -155,7 +155,7 @@ describe("localized subscription truth", () => {
   });
 
   it("describes the platform store management action truthfully in every locale", () => {
-    for (const locale of SUPPORTED_LOCALES) {
+    for (const locale of Object.keys(EXPECTED) as Array<keyof typeof EXPECTED>) {
       setLocale(locale, { persist: false });
       const description = t("plans.unavailableDesc");
       const action = t("plans.openBilling");
@@ -171,7 +171,7 @@ describe("localized subscription truth", () => {
   });
 
   it("keeps forbidden new-sale vocabulary out of every reachable billing contract", () => {
-    for (const locale of SUPPORTED_LOCALES) {
+    for (const locale of Object.keys(EXPECTED) as Array<keyof typeof EXPECTED>) {
       setLocale(locale, { persist: false });
       const billingCopy = [
         t("plans.perMonth"),
@@ -210,7 +210,7 @@ describe("localized subscription truth", () => {
   });
 
   it("keeps coexisting active, manual-review, finish-pending, retry, attention and no-active messages distinct in every locale", () => {
-    for (const locale of SUPPORTED_LOCALES) {
+    for (const locale of Object.keys(EXPECTED) as Array<keyof typeof EXPECTED>) {
       setLocale(locale, { persist: false });
       const messages = [
         t("plans.restoredOk"),

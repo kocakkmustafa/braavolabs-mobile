@@ -1,11 +1,8 @@
 /**
  * Minimal in-app i18n.
  *
- * The web project uses next-intl with 6 locales × 600+ keys. Mobile
- * doesn't need that scale — companion UI is read+approve, so the
- * total string surface is small. Rather than pull in a runtime
- * (i18n-js, react-i18next, expo-localization) and add 30-80KB to
- * every bundle, we ship a 30-line helper:
+ * Mobile keeps its flat companion catalogue and lightweight lookup;
+ * cardinal overrides live in localePlural.ts. This is not an ICU parser.
  *
  *   - `t("key", { name: "Alice" })` looks up the key in the active
  *     locale, falls back to English, falls back to the key itself
@@ -18,7 +15,7 @@
  *     first read, with a hint to restart the app — Expo Router
  *     doesn't yet support live RTL flips mid-session.
  *
- * The bundled locales are tr, en, es-419, pt-BR, de, fr, ja and ar.
+ * The bundled UI catalogue has fourteen canonical locales; see localeRegistry.ts.
  * Legacy es preferences resolve to es-419. Strings here are the subset of web keys that map to mobile's
  * "read + approve" surface plus a handful mobile-specific ones
  * (Push consent prompt, IAP screen).
@@ -26,29 +23,27 @@
 
 import PT_BR from "./locales/pt-BR";
 import JA from "./locales/ja";
+import IT from "./locales/it";
+import KO from "./locales/ko";
+import ID from "./locales/id";
+import PL from "./locales/pl";
+import HI from "./locales/hi";
+import ZH_HANS from "./locales/zh-Hans";
+import { SUPPORTED_LOCALES, resolveLocale, type Locale } from "./localeRegistry";
+import { pluralMessage } from "./localePlural";
+export { SUPPORTED_LOCALES, resolveLocale, type Locale } from "./localeRegistry";
 import { setFormatLocaleAccessor } from "./format";
 import { I18nManager, Platform } from "react-native";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-
-export type Locale = "tr" | "en" | "es-419" | "pt-BR" | "de" | "fr" | "ja" | "ar";
-export const SUPPORTED_LOCALES: Locale[] = ["tr", "en", "es-419", "pt-BR", "de", "fr", "ja", "ar"];
-
-/** Canonical BCP47 labels; old es preferences remain compatible. */
-export function resolveLocale(raw: unknown): Locale | null {
-  if (typeof raw !== "string") return null;
-  const tag = raw.trim().replace(/_/g, "-").toLowerCase();
-  if (tag === "es" || tag.startsWith("es-")) return "es-419";
-  if (tag === "pt" || tag.startsWith("pt-")) return "pt-BR";
-  return SUPPORTED_LOCALES.find(locale => locale.toLowerCase() === tag) ??
-    SUPPORTED_LOCALES.find(locale => locale === tag.split("-")[0]) ?? null;
-}
 
 // ── Locale dictionaries (compact subset; web has the full set) ──
 
 type Dict = Record<string, string>;
 
 const EN: Dict = {
+  "settings.appearanceSaveFailed": "Appearance changed for this session, but could not be saved on this device. Select it again to retry.",
+  "language.saveFailed": "Language changed for this session, but could not be saved on this device. Select it again to retry.",
   "primitive.acquisition": "Acquisition",
   "primitive.sales": "Sales",
   "primitive.delivery": "Delivery",
@@ -126,7 +121,7 @@ const EN: Dict = {
   "consent.updateFailed": "Couldn't update consent — try again.",
   "consent.privacyLink": "Privacy policy",
   "report.title": "Report output",
-  "report.body": "Flag AI-generated content that is harmful, wrong or unwanted. We review every report.",
+  "report.body": "Report AI-generated content that is harmful, wrong or unwanted.",
   "report.reason.harmful": "Harmful",
   "report.reason.inaccurate": "Inaccurate",
   "report.reason.spam": "Spam",
@@ -162,7 +157,7 @@ const EN: Dict = {
   // on the web. New signups get this flow on the Companies tab and
   // the Dashboard.
   "empty.workspaceTitle": "Welcome aboard",
-  "empty.workspaceDesc": "Start with a subscription, then build your first AI company on the web — it's a 10-minute desktop flow with file uploads and BYOK keys that aren't great on a phone.",
+  "empty.workspaceDesc": "Configure your first workspace on the web. Setup may require file uploads and your own AI provider key.",
   "empty.subscribe": "Choose a plan",
   "empty.openWeb": "Open web dashboard",
   "empty.alreadySubscribed": "Already subscribed — open web",
@@ -185,7 +180,7 @@ const EN: Dict = {
   "settings.openWeb": "Open web dashboard",
   "settings.helpSupport": "Help & support",
   "settings.fontLicenses": "Font licenses",
-  "settings.eraseSubtitle": "Permanently erase your data",
+  "settings.eraseSubtitle": "Account deletion and data information",
   "notifications.title": "Notifications",
   "notifications.approvals": "Approvals",
   "notifications.channelApprovalsDesc": "Spend gates that need your decision",
@@ -214,7 +209,7 @@ const EN: Dict = {
   // Cost estimate + burn meter (D3)
   "cost.estimate": "Est. {low}–{high} this run",
   "cost.estimateModel": "{model}",
-  "cost.estimateFree": "Free this run · runs on your own hardware",
+  "cost.estimateFree": "Self-hosted/custom endpoint · check its operator’s costs",
   "cost.estimateUnknown": "Estimate unavailable for this model",
   "cost.estimateNotConfigured": "Add an AI provider to see an estimate",
   "cost.estimateNote": "Estimate based on typical token use — actual cost shown live.",
@@ -250,21 +245,21 @@ const EN: Dict = {
   "more.companion": "Companion",
   "more.companionSubtitle": "Watch, steer & approve local sessions",
   "drawer.workspace": "Workspace",
-  "drawer.company": "Company",
+  "drawer.company": "Workspaces",
   "drawer.code": "Code",
   "drawer.settings": "Settings",
   "drawer.menuA11y": "Open menu",
   "drawer.closeA11y": "Close menu",
-  "settings.compPairTitle": "Paired with your desktop",
+  "settings.compPairTitle": "Desktop account",
   "settings.compPairSub": "Sessions are bound to your account — sign in with the same account on desktop, no pairing step.",
   "settings.compApprovalsTitle": "Approvals on this phone",
   "settings.compApprovalsSub": "Allow / deny / steer from here. Off = watch-only.",
   "settings.compMotionTitle": "Reduced motion",
   "settings.compMotionSub": "Turn off looping animations (the OS setting always wins).",
-  "settings.compRedactSub": "Secrets stay redacted in the stream — keys and tokens never reach this phone.",
+  "settings.compRedactSub": "Stream content may contain sensitive data. Check it before sharing; manage keys and tokens on your host.",
   "settings.compManagedNote": "Keys, MCP servers, hosts and spend caps are managed in the desktop app.",
   "companion.approvalsOff": "Approvals are off on this phone — turn them on in Settings.",
-  "companion.summary": "{total} local session(s) · {running} open records",
+  "companion.summary": "Local session records: {total} · Open: {running}",
   "companies.jobsTitle": "Always-on jobs",
   "job.paused": "Paused",
   "job.neverRun": "never ran",
@@ -275,13 +270,13 @@ const EN: Dict = {
   "job.stateStalled": "Never ran",
   "drawer.chat": "Chat",
   "chat.intro": "A quick question, answered by your own provider keys — they are resolved in the cloud and never reach this phone.",
-  "chat.scopeNote": "This chat cannot see your workspaces, runs or approvals. For those, use the Company and Code screens — or the desktop app.",
+  "chat.scopeNote": "This chat cannot see your workspaces, runs or approvals. For those, use the Workspaces and Code screens — or the desktop app.",
   "chat.placeholder": "Ask anything…",
   "chat.send": "Send",
   "chat.thinking": "thinking…",
   "chat.desktopNudge": "Need tools, files or a long session? Open the desktop app — this is the pocket surface.",
   "chat.emptyAnswer": "The model returned an empty answer. Try rephrasing the question.",
-  "chat.errNoProvider": "No AI provider key is configured for your workspace yet. Add one in the desktop app (Settings → Key Vault) or on the web, then ask again.",
+  "chat.errNoProvider": "No AI provider key is configured for your workspace yet. Configure it in the web workspace settings, then try again.",
   "chat.errOffline": "Couldn't reach Braavolabs. Check your connection and try again.",
   "chat.errOfflineBlocked": "This AI request is blocked by your setting. Turn off “Block new AI requests” in Settings to send a new request.",
   "chat.errRateLimited": "Too many questions in a short time. Wait a moment and try again.",
@@ -389,7 +384,7 @@ const EN: Dict = {
   "dashboard.liveRuns": "Live runs",
   "dashboard.awaitingYou": "Awaiting you",
   "dashboard.viewAll": "View all",
-  "workflows.subtitle": "{scheduled} scheduled · {total} runs this month",
+  "workflows.subtitle": "Scheduled: {scheduled} · Runs this month: {total}",
   "workflows.startRunFailed": "Failed to start run",
   "workflows.stepCount": "{n} steps",
   "workflows.runA11y": "Run {name}",
@@ -412,8 +407,8 @@ const EN: Dict = {
   "status.a11yHintWorkflow": "Opens the workflow detail screen",
   "status.stepCount": "{n} steps",
   "companies.noDescription": "No description",
-  "register.headline": "Create your\nworkspace.",
-  "register.subtitle": "Spin up your sentinel in under a minute.",
+  "register.headline": "Create your account.",
+  "register.subtitle": "Create an account to access your workspaces.",
   "register.fullName": "Full name",
   "register.workspaceName": "Workspace name",
   "register.passwordHint": "Password (min 8 chars)",
@@ -429,14 +424,14 @@ const EN: Dict = {
   "register.terms": "Terms",
   "register.and": "and",
   "register.privacyPolicy": "Privacy Policy",
-  "register.createWorkspace": "Create workspace",
+  "register.createWorkspace": "Create account",
   "register.alreadyOnBraavo": "Already on Braavo?",
   "forgot.title": "Reset\nPassword",
-  "forgot.body": "Enter the email tied to your workspace. We'll send a reset link in a few seconds.",
+  "forgot.body": "Enter the email tied to your account to request a reset link.",
   "forgot.sendButton": "Send reset link",
   "forgot.successTitle": "Check your inbox",
-  "forgot.successBodyPrefix": "We sent a reset link to",
-  "forgot.successBodySuffix": ". It expires in 30 minutes.",
+  "forgot.successBodyPrefix": "If this address has an eligible account, a reset link will be sent to",
+  "forgot.successBodySuffix": ". The reset link expires in 1 hour.",
   "forgot.resend": "Resend link",
   "forgot.rememberPassword": "Remember your password?",
   "forgot.backToSignIn": "Back to sign in",
@@ -587,8 +582,8 @@ const EN: Dict = {
   "plans.purchaseSuccess": "Your {tier} plan is active.",
   "plans.purchaseNeedsAttention": "Your purchase was verified, but this account has no confirmed active plan. Restore purchases or contact support before buying again.",
   "plans.openBilling": "Manage in {store}",
-  "language.rtlNote": "Arabic uses right-to-left layout. If menus look off, force-quit and reopen the app.",
-  "language.note": "Your language preference is stored on this device. It does not affect content generated by your AI agents on the web dashboard.",
+  "language.rtlNote": "This language uses a different layout direction. Close and reopen the app if menus have not updated.",
+  "language.note": "Your language choice applies on this device. It does not affect content generated by your AI agents on the web dashboard.",
   "deleteAccount.warning": "Your user account will be permanently deleted. If you are the last member, your tenant and its companies will also be deleted. This action cannot be undone.",
   "deleteAccount.whatErased": "What happens",
   "deleteAccount.bullet1": "Your user record, including sign-in details, and linked device records are deleted.",
@@ -629,6 +624,8 @@ const EN: Dict = {
 };
 
 const TR: Dict = {
+  "settings.appearanceSaveFailed": "Görünüm bu oturum için değişti ancak bu cihaza kaydedilemedi. Yeniden denemek için tekrar seçin.",
+  "language.saveFailed": "Dil bu oturum için değişti ancak bu cihaza kaydedilemedi. Yeniden denemek için tekrar seçin.",
   "primitive.acquisition": "Müşteri edinimi",
   "primitive.sales": "Satış",
   "primitive.delivery": "Teslimat",
@@ -701,7 +698,7 @@ const TR: Dict = {
   "consent.updateFailed": "Onay güncellenemedi — tekrar dene.",
   "consent.privacyLink": "Gizlilik politikası",
   "report.title": "Çıktıyı bildir",
-  "report.body": "Zararlı, hatalı veya istenmeyen yapay zekâ çıktısını işaretle. Her bildirimi inceliyoruz.",
+  "report.body": "Zararlı, yanlış veya istenmeyen AI içeriklerini bildirin.",
   "report.reason.harmful": "Zararlı",
   "report.reason.inaccurate": "Hatalı",
   "report.reason.spam": "Spam",
@@ -732,7 +729,7 @@ const TR: Dict = {
   "logout.title": "Çıkış yap",
   "logout.body": "Çalışma alanlarınızı izlemek için tekrar giriş yapmanız gerekecek.",
   "empty.workspaceTitle": "Hoş geldin",
-  "empty.workspaceDesc": "Önce bir abonelik seç, sonra ilk AI şirketini web panelinden kur — dosya yükleme ve API anahtarı girişi telefonda zor olduğundan kurulum masaüstünde yapılıyor (~10 dk).",
+  "empty.workspaceDesc": "İlk çalışma alanınızı web üzerinden yapılandırın. Kurulum için dosya yüklemeniz ve kendi AI sağlayıcı anahtarınız gerekebilir.",
   "empty.subscribe": "Plan seç",
   "empty.openWeb": "Web panelini aç",
   "empty.alreadySubscribed": "Zaten abonesin — web panelini aç",
@@ -755,7 +752,7 @@ const TR: Dict = {
   "settings.openWeb": "Web panelini aç",
   "settings.helpSupport": "Yardım ve destek",
   "settings.fontLicenses": "Yazı tipi lisansları",
-  "settings.eraseSubtitle": "Verilerinizi kalıcı olarak silin",
+  "settings.eraseSubtitle": "Hesap silme ve veri bilgileri",
   "notifications.title": "Bildirimler",
   "notifications.approvals": "Onaylar",
   "notifications.channelApprovalsDesc": "Harcama için kararını bekleyen onaylar",
@@ -764,7 +761,7 @@ const TR: Dict = {
   "notifications.channelActivityDesc": "Genel etkinlik güncellemeleri",
   "notifications.approvalsDesc": "Yapay zekanın kararına ihtiyacı olduğunda",
   "notifications.riskShield": "Risk Kalkanı",
-  "notifications.riskShieldDesc": "Sadece yüksek öncelikli olaylar",
+  "notifications.riskShieldDesc": "Yalnızca yüksek ciddiyet dereceli olaylar",
   "notifications.pipelineRuns": "İş akışı çalıştırmaları",
   "notifications.pipelineRunsDesc": "Başlama, bitiş ve hata olayları",
   "notifications.drafts": "Taslaklar",
@@ -784,7 +781,7 @@ const TR: Dict = {
   // Maliyet tahmini + harcama ölçer (D3)
   "cost.estimate": "Bu çalıştırma için tahmini {low}–{high}",
   "cost.estimateModel": "{model}",
-  "cost.estimateFree": "Bu çalıştırma ücretsiz · kendi donanımında çalışır",
+  "cost.estimateFree": "Özel uç nokta · hizmeti işletenin maliyetlerini kontrol et",
   "cost.estimateUnknown": "Bu model için tahmin yok",
   "cost.estimateNotConfigured": "Tahmin görmek için bir yapay zekâ sağlayıcısı ekle",
   "cost.estimateNote": "Tipik token kullanımına dayalı tahmin — gerçek maliyet canlı gösterilir.",
@@ -820,21 +817,21 @@ const TR: Dict = {
   "more.companion": "Companion",
   "more.companionSubtitle": "Lokal oturumları izle, yönlendir, onayla",
   "drawer.workspace": "Çalışma alanı",
-  "drawer.company": "Şirket",
+  "drawer.company": "Çalışma alanları",
   "drawer.code": "Kod",
   "drawer.settings": "Ayarlar",
   "drawer.menuA11y": "Menüyü aç",
   "drawer.closeA11y": "Menüyü kapat",
-  "settings.compPairTitle": "Masaüstünle eşleşik",
+  "settings.compPairTitle": "Masaüstü hesabı",
   "settings.compPairSub": "Oturumlar hesabına bağlı — masaüstünde aynı hesapla giriş yap, eşleme adımı yok.",
   "settings.compApprovalsTitle": "Bu telefonda onaylar",
   "settings.compApprovalsSub": "Buradan izin ver / reddet / yönlendir. Kapalı = yalnız izleme.",
   "settings.compMotionTitle": "Azaltılmış hareket",
   "settings.compMotionSub": "Döngülü animasyonları kapat (işletim sistemi ayarı her zaman kazanır).",
-  "settings.compRedactSub": "Akışta sırlar redakte kalır — anahtarlar ve token'lar bu telefona hiç ulaşmaz.",
+  "settings.compRedactSub": "Akış içeriğinde hassas veriler bulunabilir. Paylaşmadan önce kontrol edin; anahtar ve tokenları yerel bilgisayarınızda yönetin.",
   "settings.compManagedNote": "Anahtarlar, MCP sunucuları, host'lar ve harcama limitleri masaüstü uygulamasında yönetilir.",
   "companion.approvalsOff": "Bu telefonda onaylar kapalı — Ayarlar'dan açabilirsin.",
-  "companion.summary": "{total} yerel oturum · {running} açık kayıt",
+  "companion.summary": "Yerel oturum kaydı: {total} · Açık: {running}",
   "companies.jobsTitle": "Sürekli işler",
   "job.paused": "Duraklatıldı",
   "job.neverRun": "hiç koşmadı",
@@ -845,13 +842,13 @@ const TR: Dict = {
   "job.stateStalled": "Hiç koşmadı",
   "drawer.chat": "Sohbet",
   "chat.intro": "Kısa bir soru sor — yanıt senin kendi sağlayıcı anahtarlarınla üretilir; anahtarlar bulutta çözülür, bu telefona hiç inmez.",
-  "chat.scopeNote": "Bu sohbet çalışma alanlarını, koşumlarını ve onaylarını GÖREMEZ. Onlar için Şirket ve Kod ekranlarını — ya da masaüstü uygulamasını — kullan.",
+  "chat.scopeNote": "Bu sohbet çalışma alanlarını, çalıştırmalarını ve onaylarını göremez. Onlar için Çalışma Alanları ve Kod ekranlarını ya da masaüstü uygulamasını kullan.",
   "chat.placeholder": "Ne sormak istersen…",
   "chat.send": "Gönder",
   "chat.thinking": "düşünüyor…",
   "chat.desktopNudge": "Araç, dosya ya da uzun bir oturum mu gerekiyor? Masaüstü uygulamasını aç — burası cep yüzeyi.",
   "chat.emptyAnswer": "Model boş bir yanıt döndü. Soruyu yeniden ifade etmeyi dene.",
-  "chat.errNoProvider": "Çalışma alanında henüz yapılandırılmış bir AI sağlayıcı anahtarı yok. Masaüstü uygulamasından (Ayarlar → Anahtar Kasası) ya da web'den ekle, sonra tekrar sor.",
+  "chat.errNoProvider": "Çalışma alanında henüz bir AI sağlayıcı anahtarı yapılandırılmamış. Web çalışma alanı ayarlarından yapılandırıp tekrar dene.",
   "chat.errOffline": "Braavolabs'a ulaşılamadı. Bağlantını kontrol edip tekrar dene.",
   "chat.errOfflineBlocked": "Bu yapay zekâ isteği ayarınız nedeniyle engellendi. Yeni bir istek göndermek için Ayarlar’da “Yeni yapay zekâ isteklerini engelle” seçeneğini kapatın.",
   "chat.errRateLimited": "Kısa sürede çok fazla soru. Biraz bekleyip tekrar dene.",
@@ -936,8 +933,8 @@ const TR: Dict = {
   "time.minutesAgo": "{n}dk önce",
   "time.hoursAgo": "{n}sa önce",
   "time.daysAgo": "{n}g önce",
-  "time.monthsAgo": "{n}ay önce",
-  "time.yearsAgo": "{n}yıl önce",
+  "time.monthsAgo": "{n} ay önce",
+  "time.yearsAgo": "{n} yıl önce",
   "login.headline": "Komuta\ncebinizden.",
   "login.missingCredentials": "Lütfen e-posta ve şifrenizi girin",
   "login.invalidCredentials": "Geçersiz e-posta veya şifre",
@@ -959,7 +956,7 @@ const TR: Dict = {
   "dashboard.liveRuns": "Canlı çalıştırmalar",
   "dashboard.awaitingYou": "Sizi bekliyor",
   "dashboard.viewAll": "Tümünü gör",
-  "workflows.subtitle": "{scheduled} zamanlanmış · bu ay {total} çalıştırma",
+  "workflows.subtitle": "Zamanlanmış: {scheduled} · Bu ay çalıştırma: {total}",
   "workflows.startRunFailed": "Çalıştırma başlatılamadı",
   "workflows.stepCount": "{n} adım",
   "workflows.runA11y": "{name} çalıştır",
@@ -982,8 +979,8 @@ const TR: Dict = {
   "status.a11yHintWorkflow": "İş akışı detay ekranını açar",
   "status.stepCount": "{n} adım",
   "companies.noDescription": "Açıklama yok",
-  "register.headline": "Çalışma alanını\noluştur.",
-  "register.subtitle": "Bekçini bir dakikadan kısa sürede kur.",
+  "register.headline": "Hesabınızı oluşturun.",
+  "register.subtitle": "Çalışma alanlarınıza erişmek için hesap oluşturun.",
   "register.fullName": "Ad soyad",
   "register.workspaceName": "Çalışma alanı adı",
   "register.passwordHint": "Şifre (en az 8 karakter)",
@@ -999,14 +996,14 @@ const TR: Dict = {
   "register.terms": "Şartlar",
   "register.and": "ve",
   "register.privacyPolicy": "Gizlilik Politikası",
-  "register.createWorkspace": "Çalışma alanı oluştur",
+  "register.createWorkspace": "Hesap oluştur",
   "register.alreadyOnBraavo": "Zaten Braavo'da mısın?",
   "forgot.title": "Şifreyi\nSıfırla",
-  "forgot.body": "Çalışma alanınıza bağlı e-postayı girin. Birkaç saniye içinde bir sıfırlama bağlantısı göndereceğiz.",
+  "forgot.body": "Sıfırlama bağlantısı istemek için hesabınıza bağlı e-postayı girin.",
   "forgot.sendButton": "Sıfırlama bağlantısı gönder",
   "forgot.successTitle": "Gelen kutunu kontrol et",
-  "forgot.successBodyPrefix": "Sıfırlama bağlantısını şu adrese gönderdik:",
-  "forgot.successBodySuffix": " adresine. 30 dakika içinde geçerliliğini yitirir.",
+  "forgot.successBodyPrefix": "Bu adreste uygun bir hesap varsa sıfırlama bağlantısı şu adrese gönderilir:",
+  "forgot.successBodySuffix": ". Sıfırlama bağlantısı 1 saat içinde sona erer.",
   "forgot.resend": "Bağlantıyı tekrar gönder",
   "forgot.rememberPassword": "Şifreni hatırladın mı?",
   "forgot.backToSignIn": "Girişe dön",
@@ -1106,7 +1103,7 @@ const TR: Dict = {
   "drafts.publishConfirmTitle": "Bu e-posta gönderilsin mi?",
   "drafts.approveConfirmTitle": "Taslak onaylansın mı?",
   "drafts.publishConfirmBody": "Bu işlem e-postayı hemen alıcısına gönderir.",
-  "drafts.approveConfirmBody": "Taslağı gönderip paylaşmadan onaylar.",
+  "drafts.approveConfirmBody": "Taslağı göndermeden veya yayımlamadan onaylar.",
   "drafts.publish": "E-posta gönder",
   "drafts.approve": "Onayla",
   "drafts.sendNotCompletedTitle": "Gönderim doğrulanmadı",
@@ -1157,8 +1154,8 @@ const TR: Dict = {
   "plans.purchaseSuccess": "{tier} planın aktif.",
   "plans.purchaseNeedsAttention": "Satın alman doğrulandı, ancak bu hesapta aktif bir plan henüz doğrulanmadı. Tekrar satın almadan önce satın almaları geri yükle veya destekle iletişime geç.",
   "plans.openBilling": "{store} üzerinden yönet",
-  "language.rtlNote": "Arapça sağdan sola düzen kullanır. Menüler bozuk görünürse uygulamayı tamamen kapatıp yeniden açın.",
-  "language.note": "Dil tercihiniz bu cihazda saklanır. Yapay zekâ ajanlarınızın web panelinde ürettiği içeriği etkilemez.",
+  "language.rtlNote": "Bu dil farklı bir yerleşim yönü kullanır. Menüler güncellenmediyse uygulamayı kapatıp yeniden açın.",
+  "language.note": "Dil seçiminiz bu cihazda geçerlidir. Web panelindeki AI ajanlarınızın ürettiği içeriği etkilemez.",
   "deleteAccount.warning": "Kullanıcı hesabınız kalıcı olarak silinir. Son üyeyseniz kiracınız ve ona bağlı şirketler de silinir. Bu işlem geri alınamaz.",
   "deleteAccount.whatErased": "Ne olur",
   "deleteAccount.bullet1": "Giriş bilgilerinizi içeren kullanıcı kaydınız ve size bağlı cihaz kayıtları silinir.",
@@ -1199,6 +1196,8 @@ const TR: Dict = {
 };
 
 const ES: Dict = {
+  "settings.appearanceSaveFailed": "La apariencia cambió para esta sesión, pero no se pudo guardar en este dispositivo. Vuelve a seleccionarla para reintentar.",
+  "language.saveFailed": "El idioma cambió para esta sesión, pero no se pudo guardar en este dispositivo. Vuelve a seleccionarlo para reintentar.",
   "primitive.acquisition": "Captación",
   "primitive.sales": "Ventas",
   "primitive.delivery": "Entrega",
@@ -1271,7 +1270,7 @@ const ES: Dict = {
   "consent.updateFailed": "No se pudo actualizar — inténtalo de nuevo.",
   "consent.privacyLink": "Política de privacidad",
   "report.title": "Reportar salida",
-  "report.body": "Marca contenido generado por IA que sea dañino, erróneo o no deseado. Revisamos cada reporte.",
+  "report.body": "Reporta contenido generado por IA que sea dañino, incorrecto o no deseado.",
   "report.reason.harmful": "Dañino",
   "report.reason.inaccurate": "Inexacto",
   "report.reason.spam": "Spam",
@@ -1302,7 +1301,7 @@ const ES: Dict = {
   "logout.title": "Cerrar sesión",
   "logout.body": "Tendrás que iniciar sesión de nuevo para monitorizar tus espacios de trabajo.",
   "empty.workspaceTitle": "Bienvenido",
-  "empty.workspaceDesc": "Empieza con una suscripción y luego crea tu primera empresa de IA desde la web — el flujo de escritorio (10 min) maneja la carga de archivos y las claves BYOK mejor que el celular.",
+  "empty.workspaceDesc": "Configura tu primer espacio de trabajo en la web. La configuración puede requerir subir archivos y tu propia clave de un proveedor de IA.",
   "empty.subscribe": "Elegir plan",
   "empty.openWeb": "Abrir panel web",
   "empty.alreadySubscribed": "Ya suscrito — abrir web",
@@ -1325,7 +1324,7 @@ const ES: Dict = {
   "settings.openWeb": "Abrir panel web",
   "settings.helpSupport": "Ayuda y soporte",
   "settings.fontLicenses": "Licencias de fuentes",
-  "settings.eraseSubtitle": "Borrar tus datos para siempre",
+  "settings.eraseSubtitle": "Eliminación de la cuenta e información sobre los datos",
   "notifications.title": "Notificaciones",
   "notifications.approvals": "Aprobaciones",
   "notifications.channelApprovalsDesc": "Decisiones de gasto que requieren tu aprobación",
@@ -1354,7 +1353,7 @@ const ES: Dict = {
   // Estimación de costo + medidor de gasto (D3)
   "cost.estimate": "Est. {low}–{high} esta ejecución",
   "cost.estimateModel": "{model}",
-  "cost.estimateFree": "Gratis esta ejecución · se ejecuta en tu propio hardware",
+  "cost.estimateFree": "Endpoint autohospedado o personalizado · consulta los costos de su operador",
   "cost.estimateUnknown": "Estimación no disponible para este modelo",
   "cost.estimateNotConfigured": "Añade un proveedor de IA para ver una estimación",
   "cost.estimateNote": "Estimación basada en el uso típico de tokens — el costo real se muestra en vivo.",
@@ -1390,21 +1389,21 @@ const ES: Dict = {
   "more.companion": "Companion",
   "more.companionSubtitle": "Observa, dirige y aprueba sesiones locales",
   "drawer.workspace": "Espacio de trabajo",
-  "drawer.company": "Empresa",
+  "drawer.company": "Espacios de trabajo",
   "drawer.code": "Código",
   "drawer.settings": "Ajustes",
   "drawer.menuA11y": "Abrir menú",
   "drawer.closeA11y": "Cerrar menú",
-  "settings.compPairTitle": "Emparejado con tu escritorio",
+  "settings.compPairTitle": "Cuenta de escritorio",
   "settings.compPairSub": "Las sesiones están vinculadas a tu cuenta — inicia sesión con la misma cuenta en el escritorio, sin paso de emparejamiento.",
   "settings.compApprovalsTitle": "Aprobaciones en este teléfono",
   "settings.compApprovalsSub": "Permitir / rechazar / dirigir desde aquí. Desactivado = solo observación.",
   "settings.compMotionTitle": "Movimiento reducido",
   "settings.compMotionSub": "Desactiva las animaciones en bucle (el ajuste del sistema siempre gana).",
-  "settings.compRedactSub": "Los secretos permanecen censurados en el flujo — las claves y tokens nunca llegan a este teléfono.",
+  "settings.compRedactSub": "El contenido del flujo puede incluir datos sensibles. Revísalo antes de compartirlo; administra las claves y los tokens en tu equipo anfitrión.",
   "settings.compManagedNote": "Las claves, servidores MCP, hosts y límites de gasto se gestionan en la app de escritorio.",
   "companion.approvalsOff": "Las aprobaciones están desactivadas en este teléfono — actívalas en Ajustes.",
-  "companion.summary": "{total} sesión(es) local(es) · {running} registros abiertos",
+  "companion.summary": "Registros de sesiones locales: {total} · Abiertos: {running}",
   "companies.jobsTitle": "Trabajos siempre activos",
   "job.paused": "En pausa",
   "job.neverRun": "nunca se ejecutó",
@@ -1415,13 +1414,13 @@ const ES: Dict = {
   "job.stateStalled": "Nunca se ejecutó",
   "drawer.chat": "Chat",
   "chat.intro": "Una pregunta rápida, respondida con tus propias claves de proveedor: se resuelven en la nube y nunca llegan a este teléfono.",
-  "chat.scopeNote": "Este chat NO puede ver tus espacios de trabajo, ejecuciones ni aprobaciones. Para eso usa las pantallas Empresa y Código, o la app de escritorio.",
+  "chat.scopeNote": "Este chat no puede ver tus espacios de trabajo, ejecuciones ni aprobaciones. Para eso usa las pantallas Espacios de trabajo y Código, o la app de escritorio.",
   "chat.placeholder": "Pregunta lo que quieras…",
   "chat.send": "Enviar",
   "chat.thinking": "pensando…",
   "chat.desktopNudge": "¿Necesitas herramientas, archivos o una sesión larga? Abre la app de escritorio — esta es la superficie de bolsillo.",
   "chat.emptyAnswer": "El modelo devolvió una respuesta vacía. Intenta reformular la pregunta.",
-  "chat.errNoProvider": "Aún no hay ninguna clave de proveedor de IA configurada en tu espacio. Añádela en la app de escritorio (Ajustes → Bóveda de claves) o en la web, y vuelve a preguntar.",
+  "chat.errNoProvider": "Aún no hay una clave de proveedor de IA configurada para tu espacio de trabajo. Configúrala en los ajustes del espacio de trabajo en la web y vuelve a intentarlo.",
   "chat.errOffline": "No se pudo contactar con Braavolabs. Revisa tu conexión e inténtalo de nuevo.",
   "chat.errOfflineBlocked": "Esta solicitud de IA está bloqueada por tu configuración. Desactiva «Bloquear nuevas solicitudes de IA» en Ajustes para enviar una nueva solicitud.",
   "chat.errRateLimited": "Demasiadas preguntas en poco tiempo. Espera un momento e inténtalo de nuevo.",
@@ -1529,7 +1528,7 @@ const ES: Dict = {
   "dashboard.liveRuns": "Ejecuciones en vivo",
   "dashboard.awaitingYou": "Esperándote",
   "dashboard.viewAll": "Ver todo",
-  "workflows.subtitle": "{scheduled} programados · {total} ejecuciones este mes",
+  "workflows.subtitle": "Programados: {scheduled} · Ejecuciones este mes: {total}",
   "workflows.startRunFailed": "No se pudo iniciar la ejecución",
   "workflows.stepCount": "{n} pasos",
   "workflows.runA11y": "Ejecutar {name}",
@@ -1552,8 +1551,8 @@ const ES: Dict = {
   "status.a11yHintWorkflow": "Abre la pantalla de detalles del flujo",
   "status.stepCount": "{n} pasos",
   "companies.noDescription": "Sin descripción",
-  "register.headline": "Crea tu\nespacio de trabajo.",
-  "register.subtitle": "Pon en marcha tu centinela en menos de un minuto.",
+  "register.headline": "Crea tu cuenta.",
+  "register.subtitle": "Crea una cuenta para acceder a tus espacios de trabajo.",
   "register.fullName": "Nombre completo",
   "register.workspaceName": "Nombre del espacio de trabajo",
   "register.passwordHint": "Contraseña (mín. 8 caracteres)",
@@ -1569,14 +1568,14 @@ const ES: Dict = {
   "register.terms": "Términos",
   "register.and": "y la",
   "register.privacyPolicy": "Política de privacidad",
-  "register.createWorkspace": "Crear espacio de trabajo",
+  "register.createWorkspace": "Crear cuenta",
   "register.alreadyOnBraavo": "¿Ya estás en Braavo?",
   "forgot.title": "Restablecer\ncontraseña",
-  "forgot.body": "Introduce el correo vinculado a tu espacio de trabajo. Te enviaremos un enlace de restablecimiento en unos segundos.",
+  "forgot.body": "Ingresa el correo asociado a tu cuenta para solicitar un enlace de restablecimiento.",
   "forgot.sendButton": "Enviar enlace de restablecimiento",
   "forgot.successTitle": "Revisa tu bandeja de entrada",
-  "forgot.successBodyPrefix": "Enviamos un enlace de restablecimiento a",
-  "forgot.successBodySuffix": ". Caduca en 30 minutos.",
+  "forgot.successBodyPrefix": "Si esta dirección tiene una cuenta apta, se enviará un enlace de restablecimiento a",
+  "forgot.successBodySuffix": ". El enlace de restablecimiento vence en 1 hora.",
   "forgot.resend": "Reenviar enlace",
   "forgot.rememberPassword": "¿Recuerdas tu contraseña?",
   "forgot.backToSignIn": "Volver a iniciar sesión",
@@ -1727,8 +1726,8 @@ const ES: Dict = {
   "plans.purchaseSuccess": "Tu plan {tier} está activo.",
   "plans.purchaseNeedsAttention": "Tu compra se ha verificado, pero esta cuenta no tiene un plan activo confirmado. Restaura las compras o contacta con soporte antes de volver a comprar.",
   "plans.openBilling": "Gestionar en {store}",
-  "language.rtlNote": "El árabe usa un diseño de derecha a izquierda. Si los menús se ven mal, cierra la app por completo y vuelve a abrirla.",
-  "language.note": "Tu preferencia de idioma se guarda en este dispositivo. No afecta al contenido generado por tus agentes de IA en el panel web.",
+  "language.rtlNote": "Este idioma utiliza otra dirección de diseño. Si los menús no se actualizaron, cierra y vuelve a abrir la app.",
+  "language.note": "Tu elección de idioma se aplica en este dispositivo. No afecta el contenido que generan tus agentes de IA en el panel web.",
   "deleteAccount.warning": "Tu cuenta de usuario se eliminará de forma permanente. Si eres el último miembro, también se eliminarán tu tenant y sus empresas. Esta acción no se puede deshacer.",
   "deleteAccount.whatErased": "Qué ocurre",
   "deleteAccount.bullet1": "Se eliminan tu registro de usuario, incluidos los datos de inicio de sesión, y los registros de dispositivos vinculados a ti.",
@@ -1769,6 +1768,8 @@ const ES: Dict = {
 };
 
 const DE: Dict = {
+  "settings.appearanceSaveFailed": "Die Darstellung wurde für diese Sitzung geändert, konnte aber nicht auf diesem Gerät gespeichert werden. Wähle sie erneut, um es noch einmal zu versuchen.",
+  "language.saveFailed": "Die Sprache wurde für diese Sitzung geändert, konnte aber nicht auf diesem Gerät gespeichert werden. Wähle sie erneut, um es noch einmal zu versuchen.",
   "primitive.acquisition": "Kundengewinnung",
   "primitive.sales": "Vertrieb",
   "primitive.delivery": "Auslieferung",
@@ -1841,7 +1842,7 @@ const DE: Dict = {
   "consent.updateFailed": "Aktualisierung fehlgeschlagen — erneut versuchen.",
   "consent.privacyLink": "Datenschutzerklärung",
   "report.title": "Ausgabe melden",
-  "report.body": "Melde KI-Inhalte, die schädlich, falsch oder unerwünscht sind. Wir prüfen jede Meldung.",
+  "report.body": "Melde KI-generierte Inhalte, die schädlich, falsch oder unerwünscht sind.",
   "report.reason.harmful": "Schädlich",
   "report.reason.inaccurate": "Falsch",
   "report.reason.spam": "Spam",
@@ -1872,7 +1873,7 @@ const DE: Dict = {
   "logout.title": "Abmelden",
   "logout.body": "Sie müssen sich erneut anmelden, um Ihre Arbeitsbereiche zu überwachen.",
   "empty.workspaceTitle": "Willkommen",
-  "empty.workspaceDesc": "Starten Sie mit einem Abo und richten Sie dann Ihr erstes KI-Unternehmen im Web-Dashboard ein — Datei-Uploads und BYOK-Schlüssel funktionieren am Desktop besser (~10 min).",
+  "empty.workspaceDesc": "Richte deinen ersten Arbeitsbereich im Web ein. Dafür können Datei-Uploads und dein eigener KI-Anbieterschlüssel nötig sein.",
   "empty.subscribe": "Plan wählen",
   "empty.openWeb": "Web-Dashboard öffnen",
   "empty.alreadySubscribed": "Bereits abonniert — Web öffnen",
@@ -1895,7 +1896,7 @@ const DE: Dict = {
   "settings.openWeb": "Web-Übersicht öffnen",
   "settings.helpSupport": "Hilfe und Support",
   "settings.fontLicenses": "Schriftlizenzen",
-  "settings.eraseSubtitle": "Daten dauerhaft löschen",
+  "settings.eraseSubtitle": "Kontolöschung und Dateninformationen",
   "notifications.title": "Benachrichtigungen",
   "notifications.approvals": "Freigaben",
   "notifications.channelApprovalsDesc": "Ausgabenentscheidungen, die deine Freigabe benötigen",
@@ -1924,7 +1925,7 @@ const DE: Dict = {
   // Kostenschätzung + Ausgaben-Anzeige (D3)
   "cost.estimate": "Geschätzt {low}–{high} für diesen Lauf",
   "cost.estimateModel": "{model}",
-  "cost.estimateFree": "Dieser Lauf kostenlos · läuft auf deiner eigenen Hardware",
+  "cost.estimateFree": "Selbst gehosteter/benutzerdefinierter Endpunkt · Kosten beim Betreiber prüfen",
   "cost.estimateUnknown": "Schätzung für dieses Modell nicht verfügbar",
   "cost.estimateNotConfigured": "Füge einen KI-Anbieter hinzu, um eine Schätzung zu sehen",
   "cost.estimateNote": "Schätzung auf Basis typischer Token-Nutzung — die tatsächlichen Kosten werden live angezeigt.",
@@ -1960,21 +1961,21 @@ const DE: Dict = {
   "more.companion": "Companion",
   "more.companionSubtitle": "Lokale Sitzungen beobachten, lenken, genehmigen",
   "drawer.workspace": "Arbeitsbereich",
-  "drawer.company": "Unternehmen",
+  "drawer.company": "Arbeitsbereiche",
   "drawer.code": "Code",
   "drawer.settings": "Einstellungen",
   "drawer.menuA11y": "Menü öffnen",
   "drawer.closeA11y": "Menü schließen",
-  "settings.compPairTitle": "Mit deinem Desktop gekoppelt",
+  "settings.compPairTitle": "Desktop-Konto",
   "settings.compPairSub": "Sitzungen sind an dein Konto gebunden — melde dich am Desktop mit demselben Konto an, kein Kopplungsschritt.",
   "settings.compApprovalsTitle": "Freigaben auf diesem Telefon",
   "settings.compApprovalsSub": "Erlauben / ablehnen / steuern von hier. Aus = nur beobachten.",
   "settings.compMotionTitle": "Reduzierte Bewegung",
   "settings.compMotionSub": "Schaltet Endlos-Animationen ab (die Systemeinstellung gewinnt immer).",
-  "settings.compRedactSub": "Geheimnisse bleiben im Stream geschwärzt — Schlüssel und Tokens erreichen dieses Telefon nie.",
+  "settings.compRedactSub": "Der Stream kann sensible Daten enthalten. Prüfe ihn vor dem Teilen; verwalte Schlüssel und Tokens auf deinem Host.",
   "settings.compManagedNote": "Schlüssel, MCP-Server, Hosts und Ausgabenlimits werden in der Desktop-App verwaltet.",
   "companion.approvalsOff": "Freigaben sind auf diesem Telefon deaktiviert — aktiviere sie in den Einstellungen.",
-  "companion.summary": "{total} lokale Sitzung(en) · {running} offene Einträge",
+  "companion.summary": "Lokale Sitzungseinträge: {total} · Offen: {running}",
   "companies.jobsTitle": "Daueraufträge",
   "job.paused": "Pausiert",
   "job.neverRun": "nie gelaufen",
@@ -1985,13 +1986,13 @@ const DE: Dict = {
   "job.stateStalled": "Nie gelaufen",
   "drawer.chat": "Chat",
   "chat.intro": "Eine kurze Frage, beantwortet mit deinen eigenen Provider-Schlüsseln — sie werden in der Cloud aufgelöst und erreichen dieses Telefon nie.",
-  "chat.scopeNote": "Dieser Chat sieht deine Arbeitsbereiche, Läufe und Freigaben NICHT. Nutze dafür die Bildschirme Unternehmen und Code — oder die Desktop-App.",
+  "chat.scopeNote": "Dieser Chat sieht deine Arbeitsbereiche, Läufe und Freigaben nicht. Nutze dafür die Bildschirme Arbeitsbereiche und Code oder die Desktop-App.",
   "chat.placeholder": "Frag einfach…",
   "chat.send": "Senden",
   "chat.thinking": "denkt nach…",
   "chat.desktopNudge": "Brauchst du Tools, Dateien oder eine lange Sitzung? Öffne die Desktop-App — das hier ist die Taschen-Oberfläche.",
   "chat.emptyAnswer": "Das Modell gab eine leere Antwort zurück. Formuliere die Frage anders.",
-  "chat.errNoProvider": "Für deinen Workspace ist noch kein KI-Provider-Schlüssel konfiguriert. Füge einen in der Desktop-App (Einstellungen → Schlüssel-Tresor) oder im Web hinzu und frage erneut.",
+  "chat.errNoProvider": "Für deinen Arbeitsbereich ist noch kein KI-Provider-Schlüssel konfiguriert. Richte ihn in den Arbeitsbereichseinstellungen im Web ein und versuche es erneut.",
   "chat.errOffline": "Braavolabs war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
   "chat.errOfflineBlocked": "Diese KI-Anfrage wird durch deine Einstellung blockiert. Deaktiviere „Neue KI-Anfragen blockieren“ in den Einstellungen, um eine neue Anfrage zu senden.",
   "chat.errRateLimited": "Zu viele Fragen in kurzer Zeit. Warte einen Moment und versuche es erneut.",
@@ -2099,7 +2100,7 @@ const DE: Dict = {
   "dashboard.liveRuns": "Live-Läufe",
   "dashboard.awaitingYou": "Wartet auf dich",
   "dashboard.viewAll": "Alle anzeigen",
-  "workflows.subtitle": "{scheduled} geplant · {total} Läufe diesen Monat",
+  "workflows.subtitle": "Geplant: {scheduled} · Läufe diesen Monat: {total}",
   "workflows.startRunFailed": "Lauf konnte nicht gestartet werden",
   "workflows.stepCount": "{n} Schritte",
   "workflows.runA11y": "{name} ausführen",
@@ -2122,8 +2123,8 @@ const DE: Dict = {
   "status.a11yHintWorkflow": "Öffnet die Detailansicht des Workflows",
   "status.stepCount": "{n} Schritte",
   "companies.noDescription": "Keine Beschreibung",
-  "register.headline": "Erstelle deinen\nArbeitsbereich.",
-  "register.subtitle": "Richte deinen Wächter in unter einer Minute ein.",
+  "register.headline": "Erstelle dein Konto.",
+  "register.subtitle": "Erstelle ein Konto, um auf deine Arbeitsbereiche zuzugreifen.",
   "register.fullName": "Vollständiger Name",
   "register.workspaceName": "Name des Arbeitsbereichs",
   "register.passwordHint": "Passwort (mind. 8 Zeichen)",
@@ -2139,14 +2140,14 @@ const DE: Dict = {
   "register.terms": "Bedingungen",
   "register.and": "und die",
   "register.privacyPolicy": "Datenschutzerklärung",
-  "register.createWorkspace": "Arbeitsbereich erstellen",
+  "register.createWorkspace": "Konto erstellen",
   "register.alreadyOnBraavo": "Schon bei Braavo?",
   "forgot.title": "Passwort\nzurücksetzen",
-  "forgot.body": "Gib die mit deinem Arbeitsbereich verknüpfte E-Mail ein. Wir senden in wenigen Sekunden einen Link zum Zurücksetzen.",
+  "forgot.body": "Gib die E-Mail-Adresse deines Kontos ein, um einen Link zum Zurücksetzen anzufordern.",
   "forgot.sendButton": "Link zum Zurücksetzen senden",
   "forgot.successTitle": "Prüfe deinen Posteingang",
-  "forgot.successBodyPrefix": "Wir haben einen Link zum Zurücksetzen gesendet an",
-  "forgot.successBodySuffix": ". Er läuft in 30 Minuten ab.",
+  "forgot.successBodyPrefix": "Wenn zu dieser Adresse ein passendes Konto besteht, wird ein Link zum Zurücksetzen gesendet an",
+  "forgot.successBodySuffix": ". Der Link zum Zurücksetzen läuft nach 1 Stunde ab.",
   "forgot.resend": "Link erneut senden",
   "forgot.rememberPassword": "Erinnerst du dich an dein Passwort?",
   "forgot.backToSignIn": "Zurück zur Anmeldung",
@@ -2297,8 +2298,8 @@ const DE: Dict = {
   "plans.purchaseSuccess": "Dein {tier}-Plan ist aktiv.",
   "plans.purchaseNeedsAttention": "Dein Kauf wurde verifiziert, aber für dieses Konto ist kein aktiver Plan bestätigt. Stelle Käufe wieder her oder kontaktiere den Support, bevor du erneut kaufst.",
   "plans.openBilling": "Im {store} verwalten",
-  "language.rtlNote": "Arabisch verwendet ein Rechts-nach-links-Layout. Wenn Menüs verrutscht aussehen, beende die App vollständig und öffne sie erneut.",
-  "language.note": "Deine Spracheinstellung wird auf diesem Gerät gespeichert. Sie wirkt sich nicht auf Inhalte aus, die deine KI-Agenten im Web-Dashboard erstellen.",
+  "language.rtlNote": "Diese Sprache verwendet eine andere Layoutrichtung. Schließe und öffne die App erneut, wenn die Menüs noch nicht aktualisiert sind.",
+  "language.note": "Deine Sprachwahl gilt auf diesem Gerät. Sie ändert keine Inhalte, die deine KI-Agenten im Web-Dashboard erstellen.",
   "deleteAccount.warning": "Ihr Benutzerkonto wird dauerhaft gelöscht. Wenn Sie das letzte Mitglied sind, werden auch Ihr Mandant und dessen Unternehmen gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden.",
   "deleteAccount.whatErased": "Was passiert",
   "deleteAccount.bullet1": "Ihr Benutzerdatensatz einschließlich der Anmeldedaten sowie die Ihnen zugeordneten Gerätedatensätze werden gelöscht.",
@@ -2339,6 +2340,8 @@ const DE: Dict = {
 };
 
 const FR: Dict = {
+  "settings.appearanceSaveFailed": "L’apparence a changé pour cette session, mais n’a pas pu être enregistrée sur cet appareil. Sélectionnez-la à nouveau pour réessayer.",
+  "language.saveFailed": "La langue a changé pour cette session, mais n’a pas pu être enregistrée sur cet appareil. Sélectionnez-la à nouveau pour réessayer.",
   "primitive.acquisition": "Acquisition",
   "primitive.sales": "Ventes",
   "primitive.delivery": "Livraison",
@@ -2411,7 +2414,7 @@ const FR: Dict = {
   "consent.updateFailed": "Échec de la mise à jour — réessayez.",
   "consent.privacyLink": "Politique de confidentialité",
   "report.title": "Signaler la sortie",
-  "report.body": "Signalez un contenu IA nuisible, erroné ou indésirable. Chaque signalement est examiné.",
+  "report.body": "Signalez les contenus générés par l’IA qui sont nuisibles, erronés ou indésirables.",
   "report.reason.harmful": "Nuisible",
   "report.reason.inaccurate": "Inexact",
   "report.reason.spam": "Spam",
@@ -2442,7 +2445,7 @@ const FR: Dict = {
   "logout.title": "Se déconnecter",
   "logout.body": "Vous devrez vous reconnecter pour superviser vos espaces de travail.",
   "empty.workspaceTitle": "Bienvenue",
-  "empty.workspaceDesc": "Commencez par un abonnement, puis configurez votre première entreprise IA depuis le web — le flux desktop (~10 min) gère mieux les uploads et les clés BYOK.",
+  "empty.workspaceDesc": "Configurez votre premier espace de travail sur le Web. La configuration peut nécessiter des fichiers et votre propre clé de fournisseur d’IA.",
   "empty.subscribe": "Choisir un plan",
   "empty.openWeb": "Ouvrir le panneau web",
   "empty.alreadySubscribed": "Déjà abonné — ouvrir le web",
@@ -2465,7 +2468,7 @@ const FR: Dict = {
   "settings.openWeb": "Ouvrir le tableau de bord web",
   "settings.helpSupport": "Aide et support",
   "settings.fontLicenses": "Licences des polices",
-  "settings.eraseSubtitle": "Effacer définitivement vos données",
+  "settings.eraseSubtitle": "Suppression du compte et informations sur les données",
   "notifications.title": "Notifications",
   "notifications.approvals": "Approbations",
   "notifications.channelApprovalsDesc": "Décisions de dépense nécessitant votre approbation",
@@ -2494,7 +2497,7 @@ const FR: Dict = {
   // Estimation de coût + jauge de dépense (D3)
   "cost.estimate": "Est. {low}–{high} pour cette exécution",
   "cost.estimateModel": "{model}",
-  "cost.estimateFree": "Gratuit pour cette exécution · s’exécute sur votre propre matériel",
+  "cost.estimateFree": "Point de terminaison auto-hébergé ou personnalisé · vérifiez les coûts auprès de son opérateur",
   "cost.estimateUnknown": "Estimation indisponible pour ce modèle",
   "cost.estimateNotConfigured": "Ajoutez un fournisseur d’IA pour voir une estimation",
   "cost.estimateNote": "Estimation basée sur une utilisation typique de jetons — le coût réel est affiché en direct.",
@@ -2530,21 +2533,21 @@ const FR: Dict = {
   "more.companion": "Companion",
   "more.companionSubtitle": "Observer, orienter et approuver les sessions locales",
   "drawer.workspace": "Espace de travail",
-  "drawer.company": "Entreprise",
+  "drawer.company": "Espaces de travail",
   "drawer.code": "Code",
   "drawer.settings": "Réglages",
   "drawer.menuA11y": "Ouvrir le menu",
   "drawer.closeA11y": "Fermer le menu",
-  "settings.compPairTitle": "Jumelé avec votre ordinateur",
+  "settings.compPairTitle": "Compte de bureau",
   "settings.compPairSub": "Les sessions sont liées à votre compte — connectez-vous avec le même compte sur l'ordinateur, aucune étape de jumelage.",
   "settings.compApprovalsTitle": "Approbations sur ce téléphone",
   "settings.compApprovalsSub": "Autoriser / refuser / orienter d'ici. Désactivé = observation seule.",
   "settings.compMotionTitle": "Mouvement réduit",
   "settings.compMotionSub": "Désactive les animations en boucle (le réglage du système l'emporte toujours).",
-  "settings.compRedactSub": "Les secrets restent masqués dans le flux — les clés et jetons n'atteignent jamais ce téléphone.",
+  "settings.compRedactSub": "Le flux peut contenir des données sensibles. Vérifiez-le avant de le partager ; gérez les clés et les jetons sur votre ordinateur hôte.",
   "settings.compManagedNote": "Les clés, serveurs MCP, hôtes et plafonds de dépenses se gèrent dans l'app de bureau.",
   "companion.approvalsOff": "Les approbations sont désactivées sur ce téléphone — activez-les dans les Réglages.",
-  "companion.summary": "{total} session(s) locale(s) · {running} enregistrements ouverts",
+  "companion.summary": "Enregistrements de sessions locales : {total} · Ouverts : {running}",
   "companies.jobsTitle": "Tâches permanentes",
   "job.paused": "En pause",
   "job.neverRun": "jamais exécuté",
@@ -2555,13 +2558,13 @@ const FR: Dict = {
   "job.stateStalled": "Jamais exécuté",
   "drawer.chat": "Chat",
   "chat.intro": "Une question rapide, traitée avec vos propres clés de fournisseur : elles sont résolues dans le cloud et n'atteignent jamais ce téléphone.",
-  "chat.scopeNote": "Ce chat ne voit PAS vos espaces de travail, exécutions ni approbations. Pour cela, utilisez les écrans Entreprise et Code — ou l'app de bureau.",
+  "chat.scopeNote": "Ce chat ne voit pas vos espaces de travail, exécutions ni approbations. Pour cela, utilisez les écrans Espaces de travail et Code, ou l’application de bureau.",
   "chat.placeholder": "Posez votre question…",
   "chat.send": "Envoyer",
   "chat.thinking": "réflexion…",
   "chat.desktopNudge": "Besoin d'outils, de fichiers ou d'une longue session ? Ouvrez l'app de bureau — ici c'est la surface de poche.",
   "chat.emptyAnswer": "Le modèle a renvoyé une réponse vide. Essayez de reformuler la question.",
-  "chat.errNoProvider": "Aucune clé de fournisseur IA n'est encore configurée pour votre espace. Ajoutez-en une dans l'app de bureau (Réglages → Coffre de clés) ou sur le web, puis redemandez.",
+  "chat.errNoProvider": "Aucune clé de fournisseur IA n’est encore configurée pour votre espace de travail. Configurez-la dans les paramètres de l’espace de travail sur le web, puis réessayez.",
   "chat.errOffline": "Impossible de joindre Braavolabs. Vérifiez votre connexion et réessayez.",
   "chat.errOfflineBlocked": "Cette requête IA est bloquée par votre réglage. Désactivez « Bloquer les nouvelles requêtes IA » dans les Réglages pour envoyer une nouvelle requête.",
   "chat.errRateLimited": "Trop de questions en peu de temps. Attendez un instant et réessayez.",
@@ -2669,7 +2672,7 @@ const FR: Dict = {
   "dashboard.liveRuns": "Exécutions en direct",
   "dashboard.awaitingYou": "En attente de vous",
   "dashboard.viewAll": "Voir tout",
-  "workflows.subtitle": "{scheduled} planifiés · {total} exécutions ce mois-ci",
+  "workflows.subtitle": "Planifiés : {scheduled} · Exécutions ce mois-ci : {total}",
   "workflows.startRunFailed": "Impossible de démarrer l'exécution",
   "workflows.stepCount": "{n} étapes",
   "workflows.runA11y": "Exécuter {name}",
@@ -2692,8 +2695,8 @@ const FR: Dict = {
   "status.a11yHintWorkflow": "Ouvre l'écran de détails du workflow",
   "status.stepCount": "{n} étapes",
   "companies.noDescription": "Aucune description",
-  "register.headline": "Créez votre\nespace de travail.",
-  "register.subtitle": "Lancez votre sentinelle en moins d'une minute.",
+  "register.headline": "Créez votre compte.",
+  "register.subtitle": "Créez un compte pour accéder à vos espaces de travail.",
   "register.fullName": "Nom complet",
   "register.workspaceName": "Nom de l'espace de travail",
   "register.passwordHint": "Mot de passe (8 caractères min.)",
@@ -2709,14 +2712,14 @@ const FR: Dict = {
   "register.terms": "Conditions",
   "register.and": "et la",
   "register.privacyPolicy": "Politique de confidentialité",
-  "register.createWorkspace": "Créer l'espace de travail",
+  "register.createWorkspace": "Créer un compte",
   "register.alreadyOnBraavo": "Déjà sur Braavo ?",
   "forgot.title": "Réinitialiser le\nmot de passe",
-  "forgot.body": "Saisissez l'e-mail lié à votre espace de travail. Nous enverrons un lien de réinitialisation dans quelques secondes.",
+  "forgot.body": "Saisissez l’adresse e-mail de votre compte pour demander un lien de réinitialisation.",
   "forgot.sendButton": "Envoyer le lien de réinitialisation",
   "forgot.successTitle": "Vérifiez votre boîte de réception",
-  "forgot.successBodyPrefix": "Nous avons envoyé un lien de réinitialisation à",
-  "forgot.successBodySuffix": ". Il expire dans 30 minutes.",
+  "forgot.successBodyPrefix": "Si cette adresse correspond à un compte éligible, un lien de réinitialisation sera envoyé à",
+  "forgot.successBodySuffix": ". Le lien de réinitialisation expire au bout de 1 heure.",
   "forgot.resend": "Renvoyer le lien",
   "forgot.rememberPassword": "Vous vous souvenez de votre mot de passe ?",
   "forgot.backToSignIn": "Retour à la connexion",
@@ -2867,8 +2870,8 @@ const FR: Dict = {
   "plans.purchaseSuccess": "Votre forfait {tier} est actif.",
   "plans.purchaseNeedsAttention": "Votre achat a été vérifié, mais aucun forfait actif n’est confirmé pour ce compte. Restaurez les achats ou contactez l’assistance avant de racheter.",
   "plans.openBilling": "Gérer via {store}",
-  "language.rtlNote": "L'arabe utilise une mise en page de droite à gauche. Si les menus semblent décalés, forcez la fermeture de l'app et rouvrez-la.",
-  "language.note": "Votre préférence de langue est enregistrée sur cet appareil. Elle n'affecte pas le contenu généré par vos agents IA sur le tableau de bord web.",
+  "language.rtlNote": "Cette langue utilise un autre sens de mise en page. Fermez et rouvrez l’application si les menus n’ont pas changé.",
+  "language.note": "Votre choix de langue s’applique sur cet appareil. Il ne change pas le contenu généré par vos agents IA dans le tableau de bord Web.",
   "deleteAccount.warning": "Votre compte utilisateur sera définitivement supprimé. Si vous êtes le dernier membre, votre tenant et ses entreprises seront également supprimés. Cette action est irréversible.",
   "deleteAccount.whatErased": "Ce qui se passe",
   "deleteAccount.bullet1": "Votre enregistrement utilisateur, y compris les données de connexion, et les enregistrements d'appareils qui vous sont liés sont supprimés.",
@@ -2909,6 +2912,8 @@ const FR: Dict = {
 };
 
 const AR: Dict = {
+  "settings.appearanceSaveFailed": "تغيّر المظهر لهذه الجلسة، لكن تعذّر حفظه على هذا الجهاز. اختره مرة أخرى لإعادة المحاولة.",
+  "language.saveFailed": "تغيّرت اللغة لهذه الجلسة، لكن تعذّر حفظها على هذا الجهاز. اخترها مرة أخرى لإعادة المحاولة.",
   "primitive.acquisition": "اكتساب العملاء",
   "primitive.sales": "المبيعات",
   "primitive.delivery": "التسليم",
@@ -2981,7 +2986,7 @@ const AR: Dict = {
   "consent.updateFailed": "تعذّر التحديث — حاول مجددًا.",
   "consent.privacyLink": "سياسة الخصوصية",
   "report.title": "الإبلاغ عن المخرجات",
-  "report.body": "أبلغ عن محتوى ذكاء اصطناعي ضار أو خاطئ أو غير مرغوب. نراجع كل بلاغ.",
+  "report.body": "أبلِغ عن محتوى مولّد بالذكاء الاصطناعي يكون ضارًا أو خاطئًا أو غير مرغوب فيه.",
   "report.reason.harmful": "ضار",
   "report.reason.inaccurate": "غير دقيق",
   "report.reason.spam": "بريد مزعج",
@@ -3012,7 +3017,7 @@ const AR: Dict = {
   "logout.title": "تسجيل الخروج",
   "logout.body": "ستحتاج إلى تسجيل الدخول مرة أخرى لمراقبة مساحات عملك.",
   "empty.workspaceTitle": "أهلاً بك",
-  "empty.workspaceDesc": "ابدأ باشتراك ثم أعدّ شركتك الأولى للذكاء الاصطناعي من لوحة الويب — التدفق المكتبي (~١٠ دقائق) يتعامل مع رفع الملفات ومفاتيح BYOK بشكل أفضل من الهاتف.",
+  "empty.workspaceDesc": "أعِدّ مساحة عملك الأولى عبر الويب. قد يتطلب الإعداد رفع ملفات ومفتاح مزوّد الذكاء الاصطناعي الخاص بك.",
   "empty.subscribe": "اختر خطة",
   "empty.openWeb": "افتح لوحة الويب",
   "empty.alreadySubscribed": "مشترك بالفعل — افتح الويب",
@@ -3035,7 +3040,7 @@ const AR: Dict = {
   "settings.openWeb": "افتح لوحة الويب",
   "settings.helpSupport": "المساعدة والدعم",
   "settings.fontLicenses": "تراخيص الخطوط",
-  "settings.eraseSubtitle": "حذف بياناتك نهائيًا",
+  "settings.eraseSubtitle": "حذف الحساب ومعلومات البيانات",
   "notifications.title": "الإشعارات",
   "notifications.approvals": "الموافقات",
   "notifications.channelApprovalsDesc": "قرارات الإنفاق التي تحتاج إلى موافقتك",
@@ -3064,7 +3069,7 @@ const AR: Dict = {
   // تقدير التكلفة + مقياس الإنفاق (D3)
   "cost.estimate": "تقدير {low}–{high} لهذا التشغيل",
   "cost.estimateModel": "{model}",
-  "cost.estimateFree": "مجاني لهذا التشغيل · يعمل على جهازك الخاص",
+  "cost.estimateFree": "نقطة اتصال مستضافة ذاتيًا أو مخصّصة · تحقّق من تكاليف مشغّلها",
   "cost.estimateUnknown": "التقدير غير متاح لهذا النموذج",
   "cost.estimateNotConfigured": "أضف مزوّد ذكاء اصطناعي لرؤية التقدير",
   "cost.estimateNote": "تقدير مبني على الاستخدام النموذجي للرموز — تظهر التكلفة الفعلية مباشرة.",
@@ -3100,38 +3105,38 @@ const AR: Dict = {
   "more.companion": "Companion",
   "more.companionSubtitle": "راقب الجلسات المحلية ووجّهها ووافق عليها",
   "drawer.workspace": "مساحة العمل",
-  "drawer.company": "الشركة",
+  "drawer.company": "مساحات العمل",
   "drawer.code": "البرمجة",
   "drawer.settings": "الإعدادات",
   "drawer.menuA11y": "افتح القائمة",
   "drawer.closeA11y": "أغلق القائمة",
-  "settings.compPairTitle": "مقترن بسطح المكتب",
+  "settings.compPairTitle": "حساب تطبيق سطح المكتب",
   "settings.compPairSub": "الجلسات مرتبطة بحسابك — سجّل الدخول بالحساب نفسه على سطح المكتب، دون خطوة اقتران.",
   "settings.compApprovalsTitle": "الموافقات على هذا الهاتف",
   "settings.compApprovalsSub": "اسمح / ارفض / وجّه من هنا. الإيقاف = مشاهدة فقط.",
   "settings.compMotionTitle": "تقليل الحركة",
   "settings.compMotionSub": "يوقف الرسوم المتحركة المتكررة (إعداد النظام يفوز دائمًا).",
-  "settings.compRedactSub": "تبقى الأسرار محجوبة في البث — المفاتيح والرموز لا تصل إلى هذا الهاتف أبدًا.",
+  "settings.compRedactSub": "قد يتضمن البث بيانات حساسة. تحقّق منه قبل مشاركته، وأدِر المفاتيح والرموز على الجهاز المضيف.",
   "settings.compManagedNote": "تُدار المفاتيح وخوادم MCP والمضيفون وحدود الإنفاق في تطبيق سطح المكتب.",
   "companion.approvalsOff": "الموافقات متوقفة على هذا الهاتف — فعّلها من الإعدادات.",
-  "companion.summary": "{total} جلسة محلية · {running} سجل مفتوح",
+  "companion.summary": "سجلات الجلسات المحلية: {total} · المفتوحة: {running}",
   "companies.jobsTitle": "المهام الدائمة",
-  "job.paused": "موقوف",
+  "job.paused": "متوقف مؤقتًا",
   "job.neverRun": "لم يعمل قط",
   "job.manual": "يدوي",
   "job.stateScheduled": "مجدول",
   "job.stateManual": "يدوي",
-  "job.statePaused": "موقوف",
+  "job.statePaused": "متوقف مؤقتًا",
   "job.stateStalled": "لم يعمل قط",
   "drawer.chat": "المحادثة",
   "chat.intro": "سؤال سريع، تتم الإجابة عنه بمفاتيح مزوّدك أنت — تُحلّ في السحابة ولا تصل إلى هذا الهاتف أبدًا.",
-  "chat.scopeNote": "هذه المحادثة لا ترى مساحات عملك ولا التشغيلات ولا الموافقات. لتلك، استخدم شاشتَي الشركة والبرمجة — أو تطبيق سطح المكتب.",
+  "chat.scopeNote": "هذه المحادثة لا ترى مساحات عملك ولا عمليات التشغيل ولا الموافقات. استخدم لذلك شاشتَي مساحات العمل والبرمجة أو تطبيق سطح المكتب.",
   "chat.placeholder": "اسأل ما تريد…",
   "chat.send": "إرسال",
   "chat.thinking": "يفكّر…",
   "chat.desktopNudge": "تحتاج أدوات أو ملفات أو جلسة طويلة؟ افتح تطبيق سطح المكتب — هذه واجهة الجيب.",
   "chat.emptyAnswer": "أعاد النموذج ردًا فارغًا. جرّب إعادة صياغة السؤال.",
-  "chat.errNoProvider": "لا يوجد بعد مفتاح مزوّد ذكاء اصطناعي مُهيّأ لمساحتك. أضِف واحدًا من تطبيق سطح المكتب (الإعدادات → خزنة المفاتيح) أو من الويب، ثم اسأل مرة أخرى.",
+  "chat.errNoProvider": "لم يُضبط مفتاح مزوّد ذكاء اصطناعي لمساحة عملك بعد. اضبطه في إعدادات مساحة العمل على الويب، ثم حاول مجددًا.",
   "chat.errOffline": "تعذّر الوصول إلى Braavolabs. تحقّق من اتصالك وحاول مرة أخرى.",
   "chat.errOfflineBlocked": "إعدادك يحظر طلب الذكاء الاصطناعي هذا. أوقف «حظر طلبات الذكاء الاصطناعي الجديدة» في الإعدادات لإرسال طلب جديد.",
   "chat.errRateLimited": "أسئلة كثيرة في وقت قصير. انتظر لحظة وحاول مرة أخرى.",
@@ -3164,7 +3169,7 @@ const AR: Dict = {
   "deleteAccount.dismissResult": "المتابعة إلى تسجيل الدخول",
   "deleteAccount.confirmPlaceholder": "حذف",
   "plans.title": "الخطط",
-  "plans.subtitle": "اشترك عبر {store}. يُطبّق اشتراكك تلقائيًا في التطبيق الموثّق.",
+  "plans.subtitle": "اشترك عبر {store}. يُطبّق اشتراكك تلقائيًا داخل التطبيق الذي سجّلت الدخول إليه.",
   "plans.inferenceNotIncluded": "تكلفة الاستدلال غير مشمولة.",
   "plans.byokLocalCost": "اربط BYOK مملوكًا للمستأجر أو مزودًا محليًا؛ تكاليف المزود عليك.",
   "plans.loading": "جارٍ تحميل المتجر…",
@@ -3239,7 +3244,7 @@ const AR: Dict = {
   "dashboard.liveRuns": "عمليات التشغيل المباشرة",
   "dashboard.awaitingYou": "بانتظارك",
   "dashboard.viewAll": "عرض الكل",
-  "workflows.subtitle": "{scheduled} مجدولة · {total} عمليات تشغيل هذا الشهر",
+  "workflows.subtitle": "المجدولة: {scheduled} · عمليات التشغيل هذا الشهر: {total}",
   "workflows.startRunFailed": "تعذّر بدء عملية التشغيل",
   "workflows.stepCount": "{n} خطوة",
   "workflows.runA11y": "تشغيل {name}",
@@ -3262,8 +3267,8 @@ const AR: Dict = {
   "status.a11yHintWorkflow": "يفتح شاشة تفاصيل سير العمل",
   "status.stepCount": "{n} خطوة",
   "companies.noDescription": "لا يوجد وصف",
-  "register.headline": "أنشئ مساحة\nعملك.",
-  "register.subtitle": "شغّل حارسك في أقل من دقيقة.",
+  "register.headline": "أنشئ حسابك.",
+  "register.subtitle": "أنشئ حسابًا للوصول إلى مساحات عملك.",
   "register.fullName": "الاسم الكامل",
   "register.workspaceName": "اسم مساحة العمل",
   "register.passwordHint": "كلمة المرور (8 أحرف على الأقل)",
@@ -3279,14 +3284,14 @@ const AR: Dict = {
   "register.terms": "الشروط",
   "register.and": "و",
   "register.privacyPolicy": "سياسة الخصوصية",
-  "register.createWorkspace": "إنشاء مساحة العمل",
+  "register.createWorkspace": "إنشاء حساب",
   "register.alreadyOnBraavo": "هل أنت بالفعل على Braavo؟",
   "forgot.title": "إعادة تعيين\nكلمة المرور",
-  "forgot.body": "أدخل البريد الإلكتروني المرتبط بمساحة عملك. سنرسل رابط إعادة التعيين خلال ثوانٍ قليلة.",
+  "forgot.body": "أدخل البريد المرتبط بحسابك لطلب رابط إعادة التعيين.",
   "forgot.sendButton": "إرسال رابط إعادة التعيين",
   "forgot.successTitle": "تحقق من بريدك الوارد",
-  "forgot.successBodyPrefix": "أرسلنا رابط إعادة التعيين إلى",
-  "forgot.successBodySuffix": ". تنتهي صلاحيته خلال 30 دقيقة.",
+  "forgot.successBodyPrefix": "إذا كان لهذا العنوان حساب مؤهّل، فسيُرسل رابط إعادة التعيين إلى",
+  "forgot.successBodySuffix": ". تنتهي صلاحية رابط إعادة التعيين خلال ساعة واحدة.",
   "forgot.resend": "إعادة إرسال الرابط",
   "forgot.rememberPassword": "هل تتذكر كلمة المرور؟",
   "forgot.backToSignIn": "العودة إلى تسجيل الدخول",
@@ -3322,7 +3327,7 @@ const AR: Dict = {
   "more.sectionMonitor": "المراقبة",
   "more.sectionAccount": "الحساب",
   "companyDetail.running": "قيد التشغيل",
-  "companyDetail.paused": "متوقف",
+  "companyDetail.paused": "متوقف مؤقتًا",
   "companyDetail.agentCount": "{n} وكلاء",
   "companyDetail.agents": "الوكلاء",
   "companyDetail.liveActivity": "النشاط المباشر",
@@ -3437,8 +3442,8 @@ const AR: Dict = {
   "plans.purchaseSuccess": "باقة {tier} نشطة.",
   "plans.purchaseNeedsAttention": "تم التحقق من عملية الشراء، لكن لم يتم تأكيد خطة نشطة لهذا الحساب. استرد المشتريات أو تواصل مع الدعم قبل الشراء مجددًا.",
   "plans.openBilling": "إدارة الاشتراك عبر {store}",
-  "language.rtlNote": "تستخدم العربية تخطيطًا من اليمين إلى اليسار. إذا بدت القوائم غير صحيحة، فأغلق التطبيق تمامًا ثم أعد فتحه.",
-  "language.note": "يُحفظ تفضيل اللغة على هذا الجهاز. ولا يؤثر على المحتوى الذي تنشئه وكلاء الذكاء الاصطناعي في لوحة التحكم على الويب.",
+  "language.rtlNote": "تستخدم هذه اللغة اتجاهًا مختلفًا للتخطيط. أغلق التطبيق وأعد فتحه إذا لم تتحدّث القوائم.",
+  "language.note": "يُطبّق اختيار اللغة على هذا الجهاز. ولا يؤثر في المحتوى الذي تنشئه وكلاء الذكاء الاصطناعي في لوحة الويب.",
   "deleteAccount.warning": "سيُحذف حساب المستخدم الخاص بك نهائيًا. إذا كنت آخر عضو، فسيُحذف المستأجر والشركات التابعة له أيضًا. لا يمكن التراجع عن هذا الإجراء.",
   "deleteAccount.whatErased": "ما الذي يحدث",
   "deleteAccount.bullet1": "يُحذف سجل المستخدم الخاص بك، بما فيه تفاصيل تسجيل الدخول، وسجلات الأجهزة المرتبطة بك.",
@@ -3478,13 +3483,15 @@ const AR: Dict = {
   "companion.commandUnknown": "النتيجة غير معروفة. تحقق من الجلسة المحلية قبل إعادة المحاولة.",
 };
 
-const DICTIONARIES: Record<Locale, Dict> = { tr: TR, en: EN, "es-419": ES, "pt-BR": PT_BR, de: DE, fr: FR, ja: JA, ar: AR };
+const DICTIONARIES: Record<Locale, Dict> = { tr: TR, en: EN, "es-419": ES, "pt-BR": PT_BR, de: DE, fr: FR, ja: JA, ar: AR, it: IT, ko: KO, id: ID, pl: PL, hi: HI, "zh-Hans": ZH_HANS };
 
 // ── Active-locale state + subscribers ───────────────────────
 
 const STORAGE_KEY = "braavolabs:locale";
 let activeLocale: Locale = "en";
 let localeRevision = 0;
+let localeWrites = Promise.resolve();
+let localePersistenceFailed = false;
 const subscribers = new Set<() => void>();
 
 function notify() {
@@ -3554,6 +3561,7 @@ export function formatDate(
   options?: Intl.DateTimeFormatOptions,
 ): string {
   const d = date instanceof Date ? date : new Date(date);
+  if (!Number.isFinite(d.getTime())) return "—";
   try {
     return d.toLocaleDateString(activeLocale, options);
   } catch {
@@ -3566,9 +3574,16 @@ export function setLocale(requested: Locale | "es", options: { persist?: boolean
   const next = resolveLocale(requested);
   if (!next) return;
   localeRevision++;
+  const revision = localeRevision;
   activeLocale = next;
+  localePersistenceFailed = false;
   if (options.persist) {
-    AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
+    // Serialize native writes: an older tap must never finish after the last.
+    localeWrites = localeWrites.then(() => AsyncStorage.setItem(STORAGE_KEY, next)).then(() => {
+      if (localeRevision === revision) { localePersistenceFailed = false; notify(); }
+    }).catch(() => {
+      if (localeRevision === revision) { localePersistenceFailed = true; notify(); }
+    });
   }
   // RTL flip — the layout direction only takes effect after a restart
   // (Expo Router rehydrates layout once). Always set forceRTL to match
@@ -3604,15 +3619,20 @@ const PLACEHOLDER_RE = /\{(\w+)\}/g;
 
 function interpolate(template: string, vars?: Record<string, string | number>): string {
   if (!vars) return template;
-  return template.replace(PLACEHOLDER_RE, (_, name) =>
-    Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : `{${name}}`,
-  );
+  return template.replace(PLACEHOLDER_RE, (_, name) => {
+    if (!Object.prototype.hasOwnProperty.call(vars, name)) return `{${name}}`;
+    const value = vars[name];
+    if (typeof value !== "number") return String(value);
+    if (!Number.isFinite(value)) return "—";
+    try { return new Intl.NumberFormat(activeLocale, { useGrouping: false, maximumFractionDigits: 20 }).format(value); }
+    catch { return String(value); }
+  });
 }
 
 export function t(key: string, vars?: Record<string, string | number>): string {
   const active = DICTIONARIES[activeLocale];
   const fallback = DICTIONARIES.en;
-  const raw = active[key] ?? fallback[key] ?? key;
+  const raw = pluralMessage(activeLocale, key, vars?.n) ?? active[key] ?? fallback[key] ?? key;
   // Inject the platform-appropriate store / console names for any string
   // using the {store} / {storeConsole} placeholders (Apple 2.3.10). The
   // guard keeps the common no-placeholder path allocation-free.
@@ -3709,6 +3729,16 @@ export function useLocale(): Locale {
     () => "en",
   );
 }
+
+export function useLocalePersistenceFailed(): boolean {
+  return useSyncExternalStore(
+    (cb) => { subscribers.add(cb); return () => subscribers.delete(cb); },
+    getLocalePersistenceFailed,
+    () => false,
+  );
+}
+
+export function getLocalePersistenceFailed(): boolean { return localePersistenceFailed; }
 
 /**
  * Convenience hook returning a stable `t(key, vars)` function that

@@ -1,0 +1,57 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("react-native", () => ({ Platform: { OS: "ios" }, I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() } }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) } }));
+import { t, setLocale, SUPPORTED_LOCALES, formatDate } from "./i18n";
+import { cardinalCategory, pluralMessage } from "./localePlural";
+import { currency, percent, compactNumber } from "./format";
+import { timeAgo, timeUntil } from "./timeAgo";
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setLocale("en", { persist: false }); });
+
+describe("actual fourteen-locale lookup, cardinal and display contracts", () => {
+  it.each(SUPPORTED_LOCALES)("%s preserves numbers, dates, missing values and important actions", locale => {
+    setLocale(locale, { persist: false });
+    for (const key of ["common.loading", "common.retry", "status.unknown", "companion.commandUnknown", "companion.commandRequested", "consent.body", "deleteAccount.bullet4", "settings.appearanceSaveFailed", "language.saveFailed"]) expect(t(key)).not.toBe(key);
+    expect(t("deleteAccount.bullet4")).toContain("App Store");
+    expect(t("companion.historyLimited")).toContain("500");
+    expect(currency(null)).toBe("—"); expect(currency(0)).not.toBe("—");
+    expect(currency(1234.5)).toBe(new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(1234.5));
+    expect(percent(.25)).toBe(new Intl.NumberFormat(locale, { style: "percent", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(.25));
+    expect(compactNumber(undefined)).toBe("—"); expect(formatDate("bad")).toBe("—");
+    expect(formatDate("2026-10-20T12:00:00Z", { timeZone: "UTC" })).toBe(new Date("2026-10-20T12:00:00Z").toLocaleDateString(locale, { timeZone: "UTC" }));
+  });
+  it.each([[0,"many"],[1,"one"],[2,"few"],[5,"many"],[12,"many"],[21,"many"],[22,"few"],[1.5,"other"]] as const)("Polish %s is %s in Intl and fallback", (n, category) => {
+    expect(cardinalCategory("pl", n)).toBe(category);
+    vi.stubGlobal("Intl", {}); expect(cardinalCategory("pl", n)).toBe(category);
+  });
+  it.each([[0,"zero"],[1,"one"],[2,"two"],[3,"few"],[11,"many"],[100,"other"],[1.5,"other"]] as const)("Arabic %s is %s in Intl and fallback", (n, category) => {
+    expect(cardinalCategory("ar", n)).toBe(category);
+    vi.stubGlobal("Intl", {}); expect(cardinalCategory("ar", n)).toBe(category);
+  });
+  it("routes actual step/agent/workspace/event messages through Polish and Arabic forms", () => {
+    setLocale("pl", { persist: false });
+    expect(t("workflows.stepCount", { n: 1 })).toBe("1 krok");
+    expect(t("status.stepCount", { n: 2 })).toBe("2 kroki");
+    expect(t("workflowDetail.stepCount", { n: 5 })).toBe("5 kroków");
+    expect(t("companies.agentCount", { n: 22 })).toBe("22 agenci");
+    expect(t("companies.count", { n: 1 })).toBe("1 obszar roboczy");
+    setLocale("ar", { persist: false });
+    expect(t("workflows.stepCount", { n: 0 })).toBe("لا خطوات");
+    expect(t("status.stepCount", { n: 2 })).toBe("خطوتان");
+    expect(t("companies.agentCount", { n: 1 })).toBe("وكيل واحد");
+    expect(t("risks.eventCount", { n: 3 })).toBe(`${new Intl.NumberFormat("ar").format(3)} أحداث`);
+    expect(pluralMessage("pl", "unknown", 1)).toBeNull();
+    expect(pluralMessage("pl", "status.stepCount", NaN)).toBeNull();
+  });
+  it("keeps ordinal step labels separate from cardinal counts", () => {
+    setLocale("en", { persist: false });
+    expect(t("status.stepCount", { n: 1 })).toBe("1 step");
+    expect(t("workflowDetail.stepFallback", { n: 2 })).toBe("Step 2");
+    expect(t("status.stepCount", { n: 2 })).toBe("2 steps");
+  });
+  it("does not turn invalid or future timestamps into NaN years or a fake just-now", () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-20T12:00:00Z"));
+    expect(timeAgo("invalid")).toBe("—");
+    expect(timeUntil("invalid")).toBeNull();
+    expect(timeAgo("2026-10-20T12:05:00Z")).toBe("in 5m");
+  });
+});

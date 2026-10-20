@@ -15,6 +15,7 @@ export function SectionHead({ title, action, onAction }: SectionHeadProps) {
     <View
       style={{
         flexDirection: "row",
+        flexWrap: "wrap",
         alignItems: "center",
         justifyContent: "space-between",
         paddingHorizontal: 4,
@@ -28,13 +29,16 @@ export function SectionHead({ title, action, onAction }: SectionHeadProps) {
           fontWeight: "600",
           fontSize: 14,
           color: colors.textSecondary,
-          letterSpacing: 1.2,
+          letterSpacing: 0,
+          flexShrink: 1,
         }}
       >
         {title}
       </Text>
       {action && (
-        <Pressable hitSlop={8} onPress={onAction}>
+        <Pressable accessibilityRole="button" accessibilityLabel={action}
+          disabled={!onAction} accessibilityState={{ disabled: !onAction }}
+          style={{ minWidth: 48, minHeight: 48, justifyContent: "center" }} onPress={onAction}>
           <Text
             style={{
               fontSize: 12,

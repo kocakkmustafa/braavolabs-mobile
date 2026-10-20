@@ -15,6 +15,7 @@ import { api, ApiError, OfflineBlockedError, setAuthSessionAccessor, setOfflineM
 import { SUPPORTED_LOCALES, setLocale, t, errorMessage } from "./i18n";
 import * as protocol from "./companion";
 import { companionMotion, companionMotionStatus, runMotion } from "./brandMotion";
+import { currency } from "./format";
 
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
 function nodes(value: unknown): Node[] {
@@ -68,7 +69,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     useMemo: (fn: () => unknown) => fn(), useEffect: vi.fn(),
     useFocusPoll: (fn: () => Promise<void>, opts: { enabled: boolean }) => { load = fn; pollEnabled = opts.enabled; },
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol,
-    companionMotion, companionMotionStatus, runMotion,
+    companionMotion, companionMotionStatus, runMotion, currency,
     withOfflineFallback: async (action: () => Promise<unknown>) => ({ ran: true, result: await action() }),
     Haptics: { notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
     Alert: { alert }, Platform: { OS: "ios" }, radii: {},

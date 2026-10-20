@@ -6,6 +6,14 @@ function formattedNumber(value: number, options: Intl.NumberFormatOptions, fallb
   catch { return fallback; }
 }
 
+function knownNumber(value: unknown): number | null {
+  if (value === null || value === undefined || typeof value === "boolean" ||
+      (typeof value !== "number" && typeof value !== "string") ||
+      typeof value === "string" && value.trim() === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
 /**
  * Coerce an unknown numeric input to a finite number.
  *
@@ -21,17 +29,20 @@ export function toFiniteNumber(value: unknown): number {
 }
 
 export function currency(value: number | string | null | undefined, fractionDigits = 2): string {
-  const number = toFiniteNumber(value);
+  const number = knownNumber(value);
+  if (number === null) return "—";
   return formattedNumber(number, { style: "currency", currency: "USD", minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }, `USD ${number.toFixed(fractionDigits)}`);
 }
 
 export function percent(ratio: number | string | null | undefined, fractionDigits = 0): string {
-  const number = toFiniteNumber(ratio);
+  const number = knownNumber(ratio);
+  if (number === null) return "—";
   return formattedNumber(number, { style: "percent", minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }, `${(number * 100).toFixed(fractionDigits)}%`);
 }
 
 export function compactNumber(n: number | string | null | undefined): string {
-  const number = toFiniteNumber(n);
+  const number = knownNumber(n);
+  if (number === null) return "—";
   return formattedNumber(number, { notation: "compact", maximumFractionDigits: 1 }, String(number));
 }
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { useTheme } from "../lib/useTheme";
+import { validSeries } from "../lib/chartPresentation";
 
 interface SparkLineProps {
   data: number[];
@@ -28,7 +29,7 @@ export function SparkLine({
   const color = customColor ?? colors.primaryContainer;
   const [width, setWidth] = useState(0);
 
-  if (data.length < 2 || width === 0) {
+  if (!validSeries(data) || width <= 0) {
     return (
       <View
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
@@ -67,7 +68,7 @@ export function SparkLine({
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       style={{ width: "100%", height }}
     >
-      <Svg width={width} height={height}>
+      <Svg accessible={false} width={width} height={height}>
         <Defs>
           <LinearGradient id="spark-fill" x1="0" x2="0" y1="0" y2="1">
             <Stop offset="0" stopColor={color} stopOpacity={0.3} />

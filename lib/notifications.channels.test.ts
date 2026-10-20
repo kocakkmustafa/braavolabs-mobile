@@ -22,6 +22,12 @@ import { refreshAndroidChannelLabels, registerForPushNotifications, resolvePushT
 
 const ids = ["approvals", "risks", "default"];
 const names = {
+  it: ["Approvazioni", "Protezione dai rischi", "Attività"],
+  ko: ["승인", "위험 보호", "활동"],
+  id: ["Persetujuan", "Perlindungan risiko", "Aktivitas"],
+  pl: ["Zatwierdzenia", "Ochrona przed ryzykiem", "Aktywność"],
+  hi: ["मंज़ूरियाँ", "जोखिम सुरक्षा", "गतिविधि"],
+  "zh-Hans": ["审批", "风险防护", "活动"],
 "pt-BR": ["Aprovações","Risk Shield","Atividade"],
 "ja": ["承認","Risk Shield","アクティビティ"],
   en: ["Approvals", "Risk Shield", "Activity"],

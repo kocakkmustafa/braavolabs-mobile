@@ -33,7 +33,13 @@
           "de",
           "fr",
           "ja",
-          "ar"
+          "ar",
+          "it",
+          "ko",
+          "id",
+          "pl",
+          "hi",
+          "zh-Hans"
         ]
       },
       "privacyManifests": {

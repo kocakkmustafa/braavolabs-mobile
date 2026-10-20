@@ -81,6 +81,7 @@ function fixture() {
   const context = {
     ...Object.fromEntries(nativeNames.map(name => [name, name])), ...selection, AbortController,
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => (key: string) => key,
+    useReducedMotion: () => true,
     useSafeAreaInsets: () => ({ bottom: 0 }), Platform: { OS: "ios" },
     useAppStore: Object.assign((select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()), { getState: app.useAppStore.getState }),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
@@ -111,6 +112,12 @@ function fixture() {
 }
 
 describe("actual Ask model picker and source flows", () => {
+  it("preserves the disabled send state and a 48-point touch target", () => {
+    const f = fixture(), button = f.sendButton();
+    expect(button.props.disabled).toBe(true);
+    expect(button.props.accessibilityState.disabled).toBe(true);
+    expect(button.props.style).toMatchObject({width:48,height:48});
+  });
   it("keeps Automatic default and displays the actual automatic result model", async () => {
     const f = fixture();
     expect(f.pickerProps().selection).toBeNull(); expect(fetcher).not.toHaveBeenCalled();
@@ -118,6 +125,13 @@ describe("actual Ask model picker and source flows", () => {
     await f.send("question");
     expect(String(fetcher.mock.calls[0][0])).toMatch(/\/research\/cascade$/);
     expect(app.useAppStore.getState().chatMessages.at(-1)).toMatchObject({ role: "assistant", meta: "ACTUAL_AUTO · actual-auto-model · $0" });
+  });
+
+  it("does not label a successful answer with missing cost as a free request", async () => {
+    const f = fixture();
+    fetcher.mockResolvedValueOnce(response({ answer: "answer", provider: "ACTUAL_AUTO", model: "actual-auto-model" }));
+    await f.send("question");
+    expect(app.useAppStore.getState().chatMessages.at(-1)).toMatchObject({ role: "assistant", meta: "ACTUAL_AUTO · actual-auto-model · —" });
   });
 
   it("shows metadata loading, then applies the exact provider/model/advertised effort", async () => {

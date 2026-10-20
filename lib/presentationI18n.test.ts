@@ -1,5 +1,6 @@
 import PT_BR from "./locales/pt-BR";
 import JA from "./locales/ja";
+import { EXTERNAL_DICTIONARIES } from "./testing/localeCatalogues";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
@@ -18,6 +19,12 @@ import { describeAction } from "./theme";
 import { getPalette } from "./palette";
 
 const expected = {
+  it: ["Pubblicato", "Critico", "Sconosciuto"],
+  id: ["Diterbitkan", "Kritis", "Tidak diketahui"],
+  ko: ["게시됨", "심각", "알 수 없음"],
+  pl: ["Opublikowane", "Krytyczne", "Nieznane"],
+  hi: ["प्रकाशित", "गंभीर", "अज्ञात"],
+  "zh-Hans": ["已发布", "严重", "未知"],
 "pt-BR": ["Publicado","Crítico","Desconhecido"],
 "ja": ["公開済み","緊急","不明"],
   en: ["Published", "Critical", "Unknown"],
@@ -47,7 +54,7 @@ function dictionaries(): Record<string, Record<string, string>> {
       expect(Object.keys(result[name]!).length, `${name} duplicate keys`).toBe(entries.length);
     }
   }
-  return { ...result, "pt-BR": PT_BR, ja: JA };
+  return { ...result, ...EXTERNAL_DICTIONARIES };
 }
 
 describe("presentation labels and full eight-locale parity", () => {

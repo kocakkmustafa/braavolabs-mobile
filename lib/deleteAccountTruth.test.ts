@@ -5,6 +5,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import PT_BR from "./locales/pt-BR";
 import JA from "./locales/ja";
+import { DICTIONARY_BINDINGS } from "./testing/localeCatalogues";
+import { pluralMessage } from "./localePlural";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 import { SessionChangedError } from "./api";
 
@@ -113,7 +115,7 @@ expect(declarations).toHaveLength(variables.size + functions.size);
 const i18nCode = compile(declarations.map(node => node.getText(messages)).join("\n"));
 
 function translations(locale: Locale, os: PlatformName): Translator {
-  const context = { exports: {} as Translator, Platform: { OS: os }, activeLocale: locale, PT_BR, JA };
+  const context = { exports: {} as Translator, Platform: { OS: os }, activeLocale: locale, pluralMessage, ...DICTIONARY_BINDINGS };
   runInNewContext(i18nCode, context, { timeout: 1000 });
   return context.exports;
 }

@@ -14,7 +14,7 @@ interface InputProps extends TextInputProps {
  * slot. Border tints cyan + background tints when the input is
  * focused, keeping its label and placeholder legible in either appearance.
  */
-export function Input({ icon, trailing, style, onFocus, onBlur, ...rest }: InputProps) {
+export function Input({ icon, trailing, style, onFocus, onBlur, editable = true, accessibilityState, ...rest }: InputProps) {
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   return (
@@ -28,14 +28,17 @@ export function Input({ icon, trailing, style, onFocus, onBlur, ...rest }: Input
         paddingVertical: 12,
         backgroundColor: focused ? colors.selected : colors.surface,
         borderWidth: 1,
-        borderColor: focused ? colors.primary : colors.glassBorder,
+        borderColor: focused && editable ? colors.primary : colors.outline,
         borderRadius: 14,
-        minHeight: 44,
+        minHeight: 48,
+        opacity: editable ? 1 : 0.6,
       }}
     >
       {icon && <Icon name={icon} size={18} color={colors.textMuted} />}
       <TextInput
         {...rest}
+        editable={editable}
+        accessibilityState={{ ...accessibilityState, disabled: !editable || accessibilityState?.disabled }}
         placeholderTextColor={colors.textMuted}
         onFocus={(e) => {
           setFocused(true);

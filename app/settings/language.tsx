@@ -10,36 +10,31 @@ import { useTheme } from "../../lib/useTheme";
  * THE FORGE re-skin: steel rows, arc-active selected locale, check icon.
  */
 
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { I18nManager, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { radii } from "../../lib/theme";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
 import { MeshBackground } from "../../components/MeshBackground";
-import { setLocale, useLocale, useT, type Locale } from "../../lib/i18n";
+import { LOCALE_OPTIONS } from "../../lib/localeRegistry";
+import { setLocale, useLocale, useLocalePersistenceFailed, useT, type Locale } from "../../lib/i18n";
 
-const OPTIONS: Array<{ code: Locale; name: string; native: string; rtl?: boolean }> = [
-  { code: "en", name: "English", native: "English" },
-  { code: "tr", name: "Turkish", native: "Türkçe" },
-  { code: "es-419", name: "Latin American Spanish", native: "Español (Latinoamérica)" },
-  { code: "pt-BR", name: "Brazilian Portuguese", native: "Português (Brasil)" },
-  { code: "ja", name: "Japanese", native: "日本語" },
-  { code: "de", name: "German", native: "Deutsch" },
-  { code: "fr", name: "French", native: "Français" },
-  { code: "ar", name: "Arabic", native: "العربية", rtl: true },
-];
+const OPTIONS = LOCALE_OPTIONS;
 
 export default function LanguageScreen() {
   const { colors } = useTheme();
   const t = useT();
   const current = useLocale();
+  const persistenceFailed = useLocalePersistenceFailed();
+  const directionChanged = (current === "ar") !== I18nManager.isRTL;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
       <MeshBackground />
       <BackHeader title={t("settings.language")} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
+        {persistenceFailed && <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>{t("language.saveFailed")}</Text>}
         {/* ── Section label ───────────────────────────────────────────── */}
         <Text
           style={{
@@ -165,7 +160,7 @@ export default function LanguageScreen() {
             fontFamily: "Inter_400Regular",
           }}
         >
-          {current === "ar"
+          {directionChanged
             ? t("language.rtlNote")
             : t("language.note")}
         </Text>

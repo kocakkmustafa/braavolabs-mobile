@@ -39,6 +39,7 @@ describe("real screen presentation wiring", () => {
     expect(body).not.toMatch(/stepCount|completedSteps|run\.toolCalls|Array\.from/);
     expect(body).toContain('<StatusDot status="running"');
     expect(body).toContain("timeAgo(run.startedAt)");
-    expect(body).toContain("currency(run.costUsd ?? 0, 2)");
+    expect(body).toContain("currency(run.costUsd, 2)");
+    expect(body).not.toContain("currency(run.costUsd ?? 0");
   });
 });

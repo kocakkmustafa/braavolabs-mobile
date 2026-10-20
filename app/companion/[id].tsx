@@ -239,6 +239,7 @@ function CompanionSteerComposer({
           value={value}
           onChangeText={onChange}
           placeholder={t("companion.steerPlaceholder")}
+          accessibilityLabel={t("companion.steerPlaceholder")}
           placeholderTextColor={colors.textFaint}
           style={{
             flex: 1,
@@ -254,8 +255,11 @@ function CompanionSteerComposer({
           cssInterop={false}
           onPress={onSend}
           disabled={busy || !value.trim()}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy || !value.trim() }}
           accessibilityLabel={t("companion.sendSteer")}
           style={({ pressed }) => ({
+            minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center",
             opacity: !value.trim() || busy ? 0.4 : pressed ? 0.8 : 1,
           })}
         >

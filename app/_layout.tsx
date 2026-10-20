@@ -28,6 +28,7 @@ import { useAppStore } from "../lib/store";
 import { AIConsentSheet } from "../components/AIConsentSheet";
 import { initI18n, t } from "../lib/i18n";
 import { BackgroundShield } from "../components/BackgroundShield";
+import { useReducedMotion } from "../lib/useReducedMotion";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -243,13 +244,14 @@ function AIConsentGate() {
  */
 function RootStack() {
   const { colors } = useTheme();
+  const reduced = useReducedMotion();
   usePushNotifications();
   return (
     <Stack
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.background },
-        animation: "fade",
+        animation: reduced ? "none" : "fade",
       }}
     >
       <Stack.Screen name="index" />
@@ -257,59 +259,59 @@ function RootStack() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen
         name="companies/[id]"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="workflows/[id]"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="drafts/index"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="risks/index"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="analytics/index"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="companion/index"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="companion/[id]"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/index"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/notifications"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/ai-data"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/plans"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/delete-account"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/offline"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/language"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
     </Stack>
   );

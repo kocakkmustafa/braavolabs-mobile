@@ -8,9 +8,9 @@ import { currency, percent, compactNumber } from "./format";
 
 afterEach(() => { vi.unstubAllGlobals(); setLocale("en", { persist: false }); });
 
-describe("canonical eight-locale mobile lifecycle", () => {
+describe("canonical fourteen-locale mobile lifecycle", () => {
   it("uses the approved list, legacy es migration and regional inference", () => {
-    expect(SUPPORTED_LOCALES).toEqual(["tr", "en", "es-419", "pt-BR", "de", "fr", "ja", "ar"]);
+    expect(SUPPORTED_LOCALES).toEqual(["tr", "en", "es-419", "pt-BR", "de", "fr", "ja", "ar", "it", "ko", "id", "pl", "hi", "zh-Hans"]);
     expect(resolveLocale("es_MX")).toBe("es-419"); expect(resolveLocale("es")).toBe("es-419");
     expect(resolveLocale("pt-BR")).toBe("pt-BR"); expect(resolveLocale("ja-JP")).toBe("ja");
     expect(resolveLocale("not-a-locale")).toBeNull();

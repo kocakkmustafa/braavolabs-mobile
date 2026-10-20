@@ -33,6 +33,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { BrandMascot } from "../../components/BrandMascot";
 import { runMotion } from "../../lib/brandMotion";
+import { currency } from "../../lib/format";
 
 // RN has no EventSource; poll while the run is live (web uses SSE).
 const LIVE = ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL"];
@@ -257,6 +258,7 @@ function SteerComposer({
           value={value}
           onChangeText={onChange}
           placeholder={t("runDetail.steerPlaceholder")}
+          accessibilityLabel={t("runDetail.steerPlaceholder")}
           placeholderTextColor={colors.textFaint}
           style={{
             flex: 1,
@@ -275,7 +277,10 @@ function SteerComposer({
           cssInterop={false}
           onPress={onSend}
           disabled={busy || !value.trim()}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy || !value.trim() }}
           style={({ pressed }) => ({
+            minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center",
             opacity: !value.trim() || busy ? 0.4 : pressed ? 0.8 : 1,
             transform: [{ scale: pressed ? 0.95 : 1 }],
           })}
@@ -312,7 +317,7 @@ function SteerComposer({
 
 // ─── Burn meter (D3) ──────────────────────────────────────────────────────────
 function fmtSpendUsd(n: number): string {
-  return n < 1 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`;
+  return currency(n, Math.abs(n) < 1 ? 4 : 2);
 }
 
 /** Live spend on a run. With a real budget, shows a thin FORGE bar
@@ -330,9 +335,9 @@ function BurnMeterCard({
   t: (k: string, v?: Record<string, string | number>) => string;
 }) {
   const { colors } = useTheme();
-  const hasBudget = budgetUsd != null && budgetUsd > 0;
+  const hasBudget = Number.isFinite(costUsd) && budgetUsd != null && Number.isFinite(budgetUsd) && budgetUsd > 0;
   const ratio = hasBudget ? costUsd / (budgetUsd as number) : 0;
-  const pct = Math.min(ratio * 100, 100);
+  const pct = Math.max(0, Math.min(ratio * 100, 100));
   const fillColor = ratio >= 1 ? colors.danger : ratio >= 0.75 ? colors.purpleBright : colors.cobaltGlow;
   const statusLabel = !hasBudget
     ? null
@@ -639,7 +644,7 @@ export default function RunDetailScreen() {
       >
         {isRunning ? t("runDetail.runningPrefix") : ""}
         {runIdShort}
-        {cost != null ? ` · $${cost.toFixed(4)}` : ""}
+        {cost != null ? ` · ${currency(cost, 4)}` : ""}
       </Text>
     </View>
   ) : null;

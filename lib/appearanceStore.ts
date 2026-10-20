@@ -8,6 +8,7 @@ type Storage = Pick<typeof AsyncStorage, "getItem" | "setItem">;
 interface AppearanceState {
   preference: AppearancePreference;
   hydrated: boolean;
+  persistenceFailed: boolean;
   hydrate: () => Promise<void>;
   setPreference: (preference: AppearancePreference) => Promise<void>;
 }
@@ -20,6 +21,7 @@ export function createAppearanceStore(storage: Storage) {
   return create<AppearanceState>((set, get) => ({
     preference: "system",
     hydrated: false,
+    persistenceFailed: false,
     hydrate: () => {
       if (get().hydrated) return Promise.resolve();
       if (hydration) return hydration;
@@ -47,9 +49,14 @@ export function createAppearanceStore(storage: Storage) {
     },
     setPreference: (preference) => {
       revision += 1;
-      set({ preference });
+      const currentRevision = revision;
+      set({ preference, persistenceFailed: false });
       // Ordered writes ensure rapid taps cannot leave an older choice on disk.
-      writes = writes.then(() => storage.setItem(APPEARANCE_KEY, preference)).catch(() => {});
+      writes = writes.then(() => storage.setItem(APPEARANCE_KEY, preference)).then(() => {
+        if (revision === currentRevision) set({ persistenceFailed: false });
+      }).catch(() => {
+        if (revision === currentRevision) set({ persistenceFailed: true });
+      });
       return writes;
     },
   }));
