@@ -8,6 +8,7 @@ import JA from "./locales/ja";
 import { EXTERNAL_DICTIONARIES } from "./testing/localeCatalogues";
 import * as localeRegistry from "./localeRegistry";
 import * as localePlural from "./localePlural";
+import * as requestLocale from "./requestLocale";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -44,6 +45,7 @@ function languageRuntime(storageResult: Promise<string | null>, deviceLocale = "
       if (name === "./locales/pt-BR") return { default: PT_BR };
       if (name === "./locales/ja") return { default: JA };
       if (name === "./format") return { setFormatLocaleAccessor: vi.fn() };
+      if (name === "./requestLocale") return requestLocale;
       if (name === "react-native") return { I18nManager: direction, Platform: { OS: "ios" } };
       if (name === "@react-native-async-storage/async-storage") return { default: storage };
       if (name === "react") return { useSyncExternalStore: () => undefined };
@@ -58,6 +60,7 @@ describe("new handoff-based localization qualification", () => {
     const h = languageRuntime(Promise.resolve(locale), "en-US");
     await h.language.initI18n();
     expect(h.language.getLocale()).toBe(locale);
+    expect(requestLocale.getRequestLocale()).toBe(locale);
     expect(h.storage.getItem).toHaveBeenCalledWith("braavolabs:locale");
     expect(h.storage.setItem).not.toHaveBeenCalled();
     expect(h.direction.forceRTL).toHaveBeenLastCalledWith(locale === "ar");

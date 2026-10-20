@@ -5,6 +5,19 @@ import Constants from "expo-constants";
 import { api, apiFetch } from "./api";
 import { captureException } from "./observability";
 import { t } from "./i18n";
+import type { Locale } from "./localeRegistry";
+import { createPushLocaleSynchronizer } from "./pushLocaleSync";
+
+const pushLocaleSync = createPushLocaleSynchronizer(async (authToken, pushToken, locale) => {
+  const result = await apiFetch<{ success: boolean }>("/devices/push-token/locale", {
+    method: "PATCH", token: authToken, timeoutMs: 5000,
+    body: JSON.stringify({ token: pushToken, locale }),
+  });
+  return result.success === true;
+});
+export function queuePushLocaleSync(request: {
+  locale: Locale; pushToken: string; getAuthToken: () => string | null; shouldContinue: () => boolean;
+}): Promise<boolean> { return pushLocaleSync.enqueue(request); }
 
 /**
  * Foreground notification behaviour — show banner + play sound when an

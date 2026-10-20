@@ -33,6 +33,7 @@ import { SUPPORTED_LOCALES, resolveLocale, type Locale } from "./localeRegistry"
 import { pluralMessage } from "./localePlural";
 export { SUPPORTED_LOCALES, resolveLocale, type Locale } from "./localeRegistry";
 import { setFormatLocaleAccessor } from "./format";
+import { setRequestLocaleAccessor } from "./requestLocale";
 import { I18nManager, Platform } from "react-native";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -3545,6 +3546,7 @@ export async function initI18n(): Promise<void> {
 }
 
 setFormatLocaleAccessor(() => activeLocale);
+setRequestLocaleAccessor(() => activeLocale);
 
 export function getLocale(): Locale {
   return activeLocale;

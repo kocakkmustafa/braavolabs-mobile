@@ -9,6 +9,7 @@ import {
   resolveNotificationRoute,
   syncPushToken,
   refreshAndroidChannelLabels,
+  queuePushLocaleSync,
 } from "./notifications";
 
 /**
@@ -37,11 +38,25 @@ export function usePushNotifications() {
   const tenantId = useAppStore((s) => s.tenantId);
   const registered = useRef<ReturnType<typeof getAuthSessionSnapshot> | null>(null);
   const locale = useLocale();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+  const registeredPushToken = useRef<string | null>(null);
+  const syncLocale = () => {
+    const owner = registered.current;
+    const pushToken = registeredPushToken.current;
+    if (!owner || !pushToken || !isAuthSessionCurrent(owner)) return;
+    void queuePushLocaleSync({
+      locale: localeRef.current, pushToken,
+      getAuthToken: () => useAppStore.getState().token,
+      shouldContinue: () => isAuthSessionCurrent(owner),
+    });
+  };
 
-  // Locale changes update existing OS labels only; never re-register a token
-  // or ask for notification permission. This also catches stored-locale boot.
+  // Existing OS labels and registered-device metadata only: no permission
+  // prompt and no new push token acquisition on a language change.
   useEffect(() => {
     refreshAndroidChannelLabels().catch(() => {});
+    syncLocale();
   }, [locale]);
 
   // A registration belongs to the account/session, not its rotating bearer.
@@ -49,6 +64,7 @@ export function usePushNotifications() {
   useEffect(() => {
     if (!authToken) {
       registered.current = null;
+      registeredPushToken.current = null;
       return;
     }
     const owner = getAuthSessionSnapshot();
@@ -56,8 +72,8 @@ export function usePushNotifications() {
     let registering = false;
     const shouldContinue = () => !cancelled && isAuthSessionCurrent(owner);
     const register = async (allowRequest: boolean) => {
-      if (!shouldContinue() || registering ||
-          (registered.current && isAuthSessionCurrent(registered.current))) return;
+      if (!shouldContinue() || registering) return;
+      if (registered.current && isAuthSessionCurrent(registered.current)) { syncLocale(); return; }
       registering = true;
       try {
         const pushToken = await resolvePushTokenForSession({ allowRequest, shouldContinue });
@@ -65,7 +81,11 @@ export function usePushNotifications() {
         const token = useAppStore.getState().token;
         if (!token) return;
         const synced = await syncPushToken(token, pushToken);
-        if (synced && shouldContinue()) registered.current = owner;
+        if (synced && shouldContinue()) {
+          registered.current = owner;
+          registeredPushToken.current = pushToken;
+          syncLocale();
+        }
       } catch {
         // Native permission/token failures remain a soft failure and retryable.
       } finally {

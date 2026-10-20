@@ -30,6 +30,7 @@ let app: typeof import("./store");
 let client: typeof import("./api");
 let helpers: typeof import("./notifications");
 let fetchSpy: ReturnType<typeof vi.fn>;
+let testLocale: import("./localeRegistry").Locale = "en";
 type Element = { type: string; props: Record<string, any>; children: unknown[] };
 type Effect = { deps: unknown[]; setup: () => void | (() => void); cleanup?: () => void };
 
@@ -83,7 +84,7 @@ function mount(name: keyof typeof code) {
     ...helpers,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }), useWindowDimensions: () => ({ fontScale: 1 }),
-    useT: () => (key: string) => key, useLocale: () => "en", useRouter: () => router,
+    useT: () => (key: string) => key, useLocale: () => testLocale, useRouter: () => router,
     useAppStore: store, getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
     Notifications: native, api: client.api, Linking: { openSettings },
     AppState: { currentState: "active", addEventListener: (event: string, listener: Function) => {
@@ -148,6 +149,9 @@ beforeEach(async () => {
   native.getPermissionsAsync.mockResolvedValue({ status: "granted" });
   native.requestPermissionsAsync.mockResolvedValue({ status: "granted" });
   native.getExpoPushTokenAsync.mockResolvedValue({ data: "ExponentPushToken[synthetic]" });
+  testLocale = "en";
+  const requestLocale = await import("./requestLocale");
+  requestLocale.setRequestLocaleAccessor(() => testLocale);
   client = await import("./api");
   app = await import("./store");
   helpers = await import("./notifications");
@@ -461,5 +465,116 @@ describe("actual notification settings OS permission readback", () => {
     screen.appState("active"); await flush(); expect(screen.view().banner).toBe(false);
     native.getPermissionsAsync.mockResolvedValue({ status: "denied" }); screen.appState("active"); await flush();
     expect(screen.view().banner).toBe(true); expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+});
+
+// Independent review delta: real hook/store/queue/API closures; Expo, RN and fetch are synthetic.
+describe("actual hook locale metadata lifecycle", () => {
+  function metadata() { return fetchSpy.mock.calls.filter(call => String(call[0]).endsWith("/devices/push-token/locale")); }
+  function payloads() { return metadata().map(call => JSON.parse(call[1].body)); }
+  function response() { return { status: 200, ok: true, json: async () => ({ success: true }) }; }
+  it("follows initial registration with locale metadata and the same request locale", async () => {
+    mount("usePushNotifications"); await flush();
+    expect(registeredBearers()).toEqual(["Bearer A"]);
+    expect(payloads()).toEqual([{ token: "ExponentPushToken[synthetic]", locale: "en" }]);
+    expect(metadata()[0][1].method).toBe("PATCH");
+    expect(metadata()[0][1].headers).toMatchObject({ Authorization: "Bearer A", "Accept-Language": "en" });
+  });
+  it("changes language without asking permission, looking up a token, or posting registration again", async () => {
+    const hook = mount("usePushNotifications"); await flush();
+    const permissions = native.getPermissionsAsync.mock.calls.length;
+    testLocale = "ar"; hook.commit(); await flush(); testLocale = "pl"; hook.commit(); await flush();
+    expect(payloads().map(p => p.locale)).toEqual(["en", "ar", "pl"]);
+    expect(metadata().map(c => c[1].headers["Accept-Language"])).toEqual(["en", "ar", "pl"]);
+    expect(registrations()).toHaveLength(1); expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce();
+    expect(native.getPermissionsAsync).toHaveBeenCalledTimes(permissions);
+    expect(native.requestPermissionsAsync).not.toHaveBeenCalled(); hook.unmount();
+  });
+  it("coalesces synchronous language changes to the final queued metadata only", async () => {
+    const hook = mount("usePushNotifications"); await flush();
+    testLocale = "ar"; hook.commit(); testLocale = "ko"; hook.commit(); await flush();
+    expect(payloads().map(p => p.locale)).toEqual(["en", "ko"]);
+    expect(registrations()).toHaveLength(1); expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce();
+    expect(native.requestPermissionsAsync).not.toHaveBeenCalled(); hook.unmount();
+  });
+  it("uses the latest selected language after an already pending initial token lookup", async () => {
+    const late = deferred<{ data: string }>();
+    native.getExpoPushTokenAsync.mockImplementationOnce(() => late.promise);
+    const hook = mount("usePushNotifications"); await flush(); testLocale = "zh-Hans"; hook.commit();
+    late.resolve({ data: "ExponentPushToken[synthetic]" }); await flush();
+    expect(payloads().map(p => p.locale)).toEqual(["zh-Hans"]);
+    expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce(); hook.unmount();
+  });
+  it("retries failed metadata on foreground without another OS permission or Expo token call", async () => {
+    let rejected = false;
+    fetchSpy.mockImplementation(async (url: string) => {
+      if (url.endsWith("/devices/push-token/locale") && !rejected) { rejected = true; throw Error("Synthetic metadata failure"); }
+      return response();
+    });
+    const hook = mount("usePushNotifications"); await flush(); expect(metadata()).toHaveLength(1);
+    hook.appState("active"); await flush();
+    expect(payloads().map(p => p.locale)).toEqual(["en", "en"]);
+    expect(registrations()).toHaveLength(1); expect(native.getPermissionsAsync).toHaveBeenCalledOnce();
+    expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce(); expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
+    hook.unmount();
+  });
+  it("drops queued A metadata across an A-to-B owner transition even with an identical bearer", async () => {
+    const late = deferred<ReturnType<typeof response>>(); let held = false;
+    fetchSpy.mockImplementation(async (url: string) => {
+      if (url.endsWith("/devices/push-token/locale") && !held) { held = true; return late.promise; }
+      return response();
+    });
+    const hook = mount("usePushNotifications"); await flush(); testLocale = "ar"; hook.commit();
+    app.useAppStore.getState().setAuth("A", "tenant-B", { id: "B", email: "B@example.invalid", name: "B" }, "refresh-B");
+    testLocale = "ko"; hook.commit(); await flush(); late.resolve(response()); await flush();
+    expect(registeredBearers()).toEqual(["Bearer A", "Bearer A"]);
+    expect(payloads().map(p => p.locale)).toEqual(["en", "ko"]);
+    expect(metadata().every(c => c[1].headers.Authorization === "Bearer A")).toBe(true);
+    hook.unmount();
+  });
+  it("drops a queued language update after logout retires its owner", async () => {
+    const late = deferred<ReturnType<typeof response>>(); let held = false;
+    fetchSpy.mockImplementation(async (url: string) => {
+      if (url.endsWith("/devices/push-token/locale") && !held) { held = true; return late.promise; }
+      return response();
+    });
+    const hook = mount("usePushNotifications"); await flush(); testLocale = "ja"; hook.commit();
+    app.useAppStore.getState().clearAuth(); hook.commit(); late.resolve(response()); await flush();
+    expect(payloads().map(p => p.locale)).toEqual(["en"]); hook.unmount();
+  });
+  it("reads a rotated same-owner bearer at queued dispatch without reacquiring the device token", async () => {
+    const late = deferred<ReturnType<typeof response>>(); let held = false;
+    fetchSpy.mockImplementation(async (url: string) => {
+      if (url.endsWith("/devices/push-token/locale") && !held) { held = true; return late.promise; }
+      return response();
+    });
+    const hook = mount("usePushNotifications"); await flush(); testLocale = "pl"; hook.commit();
+    app.useAppStore.setState({ token: "A-rotated", refreshToken: "refresh-A-rotated" }); hook.commit();
+    late.resolve(response()); await flush();
+    expect(metadata().map(c => c[1].headers.Authorization)).toEqual(["Bearer A", "Bearer A-rotated"]);
+    expect(payloads().map(p => p.locale)).toEqual(["en", "pl"]);
+    expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce(); hook.unmount();
+  });
+});
+
+describe("actual metadata wrapper deadline", () => {
+  it("settles a stalled native fetch at five seconds and lets the next locale dispatch", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchSpy.mockImplementationOnce(() => new Promise(() => {}));
+      const a = helpers.queuePushLocaleSync({ locale: "en", pushToken: "synthetic", getAuthToken: () => "A", shouldContinue: () => true });
+      for (let index = 0; index < 12; index++) await Promise.resolve();
+      testLocale = "pl";
+      const b = helpers.queuePushLocaleSync({ locale: "pl", pushToken: "synthetic", getAuthToken: () => "A", shouldContinue: () => true });
+      await vi.advanceTimersByTimeAsync(4999); expect(fetchSpy).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1); expect(await a).toBe(false); expect(await b).toBe(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(fetchSpy.mock.calls[0][1].signal.aborted).toBe(true);
+      expect(JSON.parse(fetchSpy.mock.calls[1][1].body).locale).toBe("pl");
+      expect(native.getPermissionsAsync).not.toHaveBeenCalled();
+      expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
+      expect(native.getExpoPushTokenAsync).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
 });

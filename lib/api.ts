@@ -11,6 +11,7 @@
  * useful for browsing the UI without a backend.
  */
 import { t } from "./i18n";
+import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
 import { parseApprovalDecision } from "./approvalDecision";
 import { normalizeRiskEvents } from "./riskEvents";
 export type { RiskEvent } from "./riskEvents";
@@ -311,6 +312,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     forceCloud: _forceCloud,
     ...rest
   } = options;
+  const requestLocale = getRequestLocale();
 
   // One deadline covers headers, body decoding, refresh and the single replay.
   // Promise.race also settles callers when a stalled native bridge ignores abort.
@@ -331,11 +333,10 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     assertRouting();
     if (controller.signal.aborted) { const error = new Error("Request aborted"); error.name = "AbortError"; throw error; }
     return fetch(`${API_BASE}${path}`, {
-      headers: {
+      headers: localizedRequestHeaders(headers, requestLocale, {
         "Content-Type": "application/json",
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        ...headers,
-      },
+      }),
       ...rest,
       signal: controller.signal,
     });
