@@ -55,6 +55,8 @@ const INFRA_MUTATIONS = new Set([
   "POST /auth/logout",
   "POST /devices/push-token",
   "DELETE /devices/push-token",
+  "DELETE /devices/push-session",
+  "PATCH /devices/push-token/locale",
   "PATCH /devices/notification-prefs",
   "POST /users/me/ai-consent",
   "POST /users/me/report-content",

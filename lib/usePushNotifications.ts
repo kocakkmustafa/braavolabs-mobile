@@ -10,6 +10,7 @@ import {
   syncPushToken,
   refreshAndroidChannelLabels,
   queuePushLocaleSync,
+  hasPushSessionAuthority,
 } from "./notifications";
 
 /**
@@ -62,7 +63,7 @@ export function usePushNotifications() {
   // A registration belongs to the account/session, not its rotating bearer.
   // Foreground retries may use an already granted OS permission, never prompt.
   useEffect(() => {
-    if (!authToken) {
+    if (!authToken || !hasPushSessionAuthority(authToken)) {
       registered.current = null;
       registeredPushToken.current = null;
       return;

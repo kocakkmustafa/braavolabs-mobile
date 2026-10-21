@@ -14,6 +14,7 @@ import { t } from "./i18n";
 import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
 import { parseApprovalDecision } from "./approvalDecision";
 import { normalizeRiskEvents } from "./riskEvents";
+import { acceptedPushRevision, registerOwnedPushToken, revokeOwnedPushSession, pushSessionId, type PushRegistrationPayload } from "./pushOwnership";
 export type { RiskEvent } from "./riskEvents";
 
 export const CANONICAL_PAID_PLANS = ["INDIVIDUAL", "TEAM"] as const;
@@ -543,6 +544,8 @@ const MOCK_RELAY_ENDS_ON_FIXTURE_EXHAUSTED: Record<string, boolean> = {
   "mock-relay-desktop-1": false,
   "mock-relay-cli-1": true,
 };
+let mockPushSession = 0;
+const mockPushToken = (sessionId: string) => `mock.${base64Encode(JSON.stringify({ pushSessionId: sessionId })).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_")}.mock`;
 
 async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
   await delay();
@@ -555,9 +558,10 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     path === "/auth/google/mobile" ||
     path === "/auth/github/mobile"
   ) {
+    const sessionId = `00000000-0000-4000-8000-${String(++mockPushSession).padStart(12, "0")}`;
     return {
-      token: "mock-jwt-token",
-      refreshToken: "mock-refresh-token",
+      token: mockPushToken(sessionId),
+      refreshToken: mockPushToken(sessionId),
       user: MOCK_USER,
       tenant: MOCK_USER.tenant,
     } as unknown as T;
@@ -754,7 +758,20 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
   }
 
   if (path === "/auth/refresh") {
-    return { token: "mock-refreshed-token", refreshToken: "mock-refresh-token-2" } as unknown as T;
+    const sessionId = pushSessionId(JSON.parse(String(options.body ?? "{}")).refreshToken);
+    return { token: sessionId ? mockPushToken(sessionId) : "mock-legacy-token", refreshToken: sessionId ? mockPushToken(sessionId) : "mock-legacy-refresh" } as unknown as T;
+  }
+
+  if (path === "/devices/push-token" && options.method === "POST") {
+    const body = JSON.parse(String(options.body ?? "{}"));
+    if (!pushSessionId(options.token) || !Number.isInteger(body.revision)) throw new ApiError(428, "push-authority-unavailable");
+    return { success: true, revision: body.revision } as unknown as T;
+  }
+  if (path === "/devices/push-session" && options.method === "DELETE") return { success: true } as unknown as T;
+  if (path === "/devices/push-token/locale" && options.method === "PATCH") {
+    const body = JSON.parse(String(options.body ?? "{}"));
+    if (!pushSessionId(options.token) || !Number.isInteger(body.revision)) throw new ApiError(428, "push-authority-unavailable");
+    return { success: true } as unknown as T;
   }
 
   if (path === "/auth/logout") {
@@ -1216,23 +1233,30 @@ export const api = {
       { token },
     ),
 
-  // Devices — push token sync. The endpoint is mobile-specific; the
-  // backend stores the (token, platform, deviceName) tuple per user
-  // so a single account can target multiple devices.
+  // Device ownership uses the signed login session and a durable revision.
+  // Every exported registration path shares this reservation/ACK boundary.
   registerPushToken: (
     token: string,
-    payload: {
-      token: string;
-      platform: string;
-      deviceName: string | null;
-      osVersion: string | null;
-    },
+    payload: PushRegistrationPayload,
   ) =>
-    apiFetch<{ success: boolean }>("/devices/push-token", {
+    registerOwnedPushToken(token, payload, (body) => apiFetch<{ success: boolean; revision: number }>("/devices/push-token", {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify(body),
       token,
-    }),
+    })),
+  updatePushLocale: (token: string, pushToken: string, locale: string) => {
+    const revision = acceptedPushRevision(token, pushToken);
+    if (revision === null) return Promise.resolve({ success: false });
+    return apiFetch<{ success: boolean }>("/devices/push-token/locale", {
+      method: "PATCH", token, timeoutMs: 5000,
+      body: JSON.stringify({ token: pushToken, locale, revision }),
+    });
+  },
+  revokePushSession: (token: string, refreshToken?: string) =>
+    revokeOwnedPushSession(token, refreshToken, (capturedRefresh) => apiFetch<{ success: boolean }>("/devices/push-session", {
+      method: "DELETE", token, skipAuthRefresh: true,
+      body: JSON.stringify(capturedRefresh ? { refreshToken: capturedRefresh } : {}),
+    })),
   unregisterPushToken: (token: string, pushToken: string) =>
     apiFetch<{ success: boolean }>("/devices/push-token", {
       method: "DELETE",
@@ -1378,10 +1402,10 @@ export const api = {
   // the backend. Without it, a stolen refresh token remains valid for
   // its full TTL even after the user signs out — defeating the point
   // of the sign-out gesture.
-  logout: (token: string) =>
+  logout: (token: string, refreshToken?: string) =>
     apiFetch<{ message: string }>("/auth/logout", {
       method: "POST",
-      body: JSON.stringify({}),
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
       token,
       skipAuthRefresh: true,
     }),

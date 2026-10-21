@@ -22,8 +22,10 @@ vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: { eas: { proj
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
 vi.mock("./observability", () => ({ captureException: vi.fn() }));
+const secureItems = vi.hoisted(() => new Map<string, string>());
 vi.mock("./secureStorage", () => ({ secureStorage: {
-  getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
+  getItem: vi.fn(async (key: string) => secureItems.get(key) ?? null),
+  setItem: vi.fn(async (key: string, value: string) => { secureItems.set(key, value); }),
 } }));
 
 let app: typeof import("./store");
@@ -54,8 +56,22 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 const flush = () => new Promise<void>(done => setTimeout(done, 0));
+let signInCount = 0;
+function jwt(label: string, sid?: string) {
+  const pushSessionId = sid ?? `00000000-0000-4000-8000-${String(++signInCount).padStart(12, "0")}`;
+  return `synthetic.${Buffer.from(JSON.stringify({ label, pushSessionId })).toString("base64url")}.synthetic`;
+}
+function rotate() {
+  const claims = JSON.parse(Buffer.from(app.useAppStore.getState().token!.split(".")[1], "base64url").toString());
+  const token = jwt("A-rotated", claims.pushSessionId);
+  app.useAppStore.setState({ token, refreshToken: token });
+}
+function bearerLabel(value: string) {
+  return `Bearer ${JSON.parse(Buffer.from(value.slice(7).split(".")[1], "base64url").toString()).label}`;
+}
 function signIn(owner: "A" | "B") {
-  app.useAppStore.getState().setAuth(owner, `tenant-${owner}`, { id: owner, email: `${owner}@example.invalid`, name: owner }, `refresh-${owner}`);
+  const token = jwt(owner);
+  app.useAppStore.getState().setAuth(token, `tenant-${owner}`, { id: owner, email: `${owner}@example.invalid`, name: owner }, token);
 }
 function elements(value: unknown): Element[] {
   if (Array.isArray(value)) return value.flatMap(elements);
@@ -141,11 +157,11 @@ function registrations() {
   return fetchSpy.mock.calls.filter(call => String(call[0]).endsWith("/devices/push-token"));
 }
 function registeredBearers() {
-  return registrations().map(call => call[1].headers.Authorization);
+  return registrations().map(call => bearerLabel(call[1].headers.Authorization));
 }
 
 beforeEach(async () => {
-  vi.resetModules(); vi.clearAllMocks();
+  vi.resetModules(); vi.clearAllMocks(); secureItems.clear(); signInCount = 0;
   native.getPermissionsAsync.mockResolvedValue({ status: "granted" });
   native.requestPermissionsAsync.mockResolvedValue({ status: "granted" });
   native.getExpoPushTokenAsync.mockResolvedValue({ data: "ExponentPushToken[synthetic]" });
@@ -156,8 +172,8 @@ beforeEach(async () => {
   app = await import("./store");
   helpers = await import("./notifications");
   await app.useAppStore.persist.rehydrate(); helpers.resetPushTokenLifecycleForTests(); signIn("A");
-  fetchSpy = vi.fn(async (url: string) => ({ status: 200, ok: true, json: async () => url.endsWith("/notification-prefs")
-    ? { approvals: true, risks: true, runs: false, drafts: false } : { success: true } }));
+  fetchSpy = vi.fn(async (url: string, options: RequestInit) => ({ status: 200, ok: true, json: async () => url.endsWith("/notification-prefs")
+    ? { approvals: true, risks: true, runs: false, drafts: false } : { success: true, revision: JSON.parse(String(options.body ?? "{}")).revision } }));
   vi.stubGlobal("fetch", fetchSpy);
 });
 afterEach(() => {
@@ -166,6 +182,19 @@ afterEach(() => {
 });
 
 describe("actual push hook owner and permission lifecycle", () => {
+  it("keeps a legacy login usable without starting push permission or registration", async () => {
+    app.useAppStore.getState().setAuth("legacy", "tenant-A", { id: "A", email: "A@example.invalid", name: "A" }, "legacy-refresh");
+    mount("usePushNotifications"); await flush();
+    expect(native.getPermissionsAsync).not.toHaveBeenCalled(); expect(registrations()).toHaveLength(0);
+    expect(app.useAppStore.getState().token).toBe("legacy");
+  });
+  it("keeps a current success:false ACK retryable instead of marking the UI registered", async () => {
+    fetchSpy.mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ success: false, revision: 1 }) });
+    const hook = mount("usePushNotifications"); await flush();
+    hook.appState("active"); await flush();
+    expect(registrations().map(call => JSON.parse(call[1].body).revision)).toEqual([1, 2]);
+    hook.appState("active"); await flush(); expect(registrations()).toHaveLength(2);
+  });
   it("registers normally once for the current signed-in owner", async () => {
     mount("usePushNotifications"); await flush();
     expect(registeredBearers()).toEqual(["Bearer A"]); expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce();
@@ -176,7 +205,7 @@ describe("actual push hook owner and permission lifecycle", () => {
   });
   it("registers again for a tenant boundary even when the access token is unchanged", async () => {
     const hook = mount("usePushNotifications"); await flush();
-    app.useAppStore.getState().setAuth("A", "tenant-A-other", app.useAppStore.getState().user!, "refresh-A");
+    app.useAppStore.getState().setAuth(jwt("A"), "tenant-A-other", app.useAppStore.getState().user!, "refresh-A");
     hook.commit(); await flush();
     expect(registeredBearers()).toEqual(["Bearer A", "Bearer A"]);
   });
@@ -197,14 +226,14 @@ describe("actual push hook owner and permission lifecycle", () => {
     native.getExpoPushTokenAsync.mockImplementation(() => { started.resolve(); return late.promise; });
     const hook = mount("usePushNotifications"); await started.promise;
     const generation = app.useAppStore.getState().sessionGeneration;
-    app.useAppStore.setState({ token: "A-rotated", refreshToken: "refresh-A-rotated" }); hook.commit();
+    rotate(); hook.commit();
     expect(app.useAppStore.getState().sessionGeneration).toBe(generation);
     late.resolve({ data: "ExponentPushToken[synthetic]" }); await flush();
     expect(registeredBearers()).toEqual(["Bearer A-rotated"]);
   });
   it("does not re-register an already completed same-owner token rotation", async () => {
     const hook = mount("usePushNotifications"); await flush();
-    app.useAppStore.setState({ token: "A-rotated", refreshToken: "refresh-A-rotated" }); hook.commit(); await flush();
+    rotate(); hook.commit(); await flush();
     expect(registeredBearers()).toEqual(["Bearer A"]); expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce();
   });
   it("keeps logout cancellation and a subsequent explicit null-to-B login working", async () => {
@@ -251,7 +280,7 @@ describe("actual push hook owner and permission lifecycle", () => {
     expect(registeredBearers()).toEqual(["Bearer A"]);
   });
   it("retries a failed registration on foreground using only granted permission", async () => {
-    fetchSpy.mockRejectedValueOnce(new Error("Synthetic registration failure"));
+    fetchSpy.mockResolvedValueOnce({ status: 500, ok: false, json: async () => ({ error: "Synthetic registration failure" }) });
     const hook = mount("usePushNotifications"); await flush();
     expect(registeredBearers()).toEqual(["Bearer A"]);
     hook.appState("active"); await flush();
@@ -365,7 +394,7 @@ describe("actual push hook owner and permission lifecycle", () => {
     const late = deferred<{ status: string }>();
     native.getPermissionsAsync.mockImplementationOnce(() => late.promise);
     const hook = mount("usePushNotifications"); await flush();
-    app.useAppStore.setState({ token: "A-rotated", refreshToken: "refresh-A-rotated" }); hook.commit();
+    rotate(); hook.commit();
     late.resolve({ status: "undetermined" }); await flush();
     expect(native.getPermissionsAsync).toHaveBeenCalledOnce();
     expect(native.requestPermissionsAsync).toHaveBeenCalledOnce();
@@ -427,7 +456,7 @@ describe("actual notification settings OS permission readback", () => {
   });
   it("does not let an older permission query overwrite a newer completed result", async () => {
     const old = deferred<{ status: string }>(); native.getPermissionsAsync.mockImplementationOnce(() => old.promise);
-    const screen = mount("NotificationsSettings"); app.useAppStore.setState({ token: "A-rotated" }); screen.commit(); await flush();
+    const screen = mount("NotificationsSettings"); rotate(); screen.commit(); await flush();
     expect(screen.view().banner).toBe(false); old.resolve({ status: "denied" }); await flush();
     expect(screen.view().banner).toBe(false); expect(screen.view().toggles.every(node => node.props.disabled === false)).toBe(true);
   });
@@ -472,13 +501,14 @@ describe("actual notification settings OS permission readback", () => {
 describe("actual hook locale metadata lifecycle", () => {
   function metadata() { return fetchSpy.mock.calls.filter(call => String(call[0]).endsWith("/devices/push-token/locale")); }
   function payloads() { return metadata().map(call => JSON.parse(call[1].body)); }
-  function response() { return { status: 200, ok: true, json: async () => ({ success: true }) }; }
+  function response(options?: RequestInit) { return { status: 200, ok: true, json: async () => ({ success: true, revision: JSON.parse(String(options?.body ?? "{}")).revision }) }; }
   it("follows initial registration with locale metadata and the same request locale", async () => {
     mount("usePushNotifications"); await flush();
     expect(registeredBearers()).toEqual(["Bearer A"]);
-    expect(payloads()).toEqual([{ token: "ExponentPushToken[synthetic]", locale: "en" }]);
+    expect(payloads()).toEqual([{ token: "ExponentPushToken[synthetic]", locale: "en", revision: 1 }]);
     expect(metadata()[0][1].method).toBe("PATCH");
-    expect(metadata()[0][1].headers).toMatchObject({ Authorization: "Bearer A", "Accept-Language": "en" });
+    expect(metadata()[0][1].headers).toMatchObject({ "Accept-Language": "en" });
+    expect(bearerLabel(metadata()[0][1].headers.Authorization)).toBe("Bearer A");
   });
   it("changes language without asking permission, looking up a token, or posting registration again", async () => {
     const hook = mount("usePushNotifications"); await flush();
@@ -507,9 +537,9 @@ describe("actual hook locale metadata lifecycle", () => {
   });
   it("retries failed metadata on foreground without another OS permission or Expo token call", async () => {
     let rejected = false;
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation(async (url: string, options: RequestInit) => {
       if (url.endsWith("/devices/push-token/locale") && !rejected) { rejected = true; throw Error("Synthetic metadata failure"); }
-      return response();
+      return response(options);
     });
     const hook = mount("usePushNotifications"); await flush(); expect(metadata()).toHaveLength(1);
     hook.appState("active"); await flush();
@@ -518,25 +548,25 @@ describe("actual hook locale metadata lifecycle", () => {
     expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce(); expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
     hook.unmount();
   });
-  it("drops queued A metadata across an A-to-B owner transition even with an identical bearer", async () => {
+  it("drops queued A metadata across an A-to-B owner transition with distinct signed sessions and identical display labels", async () => {
     const late = deferred<ReturnType<typeof response>>(); let held = false;
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation(async (url: string, options: RequestInit) => {
       if (url.endsWith("/devices/push-token/locale") && !held) { held = true; return late.promise; }
-      return response();
+      return response(options);
     });
     const hook = mount("usePushNotifications"); await flush(); testLocale = "ar"; hook.commit();
-    app.useAppStore.getState().setAuth("A", "tenant-B", { id: "B", email: "B@example.invalid", name: "B" }, "refresh-B");
+    app.useAppStore.getState().setAuth(jwt("A"), "tenant-B", { id: "B", email: "B@example.invalid", name: "B" }, "refresh-B");
     testLocale = "ko"; hook.commit(); await flush(); late.resolve(response()); await flush();
     expect(registeredBearers()).toEqual(["Bearer A", "Bearer A"]);
     expect(payloads().map(p => p.locale)).toEqual(["en", "ko"]);
-    expect(metadata().every(c => c[1].headers.Authorization === "Bearer A")).toBe(true);
+    expect(metadata().every(c => bearerLabel(c[1].headers.Authorization) === "Bearer A")).toBe(true);
     hook.unmount();
   });
   it("drops a queued language update after logout retires its owner", async () => {
     const late = deferred<ReturnType<typeof response>>(); let held = false;
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation(async (url: string, options: RequestInit) => {
       if (url.endsWith("/devices/push-token/locale") && !held) { held = true; return late.promise; }
-      return response();
+      return response(options);
     });
     const hook = mount("usePushNotifications"); await flush(); testLocale = "ja"; hook.commit();
     app.useAppStore.getState().clearAuth(); hook.commit(); late.resolve(response()); await flush();
@@ -544,14 +574,14 @@ describe("actual hook locale metadata lifecycle", () => {
   });
   it("reads a rotated same-owner bearer at queued dispatch without reacquiring the device token", async () => {
     const late = deferred<ReturnType<typeof response>>(); let held = false;
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation(async (url: string, options: RequestInit) => {
       if (url.endsWith("/devices/push-token/locale") && !held) { held = true; return late.promise; }
-      return response();
+      return response(options);
     });
     const hook = mount("usePushNotifications"); await flush(); testLocale = "pl"; hook.commit();
-    app.useAppStore.setState({ token: "A-rotated", refreshToken: "refresh-A-rotated" }); hook.commit();
+    rotate(); hook.commit();
     late.resolve(response()); await flush();
-    expect(metadata().map(c => c[1].headers.Authorization)).toEqual(["Bearer A", "Bearer A-rotated"]);
+    expect(metadata().map(c => bearerLabel(c[1].headers.Authorization))).toEqual(["Bearer A", "Bearer A-rotated"]);
     expect(payloads().map(p => p.locale)).toEqual(["en", "pl"]);
     expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce(); hook.unmount();
   });
@@ -559,13 +589,15 @@ describe("actual hook locale metadata lifecycle", () => {
 
 describe("actual metadata wrapper deadline", () => {
   it("settles a stalled native fetch at five seconds and lets the next locale dispatch", async () => {
+    await client.api.registerPushToken(app.useAppStore.getState().token!, { token: "synthetic", platform: "ios", deviceName: null, osVersion: null });
+    fetchSpy.mockClear();
     vi.useFakeTimers();
     try {
       fetchSpy.mockImplementationOnce(() => new Promise(() => {}));
-      const a = helpers.queuePushLocaleSync({ locale: "en", pushToken: "synthetic", getAuthToken: () => "A", shouldContinue: () => true });
+      const a = helpers.queuePushLocaleSync({ locale: "en", pushToken: "synthetic", getAuthToken: () => app.useAppStore.getState().token, shouldContinue: () => true });
       for (let index = 0; index < 12; index++) await Promise.resolve();
       testLocale = "pl";
-      const b = helpers.queuePushLocaleSync({ locale: "pl", pushToken: "synthetic", getAuthToken: () => "A", shouldContinue: () => true });
+      const b = helpers.queuePushLocaleSync({ locale: "pl", pushToken: "synthetic", getAuthToken: () => app.useAppStore.getState().token, shouldContinue: () => true });
       await vi.advanceTimersByTimeAsync(4999); expect(fetchSpy).toHaveBeenCalledOnce();
       await vi.advanceTimersByTimeAsync(1); expect(await a).toBe(false); expect(await b).toBe(true);
       expect(fetchSpy).toHaveBeenCalledTimes(2);

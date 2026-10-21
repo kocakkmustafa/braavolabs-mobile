@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { secureStorage } from "./secureStorage";
 import { api, ApiError, setApiRefreshHook, setAuthSessionAccessor, setOfflineModeAccessor, type AuthSessionSnapshot } from "./api";
 import type { ChatMessage } from "./chat";
+import { configurePushOwnership, isPushOwnerRetired, pushSessionId, retirePushOwner } from "./pushOwnership";
 
 /**
  * Cap on the mobile Ask thread kept in the (encrypted, but still
@@ -13,6 +14,17 @@ const MAX_PERSISTED_CHAT_MESSAGES = 40;
 // Captured before each storage read. Zustand discards older overlapping
 // hydration calls; this also protects against login/logout during that read.
 let hydrationGeneration = 0;
+
+function retirePreviousPushSession(state: { token: string | null; refreshToken: string | null }): void {
+  // Capture both credentials before the synchronous owner boundary. Cleanup
+  // is session scoped and must never log the next account out.
+  const { token, refreshToken } = state;
+  if (!token || !pushSessionId(token) || isPushOwnerRetired(token)) return;
+  retirePushOwner(token);
+  void api.revokePushSession(token, refreshToken ?? undefined).catch(() => {
+    console.warn("[push] Previous session revocation failed; registration remains retired locally");
+  });
+}
 
 interface AppState {
   /** Runtime boundary; excluded from persistence. Refresh keeps it stable. */
@@ -98,13 +110,15 @@ export const useAppStore = create<AppState>()(
       setAiConsentAt: (v) => set({ aiConsentAt: v }),
       setConsentSheetVisible: (v) => set({ consentSheetVisible: v }),
       setAuth: (token, tenantId, user, refreshToken) =>
-        set((state) => ({
+        set((state) => {
+          retirePreviousPushSession(state);
+          return {
           token, tenantId, user, refreshToken: refreshToken ?? null,
           sessionGeneration: state.sessionGeneration + 1,
           ...(state.user?.id !== user?.id || state.tenantId !== tenantId
             ? { chatMessages: [], aiConsentAt: null, consentSheetVisible: false }
             : {}),
-        })),
+        }; }),
       // Reset aiConsentAt on sign-out: it is persisted, so without this a
       // previous account's consent timestamp could rehydrate and pass the
       // run-trigger gate for the NEXT user before /users/me corrects it.
@@ -112,7 +126,9 @@ export const useAppStore = create<AppState>()(
       // the field doc comment above), unlike offlineMode/approvalsOnPhone/
       // reduceMotionPref, which are device prefs clearAuth leaves alone.
       clearAuth: () =>
-        set((state) => ({
+        set((state) => {
+          retirePreviousPushSession(state);
+          return {
           sessionGeneration: state.sessionGeneration + 1,
           token: null,
           tenantId: null,
@@ -121,13 +137,15 @@ export const useAppStore = create<AppState>()(
           aiConsentAt: null,
           consentSheetVisible: false,
           chatMessages: [],
-        })),
-      setUser: (user) => set((state) => ({
+        }; }),
+      setUser: (user) => set((state) => {
+        if (state.user?.id !== user?.id) retirePreviousPushSession(state);
+        return {
         user,
         ...(state.user?.id !== user?.id
           ? { sessionGeneration: state.sessionGeneration + 1, chatMessages: [], aiConsentAt: null, consentSheetVisible: false }
           : {}),
-      })),
+      }; }),
       setOfflineMode: (offlineMode) => set({ offlineMode }),
       setApprovalsOnPhone: (v) => set({ approvalsOnPhone: v }),
       setReduceMotionPref: (v) => set({ reduceMotionPref: v }),
@@ -190,8 +208,11 @@ export function isAuthSessionCurrent(session: AuthSessionSnapshot): boolean {
 // the setApiRefreshHook wiring below.
 setOfflineModeAccessor(() => useAppStore.getState().offlineMode);
 setAuthSessionAccessor(getAuthSessionSnapshot);
+configurePushOwnership(secureStorage, () => ({ ...getAuthSessionSnapshot(), refreshToken: useAppStore.getState().refreshToken }));
 useAppStore.subscribe((state, previous) => {
   if (state.sessionGeneration !== previous.sessionGeneration) {
+    if (state.user?.id !== previous.user?.id || state.tenantId !== previous.tenantId ||
+        pushSessionId(state.token) !== pushSessionId(previous.token)) retirePreviousPushSession(previous);
     // Drop retired bearer lineage immediately at logout/login/owner changes;
     // an old detached refresh still cannot clear the next promise's identity.
     setAuthSessionAccessor(getAuthSessionSnapshot);
@@ -223,7 +244,8 @@ setApiRefreshHook(async (requestedSession) => {
       ? { id: next.user.id, email: next.user.email, name: next.user.name }
       : current.user;
     const nextTenantId = next.tenant?.id ?? current.tenantId ?? "";
-    const boundary = (nextUser?.id ?? null) !== session.userId || nextTenantId !== session.tenantId;
+    const boundary = (nextUser?.id ?? null) !== session.userId || nextTenantId !== session.tenantId ||
+      pushSessionId(next.token) !== pushSessionId(session.token);
     // Refresh preserves this session unless the canonical account/tenant
     // actually changed. In that case discard per-owner data and forbid replay.
     useAppStore.setState({
