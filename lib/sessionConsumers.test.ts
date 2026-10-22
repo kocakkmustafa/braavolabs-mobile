@@ -76,6 +76,9 @@ function screen(name: Screen) {
     errorMessage: () => "delete-safe-error", openExternalUrl: vi.fn(), AI_PROVIDERS: "source provider fixture",
     router: { replace, back: vi.fn() }, Alert: { alert }, showAccountDeletionNotice: showNotice,
     api: client.api, SessionChangedError: client.SessionChangedError,
+    // Session/cleanup ordering is exercised on the non-Apple path; the iOS Apple
+    // re-authorization branch (F04) is covered in deleteAccountTruth.test.ts.
+    Platform: { OS: "android" }, reauthorizeAppleForDeletion: vi.fn(async () => null),
     useAppStore: (select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
     useState: (initial: unknown) => {

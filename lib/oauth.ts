@@ -352,3 +352,21 @@ export const oauthAvailability = {
   /** GitHub is always shown if the client ID is set. */
   github: !!GITHUB_CLIENT_ID,
 };
+
+/**
+ * Fresh Sign in with Apple authorization code for account deletion (F04).
+ * The server exchanges it once to revoke the account's Apple tokens. Requests
+ * no name/email scopes. Returns null when Apple Sign-In is unavailable or the
+ * user cancels; deletion still proceeds and the server then reports that the
+ * user must remove Apple access in Settings.
+ */
+export async function reauthorizeAppleForDeletion(): Promise<string | null> {
+  if (Platform.OS !== "ios") return null;
+  try {
+    if (!(await AppleAuthentication.isAvailableAsync())) return null;
+    const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+    return typeof credential.authorizationCode === "string" && credential.authorizationCode ? credential.authorizationCode : null;
+  } catch {
+    return null;
+  }
+}

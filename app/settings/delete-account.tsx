@@ -13,7 +13,7 @@ import { useTheme } from "../../lib/useTheme";
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, SessionChangedError } from "../../lib/api";
@@ -21,6 +21,7 @@ import { GlassCard } from "../../components/GlassCard";
 import { Input } from "../../components/Input";
 import { Icon } from "../../components/Icon";
 import { showAccountDeletionNotice } from "../../lib/accountDeletionNotice";
+import { reauthorizeAppleForDeletion } from "../../lib/oauth";
 
 import { useT, errorMessage } from "../../lib/i18n";
 
@@ -57,7 +58,22 @@ export default function DeleteAccountScreen() {
     setLoading(true);
     setError(null);
     try {
-      const result = await api.deleteAccount(token);
+      // Apple-linked accounts on iOS: ask Apple for a fresh authorization code
+      // so the server can revoke Sign in with Apple tokens (F04). A cancelled or
+      // unavailable prompt does not block deletion; the server then reports
+      // that Apple access must be removed manually.
+      let appleAuthorizationCode: string | null = null;
+      if (Platform.OS === "ios") {
+        const me = await api.me(token).catch(() => null);
+        if (!mounted.current || !isAuthSessionCurrent(session)) return;
+        if (me?.appleLinked === true) {
+          appleAuthorizationCode = await reauthorizeAppleForDeletion();
+          if (!mounted.current || !isAuthSessionCurrent(session)) return;
+        }
+      }
+      const result = appleAuthorizationCode
+        ? await api.deleteAccount(token, appleAuthorizationCode)
+        : await api.deleteAccount(token);
       if (!mounted.current || !isAuthSessionCurrent(session)) return;
       setLoading(false);
       showAccountDeletionNotice(result.appleAccessRemovalRequired === true);

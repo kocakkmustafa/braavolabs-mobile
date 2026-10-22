@@ -85,7 +85,7 @@ type Translator = {
   t: (key: string, vars?: Record<string, string | number>) => string;
   errorMessage: (error: unknown, fallback?: string) => string;
 };
-type Options = { confirm?: string; loading?: boolean; error?: string | null; token?: string | null; wait?: Promise<void>; reject?: unknown; appleAccessRemovalRequired?: boolean };
+type Options = { confirm?: string; loading?: boolean; error?: string | null; token?: string | null; wait?: Promise<void>; reject?: unknown; appleAccessRemovalRequired?: boolean; appleLinked?: boolean; appleCode?: string | null; meFails?: boolean; changeSessionDuringApple?: boolean };
 const locales = Object.keys(reviewedCopy) as Locale[];
 const platforms: PlatformName[] = ["ios", "android"];
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -136,11 +136,21 @@ function harness(locale: Locale = "en", os: PlatformName = "ios", options: Optio
   const calls: unknown[][] = [];
   const state: unknown[] = [options.confirm ?? "", options.loading ?? false, options.error ?? null];
   let cursor = 0;
-  const deleteAccount = vi.fn(async (token: string) => {
+  const deleteAccount = vi.fn(async (token: string, ..._apple: unknown[]) => {
     calls.push(["deleteAccount", token]);
     if (options.wait) await options.wait;
     if (options.reject !== undefined) throw options.reject;
     return { success: true, appleAccessRemovalRequired: options.appleAccessRemovalRequired ?? false };
+  });
+  const me = vi.fn(async (token: string) => {
+    calls.push(["me", token]);
+    if (options.meFails) throw new Error("synthetic profile failure");
+    return { appleLinked: options.appleLinked ?? false };
+  });
+  const reauthorizeAppleForDeletion = vi.fn(async () => {
+    calls.push(["reauthorizeApple"]);
+    if (options.changeSessionDuringApple) useAppStore.getState().setAuth("other-token", "other-tenant", { id: "other-user", email: "other@example.invalid", name: "Other" });
+    return options.appleCode === undefined ? "synthetic-apple-code" : options.appleCode;
   });
   const showAccountDeletionNotice = vi.fn();
   const clearAuth = vi.fn(() => { calls.push(["clearAuth"]); useAppStore.getState().clearAuth(); });
@@ -159,7 +169,8 @@ function harness(locale: Locale = "en", os: PlatformName = "ios", options: Optio
     useRef: (value: unknown) => ({ current: value }), useEffect: () => {},
     useAppStore: (select: (store: Props) => unknown) => select({ ...useAppStore.getState(), clearAuth }),
     getAuthSessionSnapshot, isAuthSessionCurrent, SessionChangedError,
-    router: { back, replace }, api: { deleteAccount }, showAccountDeletionNotice,
+    router: { back, replace }, api: { deleteAccount, me }, showAccountDeletionNotice,
+    Platform: { OS: os }, reauthorizeAppleForDeletion,
   };
   runInNewContext(code, context, { timeout: 1000 });
   const current = () => {
@@ -170,7 +181,7 @@ function harness(locale: Locale = "en", os: PlatformName = "ios", options: Optio
     expect(buttons).toHaveLength(1);
     return { tree, all, button: buttons[0] };
   };
-  return { actual, calls, state, current, deleteAccount, clearAuth, replace, back, showAccountDeletionNotice };
+  return { actual, calls, state, current, deleteAccount, clearAuth, replace, back, showAccountDeletionNotice, me, reauthorizeAppleForDeletion };
 }
 type Harness = ReturnType<typeof harness>;
 function expectNoDeletionActivity(h: Harness) {
@@ -268,8 +279,9 @@ describe("actual delete-account handler with state, auth, router and API spies",
         const view = h.current();
         expect(view.button.props.disabled).toBe(false);
         await view.button.props.onPress();
+        // iOS first reads the profile to decide whether Apple re-authorization is needed (F04).
         expect(h.calls.filter(call => call[0] !== "setState")).toEqual([
-          ["deleteAccount", "synthetic-test-token"], ["clearAuth"], ["replace", "/(auth)/login"],
+          ["me", "synthetic-test-token"], ["deleteAccount", "synthetic-test-token"], ["clearAuth"], ["replace", "/(auth)/login"],
         ]);
         expect(h.state[1]).toBe(false);
         expect(h.state[2]).toBe(null);
@@ -298,14 +310,14 @@ describe("actual delete-account handler with state, auth, router and API spies",
     const wait = new Promise<void>(done => { resolve = done; });
     const h = harness("tr", "ios", { confirm: "SİL", wait });
     const pending = h.current().button.props.onPress();
-    expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
+    await vi.waitFor(() => expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token"));
     expect(h.current().button.props.disabled).toBe(true);
     expect(h.clearAuth).not.toHaveBeenCalled();
     expect(h.replace).not.toHaveBeenCalled();
     resolve();
     await pending;
     expect(h.current().button.props.disabled).toBe(false);
-    expect(h.calls.filter(call => call[0] !== "setState").map(call => call[0])).toEqual(["deleteAccount", "clearAuth", "replace"]);
+    expect(h.calls.filter(call => call[0] !== "setState").map(call => call[0])).toEqual(["me", "deleteAccount", "clearAuth", "replace"]);
     // No invented handler-level mutex: production's in-flight guard is disabled.
   });
   it("actual Input callback updates confirmation before action can be used", () => {
@@ -367,8 +379,62 @@ describe("in-memory mutation sensitivity (never written to production)", () => {
     const original = apiBuilder();
     await original.invoke("synthetic-test-token");
     expectApiRequest(original.apiFetch);
-    const mutant = apiBuilder(mutateOnce(apiSource, 'body: JSON.stringify({ confirm: "DELETE" })', 'body: JSON.stringify({ confirm: "KEEP" })'));
+    const mutant = apiBuilder(mutateOnce(apiSource, ': { confirm: "DELETE" }),', ': { confirm: "KEEP" }),'));
     await mutant.invoke("synthetic-test-token");
     expect(() => expectApiRequest(mutant.apiFetch)).toThrow();
+  });
+});
+
+describe("F04 Sign in with Apple re-authorization before deletion", () => {
+  it("Apple-linked iOS account sends a fresh authorization code with the deletion", async () => {
+    const h = harness("en", "ios", { confirm: "DELETE", appleLinked: true });
+    await h.current().button.props.onPress();
+    expect(h.me).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
+    expect(h.reauthorizeAppleForDeletion).toHaveBeenCalledOnce();
+    expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token", "synthetic-apple-code");
+    expect(h.replace).toHaveBeenCalledExactlyOnceWith("/(auth)/login");
+  });
+  it("a cancelled Apple prompt still deletes and lets the server report manual removal", async () => {
+    const h = harness("en", "ios", { confirm: "DELETE", appleLinked: true, appleCode: null, appleAccessRemovalRequired: true });
+    await h.current().button.props.onPress();
+    expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
+    expect(h.showAccountDeletionNotice).toHaveBeenCalledExactlyOnceWith(true);
+  });
+  it("accounts without Apple sign-in never see an Apple prompt", async () => {
+    const h = harness("en", "ios", { confirm: "DELETE", appleLinked: false });
+    await h.current().button.props.onPress();
+    expect(h.reauthorizeAppleForDeletion).not.toHaveBeenCalled();
+    expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
+  });
+  it("Android skips the profile lookup and Apple prompt", async () => {
+    const h = harness("en", "android", { confirm: "DELETE", appleLinked: true });
+    await h.current().button.props.onPress();
+    expect(h.me).not.toHaveBeenCalled();
+    expect(h.reauthorizeAppleForDeletion).not.toHaveBeenCalled();
+    expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
+  });
+  it("a failed profile lookup does not block deletion", async () => {
+    const h = harness("en", "ios", { confirm: "DELETE", meFails: true });
+    await h.current().button.props.onPress();
+    expect(h.reauthorizeAppleForDeletion).not.toHaveBeenCalled();
+    expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
+  });
+  it("a session change during the Apple prompt cancels the old account's deletion", async () => {
+    const h = harness("en", "ios", { confirm: "DELETE", appleLinked: true, changeSessionDuringApple: true });
+    await h.current().button.props.onPress();
+    expect(h.deleteAccount).not.toHaveBeenCalled();
+    expect(h.clearAuth).not.toHaveBeenCalled();
+    expect(h.replace).not.toHaveBeenCalled();
+  });
+  it("the API adds the authorization code only when present", async () => {
+    const { invoke, apiFetch } = apiBuilder();
+    await invoke("synthetic-test-token");
+    expectApiRequest(apiFetch);
+    apiFetch.mockClear();
+    await (invoke as (token: string, code?: string) => Promise<unknown>)("synthetic-test-token", "synthetic-apple-code");
+    expect(apiFetch).toHaveBeenCalledExactlyOnceWith("/users/me", {
+      method: "DELETE", token: "synthetic-test-token",
+      body: JSON.stringify({ confirm: "DELETE", appleAuthorizationCode: "synthetic-apple-code" }),
+    });
   });
 });

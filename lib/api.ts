@@ -960,6 +960,8 @@ export interface UserMe {
   avatarUrl: string | null;
   role: string;
   createdAt: string;
+  /** True when the account signed in with Apple (server F04); absent on older servers. */
+  appleLinked?: boolean;
   tenant: { id: string; name: string; slug: string; plan: string };
   trial: {
     enabled: boolean;
@@ -1412,10 +1414,12 @@ export const api = {
   // deleteAccount mirrors the web's DELETE /users/me. Apple App Store
   // Guideline 5.1.1(v) requires this surface in-app or the build is
   // rejected. Body is { confirm: "DELETE" } per the web contract.
-  deleteAccount: (token: string) =>
+  // appleAuthorizationCode (iOS, Apple-linked accounts) lets the server revoke
+  // the account's Sign in with Apple tokens; it is sent once and never stored.
+  deleteAccount: (token: string, appleAuthorizationCode?: string) =>
     apiFetch<{ success: boolean; appleAccessRemovalRequired?: boolean }>("/users/me", {
       method: "DELETE",
-      body: JSON.stringify({ confirm: "DELETE" }),
+      body: JSON.stringify(appleAuthorizationCode ? { confirm: "DELETE", appleAuthorizationCode } : { confirm: "DELETE" }),
       token,
     }),
 };
