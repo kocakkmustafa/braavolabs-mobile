@@ -181,6 +181,14 @@ describe("push-token logout lifecycle", () => {
     );
   });
 
+  it("keeps the user-set device name on the device", async () => {
+    await syncPushToken("jwt", "ExponentPushToken[cached]");
+    expect(apiMock.registerPushToken).toHaveBeenLastCalledWith(
+      "jwt",
+      expect.objectContaining({ deviceName: null, osVersion: "18.0" }),
+    );
+  });
+
   it("does not prompt or acquire a token during a denied foreground attempt", async () => {
     notificationMock.getPermissionsAsync.mockResolvedValue({ status: "denied" });
     await expect(resolvePushTokenForSession({ allowRequest: false })).resolves.toBeNull();

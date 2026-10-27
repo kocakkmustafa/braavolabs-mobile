@@ -232,7 +232,9 @@ export async function syncPushToken(authToken: string, pushToken: string): Promi
     const result = await api.registerPushToken(authToken, {
         token: pushToken,
         platform: Platform.OS,
-        deviceName: Device.deviceName ?? null,
+        // The user-set device name ("<Name>'s iPhone") is personal data the
+        // server never reads; keep it on the device (store privacy forms).
+        deviceName: null,
         osVersion: Device.osVersion ?? null,
     });
     return result.success === true;
