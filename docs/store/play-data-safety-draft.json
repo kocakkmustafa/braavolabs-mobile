@@ -18,7 +18,28 @@
   },
   "sharing": {
     "anyDataShared": false,
-    "rationale": "No ads, analytics or tracking SDKs (package.json). Sentry (crash/diagnostics), Expo push service and the API host act as service providers processing on Braavolabs' behalf, which Play does not count as sharing. Prompts that the server forwards to an AI provider happen at the user's request inside the product (Settings > AI Data shows providers and consent), which Play treats as a user-initiated transfer. Owner should confirm this reading before submission.",
+    "rationale": "No ads, analytics or tracking SDKs (package.json). Sentry (crash/diagnostics), Expo push service and the API host act as service providers processing on Braavolabs' behalf, which Play does not count as sharing. AI-provider transfers are not sharing either, on the two paths recorded in aiProviderTransfer (owner decision K-13, 2026-10-27).",
+    "aiProviderTransfer": {
+      "decision": "K-13",
+      "decidedUtc": "2026-10-27",
+      "countsAsSharing": false,
+      "paths": [
+        {
+          "path": "company-key",
+          "provider": "Anthropic",
+          "classification": "service provider processing on Braavolabs' behalf",
+          "evidence": "prompts leave the device only to the Braavolabs API (lib/api.ts /research/cascade); the server calls the provider with the company key"
+        },
+        {
+          "path": "byok",
+          "provider": "the provider the user (tenant) selected and keyed",
+          "classification": "user-initiated transfer",
+          "evidence": "tenant BYOK keys resolve server-side; no provider key is stored on or sent from the device (app/chat/index.tsx); provider list shown in the consent sheet and Settings > AI Data (components/AIConsentSheet.tsx AI_PROVIDERS)"
+        }
+      ],
+      "consentBeforeEgress": "app/chat/index.tsx blocks the first AI request until aiConsentAt is set (Apple 5.1.2(i) gate)",
+      "privacyPolicyMustState": "Both paths in plain words: Anthropic as the service provider when the company key is used, and the user-selected provider under its own terms when the user's key is used."
+    },
     "advertisingId": "not used; AndroidManifest source has no AD_ID permission. Merged release manifest must be checked on the final AAB."
   },
   "dataTypes": [
@@ -163,7 +184,7 @@
   "openChecks": [
     "Merged release AAB manifest: confirm no AD_ID / location / media permissions were added by dependencies",
     "Sentry DSN present in the production build (eas.json) — if removed, Crash logs / Diagnostics / App interactions become not collected",
-    "Owner confirmation of the AI-provider sharing reading",
+    "Privacy policy (braavolabs.com/privacy, platform packages/ui messages static.legal.privacy) names the two K-13 AI paths — at 2026-10-27 (platform dddf475) it says only 'AI providers selected or connected' and does not name Anthropic as service provider; still lists 'device name' although the mobile client no longer sends it",
     "Current authenticated Play Console readback before editing the live form"
   ]
 }

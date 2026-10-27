@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "status": "DRAFT_PRICE_PENDING_OWNER",
+  "status": "DRAFT_OWNER_DECIDED_PORTAL_PENDING",
   "preparedUtc": "2026-10-27",
   "portalWritten": false,
   "newSale": {
@@ -10,22 +10,29 @@
     "duration": "1 month",
     "appStore": {
       "exists": false,
-      "subscriptionGroup": "PENDING_OWNER (one group for Braavolabs plans)",
+      "subscriptionGroup": "Braavolabs",
       "referenceName": "Braavolabs Individual Monthly",
       "displayName": { "en-US": "Individual", "tr-TR": "Individual" },
-      "introOffer": "none (no trial decision recorded)",
+      "introOffer": "none (K-14: no free trial in the first release)",
       "reviewScreenshot": "Settings > Plans from the accepted build",
       "reviewNote": "Reuse listing-draft.json reviewNotes Plans paragraph"
     },
     "googlePlay": {
       "exists": false,
       "subscriptionId": "com.braavolabs.individual.monthly",
-      "basePlan": "PENDING_OWNER (monthly, auto-renewing); client reads the base-plan offer token at runtime (lib/iap.ts androidOfferTokens)",
+      "basePlan": "monthly, auto-renewing, USD 19.99, no free-trial or introductory offer (K-14); client reads the base-plan offer token at runtime (lib/iap.ts androidOfferTokens)",
       "rtdn": "OFF on 2026-09-28 readback — needs Pub/Sub topic + service account before production purchases"
     },
     "price": {
-      "decided": false,
-      "webCopyReference": "braavolabs.com pricing shows a planned Individual $19/month, 'not purchasable yet', inference not included",
+      "decided": true,
+      "decision": "K-14",
+      "decidedUtc": "2026-10-27",
+      "usd": "19.99",
+      "period": "month",
+      "freeTrial": false,
+      "appStore": "the USD 19.99 price point as the base; other storefronts follow Apple's automatic equalization",
+      "googlePlay": "USD 19.99 as the base-plan default price; other countries use Play's converted local prices",
+      "webCopyReference": "braavolabs.com still shows a planned Individual $19/month, 'not purchasable yet' (platform dddf475: packages/ui app/layout.tsx, app/cost-calculator/page.tsx, app/docs/content.ts, messages/*.json) — differs from the K-14 store price",
       "clientHardcodesPrice": false,
       "clientPriceEvidence": "displayPrice comes from the store product (lib/iap.ts)"
     }
@@ -41,8 +48,11 @@
     "rule": "Never offered for new sale; existing subscribers can restore. Remove from sale in both consoles if any is still cleared for sale."
   },
   "ownerDecisions": [
-    "Individual monthly price (USD base) and whether the $19 web reference is final",
-    "Introductory offer / free trial: yes or no",
+    "K-14 (2026-10-27): Individual monthly USD 19.99, no free trial in the first release, subscription group 'Braavolabs'",
     "Territories: global (market decision 2026-10-21) unless restricted"
+  ],
+  "openChecks": [
+    "Create the group, product and Play base plan in the consoles (Management), then read them back before the build is submitted",
+    "Web pricing copy ($19/month planned) vs the USD 19.99 store price — owner/Management to decide whether the web copy follows"
   ]
 }

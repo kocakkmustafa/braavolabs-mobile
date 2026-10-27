@@ -26,6 +26,10 @@ test('missing purchase-history category is detected', () => {
   const p = structuredClone(originalPrivacy); p.categories = p.categories.filter(x => !x.type.endsWith('PurchaseHistory'));
   assert.ok(validate(originalCopy, p, authority).some(x => x.id === 'privacy.sourceAndSdkCoverage' && !x.pass));
 });
+test('AI transfer not covered by a declared App Privacy type is detected', () => {
+  const p = structuredClone(originalPrivacy); p.categories = p.categories.filter(x => x.type !== p.aiProviderTransfer.coveredBy);
+  assert.ok(validate(originalCopy, p, authority).some(x => x.id === 'privacy.aiTransferDecision' && !x.pass));
+});
 test('native SDK version change invalidates the old privacy draft', () => {
   assert.ok(validate(originalCopy, originalPrivacy, { ...authority, sentryPodVersion: 'changed' }).some(x => x.id === 'privacy.pinnedSdk' && !x.pass));
 });
@@ -35,7 +39,12 @@ test('Play Data Safety and IAP declaration drafts match source', () => {
 for (const [name, mutate, expected] of [
   ['purchase history dropped from Data Safety', (p) => { p.dataTypes = p.dataTypes.filter(x => x.type !== 'Purchase history'); }, 'play.coversAccountAndPurchase'],
   ['Data Safety claims portal write', (p) => { p.portalWritten = true; }, 'play.draftOnly'],
-  ['price marked decided in the declaration draft', (_p, i) => { i.newSale.price.decided = true; }, 'iap.declaration.pricePending'],
+  ['price drifts from the K-14 decision', (_p, i) => { i.newSale.price.usd = '19.00'; }, 'iap.declaration.ownerDecision'],
+  ['free trial added against K-14', (_p, i) => { i.newSale.price.freeTrial = true; }, 'iap.declaration.ownerDecision'],
+  ['subscription group renamed', (_p, i) => { i.newSale.appStore.subscriptionGroup = 'Plans'; }, 'iap.declaration.ownerDecision'],
+  ['declaration claims the console was written', (_p, i) => { i.portalWritten = true; }, 'iap.declaration.clientAndPortal'],
+  ['AI transfer counted as sharing against K-13', (p) => { p.sharing.aiProviderTransfer.countsAsSharing = true; }, 'play.aiTransferDecision'],
+  ['BYOK path dropped from the AI transfer record', (p) => { p.sharing.aiProviderTransfer.paths = p.sharing.aiProviderTransfer.paths.slice(0, 1); }, 'play.aiTransferDecision'],
   ['legacy SKU missing from restore-only list', (_p, i) => { i.restoreOnly.productIds = i.restoreOnly.productIds.slice(1); }, 'iap.declaration.restoreOnlyCovers'],
 ]) {
   test(name, () => { const p = structuredClone(originalPlay); const i = structuredClone(originalIap); mutate(p, i); assert.ok(validateStoreForms(p, i, authority).some(x => x.id === expected && !x.pass)); });

@@ -82,3 +82,25 @@ Source inventory findings at `0aca0b3` that shaped the forms:
 - `NSFaceIDUsageDescription` appears in the generated `ios/` Info.plist
   (expo-secure-store plugin default) although no biometric API is used. It is
   not a data type; check it on the final binary.
+
+## Owner decisions recorded 2026-10-27 (K-13, K-14)
+
+- **K-13 — AI-provider transfer is not "sharing" (Play Data Safety).** With the
+  company key, Anthropic processes prompts as Braavolabs' service provider;
+  with BYOK, the prompt goes to the provider the user selected under the
+  user's own key, which is a user-initiated transfer. Both paths are recorded
+  in `play-data-safety-draft.json` `sharing.aiProviderTransfer` and, for App
+  Privacy, in `privacy-draft.json` `aiProviderTransfer` (no new Apple
+  category: prompts are already Other User Content, never used for tracking).
+  The privacy policy must keep both paths in plain words. At platform
+  `dddf475` it names neither Anthropic nor BYOK and still lists the device
+  name, so this stays an open check.
+- **K-14 — Individual monthly price.** USD 19.99 per month, no free trial or
+  introductory offer in the first release, App Store subscription group
+  "Braavolabs" (`iap-declaration-draft.json`). The client still reads the
+  price from the store. The website shows a planned $19/month; whether that
+  copy follows is open.
+
+The validator now checks both decisions (`play.aiTransferDecision`,
+`privacy.aiTransferDecision`, `iap.declaration.ownerDecision`) and that no
+price is hardcoded in `lib/iap.ts` (`iap.declaration.clientAndPortal`).

@@ -19,6 +19,7 @@ function loadAuthority(root) {
     androidPermissions: app.android.permissions,
     androidBlocked: app.android.blockedPermissions,
     sendsDeviceName: !/deviceName: null,/.test(read('lib/notifications.ts')),
+    iapSourceHasPrice: /\b19[.,]99\b/.test(iap),
   };
 }
 function validate(copy, privacy, authority) {
@@ -56,6 +57,8 @@ function validate(copy, privacy, authority) {
   add('privacy.noDuplicateTypes', new Set(privacy.categories.map(x => x.type)).size === privacy.categories.length);
   add('privacy.draftOnly', privacy.status === 'DRAFT_SOURCE_AND_PINNED_SDK_NOT_FINAL_BINARY' && privacy.finalBinaryVerified === false && privacy.portalWritten === false && privacy.ownerReviewRequired === true);
   add('privacy.noTrackingClaimChange', privacy.categories.every(x => x.tracking === false));
+  const ai = privacy.aiProviderTransfer;
+  add('privacy.aiTransferDecision', ai && ai.decision === 'K-13' && ai.tracking === false && privacy.categories.some(x => x.type === ai.coveredBy && x.linked === true));
   return checks;
 }
 // Play Data Safety + IAP declaration drafts (2026-10-27): bound to the same
@@ -76,7 +79,12 @@ function validateStoreForms(play, iap, authority) {
   add('play.deviceNameNotSent', authority.sendsDeviceName === false);
   add('iap.declaration.newSaleParity', same([iap.newSale.productId], authority.newSale));
   add('iap.declaration.restoreOnlyCovers', authority.restoreOnly.every(x => iap.restoreOnly.productIds.includes(x)) && !iap.restoreOnly.productIds.includes(iap.newSale.productId));
-  add('iap.declaration.pricePending', iap.newSale.price.decided === false && iap.newSale.price.clientHardcodesPrice === false && iap.portalWritten === false);
+  // Owner decisions K-13 (AI transfer is not sharing) and K-14 (price, trial, group), 2026-10-27.
+  const ai = play.sharing.aiProviderTransfer;
+  add('play.aiTransferDecision', ai && ai.decision === 'K-13' && ai.countsAsSharing === false && same(ai.paths.map(x => x.path), ['company-key', 'byok']) && ai.privacyPolicyMustState.length > 0);
+  const price = iap.newSale.price;
+  add('iap.declaration.ownerDecision', price.decision === 'K-14' && price.decided === true && price.usd === '19.99' && price.freeTrial === false && iap.newSale.appStore.subscriptionGroup === 'Braavolabs' && /^none/.test(iap.newSale.appStore.introOffer));
+  add('iap.declaration.clientAndPortal', price.clientHardcodesPrice === false && !authority.iapSourceHasPrice && iap.portalWritten === false);
   return checks;
 }
 module.exports = { loadAuthority, validate, validateStoreForms };

@@ -136,12 +136,24 @@
     "NSPrivacyCollectedDataTypePerformanceData",
     "NSPrivacyCollectedDataTypeOtherDiagnosticData"
   ],
+  "aiProviderTransfer": {
+    "decision": "K-13",
+    "decidedUtc": "2026-10-27",
+    "coveredBy": "NSPrivacyCollectedDataTypeOtherUserContent",
+    "tracking": false,
+    "paths": [
+      "company key: Anthropic processes prompts as Braavolabs' service provider",
+      "BYOK: the provider the user selected, under the user's own key (user-initiated)"
+    ],
+    "ascEffect": "No new category: App Privacy has no separate sharing question; prompts are already declared as Other User Content (linked, app functionality) and are never used for tracking. App Review 5.1.2(i) disclosure is the consent sheet that names the providers before the first AI request (components/AIConsentSheet.tsx, app/chat/index.tsx)."
+  },
   "finalBinaryVerified": false,
   "portalWritten": false,
   "ownerReviewRequired": true,
   "openChecks": [
     "Final resolved SDKs/merged app and production runtime collection/linkage",
     "Current authenticated ASC readback before owner-approved edits",
+    "Privacy policy names both K-13 AI paths (see play-data-safety-draft.json openChecks)",
     "Google Play Data Safety collection/sharing/retention questions need complete vendor/runtime mapping; no automatic copy of Apple labels"
   ]
 }
