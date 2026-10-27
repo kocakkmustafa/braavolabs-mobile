@@ -52,3 +52,33 @@ child sandbox. No Pods lock or unsigned archive was completed. Both common
 native leases were released. No network-enabled retry or authentication change
 was made. A later bounded native build needs its exact scope resolved; the old
 build recipe is preparation evidence, not permission for a new heavy run.
+
+## Store forms added 2026-10-27 (BRV-24)
+
+- `play-data-safety-draft.json` — Google Play Data Safety answers mapped from
+  source: ten collected types, nothing shared (service providers and
+  user-initiated AI-provider transfers explained in `sharing.rationale`),
+  encrypted in transit, in-app and web deletion. Each row names its code
+  evidence. It is not a copy of the Apple labels.
+- `iap-declaration-draft.json` — the one new-sale subscription
+  (`com.braavolabs.individual.monthly`) with the console fields to create in
+  both stores, and the restore-only list. Price, trial and subscription group
+  are owner decisions and stay `PENDING_OWNER`; the client never hardcodes a
+  price (`displayPrice` comes from the store).
+- `play-closed-testing-plan.md` — 12 testers × 14 days on the Alpha track
+  (last readback 8/12 on 2026-09-28).
+
+`node scripts/check-store-preparation.cjs` now also binds these two JSON drafts
+to `app.json` (package, version, permissions), `lib/iap.ts` (SKUs) and
+`lib/notifications.ts` (push registration payload).
+
+Source inventory findings at `0aca0b3` that shaped the forms:
+- The push registration sent the user-set device name (often the owner's name)
+  although the server never reads it. It now sends `null`; OS version is kept
+  and declared as diagnostics.
+- There are no analytics events in source. "Product Interaction" (Apple) and
+  "App interactions" (Play) stay declared because Sentry automatic session
+  tracking is on when a DSN is configured.
+- `NSFaceIDUsageDescription` appears in the generated `ios/` Info.plist
+  (expo-secure-store plugin default) although no biometric API is used. It is
+  not a data type; check it on the final binary.

@@ -15,6 +15,10 @@ function loadAuthority(root) {
     appTypes: app.ios.privacyManifests.NSPrivacyCollectedDataTypes.map(x => x.NSPrivacyCollectedDataType),
     appManifestSha256: crypto.createHash('sha256').update(read('PrivacyInfo.xcprivacy')).digest('hex'),
     sentryPodVersion: read('node_modules/@sentry/react-native/RNSentry.podspec').match(/dependency 'Sentry\/HybridSDK', '([^']+)'/)[1],
+    androidPackage: app.android.package,
+    androidPermissions: app.android.permissions,
+    androidBlocked: app.android.blockedPermissions,
+    sendsDeviceName: !/deviceName: null,/.test(read('lib/notifications.ts')),
   };
 }
 function validate(copy, privacy, authority) {
@@ -54,12 +58,36 @@ function validate(copy, privacy, authority) {
   add('privacy.noTrackingClaimChange', privacy.categories.every(x => x.tracking === false));
   return checks;
 }
-module.exports = { loadAuthority, validate };
+// Play Data Safety + IAP declaration drafts (2026-10-27): bound to the same
+// source authority so a permission, SKU or payload change invalidates them.
+function validateStoreForms(play, iap, authority) {
+  const checks = [];
+  const add = (id, pass, details) => checks.push({ id, pass: !!pass, ...(details ? { details } : {}) });
+  const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+  const types = play.dataTypes.map(x => x.type);
+  add('play.identity', play.packageName === authority.androidPackage && play.version === authority.version);
+  add('play.draftOnly', play.status === 'DRAFT_SOURCE_BOUND_NOT_FINAL_BINARY' && play.portalWritten === false && play.ownerReviewRequired === true);
+  add('play.everyTypeHasEvidence', play.dataTypes.every(x => typeof x.evidence === 'string' && x.evidence.length > 0 && x.purposes.length > 0));
+  add('play.noSharingClaimWithoutRationale', play.sharing.anyDataShared === true || play.dataTypes.every(x => x.shared === false) && play.sharing.rationale.length > 0);
+  add('play.coversAccountAndPurchase', ['Email address', 'User IDs', 'Purchase history', 'Device or other IDs'].every(t => types.includes(t)));
+  add('play.deletionAndTransit', play.overview.encryptedInTransit === true && play.overview.deletionRequestMechanism === true && /^https:\/\//.test(play.overview.deletionWebUrl));
+  const sensitive = ['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION', 'android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.READ_CONTACTS'];
+  add('play.notCollectedMatchesPermissions', sensitive.every(x => !authority.androidPermissions.includes(x) && authority.androidBlocked.includes(x)));
+  add('play.deviceNameNotSent', authority.sendsDeviceName === false);
+  add('iap.declaration.newSaleParity', same([iap.newSale.productId], authority.newSale));
+  add('iap.declaration.restoreOnlyCovers', authority.restoreOnly.every(x => iap.restoreOnly.productIds.includes(x)) && !iap.restoreOnly.productIds.includes(iap.newSale.productId));
+  add('iap.declaration.pricePending', iap.newSale.price.decided === false && iap.newSale.price.clientHardcodesPrice === false && iap.portalWritten === false);
+  return checks;
+}
+module.exports = { loadAuthority, validate, validateStoreForms };
 if (require.main === module) {
   const root = path.resolve(__dirname, '..');
   const copy = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/listing-draft.json'), 'utf8'));
   const privacy = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/privacy-draft.json'), 'utf8'));
-  const checks = validate(copy, privacy, loadAuthority(root));
+  const play = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/play-data-safety-draft.json'), 'utf8'));
+  const iapDraft = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/iap-declaration-draft.json'), 'utf8'));
+  const authority = loadAuthority(root);
+  const checks = [...validate(copy, privacy, authority), ...validateStoreForms(play, iapDraft, authority)];
   const result = { utc: new Date().toISOString(), scope: 'Local draft limits and source/pinned-SDK contracts only; no portal or real-account acceptance', passed: checks.every(x => x.pass), checks };
   const args = process.argv.slice(2);
   if (args.length) {

@@ -2,10 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadAuthority, validate } = require('./check-store-preparation.cjs');
+const { loadAuthority, validate, validateStoreForms } = require('./check-store-preparation.cjs');
 const root = path.resolve(__dirname, '..');
 const originalCopy = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/listing-draft.json'), 'utf8'));
 const originalPrivacy = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/privacy-draft.json'), 'utf8'));
+const originalPlay = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/play-data-safety-draft.json'), 'utf8'));
+const originalIap = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/iap-declaration-draft.json'), 'utf8'));
 const authority = loadAuthority(root);
 test('current EN/TR draft matches source and field contracts', () => {
   assert.deepEqual(validate(originalCopy, originalPrivacy, authority).filter(x => !x.pass), []);
@@ -26,4 +28,21 @@ test('missing purchase-history category is detected', () => {
 });
 test('native SDK version change invalidates the old privacy draft', () => {
   assert.ok(validate(originalCopy, originalPrivacy, { ...authority, sentryPodVersion: 'changed' }).some(x => x.id === 'privacy.pinnedSdk' && !x.pass));
+});
+test('Play Data Safety and IAP declaration drafts match source', () => {
+  assert.deepEqual(validateStoreForms(originalPlay, originalIap, authority).filter(x => !x.pass), []);
+});
+for (const [name, mutate, expected] of [
+  ['purchase history dropped from Data Safety', (p) => { p.dataTypes = p.dataTypes.filter(x => x.type !== 'Purchase history'); }, 'play.coversAccountAndPurchase'],
+  ['Data Safety claims portal write', (p) => { p.portalWritten = true; }, 'play.draftOnly'],
+  ['price marked decided in the declaration draft', (_p, i) => { i.newSale.price.decided = true; }, 'iap.declaration.pricePending'],
+  ['legacy SKU missing from restore-only list', (_p, i) => { i.restoreOnly.productIds = i.restoreOnly.productIds.slice(1); }, 'iap.declaration.restoreOnlyCovers'],
+]) {
+  test(name, () => { const p = structuredClone(originalPlay); const i = structuredClone(originalIap); mutate(p, i); assert.ok(validateStoreForms(p, i, authority).some(x => x.id === expected && !x.pass)); });
+}
+test('sending the device name again invalidates the Data Safety draft', () => {
+  assert.ok(validateStoreForms(originalPlay, originalIap, { ...authority, sendsDeviceName: true }).some(x => x.id === 'play.deviceNameNotSent' && !x.pass));
+});
+test('a location permission invalidates the not-collected claim', () => {
+  assert.ok(validateStoreForms(originalPlay, originalIap, { ...authority, androidPermissions: [...authority.androidPermissions, 'android.permission.ACCESS_FINE_LOCATION'] }).some(x => x.id === 'play.notCollectedMatchesPermissions' && !x.pass));
 });

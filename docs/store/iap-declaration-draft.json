@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "status": "DRAFT_PRICE_PENDING_OWNER",
+  "preparedUtc": "2026-10-27",
+  "portalWritten": false,
+  "newSale": {
+    "productId": "com.braavolabs.individual.monthly",
+    "sourceEvidence": "lib/iap.ts NEW_SALE_SUBSCRIPTION_SKUS; server tier mapping platform packages/api/src/modules/billing/entitlement-mapping.ts -> INDIVIDUAL",
+    "type": "auto-renewable subscription",
+    "duration": "1 month",
+    "appStore": {
+      "exists": false,
+      "subscriptionGroup": "PENDING_OWNER (one group for Braavolabs plans)",
+      "referenceName": "Braavolabs Individual Monthly",
+      "displayName": { "en-US": "Individual", "tr-TR": "Individual" },
+      "introOffer": "none (no trial decision recorded)",
+      "reviewScreenshot": "Settings > Plans from the accepted build",
+      "reviewNote": "Reuse listing-draft.json reviewNotes Plans paragraph"
+    },
+    "googlePlay": {
+      "exists": false,
+      "subscriptionId": "com.braavolabs.individual.monthly",
+      "basePlan": "PENDING_OWNER (monthly, auto-renewing); client reads the base-plan offer token at runtime (lib/iap.ts androidOfferTokens)",
+      "rtdn": "OFF on 2026-09-28 readback — needs Pub/Sub topic + service account before production purchases"
+    },
+    "price": {
+      "decided": false,
+      "webCopyReference": "braavolabs.com pricing shows a planned Individual $19/month, 'not purchasable yet', inference not included",
+      "clientHardcodesPrice": false,
+      "clientPriceEvidence": "displayPrice comes from the store product (lib/iap.ts)"
+    }
+  },
+  "restoreOnly": {
+    "productIds": [
+      "com.braavolabs.creator.monthly", "com.braavolabs.creator.yearly",
+      "com.braavolabs.pro.monthly", "com.braavolabs.pro.yearly",
+      "com.braavolabs.business.monthly", "com.braavolabs.business.yearly",
+      "com.braavolabs.enterprise.monthly", "com.braavolabs.enterprise.yearly",
+      "com.braavolabs.team.monthly"
+    ],
+    "rule": "Never offered for new sale; existing subscribers can restore. Remove from sale in both consoles if any is still cleared for sale."
+  },
+  "ownerDecisions": [
+    "Individual monthly price (USD base) and whether the $19 web reference is final",
+    "Introductory offer / free trial: yes or no",
+    "Territories: global (market decision 2026-10-21) unless restricted"
+  ]
+}
