@@ -32,7 +32,7 @@
       "freeTrial": false,
       "appStore": "the USD 19.99 price point as the base; other storefronts follow Apple's automatic equalization",
       "googlePlay": "USD 19.99 as the base-plan default price; other countries use Play's converted local prices",
-      "webCopyReference": "braavolabs.com still shows a planned Individual $19/month, 'not purchasable yet' (platform dddf475: packages/ui app/layout.tsx, app/cost-calculator/page.tsx, app/docs/content.ts, messages/*.json) — differs from the K-14 store price",
+      "webCopyReference": "braavolabs.com shows the same planned Individual $19.99/month, 'not purchasable yet', from platform 2205554 (Y18, 2026-10-27; live with the BRV-15 deploy)",
       "clientHardcodesPrice": false,
       "clientPriceEvidence": "displayPrice comes from the store product (lib/iap.ts)"
     }
@@ -53,6 +53,6 @@
   ],
   "openChecks": [
     "Create the group, product and Play base plan in the consoles (Management), then read them back before the build is submitted",
-    "Web pricing copy ($19/month planned) vs the USD 19.99 store price — owner/Management to decide whether the web copy follows"
+    "Read braavolabs.com/pricing back after the BRV-15 deploy: Individual $19.99/month matches the store price"
   ]
 }

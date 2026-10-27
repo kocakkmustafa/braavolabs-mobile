@@ -44,6 +44,7 @@ for (const [name, mutate, expected] of [
   ['subscription group renamed', (_p, i) => { i.newSale.appStore.subscriptionGroup = 'Plans'; }, 'iap.declaration.ownerDecision'],
   ['declaration claims the console was written', (_p, i) => { i.portalWritten = true; }, 'iap.declaration.clientAndPortal'],
   ['AI transfer counted as sharing against K-13', (p) => { p.sharing.aiProviderTransfer.countsAsSharing = true; }, 'play.aiTransferDecision'],
+  ['Groq dropped from the company-key path', (p) => { p.sharing.aiProviderTransfer.paths[0].provider = 'Anthropic'; }, 'play.aiTransferDecision'],
   ['BYOK path dropped from the AI transfer record', (p) => { p.sharing.aiProviderTransfer.paths = p.sharing.aiProviderTransfer.paths.slice(0, 1); }, 'play.aiTransferDecision'],
   ['legacy SKU missing from restore-only list', (_p, i) => { i.restoreOnly.productIds = i.restoreOnly.productIds.slice(1); }, 'iap.declaration.restoreOnlyCovers'],
 ]) {

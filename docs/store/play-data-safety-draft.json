@@ -18,7 +18,7 @@
   },
   "sharing": {
     "anyDataShared": false,
-    "rationale": "No ads, analytics or tracking SDKs (package.json). Sentry (crash/diagnostics), Expo push service and the API host act as service providers processing on Braavolabs' behalf, which Play does not count as sharing. AI-provider transfers are not sharing either, on the two paths recorded in aiProviderTransfer (owner decision K-13, 2026-10-27).",
+    "rationale": "No ads, analytics or tracking SDKs (package.json). Sentry (crash/diagnostics), Expo push service and the API host act as service providers processing on Braavolabs' behalf, which Play does not count as sharing. AI-provider transfers are not sharing either, on the two paths recorded in aiProviderTransfer (owner decision K-13, 2026-10-27; Groq added to the company-key path the same day).",
     "aiProviderTransfer": {
       "decision": "K-13",
       "decidedUtc": "2026-10-27",
@@ -26,9 +26,9 @@
       "paths": [
         {
           "path": "company-key",
-          "provider": "Anthropic",
-          "classification": "service provider processing on Braavolabs' behalf",
-          "evidence": "prompts leave the device only to the Braavolabs API (lib/api.ts /research/cascade); the server calls the provider with the company key"
+          "provider": "Anthropic (system key); Groq for a limited number of starter runs in workspaces without a subscription",
+          "classification": "service providers processing on Braavolabs' behalf",
+          "evidence": "prompts leave the device only to the Braavolabs API (lib/api.ts /research/cascade); the server calls the provider with a company key — platform services/provider-chain.ts order BYOK -> trial (Groq, services/trial-llm.ts) -> system (Anthropic)"
         },
         {
           "path": "byok",
@@ -38,7 +38,8 @@
         }
       ],
       "consentBeforeEgress": "app/chat/index.tsx blocks the first AI request until aiConsentAt is set (Apple 5.1.2(i) gate)",
-      "privacyPolicyMustState": "Both paths in plain words: Anthropic as the service provider when the company key is used, and the user-selected provider under its own terms when the user's key is used."
+      "privacyPolicyMustState": "Both paths in plain words: Anthropic and Groq as service providers when a company key is used, and the user-selected provider under its own terms when the user's key is used.",
+      "privacyPolicySource": "platform 2205554 packages/ui/messages static.legal.privacy sections 1 and 3 (Y17, legal review YN-13)"
     },
     "advertisingId": "not used; AndroidManifest source has no AD_ID permission. Merged release manifest must be checked on the final AAB."
   },
@@ -184,7 +185,7 @@
   "openChecks": [
     "Merged release AAB manifest: confirm no AD_ID / location / media permissions were added by dependencies",
     "Sentry DSN present in the production build (eas.json) — if removed, Crash logs / Diagnostics / App interactions become not collected",
-    "Privacy policy (braavolabs.com/privacy, platform packages/ui messages static.legal.privacy) names the two K-13 AI paths — at 2026-10-27 (platform dddf475) it says only 'AI providers selected or connected' and does not name Anthropic as service provider; still lists 'device name' although the mobile client no longer sends it",
+    "Privacy policy names both K-13 AI paths and no longer lists the device name in platform 2205554 (server stops storing it; migration 20261027000000_device_name_erasure); live only after the BRV-15 deploy — read braavolabs.com/privacy back before submitting this form",
     "Current authenticated Play Console readback before editing the live form"
   ]
 }

@@ -85,21 +85,23 @@ Source inventory findings at `0aca0b3` that shaped the forms:
 
 ## Owner decisions recorded 2026-10-27 (K-13, K-14)
 
-- **K-13 — AI-provider transfer is not "sharing" (Play Data Safety).** With the
-  company key, Anthropic processes prompts as Braavolabs' service provider;
+- **K-13 — AI-provider transfer is not "sharing" (Play Data Safety).** With a
+  company key, Anthropic (system key) or Groq (a limited number of starter runs
+  in workspaces without a subscription) processes prompts as Braavolabs'
+  service provider;
   with BYOK, the prompt goes to the provider the user selected under the
   user's own key, which is a user-initiated transfer. Both paths are recorded
   in `play-data-safety-draft.json` `sharing.aiProviderTransfer` and, for App
   Privacy, in `privacy-draft.json` `aiProviderTransfer` (no new Apple
   category: prompts are already Other User Content, never used for tracking).
-  The privacy policy must keep both paths in plain words. At platform
-  `dddf475` it names neither Anthropic nor BYOK and still lists the device
-  name, so this stays an open check.
+  The privacy policy must keep both paths in plain words. Platform `2205554`
+  adds that text and drops the device name (the server stops storing it); it
+  goes live with the BRV-15 deploy, so a readback stays an open check.
 - **K-14 — Individual monthly price.** USD 19.99 per month, no free trial or
   introductory offer in the first release, App Store subscription group
   "Braavolabs" (`iap-declaration-draft.json`). The client still reads the
-  price from the store. The website shows a planned $19/month; whether that
-  copy follows is open.
+  price from the store. The website shows the same $19.99/month from platform
+  `2205554` (live with BRV-15).
 
 The validator now checks both decisions (`play.aiTransferDecision`,
 `privacy.aiTransferDecision`, `iap.declaration.ownerDecision`) and that no

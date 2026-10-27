@@ -81,7 +81,7 @@ function validateStoreForms(play, iap, authority) {
   add('iap.declaration.restoreOnlyCovers', authority.restoreOnly.every(x => iap.restoreOnly.productIds.includes(x)) && !iap.restoreOnly.productIds.includes(iap.newSale.productId));
   // Owner decisions K-13 (AI transfer is not sharing) and K-14 (price, trial, group), 2026-10-27.
   const ai = play.sharing.aiProviderTransfer;
-  add('play.aiTransferDecision', ai && ai.decision === 'K-13' && ai.countsAsSharing === false && same(ai.paths.map(x => x.path), ['company-key', 'byok']) && ai.privacyPolicyMustState.length > 0);
+  add('play.aiTransferDecision', ai && ai.decision === 'K-13' && ai.countsAsSharing === false && same(ai.paths.map(x => x.path), ['company-key', 'byok']) && ['Anthropic', 'Groq'].every(n => ai.paths.find(x => x.path === 'company-key').provider.includes(n)) && ai.privacyPolicyMustState.length > 0);
   const price = iap.newSale.price;
   add('iap.declaration.ownerDecision', price.decision === 'K-14' && price.decided === true && price.usd === '19.99' && price.freeTrial === false && iap.newSale.appStore.subscriptionGroup === 'Braavolabs' && /^none/.test(iap.newSale.appStore.introOffer));
   add('iap.declaration.clientAndPortal', price.clientHardcodesPrice === false && !authority.iapSourceHasPrice && iap.portalWritten === false);

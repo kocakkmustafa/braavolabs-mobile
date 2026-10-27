@@ -142,7 +142,7 @@
     "coveredBy": "NSPrivacyCollectedDataTypeOtherUserContent",
     "tracking": false,
     "paths": [
-      "company key: Anthropic processes prompts as Braavolabs' service provider",
+      "company key: Anthropic (system key) and Groq (a limited number of starter runs in workspaces without a subscription) process prompts as Braavolabs' service providers",
       "BYOK: the provider the user selected, under the user's own key (user-initiated)"
     ],
     "ascEffect": "No new category: App Privacy has no separate sharing question; prompts are already declared as Other User Content (linked, app functionality) and are never used for tracking. App Review 5.1.2(i) disclosure is the consent sheet that names the providers before the first AI request (components/AIConsentSheet.tsx, app/chat/index.tsx)."
@@ -153,7 +153,7 @@
   "openChecks": [
     "Final resolved SDKs/merged app and production runtime collection/linkage",
     "Current authenticated ASC readback before owner-approved edits",
-    "Privacy policy names both K-13 AI paths (see play-data-safety-draft.json openChecks)",
+    "Privacy policy text for both K-13 AI paths is in platform 2205554; read braavolabs.com/privacy back after the BRV-15 deploy (see play-data-safety-draft.json openChecks)",
     "Google Play Data Safety collection/sharing/retention questions need complete vendor/runtime mapping; no automatic copy of Apple labels"
   ]
 }
