@@ -30,7 +30,7 @@ function elements(tree: unknown): Node[] {
   return [node, ...node.children.flatMap(elements)];
 }
 
-function renderCard(status: (typeof statuses)[number], options: { companyStatus?: "ACTIVE" | "DRAFT" | "PAUSED" | "ARCHIVED"; content?: unknown; channel?: string | null; draftType?: "EMAIL" | "SOCIAL_POST" | "BLOG_POST" | "AD_COPY" | "VIDEO_SCRIPT" } = {}) {
+function renderCard(status: (typeof statuses)[number], options: { companyStatus?: "ACTIVE" | "DRAFT" | "PAUSED" | "ARCHIVED"; content?: unknown; channel?: string | null; draftType?: "EMAIL" | "SOCIAL_POST" | "BLOG_POST" | "AD_COPY" | "VIDEO_SCRIPT"; outboundEmail?: boolean } = {}) {
   const onDecide = vi.fn();
   const alert = vi.fn<(title: string, body: string, buttons: AlertButton[]) => void>();
   const render = runInNewContext(`${compiledCard}\nDraftCard;`, {
@@ -41,7 +41,11 @@ function renderCard(status: (typeof statuses)[number], options: { companyStatus?
     useT: () => (key: string) => key,
     getDraftPresentation,
     canDecideDraft,
-    canSendDraft,
+    // Default: the build's real flag (outbound email hidden, B-06). Tests that
+    // cover the re-enabled path opt in explicitly with `outboundEmail: true`.
+    canSendDraft: options.outboundEmail === undefined
+      ? canSendDraft
+      : (d: Parameters<typeof canSendDraft>[0], s: Parameters<typeof canSendDraft>[1]) => canSendDraft(d, s, options.outboundEmail),
     draftContentPreview,
     timeAgo: () => "time-label",
     Alert: { alert },
@@ -86,12 +90,31 @@ describe("draft output reporting source contract", () => {
     expect(nodes.find(node => node.type === "ReportOutputRow")?.props.target).toBe(`draft:${draft.id}`);
   });
 
-  it.each(statuses)("retains pending-only approval/publish controls for %s", status => {
-    const { nodes } = renderCard(status);
+  it.each(statuses)("retains pending-only approval/publish controls for %s when outbound email is enabled", status => {
+    const { nodes } = renderCard(status, { outboundEmail: true });
     const buttons = nodes.filter(node => node.type === "Button");
     expect(buttons.map(node => node.children[0])).toEqual(
       status === "PENDING" ? ["drafts.publish", "drafts.approve"] : [],
     );
+  });
+
+  it.each(statuses)("hides Send email by default (B-06) and keeps approve-only for %s", status => {
+    const { nodes } = renderCard(status);
+    const buttons = nodes.filter(node => node.type === "Button");
+    expect(buttons.map(node => node.children[0])).toEqual(status === "PENDING" ? ["drafts.approve"] : []);
+  });
+
+  it("a pending email draft in this build can only be approved without sending (B-06)", () => {
+    const { nodes, onDecide, alert } = renderCard("PENDING", { draftType: "EMAIL", channel: "newsletter" });
+    expect(nodes.some(node => node.type === "Button" && node.children.includes("drafts.publish"))).toBe(false);
+    const buttons = nodes.filter(node => node.type === "Button");
+    expect(buttons).toHaveLength(1);
+    (buttons[0]!.props.onPress as () => void)();
+    const [title, body, choices] = alert.mock.calls[0]!;
+    expect([title, body]).toEqual(["drafts.approveConfirmTitle", "drafts.approveConfirmBody"]);
+    expect(choices.some(choice => choice.text === "drafts.publish")).toBe(false);
+    choices.find(choice => choice.text === "drafts.approve")?.onPress?.();
+    expect(onDecide).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   it.each(["SOCIAL_POST", "BLOG_POST", "AD_COPY", "VIDEO_SCRIPT"] as const)("offers approve-only for %s without external delivery", draftType => {
@@ -109,7 +132,7 @@ describe("draft output reporting source contract", () => {
     { label: "drafts.publish", send: true, title: "drafts.publishConfirmTitle", body: "drafts.publishConfirmBody" },
     { label: "drafts.approve", send: false, title: "drafts.approveConfirmTitle", body: "drafts.approveConfirmBody" },
   ])("keeps $label behind explicit confirmation with send=$send", ({ label, send, title, body }) => {
-    const { nodes, onDecide, alert } = renderCard("PENDING");
+    const { nodes, onDecide, alert } = renderCard("PENDING", { outboundEmail: true });
     const button = nodes.find(node => node.type === "Button" && node.children.includes(label));
     expect(button).toBeDefined();
     (button!.props.onPress as () => void)();

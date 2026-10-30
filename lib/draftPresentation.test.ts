@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { canDecideDraft, canSendDraft, draftContentPreview, draftDecisionConfirmed } from "./draftPresentation";
+import {
+  canDecideDraft,
+  canSendDraft,
+  draftContentPreview,
+  draftDecisionConfirmed,
+  isOutboundEmailUiEnabled,
+  OUTBOUND_EMAIL_UI_ENABLED,
+} from "./draftPresentation";
 
 describe("production Draft JSON presentation", () => {
   it("shows the body and valid hashtags from a Prisma JSON object", () => {
@@ -24,14 +31,30 @@ describe("production Draft JSON presentation", () => {
     expect(canDecideDraft("APPROVED", "ACTIVE")).toBe(false);
   });
 
-  it("permits external delivery only for active pending email drafts", () => {
+  it("permits external delivery only for active pending email drafts when outbound email is enabled", () => {
     const draft = { status: "PENDING", type: "EMAIL" } as Parameters<typeof canSendDraft>[0];
-    expect(canSendDraft(draft, "ACTIVE")).toBe(true);
+    expect(canSendDraft(draft, "ACTIVE", true)).toBe(true);
     for (const type of ["SOCIAL_POST", "BLOG_POST", "AD_COPY", "VIDEO_SCRIPT"] as const) {
-      expect(canSendDraft({ ...draft, type }, "ACTIVE")).toBe(false);
+      expect(canSendDraft({ ...draft, type }, "ACTIVE", true)).toBe(false);
     }
-    expect(canSendDraft(draft, "PAUSED")).toBe(false);
-    expect(canSendDraft({ ...draft, status: "APPROVED" }, "ACTIVE")).toBe(false);
+    expect(canSendDraft(draft, "PAUSED", true)).toBe(false);
+    expect(canSendDraft({ ...draft, status: "APPROVED" }, "ACTIVE", true)).toBe(false);
+  });
+
+  it("hides outbound email sending by default (B-06) while approve-only stays available", () => {
+    const draft = { status: "PENDING", type: "EMAIL" } as Parameters<typeof canSendDraft>[0];
+    expect(process.env.EXPO_PUBLIC_OUTBOUND_EMAIL).toBeUndefined();
+    expect(OUTBOUND_EMAIL_UI_ENABLED).toBe(false);
+    expect(canSendDraft(draft, "ACTIVE")).toBe(false);
+    expect(canSendDraft(draft, "ACTIVE", false)).toBe(false);
+    expect(canDecideDraft(draft.status, "ACTIVE")).toBe(true);
+  });
+
+  it("re-enables outbound email only for the literal build value \"true\"", () => {
+    expect(isOutboundEmailUiEnabled("true")).toBe(true);
+    for (const value of [undefined, "", "1", "TRUE", "True", "yes", "false", " true"]) {
+      expect(isOutboundEmailUiEnabled(value)).toBe(false);
+    }
   });
 
   it("does not report a send as confirmed when the server only approved the draft", () => {
