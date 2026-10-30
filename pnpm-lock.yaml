@@ -26,15 +26,15 @@ overrides:
   '@xmldom/xmldom@0.9': 0.9.12
   browserslist@4: 4.28.7
   image-size: 2.0.4
-  decode-uri-component: 0.5.0
+  decode-uri-component: 0.5.1
   postcss-selector-parser@6: 7.1.6
   source-map-js: 1.2.2
   compression: 1.8.2
 
 patchedDependencies:
-  decode-uri-component@0.5.0:
-    hash: bdgtmg46kzhp6tyls6pdz4c5fy
-    path: patches/decode-uri-component@0.5.0.patch
+  decode-uri-component@0.5.1:
+    hash: 5jj6lskh75hhjktvtnmqg3i5ay
+    path: patches/decode-uri-component@0.5.1.patch
   metro@0.83.3:
     hash: byxwdhaw4ctohkhgtachm3zw2u
     path: patches/metro@0.83.3.patch
@@ -2112,8 +2112,8 @@ packages:
       supports-color:
         optional: true
 
-  decode-uri-component@0.5.0:
-    resolution: {integrity: sha512-1BiQVoK8C9gUbQU6NzAtO/tkz2qOFpEObMWpcFvhx4fYnj4Oc5yzaJN/LD36ihkVUdXyh5ZekzX+yM+ty/SrPg==}
+  decode-uri-component@0.5.1:
+    resolution: {integrity: sha512-vWHQkXgg2cE3BB4rR0c+PYw9BCQzLoNIRMI7AunIkZst74tw/vpPp7VLoYtsR/cy1f55g3XDWUslfeCZjiZJyA==}
     engines: {node: '>=14.16'}
 
   deep-extend@0.6.0:
@@ -6762,7 +6762,7 @@ snapshots:
     dependencies:
       ms: 2.1.3
 
-  decode-uri-component@0.5.0(patch_hash=bdgtmg46kzhp6tyls6pdz4c5fy): {}
+  decode-uri-component@0.5.1(patch_hash=5jj6lskh75hhjktvtnmqg3i5ay): {}
 
   deep-extend@0.6.0: {}
 
@@ -8383,7 +8383,7 @@ snapshots:
 
   query-string@7.1.3:
     dependencies:
-      decode-uri-component: 0.5.0(patch_hash=bdgtmg46kzhp6tyls6pdz4c5fy)
+      decode-uri-component: 0.5.1(patch_hash=5jj6lskh75hhjktvtnmqg3i5ay)
       filter-obj: 1.1.0
       split-on-first: 1.1.0
       strict-uri-encode: 2.0.0

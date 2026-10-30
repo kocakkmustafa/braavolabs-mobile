@@ -102,14 +102,14 @@
       "@xmldom/xmldom@0.9": "0.9.12",
       "browserslist@4": "4.28.7",
       "image-size": "2.0.4",
-      "decode-uri-component": "0.5.0",
+      "decode-uri-component": "0.5.1",
       "postcss-selector-parser@6": "7.1.6",
       "source-map-js": "1.2.2",
       "compression": "1.8.2"
     },
     "patchedDependencies": {
       "react-native-reanimated@4.1.7": "patches/react-native-reanimated@4.1.7.patch",
-      "decode-uri-component@0.5.0": "patches/decode-uri-component@0.5.0.patch",
+      "decode-uri-component@0.5.1": "patches/decode-uri-component@0.5.1.patch",
       "metro@0.83.3": "patches/metro@0.83.3.patch",
       "metro@0.83.7": "patches/metro@0.83.7.patch",
       "postcss-selector-parser@7.1.6": "patches/postcss-selector-parser@7.1.6.patch"
