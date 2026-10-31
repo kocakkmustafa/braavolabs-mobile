@@ -413,6 +413,14 @@ const MOCK_RELAY_SESSIONS: RelaySession[] = [
     status: "idle",
     createdAt: new Date(Date.now() - 3 * 3600000).toISOString(),
   },
+  // Daemon chat (plan 1.4): `braavo daemon run --relay` registers this label.
+  {
+    sessionId: "mock-relay-chat-1",
+    surface: "cli",
+    label: "Braavo chat · mac-mini",
+    status: "idle",
+    createdAt: new Date(Date.now() - 30 * 60000).toISOString(),
+  },
 ];
 
 /** Scripted event stream per mock session, seq starting at 1 (poll returns
@@ -437,6 +445,15 @@ const MOCK_RELAY_EVENTS: Record<string, SessionEvent[]> = {
     { sessionId: "mock-relay-cli-1", seq: 2, ts: new Date().toISOString(), type: "audit", summary: "Session started from ~/projects/api" },
     { sessionId: "mock-relay-cli-1", seq: 3, ts: new Date().toISOString(), type: "status", state: "ended" },
   ],
+  // One finished daemon chat turn, streamed the way the daemon sends it.
+  "mock-relay-chat-1": [
+    { sessionId: "mock-relay-chat-1", seq: 1, ts: new Date().toISOString(), type: "status", state: "idle" },
+    { sessionId: "mock-relay-chat-1", seq: 2, ts: new Date().toISOString(), type: "status", state: "running" },
+    { sessionId: "mock-relay-chat-1", seq: 3, ts: new Date().toISOString(), type: "output", textB64: base64Encode("Your computer is ") },
+    { sessionId: "mock-relay-chat-1", seq: 4, ts: new Date().toISOString(), type: "output", textB64: base64Encode("answering with a local model.") },
+    { sessionId: "mock-relay-chat-1", seq: 5, ts: new Date().toISOString(), type: "agent-turn", summary: "Your computer is answering with a local model." },
+    { sessionId: "mock-relay-chat-1", seq: 6, ts: new Date().toISOString(), type: "status", state: "idle" },
+  ],
 };
 
 // Whether a mock session's poll should ever report `ended: true` once its
@@ -447,6 +464,7 @@ const MOCK_RELAY_EVENTS: Record<string, SessionEvent[]> = {
 const MOCK_RELAY_ENDS_ON_FIXTURE_EXHAUSTED: Record<string, boolean> = {
   "mock-relay-desktop-1": false,
   "mock-relay-cli-1": true,
+  "mock-relay-chat-1": false,
 };
 
 async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {

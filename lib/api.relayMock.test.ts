@@ -62,4 +62,17 @@ describe("Relay companion MOCK_MODE fixtures", () => {
     expect(approve.success).toBe(true);
     expect(kill.success).toBe(true);
   });
+
+  it("ships a daemon chat session whose stream reduces to one finished answer", async () => {
+    const { isDaemonChatSession, buildDaemonChatView } = await import("./relayChat");
+    const { sessions } = await api.listRelaySessions("mock-token");
+    const chat = sessions.find(isDaemonChatSession);
+    expect(chat?.sessionId).toBe("mock-relay-chat-1");
+    const poll = await api.pollRelayEvents("mock-token", chat!.sessionId, 0);
+    const view = buildDaemonChatView(poll.events, [], { ended: poll.ended });
+    expect(view.running).toBe(false);
+    expect(view.bubbles).toEqual([
+      expect.objectContaining({ kind: "assistant", state: "done", text: "Your computer is answering with a local model." }),
+    ]);
+  });
 });
