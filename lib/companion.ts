@@ -262,9 +262,12 @@ export function base64Encode(input: string): string {
   return result;
 }
 
-/** UTF-8 safe base64 decode — no atob/btoa/Buffer dependency. Tolerates
- *  base64url characters ('-'/'_') and missing padding. */
-export function base64Decode(b64: string): string {
+/** Base64 -> raw bytes (no UTF-8 interpretation). Tolerates base64url
+ *  characters ('-'/'_') and missing padding. Exported so a stream of chunks
+ *  can be joined at the BYTE level before decoding (lib/relayChat.ts) — a
+ *  multi-byte character split across two chunks would otherwise decode as
+ *  garbage on both sides of the split. */
+export function base64ToBytes(b64: string): number[] {
   const clean = b64.replace(/-/g, "+").replace(/_/g, "/").replace(/[^A-Za-z0-9+/]/g, "");
   const bytes: number[] = [];
   let i = 0;
@@ -288,5 +291,11 @@ export function base64Decode(b64: string): string {
       (BASE64_CHARS.indexOf(clean[i + 2]!) << 6);
     bytes.push((n >> 16) & 0xff, (n >> 8) & 0xff);
   }
-  return utf8Decode(bytes);
+  return bytes;
+}
+
+/** UTF-8 safe base64 decode — no atob/btoa/Buffer dependency. Tolerates
+ *  base64url characters ('-'/'_') and missing padding. */
+export function base64Decode(b64: string): string {
+  return utf8Decode(base64ToBytes(b64));
 }

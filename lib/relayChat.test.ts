@@ -1,0 +1,281 @@
+import { describe, expect, it } from "vitest";
+import { base64Encode, base64ToBytes, base64Decode, type SessionEvent } from "./companion";
+import {
+  AWAIT_REPLY_TIMEOUT_MS,
+  MAX_CHAT_MESSAGE_CHARS,
+  buildDaemonChatView,
+  canSendChat,
+  canStopChat,
+  daemonChatHost,
+  decodeOutputChunks,
+  isAwaitingStale,
+  isDaemonChatSession,
+  parseChatInput,
+  splitDaemonChatSessions,
+  utf8DecodeTolerant,
+  type LocalChatEntry,
+} from "./relayChat";
+
+const SID = "s1";
+const ts = "2026-11-01T00:00:00.000Z";
+const running = (seq: number): SessionEvent => ({ sessionId: SID, seq, ts, type: "status", state: "running" });
+const idle = (seq: number): SessionEvent => ({ sessionId: SID, seq, ts, type: "status", state: "idle" });
+const ended = (seq: number): SessionEvent => ({ sessionId: SID, seq, ts, type: "status", state: "ended" });
+const out = (seq: number, text: string): SessionEvent => ({ sessionId: SID, seq, ts, type: "output", textB64: base64Encode(text) });
+const turn = (seq: number, summary: string): SessionEvent => ({ sessionId: SID, seq, ts, type: "agent-turn", summary });
+const msg = (id: string, text: string, afterSeq: number, at: number, extra: Partial<LocalChatEntry> = {}): LocalChatEntry => ({
+  id, text, kind: "message", afterSeq, at, ...extra,
+});
+
+describe("daemon chat session recognition", () => {
+  it("matches the Braavo chat label prefix only", () => {
+    expect(isDaemonChatSession({ label: "Braavo chat · mac-mini" })).toBe(true);
+    expect(isDaemonChatSession({ label: "  Braavo chat" })).toBe(true);
+    expect(isDaemonChatSession({ label: "braavo CLI" })).toBe(false);
+    expect(isDaemonChatSession({ label: "My Braavo chat" })).toBe(false);
+    expect(isDaemonChatSession({})).toBe(false);
+  });
+
+  it("extracts the hostname from the label", () => {
+    expect(daemonChatHost("Braavo chat · mac-mini.local")).toBe("mac-mini.local");
+    expect(daemonChatHost("Braavo chat - studio")).toBe("studio");
+    expect(daemonChatHost("Braavo chat")).toBeNull();
+    expect(daemonChatHost(undefined)).toBeNull();
+  });
+
+  it("puts chats first (newest first) and keeps other sessions in order", () => {
+    const sessions = [
+      { id: "a", label: "Desktop", createdAt: "2026-11-01T01:00:00Z" },
+      { id: "b", label: "Braavo chat · old", createdAt: "2026-10-01T00:00:00Z" },
+      { id: "c", label: "braavo CLI", createdAt: "2026-11-01T02:00:00Z" },
+      { id: "d", label: "Braavo chat · new", createdAt: "2026-11-01T00:00:00Z" },
+    ];
+    const { chats, others } = splitDaemonChatSessions(sessions);
+    expect(chats.map((s) => s.id)).toEqual(["d", "b"]);
+    expect(others.map((s) => s.id)).toEqual(["a", "c"]);
+  });
+});
+
+describe("parseChatInput", () => {
+  it("rejects empty and whitespace-only input", () => {
+    expect(parseChatInput("")).toEqual({ kind: "empty" });
+    expect(parseChatInput("  \n\t ")).toEqual({ kind: "empty" });
+  });
+
+  it("sends trimmed plain messages", () => {
+    expect(parseChatInput("  hello there \n")).toEqual({ kind: "message", wire: "hello there" });
+  });
+
+  it("caps at 4000 chars after trimming, matching the relay schema", () => {
+    const exact = "x".repeat(MAX_CHAT_MESSAGE_CHARS);
+    expect(parseChatInput(`  ${exact}  `)).toEqual({ kind: "message", wire: exact });
+    expect(parseChatInput(exact + "y")).toEqual({ kind: "too-long", length: 4001, max: 4000 });
+  });
+
+  it("recognises /new as a whole-message command only", () => {
+    expect(parseChatInput("/new")).toEqual({ kind: "new", wire: "/new" });
+    expect(parseChatInput(" /NEW ")).toEqual({ kind: "new", wire: "/new" });
+    expect(parseChatInput("/new please")).toEqual({ kind: "message", wire: "/new please" });
+    expect(parseChatInput("start /new")).toEqual({ kind: "message", wire: "start /new" });
+  });
+
+  it("recognises /model PROVIDER/model and normalises spacing", () => {
+    expect(parseChatInput("/model anthropic/claude-sonnet-5")).toEqual({
+      kind: "model", model: "anthropic/claude-sonnet-5", wire: "/model anthropic/claude-sonnet-5",
+    });
+    expect(parseChatInput("/Model   OLLAMA/llama3.2:3b ")).toEqual({
+      kind: "model", model: "OLLAMA/llama3.2:3b", wire: "/model OLLAMA/llama3.2:3b",
+    });
+  });
+
+  it("asks for usage on a malformed /model", () => {
+    expect(parseChatInput("/model")).toEqual({ kind: "model-usage" });
+    expect(parseChatInput("/model gpt-5")).toEqual({ kind: "model-usage" });
+    expect(parseChatInput("/model /x")).toEqual({ kind: "model-usage" });
+    expect(parseChatInput("/model a/b c")).toEqual({ kind: "model-usage" });
+  });
+
+  it("leaves other slash text as a normal message", () => {
+    expect(parseChatInput("/models")).toEqual({ kind: "message", wire: "/models" });
+    expect(parseChatInput("/help")).toEqual({ kind: "message", wire: "/help" });
+  });
+});
+
+describe("output chunk decoding", () => {
+  it("base64Decode is unchanged after extracting base64ToBytes", () => {
+    expect(base64Decode(base64Encode("İşlem ✅ 🚀"))).toBe("İşlem ✅ 🚀");
+    expect(base64ToBytes("Zm9v")).toEqual([0x66, 0x6f, 0x6f]);
+  });
+
+  it("joins chunks at the byte level so a split multi-byte char survives", () => {
+    const bytes = base64ToBytes(base64Encode("é🚀"));
+    // Split mid-way through both characters.
+    const toB64 = (bs: number[]) => {
+      // Encode raw bytes via latin-1 string trick is not UTF-8 safe, so build manually.
+      const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+      let s = "";
+      for (let i = 0; i < bs.length; i += 3) {
+        const n = (bs[i]! << 16) | ((bs[i + 1] ?? 0) << 8) | (bs[i + 2] ?? 0);
+        s += chars[(n >> 18) & 63]! + chars[(n >> 12) & 63]!;
+        s += i + 1 < bs.length ? chars[(n >> 6) & 63]! : "=";
+        s += i + 2 < bs.length ? chars[n & 63]! : "=";
+      }
+      return s;
+    };
+    const a = toB64(bytes.slice(0, 1));
+    const b = toB64(bytes.slice(1, 4));
+    const c = toB64(bytes.slice(4));
+    expect(decodeOutputChunks([a, b, c])).toBe("é🚀");
+    // While streaming, an incomplete tail is held back, not garbled.
+    expect(decodeOutputChunks([a, b], true)).toBe("é");
+    expect(decodeOutputChunks([a], true)).toBe("");
+  });
+
+  it("replaces invalid bytes with U+FFFD without swallowing neighbours", () => {
+    expect(utf8DecodeTolerant([0x61, 0xff, 0x62])).toBe("a�b");
+    expect(utf8DecodeTolerant([0xc3, 0x41])).toBe("�A");
+    expect(utf8DecodeTolerant([0xc0, 0x80])).toBe("��"); // overlong lead
+    expect(utf8DecodeTolerant([0xed, 0xa0, 0x80])).toBe("�"); // surrogate
+    expect(utf8DecodeTolerant([0x61, 0xe2, 0x82])).toBe("a�"); // truncated, not streaming
+    expect(utf8DecodeTolerant([0x61, 0xe2, 0x82], true)).toBe("a"); // truncated, streaming
+  });
+});
+
+describe("buildDaemonChatView", () => {
+  it("is empty and idle with no events", () => {
+    const v = buildDaemonChatView([], []);
+    expect(v).toEqual({ bubbles: [], running: false, awaitingReply: false, awaitingSince: null, lastSeq: 0 });
+  });
+
+  it("streams a live answer from output chunks while running", () => {
+    const v = buildDaemonChatView([idle(1), running(2), out(3, "Hel"), out(4, "lo")], [msg("u1", "hi", 1, 10)]);
+    expect(v.running).toBe(true);
+    expect(v.awaitingReply).toBe(false);
+    expect(v.bubbles).toEqual([
+      { kind: "user", id: "u1", text: "hi", command: null, failed: false },
+      { kind: "assistant", id: "a2", seq: 2, text: "Hello", state: "streaming", partial: "" },
+    ]);
+  });
+
+  it("finalises the bubble with the agent-turn summary and goes idle", () => {
+    const v = buildDaemonChatView(
+      [running(2), out(3, "Hello wor"), out(4, "ld!"), turn(5, "Hello world!"), idle(6)],
+      [msg("u1", "hi", 1, 10)],
+    );
+    expect(v.running).toBe(false);
+    expect(v.lastSeq).toBe(6);
+    expect(v.bubbles[1]).toEqual({ kind: "assistant", id: "a2", seq: 2, text: "Hello world!", state: "done", partial: "" });
+  });
+
+  it("prefers the streamed text when the summary was cut at the 4000 cap", () => {
+    const full = "a".repeat(5000);
+    const cut = full.slice(0, MAX_CHAT_MESSAGE_CHARS);
+    const v = buildDaemonChatView([running(1), out(2, full), turn(3, cut), idle(4)], []);
+    expect(v.bubbles[0]).toMatchObject({ text: full, state: "done" });
+  });
+
+  it("uses the summary when it differs from the stream (e.g. redaction)", () => {
+    const v = buildDaemonChatView([running(1), out(2, "key sk-abc"), turn(3, "key «redacted»"), idle(4)], []);
+    expect(v.bubbles[0]).toMatchObject({ text: "key «redacted»", state: "done" });
+  });
+
+  it("marks error: summaries as failed and keeps the partial", () => {
+    const v = buildDaemonChatView([running(1), out(2, "Part"), turn(3, "error: provider timeout"), idle(4)], []);
+    expect(v.bubbles[0]).toEqual({
+      kind: "assistant", id: "a1", seq: 1, text: "error: provider timeout", state: "error", partial: "Part",
+    });
+    const v2 = buildDaemonChatView([running(1), turn(2, "Error: setup required — run braavo keys add")], []);
+    expect(v2.bubbles[0]).toMatchObject({ state: "error", partial: "" });
+  });
+
+  it("closes a turn that went idle without agent-turn as stopped (kill)", () => {
+    const v = buildDaemonChatView([running(1), out(2, "Long ans"), idle(3)], []);
+    expect(v.running).toBe(false);
+    expect(v.bubbles[0]).toMatchObject({ text: "Long ans", state: "stopped" });
+  });
+
+  it("is order-independent and drops duplicate seqs (retried / out-of-order pages)", () => {
+    const inOrder = [running(1), out(2, "A"), out(3, "B"), out(4, "C"), turn(5, "ABC"), idle(6)];
+    const shuffled = [out(4, "C"), idle(6), running(1), out(3, "B"), turn(5, "ABC"), out(2, "A"), out(3, "B")];
+    expect(buildDaemonChatView(shuffled, [])).toEqual(buildDaemonChatView(inOrder, []));
+    const live = buildDaemonChatView([out(3, "B"), running(1), out(2, "A")], []);
+    expect(live.bubbles[0]).toMatchObject({ text: "AB", state: "streaming" });
+  });
+
+  it("opens a turn for history that starts mid-turn after a reconnect", () => {
+    const v = buildDaemonChatView([out(40, "…tail"), turn(41, "full answer"), idle(42)], []);
+    expect(v.bubbles).toHaveLength(1);
+    expect(v.bubbles[0]).toMatchObject({ seq: 40, text: "full answer", state: "done" });
+  });
+
+  it("interleaves user messages and answers by afterSeq across turns", () => {
+    const events = [idle(1), running(2), turn(3, "one"), idle(4), running(5), turn(6, "two"), idle(7)];
+    const local = [msg("u2", "second", 4, 20), msg("u1", "first", 1, 10)];
+    const v = buildDaemonChatView(events, local);
+    expect(v.bubbles.map((b) => (b.kind === "user" ? `u:${b.text}` : `a:${b.text}`))).toEqual([
+      "u:first", "a:one", "u:second", "a:two",
+    ]);
+  });
+
+  it("awaits a reply until the daemon reacts, then stops awaiting", () => {
+    const local = [msg("u1", "hi", 4, 1000)];
+    const waiting = buildDaemonChatView([idle(4)], local);
+    expect(waiting.awaitingReply).toBe(true);
+    expect(waiting.awaitingSince).toBe(1000);
+    const started = buildDaemonChatView([idle(4), running(5)], local);
+    expect(started.awaitingReply).toBe(false);
+    expect(started.running).toBe(true);
+  });
+
+  it("does not await a reply for commands or failed sends", () => {
+    expect(buildDaemonChatView([], [msg("c", "/new", 0, 1, { kind: "new" })]).awaitingReply).toBe(false);
+    expect(buildDaemonChatView([], [msg("f", "hi", 0, 1, { failed: true })]).awaitingReply).toBe(false);
+    const v = buildDaemonChatView([], [msg("c", "/model a/b", 0, 1, { kind: "model" })]);
+    expect(v.bubbles[0]).toMatchObject({ kind: "user", command: "model" });
+  });
+
+  it("treats a session end as final: stops a streaming turn and never runs", () => {
+    const v = buildDaemonChatView([running(1), out(2, "partial"), ended(3)], [msg("u", "x", 0, 1)]);
+    expect(v.running).toBe(false);
+    expect(v.bubbles[1]).toMatchObject({ state: "stopped", text: "partial" });
+    const v2 = buildDaemonChatView([running(1), out(2, "partial")], [], { ended: true });
+    expect(v2.running).toBe(false);
+    expect(v2.bubbles[0]).toMatchObject({ state: "stopped" });
+  });
+
+  it("ignores audit and approval-request events", () => {
+    const v = buildDaemonChatView(
+      [
+        { sessionId: SID, seq: 1, ts, type: "audit", summary: "x" },
+        { sessionId: SID, seq: 2, ts, type: "approval-request", actionId: "a", kind: "k", dialogText: "d" },
+      ],
+      [],
+    );
+    expect(v.bubbles).toEqual([]);
+    expect(v.lastSeq).toBe(2);
+  });
+});
+
+describe("composer gating", () => {
+  const base = { running: false, awaitingReply: false, awaitingSince: null };
+
+  it("allows sending when idle and blocks while running or ended", () => {
+    expect(canSendChat(base, false, 0)).toBe(true);
+    expect(canSendChat({ ...base, running: true }, false, 0)).toBe(false);
+    expect(canSendChat(base, true, 0)).toBe(false);
+  });
+
+  it("blocks while awaiting, unblocks once the wait goes stale", () => {
+    const waiting = { running: false, awaitingReply: true, awaitingSince: 1000 };
+    expect(canSendChat(waiting, false, 1000 + AWAIT_REPLY_TIMEOUT_MS - 1)).toBe(false);
+    expect(isAwaitingStale(waiting, 1000 + AWAIT_REPLY_TIMEOUT_MS)).toBe(true);
+    expect(canSendChat(waiting, false, 1000 + AWAIT_REPLY_TIMEOUT_MS)).toBe(true);
+  });
+
+  it("offers stop only while a turn is in flight or awaited", () => {
+    expect(canStopChat(base, false)).toBe(false);
+    expect(canStopChat({ ...base, running: true }, false)).toBe(true);
+    expect(canStopChat({ ...base, awaitingReply: true }, false)).toBe(true);
+    expect(canStopChat({ ...base, running: true }, true)).toBe(false);
+  });
+});
