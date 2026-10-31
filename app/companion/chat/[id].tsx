@@ -186,7 +186,9 @@ export default function DaemonChatScreen() {
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
 
   const [events, setEvents] = useState<SessionEvent[]>([]);
-  const [ended, setEnded] = useState(params.status === "ended");
+  // The server's poll `ended` flag is the source of truth — starting from the
+  // list's status would skip the first poll and never load the history.
+  const [ended, setEnded] = useState(false);
   const [loadedOnce, setLoadedOnce] = useState(false);
   const [pollFailures, setPollFailures] = useState(0);
   const [local, setLocalState] = useState<LocalChatEntry[]>(
@@ -260,7 +262,7 @@ export default function DaemonChatScreen() {
   const tooLong = trimmedLength > MAX_CHAT_MESSAGE_CHARS;
 
   const send = async () => {
-    if (!token || !sessionId || sendingRef.current) return;
+    if (!token || !sessionId || sendingRef.current || !loadedOnce) return;
     const parsed = parseChatInput(draft);
     if (parsed.kind === "empty") return;
     if (parsed.kind === "too-long") {
@@ -355,8 +357,10 @@ export default function DaemonChatScreen() {
           : host ?? t("companion.status.idle");
 
   const showCounter = trimmedLength >= COUNTER_FROM;
-  const sendDisabled = !sendAllowed || trimmedLength === 0;
-  const showStop = stopAllowed && !(view.awaitingReply && stale);
+  // Wait for the first poll so a new message is anchored after the real
+  // latest seq (see LocalChatEntry.afterSeq).
+  const sendDisabled = !loadedOnce || !sendAllowed || trimmedLength === 0;
+  const showStop = loadedOnce && stopAllowed && !(view.awaitingReply && stale);
 
   return (
     <KeyboardAvoidingView
@@ -459,7 +463,7 @@ export default function DaemonChatScreen() {
           ))
         )}
 
-        {view.awaitingReply ? (
+        {loadedOnce && view.awaitingReply ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             {!stale ? <StatusDot status="running" size={6} ping /> : null}
             <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: stale ? colors.warning : colors.textFaint }}>
