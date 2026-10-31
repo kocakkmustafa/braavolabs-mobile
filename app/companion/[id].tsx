@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAppStore } from "../../lib/store";
@@ -38,6 +38,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { BrandMascot } from "../../components/BrandMascot";
 import { companionMotion, companionMotionStatus } from "../../lib/brandMotion";
+import { isDaemonChatSession } from "../../lib/relayChat";
 
 // RN has no EventSource — this screen polls while the session is live,
 // exactly like app/runs/[id].tsx does for server-orchestrated runs (see
@@ -283,6 +284,7 @@ export default function CompanionDetailScreen() {
     status?: string;
   }>();
   const sessionId = params.id;
+  const router = useRouter();
   const token = useAppStore((s) => s.token);
   const approvalsOnPhone = useAppStore((s) => s.approvalsOnPhone);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
@@ -415,6 +417,18 @@ export default function CompanionDetailScreen() {
     ]);
   };
 
+  // Daemon chat session (plan 1.4) reached on its raw feed — offer the chat view.
+  const isDaemonChat = isDaemonChatSession({ label: params.label });
+  const openAsChat = () => {
+    if (!sessionId) return;
+    const q = new URLSearchParams();
+    q.set("surface", params.surface ?? "cli");
+    if (params.label) q.set("label", params.label);
+    if (params.cwd) q.set("cwd", params.cwd);
+    q.set("status", ended ? "ended" : liveStatus);
+    router.push(`/companion/chat/${sessionId}?${q.toString()}` as never);
+  };
+
   const headerTitle =
     params.label || (params.surface === "cli" ? t("companion.surfaceCli") : t("companion.surfaceDesktop"));
 
@@ -488,6 +502,28 @@ export default function CompanionDetailScreen() {
           </Pressable>
         }
       />
+
+      {isDaemonChat ? (
+        <View style={{ paddingHorizontal: 16, paddingBottom: 8, alignItems: "flex-start" }}>
+          <Pressable
+            onPress={openAsChat}
+            accessibilityRole="button"
+            accessibilityLabel={t("relayChat.openChat")}
+            style={{
+              paddingVertical: 7,
+              paddingHorizontal: 12,
+              borderRadius: 999,
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.glassBorder,
+            }}
+          >
+            <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 12.5, color: colors.textPrimary }}>
+              {t("relayChat.openChat")}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {loadedOnce && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingBottom: 8 }}>
