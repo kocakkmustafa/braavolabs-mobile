@@ -1,0 +1,584 @@
+import { useTheme } from "../../../lib/useTheme";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
+import { Svg, Path, Rect } from "react-native-svg";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAppStore } from "../../../lib/store";
+import { api, type SessionEvent } from "../../../lib/api";
+import {
+  killCommand,
+  mergeSessionEvents,
+  nextPollAfter,
+  shouldStopPolling,
+  steerCommand,
+} from "../../../lib/companion";
+import {
+  MAX_CHAT_MESSAGE_CHARS,
+  buildDaemonChatView,
+  canSendChat,
+  canStopChat,
+  daemonChatHost,
+  isAwaitingStale,
+  parseChatInput,
+  type ChatBubble,
+  type LocalChatEntry,
+} from "../../../lib/relayChat";
+import { withOfflineFallback } from "../../../lib/offlineFallback";
+import { useFocusPoll } from "../../../lib/useFocusPoll";
+import { useT, errorMessage } from "../../../lib/i18n";
+import { BackHeader } from "../../../components/BackHeader";
+import { StatusDot } from "../../../components/StatusDot";
+import { Skeleton } from "../../../components/Skeleton";
+import { ReportOutputRow } from "../../../components/ReportOutput";
+
+/**
+ * Daemon chat over the relay (plan 1.4): chat with the Braavo daemon on the
+ * user's OWN computer, which answers with the user's own keys or local
+ * models. The phone only sends `steer`/`kill` and polls relay events — the
+ * reduction to bubbles lives in lib/relayChat.ts (unit-tested).
+ *
+ * Distinct from app/chat (cloud cascade), which is untouched. The raw event
+ * feed for the same session stays one tap away (header → Activity).
+ */
+
+// Faster while a turn streams (the daemon batches output ~every 250 ms),
+// relaxed while idle.
+const POLL_LIVE_MS = 1000;
+const POLL_IDLE_MS = 2500;
+/** Show the remaining-characters counter once the draft gets close. */
+const COUNTER_FROM = MAX_CHAT_MESSAGE_CHARS - 500;
+
+// The relay does not echo user turns back, so what the phone sent lives
+// here for the app's lifetime — leaving and re-opening the chat keeps the
+// user's side of the thread. Never persisted to disk.
+const localEntriesBySession = new Map<string, LocalChatEntry[]>();
+
+function IconSend({ color }: { color: string }) {
+  return (
+    <Svg width={19} height={19} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 19V6M6 11l6-6 6 6" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function IconStop({ color }: { color: string }) {
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+      <Rect x={5} y={5} width={14} height={14} rx={2} fill={color} />
+    </Svg>
+  );
+}
+
+function Bubble({
+  bubble,
+  sessionId,
+  onRetry,
+}: {
+  bubble: ChatBubble;
+  sessionId: string;
+  onRetry: (text: string) => void;
+}) {
+  const { colors } = useTheme();
+  const t = useT();
+
+  if (bubble.kind === "user") {
+    const label =
+      bubble.command === "new"
+        ? t("relayChat.cmdNew")
+        : bubble.command === "model"
+          ? t("relayChat.cmdModel")
+          : null;
+    return (
+      <View style={{ alignItems: "flex-end", gap: 4 }}>
+        <Pressable
+          disabled={!bubble.failed}
+          onPress={() => onRetry(bubble.text)}
+          accessibilityRole={bubble.failed ? "button" : undefined}
+          accessibilityLabel={bubble.failed ? `${bubble.text}. ${t("relayChat.notSent")}` : bubble.text}
+          style={{
+            maxWidth: "82%",
+            backgroundColor: colors.selected,
+            borderRadius: 20,
+            paddingHorizontal: 15,
+            paddingVertical: 11,
+            opacity: bubble.failed ? 0.6 : 1,
+          }}
+        >
+          {label ? (
+            <Text style={{ fontFamily: "Inter_400Regular", fontSize: 11, color: colors.textMuted, marginBottom: 2 }}>
+              {label}
+            </Text>
+          ) : null}
+          <Text selectable style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textPrimary }}>
+            {bubble.text}
+          </Text>
+        </Pressable>
+        {bubble.failed ? (
+          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 11.5, color: colors.danger }}>
+            {t("relayChat.notSent")}
+          </Text>
+        ) : null}
+      </View>
+    );
+  }
+
+  const isError = bubble.state === "error";
+  return (
+    <View style={{ gap: 6 }}>
+      {isError && bubble.partial ? (
+        <Text selectable style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textPrimary, lineHeight: 22 }}>
+          {bubble.partial}
+        </Text>
+      ) : null}
+      {bubble.text ? (
+        <Text
+          selectable
+          style={{
+            fontFamily: "Inter_400Regular",
+            fontSize: isError ? 13.5 : 14.5,
+            color: isError ? colors.warning : colors.textPrimary,
+            lineHeight: isError ? 20 : 22,
+          }}
+        >
+          {bubble.text}
+        </Text>
+      ) : null}
+      {bubble.state === "streaming" ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <StatusDot status="running" size={6} ping />
+          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 11, color: colors.textFaint }}>
+            {t("relayChat.thinking")}
+          </Text>
+        </View>
+      ) : bubble.state === "stopped" ? (
+        <Text style={{ fontFamily: "Inter_400Regular", fontSize: 11, color: colors.textFaint }}>
+          {t("relayChat.stopped")}
+        </Text>
+      ) : null}
+      {/* Apple 1.2 / Play AI-GC: the same visible report affordance the
+          cloud chat shows under every AI answer. */}
+      {bubble.state !== "streaming" && (bubble.text || bubble.partial) ? (
+        <ReportOutputRow target={`relay-chat:${sessionId}:${bubble.seq}`} />
+      ) : null}
+    </View>
+  );
+}
+
+export default function DaemonChatScreen() {
+  const { colors } = useTheme();
+  const t = useT();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ id: string; label?: string; status?: string; surface?: string; cwd?: string }>();
+  const sessionId = params.id;
+  const token = useAppStore((s) => s.token);
+  const aiConsentAt = useAppStore((s) => s.aiConsentAt);
+  const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
+
+  const [events, setEvents] = useState<SessionEvent[]>([]);
+  const [ended, setEnded] = useState(params.status === "ended");
+  const [loadedOnce, setLoadedOnce] = useState(false);
+  const [pollFailures, setPollFailures] = useState(0);
+  const [local, setLocalState] = useState<LocalChatEntry[]>(
+    () => (sessionId ? localEntriesBySession.get(sessionId) ?? [] : []),
+  );
+  const [draft, setDraft] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [stopBusy, setStopBusy] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const afterRef = useRef(0);
+  const pollingRef = useRef(false);
+  const sendingRef = useRef(false);
+  const scrollRef = useRef<ScrollView | null>(null);
+
+  const setLocal = useCallback(
+    (update: (prev: LocalChatEntry[]) => LocalChatEntry[]) => {
+      setLocalState((prev) => {
+        const next = update(prev);
+        if (sessionId) localEntriesBySession.set(sessionId, next);
+        return next;
+      });
+    },
+    [sessionId],
+  );
+
+  const view = useMemo(() => buildDaemonChatView(events, local, { ended }), [events, local, ended]);
+
+  const poll = useCallback(async () => {
+    if (!token || !sessionId || pollingRef.current) return;
+    pollingRef.current = true;
+    try {
+      const result = await api.pollRelayEvents(token, sessionId, afterRef.current);
+      afterRef.current = nextPollAfter(afterRef.current, result);
+      if (result.events.length > 0) setEvents((prev) => mergeSessionEvents(prev, result.events));
+      if (shouldStopPolling(result)) setEnded(true);
+      setPollFailures(0);
+    } catch {
+      // Keep everything rendered; the next tick retries from the same
+      // cursor (it never regresses), so nothing is lost or duplicated.
+      setPollFailures((n) => n + 1);
+    } finally {
+      pollingRef.current = false;
+      setLoadedOnce(true);
+    }
+  }, [token, sessionId]);
+
+  const live = view.running || view.awaitingReply;
+  useFocusPoll(poll, {
+    intervalMs: live ? POLL_LIVE_MS : POLL_IDLE_MS,
+    enabled: Boolean(sessionId) && !ended,
+  });
+
+  // Clock for the "your computer may be offline" hint while awaiting.
+  useEffect(() => {
+    if (!view.awaitingReply) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(timer);
+  }, [view.awaitingReply]);
+
+  const lastBubble = view.bubbles[view.bubbles.length - 1];
+  const scrollKey = `${view.bubbles.length}:${lastBubble && lastBubble.kind === "assistant" ? lastBubble.text.length : 0}`;
+  useEffect(() => {
+    requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+  }, [scrollKey]);
+
+  const stale = isAwaitingStale(view, now);
+  const sendAllowed = canSendChat(view, ended, now);
+  const stopAllowed = canStopChat(view, ended);
+  const trimmedLength = draft.trim().length;
+  const tooLong = trimmedLength > MAX_CHAT_MESSAGE_CHARS;
+
+  const send = async () => {
+    if (!token || !sessionId || sendingRef.current) return;
+    const parsed = parseChatInput(draft);
+    if (parsed.kind === "empty") return;
+    if (parsed.kind === "too-long") {
+      setNotice(t("relayChat.tooLong", { length: parsed.length, max: parsed.max }));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      return;
+    }
+    if (parsed.kind === "model-usage") {
+      setNotice(t("relayChat.modelUsage"));
+      return;
+    }
+    if (!canSendChat(view, ended, Date.now())) return;
+    // Apple 5.1.2(i): a chat turn sends user text to an AI model — same
+    // consent gate as the cloud chat and the companion steer.
+    if (aiConsentAt === null) {
+      setConsentSheetVisible(true);
+      return;
+    }
+
+    sendingRef.current = true;
+    const at = Date.now();
+    const entry: LocalChatEntry = {
+      id: `u${at}`,
+      text: parsed.wire,
+      kind: parsed.kind,
+      afterSeq: Math.max(afterRef.current, view.lastSeq),
+      at,
+    };
+    setLocal((prev) => [...prev, entry]);
+    setDraft("");
+    setNotice(null);
+    Haptics.selectionAsync();
+    try {
+      const outcome = await withOfflineFallback((opts) =>
+        api.sendRelayCommand(token, sessionId, steerCommand(parsed.wire), opts),
+      );
+      if (!outcome.ran) {
+        setLocal((prev) => prev.filter((e) => e.id !== entry.id));
+        setDraft(parsed.wire);
+        return;
+      }
+      void poll();
+    } catch (e) {
+      setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true } : x)));
+      setNotice(errorMessage(e, t("relayChat.sendFailed")));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      sendingRef.current = false;
+    }
+  };
+
+  const stop = async () => {
+    if (!token || !sessionId || stopBusy) return;
+    setStopBusy(true);
+    try {
+      const outcome = await withOfflineFallback((opts) =>
+        api.sendRelayCommand(token, sessionId, killCommand(), opts),
+      );
+      if (outcome.ran) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        void poll();
+      }
+    } catch (e) {
+      setNotice(errorMessage(e, t("relayChat.stopFailed")));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setStopBusy(false);
+    }
+  };
+
+  const openActivity = () => {
+    if (!sessionId) return;
+    const q = new URLSearchParams();
+    q.set("surface", params.surface ?? "cli");
+    if (params.label) q.set("label", params.label);
+    if (params.cwd) q.set("cwd", params.cwd);
+    q.set("status", ended ? "ended" : view.running ? "running" : "idle");
+    router.push(`/companion/${sessionId}?${q.toString()}` as never);
+  };
+
+  const host = daemonChatHost(params.label);
+  const statusLine = ended
+    ? t("companion.status.ended")
+    : pollFailures >= 2
+      ? t("relayChat.reconnecting")
+      : view.running
+        ? t("relayChat.thinking")
+        : view.awaitingReply
+          ? stale
+            ? t("relayChat.waitingStale")
+            : t("relayChat.waiting")
+          : host ?? t("companion.status.idle");
+
+  const showCounter = trimmedLength >= COUNTER_FROM;
+  const sendDisabled = !sendAllowed || trimmedLength === 0;
+  const showStop = stopAllowed && !(view.awaitingReply && stale);
+
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.voidBase }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <BackHeader
+        title={
+          <View>
+            <Text
+              numberOfLines={1}
+              style={{
+                fontFamily: "SpaceGrotesk_700Bold",
+                fontWeight: "700",
+                fontSize: 18,
+                color: colors.textPrimary,
+                letterSpacing: 0,
+              }}
+            >
+              {t("relayChat.title")}
+            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+              {live && !ended ? <StatusDot status="running" size={6} ping /> : null}
+              <Text
+                numberOfLines={1}
+                style={{
+                  fontFamily: "Inter_400Regular",
+                  fontSize: 10.5,
+                  color: pollFailures >= 2 || stale ? colors.warning : colors.textFaint,
+                }}
+              >
+                {statusLine}
+              </Text>
+            </View>
+          </View>
+        }
+        trailing={
+          <Pressable
+            onPress={openActivity}
+            accessibilityRole="button"
+            accessibilityLabel={t("relayChat.openActivity")}
+            style={{
+              paddingVertical: 7,
+              paddingHorizontal: 11,
+              borderRadius: 999,
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.glassBorder,
+            }}
+          >
+            <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 12, color: colors.textSecondary }}>
+              {t("relayChat.openActivity")}
+            </Text>
+          </Pressable>
+        }
+      />
+
+      <ScrollView
+        cssInterop={false}
+        ref={scrollRef}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 18, gap: 18 }}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+      >
+        {!loadedOnce ? (
+          <View style={{ gap: 12 }}>
+            <Skeleton height={44} radius={14} />
+            <Skeleton height={80} radius={14} />
+          </View>
+        ) : view.bubbles.length === 0 ? (
+          <View style={{ gap: 12, paddingTop: 10 }}>
+            <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textMuted, lineHeight: 21 }}>
+              {t("relayChat.intro")}
+            </Text>
+            <Text
+              style={{
+                fontFamily: "Inter_400Regular",
+                fontSize: 13,
+                color: colors.textFaint,
+                lineHeight: 19,
+                borderTopWidth: 1,
+                borderTopColor: colors.glassBorder,
+                paddingTop: 12,
+              }}
+            >
+              {t("relayChat.commandsHint")}
+            </Text>
+          </View>
+        ) : (
+          view.bubbles.map((b) => (
+            <Bubble
+              key={b.id}
+              bubble={b}
+              sessionId={sessionId ?? ""}
+              onRetry={(text) => {
+                setDraft(text);
+                setNotice(null);
+              }}
+            />
+          ))
+        )}
+
+        {view.awaitingReply ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {!stale ? <StatusDot status="running" size={6} ping /> : null}
+            <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: stale ? colors.warning : colors.textFaint }}>
+              {stale ? t("relayChat.waitingStale") : t("relayChat.waiting")}
+            </Text>
+          </View>
+        ) : null}
+
+        {ended ? (
+          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 13, color: colors.textMuted, lineHeight: 19 }}>
+            {t("relayChat.ended")}
+          </Text>
+        ) : null}
+      </ScrollView>
+
+      {!ended ? (
+        <View style={{ paddingHorizontal: 14, paddingBottom: Math.max(insets.bottom, 14), paddingTop: 4 }}>
+          {notice || tooLong ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{
+                fontFamily: "Inter_400Regular",
+                fontSize: 12,
+                color: colors.danger,
+                marginBottom: 6,
+                paddingHorizontal: 4,
+                lineHeight: 17,
+              }}
+            >
+              {tooLong ? t("relayChat.tooLong", { length: trimmedLength, max: MAX_CHAT_MESSAGE_CHARS }) : notice}
+            </Text>
+          ) : null}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              borderWidth: 1,
+              borderColor: tooLong ? colors.danger : colors.glassBorder,
+              borderRadius: 18,
+              paddingLeft: 18,
+              paddingRight: 6,
+              paddingVertical: 6,
+              backgroundColor: colors.surface,
+            }}
+          >
+            <TextInput
+              value={draft}
+              onChangeText={(v) => {
+                setDraft(v);
+                if (notice) setNotice(null);
+              }}
+              placeholder={t("relayChat.placeholder")}
+              placeholderTextColor={colors.textFaint}
+              multiline
+              style={{
+                flex: 1,
+                maxHeight: 110,
+                fontFamily: "Inter_400Regular",
+                fontSize: 14.5,
+                color: colors.textPrimary,
+                paddingVertical: 6,
+              }}
+              accessibilityLabel={t("relayChat.placeholder")}
+            />
+            {showCounter ? (
+              <Text
+                style={{
+                  fontFamily: "Inter_400Regular",
+                  fontSize: 11,
+                  color: tooLong ? colors.danger : colors.textFaint,
+                }}
+              >
+                {t("relayChat.counter", { length: trimmedLength, max: MAX_CHAT_MESSAGE_CHARS })}
+              </Text>
+            ) : null}
+            {showStop ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("relayChat.stop")}
+                accessibilityState={{ disabled: stopBusy }}
+                onPress={() => void stop()}
+                disabled={stopBusy}
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 20,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: colors.surfaceVariant,
+                  borderWidth: 1,
+                  borderColor: colors.danger + "4D",
+                  opacity: stopBusy ? 0.5 : 1,
+                }}
+              >
+                <IconStop color={colors.danger} />
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("relayChat.send")}
+                accessibilityState={{ disabled: sendDisabled }}
+                onPress={() => void send()}
+                disabled={sendDisabled}
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 20,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: sendDisabled || tooLong ? colors.surfaceVariant : colors.buttonPrimary,
+                }}
+              >
+                <IconSend color={sendDisabled || tooLong ? colors.textFaint : colors.onPrimary} />
+              </Pressable>
+            )}
+          </View>
+        </View>
+      ) : null}
+    </KeyboardAvoidingView>
+  );
+}

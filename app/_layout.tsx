@@ -272,6 +272,10 @@ function RootStack() {
         options={{ presentation: "card", animation: "slide_from_right" }}
       />
       <Stack.Screen
+        name="companion/chat/[id]"
+        options={{ presentation: "card", animation: "slide_from_right" }}
+      />
+      <Stack.Screen
         name="settings/index"
         options={{ presentation: "card", animation: "slide_from_right" }}
       />
