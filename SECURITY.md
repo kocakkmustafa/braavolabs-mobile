@@ -33,3 +33,14 @@ Out of scope:
 When a vulnerability requires a binary patch (not just an OTA update),
 we coordinate with the reporter on the disclosure timeline so an EAS
 build can complete review before the advisory goes public.
+
+## Dependency audit exceptions
+
+CI runs `pnpm audit --audit-level=moderate`. Fixable advisories are closed with
+`pnpm.overrides` in `package.json`; an advisory is ignored only when no fixed
+version is usable, one by one, with the reason here. Each entry is removed as
+soon as a fixed version can be used.
+
+| Advisory | Package | Why it is ignored | Remove when |
+|---|---|---|---|
+| GHSA-g3hv-75wg-m249 (moderate, glob-pattern DoS) | minimatch@3.1.5 | Fixed only in minimatch 11, whose API breaks its callers. It arrives through build, dev-server and test tooling only: `glob@7` (React Native codegen; `rimraf@3` via `chromium-edge-launcher` in `@react-native/dev-middleware`) and `test-exclude@6` (Jest/Istanbul). The glob patterns come from the developer's own tooling, not users, and minimatch is not part of the app bundle. | React Native and Expo tooling move off minimatch 3, or a 3.x fix ships. |
