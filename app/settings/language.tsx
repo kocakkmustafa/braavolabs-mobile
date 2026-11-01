@@ -22,10 +22,18 @@ import { setLocale, useLocale, useT, type Locale } from "../../lib/i18n";
 const OPTIONS: Array<{ code: Locale; name: string; native: string; rtl?: boolean }> = [
   { code: "en", name: "English", native: "English" },
   { code: "tr", name: "Turkish", native: "Türkçe" },
-  { code: "es", name: "Spanish", native: "Español" },
+  { code: "es-419", name: "Spanish (Latin America)", native: "Español (Latinoamérica)" },
+  { code: "pt-BR", name: "Portuguese (Brazil)", native: "Português (Brasil)" },
   { code: "de", name: "German", native: "Deutsch" },
   { code: "fr", name: "French", native: "Français" },
+  { code: "ja", name: "Japanese", native: "日本語" },
   { code: "ar", name: "Arabic", native: "العربية", rtl: true },
+  { code: "it", name: "Italian", native: "Italiano" },
+  { code: "ko", name: "Korean", native: "한국어" },
+  { code: "id", name: "Indonesian", native: "Bahasa Indonesia" },
+  { code: "pl", name: "Polish", native: "Polski" },
+  { code: "hi", name: "Hindi", native: "हिन्दी" },
+  { code: "zh-Hans", name: "Chinese (Simplified)", native: "简体中文" },
 ];
 
 export default function LanguageScreen() {
