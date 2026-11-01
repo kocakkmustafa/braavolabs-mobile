@@ -10,6 +10,7 @@ vi.mock("expo-notifications", () => ({
   setNotificationHandler: vi.fn(),
   getPermissionsAsync: vi.fn(),
   requestPermissionsAsync: vi.fn(),
+  scheduleNotificationAsync: vi.fn(),
   getExpoPushTokenAsync: vi.fn(),
   setNotificationChannelAsync: vi.fn(),
   addNotificationResponseReceivedListener: vi.fn(),
@@ -23,7 +24,8 @@ vi.mock("./api", () => ({ apiFetch: vi.fn() }));
 vi.mock("./observability", () => ({ captureException: vi.fn() }));
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
 
-import { resolveNotificationRoute } from "./notifications";
+import { presentFindingNotification, resolveNotificationRoute } from "./notifications";
+import * as Notifications from "expo-notifications";
 
 /**
  * BR-P1-003 — push deep-link routing (roadmap: "Push deep link, expired
@@ -103,5 +105,31 @@ describe("resolveNotificationRoute — refuses to build a route it should not", 
   it("ignores a non-string kind rather than coercing it", () => {
     expect(resolveNotificationRoute({ kind: 42 as unknown })).toBeNull();
     expect(resolveNotificationRoute({ kind: null as unknown })).toBeNull();
+  });
+});
+
+describe("daemon chat findings (FK-14)", () => {
+  it("routes relay-chat taps to the chat screen, rejecting unsafe ids", () => {
+    expect(resolveNotificationRoute({ kind: "relay-chat", id: "sess-42" })).toBe("/companion/chat/sess-42");
+    expect(resolveNotificationRoute({ kind: "relay-chat", id: "../x" })).toBe("/companion");
+    expect(resolveNotificationRoute({ kind: "relay-chat" })).toBe("/companion");
+  });
+
+  it("posts a local notification only with existing permission and never prompts", async () => {
+    const get = vi.mocked(Notifications.getPermissionsAsync);
+    const schedule = vi.mocked(Notifications.scheduleNotificationAsync);
+    const request = vi.mocked(Notifications.requestPermissionsAsync);
+    get.mockResolvedValueOnce({ status: "denied" } as never);
+    expect(await presentFindingNotification("t", "b", "s1")).toBe(false);
+    expect(schedule).not.toHaveBeenCalled();
+    get.mockResolvedValueOnce({ status: "granted" } as never);
+    expect(await presentFindingNotification("New finding", "1 change", "s1")).toBe(true);
+    expect(schedule).toHaveBeenCalledWith({
+      content: { title: "New finding", body: "1 change", data: { kind: "relay-chat", id: "s1" } },
+      trigger: null,
+    });
+    get.mockRejectedValueOnce(new Error("native"));
+    expect(await presentFindingNotification("t", "b", "s1")).toBe(false);
+    expect(request).not.toHaveBeenCalled();
   });
 });

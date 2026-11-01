@@ -28,6 +28,7 @@ import { useAppStore } from "../lib/store";
 import { AIConsentSheet } from "../components/AIConsentSheet";
 import { initI18n, t } from "../lib/i18n";
 import { BackgroundShield } from "../components/BackgroundShield";
+import { FindingBanner } from "../components/FindingBanner";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -233,6 +234,7 @@ function RootStack() {
   const { colors } = useTheme();
   usePushNotifications();
   return (
+    <>
     <Stack
       screenOptions={{
         headerShown: false,
@@ -276,6 +278,10 @@ function RootStack() {
         options={{ presentation: "card", animation: "slide_from_right" }}
       />
       <Stack.Screen
+        name="companion/company/[id]"
+        options={{ presentation: "card", animation: "slide_from_right" }}
+      />
+      <Stack.Screen
         name="settings/index"
         options={{ presentation: "card", animation: "slide_from_right" }}
       />
@@ -304,5 +310,9 @@ function RootStack() {
         options={{ presentation: "card", animation: "slide_from_right" }}
       />
     </Stack>
+    {/* FK-14: daemon chat findings banner — inside the router context so a
+        tap can open the chat; above the stack so it overlays any screen. */}
+    <FindingBanner />
+    </>
   );
 }
