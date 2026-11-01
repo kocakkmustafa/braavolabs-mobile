@@ -10,7 +10,7 @@ import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
-import { currency, percent } from "../../lib/format";
+import { compactNumber, currency, percent } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
 import { describeJob, jobState, JOB_STATE_DOT, JOB_STATE_LABEL_KEY } from "../../lib/pipelines";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -61,10 +61,10 @@ export default function WorkflowsScreen() {
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
   const [stats, setStats] = useState<{
-    totalRuns: number;
-    successRate: number;
-    cost: number;
-  }>({ totalRuns: 0, successRate: 0, cost: 0 });
+    totalRuns: number | null;
+    successRate: number | null;
+    cost: number | string | null;
+  }>({ totalRuns: null, successRate: null, cost: null });
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   // Keep a synchronous lock as well as visual state: two taps can arrive
@@ -85,9 +85,9 @@ export default function WorkflowsScreen() {
         api.finance(token).catch(() => null),
       ]).then(([usage, finance]) => {
         setStats({
-          totalRuns: usage?.totalRuns ?? 0,
-          successRate: usage?.successRate ?? 0,
-          cost: finance?.totalCostUsd ?? 0,
+          totalRuns: usage?.totalRuns ?? null,
+          successRate: usage?.successRate ?? null,
+          cost: finance?.totalCostUsd ?? null,
         });
       }),
     ]);
@@ -161,7 +161,7 @@ export default function WorkflowsScreen() {
       <MeshBackground />
       <Header
         title={t("nav.workflowsTitle")}
-        subtitle={t("workflows.subtitle", { scheduled: scheduledCount, total: stats.totalRuns })}
+        subtitle={t("workflows.subtitle", { scheduled: scheduledCount, total: stats.totalRuns ?? "—" })}
       />
 
       <ScrollView
@@ -177,7 +177,7 @@ export default function WorkflowsScreen() {
       >
         {/* ── 3-up KPI row ── */}
         <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
-          <KpiTile value={String(stats.totalRuns)} label={t("workflows.runs")} />
+          <KpiTile value={compactNumber(stats.totalRuns)} label={t("workflows.runs")} />
           <KpiTile
             value={percent(stats.successRate)}
             label={t("workflows.success")}
@@ -382,7 +382,7 @@ export default function WorkflowsScreen() {
                       fontWeight: "600",
                     }}
                   >
-                    {currency(r.costUsd ?? 0, 2)}
+                    {currency(r.costUsd, 2)}
                   </Text>
                 </ForgeRow>
               );

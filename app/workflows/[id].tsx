@@ -27,7 +27,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
 import { useT, errorMessage } from "../../lib/i18n";
-import { toFiniteNumber } from "../../lib/format";
+import { currency } from "../../lib/format";
 
 // ─── Steel node dot + animated connector rail (FORGE pipeline stream) ────────
 // Steps here describe the pipeline's STRUCTURE, not a run — neutral steel
@@ -210,14 +210,11 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
 // ─── Cost estimate helpers (D3) ───────────────────────────────────────────────
 // The API serialises Postgres NUMERIC as JSON *strings* — coerce defensively
 // so a string-typed lowUsd/highUsd can never reach `.toFixed()` and crash the
-// screen (same class as the costUsd white-screen). Non-finite → "$0".
+// screen. Missing/malformed estimates stay unavailable rather than becoming free.
 function fmtEstimateUsd(input: unknown): string {
-  const n = toFiniteNumber(input);
-  if (n <= 0) return "$0";
-  if (n < 0.01) return `$${n.toFixed(4)}`;
-  if (n < 1) return `$${n.toFixed(3)}`;
-  if (n < 100) return `$${n.toFixed(2)}`;
-  return `$${Math.round(n)}`;
+  const value = typeof input === "number" || typeof input === "string" ? input : null;
+  const n = Math.abs(Number(value));
+  return currency(value, n === 0 || n >= 100 ? 0 : n < 0.01 ? 4 : n < 1 ? 3 : 2);
 }
 
 /** Pre-run cost estimate chip — always a range, always labelled an estimate. */

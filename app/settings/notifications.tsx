@@ -1,6 +1,7 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { useFocusEffect } from "expo-router";
 import * as Notifications from "expo-notifications";
 import { useAppStore } from "../../lib/store";
 import { api } from "../../lib/api";
@@ -86,14 +87,34 @@ export default function NotificationsSettings() {
     drafts: false,
   });
   const [loaded, setLoaded] = useState(false);
+  const mounted = useRef(false);
+  const permissionQuery = useRef(0);
+  const focusedOnce = useRef(false);
 
   const refreshSystemPermission = useCallback(async () => {
-    const { status } = await Notifications.getPermissionsAsync();
-    setSystemGranted(status === "granted");
+    const query = ++permissionQuery.current;
+    try {
+      const { status } = await Notifications.getPermissionsAsync();
+      if (mounted.current && query === permissionQuery.current) setSystemGranted(status === "granted");
+    } catch {
+      // A failed readonly query must not crash the screen or request permission.
+    }
   }, []);
 
   useEffect(() => {
-    refreshSystemPermission();
+    mounted.current = true;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refreshSystemPermission();
+    });
+    return () => {
+      mounted.current = false;
+      permissionQuery.current++;
+      sub.remove();
+    };
+  }, [refreshSystemPermission]);
+
+  useEffect(() => {
+    void refreshSystemPermission();
     if (!token) return;
     api
       .getNotificationPrefs(token)
@@ -101,6 +122,13 @@ export default function NotificationsSettings() {
       .catch(() => {})
       .finally(() => setLoaded(true));
   }, [token, refreshSystemPermission]);
+
+  useFocusEffect(useCallback(() => {
+    // The mount/token effect already performs the first read.
+    if (focusedOnce.current) void refreshSystemPermission();
+    focusedOnce.current = true;
+    return () => { permissionQuery.current++; };
+  }, [refreshSystemPermission]));
 
   const setPref = (key: string, value: boolean) => {
     setPrefs((p) => ({ ...p, [key]: value }));

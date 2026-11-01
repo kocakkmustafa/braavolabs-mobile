@@ -12,15 +12,16 @@ import { useTheme } from "../../lib/useTheme";
  * "DELETE"}` in the body, so the input doubles as a server-side guard.
  */
 
-import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
-import { useAppStore } from "../../lib/store";
-import { api } from "../../lib/api";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { api, SessionChangedError } from "../../lib/api";
 import { GlassCard } from "../../components/GlassCard";
 import { Input } from "../../components/Input";
 import { Icon } from "../../components/Icon";
 import { showAccountDeletionNotice } from "../../lib/accountDeletionNotice";
+import { reauthorizeAppleForDeletion } from "../../lib/oauth";
 
 import { useT, errorMessage } from "../../lib/i18n";
 
@@ -28,10 +29,20 @@ export default function DeleteAccountScreen() {
   const { colors } = useTheme();
   const t = useT();
   const token = useAppStore((s) => s.token);
+  const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const clearAuth = useAppStore((s) => s.clearAuth);
   const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
+    setLoading(false);
+    setError(null);
+  }, [sessionGeneration]);
 
   // The placeholder shows a localized confirm word (e.g. "SİL" in
   // Turkish) — accept it as well as the literal "DELETE". The backend
@@ -42,17 +53,37 @@ export default function DeleteAccountScreen() {
 
   const onDelete = async () => {
     if (!ready || !token) return;
+    const session = getAuthSessionSnapshot();
+    if (!mounted.current || session.token !== token) return;
     setLoading(true);
     setError(null);
     try {
-      const result = await api.deleteAccount(token);
+      // Apple-linked accounts on iOS: ask Apple for a fresh authorization code
+      // so the server can revoke Sign in with Apple tokens (F04). A cancelled or
+      // unavailable prompt does not block deletion; the server then reports
+      // that Apple access must be removed manually.
+      let appleAuthorizationCode: string | null = null;
+      if (Platform.OS === "ios") {
+        const me = await api.me(token).catch(() => null);
+        if (!mounted.current || !isAuthSessionCurrent(session)) return;
+        if (me?.appleLinked === true) {
+          appleAuthorizationCode = await reauthorizeAppleForDeletion();
+          if (!mounted.current || !isAuthSessionCurrent(session)) return;
+        }
+      }
+      const result = appleAuthorizationCode
+        ? await api.deleteAccount(token, appleAuthorizationCode)
+        : await api.deleteAccount(token);
+      if (!mounted.current || !isAuthSessionCurrent(session)) return;
+      setLoading(false);
       showAccountDeletionNotice(result.appleAccessRemovalRequired === true);
       clearAuth();
       router.replace("/(auth)/login");
     } catch (err) {
+      if (!mounted.current || !isAuthSessionCurrent(session) || err instanceof SessionChangedError) return;
       setError(errorMessage(err, t("deleteAccount.error")));
     } finally {
-      setLoading(false);
+      if (mounted.current && isAuthSessionCurrent(session)) setLoading(false);
     }
   };
 

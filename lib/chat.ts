@@ -1,3 +1,5 @@
+import { currency } from "./format";
+
 /**
  * Mobile Chat (Ask) — pure core.
  *
@@ -25,19 +27,17 @@ export interface CascadeAnswer {
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-
 /** Cost line: sub-cent costs still read as a real number, never "$0.00". */
-export function formatCost(usd: number): string {
-  if (!Number.isFinite(usd) || usd <= 0) return "$0";
-  if (usd < 0.01) return `$${usd.toFixed(4)}`;
-  return `$${usd.toFixed(2)}`;
+export function formatCost(usd: unknown): string {
+  const value = typeof usd === "number" || typeof usd === "string" ? usd : null;
+  const n = Number(value);
+  return currency(value, n === 0 ? 0 : Math.abs(n) < 0.01 ? 4 : 2);
 }
 
 /** Assistant meta line — omits pieces the server didn't send. */
 export function answerMeta(raw: CascadeAnswer): string {
   const parts = [str(raw.provider), str(raw.model)].filter(Boolean);
-  parts.push(formatCost(num(raw.totalCostUsd)));
+  parts.push(formatCost(raw.totalCostUsd));
   return parts.join(" · ");
 }
 

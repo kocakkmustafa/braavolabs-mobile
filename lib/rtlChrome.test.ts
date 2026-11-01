@@ -1,17 +1,23 @@
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { DRAWER_ITEMS, isItemActive } from "./drawer";
 import { initials } from "./format";
+import { LOCALE_OPTIONS } from "./localeRegistry";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 
 vi.mock("react-native", () => ({
   I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() },
   Platform: { OS: "ios" },
 }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(), setItem: vi.fn() } }));
+vi.mock("./secureStorage", () => ({ secureStorage: {
+  getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
+} }));
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
+beforeAll(async () => { await useAppStore.persist.rehydrate(); });
 
 const files = {
   DrawerHost: "../components/DrawerHost.tsx",
@@ -62,11 +68,12 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
   const calls = {
     back: vi.fn(), push: vi.fn(), replace: vi.fn(), selection: vi.fn(), notification: vi.fn(),
     setLocale: vi.fn(), setAppearance: vi.fn(), approvals: vi.fn(), motion: vi.fn(),
-    clearAuth: vi.fn(), setUser: vi.fn(), openExternal: vi.fn(), revokeLogout: vi.fn(),
+    clearAuth: vi.fn(), setUser: vi.fn(), openExternal: vi.fn(), openMail: vi.fn().mockResolvedValue(undefined), revokeLogout: vi.fn(),
     setState: vi.fn(), apiMe: vi.fn(), alert: vi.fn(), timing: vi.fn((_value: unknown, _config: Props) => ({ start: vi.fn() })),
   };
   const colors = new Proxy({} as Record<string, string>, { get: (_target, key) => `color:${String(key)}` });
   const user = { id: "fixture-id", name: "Fixture User", email: "fixture@example.test" };
+  if (name === "SettingsScreen") useAppStore.getState().setAuth("fixture-token", "fixture-tenant", user);
   const store = {
     token: "fixture-token", user, setUser: calls.setUser, clearAuth: calls.clearAuth,
     approvalsOnPhone: true, setApprovalsOnPhone: calls.approvals,
@@ -80,13 +87,15 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     interpolate = (range: unknown) => ({ range });
   }
   const context = {
-    exports: {}, Platform: { OS: mode.os }, I18nManager: { isRTL: mode.rtl },
+    exports: {}, Platform: { OS: mode.os }, I18nManager: { isRTL: mode.rtl }, Linking: { openURL: calls.openMail },
     element: (type: string, nodeProps: Props | null, ...children: unknown[]): Element => ({ type, props: nodeProps ?? {}, children }),
     Fragment: "Fragment", useTheme: () => ({ colors, gradients: { brand: ["a", "b", "c"] } }),
     useT: () => t, useLocale: () => mode.locale, setLocale: calls.setLocale,
+    useLocalePersistenceFailed: () => false, LOCALE_OPTIONS,
     useRouter: () => ({ back: calls.back, push: calls.push, replace: calls.replace }),
     usePathname: () => options.pathname ?? "/settings",
     useAppStore: (select: (value: typeof store) => unknown) => select(store),
+    getAuthSessionSnapshot, isAuthSessionCurrent,
     useAppearanceStore: (select: (value: Props) => unknown) => select({ preference: "system", setPreference: calls.setAppearance }),
     useSafeAreaInsets: () => ({ top: 20, bottom: 12, left: 0, right: 0 }),
     useWindowDimensions: () => ({ width: 390, height: 844 }), useReducedMotion: () => false,
@@ -114,8 +123,9 @@ const settingsKeys = [
   "settings.compMotionTitle", "settings.compMotionSub", "settings.compRedactSub", "settings.compManagedNote",
   "settings.offline", "settings.offlineSubtitle",
 ];
+const expectedCodes = ["en", "tr", "es-419", "pt-BR", "de", "fr", "ja", "ar", "it", "ko", "id", "pl", "hi", "zh-Hans"];
 const expectedNames = ["English", "Türkçe", "Español (Latinoamérica)", "Português (Brasil)", "Deutsch", "Français", "日本語", "العربية", "Italiano", "한국어", "Bahasa Indonesia", "Polski", "हिन्दी", "简体中文"];
-const expectedEnglishNames = ["English", "Turkish", "Spanish (Latin America)", "Portuguese (Brazil)", "German", "French", "Japanese", "Arabic · RTL", "Italian", "Korean", "Indonesian", "Polish", "Hindi", "Chinese (Simplified)"];
+const expectedEnglishNames = ["English", "Turkish", "Latin American Spanish", "Brazilian Portuguese", "German", "French", "Japanese", "Arabic · RTL", "Italian", "Korean", "Indonesian", "Polish", "Hindi", "Simplified Chinese"];
 
 function expectLeading(el: Element, mode: Mode) {
   expect(el.props.style.textAlign).toBe(mode.os === "web" ? undefined : "left");
@@ -142,13 +152,17 @@ describe("scoped native RTL chrome", () => {
 
   it.each(modes)("$locale / $os / effective RTL=$rtl emits the correct scoped Text and glyph props", mode => {
     const drawer = render("DrawerHost", mode, { children: "screen", side: "right" }).tree;
-    for (const key of [...DRAWER_ITEMS.map(item => item.labelKey), "drawer.workspace"]) expectLeading(textNode(drawer, t(key)), mode);
+    for (const key of [...DRAWER_ITEMS.map(item => item.labelKey), "drawer.workspace"]) {
+      const matches = nodes(drawer).filter(el => el.type === "Text" && label(el) === t(key));
+      expect(matches.length).toBeGreaterThanOrEqual(1);
+      matches.forEach(el => expectLeading(el, mode));
+    }
     for (const value of ["Braavolabs", "fixture@example.test", "FU"]) expect(textNode(drawer, value).props.style.textAlign).toBeUndefined();
 
     const header = render("BackHeader", mode, { title: t("nav.settings") }).tree;
     const title = textNode(header, t("nav.settings"));
     expectLeading(title, mode);
-    expect(title.props.numberOfLines).toBe(1);
+    expect(title.props.numberOfLines).toBeUndefined();
 
     const more = render("MoreRow", mode, { icon: "shield", title: t("settings.aiData"), subtitle: t("settings.aiDataSubtitle") }).tree;
     expectLeading(textNode(more, t("settings.aiData")), mode);
@@ -166,14 +180,14 @@ describe("scoped native RTL chrome", () => {
 
     const language = render("LanguageScreen", mode).tree;
     expectLeading(textNode(language, t("settings.language")), mode);
-    expectLeading(textNode(language, t(mode.locale === "ar" ? "language.rtlNote" : "language.note")), mode);
+    expectLeading(textNode(language, t((mode.locale === "ar") !== mode.rtl ? "language.rtlNote" : "language.note")), mode);
     const radios = nodes(language).filter(el => el.props.accessibilityRole === "radio");
     expect(radios.map(el => el.props.accessibilityLabel)).toEqual(expectedNames);
     radios.forEach((radio, index) => {
       const texts = nodes(radio).filter(el => el.type === "Text");
       expect(texts.map(label)).toEqual([expectedNames[index], expectedEnglishNames[index]]);
       expect(texts.map(el => el.props.style.textAlign)).toEqual([undefined, undefined]);
-      expect(radio.props.accessibilityState.checked).toBe(SUPPORTED_LOCALES[index] === mode.locale);
+      expect(radio.props.accessibilityState.checked).toBe(expectedCodes[index] === mode.locale);
     });
   });
 
@@ -232,7 +246,8 @@ describe("scoped native RTL chrome", () => {
     const offline = all.find(el => el.props.accessibilityLabel === `${t("settings.offline")}, ${t("settings.offlineSubtitle")}`)!;
     offline.props.onPress();
     expect(settings.calls.push.mock.calls.map(args => args[0])).toEqual(["/settings/notifications", "/settings/plans", "/settings/ai-data", "/settings/language", "/settings/font-licenses", "/settings/delete-account", "/settings/offline"]);
-    expect(settings.calls.openExternal.mock.calls).toEqual([["https://app.braavolabs.com"], ["https://braavolabs.com"]]);
+    expect(settings.calls.openExternal.mock.calls).toEqual([["https://app.braavolabs.com"]]);
+    expect(settings.calls.openMail).toHaveBeenCalledExactlyOnceWith("mailto:support@yulalab.com");
     const logout = all.find(el => el.type === "Button" && label(el) === t("auth.signOut"))!;
     expect(logout.props).toMatchObject({ variant: "ghost", fullWidth: true, icon: "logout", style: { marginBottom: 16 } });
     logout.props.onPress();
@@ -247,8 +262,8 @@ describe("scoped native RTL chrome", () => {
     const language = render("LanguageScreen", mode);
     const radios = nodes(language.tree).filter(el => el.props.accessibilityRole === "radio");
     radios.forEach(el => el.props.onPress());
-    expect(language.calls.setLocale.mock.calls).toEqual(SUPPORTED_LOCALES.map(code => [code]));
-    expect(language.calls.selection).toHaveBeenCalledTimes(SUPPORTED_LOCALES.length);
+    expect(language.calls.setLocale.mock.calls).toEqual(expectedCodes.map(code => [code]));
+    expect(language.calls.selection).toHaveBeenCalledTimes(14);
     expect(nodes(language.tree).filter(el => el.type === "Icon" && el.props.name === "check_circle")).toHaveLength(1);
     expect(nodes(language.tree).filter(el => el.type === "Icon" && el.props.name === "format_textdirection_r_to_l")).toHaveLength(locale === "ar" ? 0 : 1);
     radios.forEach(el => expect(el.props.style({ pressed: true })).toMatchObject({ minHeight: 52, paddingHorizontal: 14, paddingVertical: 14, flexDirection: "row", gap: 12, opacity: 0.7 }));

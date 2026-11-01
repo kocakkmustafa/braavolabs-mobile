@@ -1,12 +1,13 @@
-import { useState } from "react";
-import { Modal, Pressable, Text, TextInput, View } from "react-native";
+import { useReducedMotion } from "../lib/useReducedMotion";
+import { useEffect, useRef, useState } from "react";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { Icon } from "./Icon";
 import { api } from "../lib/api";
 import { useT } from "../lib/i18n";
-import { useAppStore } from "../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { useTheme } from "../lib/useTheme";
 
 /**
@@ -18,7 +19,21 @@ import { useTheme } from "../lib/useTheme";
 const REASON_KEYS = ["harmful", "inaccurate", "spam", "other"] as const;
 
 export function ReportOutputRow({ target }: { target: string }) {
+  const generation = useAppStore(s => s.sessionGeneration);
+  const userId = useAppStore(s => s.user?.id ?? null);
+  const tenantId = useAppStore(s => s.tenantId);
+  const hydrated = useAppStore(s => s.hydrated);
+  const token = useAppStore(s => s.token);
+  const scope = JSON.stringify([generation, userId, tenantId, target]);
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  if (!hydrated || !token || !userId || !tenantId) return null;
+  return <ReportOutputBody key={scope} target={target} scope={scope} currentScope={currentScope} />;
+}
+
+export function ReportOutputBody({ target, scope, currentScope }: { target: string; scope: string; currentScope: { current: string } }) {
   const { colors } = useTheme();
+  const reduced = useReducedMotion();
   const t = useT();
   const token = useAppStore((s) => s.token);
   const [open, setOpen] = useState(false);
@@ -27,35 +42,55 @@ export function ReportOutputRow({ target }: { target: string }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [failed, setFailed] = useState(false);
+  const mounted = useRef(true);
+  const inFlight = useRef(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const current = () => {
+    const owner = getAuthSessionSnapshot();
+    return mounted.current && currentScope.current === scope &&
+      JSON.stringify([owner.generation, owner.userId, owner.tenantId, target]) === scope;
+  };
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; clearTimeout(closeTimer.current); };
+  }, []);
 
   async function submit() {
-    if (!token || busy) return;
+    if (!token || busy || inFlight.current || !current()) return;
+    const owner = getAuthSessionSnapshot();
+    if (owner.token !== token) return;
+    const valid = () => current() && isAuthSessionCurrent(owner);
+    inFlight.current = true;
     setBusy(true);
     setFailed(false);
     try {
-      await api.reportContent(token, {
+      const response = await api.reportContent(token, {
         target,
         reason,
         details: note.trim() || undefined,
       });
+      if (!valid()) return;
+      if (response.acknowledged !== true) throw new Error("Report not acknowledged");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setDone(true);
-      setTimeout(() => {
+      closeTimer.current = setTimeout(() => {
+        if (!valid()) return;
         setOpen(false);
         setDone(false);
         setNote("");
       }, 1400);
     } catch {
-      setFailed(true);
+      if (valid()) setFailed(true);
     } finally {
-      setBusy(false);
+      inFlight.current = false;
+      if (valid()) setBusy(false);
     }
   }
 
   return (
     <>
       <Pressable
-        onPress={() => setOpen(true)}
+        onPress={() => { if (current()) setOpen(true); }}
         accessibilityRole="button"
         accessibilityLabel={t("report.title")}
         style={{
@@ -73,8 +108,8 @@ export function ReportOutputRow({ target }: { target: string }) {
         <Text style={{ color: colors.steelMid, fontSize: 12 }}>{t("report.title")}</Text>
       </Pressable>
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View
+      <Modal visible={open} transparent animationType={reduced ? "none" : "fade"} onRequestClose={() => setOpen(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"}
           style={{
             flex: 1,
             backgroundColor: colors.overlay,
@@ -82,7 +117,8 @@ export function ReportOutputRow({ target }: { target: string }) {
             padding: 20,
           }}
         >
-          <GlassCard style={{ borderRadius: 20, padding: 20 }}>
+          <GlassCard accessibilityViewIsModal style={{ borderRadius: 20, padding: 20, maxHeight: "90%" }}>
+            <ScrollView keyboardShouldPersistTaps="handled">
             {done ? (
               <View style={{ alignItems: "center", paddingVertical: 18, gap: 10 }}>
                 <Icon name="check_circle" size={28} color={colors.cobaltGlow} />
@@ -113,8 +149,12 @@ export function ReportOutputRow({ target }: { target: string }) {
                       <Pressable
                         key={k}
                         onPress={() => setReason(k)}
-                        accessibilityRole="button"
+                        accessibilityRole="radio"
+                        accessibilityLabel={t(`report.reason.${k}`)}
+                        accessibilityState={{ checked: active }}
                         style={{
+                          minHeight: 48,
+                          justifyContent: "center",
                           paddingVertical: 7,
                           paddingHorizontal: 14,
                           borderRadius: 999,
@@ -135,6 +175,7 @@ export function ReportOutputRow({ target }: { target: string }) {
                   value={note}
                   onChangeText={setNote}
                   placeholder={t("report.placeholder")}
+                  accessibilityLabel={t("report.placeholder")}
                   placeholderTextColor={colors.steelMid}
                   multiline
                   style={{
@@ -151,7 +192,7 @@ export function ReportOutputRow({ target }: { target: string }) {
                 />
 
                 {failed && (
-                  <Text style={{ color: colors.danger, fontSize: 12, marginBottom: 10 }}>
+                  <Text accessibilityRole="alert" style={{ color: colors.danger, fontSize: 12, marginBottom: 10 }}>
                     {t("report.failed")}
                   </Text>
                 )}
@@ -165,8 +206,9 @@ export function ReportOutputRow({ target }: { target: string }) {
                 </Button>
               </>
             )}
+            </ScrollView>
           </GlassCard>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );

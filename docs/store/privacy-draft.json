@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "status": "DRAFT_SOURCE_AND_PINNED_SDK_NOT_FINAL_BINARY",
+  "appManifestSha256": "bb6200eb2142057a4bbd22d9935aa5f20bce34780d8530736859dc392201f6b7",
+  "sdk": {
+    "pod": "Sentry/HybridSDK",
+    "version": "8.56.1",
+    "manifestSha256": "118b16e0e97ffe8b6f1f01b7e04f68e5da764474a4d39d2933b0eeaef3cdc0ca",
+    "sourceUrl": "https://raw.githubusercontent.com/getsentry/sentry-cocoa/8.56.1/Sources/Resources/PrivacyInfo.xcprivacy",
+    "collectedTypes": [
+      "NSPrivacyCollectedDataTypeCrashData",
+      "NSPrivacyCollectedDataTypePerformanceData",
+      "NSPrivacyCollectedDataTypeOtherDiagnosticData"
+    ]
+  },
+  "categories": [
+    {
+      "type": "NSPrivacyCollectedDataTypeCrashData",
+      "linked": false,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app",
+        "Sentry/HybridSDK 8.56.1"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeDeviceID",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeEmailAddress",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeName",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeOtherDiagnosticData",
+      "linked": false,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "Sentry/HybridSDK 8.56.1"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeOtherUserContent",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypePerformanceData",
+      "linked": false,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "Sentry/HybridSDK 8.56.1"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeProductInteraction",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypePurchaseHistory",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    },
+    {
+      "type": "NSPrivacyCollectedDataTypeUserID",
+      "linked": true,
+      "tracking": false,
+      "purposes": [
+        "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+      ],
+      "origins": [
+        "app"
+      ]
+    }
+  ],
+  "ascSnapshotUtc": "2026-10-17T17:17:45Z",
+  "proposedAdditions": [
+    "NSPrivacyCollectedDataTypePurchaseHistory",
+    "NSPrivacyCollectedDataTypeOtherUserContent",
+    "NSPrivacyCollectedDataTypeProductInteraction"
+  ],
+  "ascDiagnosticCategoriesExplainedBySdk": [
+    "NSPrivacyCollectedDataTypePerformanceData",
+    "NSPrivacyCollectedDataTypeOtherDiagnosticData"
+  ],
+  "aiProviderTransfer": {
+    "decision": "K-13",
+    "decidedUtc": "2026-10-27",
+    "coveredBy": "NSPrivacyCollectedDataTypeOtherUserContent",
+    "tracking": false,
+    "paths": [
+      "company key: Anthropic (system key) and Groq (a limited number of starter runs in workspaces without a subscription) process prompts as Braavolabs' service providers",
+      "BYOK: the provider the user selected, under the user's own key (user-initiated)"
+    ],
+    "ascEffect": "No new category: App Privacy has no separate sharing question; prompts are already declared as Other User Content (linked, app functionality) and are never used for tracking. App Review 5.1.2(i) disclosure is the consent sheet that names the providers before the first AI request (components/AIConsentSheet.tsx, app/chat/index.tsx)."
+  },
+  "finalBinaryVerified": false,
+  "portalWritten": false,
+  "ownerReviewRequired": true,
+  "openChecks": [
+    "Final resolved SDKs/merged app and production runtime collection/linkage",
+    "Current authenticated ASC readback before owner-approved edits",
+    "Privacy policy text for both K-13 AI paths is in platform 2205554; read braavolabs.com/privacy back after the BRV-15 deploy (see play-data-safety-draft.json openChecks)",
+    "Google Play Data Safety collection/sharing/retention questions need complete vendor/runtime mapping; no automatic copy of Apple labels"
+  ]
+}

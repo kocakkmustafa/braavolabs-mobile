@@ -22,60 +22,63 @@ interface Options {
  * "last refreshed Xm ago" labels.
  */
 export function useFocusPoll(
-  fetcher: () => void | Promise<unknown>,
+  fetcher: (signal?: AbortSignal) => void | Promise<unknown>,
   { intervalMs = 15000, enabled = true }: Options = {},
 ) {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
+  const inFlight = useRef(false);
+  const canPoll = useRef(false);
+  const epoch = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
   const tick = useCallback(async () => {
+    if (!canPoll.current || inFlight.current) return;
+    inFlight.current = true;
+    const revision = epoch.current;
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      await fetcherRef.current();
-      setLastUpdated(new Date());
-    } catch {
-      // Caller decides what to do with errors via its own try/catch
-      // inside fetcher; we just stop poking on failure.
+      await fetcherRef.current(controller.signal);
+      if (revision === epoch.current && !controller.signal.aborted) setLastUpdated(new Date());
+    } finally {
+      inFlight.current = false;
+      if (abortRef.current === controller) abortRef.current = null;
     }
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!enabled) return;
+  useFocusEffect(useCallback(() => {
+    if (!enabled) return;
+    let active = true;
+    let foreground = AppState.currentState === "active";
+    canPoll.current = foreground;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    const schedule = (delay = 0) => {
+      if (!active || !foreground || timer !== undefined) return;
+      timer = setTimeout(async () => {
+        timer = undefined;
+        if (!active || !foreground) return;
+        try { await tick(); failures = 0; } catch { failures = Math.min(failures + 1, 4); }
+        schedule(Math.min(intervalMs * 2 ** failures, 30000));
+      }, delay);
+    };
+    const stop = () => {
+      canPoll.current = false;
+      epoch.current++;
+      abortRef.current?.abort();
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+    };
+    schedule();
+    const sub = AppState.addEventListener("change", (state: AppStateStatus) => {
+      foreground = state === "active";
+      if (foreground) { canPoll.current = true; schedule(); } else stop();
+    });
+    return () => { active = false; stop(); sub.remove(); };
+  }, [enabled, intervalMs, tick]));
 
-      let cancelled = false;
-      let timer: ReturnType<typeof setInterval> | null = null;
-
-      const start = () => {
-        if (timer) return;
-        tick();
-        timer = setInterval(() => {
-          if (!cancelled) tick();
-        }, intervalMs);
-      };
-      const stop = () => {
-        if (!timer) return;
-        clearInterval(timer);
-        timer = null;
-      };
-
-      // Initial fetch + start polling on focus.
-      start();
-
-      // Stop on background, resume on foreground.
-      const onAppStateChange = (state: AppStateStatus) => {
-        if (state === "active") start();
-        else stop();
-      };
-      const sub = AppState.addEventListener("change", onAppStateChange);
-
-      return () => {
-        cancelled = true;
-        stop();
-        sub.remove();
-      };
-    }, [enabled, intervalMs, tick]),
-  );
-
-  return { lastUpdated, refresh: tick };
+  const refresh = useCallback(async () => { try { await tick(); } catch { /* screen owns error copy */ } }, [tick]);
+  return { lastUpdated, refresh };
 }

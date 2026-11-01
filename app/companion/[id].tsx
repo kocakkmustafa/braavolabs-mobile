@@ -1,5 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -10,12 +10,13 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { useAppStore } from "../../lib/store";
-import { api, type SessionEvent } from "../../lib/api";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { api, ApiError, type RelaySession, type SessionEvent } from "../../lib/api";
 import {
+  companionScopeKey,
   approveCommand,
   base64Decode,
   isBaseSessionEvent,
@@ -219,7 +220,7 @@ function CompanionSteerComposer({
           style={{
             fontFamily: "Inter_400Regular",
             fontSize: 11,
-            color: feedback === t("companion.steerSent") ? colors.success : colors.danger,
+            color: feedback === t("companion.commandRequested") ? colors.success : colors.danger,
             marginBottom: 6,
             paddingHorizontal: 4,
           }}
@@ -245,6 +246,7 @@ function CompanionSteerComposer({
           value={value}
           onChangeText={onChange}
           placeholder={t("companion.steerPlaceholder")}
+          accessibilityLabel={t("companion.steerPlaceholder")}
           placeholderTextColor={colors.textFaint}
           style={{
             flex: 1,
@@ -260,8 +262,11 @@ function CompanionSteerComposer({
           cssInterop={false}
           onPress={onSend}
           disabled={busy || !value.trim()}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy || !value.trim() }}
           accessibilityLabel={t("companion.sendSteer")}
           style={({ pressed }) => ({
+            minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center",
             opacity: !value.trim() || busy ? 0.4 : pressed ? 0.8 : 1,
           })}
         >
@@ -280,18 +285,36 @@ function CompanionSteerComposer({
 }
 
 export default function CompanionDetailScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const sessionId = typeof params.id === "string" ? params.id : "";
+  const generation = useAppStore(s => s.sessionGeneration);
+  const userId = useAppStore(s => s.user?.id ?? null);
+  const tenantId = useAppStore(s => s.tenantId);
+  const hydrated = useAppStore(s => s.hydrated);
+  const token = useAppStore(s => s.token);
+  const scope = companionScopeKey({ generation, userId, tenantId }, sessionId);
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  if (!hydrated) return null;
+  if (!token || !userId || !tenantId) return <Redirect href="/(auth)/login" />;
+  return <CompanionDetailBody key={scope} sessionId={sessionId} scope={scope} currentScope={currentScope} />;
+}
+
+export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessionId: string; scope: string; currentScope: { current: string } }) {
   const { colors } = useTheme();
   const t = useT();
-  const params = useLocalSearchParams<{
-    id: string;
-    surface?: string;
-    label?: string;
-    cwd?: string;
-    status?: string;
-  }>();
-  const sessionId = params.id;
   const router = useRouter();
   const token = useAppStore((s) => s.token);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const current = () => mounted.current && currentScope.current === scope;
+  const [metadata, setMetadata] = useState<RelaySession | null>(null);
+  const [terminal, setTerminal] = useState(false);
+  const actionInFlight = useRef(false);
+  const controlEpoch = useRef(0);
+  const controlFresh = useRef(false);
+  const sessionAvailable = useRef(false);
+  const pollInFlight = useRef(false);
   const approvalsOnPhone = useAppStore((s) => s.approvalsOnPhone);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
@@ -304,12 +327,25 @@ export default function CompanionDetailScreen() {
   const [steerBusy, setSteerBusy] = useState(false);
   const [steerMsg, setSteerMsg] = useState<string | null>(null);
   const [killBusy, setKillBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const afterRef = useRef(0);
 
-  const poll = useCallback(async () => {
-    if (!token || !sessionId) return;
+  const poll = useCallback(async (signal?: AbortSignal) => {
+    if (!token || !sessionId || !current() || pollInFlight.current) return;
+    pollInFlight.current = true;
+    const owner = getAuthSessionSnapshot();
+    const valid = () => current() && isAuthSessionCurrent(owner) && !signal?.aborted;
     try {
-      const result = await api.pollRelayEvents(token, sessionId, afterRef.current);
+      const result = await api.pollRelayEvents(token, sessionId, afterRef.current, { signal });
+      if (!valid()) return;
+      // Navigation query strings are never trusted as private metadata.
+      if (!metadata) {
+        const list = await api.listRelaySessions(token, { signal });
+        if (!valid()) return;
+        const found = list.sessions.find(session => session.sessionId === sessionId);
+        if (!found) throw new ApiError(404, "Session unavailable");
+        setMetadata(found);
+      }
       afterRef.current = nextPollAfter(afterRef.current, result);
       // Unknown or malformed event types (a newer relay/daemon) are skipped,
       // as are opt-in types this feed does not render; the cursor above still
@@ -319,16 +355,32 @@ export default function CompanionDetailScreen() {
         setEvents((prev) => mergeSessionEvents(prev, known));
       }
       if (shouldStopPolling(result)) setEnded(true);
+      sessionAvailable.current = !result.ended;
+      controlFresh.current = !result.ended;
+      setTerminal(false);
+      setLoadError(null);
+    } catch (e) {
+      if (!valid()) return;
+      controlEpoch.current++;
+      controlFresh.current = false;
+      setSteerBusy(false); setKillBusy(false);
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+        sessionAvailable.current = false;
+        setTerminal(true); setMetadata(null); setEvents([]); afterRef.current = 0;
+      }
+      setLoadError(errorMessage(e));
+      throw e;
     } finally {
-      setLoadedOnce(true);
+      pollInFlight.current = false;
+      if (valid()) setLoadedOnce(true);
     }
-  }, [token, sessionId]);
+  }, [token, sessionId, metadata]);
 
   // Polls on focus + every POLL_INTERVAL_MS while focused & foregrounded;
   // stops (and cleans up its interval) on blur, background, unmount, or once
   // `ended` flips true (enabled goes false -> useFocusPoll tears the timer
   // down — see lib/useFocusPoll.ts).
-  useFocusPoll(poll, { intervalMs: POLL_INTERVAL_MS, enabled: Boolean(sessionId) && !ended });
+  useFocusPoll(poll, { intervalMs: POLL_INTERVAL_MS, enabled: Boolean(sessionId) && !ended && !terminal });
 
   // Live status: prefer the latest `status` event seen in the stream; fall
   // back to the status the list screen had at navigation time (there is no
@@ -338,13 +390,14 @@ export default function CompanionDetailScreen() {
       const e = events[i]!;
       if (e.type === "status") return e.state;
     }
-    return params.status ?? "running";
-  }, [events, params.status]);
+    return metadata?.status;
+  }, [events, metadata?.status]);
 
-  const isLive = !ended && liveStatus !== "ended";
+  const isLive = loadedOnce && metadata !== null && !terminal && !ended && liveStatus !== "ended";
+  const controlsFresh = isLive && !loadError;
   // Preserve existing control behavior above; the decoration needs evidence
   // and must never treat a missing navigation status as active work.
-  const motionStatus = useMemo(() => companionMotionStatus(events, params.status), [events, params.status]);
+  const motionStatus = useMemo(() => companionMotionStatus(events), [events]);
   const motionState = companionMotion(motionStatus, ended);
   const motionLabel = ended || motionStatus === "ended"
     ? t("companion.status.ended")
@@ -352,95 +405,124 @@ export default function CompanionDetailScreen() {
       ? t(`companion.status.${motionStatus}`)
       : t("companion.noEvents");
 
+  const commandError = (error: unknown) => {
+    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+      controlFresh.current = false; sessionAvailable.current = false;
+      controlEpoch.current++; setTerminal(true); setMetadata(null); setEvents([]); afterRef.current = 0;
+    }
+    return error instanceof ApiError && error.status === 0 ? t("companion.commandUnknown") : errorMessage(error);
+  };
   const sendSteer = async () => {
-    if (!token || !sessionId || !steer.trim()) return;
+    if (!token || !sessionId || !steer.trim() || !current() || !controlFresh.current || actionInFlight.current) return;
+    const owner = getAuthSessionSnapshot();
+    const valid = () => current() && isAuthSessionCurrent(owner);
+    const revision = controlEpoch.current;
+    const canSend = () => valid() && revision === controlEpoch.current && controlFresh.current;
     // Apple 5.1.2(i): steering feeds new user text into a live agent loop —
     // gate on AI consent, same as app/runs/[id].tsx's sendSteer/sendAnswer.
     if (aiConsentAt === null) {
       setConsentSheetVisible(true);
       return;
     }
+    actionInFlight.current = true;
     setSteerBusy(true);
     setSteerMsg(null);
     try {
       const outcome = await withOfflineFallback((opts) =>
-        api.sendRelayCommand(token, sessionId, steerCommand(steer.trim()), opts),
+        canSend() ? api.sendRelayCommand(token, sessionId, steerCommand(steer.trim()), opts) : Promise.reject(new Error("Session changed")),
       );
+      if (!valid()) return;
       if (!outcome.ran) {
         setSteerBusy(false);
         return;
       }
       setSteer("");
-      setSteerMsg(t("companion.steerSent"));
+      setSteerMsg(t("companion.commandRequested"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      setSteerMsg(errorMessage(e, t("companion.steerFailed")));
+      if (!valid()) return;
+      setSteerMsg(commandError(e));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
-      setSteerBusy(false);
+      actionInFlight.current = false;
+      if (valid()) setSteerBusy(false);
     }
   };
 
   const decide = async (actionId: string, approve: boolean) => {
-    if (!token || !sessionId) return;
+    if (!token || !sessionId || !current() || !controlFresh.current || actionInFlight.current || decidedActionIds.has(actionId)) return;
+    const owner = getAuthSessionSnapshot();
+    const valid = () => current() && isAuthSessionCurrent(owner);
+    const revision = controlEpoch.current;
+    const canSend = () => valid() && revision === controlEpoch.current && controlFresh.current;
+    actionInFlight.current = true;
     try {
       const outcome = await withOfflineFallback((opts) =>
-        api.sendRelayCommand(
-          token,
-          sessionId,
-          approve ? approveCommand(actionId) : rejectCommand(actionId),
-          opts,
-        ),
+        canSend() ? api.sendRelayCommand(token, sessionId,
+          approve ? approveCommand(actionId) : rejectCommand(actionId), opts) : Promise.reject(new Error("Session changed")),
       );
-      if (!outcome.ran) return;
-      setDecidedActionIds((prev) => new Set(prev).add(actionId));
+      if (!valid() || !outcome.ran) return;
+      setDecidedActionIds((prev) => new Set([...prev, actionId].slice(-500)));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {
+    } catch (e) {
+      if (!valid()) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), t("companion.decisionFailed"));
-    }
+      Alert.alert(t("common.error"), commandError(e));
+    } finally { actionInFlight.current = false; }
   };
 
   const doKill = async () => {
-    if (!token || !sessionId) return;
+    if (!token || !sessionId || !current() || !sessionAvailable.current || actionInFlight.current) return;
+    const owner = getAuthSessionSnapshot();
+    const valid = () => current() && isAuthSessionCurrent(owner);
+    const revision = controlEpoch.current;
+    const canSend = () => valid() && revision === controlEpoch.current && sessionAvailable.current;
+    actionInFlight.current = true;
     setKillBusy(true);
     try {
       const outcome = await withOfflineFallback((opts) =>
-        api.sendRelayCommand(token, sessionId, killCommand(), opts),
+        canSend() ? api.sendRelayCommand(token, sessionId, killCommand(), opts) : Promise.reject(new Error("Session changed")),
       );
+      if (!valid()) return;
       if (!outcome.ran) {
         setKillBusy(false);
         return;
       }
+      setSteerMsg(t("companion.commandRequested"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {
+    } catch (e) {
+      if (!valid()) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), commandError(e));
     } finally {
-      setKillBusy(false);
+      actionInFlight.current = false;
+      if (valid()) setKillBusy(false);
     }
   };
 
   const confirmKill = () => {
+    if (!current() || !isLive) return;
+    const revision = controlEpoch.current;
     Alert.alert(t("companion.killTitle"), t("companion.killBody"), [
       { text: t("common.cancel"), style: "cancel" },
-      { text: t("companion.kill"), style: "destructive", onPress: doKill },
+      { text: t("companion.kill"), style: "destructive", onPress: () => current() && revision === controlEpoch.current ? doKill() : undefined },
     ]);
   };
 
   // Daemon chat session (plan 1.4) reached on its raw feed — offer the chat view.
-  const isDaemonChat = isDaemonChatSession({ label: params.label });
+  // Label/surface come from the metadata fetched under the current owner.
+  const isDaemonChat = isDaemonChatSession({ label: metadata?.label });
   const openAsChat = () => {
-    if (!sessionId) return;
+    if (!sessionId || !current()) return;
     const q = new URLSearchParams();
-    q.set("surface", params.surface ?? "cli");
-    if (params.label) q.set("label", params.label);
-    if (params.cwd) q.set("cwd", params.cwd);
-    q.set("status", ended ? "ended" : liveStatus);
+    q.set("surface", metadata?.surface ?? "cli");
+    if (metadata?.label) q.set("label", metadata.label);
+    q.set("status", ended ? "ended" : liveStatus ?? "active");
     router.push(`/companion/chat/${sessionId}?${q.toString()}` as never);
   };
 
   const headerTitle =
-    params.label || (params.surface === "cli" ? t("companion.surfaceCli") : t("companion.surfaceDesktop"));
+    metadata?.label || (metadata?.surface === "cli" ? t("companion.surfaceCli") : metadata?.surface === "desktop" ? t("companion.surfaceDesktop") : t("companion.title"));
 
   if (!sessionId) {
     return (
@@ -475,12 +557,12 @@ export default function CompanionDetailScreen() {
               {headerTitle}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
-              {isLive ? <StatusDot status="running" size={6} ping /> : null}
+              {liveStatus === "running" && isLive ? <StatusDot status="running" size={6} ping /> : null}
               <Text
                 numberOfLines={1}
                 style={{ fontFamily: "Inter_400Regular", fontSize: 10.5, color: colors.textFaint }}
               >
-                {params.cwd || t(`companion.status.${liveStatus}`)}
+                {metadata?.cwd || (liveStatus ? t(`companion.status.${liveStatus}`) : t("companion.noEvents"))}
               </Text>
             </View>
           </View>
@@ -544,10 +626,17 @@ export default function CompanionDetailScreen() {
         </View>
       )}
 
+      <Text accessibilityRole="text" style={{ color: colors.textMuted, paddingHorizontal: 16, paddingBottom: 8 }}>{t("companion.historyLimited")}</Text>
+      {steerMsg && !controlsFresh ? <Text accessibilityRole="alert">{steerMsg}</Text> : null}
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: isLive ? 16 : 40 }}
         keyboardShouldPersistTaps="handled"
       >
+        {loadError && events.length > 0 ? (
+          <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>
+            {loadError}
+          </Text>
+        ) : null}
         {!loadedOnce ? (
           <>
             <Skeleton height={60} radius={radii.md} style={{ marginBottom: 10 }} />
@@ -555,14 +644,20 @@ export default function CompanionDetailScreen() {
           </>
         ) : events.length === 0 ? (
           <View style={{ marginTop: 24 }}>
-            <EmptyState icon="bolt" title={t("companion.noEvents")} />
+            <EmptyState
+              icon="bolt"
+              title={loadError ? t("common.error") : t("companion.noEvents")}
+              description={loadError ?? undefined}
+              actionLabel={loadError ? t("common.retry") : undefined}
+              onAction={loadError ? () => { void poll().catch(() => {}); } : undefined}
+            />
           </View>
         ) : (
           events.map((e) => (
             <EventRow
               key={e.seq}
               event={e}
-              approvalsEnabled={approvalsOnPhone}
+              approvalsEnabled={approvalsOnPhone && controlsFresh}
               decidedActionIds={decidedActionIds}
               onDecide={decide}
             />
@@ -570,7 +665,7 @@ export default function CompanionDetailScreen() {
         )}
       </ScrollView>
 
-      {isLive && approvalsOnPhone ? (
+      {controlsFresh && approvalsOnPhone ? (
         <CompanionSteerComposer
           value={steer}
           onChange={setSteer}

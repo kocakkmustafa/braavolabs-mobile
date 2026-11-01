@@ -10,7 +10,12 @@ vi.mock("react-native", () => ({
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn(), setItem: vi.fn() },
 }));
+vi.mock("./secureStorage", () => ({ secureStorage: {
+  getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
+} }));
 import { SUPPORTED_LOCALES, setLocale, t, messageForOAuthCode, errorMessage, type Locale } from "./i18n";
+import { getAuthSessionSnapshot, isAuthSessionCurrent } from "./store";
+import { SessionChangedError } from "./api";
 
 type Props = Record<string, unknown>;
 type Element = { type: string; props: Props; children: unknown[] };
@@ -82,6 +87,8 @@ function oauthFixture(os: OS, availability: Availability, busy: Provider | null 
     useTheme: () => { hooks.push("theme"); return { colors: {}, isDark: true }; },
     useT: () => { hooks.push("translation"); return t; },
     useState: (value: unknown) => { hooks.push("state"); return state.useState(value); },
+    useRef: (value: unknown) => ({ current: value }), useEffect: () => {},
+    getAuthSessionSnapshot, isAuthSessionCurrent, SessionChangedError,
     Platform: { OS: os }, oauthAvailability: availability, OAuthError, messageForOAuthCode, errorMessage,
     Haptics: { impactAsync: impact, ImpactFeedbackStyle: { Light: "light" } },
     signInWithApple: native.apple, signInWithGoogle: native.google, signInWithGithub: native.github,
@@ -231,17 +238,14 @@ describe("actual OAuth row provider visibility", () => {
 });
 
 const passwordLabels: Record<Locale, readonly [string, string]> = {
+  it: ["Mostra password", "Nascondi password"], ko: ["비밀번호 표시", "비밀번호 숨기기"],
+  id: ["Tampilkan kata sandi", "Sembunyikan kata sandi"], pl: ["Pokaż hasło", "Ukryj hasło"],
+  hi: ["पासवर्ड दिखाएँ", "पासवर्ड छिपाएँ"], "zh-Hans": ["显示密码", "隐藏密码"],
+"pt-BR": ["Mostrar senha","Ocultar senha"],
+"ja": ["パスワードを表示","パスワードを非表示"],
   en: ["Show password", "Hide password"], tr: ["Şifreyi göster", "Şifreyi gizle"],
   "es-419": ["Mostrar contraseña", "Ocultar contraseña"], de: ["Passwort anzeigen", "Passwort ausblenden"],
   fr: ["Afficher le mot de passe", "Masquer le mot de passe"], ar: ["إظهار كلمة المرور", "إخفاء كلمة المرور"],
-  "pt-BR": ["Mostrar senha", "Ocultar senha"],
-  ja: ["パスワードを表示", "パスワードを非表示"],
-  it: ["Mostra password", "Nascondi password"],
-  ko: ["비밀번호 표시", "비밀번호 숨기기"],
-  id: ["Tampilkan kata sandi", "Sembunyikan kata sandi"],
-  pl: ["Pokaż hasło", "Ukryj hasło"],
-  hi: ["पासवर्ड दिखाएँ", "पासवर्ड छिपाएँ"],
-  "zh-Hans": ["显示密码", "隐藏密码"],
 };
 function screenFixture(name: keyof typeof screenCode, os: OS, locale: Locale) {
   setLocale(locale, { persist: false });
@@ -249,6 +253,8 @@ function screenFixture(name: keyof typeof screenCode, os: OS, locale: Locale) {
   const calls = { login: vi.fn(), register: vi.fn(), loginWithApple: vi.fn(), loginWithGoogle: vi.fn(), loginWithGithub: vi.fn(), setAuth: vi.fn(), replace: vi.fn(), openExternalUrl: vi.fn() };
   const render = runInNewContext(`${screenCode[name]}\n${name};`, {
     exports: {}, element, Fragment: "Fragment", useState: state.useState, useTheme: () => ({ colors: {} }), useT: () => t,
+    useRef: (value: unknown) => ({ current: value }), useEffect: () => {},
+    getAuthSessionSnapshot, isAuthSessionCurrent, SessionChangedError,
     useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
     Platform: { OS: os }, useRouter: () => ({ replace: calls.replace }),
     useAppStore: (select: (value: unknown) => unknown) => select({ setAuth: calls.setAuth }),
@@ -261,10 +267,10 @@ function screenFixture(name: keyof typeof screenCode, os: OS, locale: Locale) {
 
 describe("actual auth password controls", () => {
   it.each(SUPPORTED_LOCALES)("%s owns both labels rather than using fallback", locale => {
-    const file = source("lib/i18n.ts");
+    const external = ["pt-BR", "ja", "it", "ko", "id", "pl", "hi", "zh-Hans"].includes(locale);
+    const file = source(external ? `lib/locales/${locale}.ts` : "lib/i18n.ts");
     const entries = file.statements.filter(ts.isVariableStatement).flatMap(statement => statement.declarationList.declarations);
-    const constant = ({ "es-419": "ES", "pt-BR": "PT_BR", "zh-Hans": "ZH_HANS" } as Record<string, string>)[locale] ?? locale.toUpperCase();
-    const dictionary = entries.find(entry => entry.name.getText(file) === constant)?.initializer;
+    const dictionary = entries.find(entry => (external || entry.name.getText(file).toLowerCase() === (locale === "es-419" ? "es" : locale)))?.initializer;
     expect(dictionary && ts.isObjectLiteralExpression(dictionary)).toBe(true);
     if (!dictionary || !ts.isObjectLiteralExpression(dictionary)) throw Error("Missing literal dictionary");
     for (const [index, key] of ["auth.showPassword", "auth.hidePassword"].entries()) {

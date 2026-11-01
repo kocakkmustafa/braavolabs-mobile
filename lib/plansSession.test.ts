@@ -1,0 +1,249 @@
+import { readFileSync } from "node:fs";
+import { URL } from "node:url";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./i18n", () => ({ t: (key: string) => key }));
+vi.mock("./secureStorage", () => ({ secureStorage: {
+  getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
+} }));
+
+let app: typeof import("./store");
+let client: typeof import("./api");
+type Element = { type: string; props: Record<string, any>; children: unknown[] };
+const pkg = { identifier: "individual", productId: "com.braavolabs.individual.monthly", priceLabel: "TRY 10", period: "monthly", tier: "INDIVIDUAL" };
+const restored = { effectiveTier: "INDIVIDUAL", manualReviewCases: [], finishPending: false, retryRequired: false, attentionRequired: false };
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail; });
+  return { promise, resolve, reject };
+}
+function signIn(owner: "A" | "B") {
+  app.useAppStore.getState().setAuth(owner, `tenant-${owner}`, { id: owner, email: `${owner}@example.invalid`, name: owner }, `refresh-${owner}`);
+}
+function elements(value: unknown): Element[] {
+  if (Array.isArray(value)) return value.flatMap(elements);
+  if (!value || typeof value !== "object" || !("children" in value)) return [];
+  const node = value as Element;
+  return [node, ...node.children.flatMap(elements)];
+}
+function text(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map(text).join(" ");
+  return value && typeof value === "object" && "children" in value ? text(value.children) : "";
+}
+function compile() {
+  const path = "../app/settings/plans.tsx";
+  const source = ts.createSourceFile(path, readFileSync(new URL(path, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const names = ["PlansScreen", "authoritativePriceSummary", "restoreFeedbackKeys"];
+  const code = source.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text ?? "")).map(node => node.getText(source)).join("\n");
+  return ts.transpileModule(code, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element",
+  } }).outputText;
+}
+
+// Real Plans JSX/event closures and real Zustand session generation. Native
+// StoreKit/Play, React scheduling and their deferred results are synthetic.
+async function screen() {
+  const values: unknown[] = [];
+  const refs: Array<{ current: any }> = [];
+  const writes: Array<{ slot: number; value: unknown }> = [];
+  const effects: Array<{ deps: unknown[]; cleanup?: () => void }> = [];
+  let pendingEffects: Array<() => void> = [];
+  let stateSlot = 0, refSlot = 0, effectSlot = 0;
+  const purchasePackage = vi.fn().mockResolvedValue({ receiptTier: "INDIVIDUAL", effectiveTier: "INDIVIDUAL" });
+  const restorePurchases = vi.fn().mockResolvedValue(restored);
+  const context = {
+    Error,
+    exports: {} as Record<string, () => Element>,
+    element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
+    useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }),
+    useT: () => (key: string, args?: Record<string, unknown>) => args?.tier ? `${key}:${args.tier}` : key,
+    Platform: { OS: "ios" }, radii: {}, STORE_SUBSCRIPTIONS_URL: "https://apps.apple.com/account/subscriptions",
+    openExternalUrl: vi.fn(), ensureIapReady: vi.fn().mockResolvedValue("READY"), listOfferings: vi.fn().mockResolvedValue([pkg]),
+    purchasePackage, restorePurchases, SessionChangedError: client.SessionChangedError,
+    useAppStore: (select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()),
+    getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
+    useState: (initial: unknown) => {
+      const slot = stateSlot++;
+      if (!(slot in values)) values[slot] = initial;
+      return [values[slot], (value: unknown) => { values[slot] = typeof value === "function" ? value(values[slot]) : value; writes.push({ slot, value }); }];
+    },
+    useRef: (initial: unknown) => refs[refSlot++] ?? (refs[refSlot - 1] = { current: initial }),
+    useEffect: (effect: () => void | (() => void), deps: unknown[] = []) => {
+      const slot = effectSlot++;
+      if (!effects[slot] || deps.length !== effects[slot].deps.length || deps.some((value, index) => !Object.is(value, effects[slot].deps[index]))) {
+        pendingEffects.push(() => {
+          effects[slot]?.cleanup?.();
+          const cleanup = effect();
+          effects[slot] = { deps, cleanup: typeof cleanup === "function" ? cleanup : undefined };
+        });
+      }
+    },
+    ...Object.fromEntries(["View", "Text", "ScrollView", "Pressable", "LinearGradient", "GlassCard", "Button", "Icon", "MeshBackground", "BackHeader", "Skeleton", "TierCard", "FeatureBullet"].map(name => [name, name])),
+  };
+  runInNewContext(compile(), context);
+  function render(flushEffects = true) {
+    stateSlot = 0; refSlot = 0; effectSlot = 0; pendingEffects = [];
+    let tree = context.exports.default();
+    if (flushEffects && pendingEffects.length) {
+      const scheduled = pendingEffects;
+      scheduled.forEach(effect => effect());
+      tree = render(false);
+    }
+    return tree;
+  }
+  render();
+  await vi.waitFor(() => expect(context.listOfferings).toHaveBeenCalledOnce());
+  await Promise.resolve();
+  function controls(flushEffects = true) {
+    const tree = render(flushEffects);
+    const nodes = elements(tree);
+    return { tree,
+      purchase: nodes.find(node => node.type === "TierCard")!.props.onPress as () => Promise<void>,
+      restore: nodes.find(node => node.props.accessibilityLabel === "plans.restorePurchases")!.props.onPress as () => Promise<void>,
+    };
+  }
+  return { controls, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
+}
+
+beforeEach(async () => {
+  vi.resetModules();
+  client = await import("./api");
+  app = await import("./store");
+  await app.useAppStore.persist.rehydrate();
+  signIn("A");
+});
+afterEach(() => {
+  client.setApiRefreshHook(null); client.setAuthSessionAccessor(null); client.setOfflineModeAccessor(null);
+  vi.restoreAllMocks();
+});
+
+describe("Plans operation and feedback ownership", () => {
+  it.each(["purchase", "restore"] as const)("keeps current-session %s success", async action => {
+    const form = await screen();
+    await form.controls()[action]();
+    expect(text(form.controls().tree)).toContain(action === "purchase" ? "plans.purchaseSuccess:INDIVIDUAL" : "plans.restoredOk");
+  });
+
+  it("does not claim an active plan when a verified receipt has no effective entitlement", async () => {
+    const form = await screen();
+    form.purchasePackage.mockResolvedValueOnce({ receiptTier: "INDIVIDUAL", effectiveTier: null });
+    await form.controls().purchase();
+    expect(text(form.controls().tree)).toContain("plans.purchaseNeedsAttention");
+    expect(text(form.controls().tree)).not.toContain("plans.purchaseSuccess");
+  });
+
+  it("uses the effective Team entitlement instead of the Individual receipt tier", async () => {
+    const form = await screen();
+    form.purchasePackage.mockResolvedValueOnce({ receiptTier: "INDIVIDUAL", effectiveTier: "TEAM" });
+    await form.controls().purchase();
+    expect(text(form.controls().tree)).toContain("plans.purchaseSuccess:TEAM");
+  });
+
+  it("handles a restore rejection with safe retry feedback and releases the button", async () => {
+    const form = await screen();
+    form.restorePurchases.mockRejectedValueOnce(new Error("private native failure"));
+    await expect(form.controls().restore()).resolves.toBeUndefined();
+    const tree = form.controls().tree;
+    expect(text(tree)).toContain("plans.restoredRetryRequired");
+    expect(text(tree)).not.toContain("private native failure");
+    expect(elements(tree).find(node => node.props.accessibilityLabel === "plans.restorePurchases")!.props.disabled).toBe(false);
+  });
+
+  it.each(["purchase", "restore"] as const)("dispatches only one operation when %s and the other button are tapped before rerender", async first => {
+    const form = await screen();
+    const late = deferred<any>();
+    (first === "purchase" ? form.purchasePackage : form.restorePurchases).mockReturnValueOnce(late.promise);
+    const buttons = form.controls();
+    const pending = buttons[first]();
+    const duplicate = buttons[first]();
+    const opposite = buttons[first === "purchase" ? "restore" : "purchase"]();
+    const calls = form.purchasePackage.mock.calls.length + form.restorePurchases.mock.calls.length;
+    late.resolve(first === "purchase" ? { receiptTier: "INDIVIDUAL", effectiveTier: "INDIVIDUAL" } : restored);
+    await Promise.allSettled([pending, duplicate, opposite]);
+    expect(calls).toBe(1);
+  });
+
+  it.each((["purchase", "restore"] as const).flatMap(action => (["B login", "logout", "unmount"] as const).map(boundary => ({ action, boundary }))))(
+    "ignores late $action completion after $boundary", async ({ action, boundary }) => {
+      const form = await screen();
+      const late = deferred<any>();
+      (action === "purchase" ? form.purchasePackage : form.restorePurchases).mockReturnValueOnce(late.promise);
+      const pending = form.controls()[action]();
+      if (boundary === "B login") signIn("B");
+      else if (boundary === "logout") app.useAppStore.getState().clearAuth();
+      else form.unmount();
+      const writes = form.writes.length;
+      late.resolve(action === "purchase" ? { receiptTier: "INDIVIDUAL", effectiveTier: "INDIVIDUAL" } : restored);
+      await pending;
+      expect(form.writes).toHaveLength(writes);
+    },
+  );
+
+  it.each(["purchase", "restore"] as const)("ignores late %s failure after another account signs in", async action => {
+    const form = await screen();
+    const late = deferred<any>();
+    (action === "purchase" ? form.purchasePackage : form.restorePurchases).mockReturnValueOnce(late.promise);
+    const pending = form.controls()[action]();
+    signIn("B");
+    const writes = form.writes.length;
+    late.reject(new Error("private A store error"));
+    await expect(pending).resolves.toBeUndefined();
+    expect(form.writes).toHaveLength(writes);
+  });
+
+  it("keeps cancellation silent and allows a later operation", async () => {
+    const form = await screen();
+    form.purchasePackage.mockRejectedValueOnce(new Error("User cancelled"));
+    await form.controls().purchase();
+    expect(text(form.controls().tree)).not.toContain("plans.purchaseFailed");
+    await form.controls().restore();
+    expect(text(form.controls().tree)).toContain("plans.restoredOk");
+  });
+
+  it("an old completion cannot settle a new account's in-flight UI", async () => {
+    const form = await screen();
+    const old = deferred<any>(), current = deferred<any>();
+    form.restorePurchases.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise);
+    const pendingA = form.controls().restore();
+    signIn("B");
+    const pendingB = form.controls().restore();
+    const writes = form.writes.length;
+    old.resolve(restored);
+    await pendingA;
+    expect(form.writes).toHaveLength(writes);
+    expect(text(form.controls().tree)).toContain("plans.restoring");
+    current.resolve({ ...restored, effectiveTier: null, retryRequired: true });
+    await pendingB;
+    expect(text(form.controls().tree)).toContain("plans.restoredRetryRequired");
+    expect(text(form.controls().tree)).not.toContain("plans.restoredOk");
+  });
+
+  it("hides old feedback on the first new-owner render before passive effects", async () => {
+    const form = await screen();
+    await form.controls().restore();
+    expect(text(form.controls().tree)).toContain("plans.restoredOk");
+    signIn("B");
+    expect(text(form.controls(false).tree)).not.toContain("plans.restoredOk");
+  });
+
+  it("does not start billing from a detached A callback after B signs in", async () => {
+    const form = await screen();
+    const old = form.controls();
+    signIn("B");
+    await old.purchase(); await old.restore();
+    expect(form.purchasePackage).not.toHaveBeenCalled();
+    expect(form.restorePurchases).not.toHaveBeenCalled();
+  });
+
+  it("uses the same owner's current access token after rotation", async () => {
+    const form = await screen();
+    const old = form.controls();
+    app.useAppStore.setState({ token: "rotated-A" });
+    await old.restore();
+    expect(form.restorePurchases).toHaveBeenCalledExactlyOnceWith("rotated-A", "ios");
+  });
+});

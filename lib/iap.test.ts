@@ -284,7 +284,7 @@ describe("canonical mobile catalog", () => {
     expect(iapMock.finishTransaction).not.toHaveBeenCalled();
   });
 
-  it("keeps every authenticated web entry on app.braavolabs.com while support stays public", () => {
+  it("keeps authenticated web entries on app.braavolabs.com and Help on the shared support email", () => {
     const settingsOpenWebStart = settingsScreen.indexOf('title={t("settings.openWeb")}');
     const settingsOpenWebEnd = settingsScreen.indexOf("/>", settingsOpenWebStart);
     const settingsOpenWebRow = settingsScreen.slice(settingsOpenWebStart, settingsOpenWebEnd + 2);
@@ -310,8 +310,8 @@ describe("canonical mobile catalog", () => {
     expect(plansScreen).not.toContain("https://app.braavolabs.com/settings?tab=billing");
 
     expect(settingsOpenWebRow).toContain('subtitle="app.braavolabs.com"');
-    expect(settingsSupportRow).toContain('subtitle="braavolabs.com"');
-    expect(settingsSupportRow).toContain('openExternalUrl("https://braavolabs.com")');
+    expect(settingsSupportRow).toContain('subtitle="support@yulalab.com"');
+    expect(settingsSupportRow).toContain('Linking.openURL("mailto:support@yulalab.com")');
 
     const publicAuthenticatedLiterals = sourceFilesUnder(APP_ROOT).flatMap((path) => {
       const contents = readFileSync(path, "utf8");
@@ -1175,6 +1175,20 @@ describe("fail-closed restore outcome", () => {
     await expect(restorePurchases("token", "ios")).resolves.toMatchObject({
       retryRequired: true,
     });
+    expect(iapMock.finishTransaction).not.toHaveBeenCalled();
+  });
+
+  it("keeps a receipt retryable after a status 0 timeout or network failure", async () => {
+    const productId = "com.braavolabs.individual.monthly";
+    const offline = Object.assign(new Error("network unavailable"), { name: "ApiError", status: 0 });
+    arrange([purchase(productId, "tx-network", 10)], { [productId]: offline });
+    const result = await restorePurchases("token", "ios");
+    expect(result).toMatchObject({ retryRequired: true, attentionRequired: false, finishPending: false });
+    expect(restoreFeedbackKeys(result)).toEqual(["plans.restoredRetryRequired"]);
+    expect(verifyIap).toHaveBeenCalledExactlyOnceWith("token", {
+      provider: "apple", receipt: "tx-network", productId,
+    });
+    expect(getIapEntitlement).toHaveBeenCalledExactlyOnceWith("token");
     expect(iapMock.finishTransaction).not.toHaveBeenCalled();
   });
 

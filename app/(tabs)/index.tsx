@@ -12,7 +12,8 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { useAppStore } from "../../lib/store";
+import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../../lib/store";
+import { useApprovalDecision } from "../../lib/useApprovalDecision";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import {
   api,
@@ -251,7 +252,7 @@ function ForgeRunRow({ run, onPress }: ForgeRunRowProps) {
               color: colors.textSecondary,
             }}
           >
-            {currency(run.costUsd ?? 0, 2)}
+            {currency(run.costUsd, 2)}
           </Text>
         </View>
       </GlassCard>
@@ -321,7 +322,7 @@ function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
           letterSpacing: 0,
         }}
       >
-        {currency(approval.costUsd ?? 0, 2)}
+        {currency(approval.costUsd, 2)}
       </Text>
       {/* actions */}
       <View style={{ flexDirection: "row", gap: 8 }}>
@@ -514,6 +515,7 @@ export default function DashboardScreen() {
   const largeText = fontScale >= 1.5;
   const router = useRouter();
   const token = useAppStore((s) => s.token);
+  const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const user = useAppStore((s) => s.user);
   const t = useT();
 
@@ -581,22 +583,21 @@ export default function DashboardScreen() {
   // Approve/Deny spend money (or halt a pipeline), so confirm first —
   // the same guard the Approvals tab uses. A single mis-tap on the
   // dashboard card must not debit a spend or stop a run silently.
-  const decide = useCallback(
-    async (id: string, decision: "APPROVED" | "REJECTED") => {
-      if (!token) return;
-      try {
-        const outcome = await withOfflineFallback((opts) =>
-          api.decideApproval(token, id, decision, undefined, opts),
-        );
-        if (!outcome.ran) return;
-        setApprovals((prev) => prev.filter((a) => a.id !== id));
-      } catch (e) {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        Alert.alert(t("common.error"), errorMessage(e, t("dashboard.decideFailed")));
-      }
+  const decide = useApprovalDecision({
+    scopeKey: sessionGeneration,
+    captureSession: getAuthSessionSnapshot,
+    isSessionCurrent: (session) => !!session.token && isAuthSessionCurrent(session),
+    request: (id, decision) => withOfflineFallback((opts) => api.decideApproval(token!, id, decision, undefined, opts)),
+    onCommit: (id) => setApprovals((prev) => prev.filter((a) => a.id !== id)),
+    onBlocked: (reason) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
     },
-    [token, t],
-  );
+    onError: (e) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), errorMessage(e, t("dashboard.decideFailed")));
+    },
+  });
 
   const handleApprove = useCallback(
     (id: string) => {
@@ -631,14 +632,10 @@ export default function DashboardScreen() {
   const greetLine =
     greetParts.length > 0 ? greetParts.join(" · ") : (lastUpdated ? t("dashboard.updatedAt", { time: timeAgo(lastUpdated.toISOString()) }) : t("dashboard.syncing"));
 
-  // Spend display — show $Xk format matching mock's "$2.4k/4k" style
-  const spendValue = finance?.totalCostUsd ?? 0;
-  const spendDisplay =
-    spendValue >= 1000
-      ? `$${(spendValue / 1000).toFixed(1)}k`
-      : currency(spendValue, 0);
+  const spendValue = finance?.totalCostUsd;
+  const spendDisplay = currency(spendValue, 0);
   // Warn if spend is non-trivial (> $200 threshold as a proxy for the "warn ember" state)
-  const spendWarn = spendValue > 200;
+  const spendWarn = spendValue != null && Number(spendValue) > 200;
 
   // Error-vs-empty: with NOTHING fetched yet, zeros / "Quiet day" /
   // the welcome funnel would be fabrications — show the error card

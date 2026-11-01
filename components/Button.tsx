@@ -39,7 +39,7 @@ export function Button({
   const tone = primary ? colors.onPrimary : danger ? colors.danger : colors.textPrimary;
   const handlePress = () => {
     if (loading || disabled) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     onPress?.();
   };
   const resolvedLabel =
@@ -76,6 +76,7 @@ export function Button({
           justifyContent: "center",
           gap: 8,
           minHeight: 44,
+          flexWrap: "wrap",
         }}
       >
         {loading ? (
@@ -91,6 +92,8 @@ export function Button({
                 fontSize: 14,
                 fontFamily: "Inter_600SemiBold",
                 letterSpacing: -0.1,
+                flexShrink: 1,
+                textAlign: "center",
               }}
             >
               {children}

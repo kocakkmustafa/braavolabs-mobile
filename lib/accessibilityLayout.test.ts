@@ -9,6 +9,7 @@ import { currency, initials } from "./format";
 vi.mock("react-native", () => ({ I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() }, Platform: { OS: "ios" } }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(), setItem: vi.fn() } }));
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
+import { LOCALE_OPTIONS } from "./localeRegistry";
 
 type Props = Record<string, any>;
 type Node = { type: string; props: Props; children: unknown[]; key?: string };
@@ -60,13 +61,20 @@ function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
   const api = new Proxy({ getNotificationPrefs: calls.getPrefs, updateNotificationPrefs: calls.updatePrefs }, { get: (target, key) => Reflect.get(target, key) ?? calls.api });
   return { calls, value: {
     exports: {}, element, Fragment: "Fragment", useTheme: () => ({ colors }), useT: () => t,
-    Platform: { OS: platform }, useLocale: () => "tr", setLocale: vi.fn(),
+    Platform: { OS: platform }, I18nManager: { isRTL: false }, useLocale: () => "tr", setLocale: vi.fn(), LOCALE_OPTIONS, useLocalePersistenceFailed: () => false,
     useWindowDimensions: () => ({ width: 390, height: 844, fontScale, scale: 3 }),
     useSafeAreaInsets: () => ({ top: 20, bottom: 12, left: 0, right: 0 }),
     useRouter: () => ({ push: calls.push, replace: calls.replace }),
     useState: () => [state[cursor++], calls.setState], useCallback: (fn: unknown) => fn, useEffect: calls.effect,
+    useRef: (value: unknown) => ({ current: value }), useFocusEffect: calls.effect,
+    AppState: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
     useFocusPoll: (...args: unknown[]) => { calls.poll(...args); return { lastUpdated: new Date("2026-09-08T10:00:00Z") }; },
     useAppStore: (select: (store: Props) => unknown) => select({ token: "fixture-token", user: { name: "Fixture User" } }),
+    // This layout-only compiler strips imports; decision callbacks are exercised
+    // by approval-handlers.test.ts against the real production hook.
+    useApprovalDecision: () => vi.fn(async () => {}),
+    getAuthSessionSnapshot: () => ({ generation: 1, token: "fixture-token" }),
+    isAuthSessionCurrent: () => true,
     Linking: { openSettings: calls.openSettings }, Notifications: { getPermissionsAsync: calls.permissions }, api,
     initials, currency, timeAgo: () => "fixture time", isCanonicalPaidPlan: () => false,
     radii: { sm: 8, lg: 16 }, Haptics: { selectionAsync: vi.fn(), impactAsync: vi.fn(), ImpactFeedbackStyle: { Light: "light" } },
@@ -109,7 +117,7 @@ function assertDashboardLayout(tree: Node, large: boolean) {
     expect(wrapper.props.style).toEqual({ flexBasis: large ? "100%" : "48%", flexGrow: 1 });
     expect(textNode(tile, tile.props.label).props.numberOfLines).toBe(large ? undefined : 2);
   });
-  expect(tiles.map(tile => tile.props.value)).toEqual([7, "$1.2k", 3, 1]);
+  expect(tiles.map(tile => tile.props.value)).toEqual([7, currency(1200, 0), 3, 1]);
 }
 function assertGreeting(tree: Node, text: string, large: boolean, platform = "ios") {
   const greeting = textNode(tree, text);
@@ -287,7 +295,7 @@ describe("expanded Header and dashboard actual TSX", () => {
       expect(ofType(tree, "Header")[0].key).toBeUndefined();
       expect(ofType(tree, "ScrollView")[0].key).toBeUndefined();
       assertDashboardLayout(tree, fontScale >= 1.5);
-      expect(ofType(grid, "KpiTile").map(node => node.props.value)).toEqual([7, "$1.2k", 3, 1]);
+      expect(ofType(grid, "KpiTile").map(node => node.props.value)).toEqual([7, currency(1200, 0), 3, 1]);
       expect(result.poll).toHaveBeenCalledOnce();
       expect(result.poll.mock.calls[0][1]).toEqual({ intervalMs: 15000 });
       expect(result.api).not.toHaveBeenCalled();

@@ -24,14 +24,17 @@ vi.mock("expo-constants", () => ({
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 
 const apiMock = vi.hoisted(() => ({
-  apiFetch: vi.fn().mockResolvedValue({ success: true }),
-  unregisterPushToken: vi.fn().mockResolvedValue(undefined),
-  logout: vi.fn().mockResolvedValue(undefined),
+  registerPushToken: vi.fn().mockResolvedValue({ success: true }),
+  updatePushLocale: vi.fn().mockResolvedValue({ success: true }),
+  revokePushSession: vi.fn().mockResolvedValue({ success: true }),
+  logout: vi.fn().mockResolvedValue({ success: true }),
 }));
 vi.mock("./api", () => ({
-  apiFetch: apiMock.apiFetch,
+
   api: {
-    unregisterPushToken: apiMock.unregisterPushToken,
+    registerPushToken: apiMock.registerPushToken,
+    updatePushLocale: apiMock.updatePushLocale,
+    revokePushSession: apiMock.revokePushSession,
     logout: apiMock.logout,
   },
 }));
@@ -57,12 +60,18 @@ beforeEach(() => {
   notificationMock.getExpoPushTokenAsync.mockResolvedValue({
     data: "ExponentPushToken[test]",
   });
-  apiMock.apiFetch.mockResolvedValue({ success: true });
-  apiMock.unregisterPushToken.mockResolvedValue(undefined);
-  apiMock.logout.mockResolvedValue(undefined);
+  apiMock.registerPushToken.mockResolvedValue({ success: true });
+  apiMock.revokePushSession.mockResolvedValue({ success: true });
+  apiMock.logout.mockResolvedValue({ success: true });
 });
 
 describe("push-token logout lifecycle", () => {
+  it("revokes the session without waiting for an outstanding native token request", async () => {
+    notificationMock.getExpoPushTokenAsync.mockImplementationOnce(() => new Promise(() => {}));
+    void resolvePushTokenForSession(); await Promise.resolve();
+    await expect(revokePushTokenForLogout("old-jwt")).resolves.toEqual({ status: "revoked", attempts: 1 });
+    expect(apiMock.revokePushSession).toHaveBeenCalledWith("old-jwt", undefined);
+  });
   it("single-flights concurrent token resolution", async () => {
     const first = resolvePushTokenForSession();
     const second = resolvePushTokenForSession();
@@ -76,40 +85,40 @@ describe("push-token logout lifecycle", () => {
 
   it("never asks permission or acquires a fresh token during logout", async () => {
     await expect(revokePushTokenThenLogout("old-jwt")).resolves.toEqual({
-      status: "not_registered",
-      attempts: 0,
+      status: "revoked",
+      attempts: 1,
     });
 
     expect(notificationMock.getPermissionsAsync).not.toHaveBeenCalled();
     expect(notificationMock.requestPermissionsAsync).not.toHaveBeenCalled();
     expect(notificationMock.getExpoPushTokenAsync).not.toHaveBeenCalled();
-    expect(apiMock.unregisterPushToken).not.toHaveBeenCalled();
+    expect(apiMock.revokePushSession).toHaveBeenCalledWith("old-jwt", undefined);
     expect(apiMock.logout).toHaveBeenCalledTimes(1);
-    expect(apiMock.logout).toHaveBeenCalledWith("old-jwt");
+    expect(apiMock.logout).toHaveBeenCalledWith("old-jwt", undefined);
   });
 
-  it("unregisters the cached token with the captured old JWT", async () => {
+  it("revokes the session with the captured old JWT", async () => {
     await syncPushToken("old-jwt", "ExponentPushToken[cached]");
 
     await expect(revokePushTokenThenLogout("old-jwt")).resolves.toEqual({
       status: "revoked",
       attempts: 1,
     });
-    expect(apiMock.unregisterPushToken).toHaveBeenCalledWith(
+    expect(apiMock.revokePushSession).toHaveBeenCalledWith(
       "old-jwt",
-      "ExponentPushToken[cached]",
+      undefined,
     );
     expect(apiMock.logout).toHaveBeenCalledTimes(1);
-    expect(apiMock.unregisterPushToken.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(apiMock.revokePushSession.mock.invocationCallOrder[0]).toBeLessThan(
       apiMock.logout.mock.invocationCallOrder[0],
     );
   });
 
   it("retries transient revocation failures before logging out", async () => {
     await syncPushToken("old-jwt", "ExponentPushToken[cached]");
-    apiMock.unregisterPushToken
+    apiMock.revokePushSession
       .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce(undefined);
+      .mockResolvedValueOnce({ success: true });
 
     await expect(
       revokePushTokenThenLogout("old-jwt", {
@@ -117,13 +126,13 @@ describe("push-token logout lifecycle", () => {
         retryDelay: async () => {},
       }),
     ).resolves.toEqual({ status: "revoked", attempts: 2 });
-    expect(apiMock.unregisterPushToken).toHaveBeenCalledTimes(2);
+    expect(apiMock.revokePushSession).toHaveBeenCalledTimes(2);
     expect(apiMock.logout).toHaveBeenCalledTimes(1);
   });
 
-  it("retains the token after exhaustion and permits an explicit same-process retry", async () => {
+  it("keeps a failed revocation retryable after exhaustion and permits an explicit same-process retry", async () => {
     await syncPushToken("old-jwt", "ExponentPushToken[cached]");
-    apiMock.unregisterPushToken.mockRejectedValue(new Error("offline"));
+    apiMock.revokePushSession.mockRejectedValue(new Error("offline"));
 
     await expect(
       revokePushTokenForLogout("old-jwt", {
@@ -136,7 +145,7 @@ describe("push-token logout lifecycle", () => {
       expect.objectContaining({ source: "revokePushTokenForLogout", attempts: 2 }),
     );
 
-    apiMock.unregisterPushToken.mockResolvedValue(undefined);
+    apiMock.revokePushSession.mockResolvedValue({ success: true });
     await expect(
       revokePushTokenForLogout("old-jwt", {
         maxAttempts: 1,
@@ -147,37 +156,45 @@ describe("push-token logout lifecycle", () => {
 
   it("calls auth logout exactly once even when unregister retries exhaust", async () => {
     await syncPushToken("old-jwt", "ExponentPushToken[cached]");
-    apiMock.unregisterPushToken.mockRejectedValue(new Error("offline"));
+    apiMock.revokePushSession.mockRejectedValue(new Error("offline"));
 
     await revokePushTokenThenLogout("old-jwt", {
       maxAttempts: 2,
       retryDelay: async () => {},
     });
-    expect(apiMock.unregisterPushToken).toHaveBeenCalledTimes(2);
+    expect(apiMock.revokePushSession).toHaveBeenCalledTimes(2);
     expect(apiMock.logout).toHaveBeenCalledTimes(1);
   });
 
-  it("allows the next login sync to upsert the retained device token", async () => {
+  it("allows the next login to register its device token", async () => {
     await syncPushToken("old-jwt", "ExponentPushToken[cached]");
-    apiMock.unregisterPushToken.mockRejectedValue(new Error("offline"));
+    apiMock.revokePushSession.mockRejectedValue(new Error("offline"));
     await revokePushTokenForLogout("old-jwt", {
       maxAttempts: 1,
       retryDelay: async () => {},
     });
 
     await syncPushToken("new-jwt", "ExponentPushToken[cached]");
-    expect(apiMock.apiFetch).toHaveBeenLastCalledWith(
-      "/devices/push-token",
-      expect.objectContaining({ token: "new-jwt" }),
+    expect(apiMock.registerPushToken).toHaveBeenLastCalledWith(
+      "new-jwt",
+      expect.objectContaining({ token: "ExponentPushToken[cached]" }),
     );
   });
 
-  it("guards a stale registration POST with cancellation and live-auth equality", () => {
-    const source = readFileSync(resolve(ROOT, "lib/usePushNotifications.ts"), "utf8");
-    expect(source).toContain("resolvePushTokenForSession");
-    expect(source).toMatch(/let cancelled = false/);
-    expect(source).toMatch(/useAppStore\.getState\(\)\.token === authToken/);
-    expect(source).toMatch(/return \(\) => \{\s*cancelled = true;/);
+  it("keeps the user-set device name on the device", async () => {
+    await syncPushToken("jwt", "ExponentPushToken[cached]");
+    expect(apiMock.registerPushToken).toHaveBeenLastCalledWith(
+      "jwt",
+      expect.objectContaining({ deviceName: null, osVersion: "18.0" }),
+    );
+  });
+
+  it("does not prompt or acquire a token during a denied foreground attempt", async () => {
+    notificationMock.getPermissionsAsync.mockResolvedValue({ status: "denied" });
+    await expect(resolvePushTokenForSession({ allowRequest: false })).resolves.toBeNull();
+    expect(notificationMock.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(notificationMock.getExpoPushTokenAsync).not.toHaveBeenCalled();
+    expect(apiMock.registerPushToken).not.toHaveBeenCalled();
   });
 
   it("starts async cleanup before immediate local clear and routing", () => {

@@ -113,7 +113,7 @@ const providerCode = compile(`${stylesDeclaration.getText(oauthSource)}\n${funct
 function renderButton(mode: ColorMode, props: Props = {}) {
   const { element } = runtime();
   const onPress = vi.fn();
-  const impactAsync = vi.fn();
+  const impactAsync = vi.fn(async () => {});
   const render = runInNewContext(`${buttonCode}\nButton;`, {
     element,
     Fragment: "Fragment",

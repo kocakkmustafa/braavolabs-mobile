@@ -11,7 +11,10 @@
  * useful for browsing the UI without a backend.
  */
 import { getLocale, t } from "./i18n";
+import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
+import { parseApprovalDecision } from "./approvalDecision";
 import { normalizeRiskEvents } from "./riskEvents";
+import { acceptedPushRevision, registerOwnedPushToken, revokeOwnedPushSession, pushSessionId, type PushRegistrationPayload } from "./pushOwnership";
 export type { RiskEvent } from "./riskEvents";
 
 export const CANONICAL_PAID_PLANS = ["INDIVIDUAL", "TEAM"] as const;
@@ -70,6 +73,7 @@ import { classifyPath, routeGeneration } from "./offlineRouting";
 import { isOnDeviceAvailable } from "./onDeviceLLM";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
 import { assertApiBaseTrusted } from "./apiHostTrust";
+import { parseAskOptions, parseAskSelection, parseSelectedAskAnswer, type AskSelection } from "./askSelection";
 
 // Re-exported so screens can `import { type RelaySession } from "../../lib/api"`
 // alongside the rest of the API's typed shapes — lib/companion.ts is the
@@ -145,6 +149,62 @@ export class ApiError extends Error {
   }
 }
 
+/** A response/replay belongs to an authentication session that has ended. */
+export class SessionChangedError extends Error {
+  constructor() {
+    super("auth-session-changed");
+    this.name = "SessionChangedError";
+  }
+}
+
+export interface AuthSessionSnapshot {
+  generation: number;
+  token: string | null;
+  userId: string | null;
+  tenantId: string | null;
+}
+
+type AuthSessionAccessor = () => AuthSessionSnapshot;
+let authSessionAccessor: AuthSessionAccessor | null = null;
+let tokenSession: AuthSessionSnapshot | null = null;
+const sessionTokens = new Set<string>();
+// Native callbacks can retain an earlier access token while this session
+// rotates. Bound the in-memory lineage; never persist any retired bearer.
+const MAX_SESSION_TOKENS = 32;
+
+/** Wired by the store; access-token rotation alone preserves the owner. */
+export function setAuthSessionAccessor(accessor: AuthSessionAccessor | null) {
+  authSessionAccessor = accessor;
+  tokenSession = null;
+  sessionTokens.clear();
+  inflightRefresh = null;
+}
+
+function sameSession(a: AuthSessionSnapshot | null, b: AuthSessionSnapshot | null) {
+  return a === null ? b === null : b !== null &&
+    a.generation === b.generation && a.userId === b.userId && a.tenantId === b.tenantId &&
+    (a.token === null) === (b.token === null);
+}
+
+function assertSession(session: AuthSessionSnapshot | null) {
+  if (session && !sameSession(session, currentSession())) {
+    throw new SessionChangedError();
+  }
+}
+
+function currentSession(): AuthSessionSnapshot | null {
+  const current = authSessionAccessor?.() ?? null;
+  if (!sameSession(tokenSession, current)) {
+    sessionTokens.clear();
+    tokenSession = current;
+  }
+  if (current?.token) {
+    sessionTokens.add(current.token);
+    if (sessionTokens.size > MAX_SESSION_TOKENS) sessionTokens.delete(sessionTokens.values().next().value!);
+  }
+  return current;
+}
+
 /**
  * Thrown by apiFetch when offline mode is ON and the request is a
  * request requiring AI/control permission. This dispatch was blocked, but a
@@ -162,13 +222,17 @@ export class OfflineBlockedError extends Error {
  * One-shot refresh hook. Wired by lib/store.ts at app boot so apiFetch
  * doesn't have to depend on the store synchronously (avoids circular
  * imports). Returns the new access token on success or null when the
- * session is unrecoverable — the caller signs the user out in that case.
+ * request should surface its original 401. The store clears only a current
+ * session whose refresh token is authoritatively revoked.
  */
-type RefreshHook = () => Promise<string | null>;
+type RefreshHook = (session?: AuthSessionSnapshot) => Promise<string | null>;
 let refreshHook: RefreshHook | null = null;
 
 export function setApiRefreshHook(hook: RefreshHook | null) {
   refreshHook = hook;
+  // Detached promises may settle later; their finalizers must not clear a
+  // replacement hook's pending refresh (including between isolated tests).
+  inflightRefresh = null;
 }
 
 /**
@@ -188,16 +252,29 @@ export function setOfflineModeAccessor(accessor: OfflineModeAccessor | null) {
 
 // In-flight refresh promise so concurrent 401s share a single refresh
 // round-trip instead of hammering /auth/refresh from every screen.
-let inflightRefresh: Promise<string | null> | null = null;
+let inflightRefresh: {
+  session: AuthSessionSnapshot | null;
+  token: string;
+  promise: Promise<string | null>;
+} | null = null;
 
-async function tryRefreshOnce(): Promise<string | null> {
+async function tryRefreshOnce(session: AuthSessionSnapshot | null, token: string): Promise<string | null> {
+  assertSession(session);
+  const current = currentSession();
+  // Another request may already have completed this session's rotation by
+  // the time an older access-token request reports its 401.
+  if (session && current?.token && current.token !== token) return current.token;
   if (!refreshHook) return null;
-  if (!inflightRefresh) {
-    inflightRefresh = refreshHook().finally(() => {
-      inflightRefresh = null;
-    });
+  if (inflightRefresh && sameSession(inflightRefresh.session, session) && inflightRefresh.token === token) {
+    return inflightRefresh.promise;
   }
-  return inflightRefresh;
+  const hook = refreshHook;
+  const entry = { session, token, promise: Promise.resolve().then(() => hook(session ?? undefined)) };
+  entry.promise = entry.promise.finally(() => {
+    if (inflightRefresh === entry) inflightRefresh = null;
+  });
+  inflightRefresh = entry;
+  return entry.promise;
 }
 
 export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
@@ -214,7 +291,18 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   };
   assertRouting();
 
-  if (MOCK_MODE) return mockFetch<T>(path, options);
+  // Capture the caller's original owner BEFORE dispatch. Explicit old-token
+  // logout cleanup opts out; it can never invoke refresh or borrow new auth.
+  const owner = !options.skipAuthRefresh ? currentSession() : null;
+  if (options.token && owner && !sessionTokens.has(options.token)) throw new SessionChangedError();
+  const session = owner ? { ...owner, token: options.token ?? owner.token } : null;
+  const assertOwner = () => assertSession(session);
+
+  if (MOCK_MODE) {
+    const result = await mockFetch<T>(path, options);
+    assertOwner();
+    return result;
+  }
 
   const {
     token,
@@ -225,55 +313,59 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     forceCloud: _forceCloud,
     ...rest
   } = options;
+  const requestLocale = getRequestLocale();
 
-  // Internal helper so the 401-retry path can re-issue the same request
-  // with a fresh access token without re-running the timeout setup twice.
-  // `accessToken` accepts `null` because the store models a signed-out
-  // session as `token: null`; treating it the same as `undefined` (no
-  // Authorization header) keeps the caller types simple.
+  // One deadline covers headers, body decoding, refresh and the single replay.
+  // Promise.race also settles callers when a stalled native bridge ignores abort.
+  const controller = new AbortController();
+  let rejectDeadline!: (error: Error) => void;
+  const deadline = new Promise<never>((_, reject) => { rejectDeadline = reject; });
+  const abort = () => {
+    controller.abort();
+    const error = new Error("Request aborted");
+    error.name = "AbortError";
+    rejectDeadline(error);
+  };
+  const timer = setTimeout(abort, timeoutMs);
+  callerSignal?.addEventListener("abort", abort, { once: true });
+  if (callerSignal?.aborted) abort();
   const doFetch = async (accessToken: string | null | undefined): Promise<Response> => {
+    assertOwner();
     assertRouting();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const onCallerAbort = () => controller.abort();
-    if (callerSignal) callerSignal.addEventListener("abort", onCallerAbort);
-    try {
-      return await fetch(`${API_BASE}${path}`, {
-        headers: {
-          "Content-Type": "application/json",
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-          ...headers,
-        },
-        signal: controller.signal,
-        ...rest,
-      });
-    } finally {
-      clearTimeout(timer);
-      if (callerSignal) callerSignal.removeEventListener("abort", onCallerAbort);
-    }
+    if (controller.signal.aborted) { const error = new Error("Request aborted"); error.name = "AbortError"; throw error; }
+    return fetch(`${API_BASE}${path}`, {
+      headers: localizedRequestHeaders(headers, requestLocale, {
+        "Content-Type": "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      }),
+      ...rest,
+      signal: controller.signal,
+    });
   };
 
   try {
-    let res = await doFetch(token);
-
-    // 401 + caller passed a token + we have a refresh hook → try once
-    // to refresh and replay. Skip on /auth/* paths to avoid a refresh
-    // loop when the refresh itself comes back 401.
-    if (res.status === 401 && token && !skipAuthRefresh && !path.startsWith("/auth/")) {
-      const fresh = await tryRefreshOnce();
-      if (fresh) {
-        res = await doFetch(fresh);
+    return await Promise.race([deadline, (async () => {
+      let res = await doFetch(token);
+      assertOwner();
+      if (res.status === 401 && token && !skipAuthRefresh && !path.startsWith("/auth/")) {
+        const fresh = await tryRefreshOnce(session, token);
+        assertOwner();
+        if (fresh) { res = await doFetch(fresh); assertOwner(); }
       }
-    }
-
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new ApiError(res.status, body.error ?? `API error: ${res.status}`);
-    }
-
-    if (res.status === 204) return undefined as T;
-    return res.json();
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        assertOwner();
+        throw new ApiError(res.status, body.error ?? `API error: ${res.status}`);
+      }
+      if (res.status === 204) return undefined as T;
+      const result = await res.json();
+      assertOwner();
+      return result as T;
+    })()]);
   } catch (err) {
+    // A stale failure must never look like a current-account auth or network
+    // failure to a screen. JSON decoding can also span an account change.
+    assertOwner();
     // Status 0 is our synthetic "no HTTP response" marker (timeout /
     // network failure). The message is a localized fallback; screens
     // resolve the user-facing copy via errorMessage()/messageForApiStatus()
@@ -281,8 +373,12 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     if (err instanceof Error && err.name === "AbortError") {
       throw new ApiError(0, t("common.networkError"));
     }
-    if (err instanceof ApiError || err instanceof OfflineBlockedError) throw err;
+    if (err instanceof ApiError || err instanceof OfflineBlockedError || err instanceof SessionChangedError) throw err;
     throw new ApiError(0, t("common.networkError"));
+  }
+  finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", abort);
   }
 }
 
@@ -402,7 +498,7 @@ const MOCK_RELAY_SESSIONS: RelaySession[] = [
     surface: "desktop",
     label: "Braavolabs Desktop — MacBook Pro",
     cwd: "~/braavolabs-worktrees/mobile-companion",
-    status: "running",
+    status: "active",
     createdAt: new Date(Date.now() - 12 * 60000).toISOString(),
   },
   {
@@ -410,7 +506,7 @@ const MOCK_RELAY_SESSIONS: RelaySession[] = [
     surface: "cli",
     label: "braavo CLI",
     cwd: "~/projects/api",
-    status: "idle",
+    status: "active",
     createdAt: new Date(Date.now() - 3 * 3600000).toISOString(),
   },
   // Daemon chat (plan 1.4): `braavo daemon run --relay` registers this label.
@@ -418,7 +514,7 @@ const MOCK_RELAY_SESSIONS: RelaySession[] = [
     sessionId: "mock-relay-chat-1",
     surface: "cli",
     label: "Braavo chat · mac-mini",
-    status: "idle",
+    status: "active",
     createdAt: new Date(Date.now() - 30 * 60000).toISOString(),
   },
 ];
@@ -516,6 +612,8 @@ const MOCK_RELAY_ENDS_ON_FIXTURE_EXHAUSTED: Record<string, boolean> = {
   "mock-relay-cli-1": true,
   "mock-relay-chat-1": false,
 };
+let mockPushSession = 0;
+const mockPushToken = (sessionId: string) => `mock.${base64Encode(JSON.stringify({ pushSessionId: sessionId })).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_")}.mock`;
 
 async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
   await delay();
@@ -528,9 +626,10 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     path === "/auth/google/mobile" ||
     path === "/auth/github/mobile"
   ) {
+    const sessionId = `00000000-0000-4000-8000-${String(++mockPushSession).padStart(12, "0")}`;
     return {
-      token: "mock-jwt-token",
-      refreshToken: "mock-refresh-token",
+      token: mockPushToken(sessionId),
+      refreshToken: mockPushToken(sessionId),
       user: MOCK_USER,
       tenant: MOCK_USER.tenant,
     } as unknown as T;
@@ -671,8 +770,8 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     return MOCK_APPROVALS.filter((a) => a.status === status) as unknown as T;
   }
   if (path.includes("/approvals/") && path.includes("/decide")) {
-    if (MOCK_APPROVALS.length === 0) return { success: true } as unknown as T;
-    return { ...MOCK_APPROVALS[0], status: "APPROVED" } as unknown as T;
+    const { decision } = JSON.parse(String(options.body));
+    return { success: true, decision } as unknown as T;
   }
 
   if (path.startsWith("/drafts")) return MOCK_DRAFTS as unknown as T;
@@ -732,7 +831,20 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
   }
 
   if (path === "/auth/refresh") {
-    return { token: "mock-refreshed-token", refreshToken: "mock-refresh-token-2" } as unknown as T;
+    const sessionId = pushSessionId(JSON.parse(String(options.body ?? "{}")).refreshToken);
+    return { token: sessionId ? mockPushToken(sessionId) : "mock-legacy-token", refreshToken: sessionId ? mockPushToken(sessionId) : "mock-legacy-refresh" } as unknown as T;
+  }
+
+  if (path === "/devices/push-token" && options.method === "POST") {
+    const body = JSON.parse(String(options.body ?? "{}"));
+    if (!pushSessionId(options.token) || !Number.isInteger(body.revision)) throw new ApiError(428, "push-authority-unavailable");
+    return { success: true, revision: body.revision } as unknown as T;
+  }
+  if (path === "/devices/push-session" && options.method === "DELETE") return { success: true } as unknown as T;
+  if (path === "/devices/push-token/locale" && options.method === "PATCH") {
+    const body = JSON.parse(String(options.body ?? "{}"));
+    if (!pushSessionId(options.token) || !Number.isInteger(body.revision)) throw new ApiError(428, "push-authority-unavailable");
+    return { success: true } as unknown as T;
   }
 
   if (path === "/auth/logout") {
@@ -921,6 +1033,8 @@ export interface UserMe {
   avatarUrl: string | null;
   role: string;
   createdAt: string;
+  /** True when the account signed in with Apple (server F04); absent on older servers. */
+  appleLinked?: boolean;
   tenant: { id: string; name: string; slug: string; plan: string };
   trial: {
     enabled: boolean;
@@ -973,13 +1087,19 @@ export const api = {
   // client-side flow after success is identical.
   loginWithApple: (payload: {
     identityToken: string;
+    nonce: string;
     fullName?: string | null;
   }) =>
     apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>(
       "/auth/apple/mobile",
       { method: "POST", body: JSON.stringify(payload) },
     ),
-  loginWithGoogle: (payload: { idToken: string }) =>
+  loginWithGoogleCode: (payload: { code: string }) =>
+    apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>(
+      "/auth/google/mobile/code",
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  loginWithGoogle: (payload: { idToken: string; nonce: string }) =>
     apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>(
       "/auth/google/mobile",
       { method: "POST", body: JSON.stringify(payload) },
@@ -1103,7 +1223,20 @@ export const api = {
       token,
       forceCloud: opts?.forceCloud,
     }),
-  getRun: (token: string, id: string) => apiFetch<RunDetail>(`/runs/${id}`, { token }),
+  getRun: (token: string, id: string, opts?: { signal?: AbortSignal }) => apiFetch<RunDetail>(`/runs/${id}`, { token, signal: opts?.signal }),
+  // Existing server control operation: records cancellation, not a guarantee
+  // that an already-dispatched provider call has been interrupted or refunded.
+  stopRun: async (token: string, runId: string) => {
+    const result = await apiFetch<{ success: boolean; status: string }>(`/runs/${encodeURIComponent(runId)}/stop`, {
+      method: "POST",
+      body: JSON.stringify({}),
+      token,
+    });
+    if (result?.success !== true || result.status !== "CANCELLED") {
+      throw new ApiError(502, "Invalid run stop acknowledgement");
+    }
+    return { success: true, status: "CANCELLED" } as const;
+  },
   // Mid-run steering — inject operator guidance into a live run; the agent
   // loop drains it on its next turn (pocket control).
   steerRun: (token: string, runId: string, content: string, opts?: { forceCloud?: boolean }) =>
@@ -1150,12 +1283,12 @@ export const api = {
     note?: string,
     opts?: { forceCloud?: boolean },
   ) =>
-    apiFetch<Approval>(`/approvals/${id}/decide`, {
+    apiFetch<unknown>(`/approvals/${id}/decide`, {
       method: "POST",
       body: JSON.stringify({ decision, note }),
       token,
       forceCloud: opts?.forceCloud,
-    }),
+    }).then((result) => parseApprovalDecision(result, decision)),
 
   // Drafts
   listDrafts: (token: string, companyId: string) =>
@@ -1175,23 +1308,30 @@ export const api = {
       { token },
     ),
 
-  // Devices — push token sync. The endpoint is mobile-specific; the
-  // backend stores the (token, platform, deviceName) tuple per user
-  // so a single account can target multiple devices.
+  // Device ownership uses the signed login session and a durable revision.
+  // Every exported registration path shares this reservation/ACK boundary.
   registerPushToken: (
     token: string,
-    payload: {
-      token: string;
-      platform: string;
-      deviceName: string | null;
-      osVersion: string | null;
-    },
+    payload: PushRegistrationPayload,
   ) =>
-    apiFetch<{ success: boolean }>("/devices/push-token", {
+    registerOwnedPushToken(token, payload, (body) => apiFetch<{ success: boolean; revision: number }>("/devices/push-token", {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify(body),
       token,
-    }),
+    })),
+  updatePushLocale: (token: string, pushToken: string, locale: string) => {
+    const revision = acceptedPushRevision(token, pushToken);
+    if (revision === null) return Promise.resolve({ success: false });
+    return apiFetch<{ success: boolean }>("/devices/push-token/locale", {
+      method: "PATCH", token, timeoutMs: 5000,
+      body: JSON.stringify({ token: pushToken, locale, revision }),
+    });
+  },
+  revokePushSession: (token: string, refreshToken?: string) =>
+    revokeOwnedPushSession(token, refreshToken, (capturedRefresh) => apiFetch<{ success: boolean }>("/devices/push-session", {
+      method: "DELETE", token, skipAuthRefresh: true,
+      body: JSON.stringify(capturedRefresh ? { refreshToken: capturedRefresh } : {}),
+    })),
   unregisterPushToken: (token: string, pushToken: string) =>
     apiFetch<{ success: boolean }>("/devices/push-token", {
       method: "DELETE",
@@ -1235,8 +1375,19 @@ export const api = {
       totalCostUsd: number;
     }>("/research/cascade", { method: "POST", body: JSON.stringify({ prompt }), token }),
 
-  listRelaySessions: (token: string) =>
-    apiFetch<{ sessions: RelaySession[] }>("/relay/sessions", { token }),
+  askModelOptions: async (token: string, opts?: { signal?: AbortSignal }) =>
+    parseAskOptions(await apiFetch<unknown>("/research/cascade/options", { token, signal: opts?.signal })),
+  selectedCascade: async (token: string, prompt: string, choice: AskSelection) => {
+    if (!prompt.trim() || prompt.length > 4000) throw new RangeError("Ask prompt must contain 1 to 4000 characters");
+    const selection = parseAskSelection(choice);
+    const result = await apiFetch<unknown>("/research/cascade/selected", {
+      method: "POST", body: JSON.stringify({ prompt, selection }), token,
+    });
+    return parseSelectedAskAnswer(result, selection);
+  },
+
+  listRelaySessions: (token: string, opts?: { signal?: AbortSignal }) =>
+    apiFetch<{ sessions: RelaySession[] }>("/relay/sessions", { token, signal: opts?.signal }),
   // RN has no EventSource (see app/runs/[id].tsx) — poll with `after` set to
   // the last seq already rendered; the server returns only events with
   // seq > after. lib/companion.ts's nextPollAfter/shouldStopPolling/
@@ -1251,7 +1402,7 @@ export const api = {
     token: string,
     sessionId: string,
     after: number,
-    opts?: { include?: readonly string[] },
+    opts?: { signal?: AbortSignal; include?: readonly string[] },
   ) =>
     apiFetch<RelayEventsPoll>(
       `/relay/sessions/${sessionId}/events/poll?after=${after}${
@@ -1259,7 +1410,7 @@ export const api = {
           ? `&include=${encodeURIComponent(opts.include.join(","))}`
           : ""
       }`,
-      { token },
+      { token, signal: opts?.signal },
     ),
   sendRelayCommand: (
     token: string,
@@ -1341,19 +1492,22 @@ export const api = {
   // the backend. Without it, a stolen refresh token remains valid for
   // its full TTL even after the user signs out — defeating the point
   // of the sign-out gesture.
-  logout: (token: string) =>
+  logout: (token: string, refreshToken?: string) =>
     apiFetch<{ message: string }>("/auth/logout", {
       method: "POST",
-      body: JSON.stringify({}),
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
       token,
+      skipAuthRefresh: true,
     }),
   // deleteAccount mirrors the web's DELETE /users/me. Apple App Store
   // Guideline 5.1.1(v) requires this surface in-app or the build is
   // rejected. Body is { confirm: "DELETE" } per the web contract.
-  deleteAccount: (token: string) =>
+  // appleAuthorizationCode (iOS, Apple-linked accounts) lets the server revoke
+  // the account's Sign in with Apple tokens; it is sent once and never stored.
+  deleteAccount: (token: string, appleAuthorizationCode?: string) =>
     apiFetch<{ success: boolean; appleAccessRemovalRequired?: boolean }>("/users/me", {
       method: "DELETE",
-      body: JSON.stringify({ confirm: "DELETE" }),
+      body: JSON.stringify(appleAuthorizationCode ? { confirm: "DELETE", appleAuthorizationCode } : { confirm: "DELETE" }),
       token,
     }),
 };

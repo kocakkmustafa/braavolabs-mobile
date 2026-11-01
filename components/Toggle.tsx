@@ -4,6 +4,7 @@ import { Animated, Pressable } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
+import { useReducedMotion } from "../lib/useReducedMotion";
 
 interface ToggleProps {
   value: boolean;
@@ -24,18 +25,26 @@ interface ToggleProps {
 export function Toggle({ value, onValueChange, disabled, accessibilityLabel }: ToggleProps) {
   const { colors } = useTheme();
   const t = useT();
+  const reduced = useReducedMotion();
   const anim = useRef(new Animated.Value(value ? 1 : 0)).current;
 
   useEffect(() => {
-    Animated.timing(anim, {
+    if (reduced) {
+      anim.stopAnimation();
+      anim.setValue(value ? 1 : 0);
+      return;
+    }
+    const transition = Animated.timing(anim, {
       toValue: value ? 1 : 0,
       duration: 200,
       // The interpolated value drives `translateX` on the knob, which
       // IS a transform — running it on the native driver keeps the
       // animation off the JS thread so it can't stall under load.
       useNativeDriver: true,
-    }).start();
-  }, [value, anim]);
+    });
+    transition.start();
+    return () => transition.stop();
+  }, [value, anim, reduced]);
 
   const knobX = anim.interpolate({
     inputRange: [0, 1],
@@ -46,10 +55,11 @@ export function Toggle({ value, onValueChange, disabled, accessibilityLabel }: T
     <Pressable
       disabled={disabled}
       onPress={() => {
-        Haptics.selectionAsync();
+        if (disabled) return;
+        Haptics.selectionAsync().catch(() => {});
         onValueChange(!value);
       }}
-      style={{ opacity: disabled ? 0.5 : 1 }}
+      style={{ opacity: disabled ? 0.5 : 1, minWidth: 48, minHeight: 48, justifyContent: "center", alignItems: "center" }}
       accessibilityRole="switch"
       accessibilityState={{ checked: value, disabled }}
       accessibilityLabel={accessibilityLabel ?? t("common.toggle")}

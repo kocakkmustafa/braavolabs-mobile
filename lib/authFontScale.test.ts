@@ -81,7 +81,7 @@ function fixture(name: Name, os: OS = "android", initial: unknown[] = [], code =
   const calls = {
     login: vi.fn(), register: vi.fn(), forgotPassword: vi.fn(), loginWithApple: vi.fn(),
     loginWithGoogle: vi.fn(), loginWithGithub: vi.fn(), setAuth: vi.fn(), replace: vi.fn(),
-    openExternalUrl: vi.fn(), impactAsync: vi.fn(), onPress: vi.fn(),
+    openExternalUrl: vi.fn(), impactAsync: vi.fn(async () => {}), onPress: vi.fn(),
   };
   const dimensions = vi.fn(() => ({ width: 390, height: 844, scale: 3, fontScale }));
   const render = runInNewContext(`${code}\n${name};`, {
@@ -93,6 +93,7 @@ function fixture(name: Name, os: OS = "android", initial: unknown[] = [], code =
       return [values[slot], (next: unknown) => { values[slot] = typeof next === "function" ? next(values[slot]) : next; }];
     },
     useRouter: () => ({ replace: calls.replace }),
+    useRef: (value: unknown) => ({ current: value }), useEffect: () => {},
     useAppStore: (select: (value: unknown) => unknown) => select({ setAuth: calls.setAuth }),
     api: calls, openExternalUrl: calls.openExternalUrl, radii: { sm: 8, lg: 16 },
     Haptics: { impactAsync: calls.impactAsync, ImpactFeedbackStyle: { Light: "light" } },

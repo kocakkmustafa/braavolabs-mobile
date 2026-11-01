@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "status": "DRAFT_NOT_UPLOADED",
+  "bundleId": "com.braavolabs.mobile",
+  "version": "1.0.4",
+  "iap": {
+    "newSaleProducts": [
+      "com.braavolabs.individual.monthly"
+    ],
+    "restoreOnlyProducts": [
+      "com.braavolabs.creator.monthly",
+      "com.braavolabs.creator.yearly",
+      "com.braavolabs.pro.monthly",
+      "com.braavolabs.pro.yearly",
+      "com.braavolabs.business.monthly",
+      "com.braavolabs.business.yearly",
+      "com.braavolabs.enterprise.monthly",
+      "com.braavolabs.enterprise.yearly"
+    ],
+    "liveSandboxAcceptance": "UNRUN_USER_HOLD"
+  },
+  "supportEmail": "support@yulalab.com",
+  "privacyPolicyUrl": "https://braavolabs.com/privacy",
+  "accountDeletionUrl": "https://braavolabs.com/legal/account-deletion",
+  "localizations": {
+    "en-US": {
+      "appStore": {
+        "name": "Braavolabs",
+        "subtitle": "AI workspace companion",
+        "promotionalText": "Follow your AI workspace, review pending approvals and keep track of connected runs from your phone.",
+        "keywords": "workspace,agents,workflow,approvals,automation,monitoring,companion",
+        "description": "Braavolabs is the mobile companion for your AI workspace. Keep track of companies and runs, review pending approvals, and follow work when you are away from your desk.\n\nSee run status and available outputs, check workspace activity and usage, and follow connected desktop or CLI sessions when configured. AI chat and run actions depend on your account, workspace permissions and connected providers.\n\nControl AI data-sharing consent from Settings > AI Data. Prompts and run content may be sent to the configured providers when you choose to use those features.\n\nA Braavolabs account and an internet connection are required for server features. Access and usage limits depend on your workspace plan.\n\nWhere offered, optional in-app subscriptions show the price, period and renewal terms before confirmation. Manage or cancel a subscription through your App Store account. Restore purchases is available in Settings > Plans.\n\nSupport: support@yulalab.com\nPrivacy: https://braavolabs.com/privacy\nTerms: https://www.braavolabs.com/terms",
+        "whatsNew": "Purchase and restore feedback stays with the correct account session. Active-plan messages follow the verified current entitlement.",
+        "reviewNotes": "Sign in with the account supplied in the private App Review sign-in fields. The app is a mobile companion for a Braavolabs workspace.\n\nReview the Home/Companies and Runs areas using the provided review workspace records. Approval and run controls can affect connected workflows; review-account permissions and demonstration records must be prepared before submission. Desktop/CLI session controls require a connected session.\n\nSettings > AI Data shows AI providers and consent controls. Settings > Plans offers the Individual monthly product com.braavolabs.individual.monthly when available from the store, plus Restore purchases. Historical Creator/Pro/Business/Enterprise products are restore-only and are not new offers. The displayed active plan follows the server-verified current entitlement, not only the receipt product.\n\nStore subscription cancellation is separate from account deletion. Settings contains the account deletion flow.\n\nCurrent-source login, sandbox purchase/restore and connected-session acceptance must be completed before this draft is submitted; credentials are kept only in the private sign-in fields."
+      },
+      "playStore": {
+        "name": "Braavolabs",
+        "shortDescription": "Monitor AI runs, review approvals and follow your connected workspace.",
+        "fullDescription": "Braavolabs is the mobile companion for your AI workspace. Keep track of companies and runs, review pending approvals, and follow work when you are away from your desk.\n\nSee run status and available outputs, check workspace activity and usage, and follow connected desktop or CLI sessions when configured. AI chat and run actions depend on your account, workspace permissions and connected providers.\n\nControl AI data-sharing consent from Settings > AI Data. Prompts and run content may be sent to the configured providers when you choose to use those features.\n\nA Braavolabs account and an internet connection are required for server features. Access and usage limits depend on your workspace plan.\n\nWhere offered, optional in-app subscriptions show the price, period and renewal terms before confirmation. Manage or cancel a subscription through your Google Play account. Restore purchases is available in Settings > Plans.\n\nSupport: support@yulalab.com\nPrivacy: https://braavolabs.com/privacy\nTerms: https://www.braavolabs.com/terms"
+      }
+    },
+    "tr-TR": {
+      "appStore": {
+        "name": "Braavolabs",
+        "subtitle": "AI çalışma alanı eşlikçisi",
+        "promotionalText": "AI çalışma alanındaki işleri izle, bekleyen onayları incele ve bağlı oturumları telefonundan takip et.",
+        "keywords": "çalışma,ajan,işakışı,onay,otomasyon,izleme,oturum",
+        "description": "Braavolabs, AI çalışma alanının mobil eşlikçisidir. Şirketlerini ve çalıştırmaları izle, bekleyen onayları incele ve masandan uzaktayken işleri takip et.\n\nÇalıştırma durumlarını ve mevcut çıktıları gör, çalışma alanı etkinliğini ve kullanımı incele. Yapılandırılmış masaüstü veya CLI oturumlarını takip et. AI sohbeti ve çalıştırma işlemleri hesabına, çalışma alanı izinlerine ve bağlı sağlayıcılara göre kullanılabilir.\n\nAI veri paylaşımı iznini Ayarlar > Yapay Zekâ Verileri bölümünden yönet. Bu özellikleri kullanmayı seçtiğinde istemler ve çalıştırma içerikleri yapılandırılmış sağlayıcılara gönderilebilir.\n\nSunucu özellikleri için Braavolabs hesabı ve internet bağlantısı gerekir. Erişim ve kullanım sınırları çalışma alanının planına bağlıdır.\n\nUygulama içi abonelikler sunulduğunda fiyat, dönem ve yenileme koşulları satın almadan önce gösterilir. Aboneliğini App Store hesabından yönetebilir veya iptal edebilirsin. Ayarlar > Planlar bölümünde satın almaları geri yükleme seçeneği bulunur.\n\nDestek: support@yulalab.com\nGizlilik: https://braavolabs.com/privacy\nKoşullar: https://www.braavolabs.com/terms",
+        "whatsNew": "Hesap değişiminde satın alma ve geri yükleme bildirimleri doğru oturumda kalır. Aktif plan mesajları doğrulanmış güncel hakka göre gösterilir.",
+        "reviewNotes": "App Review özel giriş alanlarında sağlanan hesapla giriş yapın. Uygulama Braavolabs çalışma alanının mobil eşlikçisidir.\n\nHazırlanmış inceleme kayıtlarıyla Ana Sayfa/Şirketler ve Çalıştırmalar bölümlerini inceleyin. Onay ve çalıştırma kontrolleri bağlı iş akışlarını etkileyebilir; inceleme hesabının izinleri ve gösterim kayıtları gönderimden önce hazırlanmalıdır. Masaüstü/CLI kontrolleri bağlı oturum gerektirir.\n\nAyarlar > Yapay Zekâ Verileri, sağlayıcıları ve izin kontrollerini gösterir. Ayarlar > Planlar, mağazada kullanılabiliyorsa com.braavolabs.individual.monthly Individual aylık ürününü ve satın almaları geri yüklemeyi sunar. Eski Creator/Pro/Business/Enterprise ürünleri yalnız geri yükleme içindir; yeni satış teklifi değildir. Aktif plan mesajı yalnız makbuz ürününe değil, sunucunun doğruladığı güncel hakka dayanır.\n\nMağaza aboneliği iptali, hesap silmeden ayrıdır. Ayarlarda hesap silme akışı bulunur.\n\nBu taslak gönderilmeden önce güncel kaynakla giriş, sandbox satın alma/geri yükleme ve bağlı oturum kabulü tamamlanmalıdır. Giriş bilgileri yalnız özel giriş alanlarında tutulur."
+      },
+      "playStore": {
+        "name": "Braavolabs",
+        "shortDescription": "AI çalışma alanını izle, onayları incele ve bağlı oturumları takip et.",
+        "fullDescription": "Braavolabs, AI çalışma alanının mobil eşlikçisidir. Şirketlerini ve çalıştırmaları izle, bekleyen onayları incele ve masandan uzaktayken işleri takip et.\n\nÇalıştırma durumlarını ve mevcut çıktıları gör, çalışma alanı etkinliğini ve kullanımı incele. Yapılandırılmış masaüstü veya CLI oturumlarını takip et. AI sohbeti ve çalıştırma işlemleri hesabına, çalışma alanı izinlerine ve bağlı sağlayıcılara göre kullanılabilir.\n\nAI veri paylaşımı iznini Ayarlar > Yapay Zekâ Verileri bölümünden yönet. Bu özellikleri kullanmayı seçtiğinde istemler ve çalıştırma içerikleri yapılandırılmış sağlayıcılara gönderilebilir.\n\nSunucu özellikleri için Braavolabs hesabı ve internet bağlantısı gerekir. Erişim ve kullanım sınırları çalışma alanının planına bağlıdır.\n\nUygulama içi abonelikler sunulduğunda fiyat, dönem ve yenileme koşulları satın almadan önce gösterilir. Aboneliğini Google Play hesabından yönetebilir veya iptal edebilirsin. Ayarlar > Planlar bölümünde satın almaları geri yükleme seçeneği bulunur.\n\nDestek: support@yulalab.com\nGizlilik: https://braavolabs.com/privacy\nKoşullar: https://www.braavolabs.com/terms"
+      }
+    }
+  },
+  "reviewCredentialsStoredHere": false,
+  "portalWritten": false,
+  "releaseReady": false,
+  "operatorGates": [
+    "Final current signed native build and exact build number",
+    "Owner-approved privacy and metadata changes",
+    "Actual review-account login and permissions, user pause currently active",
+    "Sandbox IAP/restore and native/physical acceptance",
+    "Public URLs/contact page content must be rechecked in an authorized browser; text-fetch tool could not access privacy/terms",
+    "Portfolio first-three-groups and exact store-upload gate"
+  ]
+}

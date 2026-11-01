@@ -14,6 +14,8 @@ export type Route = "cloud" | "on-device" | "blocked";
 
 /** Server-orchestrated agent-run endpoints (see api.ts line refs in plan-e8). */
 const SERVER_RUN_PATTERNS: RegExp[] = [
+  // An explicit tenant model must never be substituted with an on-device model.
+  /^\/research\/cascade\/selected$/,
   /^\/pipelines\/[^/]+\/run$/, //        triggerRun     (POST)
   /^\/runs\/[^/]+\/steer$/, //           steerRun       (POST)
   /^\/approvals\/[^/]+\/decide$/, //     decideApproval (POST) — ask_user answer + SPEND
@@ -47,11 +49,14 @@ const INFRA_MUTATIONS = new Set([
   "POST /auth/verify-email/resend",
   "POST /auth/apple/mobile",
   "POST /auth/google/mobile",
+  "POST /auth/google/mobile/code",
   "POST /auth/github/mobile",
   "POST /auth/refresh",
   "POST /auth/logout",
   "POST /devices/push-token",
   "DELETE /devices/push-token",
+  "DELETE /devices/push-session",
+  "PATCH /devices/push-token/locale",
   "PATCH /devices/notification-prefs",
   "POST /users/me/ai-consent",
   "POST /users/me/report-content",
@@ -80,6 +85,9 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
   if (INFRA_MUTATIONS.has(`${m} ${p}`)) return "infra";
   const company = COMPANY_MUTATION.exec(p);
   if ((m === "PATCH" || m === "DELETE") && company && company[1] !== "." && company[1] !== "..") return "infra";
+  // Stopping existing work does not generate AI output. Keep this available
+  // while new AI requests are blocked; no per-request cloud override is needed.
+  if (m === "POST" && /^\/runs\/[^\s/?#\\%]+\/stop$/.test(p)) return "infra";
   // Existing API contract: GET/HEAD are reads. Known AI paths above still win.
   return m === "GET" || m === "HEAD" ? "infra" : "unknown-write";
 }

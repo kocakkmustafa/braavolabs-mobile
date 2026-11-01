@@ -1,5 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT, messageForApiStatus } from "../../lib/i18n";
 import {
   KeyboardAvoidingView,
@@ -11,8 +11,8 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Link, useRouter } from "expo-router";
-import { useAppStore } from "../../lib/store";
-import { api, ApiError } from "../../lib/api";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { api, ApiError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
 import { radii } from "../../lib/theme";
 import { Button } from "../../components/Button";
 import { HelmetLogo } from "../../components/HelmetLogo";
@@ -35,6 +35,12 @@ export default function LoginScreen() {
   const t = useT();
   const router = useRouter();
   const setAuth = useAppStore((s) => s.setAuth);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const canComplete = (session: AuthSessionSnapshot) => mounted.current && isAuthSessionCurrent(session);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -50,7 +56,8 @@ export default function LoginScreen() {
     refreshToken?: string;
     user: { id: string; email: string; name: string | null };
     tenant?: { id?: string } | null;
-  }) => {
+  }, session: AuthSessionSnapshot) => {
+    if (!canComplete(session)) return;
     setAuth(
       res.token,
       res.tenant?.id ?? "",
@@ -61,16 +68,19 @@ export default function LoginScreen() {
   };
 
   const handleSubmit = async () => {
+    if (!mounted.current) return;
     if (!email || !password) {
       setError(t("login.missingCredentials"));
       return;
     }
+    const session = getAuthSessionSnapshot();
     setLoading(true);
     setError(null);
     try {
       const res = await api.login(email.trim(), password);
-      completeAuth(res);
+      completeAuth(res, session);
     } catch (e) {
+      if (!canComplete(session) || e instanceof SessionChangedError) return;
       const msg =
         e instanceof ApiError
           ? e.status === 401
@@ -79,32 +89,41 @@ export default function LoginScreen() {
           : t("login.serverUnreachable");
       setError(msg);
     } finally {
-      setLoading(false);
+      if (canComplete(session)) setLoading(false);
     }
   };
 
   const handleApple = async (r: AppleResult) => {
+    if (!mounted.current) return;
+    const session = getAuthSessionSnapshot();
     setError(null);
     const res = await api.loginWithApple({
       identityToken: r.identityToken,
+      nonce: r.nonce,
       fullName: r.fullName,
     });
-    completeAuth(res);
+    completeAuth(res, session);
   };
 
   const handleGoogle = async (r: GoogleResult) => {
+    if (!mounted.current) return;
+    const session = getAuthSessionSnapshot();
     setError(null);
-    const res = await api.loginWithGoogle({ idToken: r.idToken });
-    completeAuth(res);
+    const res = "serverAuthCode" in r
+      ? await api.loginWithGoogleCode({ code: r.serverAuthCode })
+      : await api.loginWithGoogle({ idToken: r.idToken, nonce: r.nonce });
+    completeAuth(res, session);
   };
 
   const handleGithub = async (r: GithubResult) => {
+    if (!mounted.current) return;
+    const session = getAuthSessionSnapshot();
     setError(null);
     const res = await api.loginWithGithub({
       code: r.code,
       redirectUri: r.redirectUri,
     });
-    completeAuth(res);
+    completeAuth(res, session);
   };
 
   return (

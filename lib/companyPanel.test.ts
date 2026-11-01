@@ -141,7 +141,11 @@ describe("routine outcome labels", () => {
     // i18n.ts pulls in react-native; read the dictionaries as text instead.
     const { readFileSync } = await import("node:fs");
     const { resolve } = await import("node:path");
-    const source = readFileSync(resolve(process.cwd(), "lib/i18n.ts"), "utf8");
+    const { readdirSync } = await import("node:fs");
+    // EN/TR/es-419/DE/FR/AR live in i18n.ts; the other eight in lib/locales/.
+    const localeDir = resolve(process.cwd(), "lib/locales");
+    const source = [resolve(process.cwd(), "lib/i18n.ts"), ...readdirSync(localeDir).filter(f => f.endsWith(".ts")).map(f => resolve(localeDir, f))]
+      .map(path => readFileSync(path, "utf8")).join("\n");
     for (const outcome of ROUTINE_OUTCOMES) {
       const key = routineOutcomeKey(outcome)!;
       const values = [...source.matchAll(new RegExp(`"${key.replace(/\./g, "\\.")}": "([^"]+)"`, "g"))].map((m) => m[1]);

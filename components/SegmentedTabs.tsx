@@ -27,6 +27,7 @@ export function SegmentedTabs<T extends string>({
     <View
       style={{
         flexDirection: "row",
+        flexWrap: "wrap",
         padding: 4,
         gap: 4,
         backgroundColor: colors.selected,
@@ -43,6 +44,8 @@ export function SegmentedTabs<T extends string>({
           <View
             style={{
               flexDirection: "row",
+              flexWrap: "wrap",
+              minHeight: 48,
               alignItems: "center",
               justifyContent: "center",
               gap: 6,
@@ -58,6 +61,8 @@ export function SegmentedTabs<T extends string>({
                 letterSpacing: 0.4,
                 textTransform: "uppercase",
                 color: active ? colors.onPrimary : colors.textSecondary,
+                flexShrink: 1,
+                textAlign: "center",
               }}
             >
               {opt.label}
@@ -66,7 +71,7 @@ export function SegmentedTabs<T extends string>({
               <View
                 style={{
                   minWidth: 18,
-                  height: 18,
+                  minHeight: 18,
                   paddingHorizontal: 5,
                   alignItems: "center",
                   justifyContent: "center",
@@ -92,12 +97,16 @@ export function SegmentedTabs<T extends string>({
         return (
           <Pressable
             key={opt.value}
+            accessibilityRole="tab"
+            accessibilityLabel={opt.label}
+            accessibilityState={{ selected: active }}
             onPress={() => {
-              Haptics.selectionAsync();
+              Haptics.selectionAsync().catch(() => {});
               onChange(opt.value);
             }}
             style={{
               flex: 1,
+              minWidth: 96,
               borderRadius: 10,
               overflow: "hidden",
             }}

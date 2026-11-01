@@ -1,6 +1,8 @@
 # Manual Deploy — Remaining Steps
 
-Current local preparation (2026-09-22): source tests, dependency audit and
+Current preparation: see [2026-10-17 local release preparation](docs/release/2026-10-17-local-preparation.md) for the verified offline export command, generated native/privacy parity and remaining gates. The deployment/build/submit commands below are historical references; they do not authorize a new paid run, backend deployment or store upload. Backend production acceptance remains closed.
+
+Historical local preparation (2026-09-22): source tests, dependency audit and
 iOS/Android JavaScript exports passed. Native acceptance is tracked separately
 in the portfolio evidence. Provider state, reviewer account validity, store
 metadata and signed distribution have not been revalidated. The older steps
@@ -13,6 +15,50 @@ be checked by the account owner before submission; no account mutation occurred
 during local preparation.
 
 ---
+
+## 2026-10-15 · Candidate and release gates
+
+The Simulator-tested source was `1bca74fbd819f6cfc36da5704e8b3a52d45e4214`
+(tree `5384bde671ebe132acbc115ebc383fa5f32d4333`), on
+`consolidation/mobile-5384bde6`. Remote main is `b62a1bb8c95b26ee77fd5aee2bb593dfd2f4d8e0`;
+it is an ancestor, with 59 changed paths to that historical candidate. Preserve the local
+commit and review its complete delta together. Replacing only package/app/lock
+with remote versions would break the tested configuration/source pairing;
+auth, locale, notification and OAuth source changes belong to the same candidate
+review.
+
+The later 2026-10-15 dependency preparation starts from local commit
+`39df549ac9c920f414a7eae78d45b96f6d1991e0`. It selects compression **1.8.2**,
+source-map-js **1.2.2**, shell-quote **1.11.0**, and postcss-selector-parser
+**7.1.6**, retaining Expo **54.0.37**, React Native **0.81.5**, NativeWind
+**4.1.23**, and the existing Metro/Reanimated patches. Its lock SHA-256 is
+`60cbc28c57ad4dc116f41f0d44f36076c7c422ee97ec4e42817b479356e64f08`.
+An additional pnpm patch computes selector-parser's keyframe-percentage regex
+once per word; 7.1.6 otherwise repeats it for every class marker and remains
+quadratic for digit-prefixed flat selectors. This patch preserves parser APIs
+and percentage handling, and is covered by dependency regression tests.
+Audit still fails on node-forge **1.4.0**, braces **3.0.3** (HIGH), and
+sprintf-js **1.0.3** (MODERATE); no patched upstream release is available for
+those findings. No advisory suppression or audit-threshold change was applied.
+
+This dependency graph is a separate source candidate. The previous Simulator
+binary and screenshots do not validate it. Record its final commit/tree and
+obtain fresh native/binary/provider acceptance before publication.
+
+- [ ] Review the complete remote-to-candidate diff and keep dependency/security
+  HOLDs explicit. A previous audit is not a fresh security clearance.
+- [ ] Bind source commit/tree, `package.json`, `app.json`, lock SHA, installed
+  dependency graph, SDK, build configuration and final binary in one receipt.
+- [ ] The 2026-10-13 normal-signing Simulator mock cold-reopen PASS belongs to
+  that historical source/binary only (see the [dated QA report](/Users/mustafakaankocak/Documents/Codex/2026-10-13/task-4/RESUME-REPORT.md)). It does not
+  establish real-account, OAuth, IAP, production or physical-device acceptance.
+- [ ] Capture listing screens from the final accepted build, per platform and
+  EN/TR locale. Record source/build, actual pixel dimensions, screen purpose,
+  SHA and synthetic-data status; review the actual images.
+- [ ] Reconcile provider privacy/Data Safety, account deletion, reviewer access,
+  product IDs/prices, entitlement and restore behavior with the final binary.
+- [ ] Obtain the separately authorized publication step after these gates.
+  The historical commands below are references, not instructions to run now.
 
 ## 0 · One-time prerequisites (10 min)
 
@@ -97,13 +143,15 @@ eas credentials              # → Android → Production → Keystore → SHA-1
 
 ## 5 · Apple Review Screenshot (5 min, after iOS build)
 
-Apple wants one screenshot of the subscription paywall per product. The same image is accepted for all six.
+Capture the actual in-app purchase screen for each product being submitted.
+Confirm each screenshot and its review notes match that product; do not assume
+one generic image covers all products. Retrieve reviewer credentials only from
+the approved secret store. Follow the current App Store Connect review form and
+[Apple In-App Purchase reference](https://developer.apple.com/help/app-store-connect/reference/in-app-purchases-and-subscriptions/in-app-purchase-information).
 
-1. Open the build in the iOS simulator (or a real iPad Pro 12.9").
-2. Sign in with the dedicated reviewer account using credentials retrieved from the approved secret store.
-3. Settings → Plans → tap any tier to reach the StoreKit paywall.
-4. ⌘+S in the simulator (or device screenshot) — save as PNG, min 640×920.
-5. In App Store Connect → each of the six subscriptions → Review Information → upload the same file.
+These review attachments are separate from public listing screenshots. The old
+640×920 instruction was not a current general listing requirement. No purchase,
+restore or review upload has been performed by this local preparation.
 
 ---
 
@@ -126,7 +174,7 @@ All six belong to subscription group `Braavolabs Pro Plans`. Descriptions are th
 
 ---
 
-## 7 · Store listing graphics (already produced, just upload)
+## 7 · Store listing graphics (local assets; upload/readback pending)
 
 | Asset | Spec | Location |
 |-------|------|----------|
@@ -136,7 +184,14 @@ All six belong to subscription group `Braavolabs Pro Plans`. Descriptions are th
 | 7" tablet screenshots (min 1) | 1200×1920 | Same |
 | 10" tablet screenshots (min 1) | 1600×2560 | Same |
 
-Apple needs separate screenshot sets for iPhone 6.7" and iPad 12.9" (min 3 per).
+As checked against [Apple screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)
+on 2026-10-15, each device-size set accepts 1–10 images with no alpha channel.
+The required iPhone group is Dynamic Island (medium display), with portrait
+1179×2556 or 1206×2622 (or their landscape transposes). For this app,
+`supportsTablet: true` also requires the iPad 13-inch group: portrait 2064×2752
+or 2048×2732 (or landscape transposes). Check the current form before upload;
+the previous fixed 6.7-inch/12.9-inch, minimum-three instruction is superseded.
+Do not resize an old fixture screenshot to imply a new build/device test.
 
 ---
 

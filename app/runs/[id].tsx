@@ -1,7 +1,9 @@
 import type { ThemeColors } from "../../lib/palette";
 import { useTheme } from "../../lib/useTheme";
+import { useFocusPoll } from "../../lib/useFocusPoll";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,8 +16,8 @@ import {
 import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { useAppStore } from "../../lib/store";
-import { api, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { api, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { useT, errorMessage } from "../../lib/i18n";
@@ -31,9 +33,12 @@ import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { BrandMascot } from "../../components/BrandMascot";
 import { runMotion } from "../../lib/brandMotion";
+import { currency } from "../../lib/format";
 
 // RN has no EventSource; poll while the run is live (web uses SSE).
 const LIVE = ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL"];
+// Mirrors the existing /runs/:id/stop contract; PENDING is not stoppable there.
+const STOPPABLE = ["RUNNING", "PAUSED", "WAITING_APPROVAL"];
 
 // ─── Step node colours ────────────────────────────────────────────────────────
 function nodeColor(status: string, colors: ThemeColors): string {
@@ -253,6 +258,7 @@ function SteerComposer({
           value={value}
           onChangeText={onChange}
           placeholder={t("runDetail.steerPlaceholder")}
+          accessibilityLabel={t("runDetail.steerPlaceholder")}
           placeholderTextColor={colors.textFaint}
           style={{
             flex: 1,
@@ -271,7 +277,10 @@ function SteerComposer({
           cssInterop={false}
           onPress={onSend}
           disabled={busy || !value.trim()}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy || !value.trim() }}
           style={({ pressed }) => ({
+            minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center",
             opacity: !value.trim() || busy ? 0.4 : pressed ? 0.8 : 1,
             transform: [{ scale: pressed ? 0.95 : 1 }],
           })}
@@ -308,7 +317,7 @@ function SteerComposer({
 
 // ─── Burn meter (D3) ──────────────────────────────────────────────────────────
 function fmtSpendUsd(n: number): string {
-  return n < 1 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`;
+  return currency(n, Math.abs(n) < 1 ? 4 : 2);
 }
 
 /** Live spend on a run. With a real budget, shows a thin FORGE bar
@@ -326,9 +335,9 @@ function BurnMeterCard({
   t: (k: string, v?: Record<string, string | number>) => string;
 }) {
   const { colors } = useTheme();
-  const hasBudget = budgetUsd != null && budgetUsd > 0;
+  const hasBudget = Number.isFinite(costUsd) && budgetUsd != null && Number.isFinite(budgetUsd) && budgetUsd > 0;
   const ratio = hasBudget ? costUsd / (budgetUsd as number) : 0;
-  const pct = Math.min(ratio * 100, 100);
+  const pct = Math.max(0, Math.min(ratio * 100, 100));
   const fillColor = ratio >= 1 ? colors.danger : ratio >= 0.75 ? colors.purpleBright : colors.cobaltGlow;
   const statusLabel = !hasBudget
     ? null
@@ -429,17 +438,34 @@ export default function RunDetailScreen() {
   const [explain, setExplain] = useState<RunExplanation | null>(null);
   const [explainBusy, setExplainBusy] = useState(false);
   const [explainErr, setExplainErr] = useState<string | null>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [stopBusy, setStopBusy] = useState(false);
+  const loadInFlight = useRef(false);
+  const stopInFlight = useRef(false);
+  const stopRevision = useRef(0);
+  const currentRun = useRef<RunDetail | null>(null);
+  currentRun.current = run;
 
-  const load = useCallback(async () => {
-    if (!token || !id) return;
+  const load = useCallback(async (signal?: AbortSignal) => {
+    if (!token || !id || loadInFlight.current) return;
+    loadInFlight.current = true;
+    const owner = getAuthSessionSnapshot();
+    const revision = stopRevision.current;
+    const valid = () => revision === stopRevision.current && isAuthSessionCurrent(owner) && !signal?.aborted;
     try {
-      const r = await api.getRun(token, id);
+      const r = await api.getRun(token, id, { signal });
+      // A read started before a successful stop cannot restore live controls.
+      if (!valid()) return;
+      currentRun.current = r;
       setRun(r);
-    } catch {
-      // ignore — keep last good state
+      setLoadError(null);
+    } catch (e) {
+      if (!valid()) return;
+      // Retain known progress while making a failed refresh visible.
+      setLoadError(e instanceof ApiError && e.status === 404 ? t("runDetail.notFound") : errorMessage(e));
     } finally {
-      setLoaded(true);
+      loadInFlight.current = false;
+      if (valid()) setLoaded(true);
     }
   }, [token, id]);
 
@@ -447,14 +473,8 @@ export default function RunDetailScreen() {
     load();
   }, [load]);
 
-  // Poll every 4s while the run is live; stop on terminal status / unmount.
-  useEffect(() => {
-    if (!run || !LIVE.includes(run.status)) return;
-    pollRef.current = setInterval(load, 4000);
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-  }, [run?.status, load]);
+  // Completion-based, foreground/focus-bound polling; no overlapping reads.
+  useFocusPoll(load, { intervalMs: 4000, enabled: Boolean(run && LIVE.includes(run.status)) });
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -463,9 +483,10 @@ export default function RunDetailScreen() {
   }, [load]);
 
   const isLive = run ? LIVE.includes(run.status) : false;
+  const canStop = run ? STOPPABLE.includes(run.status) : false;
   const isRunning = run?.status === "RUNNING";
   const isFailed = run?.status?.toUpperCase() === "FAILED";
-  const pendingInput = (run?.approvals ?? []).filter(
+  const pendingInput = (isLive ? run?.approvals ?? [] : []).filter(
     (a) => a.type === "INPUT" && a.status === "PENDING",
   );
   const motionState = runMotion(run?.status, run?.approvals?.some((approval) => approval.status === "PENDING"), Boolean(run?.error));
@@ -511,8 +532,44 @@ export default function RunDetailScreen() {
     }
   };
 
+  const confirmStop = () => {
+    if (!token || !run || !canStop || stopInFlight.current) return;
+    const session = getAuthSessionSnapshot();
+    if (session.token !== token) return;
+    const runId = run.id;
+    Alert.alert(t("runDetail.stopTitle"), t("runDetail.stopBody"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("runDetail.stop"), style: "destructive",
+        onPress: async () => {
+          if (stopInFlight.current || !isAuthSessionCurrent(session) || currentRun.current?.id !== runId || !STOPPABLE.includes(currentRun.current.status)) return;
+          stopInFlight.current = true;
+          setStopBusy(true);
+          try {
+            const result = await api.stopRun(token, runId);
+            if (!isAuthSessionCurrent(session)) return;
+            stopRevision.current++;
+            if (currentRun.current?.id === runId) {
+              currentRun.current = { ...currentRun.current, status: result.status };
+            }
+            setRun((current) => current?.id === runId ? { ...current, status: result.status } : current);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          } catch (e) {
+            if (!isAuthSessionCurrent(session)) return;
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+            Alert.alert(t("common.error"), errorMessage(e, t("runDetail.stopFailed")));
+          } finally {
+            stopInFlight.current = false;
+            setStopBusy(false);
+          }
+        },
+      },
+    ]);
+  };
+
   const sendSteer = async () => {
     if (!token || !run || !steer.trim()) return;
+    if (currentRun.current?.id !== run.id || !LIVE.includes(currentRun.current.status)) return;
     if (aiConsentAt === null) {
       setConsentSheetVisible(true);
       return;
@@ -540,6 +597,7 @@ export default function RunDetailScreen() {
 
   const sendAnswer = async (approvalId: string) => {
     if (!token || !run || !answer.trim()) return;
+    if (currentRun.current?.id !== run.id || !LIVE.includes(currentRun.current.status)) return;
     // Apple 5.1.2(i): answering an ask_user prompt feeds new user text back into
     // the running agent/LLM loop — gate on AI consent (E8 Q3). SPEND approvals
     // in approvals.tsx / index.tsx are control decisions, intentionally not gated.
@@ -559,8 +617,9 @@ export default function RunDetailScreen() {
       setAnswer("");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await load();
-    } catch {
+    } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), errorMessage(e));
     } finally {
       setAnswerBusy(false);
     }
@@ -585,7 +644,7 @@ export default function RunDetailScreen() {
       >
         {isRunning ? t("runDetail.runningPrefix") : ""}
         {runIdShort}
-        {cost != null ? ` · $${cost.toFixed(4)}` : ""}
+        {cost != null ? ` · ${currency(cost, 4)}` : ""}
       </Text>
     </View>
   ) : null;
@@ -643,6 +702,22 @@ export default function RunDetailScreen() {
           />
         }
       >
+        {canStop ? (
+          <Button
+            onPress={confirmStop}
+            variant="danger"
+            icon="stop"
+            loading={stopBusy}
+            style={{ marginBottom: 12 }}
+          >
+            {t("runDetail.stop")}
+          </Button>
+        ) : null}
+        {loadError && run ? (
+          <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>
+            {loadError}
+          </Text>
+        ) : null}
         {!loaded ? (
           <>
             <Skeleton height={56} radius={radii.md} style={{ marginBottom: 10 }} />
@@ -650,7 +725,13 @@ export default function RunDetailScreen() {
             <Skeleton height={100} radius={radii.md} />
           </>
         ) : !run ? (
-          <EmptyState icon="bolt" title={t("runDetail.notFound")} />
+          <EmptyState
+            icon="bolt"
+            title={loadError ? t("common.error") : t("runDetail.notFound")}
+            description={loadError ?? undefined}
+            actionLabel={loadError ? t("common.retry") : undefined}
+            onAction={loadError ? load : undefined}
+          />
         ) : (
           <>
             {/* Run-level error */}

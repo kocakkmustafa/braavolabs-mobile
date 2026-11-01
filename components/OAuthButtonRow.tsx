@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -13,6 +13,8 @@ import { FontAwesome } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "../lib/useTheme";
 import { useT, messageForOAuthCode, errorMessage } from "../lib/i18n";
+import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
+import { SessionChangedError, type AuthSessionSnapshot } from "../lib/api";
 import {
   signInWithApple,
   signInWithGoogle,
@@ -58,20 +60,29 @@ export function OAuthButtonRow({
   const { colors, isDark } = useTheme();
   const t = useT();
   const [busy, setBusy] = useState<null | "apple" | "google" | "github">(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const canComplete = (session: AuthSessionSnapshot) => mounted.current && isAuthSessionCurrent(session);
   const showApple = oauthAvailability.apple && Platform.OS === "ios";
 
   if (!showApple && !oauthAvailability.google && !oauthAvailability.github) return null;
 
   const wrap = async (
     provider: "apple" | "google" | "github",
-    runner: () => Promise<void>,
+    runner: (session: AuthSessionSnapshot) => Promise<void>,
   ) => {
-    if (busy) return;
+    if (busy || !mounted.current) return;
+    const session = getAuthSessionSnapshot();
     setBusy(provider);
     try {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      await runner();
+      if (!canComplete(session)) return;
+      await runner(session);
     } catch (e) {
+      if (!canComplete(session) || e instanceof SessionChangedError) return;
       if (e instanceof OAuthError) {
         if (e.code === "canceled") {
           // User dismissed the sheet — no-op, no banner.
@@ -87,7 +98,7 @@ export function OAuthButtonRow({
         handlers.onError(provider, errorMessage(e, t("oauth.signInFailed")));
       }
     } finally {
-      setBusy(null);
+      if (canComplete(session)) setBusy(null);
     }
   };
 
@@ -112,8 +123,9 @@ export function OAuthButtonRow({
               cornerRadius={12}
               style={{ width: "100%", height: 50 }}
               onPress={() =>
-                wrap("apple", async () => {
+                wrap("apple", async (session) => {
                   const result = await signInWithApple();
+                  if (!canComplete(session)) return;
                   await handlers.onApple(result);
                 })
               }
@@ -131,8 +143,9 @@ export function OAuthButtonRow({
           googleBrand
           loading={busy === "google"}
           onPress={() =>
-            wrap("google", async () => {
+            wrap("google", async (session) => {
               const result = await signInWithGoogle();
+              if (!canComplete(session)) return;
               await handlers.onGoogle(result);
             })
           }
@@ -147,8 +160,9 @@ export function OAuthButtonRow({
           icon={<FontAwesome name="github" size={20} color="#ffffff" />}
           loading={busy === "github"}
           onPress={() =>
-            wrap("github", async () => {
+            wrap("github", async (session) => {
               const result = await signInWithGithub();
+              if (!canComplete(session)) return;
               await handlers.onGithub(result);
             })
           }

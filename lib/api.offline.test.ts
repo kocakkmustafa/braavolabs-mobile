@@ -120,13 +120,13 @@ describe("apiFetch offline routing (E8 choke-point)", () => {
       ["POST", "/auth/login"], ["POST", "/auth/register"], ["POST", "/auth/forgot-password"],
       ["POST", "/auth/verify-email/resend"], ["POST", "/auth/apple/mobile"],
       ["POST", "/auth/google/mobile"], ["POST", "/auth/github/mobile"], ["POST", "/auth/refresh"],
-      ["POST", "/auth/logout"], ["POST", "/devices/push-token"], ["DELETE", "/devices/push-token"],
+      ["POST", "/auth/logout"], ["POST", "/devices/push-token"], ["DELETE", "/devices/push-token"], ["DELETE", "/devices/push-session"], ["PATCH", "/devices/push-token/locale"],
       ["PATCH", "/devices/notification-prefs"], ["POST", "/users/me/ai-consent"],
       ["POST", "/users/me/report-content"], ["DELETE", "/users/me"],
       ["PATCH", "/companies/c1"], ["DELETE", "/companies/c1"], ["POST", "/billing/iap/verify"],
     ];
     for (const [method, path] of mutations) await apiFetch(path, { method, body: "{}" });
-    expect(fetchSpy).toHaveBeenCalledTimes(18);
+    expect(fetchSpy).toHaveBeenCalledTimes(mutations.length);
   });
 
   it("blocks URL aliases before fetch for reads and company lifecycle mutations", async () => {

@@ -1,3 +1,4 @@
+import { useReducedMotion } from "../lib/useReducedMotion";
 import { Modal, ScrollView, Text, View } from "react-native";
 import { Button } from "./Button";
 import { useT, useLocale } from "../lib/i18n";
@@ -11,10 +12,11 @@ export function AccountDeletionNotice() {
   const t = useT();
   const locale = useLocale();
   const { colors } = useTheme();
+  const reduced = useReducedMotion();
   if (required === null) return null;
   const direction = locale === "ar" ? "rtl" : "ltr";
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={dismissAccountDeletionNotice}>
+    <Modal transparent animationType={reduced ? "none" : "fade"} visible onRequestClose={dismissAccountDeletionNotice}>
       <View style={{ flex: 1, justifyContent: "center", padding: 24, backgroundColor: colors.overlay }}>
         <View accessibilityViewIsModal style={{ maxHeight: "85%", backgroundColor: colors.surface, borderRadius: 20, padding: 24 }}>
           <ScrollView contentContainerStyle={{ gap: 16 }}>

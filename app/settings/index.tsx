@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import { Alert, I18nManager, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, I18nManager, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import Constants from "expo-constants";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { EmailVerifyBanner } from "../../components/EmailVerifyBanner";
 import { api, isCanonicalPaidPlan, type UserMe } from "../../lib/api";
@@ -17,7 +17,9 @@ import { revokePushTokenThenLogout } from "../../lib/notifications";
 const LOCALE_LABELS: Record<string, string> = {
   en: "English",
   tr: "Türkçe",
-  es: "Español",
+  "es-419": "Español (Latinoamérica)",
+  "pt-BR": "Português (Brasil)",
+  ja: "日本語",
   de: "Deutsch",
   fr: "Français",
   ar: "العربية",
@@ -37,22 +39,37 @@ export default function SettingsScreen() {
   const setAppearance = useAppearanceStore((s) => s.setPreference);
   const router = useRouter();
   const token = useAppStore((s) => s.token);
+  const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const user = useAppStore((s) => s.user);
   const setUser = useAppStore((s) => s.setUser);
   const clearAuth = useAppStore((s) => s.clearAuth);
   const approvalsOnPhone = useAppStore((s) => s.approvalsOnPhone);
   const setApprovalsOnPhone = useAppStore((s) => s.setApprovalsOnPhone);
   const reduceMotionPref = useAppStore((s) => s.reduceMotionPref);
+  const appearanceSaveFailed = useAppearanceStore(state => state.persistenceFailed);
   const setReduceMotionPref = useAppStore((s) => s.setReduceMotionPref);
   const t = useT();
   const locale = useLocale();
 
-  const [me, setMe] = useState<UserMe | null>(null);
+  const [loadedMe, setMe] = useState<UserMe | null>(null);
+  const meGeneration = useRef(sessionGeneration);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  // Hide the previous owner's cached profile during the very first render
+  // after a boundary, before the effect has cleared/reloaded local state.
+  const me = meGeneration.current === sessionGeneration ? loadedMe : null;
 
   const load = useCallback(async () => {
     if (!token) return;
+    const session = getAuthSessionSnapshot();
+    if (!mounted.current || session.token !== token) return;
     try {
       const u = await api.me(token);
+      if (!mounted.current || !isAuthSessionCurrent(session)) return;
+      meGeneration.current = session.generation;
       setMe(u);
       setUser({ id: u.id, email: u.email, name: u.name });
     } catch {
@@ -61,10 +78,13 @@ export default function SettingsScreen() {
   }, [token, setUser]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    setMe(null);
+    void load();
+  }, [load, sessionGeneration]);
 
   const handleLogout = () => {
+    const session = getAuthSessionSnapshot();
+    if (!mounted.current || session.token !== token) return;
     Alert.alert(
       t("logout.title"),
       t("logout.body"),
@@ -74,6 +94,7 @@ export default function SettingsScreen() {
           text: t("auth.signOut"),
           style: "destructive",
           onPress: async () => {
+            if (!mounted.current || !isAuthSessionCurrent(session)) return;
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
             // Remote cleanup is ordered DELETE-with-retry then /auth/logout,
             // but intentionally stays asynchronous: a flaky network must not
@@ -215,6 +236,7 @@ export default function SettingsScreen() {
             <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary, marginBottom: 10 }}>
               {t("settings.appearance")}
             </Text>
+            {appearanceSaveFailed && <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 8 }}>{t("settings.appearanceSaveFailed")}</Text>}
             <View accessibilityRole="radiogroup" style={{ gap: 4 }}>
               {(["system", "light", "dark"] as const).map((choice) => (
                 <Pressable cssInterop={false} key={choice}
@@ -398,8 +420,10 @@ export default function SettingsScreen() {
               icon="help"
               tone="muted"
               title={t("settings.helpSupport")}
-              subtitle="braavolabs.com"
-              onPress={() => openExternalUrl("https://braavolabs.com")}
+              subtitle="support@yulalab.com"
+              onPress={() => Linking.openURL("mailto:support@yulalab.com").catch(() => {
+                Alert.alert(t("common.error"), "support@yulalab.com");
+              })}
             />
             <MoreRow
               icon="description"

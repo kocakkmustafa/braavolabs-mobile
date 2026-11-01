@@ -1,15 +1,15 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, type RelaySession } from "../../lib/api";
-import { relayStatusTone } from "../../lib/companion";
+import { companionScopeKey, relayStatusTone } from "../../lib/companion";
 import { daemonChatHost, isDaemonChatSession, splitDaemonChatSessions } from "../../lib/relayChat";
 
 import { timeAgo } from "../../lib/timeAgo";
-import { useT } from "../../lib/i18n";
+import { useT, errorMessage } from "../../lib/i18n";
 import { BackHeader } from "../../components/BackHeader";
 import { DrawerHost } from "../../components/DrawerHost";
 import { StatusDot } from "../../components/StatusDot";
@@ -62,12 +62,7 @@ function SessionRow({ session, onPress, chat = false }: { session: RelaySession;
       })}
     >
       <View style={{ marginTop: 6 }}>
-        <StatusDot
-          {...(session.status === "running"
-            ? { status: "running" as const, ping: true }
-            : { color: TONE_COLOR[tone] })}
-          size={7}
-        />
+        <StatusDot color={TONE_COLOR[tone]} size={7} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text
@@ -98,25 +93,48 @@ function SessionRow({ session, onPress, chat = false }: { session: RelaySession;
 }
 
 export default function CompanionListScreen() {
+  const generation = useAppStore(s => s.sessionGeneration);
+  const userId = useAppStore(s => s.user?.id ?? null);
+  const tenantId = useAppStore(s => s.tenantId);
+  const hydrated = useAppStore(s => s.hydrated);
+  const token = useAppStore(s => s.token);
+  const scope = companionScopeKey({ generation, userId, tenantId });
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  if (!hydrated) return null;
+  if (!token || !userId || !tenantId) return <Redirect href="/(auth)/login" />;
+  return <CompanionListBody key={scope} scope={scope} currentScope={currentScope} />;
+}
+
+export function CompanionListBody({ scope, currentScope }: { scope: string; currentScope: { current: string } }) {
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
   const token = useAppStore((s) => s.token);
 
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const current = () => mounted.current && currentScope.current === scope;
+
   const [sessions, setSessions] = useState<RelaySession[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!token || !current()) return;
+    const owner = getAuthSessionSnapshot();
     try {
       const res = await api.listRelaySessions(token);
+      if (!current() || !isAuthSessionCurrent(owner)) return;
       setSessions(res.sessions);
-    } catch {
-      // Relay unreachable / offline — keep last-good list rather than
-      // blanking the screen (same posture as the runs list screens).
+      setLoadError(null);
+    } catch (e) {
+      if (!current() || !isAuthSessionCurrent(owner)) return;
+      // Keep the last-good list, but do not present an outage as an empty account.
+      setLoadError(errorMessage(e));
     } finally {
-      setLoaded(true);
+      if (current() && isAuthSessionCurrent(owner)) setLoaded(true);
     }
   }, [token]);
 
@@ -125,25 +143,28 @@ export default function CompanionListScreen() {
   }, [load]);
 
   const onRefresh = useCallback(async () => {
+    if (!current()) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setRefreshing(true);
     await load();
-    setRefreshing(false);
+    if (current()) setRefreshing(false);
   }, [load]);
 
   const openSession = (s: RelaySession) => {
-    const params = new URLSearchParams();
-    params.set("surface", s.surface);
-    if (s.label) params.set("label", s.label);
-    if (s.cwd) params.set("cwd", s.cwd);
-    params.set("status", s.status);
-    // Daemon chat sessions open the chat view; the raw feed stays reachable
-    // from its header (Activity).
-    const base = isDaemonChatSession(s) ? "/companion/chat" : "/companion";
-    router.push(`${base}/${s.sessionId}?${params.toString()}` as never);
+    if (!current()) return;
+    // Labels/cwd are fetched under the detail screen's current owner. Daemon
+    // chat sessions open the chat view, which needs the label for its host
+    // name; the raw feed stays reachable from its header (Activity).
+    if (isDaemonChatSession(s)) {
+      const q = new URLSearchParams({ surface: s.surface });
+      if (s.label) q.set("label", s.label);
+      router.push(`/companion/chat/${s.sessionId}?${q.toString()}` as never);
+      return;
+    }
+    router.push(`/companion/${s.sessionId}` as never);
   };
 
-  const running = sessions.filter((s) => s.status === "running").length;
+  const running = sessions.filter((s) => s.status === "active").length;
   const { chats, others } = splitDaemonChatSessions(sessions);
 
   return (
@@ -157,6 +178,11 @@ export default function CompanionListScreen() {
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.cobaltGlow} />
           }
         >
+          {loadError && sessions.length > 0 ? (
+            <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>
+              {loadError}
+            </Text>
+          ) : null}
           {!loaded ? (
             <View style={{ gap: 12, paddingTop: 8 }}>
               <Skeleton height={48} radius={10} />
@@ -166,21 +192,25 @@ export default function CompanionListScreen() {
             <>
               <EmptyState
                 icon="devices"
-                title={t("companion.emptyTitle")}
-                description={t("companion.emptyDesc")}
+                title={loadError ? t("common.error") : t("companion.emptyTitle")}
+                description={loadError ?? t("companion.emptyDesc")}
+                actionLabel={loadError ? t("common.retry") : undefined}
+                onAction={loadError ? load : undefined}
               />
-              <Text
-                style={{
-                  fontFamily: "Inter_400Regular",
-                  fontSize: 13,
-                  color: colors.textFaint,
-                  lineHeight: 19,
-                  textAlign: "center",
-                  paddingHorizontal: 12,
-                }}
-              >
-                {t("relayChat.emptyHint")}
-              </Text>
+              {loadError ? null : (
+                <Text
+                  style={{
+                    fontFamily: "Inter_400Regular",
+                    fontSize: 13,
+                    color: colors.textFaint,
+                    lineHeight: 19,
+                    textAlign: "center",
+                    paddingHorizontal: 12,
+                  }}
+                >
+                  {t("relayChat.emptyHint")}
+                </Text>
+              )}
             </>
           ) : (
             <>

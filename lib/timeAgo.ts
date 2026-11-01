@@ -8,6 +8,8 @@ import { t } from "./i18n";
  */
 export function timeAgo(dateStr: string): string {
   const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
+  if (!Number.isFinite(seconds)) return "—";
+  if (seconds < 0) return timeUntil(dateStr) ?? "—";
   if (seconds < 60) return t("time.justNow");
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return t("time.minutesAgo", { n: minutes });

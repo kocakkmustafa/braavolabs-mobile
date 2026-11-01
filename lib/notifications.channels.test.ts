@@ -18,28 +18,29 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem
 vi.mock("./api", () => apiMock);
 vi.mock("./observability", () => ({ captureException: vi.fn() }));
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
-import { refreshAndroidChannelLabels, registerForPushNotifications } from "./notifications";
+import { refreshAndroidChannelLabels, registerForPushNotifications, resolvePushTokenForSession, resetPushTokenLifecycleForTests } from "./notifications";
 
 const ids = ["approvals", "risks", "default"];
 const names = {
+  it: ["Approvazioni", "Protezione dai rischi", "Attività"],
+  ko: ["승인", "위험 보호", "활동"],
+  id: ["Persetujuan", "Perlindungan risiko", "Aktivitas"],
+  pl: ["Zatwierdzenia", "Ochrona przed ryzykiem", "Aktywność"],
+  hi: ["मंज़ूरियाँ", "जोखिम सुरक्षा", "गतिविधि"],
+  "zh-Hans": ["审批", "风险防护", "活动"],
+"pt-BR": ["Aprovações","Risk Shield","Atividade"],
+"ja": ["承認","Risk Shield","アクティビティ"],
   en: ["Approvals", "Risk Shield", "Activity"],
   tr: ["Onaylar", "Risk Kalkanı", "Etkinlik"],
   "es-419": ["Aprobaciones", "Escudo de riesgo", "Actividad"],
-  "pt-BR": ["Aprovações", "Escudo de Risco", "Atividade"],
   de: ["Freigaben", "Risikoschild", "Aktivität"],
   fr: ["Approbations", "Bouclier de risque", "Activité"],
-  ja: ["承認", "リスクシールド", "アクティビティ"],
   ar: ["الموافقات", "درع المخاطر", "النشاط"],
-  it: ["Approvazioni", "Scudo rischi", "Attività"],
-  ko: ["승인", "리스크 실드", "활동"],
-  id: ["Persetujuan", "Perisai Risiko", "Aktivitas"],
-  pl: ["Zatwierdzenia", "Tarcza ryzyka", "Aktywność"],
-  hi: ["मंज़ूरियाँ", "रिस्क शील्ड", "गतिविधि"],
-  "zh-Hans": ["审批", "风险防护", "活动"],
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetPushTokenLifecycleForTests();
   platform.OS = "android";
   setLocale("en", { persist: false });
   native.setNotificationChannelAsync.mockResolvedValue(null);
@@ -58,6 +59,83 @@ function expectNoRegistration() {
   expect(native.getExpoPushTokenAsync).not.toHaveBeenCalled();
   expect(apiMock.apiFetch).not.toHaveBeenCalled();
 }
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+describe("registration continuation ownership at native dispatch boundaries", () => {
+  it("does not start any registration effect for a retired caller", async () => {
+    expect(await registerForPushNotifications({ shouldContinue: () => false })).toBeNull();
+    expectNoRegistration();
+    expect(native.setNotificationChannelAsync).not.toHaveBeenCalled();
+  });
+
+  it("checks current ownership before querying permission after awaited Android setup", async () => {
+    let current = true;
+    const channel = deferred<null>(); const started = deferred<void>();
+    native.setNotificationChannelAsync.mockImplementationOnce(() => { started.resolve(); return channel.promise; });
+    const result = registerForPushNotifications({ shouldContinue: () => current });
+    await started.promise; current = false; channel.resolve(null);
+    expect(await result).toBeNull();
+    expectNoRegistration();
+  });
+
+  it("does not dispatch a token lookup after a granted read completes for a retired caller", async () => {
+    let current = true; const permission = deferred<{ status: string }>();
+    const started = deferred<void>();
+    native.getPermissionsAsync.mockImplementationOnce(() => { started.resolve(); return permission.promise; });
+    const result = registerForPushNotifications({ allowRequest: false, shouldContinue: () => current });
+    await started.promise; current = false; permission.resolve({ status: "granted" });
+    expect(await result).toBeNull();
+    expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(native.getExpoPushTokenAsync).not.toHaveBeenCalled();
+  });
+
+  it("does not start a token lookup after an already-dispatched prompt completes for a retired caller", async () => {
+    let current = true; const permission = deferred<{ status: string }>();
+    const started = deferred<void>();
+    native.getPermissionsAsync.mockResolvedValue({ status: "undetermined" });
+    native.requestPermissionsAsync.mockImplementationOnce(() => { started.resolve(); return permission.promise; });
+    const result = registerForPushNotifications({ shouldContinue: () => current });
+    await started.promise; current = false; permission.resolve({ status: "granted" });
+    expect(await result).toBeNull();
+    expect(native.requestPermissionsAsync).toHaveBeenCalledOnce();
+    expect(native.getExpoPushTokenAsync).not.toHaveBeenCalled();
+  });
+
+  it("lets a current readonly caller retry a retired flight without escalating to a prompt", async () => {
+    let oldCurrent = true; const permission = deferred<{ status: string }>();
+    const started = deferred<void>();
+    native.getPermissionsAsync.mockImplementationOnce(() => { started.resolve(); return permission.promise; });
+    const old = resolvePushTokenForSession({ allowRequest: false, shouldContinue: () => oldCurrent });
+    await started.promise;
+    const current = resolvePushTokenForSession({ allowRequest: false, shouldContinue: () => true });
+    oldCurrent = false; permission.resolve({ status: "granted" });
+    expect(await old).toBeNull();
+    expect(await current).toBe("fixture-token");
+    expect(native.getPermissionsAsync).toHaveBeenCalledTimes(2);
+    expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce();
+    expect(native.setNotificationChannelAsync).not.toHaveBeenCalled();
+  });
+
+  it("does not let a retired joiner consume or replace a live flight", async () => {
+    const permission = deferred<{ status: string }>(); const started = deferred<void>();
+    native.getPermissionsAsync.mockImplementationOnce(() => { started.resolve(); return permission.promise; });
+    const live = resolvePushTokenForSession({ allowRequest: false, shouldContinue: () => true });
+    await started.promise;
+    const retired = resolvePushTokenForSession({ shouldContinue: () => false });
+    permission.resolve({ status: "granted" });
+    expect(await retired).toBeNull();
+    expect(await live).toBe("fixture-token");
+    expect(native.getPermissionsAsync).toHaveBeenCalledOnce();
+    expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce();
+  });
+});
 
 describe("Android channel localized metadata", () => {
   it("registration uses Turkish text with the exact previous IDs and alert defaults", async () => {
@@ -106,6 +184,60 @@ describe("Android channel localized metadata", () => {
   it("keeps denied-permission registration behavior unchanged", async () => {
     native.getPermissionsAsync.mockResolvedValue({ status: "denied" });
     expect(await registerForPushNotifications()).toBeNull();
+    expect(native.requestPermissionsAsync).toHaveBeenCalledOnce();
+    expect(native.getExpoPushTokenAsync).not.toHaveBeenCalled();
+  });
+
+  it("a foreground denied check never prompts, acquires a token or resubmits channel settings", async () => {
+    native.getPermissionsAsync.mockResolvedValue({ status: "denied" });
+    expect(await registerForPushNotifications({ allowRequest: false })).toBeNull();
+    expect(native.getPermissionsAsync).toHaveBeenCalledOnce();
+    expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(native.getExpoPushTokenAsync).not.toHaveBeenCalled();
+    expect(native.setNotificationChannelAsync).not.toHaveBeenCalled();
+  });
+
+  it("a granted foreground lookup acquires the token without prompting or changing channel preferences", async () => {
+    expect(await registerForPushNotifications({ allowRequest: false })).toBe("fixture-token");
+    expect(native.getPermissionsAsync).toHaveBeenCalledOnce();
+    expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce();
+    expect(native.setNotificationChannelAsync).not.toHaveBeenCalled();
+  });
+
+  it("a no-prompt flight cannot suppress a concurrent first-login permission request", async () => {
+    let release!: (status: { status: string }) => void;
+    let entered!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    native.getPermissionsAsync.mockImplementationOnce(() => {
+      entered(); return new Promise(resolve => { release = resolve; });
+    }).mockResolvedValue({ status: "denied" });
+    native.requestPermissionsAsync.mockResolvedValue({ status: "granted" });
+    const foreground = resolvePushTokenForSession({ allowRequest: false });
+    const login = resolvePushTokenForSession();
+    await started; release({ status: "denied" });
+    expect(await foreground).toBeNull();
+    expect(await login).toBe("fixture-token");
+    expect(native.requestPermissionsAsync).toHaveBeenCalledOnce();
+    expect(native.getExpoPushTokenAsync).toHaveBeenCalledOnce();
+    expect(native.getPermissionsAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it("a foreground caller joins a pending login prompt without starting a second prompt", async () => {
+    let release!: (status: { status: string }) => void;
+    let entered!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    native.getPermissionsAsync.mockResolvedValue({ status: "denied" });
+    native.requestPermissionsAsync.mockImplementationOnce(() => {
+      entered(); return new Promise(resolve => { release = resolve; });
+    });
+    const login = resolvePushTokenForSession(); await started;
+    const foreground = resolvePushTokenForSession({ allowRequest: false });
+    expect(foreground).toBe(login);
+    expect(native.requestPermissionsAsync).toHaveBeenCalledOnce();
+    release({ status: "denied" });
+    expect(await login).toBeNull(); expect(await foreground).toBeNull();
+    expect(native.getPermissionsAsync).toHaveBeenCalledOnce();
     expect(native.requestPermissionsAsync).toHaveBeenCalledOnce();
     expect(native.getExpoPushTokenAsync).not.toHaveBeenCalled();
   });

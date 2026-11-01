@@ -1,5 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
@@ -7,10 +7,10 @@ import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
 import { MeshBackground } from "../../components/MeshBackground";
 import { AI_PROVIDERS } from "../../components/AIConsentSheet";
-import { api } from "../../lib/api";
+import { api, SessionChangedError } from "../../lib/api";
 import { t, formatDate } from "../../lib/i18n";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 
 
 /**
@@ -22,22 +22,33 @@ import { useAppStore } from "../../lib/store";
 export default function AIDataScreen() {
   const { colors } = useTheme();
   const token = useAppStore((s) => s.token);
+  const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setAiConsentAt = useAppStore((s) => s.setAiConsentAt);
   const [busy, setBusy] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => { setBusy(false); }, [sessionGeneration]);
 
   const granted = !!aiConsentAt;
 
   async function setConsent(next: boolean) {
     if (!token || busy) return;
+    const session = getAuthSessionSnapshot();
+    if (!mounted.current || session.token !== token) return;
     setBusy(true);
     try {
       const res = await api.setAiConsent(token, next);
+      if (!mounted.current || !isAuthSessionCurrent(session)) return;
       setAiConsentAt(res.aiConsentAt ?? (next ? new Date().toISOString() : null));
-    } catch {
+    } catch (err) {
+      if (!mounted.current || !isAuthSessionCurrent(session) || err instanceof SessionChangedError) return;
       Alert.alert(t("common.error"), t("consent.updateFailed"));
     } finally {
-      setBusy(false);
+      if (mounted.current && isAuthSessionCurrent(session)) setBusy(false);
     }
   }
 

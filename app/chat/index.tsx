@@ -1,5 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -12,16 +12,18 @@ import {
 import * as Haptics from "expo-haptics";
 import { Svg, Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAppStore } from "../../lib/store";
-import { api, ApiError, OfflineBlockedError } from "../../lib/api";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { api, ApiError, OfflineBlockedError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
 import { chatErrorText, toAssistantMessage, type ChatMessage } from "../../lib/chat";
 import { chatMotion } from "../../lib/brandMotion";
+import { AskSelectionProtocolError, AskSelectionUnsupportedError, isAskSelectionAvailable, type AskChoiceState, type AskOptionsStatus, type AskSelection } from "../../lib/askSelection";
 
 import { useT } from "../../lib/i18n";
 import { BackHeader } from "../../components/BackHeader";
 import { DrawerHost } from "../../components/DrawerHost";
 import { ReportOutputRow } from "../../components/ReportOutput";
 import { BrandMascot } from "../../components/BrandMascot";
+import { AskModelPicker } from "../../components/AskModelPicker";
 
 /**
  * Mobile Ask (comp 01) — quick questions from the phone. Text-first: no
@@ -50,6 +52,7 @@ export default function ChatScreen() {
   const t = useT();
   const insets = useSafeAreaInsets();
   const token = useAppStore((s) => s.token);
+  const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
   const offlineMode = useAppStore((s) => s.offlineMode);
@@ -63,27 +66,101 @@ export default function ChatScreen() {
   const [busy, setBusy] = useState(false);
   // Only a result observed here can celebrate; restored history stays quiet.
   const [motionResult, setMotionResult] = useState<ChatMessage | null>(null);
+  const [savedModels, setModels] = useState<AskChoiceState>({ owner: sessionGeneration, selection: null, options: [], status: "idle" });
+  // Never expose A's choices in the first B render before effects run.
+  const models: AskChoiceState = savedModels.owner === sessionGeneration ? savedModels : { owner: sessionGeneration, selection: null, options: [], status: "idle" };
+  const modelsRef = useRef(models);
+  modelsRef.current = models;
+  const mounted = useRef(true);
+  const optionsRequest = useRef<{ controller: AbortController; session: AuthSessionSnapshot; previousStatus: AskOptionsStatus } | null>(null);
   const motionState = chatMotion(busy, motionResult);
   /** Synchronous in-flight latch — `busy` state only lands after a commit, so
    *  two taps in the same frame both passed the state guard and double-spent. */
-  const inFlight = useRef(false);
+  const inFlight = useRef<AuthSessionSnapshot | null>(null);
   const scrollRef = useRef<ScrollView | null>(null);
 
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      optionsRequest.current?.controller.abort();
+      optionsRequest.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    optionsRequest.current?.controller.abort();
+    optionsRequest.current = null;
+    inFlight.current = null;
+    setDraft("");
+    setBusy(false);
+    setMotionResult(null);
+    const reset: AskChoiceState = { owner: sessionGeneration, selection: null, options: [], status: "idle" };
+    modelsRef.current = reset;
+    setModels(reset);
+  }, [sessionGeneration]);
+
   const scrollToEnd = () => requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+  const updateModels = (update: (state: AskChoiceState) => AskChoiceState) => {
+    const next = update(modelsRef.current);
+    modelsRef.current = next;
+    setModels(next);
+  };
+  const cancelModelOptions = () => {
+    const request = optionsRequest.current;
+    if (!request || request.session.generation !== sessionGeneration) return;
+    optionsRequest.current = null;
+    request.controller.abort();
+    if (mounted.current && modelsRef.current.status === "loading") updateModels(state => ({ ...state, status: request.previousStatus }));
+  };
+  const loadModelOptions = async () => {
+    if (inFlight.current || !mounted.current) return;
+    const session = getAuthSessionSnapshot();
+    // A request can refresh its token without changing owner. Re-discovery
+    // uses that owner's current token, even from the pre-refresh closure.
+    if (!session.token || session.generation !== sessionGeneration || modelsRef.current.owner !== sessionGeneration) return;
+    cancelModelOptions();
+    const request = { controller: new AbortController(), session, previousStatus: modelsRef.current.status };
+    optionsRequest.current = request;
+    updateModels(state => ({ ...state, status: "loading" }));
+    try {
+      const result = await api.askModelOptions(session.token, { signal: request.controller.signal });
+      if (!mounted.current || optionsRequest.current !== request || !isAuthSessionCurrent(session)) return;
+      updateModels(state => ({ ...state, options: result.selections, status: "ready" }));
+    } catch (e) {
+      if (!mounted.current || optionsRequest.current !== request || !isAuthSessionCurrent(session)) return;
+      const unsupported = e instanceof AskSelectionUnsupportedError || e instanceof ApiError && e.status === 404;
+      updateModels(state => ({ ...state, status: unsupported ? "unsupported" : "error" }));
+    } finally {
+      if (optionsRequest.current === request) optionsRequest.current = null;
+    }
+  };
+  const applyModelChoice = (selection: AskSelection | null) => {
+    const session = getAuthSessionSnapshot();
+    const current = modelsRef.current;
+    if (inFlight.current || !mounted.current || session.generation !== sessionGeneration || session.generation !== current.owner || session.token !== token) return false;
+    if (selection && (current.status !== "ready" || !isAskSelectionAvailable(selection, current.options))) return false;
+    updateModels(state => ({ ...state, selection: selection ? { ...selection } : null }));
+    return true;
+  };
 
   const send = useCallback(
     async (text: string) => {
       const prompt = text.trim();
-      if (!prompt || inFlight.current || busy || !token) return;
+      if (!prompt || prompt.length > 4000 || inFlight.current || busy || !token || !mounted.current) return;
+      const session = getAuthSessionSnapshot();
+      if (session.token !== token || session.generation !== sessionGeneration || modelsRef.current.owner !== sessionGeneration) return;
+      const choice = modelsRef.current.selection;
+      if (choice && (modelsRef.current.status !== "ready" || !isAskSelectionAvailable(choice, modelsRef.current.options))) return;
 
       // Apple 5.1.2(i): no AI egress before the data-sharing consent is
       // confirmed — same gate the run-triggering surfaces use.
-      if (aiConsentAt === null) {
+      if (useAppStore.getState().aiConsentAt === null) {
         setConsentSheetVisible(true);
         return;
       }
 
-      inFlight.current = true;
+      inFlight.current = session;
       Haptics.selectionAsync();
       const now = Date.now();
       // useAppStore.getState() (not the `messages` closure) so two updates in
@@ -94,19 +171,29 @@ export default function ChatScreen() {
       setBusy(true);
       scrollToEnd();
 
+      let rediscover = false;
       try {
-        const raw = await api.cascade(token, prompt);
+        const raw = choice ? await api.selectedCascade(token, prompt, choice) : await api.cascade(token, prompt);
+        if (!isAuthSessionCurrent(session)) return;
         const response = toAssistantMessage(raw, Date.now(), t("chat.emptyAnswer"));
         setMessages([
           ...useAppStore.getState().chatMessages,
           response,
         ]);
-        setMotionResult(response);
+        if (mounted.current) {
+          setMotionResult(response);
+          if (choice && response.role === "error") setDraft(current => current.trim() ? current : prompt);
+        }
       } catch (e) {
+        if (!isAuthSessionCurrent(session) || e instanceof SessionChangedError) return;
         const at = Date.now();
         const text2 =
           e instanceof OfflineBlockedError
             ? t("chat.errOfflineBlocked")
+            : choice && e instanceof AskSelectionProtocolError ? t("chat.modelProtocol")
+            : choice && e instanceof ApiError && e.status === 404 ? t("chat.modelUnsupported")
+            : choice && e instanceof ApiError && e.status === 400 ? t("chat.modelStale")
+            : choice && e instanceof ApiError && e.status >= 500 ? t("chat.modelSelectedFailed")
             : chatErrorText(e instanceof ApiError ? { status: e.status, message: e.message } : null, {
                 noProvider: t("chat.errNoProvider"),
                 offline: t("chat.errOffline"),
@@ -115,15 +202,31 @@ export default function ChatScreen() {
               });
         const response: ChatMessage = { id: `e${at}`, role: "error", text: text2, at };
         setMessages([...useAppStore.getState().chatMessages, response]);
-        setMotionResult(response);
+        if (mounted.current) {
+          setMotionResult(response);
+          if (choice) {
+            setDraft(current => current.trim() ? current : prompt);
+            if (e instanceof ApiError && e.status === 404) updateModels(state => ({ ...state, status: "unsupported" }));
+            rediscover = e instanceof ApiError && e.status === 400;
+          }
+        }
       } finally {
-        inFlight.current = false;
-        setBusy(false);
-        scrollToEnd();
+        // A's finally cannot release a newer B request's latch or busy state.
+        if (inFlight.current === session) {
+          inFlight.current = null;
+          if (isAuthSessionCurrent(session) && mounted.current) {
+            setBusy(false);
+            scrollToEnd();
+            if (rediscover) void loadModelOptions();
+          }
+        }
       }
     },
-    [aiConsentAt, busy, setConsentSheetVisible, t, token],
+    [aiConsentAt, busy, setConsentSheetVisible, setMessages, t, token, sessionGeneration],
   );
+
+  const selectionBlocked = models.selection !== null && (models.status !== "ready" || !isAskSelectionAvailable(models.selection, models.options));
+  const sendDisabled = busy || selectionBlocked || !draft.trim() || draft.trim().length > 4000;
 
   return (
     <DrawerHost side="right">
@@ -132,6 +235,16 @@ export default function ChatScreen() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <BackHeader title={t("drawer.chat")} />
+        <AskModelPicker
+          key={sessionGeneration}
+          selection={models.selection}
+          options={models.options}
+          status={models.status}
+          busy={busy}
+          onLoad={() => void loadModelOptions()}
+          onCancelLoad={cancelModelOptions}
+          onApply={applyModelChoice}
+        />
 
         {/* Show the current request policy before the user asks a question. */}
         {offlineMode ? (
@@ -244,6 +357,7 @@ export default function ChatScreen() {
 
         {/* Composer — pill row (comp 01) */}
         <View style={{ paddingHorizontal: 14, paddingBottom: Math.max(insets.bottom, 14), paddingTop: 4 }}>
+          {draft.trim().length > 4000 ? <Text accessibilityRole="alert" style={{ color: colors.warning, paddingBottom: 8 }}>{t("chat.promptTooLong")}</Text> : null}
           <View
             style={{
               flexDirection: "row",
@@ -277,19 +391,19 @@ export default function ChatScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("chat.send")}
-              accessibilityState={{ disabled: busy || !draft.trim() }}
+              accessibilityState={{ disabled: sendDisabled }}
               onPress={() => void send(draft)}
-              disabled={busy || !draft.trim()}
+              disabled={sendDisabled}
               style={{
-                width: 40,
-                height: 40,
+                width: 48,
+                height: 48,
                 borderRadius: 20,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: busy || !draft.trim() ? colors.surfaceVariant : colors.buttonPrimary,
+                backgroundColor: sendDisabled ? colors.surfaceVariant : colors.buttonPrimary,
               }}
             >
-              <IconSend disabled={busy || !draft.trim()} />
+              <IconSend disabled={sendDisabled} />
             </Pressable>
           </View>
         </View>

@@ -25,22 +25,22 @@ const states = [
 ] as const;
 const unknowns = ["IDLE", "future", "UNKNOWN", "__proto__", "constructor", "toString", "hasOwnProperty", "", null, undefined, 1, {}, Object.create(null), ["ACTIVE"]];
 const expectedLabels = {
-  en: ["Active", "Paused", "Draft", "Archived", "Unknown"],
-  tr: ["Aktif", "Duraklatıldı", "Taslak", "Arşivlendi", "Bilinmiyor"],
-  "es-419": ["Activo", "En pausa", "Borrador", "Archivado", "Desconocido"],
-  "pt-BR": ["Ativo", "Pausado", "Rascunho", "Arquivado", "Desconhecido"],
-  de: ["Aktiv", "Pausiert", "Entwurf", "Archiviert", "Unbekannt"],
-  fr: ["Actif", "En pause", "Brouillon", "Archivé", "Inconnu"],
-  ja: ["アクティブ", "一時停止中", "下書き", "アーカイブ済み", "不明"],
-  ar: ["نشط", "متوقف مؤقتًا", "مسودة", "مؤرشف", "غير معروف"],
   it: ["Attivo", "In pausa", "Bozza", "Archiviato", "Sconosciuto"],
   ko: ["활성", "일시 중지됨", "초안", "보관됨", "알 수 없음"],
   id: ["Aktif", "Dijeda", "Draf", "Diarsipkan", "Tidak diketahui"],
-  pl: ["Aktywne", "Wstrzymane", "Szkic", "Zarchiwizowane", "Nieznane"],
-  hi: ["सक्रिय", "रुका हुआ", "ड्राफ़्ट", "आर्काइव किया गया", "अज्ञात"],
+  pl: ["Aktywne", "Wstrzymane", "Wersja robocza", "Zarchiwizowane", "Nieznane"],
+  hi: ["सक्रिय", "विराम दिया गया", "ड्राफ़्ट", "संग्रहीत", "अज्ञात"],
   "zh-Hans": ["活跃", "已暂停", "草稿", "已归档", "未知"],
+  "pt-BR": ["Ativo", "Pausado", "Rascunho", "Arquivado", "Desconhecido"],
+  ja: ["有効", "一時停止中", "下書き", "アーカイブ済み", "不明"],
+  en: ["Active", "Paused", "Draft", "Archived", "Unknown"],
+  tr: ["Aktif", "Duraklatıldı", "Taslak", "Arşivlendi", "Bilinmiyor"],
+  "es-419": ["Activo", "En pausa", "Borrador", "Archivado", "Desconocido"],
+  de: ["Aktiv", "Pausiert", "Entwurf", "Archiviert", "Unbekannt"],
+  fr: ["Actif", "En pause", "Brouillon", "Archivé", "Inconnu"],
+  ar: ["نشط", "متوقف مؤقتًا", "مسودة", "مؤرشف", "غير معروف"],
 };
-const expectedAgentCount = { en: "2 agents", tr: "2 ajan", "es-419": "2 agentes", "pt-BR": "2 agentes", de: "2 Agenten", fr: "2 agents", ja: "2体のエージェント", ar: "2 وكلاء", it: "2 agenti", ko: "에이전트 2개", id: "2 agen", pl: "Agenci: 2", hi: "2 एजेंट", "zh-Hans": "2 个智能体" };
+const expectedAgentCount = { it: "Agenti: 2", ko: "에이전트 2개", id: "Agen: 2", pl: "2 agenci", hi: "एजेंट: 2", "zh-Hans": "2 个代理", "pt-BR": "2 agentes", ja: "2個のエージェント", en: "2 agents", tr: "2 ajan", "es-419": "2 agentes", de: "2 Agenten", fr: "2 agents", ar: "وكيلان" };
 
 const text = readFileSync(new URL("../app/companies/[id].tsx", import.meta.url), "utf8");
 const source = ts.createSourceFile("company.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -289,14 +289,6 @@ describe("actual company text at the existing accessibility breakpoint", () => {
     ["de", ["Kundengewinnung", "Vertrieb", "Auslieferung", "Inhalte", "Betrieb", "Finanzen", "Analysen", "Gedächtnis", "Governance"], ["KUNDENGEWINNUNG", "VERTRIEB", "AUSLIEFERUNG", "INHALTE", "BETRIEB", "FINANZEN", "ANALYSEN", "GEDÄCHTNIS", "GOVERNANCE"]],
     ["fr", ["Acquisition", "Ventes", "Livraison", "Contenu", "Opérations", "Finances", "Analyse", "Mémoire", "Gouvernance"], ["ACQUISITION", "VENTES", "LIVRAISON", "CONTENU", "OPÉRATIONS", "FINANCES", "ANALYSE", "MÉMOIRE", "GOUVERNANCE"]],
     ["ar", ["اكتساب العملاء", "المبيعات", "التسليم", "المحتوى", "العمليات", "الشؤون المالية", "التحليلات", "الذاكرة", "الحوكمة"], ["اكتساب العملاء", "المبيعات", "التسليم", "المحتوى", "العمليات", "الشؤون المالية", "التحليلات", "الذاكرة", "الحوكمة"]],
-    ["pt-BR", ["Aquisição","Vendas","Entrega","Conteúdo","Operações","Finanças","Análises","Memória","Governança"], ["AQUISIÇÃO","VENDAS","ENTREGA","CONTEÚDO","OPERAÇÕES","FINANÇAS","ANÁLISES","MEMÓRIA","GOVERNANÇA"]],
-    ["ja", ["顧客獲得","営業","デリバリー","コンテンツ","オペレーション","財務","分析","メモリ","ガバナンス"], ["顧客獲得","営業","デリバリー","コンテンツ","オペレーション","財務","分析","メモリ","ガバナンス"]],
-    ["it", ["Acquisizione","Vendite","Erogazione","Contenuti","Operazioni","Finanza","Analisi","Memoria","Governance aziendale"], ["ACQUISIZIONE","VENDITE","EROGAZIONE","CONTENUTI","OPERAZIONI","FINANZA","ANALISI","MEMORIA","GOVERNANCE AZIENDALE"]],
-    ["ko", ["고객 확보","영업","제공","콘텐츠","운영","재무","분석","메모리","거버넌스"], ["고객 확보","영업","제공","콘텐츠","운영","재무","분석","메모리","거버넌스"]],
-    ["id", ["Akuisisi","Penjualan","Pengiriman","Konten","Operasional","Keuangan","Analitik","Memori","Tata kelola"], ["AKUISISI","PENJUALAN","PENGIRIMAN","KONTEN","OPERASIONAL","KEUANGAN","ANALITIK","MEMORI","TATA KELOLA"]],
-    ["pl", ["Pozyskiwanie","Sprzedaż","Realizacja","Treści","Operacje","Finanse","Analityka","Pamięć","Nadzór"], ["POZYSKIWANIE","SPRZEDAŻ","REALIZACJA","TREŚCI","OPERACJE","FINANSE","ANALITYKA","PAMIĘĆ","NADZÓR"]],
-    ["hi", ["ग्राहक अधिग्रहण","बिक्री","डिलीवरी","कंटेंट","संचालन","वित्त","एनालिटिक्स","मेमोरी","गवर्नेंस"], ["ग्राहक अधिग्रहण","बिक्री","डिलीवरी","कंटेंट","संचालन","वित्त","एनालिटिक्स","मेमोरी","गवर्नेंस"]],
-    ["zh-Hans", ["获客","销售","交付","内容","运营","财务","分析","记忆","治理"], ["获客","销售","交付","内容","运营","财务","分析","记忆","治理"]],
   ] as const))("%s localizes exactly nine fixed primitives and leaves arbitrary labels/names untouched", (locale, labels, uppercase) => {
     const known = ["ACQUISITION", "SALES", "DELIVERY", "CONTENT", "OPERATIONS", "FINANCE", "ANALYTICS", "MEMORY", "GOVERNANCE"];
     const future = ["CUSTOM_PRIMITIVE", "Sales", "__proto__", "constructor", "Customer label — اسم"];

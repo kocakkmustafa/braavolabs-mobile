@@ -1,5 +1,5 @@
 import "../global.css";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -28,6 +28,7 @@ import { useAppStore } from "../lib/store";
 import { AIConsentSheet } from "../components/AIConsentSheet";
 import { initI18n, t } from "../lib/i18n";
 import { BackgroundShield } from "../components/BackgroundShield";
+import { useReducedMotion } from "../lib/useReducedMotion";
 import { FindingBanner } from "../components/FindingBanner";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -37,11 +38,23 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 initObservability().catch(() => {});
 
 // Locale resolution: stored override → OS locale → English.
-// Awaited at the top so the first render gets the right strings.
-initI18n().catch(() => {});
+// Keep the splash visible until the stored/device locale has resolved.
+const localeReady = initI18n().catch(() => {});
 
 export default function RootLayout() {
+  const [localeHydrated, setLocaleHydrated] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    localeReady.then(() => { if (mounted) setLocaleHydrated(true); });
+    return () => { mounted = false; };
+  }, []);
   const { colors, isDark } = useTheme();
+  const authHydrated = useAppStore(state => state.hydrated);
+  const generation = useAppStore(state => state.sessionGeneration);
+  const userId = useAppStore(state => state.user?.id ?? null);
+  const tenantId = useAppStore(state => state.tenantId);
+  // Reset every retained route's local state on a new owner, never on bearer rotation.
+  const navigationOwner = JSON.stringify([generation, userId, tenantId]);
   const appearanceHydrated = useAppearanceStore((state) => state.hydrated);
   useEffect(() => { void useAppearanceStore.getState().hydrate(); }, []);
   const [fontsLoaded, fontError] = useFonts({
@@ -55,10 +68,10 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if ((fontsLoaded || fontError) && appearanceHydrated) {
+    if ((fontsLoaded || fontError) && appearanceHydrated && localeHydrated && authHydrated) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded, fontError, appearanceHydrated]);
+  }, [fontsLoaded, fontError, appearanceHydrated, localeHydrated, authHydrated]);
 
   // Attach IAP connection + purchase listeners at launch so interrupted
   // purchases, Ask-to-Buy approvals and renewals get finished even when
@@ -91,7 +104,7 @@ export default function RootLayout() {
     return () => sub.remove();
   }, []);
 
-  if ((!fontsLoaded && !fontError) || !appearanceHydrated) {
+  if ((!fontsLoaded && !fontError) || !appearanceHydrated || !localeHydrated || !authHydrated) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   }
 
@@ -99,7 +112,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
       <SafeAreaProvider>
         <StatusBar style={isDark ? "light" : "dark"} />
-        <RootStack />
+        <RootStack key={navigationOwner} />
         <AIConsentGate />
         {/* Privacy overlay — must be the LAST child so it sits on top of
             everything else when the app is sent to the background. */}
@@ -232,6 +245,7 @@ function AIConsentGate() {
  */
 function RootStack() {
   const { colors } = useTheme();
+  const reduced = useReducedMotion();
   usePushNotifications();
   return (
     <>
@@ -239,7 +253,7 @@ function RootStack() {
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.background },
-        animation: "fade",
+        animation: reduced ? "none" : "fade",
       }}
     >
       <Stack.Screen name="index" />
@@ -247,67 +261,67 @@ function RootStack() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen
         name="companies/[id]"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="workflows/[id]"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="drafts/index"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="risks/index"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="analytics/index"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="companion/index"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="companion/[id]"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="companion/chat/[id]"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="companion/company/[id]"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/index"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/notifications"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/ai-data"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/plans"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/delete-account"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/offline"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
         name="settings/language"
-        options={{ presentation: "card", animation: "slide_from_right" }}
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
     </Stack>
     {/* FK-14: daemon chat findings banner — inside the router context so a

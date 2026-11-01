@@ -2,6 +2,7 @@ import { Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useTheme } from "../lib/useTheme";
 import { compactNumber } from "../lib/format";
+import { barPercentages } from "../lib/chartPresentation";
 
 interface Datum {
   label: string;
@@ -32,15 +33,15 @@ export function BarChart({
   showValues = true,
 }: BarChartProps) {
   const { colors } = useTheme();
-  const max = Math.max(...data.map((d) => d.value), 1);
+  const percentages = barPercentages(data.map(d => d.value));
 
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: 14, ...(width === undefined ? {} : { width }) }}>
       {data.map((d, idx) => {
-        const pct = (d.value / max) * 100;
+        const pct = percentages[idx];
         const accent = d.color ?? colors.primaryContainer;
         return (
-          <View key={`${d.label}-${idx}`}>
+          <View key={`${d.label}-${idx}`} accessible accessibilityLabel={`${d.label}: ${compactNumber(d.value)}`}>
             <View
               style={{
                 flexDirection: "row",
@@ -54,9 +55,8 @@ export function BarChart({
                   fontSize: 12,
                   fontFamily: "Inter_500Medium",
                   flex: 1,
-                  marginRight: 8,
+                  marginEnd: 8,
                 }}
-                numberOfLines={1}
               >
                 {d.label}
               </Text>
@@ -80,7 +80,7 @@ export function BarChart({
                 overflow: "hidden",
               }}
             >
-              <Svg width="100%" height={barHeight}>
+              <Svg accessible={false} width="100%" height={barHeight}>
                 <Defs>
                   <LinearGradient id={`bar-${idx}`} x1="0" x2="1" y1="0" y2="0">
                     <Stop offset="0" stopColor={accent} stopOpacity={0.9} />

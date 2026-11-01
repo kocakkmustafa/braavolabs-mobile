@@ -14,10 +14,11 @@ import { useTheme } from "../../lib/useTheme";
  * fallback path to manage their plan.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import type { AuthSessionSnapshot } from "../../lib/api";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import {
   ensureIapReady,
@@ -236,12 +237,48 @@ export function restoreFeedbackKeys(result: RestoreResult): RestoreFeedbackKey[]
 export default function PlansScreen() {
   const { colors } = useTheme();
   const t = useT();
-  const token = useAppStore((s) => s.token);
+  const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const [status, setStatus] = useState<IapStatus>("INITIALIZING");
   const [packages, setPackages] = useState<OfferingPackage[]>([]);
-  const [loadingId, setLoadingId] = useState<string | null>(null);
-  const [restoring, setRestoring] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [operationState, setOperationState] = useState<{
+    owner: number;
+    loadingId: string | null;
+    restoring: boolean;
+    feedback: string | null;
+  }>({ owner: sessionGeneration, loadingId: null, restoring: false, feedback: null });
+  // Hide the previous account's feedback in the first render, before effects.
+  const { loadingId, restoring, feedback } = operationState.owner === sessionGeneration
+    ? operationState
+    : { loadingId: null, restoring: false, feedback: null };
+  const mounted = useRef(true);
+  // State disables controls after React commits; this latch also covers two
+  // taps in one frame and purchase/restore competing for the native sheet.
+  const inFlight = useRef<AuthSessionSnapshot | null>(null);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    inFlight.current = null;
+    setOperationState({ owner: sessionGeneration, loadingId: null, restoring: false, feedback: null });
+  }, [sessionGeneration]);
+
+  const beginOperation = (loadingId: string | null, restoring: boolean) => {
+    const session = getAuthSessionSnapshot();
+    if (!mounted.current || inFlight.current || !session.token || session.generation !== sessionGeneration) return null;
+    inFlight.current = session;
+    setOperationState({ owner: session.generation, loadingId, restoring, feedback: null });
+    return session;
+  };
+
+  const finishOperation = (session: AuthSessionSnapshot, feedback: string | null) => {
+    if (inFlight.current !== session) return;
+    inFlight.current = null;
+    if (!mounted.current || !isAuthSessionCurrent(session)) return;
+    setOperationState({ owner: session.generation, loadingId: null, restoring: false, feedback });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -261,43 +298,43 @@ export default function PlansScreen() {
   }, []);
 
   const onPurchase = async (pkg: OfferingPackage) => {
-    if (!token) return;
-    setLoadingId(pkg.identifier);
-    setFeedback(null);
+    const session = beginOperation(pkg.identifier, false);
+    if (!session?.token) return;
+    let feedback: string | null = null;
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
-      const result = await purchasePackage(token, platform, pkg);
-      setFeedback(
-        t("plans.purchaseSuccess", {
-          tier: result.effectiveTier ?? result.receiptTier,
-        }),
-      );
+      const result = await purchasePackage(session.token, platform, pkg);
+      // A verified receipt and the account's current entitlement are distinct.
+      // Never promise an active plan using only the receipt's product tier.
+      feedback = result.effectiveTier
+        ? t("plans.purchaseSuccess", { tier: result.effectiveTier })
+        : t("plans.purchaseNeedsAttention");
     } catch (err) {
-      // User-cancelled purchases are silent; anything else gets the
-      // friendly i18n message — raw StoreKit/Billing error strings on
-      // screen read as broken UX (and App Review screenshots them).
+      // Store cancellation stays silent. Never expose raw native errors.
       const msg = err instanceof Error ? err.message : "";
-      setFeedback(msg.toLowerCase().includes("cancel") ? null : t("plans.purchaseFailed"));
+      feedback = msg.toLowerCase().includes("cancel") ? null : t("plans.purchaseFailed");
     } finally {
-      setLoadingId(null);
+      finishOperation(session, feedback);
     }
   };
 
   const onRestore = async () => {
-    if (!token) return;
-    setRestoring(true);
-    setFeedback(null);
+    const session = beginOperation(null, true);
+    if (!session?.token) return;
+    let feedback: string | null = null;
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
-      const result = await restorePurchases(token, platform);
+      const result = await restorePurchases(session.token, platform);
       const messages = restoreFeedbackKeys(result).map((key) =>
         key === "plans.restoredManualReview"
           ? t(key, { count: result.manualReviewCases.length })
           : t(key),
       );
-      setFeedback(messages.join("\n"));
+      feedback = messages.join("\n");
+    } catch {
+      feedback = t("plans.restoredRetryRequired");
     } finally {
-      setRestoring(false);
+      finishOperation(session, feedback);
     }
   };
 

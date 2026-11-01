@@ -1,0 +1,58 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { loadAuthority, validate, validateStoreForms } = require('./check-store-preparation.cjs');
+const root = path.resolve(__dirname, '..');
+const originalCopy = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/listing-draft.json'), 'utf8'));
+const originalPrivacy = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/privacy-draft.json'), 'utf8'));
+const originalPlay = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/play-data-safety-draft.json'), 'utf8'));
+const originalIap = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/iap-declaration-draft.json'), 'utf8'));
+const authority = loadAuthority(root);
+test('current EN/TR draft matches source and field contracts', () => {
+  assert.deepEqual(validate(originalCopy, originalPrivacy, authority).filter(x => !x.pass), []);
+});
+for (const [name, mutate, expected] of [
+  ['UTF-8 keywords exceed byte limit despite fewer than 100 characters', c => { c.localizations['tr-TR'].appStore.keywords = 'ö'.repeat(51); }, 'tr-TR.appStore.keywords.limit'],
+  ['one-character Apple app name is rejected', c => { c.localizations['en-US'].appStore.name = 'B'; }, 'en-US.appStore.name.limit'],
+  ['legacy product accidentally offered for new sale', c => { c.iap.newSaleProducts = ['com.braavolabs.creator.monthly']; }, 'iap.newSaleSourceParity'],
+  ['other-store name leaks into Apple copy', c => { c.localizations['en-US'].appStore.description += ' Google Play'; }, 'en-US.apple.platformNames'],
+  ['unverified fixed price appears', c => { c.localizations['en-US'].appStore.promotionalText = 'Individual for $19'; }, 'en-US.noFixedPrices'],
+  ['draft incorrectly claims release ready', c => { c.releaseReady = true; }, 'draft.notRemoteOrReady'],
+]) {
+  test(name, () => { const c = structuredClone(originalCopy); mutate(c); assert.ok(validate(c, originalPrivacy, authority).some(x => x.id === expected && !x.pass)); });
+}
+test('missing purchase-history category is detected', () => {
+  const p = structuredClone(originalPrivacy); p.categories = p.categories.filter(x => !x.type.endsWith('PurchaseHistory'));
+  assert.ok(validate(originalCopy, p, authority).some(x => x.id === 'privacy.sourceAndSdkCoverage' && !x.pass));
+});
+test('AI transfer not covered by a declared App Privacy type is detected', () => {
+  const p = structuredClone(originalPrivacy); p.categories = p.categories.filter(x => x.type !== p.aiProviderTransfer.coveredBy);
+  assert.ok(validate(originalCopy, p, authority).some(x => x.id === 'privacy.aiTransferDecision' && !x.pass));
+});
+test('native SDK version change invalidates the old privacy draft', () => {
+  assert.ok(validate(originalCopy, originalPrivacy, { ...authority, sentryPodVersion: 'changed' }).some(x => x.id === 'privacy.pinnedSdk' && !x.pass));
+});
+test('Play Data Safety and IAP declaration drafts match source', () => {
+  assert.deepEqual(validateStoreForms(originalPlay, originalIap, authority).filter(x => !x.pass), []);
+});
+for (const [name, mutate, expected] of [
+  ['purchase history dropped from Data Safety', (p) => { p.dataTypes = p.dataTypes.filter(x => x.type !== 'Purchase history'); }, 'play.coversAccountAndPurchase'],
+  ['Data Safety claims portal write', (p) => { p.portalWritten = true; }, 'play.draftOnly'],
+  ['price drifts from the K-14 decision', (_p, i) => { i.newSale.price.usd = '19.00'; }, 'iap.declaration.ownerDecision'],
+  ['free trial added against K-14', (_p, i) => { i.newSale.price.freeTrial = true; }, 'iap.declaration.ownerDecision'],
+  ['subscription group renamed', (_p, i) => { i.newSale.appStore.subscriptionGroup = 'Plans'; }, 'iap.declaration.ownerDecision'],
+  ['declaration claims the console was written', (_p, i) => { i.portalWritten = true; }, 'iap.declaration.clientAndPortal'],
+  ['AI transfer counted as sharing against K-13', (p) => { p.sharing.aiProviderTransfer.countsAsSharing = true; }, 'play.aiTransferDecision'],
+  ['Groq dropped from the company-key path', (p) => { p.sharing.aiProviderTransfer.paths[0].provider = 'Anthropic'; }, 'play.aiTransferDecision'],
+  ['BYOK path dropped from the AI transfer record', (p) => { p.sharing.aiProviderTransfer.paths = p.sharing.aiProviderTransfer.paths.slice(0, 1); }, 'play.aiTransferDecision'],
+  ['legacy SKU missing from restore-only list', (_p, i) => { i.restoreOnly.productIds = i.restoreOnly.productIds.slice(1); }, 'iap.declaration.restoreOnlyCovers'],
+]) {
+  test(name, () => { const p = structuredClone(originalPlay); const i = structuredClone(originalIap); mutate(p, i); assert.ok(validateStoreForms(p, i, authority).some(x => x.id === expected && !x.pass)); });
+}
+test('sending the device name again invalidates the Data Safety draft', () => {
+  assert.ok(validateStoreForms(originalPlay, originalIap, { ...authority, sendsDeviceName: true }).some(x => x.id === 'play.deviceNameNotSent' && !x.pass));
+});
+test('a location permission invalidates the not-collected claim', () => {
+  assert.ok(validateStoreForms(originalPlay, originalIap, { ...authority, androidPermissions: [...authority.androidPermissions, 'android.permission.ACCESS_FINE_LOCATION'] }).some(x => x.id === 'play.notCollectedMatchesPermissions' && !x.pass));
+});

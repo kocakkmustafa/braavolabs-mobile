@@ -10,7 +10,7 @@
  *
  * Native flows:
  *   - Apple   → `expo-apple-authentication` (native ASAuthorization sheet)
- *   - Google  → `expo-auth-session` (system browser, ID-token response)
+ *   - Google  → iOS `expo-auth-session` ID token; Android native SDK single-use server code
  *   - GitHub  → `expo-auth-session` (system browser, code response)
  *
  * Every error is wrapped in a typed `OAuthError` so the UI can show a
@@ -23,6 +23,11 @@ import * as AuthSession from "expo-auth-session";
 import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { Platform } from "react-native";
+import { assertOAuthNonce } from "./oauthNonce";
+
+async function createLoginNonce(): Promise<string> {
+  return Array.from(await Crypto.getRandomBytesAsync(32), byte => byte.toString(16).padStart(2, "0")).join("");
+}
 
 // Required for expo-auth-session on iOS Safari and Android Chrome so
 // the auth pop-up dismisses cleanly when the redirect fires.
@@ -46,6 +51,7 @@ export class OAuthError extends Error {
 export interface AppleResult {
   provider: "apple";
   identityToken: string;
+  nonce: string;
   /** Apple only returns the user's name on the FIRST authorization. */
   fullName: string | null;
   /** Apple's stable opaque user identifier. */
@@ -71,7 +77,9 @@ export async function signInWithApple(): Promise<AppleResult> {
   }
 
   try {
+    const nonce = await createLoginNonce();
     const credential = await AppleAuthentication.signInAsync({
+      nonce,
       requestedScopes: [
         AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
         AppleAuthentication.AppleAuthenticationScope.EMAIL,
@@ -86,6 +94,8 @@ export async function signInWithApple(): Promise<AppleResult> {
       );
     }
 
+    assertOAuthNonce(credential.identityToken, nonce);
+
     const fullName = [
       credential.fullName?.givenName,
       credential.fullName?.familyName,
@@ -97,6 +107,7 @@ export async function signInWithApple(): Promise<AppleResult> {
     return {
       provider: "apple",
       identityToken: credential.identityToken,
+      nonce,
       fullName: fullName || null,
       userIdentifier: credential.user,
     };
@@ -119,27 +130,56 @@ export async function signInWithApple(): Promise<AppleResult> {
 
 // ── Google ───────────────────────────────────────────────────────────
 
-export interface GoogleResult {
-  provider: "google";
-  idToken: string;
-}
+export type GoogleResult =
+  | { provider: "google"; idToken: string; nonce: string }
+  | { provider: "google"; serverAuthCode: string };
+
+const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+let nativeGoogleLoginInFlight = false;
 
 const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
-const GOOGLE_ANDROID_CLIENT_ID =
-  process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
 
 /**
- * Google sign-in. Uses the platform-specific OAuth client ID — iOS apps
- * get a "iOS application" type client (no secret), Android apps get an
- * "Android application" type tied to the package name + SHA-1.
+ * Google sign-in. iOS uses its native OAuth client ID — iOS apps
+ * get an "iOS application" type client (no secret). Android uses its
+ * package/certificate registration and the server web client ID.
  *
  * We request `id_token` directly via the `response_type=id_token` flow
  * so we never have to hold an access-token — the backend verifies the
  * JWS signature against Google's JWKS and pulls the claims it needs.
  */
 export async function signInWithGoogle(): Promise<GoogleResult> {
-  const clientId =
-    Platform.OS === "ios" ? GOOGLE_IOS_CLIENT_ID : GOOGLE_ANDROID_CLIENT_ID;
+  if (Platform.OS === "android") {
+    if (!GOOGLE_WEB_CLIENT_ID) throw new OAuthError("google", "unavailable", "Google server client ID is not configured");
+    if (nativeGoogleLoginInFlight) throw new OAuthError("google", "canceled", "Sign-in already in progress");
+    nativeGoogleLoginInFlight = true;
+    let google: typeof import("@react-native-google-signin/google-signin") | undefined;
+    try {
+      google = await import("@react-native-google-signin/google-signin");
+      google.GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID, offlineAccess: true });
+      await google.GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      // Never silently reuse the previous account on this device. signOut only
+      // clears local SDK state; it does not revoke the user's Google account.
+      await google.GoogleSignin.signOut();
+      const response = await google.GoogleSignin.signIn();
+      if (response.type === "cancelled") throw new OAuthError("google", "canceled", "Sign-in canceled");
+      const code = response.data.serverAuthCode;
+      if (!code) throw new OAuthError("google", "unknown", "Google did not return a server authorization code");
+      return { provider: "google", serverAuthCode: code };
+    } catch (error) {
+      if (error instanceof OAuthError) throw error;
+      const code = error && typeof error === "object" && "code" in error ? error.code : null;
+      throw new OAuthError("google", code === google?.statusCodes.SIGN_IN_CANCELLED ? "canceled"
+        : code === google?.statusCodes.PLAY_SERVICES_NOT_AVAILABLE ? "unavailable" : "unknown", "Google native sign-in failed");
+    } finally {
+      // Retire local SDK state before another native attempt can acquire the
+      // single-flight gate; the server auth code remains single-use server-side.
+      try { await google?.GoogleSignin.signOut(); } catch {}
+      nativeGoogleLoginInFlight = false;
+    }
+  }
+  if (Platform.OS !== "ios") throw new OAuthError("google", "unavailable", "Native Google sign-in requires iOS or Android");
+  const clientId = GOOGLE_IOS_CLIENT_ID;
   if (!clientId) {
     throw new OAuthError(
       "google",
@@ -150,32 +190,26 @@ export async function signInWithGoogle(): Promise<GoogleResult> {
 
   // Reversed-client-id scheme is required by Google's iOS OAuth client
   // (it's how Google's SDK historically routes the callback). For
-  // Android we use the standard braavolabs:// scheme.
-  const redirectUri =
-    Platform.OS === "ios"
-      ? AuthSession.makeRedirectUri({
-          // iOS uses the iOS client id's "reversed client id" as the URL
-          // scheme. We pass `scheme` explicitly; expo-auth-session
-          // computes the rest.
-          scheme: iosScheme(clientId),
-          path: "oauthredirect",
-        })
-      : AuthSession.makeRedirectUri({ scheme: "braavolabs", path: "oauth/google/callback" });
+  // Android uses the native SDK above, without a custom browser callback.
+  const redirectUri = AuthSession.makeRedirectUri({
+    scheme: iosScheme(clientId),
+    path: "oauthredirect",
+  });
 
   const discovery = await AuthSession.fetchDiscoveryAsync(
     "https://accounts.google.com",
   );
 
-  const nonce = await Crypto.digestStringAsync(
-    Crypto.CryptoDigestAlgorithm.SHA256,
-    `${Date.now()}-${Math.random()}`,
-  );
+  const nonce = await createLoginNonce();
 
   const request = new AuthSession.AuthRequest({
     clientId,
     scopes: ["openid", "profile", "email"],
     redirectUri,
     responseType: AuthSession.ResponseType.IdToken,
+    // Expo Google provider disables PKCE for implicit ID-token responses.
+    // Request state and the independently generated nonce bind this flow.
+    usePKCE: false,
     extraParams: { nonce },
   });
 
@@ -204,7 +238,8 @@ export async function signInWithGoogle(): Promise<GoogleResult> {
       );
     }
 
-    return { provider: "google", idToken };
+    assertOAuthNonce(idToken, nonce);
+    return { provider: "google", idToken, nonce };
   } catch (err) {
     if (err instanceof OAuthError) throw err;
     throw new OAuthError(
@@ -313,7 +348,25 @@ export const oauthAvailability = {
   /** Google is always shown if the client ID is set. */
   google:
     (Platform.OS === "ios" && !!GOOGLE_IOS_CLIENT_ID) ||
-    (Platform.OS === "android" && !!GOOGLE_ANDROID_CLIENT_ID),
+    (Platform.OS === "android" && !!GOOGLE_WEB_CLIENT_ID),
   /** GitHub is always shown if the client ID is set. */
   github: !!GITHUB_CLIENT_ID,
 };
+
+/**
+ * Fresh Sign in with Apple authorization code for account deletion (F04).
+ * The server exchanges it once to revoke the account's Apple tokens. Requests
+ * no name/email scopes. Returns null when Apple Sign-In is unavailable or the
+ * user cancels; deletion still proceeds and the server then reports that the
+ * user must remove Apple access in Settings.
+ */
+export async function reauthorizeAppleForDeletion(): Promise<string | null> {
+  if (Platform.OS !== "ios") return null;
+  try {
+    if (!(await AppleAuthentication.isAvailableAsync())) return null;
+    const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+    return typeof credential.authorizationCode === "string" && credential.authorizationCode ? credential.authorizationCode : null;
+  } catch {
+    return null;
+  }
+}

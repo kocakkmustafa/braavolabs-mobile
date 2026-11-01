@@ -1,0 +1,293 @@
+import { readFileSync } from "node:fs";
+import { URL } from "node:url";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./i18n", () => ({ t: (key: string) => key }));
+vi.mock("./secureStorage", () => ({ secureStorage: {
+  getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
+} }));
+
+let client: typeof import("./api");
+let app: typeof import("./store");
+let notice: typeof import("./accountDeletionNotice");
+let fetchSpy: ReturnType<typeof vi.fn>;
+type Screen = "DeleteAccountScreen" | "AIConsentSheet" | "AIDataScreen";
+type Element = { type: string; props: Record<string, any>; children: unknown[] };
+type ConsentResult = Awaited<ReturnType<typeof client.api.setAiConsent>>;
+type DeleteResult = Awaited<ReturnType<typeof client.api.deleteAccount>>;
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail; });
+  return { promise, resolve, reject };
+}
+function response(body: unknown): Response {
+  return { ok: true, status: 200, json: async () => body } as Response;
+}
+function signIn(owner: "A" | "B", consent: string | null = null) {
+  app.useAppStore.getState().setAuth(owner, `tenant-${owner}`, { id: owner, email: `${owner}@example.invalid`, name: owner }, `refresh-${owner}`);
+  app.useAppStore.getState().setAiConsentAt(consent);
+  app.useAppStore.getState().setConsentSheetVisible(true);
+  app.useAppStore.getState().setChatMessages([{ id: owner, role: "assistant", text: `private-${owner}`, at: 1 }]);
+}
+function compile(path: string, name: Screen) {
+  const source = ts.createSourceFile(path, readFileSync(new URL(path, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const declarations = source.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === name ||
+    ts.isVariableStatement(node) && node.declarationList.declarations.some(value => value.name.getText(source) === "AI_PROVIDERS"));
+  return ts.transpileModule(declarations.map(node => node.getText(source)).join("\n"), { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element",
+  } }).outputText;
+}
+const code = {
+  DeleteAccountScreen: compile("../app/settings/delete-account.tsx", "DeleteAccountScreen"),
+  AIConsentSheet: compile("../components/AIConsentSheet.tsx", "AIConsentSheet"),
+  AIDataScreen: compile("../app/settings/ai-data.tsx", "AIDataScreen"),
+};
+function elements(value: unknown): Element[] {
+  if (Array.isArray(value)) return value.flatMap(elements);
+  if (!value || typeof value !== "object" || !("children" in value)) return [];
+  const node = value as Element;
+  return [node, ...node.children.flatMap(elements)];
+}
+
+// Execute the actual component and event closures, using REAL persisted Zustand
+// and API methods. Only RN primitives/hook scheduling are controlled. Delayed
+// method results isolate the API-resolve -> consumer-commit boundary.
+function screen(name: Screen) {
+  const values: unknown[] = name === "DeleteAccountScreen" ? ["DELETE", false, null] : [false];
+  const writes: Array<{ slot: number; value: unknown }> = [];
+  const refs: Array<{ current: any }> = [];
+  const effects: Array<{ deps: unknown[]; cleanup?: () => void }> = [];
+  let pendingEffects: Array<() => void> = [];
+  let stateSlot = 0;
+  let refSlot = 0;
+  let effectSlot = 0;
+  const replace = vi.fn();
+  const alert = vi.fn();
+  const showNotice = vi.fn(notice.showAccountDeletionNotice);
+  const context = {
+    exports: {} as Record<string, () => Element>,
+    element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
+    useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }), useReducedMotion: () => true,
+    useT: () => (key: string) => key, t: (key: string) => key, formatDate: (value: string) => value,
+    errorMessage: () => "delete-safe-error", openExternalUrl: vi.fn(), AI_PROVIDERS: "source provider fixture",
+    router: { replace, back: vi.fn() }, Alert: { alert }, showAccountDeletionNotice: showNotice,
+    api: client.api, SessionChangedError: client.SessionChangedError,
+    // Session/cleanup ordering is exercised on the non-Apple path; the iOS Apple
+    // re-authorization branch (F04) is covered in deleteAccountTruth.test.ts.
+    Platform: { OS: "android" }, reauthorizeAppleForDeletion: vi.fn(async () => null),
+    useAppStore: (select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()),
+    getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
+    useState: (initial: unknown) => {
+      const slot = stateSlot++;
+      if (!(slot in values)) values[slot] = initial;
+      return [values[slot], (value: unknown) => { values[slot] = value; writes.push({ slot, value }); }];
+    },
+    useRef: (initial: unknown) => refs[refSlot++] ?? (refs[refSlot - 1] = { current: initial }),
+    useEffect: (effect: () => void | (() => void), deps: unknown[] = []) => {
+      const slot = effectSlot++;
+      if (!effects[slot] || deps.some((value, index) => !Object.is(value, effects[slot].deps[index]))) {
+        pendingEffects.push(() => {
+          effects[slot]?.cleanup?.();
+          const cleanup = effect();
+          effects[slot] = { deps, cleanup: typeof cleanup === "function" ? cleanup : undefined };
+        });
+      }
+    },
+    ...Object.fromEntries(["Modal", "ScrollView", "Text", "View", "Button", "GlassCard", "Icon", "Input", "Pressable",
+      "BackHeader", "MeshBackground"].map(value => [value, value])),
+  };
+  runInNewContext(code[name], context);
+  const render = () => {
+    stateSlot = 0; refSlot = 0; effectSlot = 0; pendingEffects = [];
+    return context.exports[name === "AIConsentSheet" ? name : "default"]();
+  };
+  const current = () => {
+    let tree = render();
+    const scheduled = pendingEffects;
+    scheduled.forEach(effect => effect());
+    if (scheduled.length) tree = render();
+    const button = elements(tree).find(node => name === "DeleteAccountScreen"
+      ? node.type === "Pressable" && Object.hasOwn(node.props, "disabled")
+      : node.type === "Button" && node.children.some(child => child === "consent.grant" || child === "consent.revoke"))!;
+    return { tree, button };
+  };
+  current();
+  return { current, writes, values, replace, alert, showNotice,
+    submit: () => current().button.props.onPress() as Promise<void>,
+    unmount: () => effects.forEach(effect => effect.cleanup?.()),
+  };
+}
+
+beforeEach(async () => {
+  vi.resetModules();
+  client = await import("./api");
+  app = await import("./store");
+  notice = await import("./accountDeletionNotice");
+  await app.useAppStore.persist.rehydrate();
+  notice.dismissAccountDeletionNotice();
+  signIn("A");
+  fetchSpy = vi.fn();
+  vi.stubGlobal("fetch", fetchSpy);
+});
+afterEach(() => {
+  client.setApiRefreshHook(null);
+  client.setAuthSessionAccessor?.(null);
+  client.setOfflineModeAccessor(null);
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("delete and consent consumers retain the initiating session at commit", () => {
+  const surfaces: Screen[] = ["DeleteAccountScreen", "AIConsentSheet", "AIDataScreen"];
+  it.each(surfaces.flatMap(name => (["B login", "logout", "unmount"] as const).map(boundary => ({ name, boundary }))))(
+    "$name ignores an already resolved A success after $boundary", async ({ name, boundary }) => {
+      const late = deferred<DeleteResult & ConsentResult>();
+      vi.spyOn(client.api, name === "DeleteAccountScreen" ? "deleteAccount" : "setAiConsent").mockImplementationOnce(() => late.promise);
+      const view = screen(name);
+      const pending = view.submit();
+      // Resolve first, then cross the boundary before the queued consumer runs.
+      late.resolve({ success: true, appleAccessRemovalRequired: true, aiConsentAt: "private-A-consent" });
+      if (boundary === "B login") signIn("B", "consent-B");
+      else if (boundary === "logout") app.useAppStore.getState().clearAuth();
+      else view.unmount();
+      const expected = app.useAppStore.getState();
+      const writes = view.writes.length;
+      await pending;
+      expect(app.useAppStore.getState()).toEqual(expected);
+      expect(view.writes).toHaveLength(writes);
+      expect(view.replace).not.toHaveBeenCalled();
+      expect(view.showNotice).not.toHaveBeenCalled();
+      expect(notice.useAccountDeletionNotice.getState().appleAccessRemovalRequired).toBeNull();
+    });
+
+  it.each(["B login", "logout", "unmount"] as const)("late A consent withdrawal cannot revoke the next owner's grant after %s", async boundary => {
+    signIn("A", "consent-A");
+    const late = deferred<ConsentResult>();
+    const update = vi.spyOn(client.api, "setAiConsent").mockImplementationOnce(() => late.promise);
+    const view = screen("AIDataScreen");
+    const pending = view.submit();
+    expect(update).toHaveBeenCalledExactlyOnceWith("A", false);
+    late.resolve({ aiConsentAt: null });
+    if (boundary === "B login") signIn("B", "consent-B");
+    else if (boundary === "logout") app.useAppStore.getState().clearAuth();
+    else view.unmount();
+    const expected = app.useAppStore.getState();
+    await pending;
+    expect(app.useAppStore.getState()).toEqual(expected);
+  });
+
+  it.each(surfaces.flatMap(name => (["B login", "unmount"] as const).map(boundary => ({ name, boundary }))))(
+    "$name suppresses old A error/finally writes after $boundary", async ({ name, boundary }) => {
+      const late = deferred<DeleteResult & ConsentResult>();
+      vi.spyOn(client.api, name === "DeleteAccountScreen" ? "deleteAccount" : "setAiConsent").mockImplementationOnce(() => late.promise);
+      const view = screen(name);
+      const pending = view.submit();
+      late.reject(new client.ApiError(401, "private A failure"));
+      if (boundary === "B login") signIn("B", "consent-B");
+      else view.unmount();
+      const expected = app.useAppStore.getState();
+      const writes = view.writes.length;
+      await pending;
+      expect(app.useAppStore.getState()).toEqual(expected);
+      expect(view.writes).toHaveLength(writes);
+      expect(view.alert).not.toHaveBeenCalled();
+      expect(view.replace).not.toHaveBeenCalled();
+    });
+
+  it.each([true, false])("preserves current DELETE confirmation, notice and cleanup order: Apple=%s", async apple => {
+    fetchSpy.mockResolvedValue(response({ success: true, appleAccessRemovalRequired: apple }));
+    const view = screen("DeleteAccountScreen");
+    expect(view.current().button.props.disabled).toBe(false);
+    await view.submit();
+    expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toEqual({ confirm: "DELETE" });
+    expect(app.useAppStore.getState().token).toBeNull();
+    expect(view.showNotice).toHaveBeenCalledExactlyOnceWith(apple);
+    expect(view.replace).toHaveBeenCalledExactlyOnceWith("/(auth)/login");
+    expect(view.showNotice.mock.invocationCallOrder[0]).toBeLessThan(view.replace.mock.invocationCallOrder[0]);
+    expect(view.values[1]).toBe(false);
+  });
+
+  it.each(["AIConsentSheet", "AIDataScreen"] as const)("%s still grants the current owner's consent", async name => {
+    fetchSpy.mockResolvedValue(response({ aiConsentAt: "server-consent-A" }));
+    const view = screen(name);
+    await view.submit();
+    expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toEqual({ granted: true });
+    expect(app.useAppStore.getState().aiConsentAt).toBe("server-consent-A");
+    expect(app.useAppStore.getState().consentSheetVisible).toBe(name !== "AIConsentSheet");
+    expect(view.current().button.props.loading).toBe(false);
+  });
+
+  it("still withdraws current-owner consent", async () => {
+    signIn("A", "consent-A");
+    fetchSpy.mockResolvedValue(response({ aiConsentAt: null }));
+    const view = screen("AIDataScreen");
+    await view.submit();
+    expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toEqual({ granted: false });
+    expect(app.useAppStore.getState().aiConsentAt).toBeNull();
+    expect(view.current().button.props.loading).toBe(false);
+  });
+
+  it("a current offline DELETE failure keeps confirmation/auth and permits retry", async () => {
+    fetchSpy.mockRejectedValueOnce(new Error("synthetic transport failure"));
+    const view = screen("DeleteAccountScreen");
+    const auth = app.useAppStore.getState();
+    await view.submit();
+    expect(app.useAppStore.getState()).toEqual(auth);
+    expect(view.values).toEqual(["DELETE", false, "delete-safe-error"]);
+    expect(view.replace).not.toHaveBeenCalled();
+    expect(view.showNotice).not.toHaveBeenCalled();
+    fetchSpy.mockResolvedValueOnce(response({ success: true }));
+    await view.submit();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(view.replace).toHaveBeenCalledExactlyOnceWith("/(auth)/login");
+  });
+
+  it.each(["AIConsentSheet", "AIDataScreen"] as const)("%s keeps a current failed grant retryable", async name => {
+    fetchSpy.mockRejectedValueOnce(new Error("synthetic transport failure"));
+    const view = screen(name);
+    const auth = app.useAppStore.getState();
+    await view.submit();
+    expect(app.useAppStore.getState()).toEqual(auth);
+    expect(view.current().button.props.loading).toBe(false);
+    expect(view.alert).toHaveBeenCalledTimes(name === "AIDataScreen" ? 1 : 0);
+    fetchSpy.mockResolvedValueOnce(response({ aiConsentAt: "retried-consent-A" }));
+    await view.submit();
+    expect(app.useAppStore.getState().aiConsentAt).toBe("retried-consent-A");
+  });
+
+  it.each(["AIConsentSheet", "AIDataScreen"] as const)("%s lets B start a grant and protects its busy state from A's old finally", async name => {
+    const a = deferred<ConsentResult>();
+    const b = deferred<ConsentResult>();
+    const update = vi.spyOn(client.api, "setAiConsent").mockImplementationOnce(() => a.promise).mockImplementationOnce(() => b.promise);
+    const view = screen(name);
+    const first = view.submit();
+    signIn("B");
+    const second = view.submit();
+    expect(update.mock.calls).toEqual([["A", true], ["B", true]]);
+    const writes = view.writes.length;
+    a.resolve({ aiConsentAt: "private-A-consent" });
+    await first;
+    expect(view.writes).toHaveLength(writes);
+    expect(view.current().button.props.loading).toBe(true);
+    expect(app.useAppStore.getState().aiConsentAt).toBeNull();
+    b.resolve({ aiConsentAt: "consent-B" });
+    await second;
+    expect(view.current().button.props.loading).toBe(false);
+    expect(app.useAppStore.getState().aiConsentAt).toBe("consent-B");
+  });
+
+  it.each(surfaces)("%s rejects an already retired render closure before API dispatch", async name => {
+    const method = vi.spyOn(client.api, name === "DeleteAccountScreen" ? "deleteAccount" : "setAiConsent").mockResolvedValue({ success: true, aiConsentAt: "bad" });
+    const view = screen(name);
+    const oldAction = view.current().button.props.onPress;
+    signIn("B", "consent-B");
+    await oldAction();
+    expect(method).not.toHaveBeenCalled();
+    expect(app.useAppStore.getState().token).toBe("B");
+    expect(app.useAppStore.getState().aiConsentAt).toBe("consent-B");
+  });
+});

@@ -29,9 +29,31 @@ export function canDecideDraft(status: Draft["status"], companyStatus: Company["
   return status === "PENDING" && companyStatus === "ACTIVE";
 }
 
-/** Only email has an implemented external delivery path in the server. */
-export function canSendDraft(draft: Draft, companyStatus: Company["status"] | undefined): boolean {
-  return canDecideDraft(draft.status, companyStatus) && draft.type === "EMAIL";
+/**
+ * Outbound email to CRM contacts is switched off (legal finding B-06, founder
+ * decision 2026-10-30): the server refuses `send: true` with 422
+ * `EMAIL_SENDING_DISABLED`, and this build must not offer the action at all.
+ *
+ * Only the literal build-time value `EXPO_PUBLIC_OUTBOUND_EMAIL=true` turns the
+ * "Send email" draft action back on; unset or anything else keeps it hidden.
+ * Approving a draft without sending is unaffected.
+ */
+export function isOutboundEmailUiEnabled(value: string | undefined): boolean {
+  return value === "true";
+}
+
+export const OUTBOUND_EMAIL_UI_ENABLED = isOutboundEmailUiEnabled(process.env.EXPO_PUBLIC_OUTBOUND_EMAIL);
+
+/**
+ * Only email has an implemented external delivery path in the server, and only
+ * while outbound email is enabled for this build (see OUTBOUND_EMAIL_UI_ENABLED).
+ */
+export function canSendDraft(
+  draft: Draft,
+  companyStatus: Company["status"] | undefined,
+  outboundEmailEnabled: boolean = OUTBOUND_EMAIL_UI_ENABLED,
+): boolean {
+  return outboundEmailEnabled && canDecideDraft(draft.status, companyStatus) && draft.type === "EMAIL";
 }
 
 /** A successful HTTP response alone cannot prove the requested transition. */

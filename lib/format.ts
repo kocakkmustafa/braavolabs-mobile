@@ -1,3 +1,19 @@
+// Kept import-free for pure consumers; i18n installs its live locale accessor.
+let formatLocale = () => "en";
+export function setFormatLocaleAccessor(accessor: () => string): void { formatLocale = accessor; }
+function formattedNumber(value: number, options: Intl.NumberFormatOptions, fallback: string): string {
+  try { return new Intl.NumberFormat(formatLocale(), options).format(value); }
+  catch { return fallback; }
+}
+
+function knownNumber(value: unknown): number | null {
+  if (value === null || value === undefined || typeof value === "boolean" ||
+      (typeof value !== "number" && typeof value !== "string") ||
+      typeof value === "string" && value.trim() === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
 /**
  * Coerce an unknown numeric input to a finite number.
  *
@@ -13,18 +29,21 @@ export function toFiniteNumber(value: unknown): number {
 }
 
 export function currency(value: number | string | null | undefined, fractionDigits = 2): string {
-  return `$${toFiniteNumber(value).toFixed(fractionDigits)}`;
+  const number = knownNumber(value);
+  if (number === null) return "—";
+  return formattedNumber(number, { style: "currency", currency: "USD", minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }, `USD ${number.toFixed(fractionDigits)}`);
 }
 
 export function percent(ratio: number | string | null | undefined, fractionDigits = 0): string {
-  return `${(toFiniteNumber(ratio) * 100).toFixed(fractionDigits)}%`;
+  const number = knownNumber(ratio);
+  if (number === null) return "—";
+  return formattedNumber(number, { style: "percent", minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }, `${(number * 100).toFixed(fractionDigits)}%`);
 }
 
 export function compactNumber(n: number | string | null | undefined): string {
-  const v = toFiniteNumber(n);
-  if (v < 1000) return String(v);
-  if (v < 1_000_000) return `${(v / 1000).toFixed(1)}k`;
-  return `${(v / 1_000_000).toFixed(1)}m`;
+  const number = knownNumber(n);
+  if (number === null) return "—";
+  return formattedNumber(number, { notation: "compact", maximumFractionDigits: 1 }, String(number));
 }
 
 /** First letter of a name → avatar fallback. */

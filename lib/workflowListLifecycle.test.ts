@@ -80,7 +80,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
     },
     jobState: () => "manual", describeJob: () => ({}),
     JOB_STATE_DOT: { manual: "draft" }, JOB_STATE_LABEL_KEY: { manual: "jobs.stateManual" },
-    RUN_DOT: {}, radii: {}, currency: String, percent: String, timeAgo: String,
+    RUN_DOT: {}, radii: {}, currency: String, percent: String, compactNumber: String, timeAgo: String,
     ...Object.fromEntries(["View", "Text", "ScrollView", "RefreshControl", "MeshBackground",
       "Header", "Skeleton", "EmptyState", "GlassCard", "StatusDot", "SectionHead", "ForgeRow",
       "KpiTile", "Pressable", "LinearGradient"].map(name => [name, name])),

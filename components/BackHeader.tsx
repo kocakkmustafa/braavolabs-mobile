@@ -52,7 +52,6 @@ export function BackHeader({ title, trailing, onBack }: BackHeaderProps) {
       <View style={{ flex: 1 }}>
         {typeof title === "string" ? (
           <Text
-            numberOfLines={1}
             style={{
               textAlign: Platform.OS === "web" ? undefined : "left",
               fontFamily: "Inter_700Bold",

@@ -3,13 +3,8 @@ import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, RefreshControl, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import Svg, {
-  Defs,
-  LinearGradient as SvgLinearGradient,
-  Path,
-  Stop,
-} from "react-native-svg";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { useReducedMotion } from "../../lib/useReducedMotion";
 import { api, type Run } from "../../lib/api";
 
 import { compactNumber, currency, percent, initials } from "../../lib/format";
@@ -22,6 +17,8 @@ import { SparkLine } from "../../components/SparkLine";
 import { SectionHead } from "../../components/SectionHead";
 import { LinearGradient } from "expo-linear-gradient";
 import { useT } from "../../lib/i18n";
+import { validSeries } from "../../lib/chartPresentation";
+import { durationMilliseconds } from "../../lib/duration";
 
 interface AgentPerf {
   agentId: string;
@@ -84,36 +81,36 @@ function AgentBar({
 }) {
   const { colors } = useTheme();
   const anim = useRef(new Animated.Value(0)).current;
-  const pct = maxValue > 0 ? value / maxValue : 0;
+  const reduced = useReducedMotion();
+  const pct = Number.isFinite(value) && Number.isFinite(maxValue) && maxValue > 0 ? Math.min(1, Math.max(0, value / maxValue)) : 0;
   const [trackWidth, setTrackWidth] = useState(0);
 
   useEffect(() => {
-    if (!animate || trackWidth === 0) return;
-    Animated.timing(anim, {
+    if (reduced || !animate) { anim.stopAnimation(); anim.setValue(pct); return; }
+    if (trackWidth === 0) return;
+    const transition = Animated.timing(anim, {
       toValue: pct,
       duration: 900,
       useNativeDriver: false,
-    }).start();
-  }, [animate, pct, trackWidth, anim]);
-
-  const barWidth = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, trackWidth],
-  });
+    });
+    transition.start();
+    return () => transition.stop();
+  }, [animate, pct, trackWidth, anim, reduced]);
 
   return (
     <View
-      style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+      accessible accessibilityLabel={`${label}: ${compactNumber(value)}`}
+      style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10 }}
     >
       {/* label — mono, fixed width */}
       <Text
-        numberOfLines={1}
         style={{
           fontFamily: "Inter_400Regular",
           fontSize: 11,
           color: colors.textSecondary,
-          width: 96,
-          flexShrink: 0,
+          flexBasis: 96,
+          flexGrow: 1,
+          flexShrink: 1,
         }}
       >
         {label}
@@ -159,11 +156,11 @@ function AgentBar({
           fontFamily: "Inter_400Regular",
           fontSize: 11,
           color: colors.textFaint,
-          width: 30,
+          minWidth: 30,
           textAlign: "right",
         }}
       >
-        {value}
+        {compactNumber(value)}
       </Text>
     </View>
   );
@@ -203,6 +200,17 @@ function Stat({ label, value }: { label: string; value: string }) {
 // Screen
 // ---------------------------------------------------------------------------
 export default function AnalyticsScreen() {
+  const hydrated = useAppStore(s => s.hydrated);
+  const token = useAppStore(s => s.token);
+  const generation = useAppStore(s => s.sessionGeneration);
+  const userId = useAppStore(s => s.user?.id ?? null);
+  const tenantId = useAppStore(s => s.tenantId);
+  if (!hydrated || !token || !userId) return null;
+  const scope = JSON.stringify([generation, userId, tenantId]);
+  return <AnalyticsBody key={scope} scope={scope} />;
+}
+
+function AnalyticsBody({ scope }: { scope: string }) {
   const { colors, gradients } = useTheme();
   const t = useT();
   const token = useAppStore((s) => s.token);
@@ -210,53 +218,69 @@ export default function AnalyticsScreen() {
   const [agents, setAgents] = useState<AgentPerf[]>([]);
   const [tools, setTools] = useState<Array<{ toolName: string; count: number }>>([]);
   const [runs, setRuns] = useState<Run[]>([]);
-  const [totalSpend, setTotalSpend] = useState(0);
+  const [totalSpend, setTotalSpend] = useState<number | string | null>(null);
+  const [runsKnown, setRunsKnown] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [barsVisible, setBarsVisible] = useState(false);
+  const [performanceKnown, setPerformanceKnown] = useState(false);
+  const mounted = useRef(true);
+  const loadEpoch = useRef(0);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; loadEpoch.current++; }; }, []);
+  const current = useCallback(() => {
+    const owner = getAuthSessionSnapshot();
+    return mounted.current && !!owner.token && JSON.stringify([owner.generation, owner.userId, owner.tenantId]) === scope;
+  }, [scope]);
 
-  const load = useCallback(async () => {
-    if (!token) return;
+  const load = useCallback(async (refresh = false) => {
+    if (!token || !current()) return;
+    const owner = getAuthSessionSnapshot();
+    if (owner.token !== token) return;
+    const epoch = ++loadEpoch.current;
+    const valid = () => current() && epoch === loadEpoch.current && isAuthSessionCurrent(owner);
+    if (refresh) { setRefreshing(true); setBarsVisible(false); }
+    setLoadFailed(false);
     await Promise.all([
       api
         .agentPerformance(token)
         .then((data) => {
+          if (!valid()) return;
           setAgents(data.agents ?? []);
           setTools(data.toolDistribution ?? []);
+          setPerformanceKnown(true);
         })
-        .catch(() => {}),
+        .catch(() => { if (valid()) setLoadFailed(true); }),
       api
         .listRuns(token, 30, 0)
-        .then((d) => setRuns(d.runs ?? []))
-        .catch(() => {}),
+        .then((d) => { if (valid()) { setRuns(d.runs ?? []); setRunsKnown(true); } })
+        .catch(() => { if (valid()) setLoadFailed(true); }),
       api
         .finance(token)
-        .then((f) => setTotalSpend(f.totalCostUsd ?? 0))
-        .catch(() => {}),
+        .then((f) => { if (valid()) setTotalSpend(f.totalCostUsd ?? null); })
+        .catch(() => { if (valid()) setLoadFailed(true); }),
     ]);
+    if (!valid()) return;
     setLoaded(true);
-    // Trigger bar animations ~150ms after data arrives (matches mock behaviour)
-    setTimeout(() => setBarsVisible(true), 150);
-  }, [token]);
+    setBarsVisible(true);
+    setRefreshing(false);
+  }, [token, current]);
 
   useEffect(() => {
     load();
   }, [load]);
 
   const onRefresh = useCallback(async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setRefreshing(true);
-    setBarsVisible(false);
-    await load();
-    setRefreshing(false);
-  }, [load]);
+    if (!current()) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    await load(true);
+  }, [load, current]);
 
   const costSeries = [...runs]
     .reverse()
-    .map((r) => Number(r.costUsd ?? 0))
-    .filter((v) => Number.isFinite(v));
+    .map((r) => r.costUsd === null || r.costUsd === undefined ? NaN : Number(r.costUsd));
 
-  const totalRuns = runs.length;
+  const totalRuns = runsKnown ? runs.length : null;
 
   // Top agents list (sorted by run count, cap at 4 for the bar chart)
   const topAgents = [...agents]
@@ -305,6 +329,7 @@ export default function AnalyticsScreen() {
           />
         }
       >
+        {loadFailed && <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>{t("common.serverError")}</Text>}
         {/* ── 2-col KPI row ── */}
         <View
           style={{
@@ -359,7 +384,7 @@ export default function AnalyticsScreen() {
           <View style={{ height: 30 }}>
             {!loaded ? (
               <Skeleton height={30} radius={4} />
-            ) : costSeries.length < 2 ? (
+            ) : !validSeries(costSeries) ? (
               <Text
                 style={{
                   color: colors.textFaint,
@@ -368,7 +393,7 @@ export default function AnalyticsScreen() {
                   lineHeight: 30,
                 }}
               >
-                {t("analytics.needTwoRuns")}
+                {t(runsKnown && costSeries.length < 2 ? "analytics.needTwoRuns" : "status.unknown")}
               </Text>
             ) : (
               <SparkLine
@@ -403,7 +428,7 @@ export default function AnalyticsScreen() {
               ))}
             </View>
           ) : topAgents.length === 0 ? (
-            <EmptyState icon="person" title={t("analytics.noAgentData")} />
+            <EmptyState icon="person" title={t(performanceKnown ? "analytics.noAgentData" : "status.unknown")} />
           ) : (
             <View style={{ gap: 10 }}>
               {topAgents.map((a) => (
@@ -429,7 +454,7 @@ export default function AnalyticsScreen() {
           </View>
         ) : agents.length === 0 ? (
           <GlassCard>
-            <EmptyState icon="person" title={t("analytics.noAgentData")} />
+            <EmptyState icon="person" title={t(performanceKnown ? "analytics.noAgentData" : "status.unknown")} />
           </GlassCard>
         ) : (
           <View style={{ gap: 10, marginBottom: 16 }}>
@@ -513,11 +538,11 @@ export default function AnalyticsScreen() {
                     flexWrap: "wrap",
                   }}
                 >
-                  <Stat label={t("analytics.statRuns")} value={String(a.totalRuns)} />
+                  <Stat label={t("analytics.statRuns")} value={compactNumber(a.totalRuns)} />
                   <Stat label={t("analytics.statSpend")} value={currency(a.totalCostUsd, 2)} />
                   <Stat
                     label={t("analytics.statAvg")}
-                    value={`${(a.avgDurationMs / 1000).toFixed(1)}s`}
+                    value={durationMilliseconds(a.avgDurationMs)}
                   />
                 </View>
               </GlassCard>
@@ -527,9 +552,9 @@ export default function AnalyticsScreen() {
 
         {/* ── Tool usage (preserved) ── */}
         <SectionHead title={t("analytics.toolUsage")} />
-        {tools.length === 0 ? (
+        {!loaded ? <Skeleton height={48} /> : tools.length === 0 ? (
           <GlassCard>
-            <EmptyState icon="bolt" title={t("analytics.noToolCalls")} />
+            <EmptyState icon="bolt" title={t(performanceKnown ? "analytics.noToolCalls" : "status.unknown")} />
           </GlassCard>
         ) : (
           <GlassCard>

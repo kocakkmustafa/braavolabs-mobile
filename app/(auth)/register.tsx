@@ -1,5 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -9,9 +9,9 @@ import {
   View,
 } from "react-native";
 import { Link, useRouter } from "expo-router";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
-import { api, ApiError } from "../../lib/api";
+import { api, ApiError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
 import { radii } from "../../lib/theme";
 import { Button } from "../../components/Button";
 import { HelmetLogo } from "../../components/HelmetLogo";
@@ -33,6 +33,12 @@ export default function RegisterScreen() {
   const t = useT();
   const router = useRouter();
   const setAuth = useAppStore((s) => s.setAuth);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const canComplete = (session: AuthSessionSnapshot) => mounted.current && isAuthSessionCurrent(session);
 
   const [name, setName] = useState("");
   const [tenantName, setTenantName] = useState("");
@@ -52,7 +58,8 @@ export default function RegisterScreen() {
     refreshToken?: string;
     user: { id: string; email: string; name: string | null };
     tenant?: { id?: string } | null;
-  }) => {
+  }, session: AuthSessionSnapshot) => {
+    if (!canComplete(session)) return;
     setAuth(
       res.token,
       res.tenant?.id ?? "",
@@ -63,6 +70,7 @@ export default function RegisterScreen() {
   };
 
   const handleSubmit = async () => {
+    if (!mounted.current) return;
     if (!name || !email || !password || !tenantName) {
       setError(t("register.errAllRequired"));
       return;
@@ -85,6 +93,7 @@ export default function RegisterScreen() {
       setError(t("register.errAcceptTerms"));
       return;
     }
+    const session = getAuthSessionSnapshot();
     setLoading(true);
     setError(null);
     try {
@@ -94,8 +103,9 @@ export default function RegisterScreen() {
         email: email.trim(),
         password,
       });
-      completeAuth(res);
+      completeAuth(res, session);
     } catch (e) {
+      if (!canComplete(session) || e instanceof SessionChangedError) return;
       const msg =
         e instanceof ApiError
           ? e.status === 409
@@ -104,7 +114,7 @@ export default function RegisterScreen() {
           : t("register.errServer");
       setError(msg);
     } finally {
-      setLoading(false);
+      if (canComplete(session)) setLoading(false);
     }
   };
 
@@ -119,30 +129,39 @@ export default function RegisterScreen() {
   };
 
   const handleApple = async (r: AppleResult) => {
+    if (!mounted.current) return;
     if (!requireConsent()) return;
+    const session = getAuthSessionSnapshot();
     setError(null);
     const res = await api.loginWithApple({
       identityToken: r.identityToken,
+      nonce: r.nonce,
       fullName: r.fullName,
     });
-    completeAuth(res);
+    completeAuth(res, session);
   };
 
   const handleGoogle = async (r: GoogleResult) => {
+    if (!mounted.current) return;
     if (!requireConsent()) return;
+    const session = getAuthSessionSnapshot();
     setError(null);
-    const res = await api.loginWithGoogle({ idToken: r.idToken });
-    completeAuth(res);
+    const res = "serverAuthCode" in r
+      ? await api.loginWithGoogleCode({ code: r.serverAuthCode })
+      : await api.loginWithGoogle({ idToken: r.idToken, nonce: r.nonce });
+    completeAuth(res, session);
   };
 
   const handleGithub = async (r: GithubResult) => {
+    if (!mounted.current) return;
     if (!requireConsent()) return;
+    const session = getAuthSessionSnapshot();
     setError(null);
     const res = await api.loginWithGithub({
       code: r.code,
       redirectUri: r.redirectUri,
     });
-    completeAuth(res);
+    completeAuth(res, session);
   };
 
   return (

@@ -1,12 +1,13 @@
+import { useReducedMotion } from "../lib/useReducedMotion";
 import { Modal, ScrollView, Text, View } from "react-native";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { Icon } from "./Icon";
 import { api } from "../lib/api";
 import { useT } from "../lib/i18n";
-import { useAppStore } from "../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { useTheme } from "../lib/useTheme";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * Apple 5.1.2(i) — third-party AI data-sharing consent.
@@ -26,31 +27,45 @@ export const AI_PROVIDERS =
 
 export function AIConsentSheet() {
   const { colors } = useTheme();
+  const reduced = useReducedMotion();
   const t = useT();
   const token = useAppStore((s) => s.token);
+  const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const visible = useAppStore((s) => s.consentSheetVisible);
   const setVisible = useAppStore((s) => s.setConsentSheetVisible);
   const setAiConsentAt = useAppStore((s) => s.setAiConsentAt);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => { setBusy(false); }, [sessionGeneration]);
 
   async function grant() {
     if (!token || busy) return;
+    const session = getAuthSessionSnapshot();
+    if (!mounted.current || session.token !== token) return;
     setBusy(true);
+    setFailed(false);
     try {
       const res = await api.setAiConsent(token, true);
+      if (!mounted.current || !isAuthSessionCurrent(session)) return;
       setAiConsentAt(res.aiConsentAt ?? new Date().toISOString());
       setVisible(false);
     } catch {
-      // Keep the sheet open; the user can retry or dismiss.
+      // Preserve the sheet and expose a localized error for retry.
+      if (mounted.current && isAuthSessionCurrent(session)) setFailed(true);
     } finally {
-      setBusy(false);
+      if (mounted.current && isAuthSessionCurrent(session)) setBusy(false);
     }
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => setVisible(false)}>
+    <Modal visible={visible} transparent animationType={reduced ? "none" : "slide"} onRequestClose={() => setVisible(false)}>
       <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "flex-end" }}>
-        <GlassCard style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: "86%" }}>
+        <GlassCard accessibilityViewIsModal style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: "86%" }}>
           <ScrollView showsVerticalScrollIndicator={false}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 }}>
               <Icon name="shield" size={20} color={colors.cobaltGlow} />
@@ -92,6 +107,7 @@ export function AIConsentSheet() {
               {t("consent.revocable")}
             </Text>
 
+            {failed && <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>{t("common.serverError")}</Text>}
             <Button onPress={grant} loading={busy} fullWidth>
               {t("consent.grant")}
             </Button>

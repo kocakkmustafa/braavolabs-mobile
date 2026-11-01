@@ -1,8 +1,20 @@
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
+import PT_BR from "./locales/pt-BR";
+import JA from "./locales/ja";
+import { DICTIONARY_BINDINGS } from "./testing/localeCatalogues";
+import { pluralMessage } from "./localePlural";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
+import { SessionChangedError } from "./api";
+
+vi.mock("./i18n", () => ({ t: (key: string) => key }));
+vi.mock("./secureStorage", () => ({ secureStorage: {
+  getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
+} }));
+beforeAll(async () => { await useAppStore.persist.rehydrate(); });
 
 // Reviewed conditional copy is embedded so CI never depends on a scratch file.
 // These are source-function tests with native/state/API spies, not erasure tests.
@@ -27,6 +39,20 @@ const reviewedCopy = {
     "deleteAccount.bullet1": "Se eliminan tu registro de usuario, incluidos los datos de inicio de sesión, y los registros de dispositivos vinculados a ti.",
     "deleteAccount.bullet2": "Si eres el último miembro, se eliminan las empresas, sus credenciales de integración almacenadas, los registros de flujos de trabajo y los registros de actividad del tenant.",
     "deleteAccount.bullet3": "Si quedan otros miembros, los datos compartidos del espacio de trabajo, los registros de actividad que pueden incluir datos de la cuenta y los registros de suscripciones de tienda permanecen con el tenant."
+  },
+  "pt-BR": {
+    "deleteAccount.warning": "Sua conta de usuário será excluída permanentemente. Se você for o último membro, sua organização e as empresas dela também serão excluídas. Esta ação não pode ser desfeita.",
+    "deleteAccount.whatErased": "O que acontece",
+    "deleteAccount.bullet1": "Seu registro de usuário, incluindo dados de acesso, e os registros de dispositivos vinculados são excluídos.",
+    "deleteAccount.bullet2": "Se você for o último membro, serão excluídas as empresas, suas credenciais de integração armazenadas, os registros dos fluxos de trabalho e os logs de atividade da organização.",
+    "deleteAccount.bullet3": "Se outros membros permanecerem, os dados compartilhados do espaço de trabalho, os logs de atividade que podem incluir detalhes da conta e os registros de assinaturas da loja permanecem com a organização."
+  },
+  "ja": {
+    "deleteAccount.warning": "ユーザーアカウントは完全に削除されます。最後のメンバーの場合は、組織とその会社も削除されます。この操作は取り消せません。",
+    "deleteAccount.whatErased": "削除による変更",
+    "deleteAccount.bullet1": "ログイン情報を含むユーザー記録と、紐づく端末の記録が削除されます。",
+    "deleteAccount.bullet2": "最後のメンバーの場合は、会社、保存された連携用の認証情報、ワークフローの記録、組織のアクティビティログが削除されます。",
+    "deleteAccount.bullet3": "ほかのメンバーが残る場合、共有ワークスペースのデータ、アカウント情報を含む可能性があるアクティビティログ、ストアのサブスクリプション記録は組織に残ります。"
   },
   "de": {
     "deleteAccount.warning": "Ihr Benutzerkonto wird dauerhaft gelöscht. Wenn Sie das letzte Mitglied sind, werden auch Ihr Mandant und dessen Unternehmen gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden.",
@@ -59,7 +85,7 @@ type Translator = {
   t: (key: string, vars?: Record<string, string | number>) => string;
   errorMessage: (error: unknown, fallback?: string) => string;
 };
-type Options = { confirm?: string; loading?: boolean; error?: string | null; token?: string | null; wait?: Promise<void>; reject?: unknown; appleAccessRemovalRequired?: boolean };
+type Options = { confirm?: string; loading?: boolean; error?: string | null; token?: string | null; wait?: Promise<void>; reject?: unknown; appleAccessRemovalRequired?: boolean; appleLinked?: boolean; appleCode?: string | null; meFails?: boolean; changeSessionDuringApple?: boolean };
 const locales = Object.keys(reviewedCopy) as Locale[];
 const platforms: PlatformName[] = ["ios", "android"];
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -79,7 +105,7 @@ function compileScreen(text: string) {
 }
 const screenCode = compileScreen(screenSource);
 const messages = parse(messageSource);
-const variables = new Set(["EN", "TR", "ES", "PT_BR", "DE", "FR", "JA", "AR", "IT", "KO", "ID", "PL", "HI", "ZH_HANS", "DICTIONARIES", "STORE_NAME", "STORE_CONSOLE", "PLACEHOLDER_RE"]);
+const variables = new Set(["EN", "TR", "ES", "DE", "FR", "AR", "DICTIONARIES", "STORE_NAME", "STORE_CONSOLE", "PLACEHOLDER_RE"]);
 const functions = new Set(["interpolate", "t", "messageForApiStatus", "errorMessage"]);
 const declarations = messages.statements.filter(node =>
   ts.isVariableStatement(node)
@@ -89,7 +115,7 @@ expect(declarations).toHaveLength(variables.size + functions.size);
 const i18nCode = compile(declarations.map(node => node.getText(messages)).join("\n"));
 
 function translations(locale: Locale, os: PlatformName): Translator {
-  const context = { exports: {} as Translator, Platform: { OS: os }, activeLocale: locale };
+  const context = { exports: {} as Translator, Platform: { OS: os }, activeLocale: locale, pluralMessage, ...DICTIONARY_BINDINGS };
   runInNewContext(i18nCode, context, { timeout: 1000 });
   return context.exports;
 }
@@ -104,17 +130,30 @@ const textLabels = (all: ElementNode[]) => all.filter(node => node.type === "Tex
 
 function harness(locale: Locale = "en", os: PlatformName = "ios", options: Options = {}, code = screenCode) {
   const actual = translations(locale, os);
+  const token = options.token === undefined ? "synthetic-test-token" : options.token;
+  if (token) useAppStore.getState().setAuth(token, "synthetic-tenant", { id: "synthetic-user", email: "fixture@example.invalid", name: "Fixture" });
+  else useAppStore.getState().clearAuth();
   const calls: unknown[][] = [];
   const state: unknown[] = [options.confirm ?? "", options.loading ?? false, options.error ?? null];
   let cursor = 0;
-  const deleteAccount = vi.fn(async (token: string) => {
+  const deleteAccount = vi.fn(async (token: string, ..._apple: unknown[]) => {
     calls.push(["deleteAccount", token]);
     if (options.wait) await options.wait;
     if (options.reject !== undefined) throw options.reject;
     return { success: true, appleAccessRemovalRequired: options.appleAccessRemovalRequired ?? false };
   });
+  const me = vi.fn(async (token: string) => {
+    calls.push(["me", token]);
+    if (options.meFails) throw new Error("synthetic profile failure");
+    return { appleLinked: options.appleLinked ?? false };
+  });
+  const reauthorizeAppleForDeletion = vi.fn(async () => {
+    calls.push(["reauthorizeApple"]);
+    if (options.changeSessionDuringApple) useAppStore.getState().setAuth("other-token", "other-tenant", { id: "other-user", email: "other@example.invalid", name: "Other" });
+    return options.appleCode === undefined ? "synthetic-apple-code" : options.appleCode;
+  });
   const showAccountDeletionNotice = vi.fn();
-  const clearAuth = vi.fn(() => { calls.push(["clearAuth"]); });
+  const clearAuth = vi.fn(() => { calls.push(["clearAuth"]); useAppStore.getState().clearAuth(); });
   const replace = vi.fn((route: string) => { calls.push(["replace", route]); });
   const back = vi.fn(() => { calls.push(["back"]); });
   const context = {
@@ -127,8 +166,11 @@ function harness(locale: Locale = "en", os: PlatformName = "ios", options: Optio
       const index = cursor++;
       return [state[index], (value: unknown) => { state[index] = value; calls.push(["setState", index, value]); }];
     },
-    useAppStore: (select: (store: Props) => unknown) => select({ token: options.token === undefined ? "synthetic-test-token" : options.token, clearAuth }),
-    router: { back, replace }, api: { deleteAccount }, showAccountDeletionNotice,
+    useRef: (value: unknown) => ({ current: value }), useEffect: () => {},
+    useAppStore: (select: (store: Props) => unknown) => select({ ...useAppStore.getState(), clearAuth }),
+    getAuthSessionSnapshot, isAuthSessionCurrent, SessionChangedError,
+    router: { back, replace }, api: { deleteAccount, me }, showAccountDeletionNotice,
+    Platform: { OS: os }, reauthorizeAppleForDeletion,
   };
   runInNewContext(code, context, { timeout: 1000 });
   const current = () => {
@@ -139,7 +181,7 @@ function harness(locale: Locale = "en", os: PlatformName = "ios", options: Optio
     expect(buttons).toHaveLength(1);
     return { tree, all, button: buttons[0] };
   };
-  return { actual, calls, state, current, deleteAccount, clearAuth, replace, back, showAccountDeletionNotice };
+  return { actual, calls, state, current, deleteAccount, clearAuth, replace, back, showAccountDeletionNotice, me, reauthorizeAppleForDeletion };
 }
 type Harness = ReturnType<typeof harness>;
 function expectNoDeletionActivity(h: Harness) {
@@ -237,8 +279,9 @@ describe("actual delete-account handler with state, auth, router and API spies",
         const view = h.current();
         expect(view.button.props.disabled).toBe(false);
         await view.button.props.onPress();
+        // iOS first reads the profile to decide whether Apple re-authorization is needed (F04).
         expect(h.calls.filter(call => call[0] !== "setState")).toEqual([
-          ["deleteAccount", "synthetic-test-token"], ["clearAuth"], ["replace", "/(auth)/login"],
+          ["me", "synthetic-test-token"], ["deleteAccount", "synthetic-test-token"], ["clearAuth"], ["replace", "/(auth)/login"],
         ]);
         expect(h.state[1]).toBe(false);
         expect(h.state[2]).toBe(null);
@@ -267,14 +310,14 @@ describe("actual delete-account handler with state, auth, router and API spies",
     const wait = new Promise<void>(done => { resolve = done; });
     const h = harness("tr", "ios", { confirm: "SİL", wait });
     const pending = h.current().button.props.onPress();
-    expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
+    await vi.waitFor(() => expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token"));
     expect(h.current().button.props.disabled).toBe(true);
     expect(h.clearAuth).not.toHaveBeenCalled();
     expect(h.replace).not.toHaveBeenCalled();
     resolve();
     await pending;
     expect(h.current().button.props.disabled).toBe(false);
-    expect(h.calls.filter(call => call[0] !== "setState").map(call => call[0])).toEqual(["deleteAccount", "clearAuth", "replace"]);
+    expect(h.calls.filter(call => call[0] !== "setState").map(call => call[0])).toEqual(["me", "deleteAccount", "clearAuth", "replace"]);
     // No invented handler-level mutex: production's in-flight guard is disabled.
   });
   it("actual Input callback updates confirmation before action can be used", () => {
@@ -336,8 +379,62 @@ describe("in-memory mutation sensitivity (never written to production)", () => {
     const original = apiBuilder();
     await original.invoke("synthetic-test-token");
     expectApiRequest(original.apiFetch);
-    const mutant = apiBuilder(mutateOnce(apiSource, 'body: JSON.stringify({ confirm: "DELETE" })', 'body: JSON.stringify({ confirm: "KEEP" })'));
+    const mutant = apiBuilder(mutateOnce(apiSource, ': { confirm: "DELETE" }),', ': { confirm: "KEEP" }),'));
     await mutant.invoke("synthetic-test-token");
     expect(() => expectApiRequest(mutant.apiFetch)).toThrow();
+  });
+});
+
+describe("F04 Sign in with Apple re-authorization before deletion", () => {
+  it("Apple-linked iOS account sends a fresh authorization code with the deletion", async () => {
+    const h = harness("en", "ios", { confirm: "DELETE", appleLinked: true });
+    await h.current().button.props.onPress();
+    expect(h.me).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
+    expect(h.reauthorizeAppleForDeletion).toHaveBeenCalledOnce();
+    expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token", "synthetic-apple-code");
+    expect(h.replace).toHaveBeenCalledExactlyOnceWith("/(auth)/login");
+  });
+  it("a cancelled Apple prompt still deletes and lets the server report manual removal", async () => {
+    const h = harness("en", "ios", { confirm: "DELETE", appleLinked: true, appleCode: null, appleAccessRemovalRequired: true });
+    await h.current().button.props.onPress();
+    expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
+    expect(h.showAccountDeletionNotice).toHaveBeenCalledExactlyOnceWith(true);
+  });
+  it("accounts without Apple sign-in never see an Apple prompt", async () => {
+    const h = harness("en", "ios", { confirm: "DELETE", appleLinked: false });
+    await h.current().button.props.onPress();
+    expect(h.reauthorizeAppleForDeletion).not.toHaveBeenCalled();
+    expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
+  });
+  it("Android skips the profile lookup and Apple prompt", async () => {
+    const h = harness("en", "android", { confirm: "DELETE", appleLinked: true });
+    await h.current().button.props.onPress();
+    expect(h.me).not.toHaveBeenCalled();
+    expect(h.reauthorizeAppleForDeletion).not.toHaveBeenCalled();
+    expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
+  });
+  it("a failed profile lookup does not block deletion", async () => {
+    const h = harness("en", "ios", { confirm: "DELETE", meFails: true });
+    await h.current().button.props.onPress();
+    expect(h.reauthorizeAppleForDeletion).not.toHaveBeenCalled();
+    expect(h.deleteAccount).toHaveBeenCalledExactlyOnceWith("synthetic-test-token");
+  });
+  it("a session change during the Apple prompt cancels the old account's deletion", async () => {
+    const h = harness("en", "ios", { confirm: "DELETE", appleLinked: true, changeSessionDuringApple: true });
+    await h.current().button.props.onPress();
+    expect(h.deleteAccount).not.toHaveBeenCalled();
+    expect(h.clearAuth).not.toHaveBeenCalled();
+    expect(h.replace).not.toHaveBeenCalled();
+  });
+  it("the API adds the authorization code only when present", async () => {
+    const { invoke, apiFetch } = apiBuilder();
+    await invoke("synthetic-test-token");
+    expectApiRequest(apiFetch);
+    apiFetch.mockClear();
+    await (invoke as (token: string, code?: string) => Promise<unknown>)("synthetic-test-token", "synthetic-apple-code");
+    expect(apiFetch).toHaveBeenCalledExactlyOnceWith("/users/me", {
+      method: "DELETE", token: "synthetic-test-token",
+      body: JSON.stringify({ confirm: "DELETE", appleAuthorizationCode: "synthetic-apple-code" }),
+    });
   });
 });
