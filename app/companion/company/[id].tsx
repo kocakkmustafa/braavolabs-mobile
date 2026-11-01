@@ -23,6 +23,7 @@ import {
   formatTokenCount,
   latestPanelSnapshot,
   routineCommandKey,
+  routineOutcomeKey,
   routinesForDisplay,
   type CompanyAction,
   type PanelTone,
@@ -335,7 +336,8 @@ export default function CompanyPanelScreen() {
                     ? t("relayPanel.nextRun", { when: until })
                     : t("relayPanel.overdue")
                   : t("relayPanel.notScheduled");
-                const last = r.lastOutcome ? t("relayPanel.lastOutcome", { outcome: r.lastOutcome }) : t("relayPanel.neverRan");
+                const outcomeKey = r.lastOutcome ? routineOutcomeKey(r.lastOutcome) : null;
+                const last = r.lastOutcome ? t("relayPanel.lastOutcome", { outcome: outcomeKey ? t(outcomeKey) : r.lastOutcome }) : t("relayPanel.neverRan");
                 return (
                   <View
                     key={r.id ?? `${r.name}-${i}`}

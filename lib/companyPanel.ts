@@ -128,6 +128,14 @@ export function routinesForDisplay(
 }
 
 /** 1234 → "1.2K", 3_400_000 → "3.4M". Locale-free on purpose (compact meta). */
+/** Routine outcomes the daemon records (runner + scheduler); anything else is shown as sent. */
+export const ROUTINE_OUTCOMES = ["ran", "changed", "no-change", "failed", "skipped-paused", "skipped-preflight-unsupported", "skipped-sleep", "skipped-running", "invalid-rule"] as const;
+
+/** The i18n key for a routine outcome, or null when it is one this app does not know. */
+export function routineOutcomeKey(outcome: string): string | null {
+  return (ROUTINE_OUTCOMES as readonly string[]).includes(outcome) ? `relayPanel.outcome.${outcome}` : null;
+}
+
 export function formatTokenCount(n: number): string {
   if (!Number.isFinite(n) || n < 0) return "0";
   if (n < 1000) return String(Math.round(n));

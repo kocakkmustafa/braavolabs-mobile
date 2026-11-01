@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeAll } from "vitest";
  * dynamic import() inside beforeAll (after setting the var) does that,
  * since vitest gives each test file its own module registry.
  */
-vi.mock("./i18n", () => ({ t: (k: string) => k }));
+vi.mock("./i18n", () => ({ t: (k: string) => k, getLocale: () => "en" }));
 
 let api: typeof import("./api")["api"];
 
@@ -84,7 +84,10 @@ describe("Relay companion MOCK_MODE fixtures", () => {
     expect(plain.lastSeq).toBe(opted.lastSeq);
     const snapshot = latestPanelSnapshot(opted.events);
     expect(snapshot?.company.name).toBe("Acme Studio");
-    expect(snapshot?.agents.length).toBeGreaterThan(0);
+    // The founder's seven starter agents (K1–K3), on current models only.
+    expect(snapshot?.agents.map((a) => a.role)).toEqual(["ceo", "market-analyst", "content-social", "customer-voice", "finance-tracker", "tech-lead", "release-tracker"]);
+    expect(snapshot?.agents.find((a) => a.role === "market-analyst")?.name).toBe("Market Analyst");
+    expect(snapshot?.agents.some((a) => /claude-(opus|sonnet|haiku)-4|claude-3/.test(a.model ?? ""))).toBe(false);
     expect(snapshot?.routines.every((r) => typeof r.id === "string" && r.id.startsWith("rt_"))).toBe(true);
   });
 

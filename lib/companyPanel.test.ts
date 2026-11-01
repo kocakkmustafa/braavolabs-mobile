@@ -9,6 +9,8 @@ import {
   formatTokenCount,
   latestPanelSnapshot,
   routineCommandKey,
+  routineOutcomeKey,
+  ROUTINE_OUTCOMES,
   routinesForDisplay,
 } from "./companyPanel";
 
@@ -131,5 +133,21 @@ describe("quick action commands", () => {
     expect(agentCommandKey(c, [a, b, c])).toBe("Editor");
     expect(agentCommandKey(a, [a, b, c])).toBe("a1");
     expect(agentCommandKey(b, [a, b, c])).toBe("b1");
+  });
+});
+
+describe("routine outcome labels", () => {
+  it("maps every daemon outcome to a key translated in all six dictionaries", async () => {
+    // i18n.ts pulls in react-native; read the dictionaries as text instead.
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const source = readFileSync(resolve(process.cwd(), "lib/i18n.ts"), "utf8");
+    for (const outcome of ROUTINE_OUTCOMES) {
+      const key = routineOutcomeKey(outcome)!;
+      const values = [...source.matchAll(new RegExp(`"${key.replace(/\./g, "\\.")}": "([^"]+)"`, "g"))].map((m) => m[1]);
+      expect(values).toHaveLength(6);
+      expect(new Set(values).size).toBe(6);
+    }
+    expect(routineOutcomeKey("something-new")).toBeNull();
   });
 });
