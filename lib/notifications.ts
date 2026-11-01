@@ -381,7 +381,38 @@ export function resolveNotificationRoute(
       const id = safeId(data.id);
       return id ? `/companies/${id}` : "/(tabs)/companies";
     }
+    // Daemon chat finding (FK-14) — local notification from FindingBanner.
+    case "relay-chat": {
+      const id = safeId(data.id);
+      return id ? `/companion/chat/${id}` : "/companion";
+    }
     default:
       return null;
+  }
+}
+
+/**
+ * Local notification for a daemon chat finding (FK-14). NEVER asks for
+ * permission: it only reads the current status and posts when the user has
+ * already granted notifications (the push opt-in flow owns the prompt).
+ * Returns whether a notification was posted. Uses the existing
+ * expo-notifications module — no new native module or permission.
+ */
+export async function presentFindingNotification(
+  title: string,
+  body: string,
+  sessionId: string,
+): Promise<boolean> {
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== "granted") return false;
+    await Notifications.scheduleNotificationAsync({
+      content: { title, body, data: { kind: "relay-chat", id: sessionId } },
+      trigger: null,
+    });
+    return true;
+  } catch (e) {
+    captureException(e, { source: "notifications.presentFindingNotification" });
+    return false;
   }
 }

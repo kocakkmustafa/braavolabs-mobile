@@ -10,7 +10,7 @@
  * choose this mode) to short-circuit every call with canned data —
  * useful for browsing the UI without a backend.
  */
-import { t } from "./i18n";
+import { getLocale, t } from "./i18n";
 import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
 import { parseApprovalDecision } from "./approvalDecision";
 import { normalizeRiskEvents } from "./riskEvents";
@@ -509,6 +509,14 @@ const MOCK_RELAY_SESSIONS: RelaySession[] = [
     status: "active",
     createdAt: new Date(Date.now() - 3 * 3600000).toISOString(),
   },
+  // Daemon chat (plan 1.4): `braavo daemon run --relay` registers this label.
+  {
+    sessionId: "mock-relay-chat-1",
+    surface: "cli",
+    label: "Braavo chat · mac-mini",
+    status: "active",
+    createdAt: new Date(Date.now() - 30 * 60000).toISOString(),
+  },
 ];
 
 /** Scripted event stream per mock session, seq starting at 1 (poll returns
@@ -533,7 +541,66 @@ const MOCK_RELAY_EVENTS: Record<string, SessionEvent[]> = {
     { sessionId: "mock-relay-cli-1", seq: 2, ts: new Date().toISOString(), type: "audit", summary: "Session started from ~/projects/api" },
     { sessionId: "mock-relay-cli-1", seq: 3, ts: new Date().toISOString(), type: "status", state: "ended" },
   ],
+  // One finished daemon chat turn, streamed the way the daemon sends it.
+  "mock-relay-chat-1": [
+    { sessionId: "mock-relay-chat-1", seq: 1, ts: new Date().toISOString(), type: "status", state: "idle" },
+    { sessionId: "mock-relay-chat-1", seq: 2, ts: new Date().toISOString(), type: "status", state: "running" },
+    { sessionId: "mock-relay-chat-1", seq: 3, ts: new Date().toISOString(), type: "output", textB64: base64Encode("Your computer is ") },
+    { sessionId: "mock-relay-chat-1", seq: 4, ts: new Date().toISOString(), type: "output", textB64: base64Encode("answering with a local model.") },
+    { sessionId: "mock-relay-chat-1", seq: 5, ts: new Date().toISOString(), type: "agent-turn", summary: "Your computer is answering with a local model." },
+    { sessionId: "mock-relay-chat-1", seq: 6, ts: new Date().toISOString(), type: "status", state: "idle" },
+    // Opt-in (plan 2.7): only delivered to a poll with include=panel-snapshot.
+    // Placeholder: the poll swaps in mockPanelSnapshot() in the app's language.
+    { sessionId: "mock-relay-chat-1", seq: 7, ts: new Date().toISOString(), type: "panel-snapshot", company: { name: "Acme Studio" }, agents: [], routines: [], month: { inputTokens: 0, outputTokens: 0 } },
+    // FK-14: a finding, posted by the daemon as an audit line.
+    { sessionId: "mock-relay-chat-1", seq: 8, ts: new Date().toISOString(), type: "audit", summary: "{finding}" },
+  ],
 };
+
+/** The seven starter agents the founder approved (K1–K3), named the way
+ *  `braavo company init` names them for the company's language. Models follow
+ *  K3: the user's own key or a local model; one agent still needs setup. */
+function mockPanelSnapshot(seq: number, tr: boolean): SessionEvent {
+  const n = (en: string, trName: string) => (tr ? trName : en);
+  const at = (minutes: number) => new Date(Date.now() + minutes * 60000).toISOString();
+  return {
+    sessionId: "mock-relay-chat-1",
+    seq,
+    ts: new Date().toISOString(),
+    type: "panel-snapshot",
+    company: { name: "Acme Studio" },
+    agents: [
+      { id: "ag_ceo", name: n("General Manager", "Genel Müdür"), role: "ceo", managerId: null, model: "ANTHROPIC/claude-opus-5-5", effort: "medium", status: "idle", runsThisMonth: 12 },
+      { id: "ag_market", name: n("Market Analyst", "Pazar Analisti"), role: "market-analyst", managerId: "ag_ceo", model: "OLLAMA/qwen3:8b", effort: "low", status: "running", runsThisMonth: 31 },
+      { id: "ag_content", name: n("Content and Social Media Lead", "İçerik ve Sosyal Medya Sorumlusu"), role: "content-social", managerId: "ag_ceo", model: "ANTHROPIC/claude-sonnet-5-5", effort: "medium", status: "idle", runsThisMonth: 6 },
+      { id: "ag_voice", name: n("Customer Voice Analyst", "Müşteri Sesi Analisti"), role: "customer-voice", managerId: "ag_content", model: "OLLAMA/qwen3:8b", effort: "low", status: "idle", runsThisMonth: 9 },
+      { id: "ag_finance", name: n("Finance Tracker", "Finans Takipçisi"), role: "finance-tracker", managerId: "ag_ceo", model: null, effort: null, status: "error", runsThisMonth: 0 },
+      { id: "ag_tech", name: n("Technical Lead", "Teknik Lider"), role: "tech-lead", managerId: "ag_ceo", model: "ANTHROPIC/claude-opus-5-5", effort: "high", status: "paused", runsThisMonth: 4 },
+      { id: "ag_release", name: n("Release and Dependency Tracker", "Sürüm ve Bağımlılık Takipçisi"), role: "release-tracker", managerId: "ag_tech", model: "ANTHROPIC/claude-haiku-5-5", effort: "low", status: "idle", runsThisMonth: 14 },
+    ],
+    routines: [
+      { id: "rt_0b6f2c1e-6d0a-4c43-9f3e-2a7d51c8e901", name: n("Watch competitors", "Rakipleri izle"), agentId: "ag_market", nextFireAt: at(45), lastOutcome: "changed" },
+      { id: "rt_5e9a7d44-1f2b-4b8e-8c6a-93d0f4b2a1c7", name: n("Weekly digest", "Haftalık özet"), agentId: "ag_ceo", nextFireAt: at(60 * 21), lastOutcome: "ran" },
+      { id: "rt_8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f", name: n("Daily finance check", "Günlük finans kontrolü"), agentId: "ag_finance", nextFireAt: at(60 * 20), lastOutcome: "failed" },
+      { id: "rt_2f3e4d5c-6b7a-4980-8a1b-2c3d4e5f6a7b", name: n("Release watch", "Sürüm takibi"), agentId: "ag_release", nextFireAt: at(60 * 5), lastOutcome: "no-change" },
+    ],
+    month: { inputTokens: 182_400, outputTokens: 41_250 },
+  } as SessionEvent;
+}
+
+/** Fixture events in the app's language (company panel, finding line). */
+function localizeMockEvent(e: SessionEvent): SessionEvent {
+  const tr = getLocale() === "tr";
+  if (e.type === "panel-snapshot") return mockPanelSnapshot(e.seq, tr);
+  if (e.type === "audit" && e.summary === "{finding}") {
+    return { ...e, summary: tr ? "Pazar Analisti: 1 değişiklik: Pro plan fiyatı 19 → 24 USD" : "Market Analyst: 1 change: Pro plan price 19 → 24 USD" };
+  }
+  return e;
+}
+
+/** Opt-in event types the mock relay withholds unless the poll asks for them
+ *  (mirrors the relay's deliverableTo/parseIncludedEventTypes). */
+const MOCK_RELAY_OPT_IN_TYPES = new Set(["panel-snapshot"]);
 
 // Whether a mock session's poll should ever report `ended: true` once its
 // scripted fixture is fully consumed. The desktop session ends on a pending
@@ -543,6 +610,7 @@ const MOCK_RELAY_EVENTS: Record<string, SessionEvent[]> = {
 const MOCK_RELAY_ENDS_ON_FIXTURE_EXHAUSTED: Record<string, boolean> = {
   "mock-relay-desktop-1": false,
   "mock-relay-cli-1": true,
+  "mock-relay-chat-1": false,
 };
 let mockPushSession = 0;
 const mockPushToken = (sessionId: string) => `mock.${base64Encode(JSON.stringify({ pushSessionId: sessionId })).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_")}.mock`;
@@ -661,7 +729,7 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     return {
       stepCount: 4,
       provider: "ANTHROPIC",
-      model: "claude-sonnet-4-20250514",
+      model: "claude-sonnet-5-5",
       lowUsd: 0.03,
       highUsd: 0.1,
       perStepUsd: 0.015,
@@ -692,7 +760,7 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
         "The run stopped because a step couldn't reach the external service it needed. This is usually a temporary network issue or a missing credential.",
       suggestedFix: "Check the integration's API key in Settings, then rerun the pipeline.",
       provider: "ANTHROPIC",
-      model: "claude-sonnet-4-20250514",
+      model: "claude-sonnet-5-5",
       generatedByAi: true,
     } as unknown as T;
   }
@@ -722,7 +790,12 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     const id = path.split("/")[3] ?? "";
     const after = Number(new URL(`http://x${path}`).searchParams.get("after") ?? "0");
     const fixture = MOCK_RELAY_EVENTS[id] ?? [];
-    const events = fixture.filter((e) => e.seq > after);
+    const included = new Set(
+      (new URL(`http://x${path}`).searchParams.get("include") ?? "").split(",").map((v) => v.trim()),
+    );
+    const events = fixture
+      .filter((e) => e.seq > after && (!MOCK_RELAY_OPT_IN_TYPES.has(e.type) || included.has(e.type)))
+      .map(localizeMockEvent);
     const lastSeq = fixture.length > 0 ? fixture[fixture.length - 1]!.seq : after;
     const fixtureExhausted = fixture.length > 0 && after >= lastSeq;
     const ended = fixtureExhausted && (MOCK_RELAY_ENDS_ON_FIXTURE_EXHAUSTED[id] ?? true);
@@ -1319,9 +1392,24 @@ export const api = {
   // the last seq already rendered; the server returns only events with
   // seq > after. lib/companion.ts's nextPollAfter/shouldStopPolling/
   // mergeSessionEvents hold the client-side bookkeeping for this loop.
-  pollRelayEvents: (token: string, sessionId: string, after: number, opts?: { signal?: AbortSignal }) =>
+  //
+  // `include` opts into extra event types (today only "panel-snapshot", for
+  // daemon chat sessions — plan 2.7). The relay's `lastSeq` advances past
+  // events a client did not ask for, so the cursor logic is unchanged.
+  // Callers run `events` through sanitizeSessionEvents (lib/companion.ts):
+  // types this build does not know are dropped there.
+  pollRelayEvents: (
+    token: string,
+    sessionId: string,
+    after: number,
+    opts?: { signal?: AbortSignal; include?: readonly string[] },
+  ) =>
     apiFetch<RelayEventsPoll>(
-      `/relay/sessions/${sessionId}/events/poll?after=${after}`,
+      `/relay/sessions/${sessionId}/events/poll?after=${after}${
+        opts?.include && opts.include.length > 0
+          ? `&include=${encodeURIComponent(opts.include.join(","))}`
+          : ""
+      }`,
       { token, signal: opts?.signal },
     ),
   sendRelayCommand: (

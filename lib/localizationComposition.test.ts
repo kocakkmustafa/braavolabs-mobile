@@ -174,6 +174,7 @@ function rootHarness(localeReady: Promise<void>) {
     "react-native-safe-area-context": { SafeAreaProvider: "SafeAreaProvider" },
     "expo-status-bar": { StatusBar: "StatusBar" },
     "expo-notifications": { setBadgeCountAsync: vi.fn().mockResolvedValue(undefined) },
+    "../components/FindingBanner": { FindingBanner: "FindingBanner" },
   };
   runInNewContext(compile("app/_layout.tsx"), {
     exports, console,

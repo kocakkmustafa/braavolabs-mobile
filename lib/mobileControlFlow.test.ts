@@ -14,6 +14,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 import { api, ApiError, OfflineBlockedError, setAuthSessionAccessor, setOfflineModeAccessor } from "./api";
 import { SUPPORTED_LOCALES, setLocale, t, errorMessage } from "./i18n";
 import * as protocol from "./companion";
+import * as relayChat from "./relayChat";
 import { companionMotion, companionMotionStatus, runMotion } from "./brandMotion";
 import { currency } from "./format";
 
@@ -68,7 +69,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     useCallback: (fn: () => Promise<void>) => { if (slot > 0 && !load) load = fn; return fn; },
     useMemo: (fn: () => unknown) => fn(), useEffect: vi.fn(),
     useFocusPoll: (fn: () => Promise<void>, opts: { enabled: boolean }) => { load = fn; pollEnabled = opts.enabled; },
-    api, ApiError, OfflineBlockedError, errorMessage, ...protocol,
+    api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat,
     companionMotion, companionMotionStatus, runMotion, currency,
     withOfflineFallback: async (action: () => Promise<unknown>) => ({ ran: true, result: await action() }),
     Haptics: { notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },

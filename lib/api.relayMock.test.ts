@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeAll } from "vitest";
  * dynamic import() inside beforeAll (after setting the var) does that,
  * since vitest gives each test file its own module registry.
  */
-vi.mock("./i18n", () => ({ t: (k: string) => k }));
+vi.mock("./i18n", () => ({ t: (k: string) => k, getLocale: () => "en" }));
 
 let api: typeof import("./api")["api"];
 
@@ -61,5 +61,41 @@ describe("Relay companion MOCK_MODE fixtures", () => {
     expect(steer.success).toBe(true);
     expect(approve.success).toBe(true);
     expect(kill.success).toBe(true);
+  });
+
+  it("ships a daemon chat session whose stream reduces to one finished answer", async () => {
+    const { isDaemonChatSession, buildDaemonChatView } = await import("./relayChat");
+    const { sessions } = await api.listRelaySessions("mock-token");
+    const chat = sessions.find(isDaemonChatSession);
+    expect(chat?.sessionId).toBe("mock-relay-chat-1");
+    const poll = await api.pollRelayEvents("mock-token", chat!.sessionId, 0);
+    const view = buildDaemonChatView(poll.events, [], { ended: poll.ended });
+    expect(view.running).toBe(false);
+    expect(view.bubbles).toEqual([
+      expect.objectContaining({ kind: "assistant", state: "done", text: "Your computer is answering with a local model." }),
+    ]);
+  });
+
+  it("withholds the opt-in panel-snapshot unless the poll includes it; lastSeq advances either way", async () => {
+    const { latestPanelSnapshot } = await import("./companyPanel");
+    const plain = await api.pollRelayEvents("mock-token", "mock-relay-chat-1", 0);
+    expect(plain.events.some((e) => e.type === "panel-snapshot")).toBe(false);
+    const opted = await api.pollRelayEvents("mock-token", "mock-relay-chat-1", 0, { include: ["panel-snapshot"] });
+    expect(plain.lastSeq).toBe(opted.lastSeq);
+    const snapshot = latestPanelSnapshot(opted.events);
+    expect(snapshot?.company.name).toBe("Acme Studio");
+    // The founder's seven starter agents (K1–K3), on current models only.
+    expect(snapshot?.agents.map((a) => a.role)).toEqual(["ceo", "market-analyst", "content-social", "customer-voice", "finance-tracker", "tech-lead", "release-tracker"]);
+    expect(snapshot?.agents.find((a) => a.role === "market-analyst")?.name).toBe("Market Analyst");
+    expect(snapshot?.agents.some((a) => /claude-(opus|sonnet|haiku)-4|claude-3/.test(a.model ?? ""))).toBe(false);
+    expect(snapshot?.routines.every((r) => typeof r.id === "string" && r.id.startsWith("rt_"))).toBe(true);
+  });
+
+  it("ships a finding audit on the daemon chat session (FK-14)", async () => {
+    const { newFindingEvents, parseFinding } = await import("./relayChat");
+    const poll = await api.pollRelayEvents("mock-token", "mock-relay-chat-1", 0);
+    const findings = newFindingEvents(poll.events, 0);
+    expect(findings).toHaveLength(1);
+    expect(parseFinding(findings[0]!.summary).source).toBe("Market Analyst");
   });
 });

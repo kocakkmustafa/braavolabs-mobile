@@ -173,3 +173,43 @@ describe("relayStatusTone", () => {
     expect(relayStatusTone("ended")).toBe("muted");
   });
 });
+
+describe("unknown / malformed relay events are skipped safely", () => {
+  it("sanitizeSessionEvents keeps known well-formed events only", async () => {
+    const { sanitizeSessionEvents, isBaseSessionEvent } = await import("./companion");
+    const raw = [
+      { sessionId: "s", seq: 1, ts: "t", type: "status", state: "running" },
+      { sessionId: "s", seq: 2, ts: "t", type: "brand-new-type", foo: 1 },
+      { sessionId: "s", seq: 3, ts: "t", type: "agent-turn" }, // summary missing
+      { sessionId: "s", seq: "4", ts: "t", type: "audit", summary: "x" }, // seq not a number
+      { sessionId: "s", seq: 5, ts: "t", type: "audit", summary: "finding" },
+      {
+        sessionId: "s", seq: 6, ts: "t", type: "panel-snapshot", company: { name: "Acme" },
+        agents: [{ id: "a", name: "A", role: "r", managerId: null, model: null, effort: null, status: "idle", runsThisMonth: 0 }],
+        routines: [], month: { inputTokens: 1, outputTokens: 2 },
+      },
+      { sessionId: "s", seq: 7, ts: "t", type: "panel-snapshot", company: { name: "Bad" }, agents: [{ id: "a" }], routines: [], month: { inputTokens: 0, outputTokens: 0 } },
+      null,
+      42,
+    ];
+    const kept = sanitizeSessionEvents(raw);
+    expect(kept.map((e) => e.seq)).toEqual([1, 5, 6]);
+    expect(kept.filter(isBaseSessionEvent).map((e) => e.seq)).toEqual([1, 5]);
+    expect(sanitizeSessionEvents(undefined)).toEqual([]);
+  });
+
+  it("summarizeEvent never throws and returns '' for a type it does not know", () => {
+    const unknown = { sessionId: "s", seq: 1, ts: "t", type: "future" } as unknown as SessionEvent;
+    expect(summarizeEvent(unknown)).toBe("");
+  });
+});
+
+describe("mergeSessionEvents de-duplicates within one page", () => {
+  it("keeps the first occurrence of a repeated seq in the incoming page", () => {
+    const a: SessionEvent = { sessionId: "s", seq: 2, ts: "t", type: "audit", summary: "first" };
+    const b: SessionEvent = { sessionId: "s", seq: 2, ts: "t", type: "audit", summary: "dup" };
+    const merged = mergeSessionEvents([], [a, b]);
+    expect(merged).toHaveLength(1);
+    expect(summarizeEvent(merged[0]!)).toBe("first");
+  });
+});
