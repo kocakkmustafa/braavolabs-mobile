@@ -307,7 +307,10 @@ export default function DaemonChatScreen() {
     if (!canSendChat(view, ended, Date.now())) return;
     // Apple 5.1.2(i): a chat turn sends user text to an AI model — same
     // consent gate as the cloud chat and the companion steer.
+    // The draft stays and the notice says why, so dismissing the sheet never
+    // looks like a message that silently went nowhere.
     if (aiConsentAt === null) {
+      setNotice(t("relayChat.needsConsent"));
       setConsentSheetVisible(true);
       return;
     }
