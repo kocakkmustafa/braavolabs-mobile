@@ -23,7 +23,14 @@
  * touched by anything here.
  */
 
-import { base64ToBytes, mergeSessionEvents, type RelaySession, type SessionEvent } from "./companion";
+import {
+  base64ToBytes,
+  mergeSessionEvents,
+  sanitizeSessionEvents,
+  type AuditEvent,
+  type RelaySession,
+  type SessionEvent,
+} from "./companion";
 
 // ─── Recognising a daemon chat session ──────────────────────────────────────
 
@@ -66,15 +73,22 @@ export type ChatInput =
   | { kind: "model"; model: string; wire: string }
   /** "/model" with a missing or malformed PROVIDER/model argument. */
   | { kind: "model-usage" }
+  /** A daemon company command (/company, /findings, /run, /pause, /resume) —
+   *  answered as a normal chat turn, never by a model (plan 2.7). */
+  | { kind: "company"; wire: string }
   | { kind: "message"; wire: string };
 
-const MODEL_ID = /^[^\s/]+\/\S+$/;
+const COMPANY_COMMAND = /^\/(company|findings|run|pause|resume)(?:\s+([\s\S]+))?$/i;
+
+const MODEL_ID = /^([A-Za-z_]+)\/(\S{1,200})$/;
 
 /**
  * Classify what the user typed. The length cap is checked on the trimmed
  * text — the relay schema is `z.string().trim().max(4000)`, so this is the
  * exact rule the server applies. Commands are recognised only as the WHOLE
- * message; the command word is case-insensitive and sent normalised.
+ * message; the command word is case-insensitive and sent normalised. The
+ * daemon only accepts upper-case provider ids (`/model ANTHROPIC/…`,
+ * relay-chat.ts), so the provider part is upper-cased; the model is kept.
  */
 export function parseChatInput(raw: string): ChatInput {
   const text = raw.trim();
@@ -85,9 +99,16 @@ export function parseChatInput(raw: string): ChatInput {
   if (/^\/new$/i.test(text)) return { kind: "new", wire: "/new" };
   const model = /^\/model(?:\s+([\s\S]*))?$/i.exec(text);
   if (model) {
-    const arg = (model[1] ?? "").trim();
-    if (!MODEL_ID.test(arg)) return { kind: "model-usage" };
-    return { kind: "model", model: arg, wire: `/model ${arg}` };
+    const id = MODEL_ID.exec((model[1] ?? "").trim());
+    if (!id) return { kind: "model-usage" };
+    const normalised = `${id[1]!.toUpperCase()}/${id[2]}`;
+    return { kind: "model", model: normalised, wire: `/model ${normalised}` };
+  }
+  const company = COMPANY_COMMAND.exec(text);
+  if (company) {
+    // The daemon matches the command word in lower case; keep the argument.
+    const arg = (company[2] ?? "").trim();
+    return { kind: "company", wire: arg ? `/${company[1]!.toLowerCase()} ${arg}` : `/${company[1]!.toLowerCase()}` };
   }
   return { kind: "message", wire: text };
 }
@@ -174,7 +195,7 @@ export function decodeOutputChunks(chunksB64: string[], stream = false): string 
 export interface LocalChatEntry {
   id: string;
   text: string;
-  kind: "message" | "new" | "model";
+  kind: "message" | "new" | "model" | "company";
   afterSeq: number;
   at: number;
   failed?: boolean;
@@ -187,7 +208,7 @@ export type ChatBubble =
       kind: "user";
       id: string;
       text: string;
-      command: "new" | "model" | null;
+      command: "new" | "model" | "company" | null;
       failed: boolean;
     }
   | {
@@ -248,7 +269,8 @@ export function buildDaemonChatView(
   local: LocalChatEntry[],
   opts: { ended?: boolean } = {},
 ): DaemonChatView {
-  const ordered = mergeSessionEvents([], events);
+  // Unknown or malformed events (a newer relay/daemon) are skipped here.
+  const ordered = mergeSessionEvents([], sanitizeSessionEvents(events));
   const assistant: Extract<ChatBubble, { kind: "assistant" }>[] = [];
   let open: OpenTurn | null = null;
   let lastState: "running" | "idle" | "ended" | null = null;
@@ -334,7 +356,10 @@ export function buildDaemonChatView(
   );
   keyed.sort((a, b) => a.key - b.key || a.order - b.order);
 
-  const lastMessage = [...sortedLocal].reverse().find((e) => e.kind === "message" && !e.failed);
+  // A company command gets a turn back too (text, no model), so it is awaited.
+  const lastMessage = [...sortedLocal]
+    .reverse()
+    .find((e) => (e.kind === "message" || e.kind === "company") && !e.failed);
   const awaitingReply =
     !ended && !running && lastMessage !== undefined && lastSeq <= lastMessage.afterSeq;
 
@@ -375,4 +400,79 @@ export function canSendChat(
 /** The stop control is offered while a turn is in flight or being awaited. */
 export function canStopChat(view: Pick<DaemonChatView, "running" | "awaitingReply">, ended: boolean): boolean {
   return !ended && (view.running || view.awaitingReply);
+}
+
+// ─── Persisting the phone's sent messages ───────────────────────────────────
+
+/** Per-session cap for sent messages kept on the device. */
+export const MAX_STORED_SENT = 200;
+
+export function capSentEntries(entries: LocalChatEntry[]): LocalChatEntry[] {
+  return entries.length > MAX_STORED_SENT ? entries.slice(-MAX_STORED_SENT) : entries;
+}
+
+function isStoredEntry(v: unknown): v is LocalChatEntry {
+  if (typeof v !== "object" || v === null) return false;
+  const e = v as Record<string, unknown>;
+  return (
+    typeof e.id === "string" &&
+    typeof e.text === "string" &&
+    (e.kind === "message" || e.kind === "new" || e.kind === "model" || e.kind === "company") &&
+    typeof e.afterSeq === "number" && Number.isFinite(e.afterSeq) &&
+    typeof e.at === "number" && Number.isFinite(e.at) &&
+    (e.failed === undefined || typeof e.failed === "boolean")
+  );
+}
+
+/** Parse what lib/relayChatStorage.ts stored. Corrupt or foreign data yields
+ *  [] (or just the valid entries) instead of throwing. */
+export function parseStoredSentEntries(raw: string | null | undefined): LocalChatEntry[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return capSentEntries(parsed.filter(isStoredEntry));
+  } catch {
+    return [];
+  }
+}
+
+export function serializeSentEntries(entries: LocalChatEntry[]): string {
+  return JSON.stringify(capSentEntries(entries));
+}
+
+// ─── Findings (FK-14) ───────────────────────────────────────────────────────
+
+/** `audit` events newer than `afterSeq`, oldest first. The daemon posts a
+ *  finding as an audit line ("Market Analyst: 1 change: …"). */
+export function newFindingEvents(events: readonly unknown[], afterSeq: number): AuditEvent[] {
+  return mergeSessionEvents([], sanitizeSessionEvents(events)).filter(
+    (e): e is AuditEvent => e.type === "audit" && e.seq > afterSeq,
+  );
+}
+
+/** "Market Analyst: 1 change: price up" → { source: "Market Analyst",
+ *  text: "1 change: price up" }. No "title: " prefix → source null. */
+export function parseFinding(summary: string): { source: string | null; text: string } {
+  const trimmed = summary.trim();
+  const idx = trimmed.indexOf(": ");
+  if (idx > 0 && idx <= 80) {
+    return { source: trimmed.slice(0, idx).trim(), text: trimmed.slice(idx + 2).trim() };
+  }
+  return { source: null, text: trimmed };
+}
+
+/**
+ * One watcher step for a daemon chat session. `seen` is the last finding seq
+ * already surfaced (null = never watched on this device). The first watch
+ * only sets the baseline — old findings are not replayed as new — and the
+ * cursor always advances to the page's lastSeq.
+ */
+export function stepFindingWatch(
+  seen: number | null,
+  poll: { events: readonly unknown[]; lastSeq: number },
+): { findings: AuditEvent[]; nextSeen: number } {
+  const last = Number.isFinite(poll.lastSeq) ? poll.lastSeq : seen ?? 0;
+  if (seen === null) return { findings: [], nextSeen: last };
+  return { findings: newFindingEvents(poll.events, seen), nextSeen: Math.max(seen, last) };
 }

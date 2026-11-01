@@ -6,7 +6,14 @@ import {
   buildDaemonChatView,
   canSendChat,
   canStopChat,
+  capSentEntries,
   daemonChatHost,
+  MAX_STORED_SENT,
+  newFindingEvents,
+  parseFinding,
+  parseStoredSentEntries,
+  serializeSentEntries,
+  stepFindingWatch,
   decodeOutputChunks,
   isAwaitingStale,
   isDaemonChatSession,
@@ -79,10 +86,11 @@ describe("parseChatInput", () => {
     expect(parseChatInput("start /new")).toEqual({ kind: "message", wire: "start /new" });
   });
 
-  it("recognises /model PROVIDER/model and normalises spacing", () => {
+  it("recognises /model PROVIDER/model, upper-cases the provider (daemon rule) and normalises spacing", () => {
     expect(parseChatInput("/model anthropic/claude-sonnet-5")).toEqual({
-      kind: "model", model: "anthropic/claude-sonnet-5", wire: "/model anthropic/claude-sonnet-5",
+      kind: "model", model: "ANTHROPIC/claude-sonnet-5", wire: "/model ANTHROPIC/claude-sonnet-5",
     });
+    expect(parseChatInput("/model LM_STUDIO/qwen/qwen3-8b")).toMatchObject({ wire: "/model LM_STUDIO/qwen/qwen3-8b" });
     expect(parseChatInput("/Model   OLLAMA/llama3.2:3b ")).toEqual({
       kind: "model", model: "OLLAMA/llama3.2:3b", wire: "/model OLLAMA/llama3.2:3b",
     });
@@ -93,6 +101,20 @@ describe("parseChatInput", () => {
     expect(parseChatInput("/model gpt-5")).toEqual({ kind: "model-usage" });
     expect(parseChatInput("/model /x")).toEqual({ kind: "model-usage" });
     expect(parseChatInput("/model a/b c")).toEqual({ kind: "model-usage" });
+    expect(parseChatInput("/model open-ai/gpt")).toEqual({ kind: "model-usage" }); // daemon: [A-Z_]+
+  });
+
+  it("classifies the daemon's company commands, lower-casing only the command word", () => {
+    expect(parseChatInput("/company")).toEqual({ kind: "company", wire: "/company" });
+    expect(parseChatInput("/Findings market-analyst")).toEqual({ kind: "company", wire: "/findings market-analyst" });
+    expect(parseChatInput("/run  Competitor Watch ")).toEqual({ kind: "company", wire: "/run Competitor Watch" });
+    expect(parseChatInput("/PAUSE Market Analyst")).toEqual({ kind: "company", wire: "/pause Market Analyst" });
+    expect(parseChatInput("/resume Social")).toEqual({ kind: "company", wire: "/resume Social" });
+    expect(parseChatInput("/companyx")).toEqual({ kind: "message", wire: "/companyx" });
+  });
+
+  it("awaits the reply to a company command like a normal message", () => {
+    expect(buildDaemonChatView([idle(3)], [msg("c", "/company", 3, 5, { kind: "company" })]).awaitingReply).toBe(true);
   });
 
   it("leaves other slash text as a normal message", () => {
@@ -198,6 +220,8 @@ describe("buildDaemonChatView", () => {
     const inOrder = [running(1), out(2, "A"), out(3, "B"), out(4, "C"), turn(5, "ABC"), idle(6)];
     const shuffled = [out(4, "C"), idle(6), running(1), out(3, "B"), turn(5, "ABC"), out(2, "A"), out(3, "B")];
     expect(buildDaemonChatView(shuffled, [])).toEqual(buildDaemonChatView(inOrder, []));
+    // A duplicate chunk inside one page is rendered once while streaming.
+    expect(buildDaemonChatView([running(1), out(2, "A"), out(2, "A"), out(3, "B")], []).bubbles[0]).toMatchObject({ text: "AB" });
     const live = buildDaemonChatView([out(3, "B"), running(1), out(2, "A")], []);
     expect(live.bubbles[0]).toMatchObject({ text: "AB", state: "streaming" });
   });
@@ -243,6 +267,31 @@ describe("buildDaemonChatView", () => {
     expect(v2.bubbles[0]).toMatchObject({ state: "stopped" });
   });
 
+  it("skips event types it does not know and malformed known events, safely", () => {
+    const unknown = [
+      running(1),
+      { sessionId: SID, seq: 2, ts, type: "future-thing", payload: { x: 1 } },
+      { sessionId: SID, seq: 3, ts, type: "output" }, // textB64 missing
+      { sessionId: SID, seq: 4, ts, type: "status", state: "sleeping" },
+      null,
+      "garbage",
+      out(5, "ok"),
+      turn(6, "ok"),
+      idle(7),
+    ] as unknown as SessionEvent[];
+    const v = buildDaemonChatView(unknown, []);
+    expect(v.bubbles).toEqual([{ kind: "assistant", id: "a1", seq: 1, text: "ok", state: "done", partial: "" }]);
+    expect(v.running).toBe(false);
+  });
+
+  it("ignores panel-snapshot events in the chat timeline", () => {
+    const snap = {
+      sessionId: SID, seq: 2, ts, type: "panel-snapshot", company: { name: "Acme" }, agents: [], routines: [],
+      month: { inputTokens: 0, outputTokens: 0 },
+    } as SessionEvent;
+    expect(buildDaemonChatView([idle(1), snap], []).bubbles).toEqual([]);
+  });
+
   it("ignores audit and approval-request events", () => {
     const v = buildDaemonChatView(
       [
@@ -277,5 +326,58 @@ describe("composer gating", () => {
     expect(canStopChat({ ...base, running: true }, false)).toBe(true);
     expect(canStopChat({ ...base, awaitingReply: true }, false)).toBe(true);
     expect(canStopChat({ ...base, running: true }, true)).toBe(false);
+  });
+});
+
+describe("sent-message persistence helpers", () => {
+  it("round-trips entries and caps at MAX_STORED_SENT (newest kept)", () => {
+    const many = Array.from({ length: MAX_STORED_SENT + 5 }, (_, i) => msg(`u${i}`, `m${i}`, i, i));
+    const capped = capSentEntries(many);
+    expect(capped).toHaveLength(MAX_STORED_SENT);
+    expect(capped[0]!.id).toBe("u5");
+    expect(parseStoredSentEntries(serializeSentEntries(many))).toEqual(capped);
+  });
+
+  it("drops corrupt storage instead of throwing", () => {
+    expect(parseStoredSentEntries(null)).toEqual([]);
+    expect(parseStoredSentEntries("{not json")).toEqual([]);
+    expect(parseStoredSentEntries(JSON.stringify({ a: 1 }))).toEqual([]);
+    const mixed = JSON.stringify([msg("ok", "hi", 1, 1), { id: 3 }, { ...msg("bad", "x", 1, 1), kind: "other" }]);
+    expect(parseStoredSentEntries(mixed).map((e) => e.id)).toEqual(["ok"]);
+  });
+});
+
+describe("findings (FK-14)", () => {
+  const audit = (seq: number, summary: string): SessionEvent => ({ sessionId: SID, seq, ts, type: "audit", summary });
+
+  it("returns only audit events newer than the cursor, oldest first, de-duplicated", () => {
+    const events = [audit(9, "B: two"), out(3, "x"), audit(2, "A: one"), audit(9, "B: two"), audit(12, "C: three")];
+    expect(newFindingEvents(events, 2).map((e) => e.seq)).toEqual([9, 12]);
+    expect(newFindingEvents(events, 12)).toEqual([]);
+    expect(newFindingEvents([{ type: "audit", seq: 1 }, null], 0)).toEqual([]); // malformed skipped
+  });
+
+  it("splits the agent title from the finding text", () => {
+    expect(parseFinding("Market Analyst: 1 change: Pro plan 19 → 24")).toEqual({
+      source: "Market Analyst", text: "1 change: Pro plan 19 → 24",
+    });
+    expect(parseFinding("  plain line  ")).toEqual({ source: null, text: "plain line" });
+    expect(parseFinding(": leading")).toEqual({ source: null, text: ": leading" });
+  });
+});
+
+describe("stepFindingWatch", () => {
+  const audit = (seq: number, summary: string): SessionEvent => ({ sessionId: SID, seq, ts, type: "audit", summary });
+
+  it("sets a silent baseline on first watch", () => {
+    expect(stepFindingWatch(null, { events: [audit(3, "A: old")], lastSeq: 9 })).toEqual({ findings: [], nextSeen: 9 });
+  });
+
+  it("surfaces new findings and advances the cursor monotonically", () => {
+    const r = stepFindingWatch(9, { events: [out(10, "x"), audit(11, "A: new")], lastSeq: 12 });
+    expect(r.findings.map((f) => f.seq)).toEqual([11]);
+    expect(r.nextSeen).toBe(12);
+    expect(stepFindingWatch(12, { events: [], lastSeq: Number.NaN }).nextSeen).toBe(12);
+    expect(stepFindingWatch(12, { events: [], lastSeq: 5 }).nextSeen).toBe(12);
   });
 });
