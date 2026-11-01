@@ -21,7 +21,7 @@ const reviewedCopy = {
     "deleteAccount.bullet2": "Son üyeyseniz şirketler, bu şirketlerin saklanan entegrasyon kimlik bilgileri, iş akışı kayıtları ve kiracı etkinlik kayıtları silinir.",
     "deleteAccount.bullet3": "Başka üyeler kalırsa ortak çalışma alanı verileri, hesap ayrıntıları içerebilen etkinlik kayıtları ve mağaza abonelik kayıtları kiracıda kalır."
   },
-  "es": {
+  "es-419": {
     "deleteAccount.warning": "Tu cuenta de usuario se eliminará de forma permanente. Si eres el último miembro, también se eliminarán tu tenant y sus empresas. Esta acción no se puede deshacer.",
     "deleteAccount.whatErased": "Qué ocurre",
     "deleteAccount.bullet1": "Se eliminan tu registro de usuario, incluidos los datos de inicio de sesión, y los registros de dispositivos vinculados a ti.",
@@ -79,7 +79,7 @@ function compileScreen(text: string) {
 }
 const screenCode = compileScreen(screenSource);
 const messages = parse(messageSource);
-const variables = new Set(["EN", "TR", "ES", "DE", "FR", "AR", "DICTIONARIES", "STORE_NAME", "STORE_CONSOLE", "PLACEHOLDER_RE"]);
+const variables = new Set(["EN", "TR", "ES", "PT_BR", "DE", "FR", "JA", "AR", "IT", "KO", "ID", "PL", "HI", "ZH_HANS", "DICTIONARIES", "STORE_NAME", "STORE_CONSOLE", "PLACEHOLDER_RE"]);
 const functions = new Set(["interpolate", "t", "messageForApiStatus", "errorMessage"]);
 const declarations = messages.statements.filter(node =>
   ts.isVariableStatement(node)

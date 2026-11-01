@@ -24,10 +24,18 @@ const ids = ["approvals", "risks", "default"];
 const names = {
   en: ["Approvals", "Risk Shield", "Activity"],
   tr: ["Onaylar", "Risk Kalkanı", "Etkinlik"],
-  es: ["Aprobaciones", "Escudo de riesgo", "Actividad"],
+  "es-419": ["Aprobaciones", "Escudo de riesgo", "Actividad"],
+  "pt-BR": ["Aprovações", "Escudo de Risco", "Atividade"],
   de: ["Freigaben", "Risikoschild", "Aktivität"],
   fr: ["Approbations", "Bouclier de risque", "Activité"],
+  ja: ["承認", "リスクシールド", "アクティビティ"],
   ar: ["الموافقات", "درع المخاطر", "النشاط"],
+  it: ["Approvazioni", "Scudo rischi", "Attività"],
+  ko: ["승인", "리스크 실드", "활동"],
+  id: ["Persetujuan", "Perisai Risiko", "Aktivitas"],
+  pl: ["Zatwierdzenia", "Tarcza ryzyka", "Aktywność"],
+  hi: ["मंज़ूरियाँ", "रिस्क शील्ड", "गतिविधि"],
+  "zh-Hans": ["审批", "风险防护", "活动"],
 };
 
 beforeEach(() => {

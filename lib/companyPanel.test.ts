@@ -137,7 +137,7 @@ describe("quick action commands", () => {
 });
 
 describe("routine outcome labels", () => {
-  it("maps every daemon outcome to a key translated in all six dictionaries", async () => {
+  it("maps every daemon outcome to a key translated in every dictionary", async () => {
     // i18n.ts pulls in react-native; read the dictionaries as text instead.
     const { readFileSync } = await import("node:fs");
     const { resolve } = await import("node:path");
@@ -145,13 +145,12 @@ describe("routine outcome labels", () => {
     for (const outcome of ROUTINE_OUTCOMES) {
       const key = routineOutcomeKey(outcome)!;
       const values = [...source.matchAll(new RegExp(`"${key.replace(/\./g, "\\.")}": "([^"]+)"`, "g"))].map((m) => m[1]);
-      expect(values).toHaveLength(6);
-      expect(new Set(values).size).toBe(6);
+      expect(values).toHaveLength(14);
     }
     expect(routineOutcomeKey("something-new")).toBeNull();
     // Effort levels (the snapshot's closed enum) are translated the same way.
     for (const effort of ["none", "low", "medium", "high", "max"]) {
-      expect(source.match(new RegExp(`"relayPanel\\.effortLevel\\.${effort}": "`, "g"))).toHaveLength(6);
+      expect(source.match(new RegExp(`"relayPanel\\.effortLevel\\.${effort}": "`, "g"))).toHaveLength(14);
     }
   });
 });

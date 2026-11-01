@@ -232,8 +232,16 @@ describe("actual OAuth row provider visibility", () => {
 
 const passwordLabels: Record<Locale, readonly [string, string]> = {
   en: ["Show password", "Hide password"], tr: ["Şifreyi göster", "Şifreyi gizle"],
-  es: ["Mostrar contraseña", "Ocultar contraseña"], de: ["Passwort anzeigen", "Passwort ausblenden"],
+  "es-419": ["Mostrar contraseña", "Ocultar contraseña"], de: ["Passwort anzeigen", "Passwort ausblenden"],
   fr: ["Afficher le mot de passe", "Masquer le mot de passe"], ar: ["إظهار كلمة المرور", "إخفاء كلمة المرور"],
+  "pt-BR": ["Mostrar senha", "Ocultar senha"],
+  ja: ["パスワードを表示", "パスワードを非表示"],
+  it: ["Mostra password", "Nascondi password"],
+  ko: ["비밀번호 표시", "비밀번호 숨기기"],
+  id: ["Tampilkan kata sandi", "Sembunyikan kata sandi"],
+  pl: ["Pokaż hasło", "Ukryj hasło"],
+  hi: ["पासवर्ड दिखाएँ", "पासवर्ड छिपाएँ"],
+  "zh-Hans": ["显示密码", "隐藏密码"],
 };
 function screenFixture(name: keyof typeof screenCode, os: OS, locale: Locale) {
   setLocale(locale, { persist: false });
@@ -255,7 +263,8 @@ describe("actual auth password controls", () => {
   it.each(SUPPORTED_LOCALES)("%s owns both labels rather than using fallback", locale => {
     const file = source("lib/i18n.ts");
     const entries = file.statements.filter(ts.isVariableStatement).flatMap(statement => statement.declarationList.declarations);
-    const dictionary = entries.find(entry => entry.name.getText(file).toLowerCase() === locale)?.initializer;
+    const constant = ({ "es-419": "ES", "pt-BR": "PT_BR", "zh-Hans": "ZH_HANS" } as Record<string, string>)[locale] ?? locale.toUpperCase();
+    const dictionary = entries.find(entry => entry.name.getText(file) === constant)?.initializer;
     expect(dictionary && ts.isObjectLiteralExpression(dictionary)).toBe(true);
     if (!dictionary || !ts.isObjectLiteralExpression(dictionary)) throw Error("Missing literal dictionary");
     for (const [index, key] of ["auth.showPassword", "auth.hidePassword"].entries()) {
