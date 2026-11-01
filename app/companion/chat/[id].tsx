@@ -19,9 +19,19 @@ import {
   killCommand,
   mergeSessionEvents,
   nextPollAfter,
+  sanitizeSessionEvents,
   shouldStopPolling,
   steerCommand,
 } from "../../../lib/companion";
+import { PANEL_INCLUDE, latestPanelSnapshot } from "../../../lib/companyPanel";
+import {
+  clearSessionHistory,
+  getSent,
+  hydrateSent,
+  isSentHydrated,
+  subscribeSent,
+  updateSent,
+} from "../../../lib/relayChatStorage";
 import {
   MAX_CHAT_MESSAGE_CHARS,
   buildDaemonChatView,
@@ -58,10 +68,9 @@ const POLL_IDLE_MS = 2500;
 /** Show the remaining-characters counter once the draft gets close. */
 const COUNTER_FROM = MAX_CHAT_MESSAGE_CHARS - 500;
 
-// The relay does not echo user turns back, so what the phone sent lives
-// here for the app's lifetime — leaving and re-opening the chat keeps the
-// user's side of the thread. Never persisted to disk.
-const localEntriesBySession = new Map<string, LocalChatEntry[]>();
+// The relay does not echo user turns back, so what the phone sent is kept
+// on the device per session (lib/relayChatStorage.ts: last 200, AsyncStorage,
+// cleared when the session ends and on sign-out).
 
 function IconSend({ color }: { color: string }) {
   return (
@@ -97,7 +106,9 @@ function Bubble({
         ? t("relayChat.cmdNew")
         : bubble.command === "model"
           ? t("relayChat.cmdModel")
-          : null;
+          : bubble.command === "company"
+            ? t("relayPanel.title")
+            : null;
     return (
       <View style={{ alignItems: "flex-end", gap: 4 }}>
         <Pressable
@@ -191,9 +202,8 @@ export default function DaemonChatScreen() {
   const [ended, setEnded] = useState(false);
   const [loadedOnce, setLoadedOnce] = useState(false);
   const [pollFailures, setPollFailures] = useState(0);
-  const [local, setLocalState] = useState<LocalChatEntry[]>(
-    () => (sessionId ? localEntriesBySession.get(sessionId) ?? [] : []),
-  );
+  const [local, setLocalState] = useState<LocalChatEntry[]>(() => (sessionId ? getSent(sessionId) : []));
+  const [sentReady, setSentReady] = useState(() => (sessionId ? isSentHydrated(sessionId) : true));
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [stopBusy, setStopBusy] = useState(false);
@@ -203,13 +213,21 @@ export default function DaemonChatScreen() {
   const sendingRef = useRef(false);
   const scrollRef = useRef<ScrollView | null>(null);
 
+  // Mirror the shared per-session thread (the Company screen adds to it too).
+  useEffect(() => {
+    if (!sessionId) return;
+    const off = subscribeSent((id) => {
+      if (id !== sessionId) return;
+      setLocalState(getSent(sessionId));
+      setSentReady(isSentHydrated(sessionId));
+    });
+    void hydrateSent(sessionId);
+    return off;
+  }, [sessionId]);
+
   const setLocal = useCallback(
     (update: (prev: LocalChatEntry[]) => LocalChatEntry[]) => {
-      setLocalState((prev) => {
-        const next = update(prev);
-        if (sessionId) localEntriesBySession.set(sessionId, next);
-        return next;
-      });
+      if (sessionId) updateSent(sessionId, update);
     },
     [sessionId],
   );
@@ -220,9 +238,12 @@ export default function DaemonChatScreen() {
     if (!token || !sessionId || pollingRef.current) return;
     pollingRef.current = true;
     try {
-      const result = await api.pollRelayEvents(token, sessionId, afterRef.current);
+      // Daemon chat sessions opt into the company panel snapshot (plan 2.7).
+      const result = await api.pollRelayEvents(token, sessionId, afterRef.current, { include: PANEL_INCLUDE });
       afterRef.current = nextPollAfter(afterRef.current, result);
-      if (result.events.length > 0) setEvents((prev) => mergeSessionEvents(prev, result.events));
+      // Unknown or malformed types (a newer relay/daemon) are dropped here.
+      const known = sanitizeSessionEvents(result.events);
+      if (known.length > 0) setEvents((prev) => mergeSessionEvents(prev, known));
       if (shouldStopPolling(result)) setEnded(true);
       setPollFailures(0);
     } catch {
@@ -234,6 +255,15 @@ export default function DaemonChatScreen() {
       setLoadedOnce(true);
     }
   }, [token, sessionId]);
+
+  const snapshot = useMemo(() => latestPanelSnapshot(events), [events]);
+  const ready = loadedOnce && sentReady;
+
+  // The session ended: its thread is no longer kept on the device. What is
+  // on screen stays visible until the user leaves (memory only).
+  useEffect(() => {
+    if (ended && sessionId) void clearSessionHistory(sessionId);
+  }, [ended, sessionId]);
 
   const live = view.running || view.awaitingReply;
   useFocusPoll(poll, {
@@ -262,7 +292,7 @@ export default function DaemonChatScreen() {
   const tooLong = trimmedLength > MAX_CHAT_MESSAGE_CHARS;
 
   const send = async () => {
-    if (!token || !sessionId || sendingRef.current || !loadedOnce) return;
+    if (!token || !sessionId || sendingRef.current || !ready) return;
     const parsed = parseChatInput(draft);
     if (parsed.kind === "empty") return;
     if (parsed.kind === "too-long") {
@@ -343,6 +373,14 @@ export default function DaemonChatScreen() {
     router.push(`/companion/${sessionId}?${q.toString()}` as never);
   };
 
+  const openCompany = () => {
+    if (!sessionId) return;
+    const q = new URLSearchParams();
+    if (params.label) q.set("label", params.label);
+    q.set("from", "chat");
+    router.push(`/companion/company/${sessionId}?${q.toString()}` as never);
+  };
+
   const host = daemonChatHost(params.label);
   const statusLine = ended
     ? t("companion.status.ended")
@@ -359,8 +397,8 @@ export default function DaemonChatScreen() {
   const showCounter = trimmedLength >= COUNTER_FROM;
   // Wait for the first poll so a new message is anchored after the real
   // latest seq (see LocalChatEntry.afterSeq).
-  const sendDisabled = !loadedOnce || !sendAllowed || trimmedLength === 0;
-  const showStop = loadedOnce && stopAllowed && !(view.awaitingReply && stale);
+  const sendDisabled = !ready || !sendAllowed || trimmedLength === 0;
+  const showStop = ready && stopAllowed && !(view.awaitingReply && stale);
 
   return (
     <KeyboardAvoidingView
@@ -398,6 +436,24 @@ export default function DaemonChatScreen() {
           </View>
         }
         trailing={
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Pressable
+            onPress={openCompany}
+            accessibilityRole="button"
+            accessibilityLabel={snapshot ? `${t("relayPanel.title")}: ${snapshot.company.name}` : t("relayPanel.title")}
+            style={{
+              paddingVertical: 7,
+              paddingHorizontal: 11,
+              borderRadius: 999,
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.glassBorder,
+            }}
+          >
+            <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 12, color: colors.textPrimary }}>
+              {t("relayPanel.title")}
+            </Text>
+          </Pressable>
           <Pressable
             onPress={openActivity}
             accessibilityRole="button"
@@ -415,6 +471,7 @@ export default function DaemonChatScreen() {
               {t("relayChat.openActivity")}
             </Text>
           </Pressable>
+          </View>
         }
       />
 
@@ -425,7 +482,7 @@ export default function DaemonChatScreen() {
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
       >
-        {!loadedOnce ? (
+        {!ready ? (
           <View style={{ gap: 12 }}>
             <Skeleton height={44} radius={14} />
             <Skeleton height={80} radius={14} />
@@ -463,7 +520,7 @@ export default function DaemonChatScreen() {
           ))
         )}
 
-        {loadedOnce && view.awaitingReply ? (
+        {ready && view.awaitingReply ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             {!stale ? <StatusDot status="running" size={6} ping /> : null}
             <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: stale ? colors.warning : colors.textFaint }}>
