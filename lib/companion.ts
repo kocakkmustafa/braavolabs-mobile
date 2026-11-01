@@ -58,13 +58,52 @@ export interface StatusEvent extends SessionEventBase {
   state: RelaySessionStatus;
 }
 
-/** Discriminated union of every event the poll endpoint can return. */
+export type PanelAgentStatus = "idle" | "running" | "waiting" | "error" | "paused";
+export type PanelEffort = "none" | "low" | "medium" | "high" | "max";
+
+export interface PanelSnapshotAgent {
+  id: string;
+  name: string;
+  role: string;
+  managerId: string | null;
+  /** `PROVIDER/model`, or null while the agent still needs a key or local model. */
+  model: string | null;
+  effort: PanelEffort | null;
+  status: PanelAgentStatus;
+  runsThisMonth: number;
+}
+export interface PanelSnapshotRoutine {
+  name: string;
+  agentId: string;
+  nextFireAt: string | null;
+  lastOutcome: string | null;
+}
+/** Company panel from a local daemon (plan 2.7). OPT-IN: the relay only
+ *  delivers it to a poll that passes `include=panel-snapshot`. Never carries
+ *  prompts, transcripts or keys (relay protocol PanelSnapshotEventSchema). */
+export interface PanelSnapshotEvent extends SessionEventBase {
+  type: "panel-snapshot";
+  company: { name: string };
+  agents: PanelSnapshotAgent[];
+  routines: PanelSnapshotRoutine[];
+  month: { inputTokens: number; outputTokens: number };
+}
+
+/** Discriminated union of every event this app understands. The wire may
+ *  carry more (a newer relay/daemon) — run raw poll pages through
+ *  sanitizeSessionEvents() so unknown or malformed events are dropped. */
 export type SessionEvent =
   | ApprovalRequestEvent
   | AgentTurnEvent
   | OutputEvent
   | AuditEvent
-  | StatusEvent;
+  | StatusEvent
+  | PanelSnapshotEvent;
+
+/** Event types every companion gets without opting in (relay BASE_EVENT_TYPES). */
+export const BASE_EVENT_TYPES = ["approval-request", "agent-turn", "output", "audit", "status"] as const;
+/** Opt-in event type name for the company panel snapshot. */
+export const PANEL_SNAPSHOT = "panel-snapshot";
 
 export interface RelayEventsPoll {
   events: SessionEvent[];
@@ -77,6 +116,66 @@ export type ControlCommand =
   | { type: "approve"; actionId: string }
   | { type: "reject"; actionId: string }
   | { type: "kill" };
+
+// ─── Wire validation — unknown / malformed events are dropped, never rendered ──
+
+const isStr = (v: unknown): v is string => typeof v === "string";
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isStrOrNull = (v: unknown) => v === null || isStr(v);
+const SESSION_STATES = new Set(["running", "idle", "ended"]);
+const AGENT_STATUSES = new Set(["idle", "running", "waiting", "error", "paused"]);
+const EFFORTS = new Set(["none", "low", "medium", "high", "max"]);
+
+function isPanelAgent(v: unknown): v is PanelSnapshotAgent {
+  return (
+    isRec(v) && isStr(v.id) && isStr(v.name) && isStr(v.role) && isStrOrNull(v.managerId) &&
+    isStrOrNull(v.model) && (v.effort === null || EFFORTS.has(v.effort as string)) &&
+    AGENT_STATUSES.has(v.status as string) && isNum(v.runsThisMonth)
+  );
+}
+function isPanelRoutine(v: unknown): v is PanelSnapshotRoutine {
+  return isRec(v) && isStr(v.name) && isStr(v.agentId) && isStrOrNull(v.nextFireAt) && isStrOrNull(v.lastOutcome);
+}
+
+/** True when `v` is an event this app knows, with the fields it needs. */
+export function isKnownSessionEvent(v: unknown): v is SessionEvent {
+  if (!isRec(v) || !isNum(v.seq)) return false;
+  switch (v.type) {
+    case "approval-request":
+      return isStr(v.actionId) && isStr(v.dialogText);
+    case "agent-turn":
+    case "audit":
+      return isStr(v.summary);
+    case "output":
+      return isStr(v.textB64);
+    case "status":
+      return SESSION_STATES.has(v.state as string);
+    case "panel-snapshot":
+      return (
+        isRec(v.company) && isStr(v.company.name) &&
+        Array.isArray(v.agents) && v.agents.every(isPanelAgent) &&
+        Array.isArray(v.routines) && v.routines.every(isPanelRoutine) &&
+        isRec(v.month) && isNum(v.month.inputTokens) && isNum(v.month.outputTokens)
+      );
+    default:
+      return false;
+  }
+}
+
+/** Keep only events this app understands. A newer relay or daemon may send
+ *  event types (or shapes) this build predates — they are skipped, so they
+ *  can never crash a reducer or render as garbage. The poll cursor still
+ *  advances past them (nextPollAfter uses the page's lastSeq). */
+export function sanitizeSessionEvents(events: readonly unknown[] | undefined | null): SessionEvent[] {
+  if (!Array.isArray(events)) return [];
+  return events.filter(isKnownSessionEvent);
+}
+
+/** Events the raw companion feed renders (no opt-in types like panel-snapshot). */
+export function isBaseSessionEvent(event: SessionEvent): boolean {
+  return (BASE_EVENT_TYPES as readonly string[]).includes(event.type);
+}
 
 // ─── Command builders — one seam so every caller sends the exact wire shape ──
 
@@ -133,7 +232,13 @@ export function mergeSessionEvents(
 ): SessionEvent[] {
   if (incoming.length === 0) return prev;
   const seen = new Set(prev.map((e) => e.seq));
-  const fresh = incoming.filter((e) => !seen.has(e.seq));
+  // Also de-duplicates WITHIN the incoming page (first occurrence wins) — a
+  // page that repeats a seq must not render the same chunk twice.
+  const fresh = incoming.filter((e) => {
+    if (seen.has(e.seq)) return false;
+    seen.add(e.seq);
+    return true;
+  });
   if (fresh.length === 0) return prev;
   return [...prev, ...fresh].sort((a, b) => a.seq - b.seq);
 }
@@ -155,6 +260,11 @@ export function summarizeEvent(event: SessionEvent): string {
       return event.state;
     case "output":
       return base64Decode(event.textB64);
+    case "panel-snapshot":
+      return event.company.name;
+    default:
+      // A type this build does not know (see sanitizeSessionEvents).
+      return "";
   }
 }
 

@@ -18,10 +18,12 @@ import { api, type SessionEvent } from "../../lib/api";
 import {
   approveCommand,
   base64Decode,
+  isBaseSessionEvent,
   killCommand,
   mergeSessionEvents,
   nextPollAfter,
   rejectCommand,
+  sanitizeSessionEvents,
   shouldStopPolling,
   steerCommand,
 } from "../../lib/companion";
@@ -159,6 +161,10 @@ function EventRow({
       </View>
     );
   }
+
+  // Opt-in / future types are never rendered in the raw feed (they are
+  // filtered out before render too — this keeps the switch total).
+  if (event.type !== "agent-turn" && event.type !== "audit" && event.type !== "status") return null;
 
   // agent-turn / audit / status — compact feed line.
   const icon = event.type === "agent-turn" ? "smart_toy" : event.type === "audit" ? "history" : "bolt";
@@ -305,8 +311,12 @@ export default function CompanionDetailScreen() {
     try {
       const result = await api.pollRelayEvents(token, sessionId, afterRef.current);
       afterRef.current = nextPollAfter(afterRef.current, result);
-      if (result.events.length > 0) {
-        setEvents((prev) => mergeSessionEvents(prev, result.events));
+      // Unknown or malformed event types (a newer relay/daemon) are skipped,
+      // as are opt-in types this feed does not render; the cursor above still
+      // moves past them.
+      const known = sanitizeSessionEvents(result.events).filter(isBaseSessionEvent);
+      if (known.length > 0) {
+        setEvents((prev) => mergeSessionEvents(prev, known));
       }
       if (shouldStopPolling(result)) setEnded(true);
     } finally {
