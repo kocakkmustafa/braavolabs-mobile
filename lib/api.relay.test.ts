@@ -46,6 +46,14 @@ describe("Relay companion api methods (Slice 3) — request shape", () => {
     expect(String(url)).toContain("/relay/sessions/sess-42/events/poll?after=7");
   });
 
+  it("pollRelayEvents opts into panel-snapshot only when asked (plan 2.7)", async () => {
+    fetchSpy.mockImplementation(async () => okJson({ events: [], lastSeq: 7, ended: false }));
+    await api.pollRelayEvents("tok-1", "sess-42", 7, { include: ["panel-snapshot"] });
+    await api.pollRelayEvents("tok-1", "sess-42", 7, { include: [] });
+    expect(String(fetchSpy.mock.calls[0]![0])).toMatch(/\/events\/poll\?after=7&include=panel-snapshot$/);
+    expect(String(fetchSpy.mock.calls[1]![0])).toMatch(/\/events\/poll\?after=7$/);
+  });
+
   it("sendRelayCommand(steer) -> POST /relay/sessions/:id/commands with the steer body", async () => {
     await api.sendRelayCommand("tok-1", "sess-42", steerCommand("focus on the failing test"));
     const [url, init] = fetchSpy.mock.calls[0]!;

@@ -75,4 +75,23 @@ describe("Relay companion MOCK_MODE fixtures", () => {
       expect.objectContaining({ kind: "assistant", state: "done", text: "Your computer is answering with a local model." }),
     ]);
   });
+
+  it("withholds the opt-in panel-snapshot unless the poll includes it; lastSeq advances either way", async () => {
+    const { latestPanelSnapshot } = await import("./companyPanel");
+    const plain = await api.pollRelayEvents("mock-token", "mock-relay-chat-1", 0);
+    expect(plain.events.some((e) => e.type === "panel-snapshot")).toBe(false);
+    const opted = await api.pollRelayEvents("mock-token", "mock-relay-chat-1", 0, { include: ["panel-snapshot"] });
+    expect(plain.lastSeq).toBe(opted.lastSeq);
+    const snapshot = latestPanelSnapshot(opted.events);
+    expect(snapshot?.company.name).toBe("Acme Studio");
+    expect(snapshot?.agents.length).toBeGreaterThan(0);
+  });
+
+  it("ships a finding audit on the daemon chat session (FK-14)", async () => {
+    const { newFindingEvents, parseFinding } = await import("./relayChat");
+    const poll = await api.pollRelayEvents("mock-token", "mock-relay-chat-1", 0);
+    const findings = newFindingEvents(poll.events, 0);
+    expect(findings).toHaveLength(1);
+    expect(parseFinding(findings[0]!.summary).source).toBe("Market Analyst");
+  });
 });

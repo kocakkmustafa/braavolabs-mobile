@@ -453,8 +453,33 @@ const MOCK_RELAY_EVENTS: Record<string, SessionEvent[]> = {
     { sessionId: "mock-relay-chat-1", seq: 4, ts: new Date().toISOString(), type: "output", textB64: base64Encode("answering with a local model.") },
     { sessionId: "mock-relay-chat-1", seq: 5, ts: new Date().toISOString(), type: "agent-turn", summary: "Your computer is answering with a local model." },
     { sessionId: "mock-relay-chat-1", seq: 6, ts: new Date().toISOString(), type: "status", state: "idle" },
+    // Opt-in (plan 2.7): only delivered to a poll with include=panel-snapshot.
+    {
+      sessionId: "mock-relay-chat-1",
+      seq: 7,
+      ts: new Date().toISOString(),
+      type: "panel-snapshot",
+      company: { name: "Acme Studio" },
+      agents: [
+        { id: "ag_ceo", name: "CEO", role: "ceo", managerId: null, model: "ANTHROPIC/claude-sonnet-4-5", effort: "medium", status: "idle", runsThisMonth: 12 },
+        { id: "ag_market", name: "Market Analyst", role: "market-analyst", managerId: "ag_ceo", model: "OLLAMA/llama3.2", effort: null, status: "running", runsThisMonth: 31 },
+        { id: "ag_writer", name: "Writer", role: "writer", managerId: "ag_ceo", model: null, effort: null, status: "error", runsThisMonth: 0 },
+        { id: "ag_social", name: "Social", role: "social", managerId: "ag_writer", model: "OPENAI/gpt-5-mini", effort: "low", status: "paused", runsThisMonth: 4 },
+      ],
+      routines: [
+        { name: "Competitor watch", agentId: "ag_market", nextFireAt: new Date(Date.now() + 45 * 60000).toISOString(), lastOutcome: "changed" },
+        { name: "Weekly digest", agentId: "ag_writer", nextFireAt: null, lastOutcome: null },
+      ],
+      month: { inputTokens: 182_400, outputTokens: 41_250 },
+    },
+    // FK-14: a finding, posted by the daemon as an audit line.
+    { sessionId: "mock-relay-chat-1", seq: 8, ts: new Date().toISOString(), type: "audit", summary: "Market Analyst: 1 change: Pro plan price 19 → 24 USD" },
   ],
 };
+
+/** Opt-in event types the mock relay withholds unless the poll asks for them
+ *  (mirrors the relay's deliverableTo/parseIncludedEventTypes). */
+const MOCK_RELAY_OPT_IN_TYPES = new Set(["panel-snapshot"]);
 
 // Whether a mock session's poll should ever report `ended: true` once its
 // scripted fixture is fully consumed. The desktop session ends on a pending
@@ -641,7 +666,12 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     const id = path.split("/")[3] ?? "";
     const after = Number(new URL(`http://x${path}`).searchParams.get("after") ?? "0");
     const fixture = MOCK_RELAY_EVENTS[id] ?? [];
-    const events = fixture.filter((e) => e.seq > after);
+    const included = new Set(
+      (new URL(`http://x${path}`).searchParams.get("include") ?? "").split(",").map((v) => v.trim()),
+    );
+    const events = fixture.filter(
+      (e) => e.seq > after && (!MOCK_RELAY_OPT_IN_TYPES.has(e.type) || included.has(e.type)),
+    );
     const lastSeq = fixture.length > 0 ? fixture[fixture.length - 1]!.seq : after;
     const fixtureExhausted = fixture.length > 0 && after >= lastSeq;
     const ended = fixtureExhausted && (MOCK_RELAY_ENDS_ON_FIXTURE_EXHAUSTED[id] ?? true);
@@ -1186,9 +1216,24 @@ export const api = {
   // the last seq already rendered; the server returns only events with
   // seq > after. lib/companion.ts's nextPollAfter/shouldStopPolling/
   // mergeSessionEvents hold the client-side bookkeeping for this loop.
-  pollRelayEvents: (token: string, sessionId: string, after: number) =>
+  //
+  // `include` opts into extra event types (today only "panel-snapshot", for
+  // daemon chat sessions — plan 2.7). The relay's `lastSeq` advances past
+  // events a client did not ask for, so the cursor logic is unchanged.
+  // Callers run `events` through sanitizeSessionEvents (lib/companion.ts):
+  // types this build does not know are dropped there.
+  pollRelayEvents: (
+    token: string,
+    sessionId: string,
+    after: number,
+    opts?: { include?: readonly string[] },
+  ) =>
     apiFetch<RelayEventsPoll>(
-      `/relay/sessions/${sessionId}/events/poll?after=${after}`,
+      `/relay/sessions/${sessionId}/events/poll?after=${after}${
+        opts?.include && opts.include.length > 0
+          ? `&include=${encodeURIComponent(opts.include.join(","))}`
+          : ""
+      }`,
       { token },
     ),
   sendRelayCommand: (
