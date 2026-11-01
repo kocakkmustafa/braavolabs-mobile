@@ -467,8 +467,8 @@ const MOCK_RELAY_EVENTS: Record<string, SessionEvent[]> = {
         { id: "ag_social", name: "Social", role: "social", managerId: "ag_writer", model: "OPENAI/gpt-5-mini", effort: "low", status: "paused", runsThisMonth: 4 },
       ],
       routines: [
-        { name: "Competitor watch", agentId: "ag_market", nextFireAt: new Date(Date.now() + 45 * 60000).toISOString(), lastOutcome: "changed" },
-        { name: "Weekly digest", agentId: "ag_writer", nextFireAt: null, lastOutcome: null },
+        { id: "rt_0b6f2c1e-6d0a-4c43-9f3e-2a7d51c8e901", name: "Competitor watch", agentId: "ag_market", nextFireAt: new Date(Date.now() + 45 * 60000).toISOString(), lastOutcome: "changed" },
+        { id: "rt_5e9a7d44-1f2b-4b8e-8c6a-93d0f4b2a1c7", name: "Weekly digest", agentId: "ag_writer", nextFireAt: null, lastOutcome: null },
       ],
       month: { inputTokens: 182_400, outputTokens: 41_250 },
     },

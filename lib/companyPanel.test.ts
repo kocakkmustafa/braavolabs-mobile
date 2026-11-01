@@ -8,6 +8,7 @@ import {
   companyCommandText,
   formatTokenCount,
   latestPanelSnapshot,
+  routineCommandKey,
   routinesForDisplay,
 } from "./companyPanel";
 
@@ -105,6 +106,22 @@ describe("quick action commands", () => {
     expect(companyCommandText({ kind: "run", routine: "  a\n/new\tb " })).toBe("/run a /new b");
     expect(companyCommandText({ kind: "pause", agent: "   " })).toBeNull();
     expect(companyCommandText({ kind: "run", routine: "x".repeat(4000) })).toBeNull();
+  });
+
+  it("runs a routine by id when the snapshot has one, by name otherwise", () => {
+    const withId = { id: "rt_0b6f2c1e-6d0a-4c43-9f3e-2a7d51c8e901", name: "Competitor watch" };
+    expect(routineCommandKey(withId)).toBe("rt_0b6f2c1e-6d0a-4c43-9f3e-2a7d51c8e901");
+    expect(companyCommandText({ kind: "run", routine: routineCommandKey(withId) })).toBe("/run rt_0b6f2c1e-6d0a-4c43-9f3e-2a7d51c8e901");
+    expect(routineCommandKey({ name: " Weekly  digest " })).toBe("Weekly digest");
+    expect(routineCommandKey({ id: "  ", name: "Fallback" })).toBe("Fallback");
+  });
+
+  it("accepts snapshots with and without routine ids, rejects a non-string id", () => {
+    const base = { sessionId: "s", ts: "t", type: "panel-snapshot", company: { name: "A" }, agents: [], month: { inputTokens: 0, outputTokens: 0 } };
+    const r = { name: "R", agentId: "a", nextFireAt: null, lastOutcome: null };
+    expect(latestPanelSnapshot([{ ...base, seq: 1, routines: [{ ...r, id: "rt_1" }] }])?.routines[0]?.id).toBe("rt_1");
+    expect(latestPanelSnapshot([{ ...base, seq: 2, routines: [r] }])?.routines[0]?.id).toBeUndefined();
+    expect(latestPanelSnapshot([{ ...base, seq: 3, routines: [{ ...r, id: 7 }] }])).toBeNull();
   });
 
   it("addresses an agent by name, or by id when another agent shares the name", () => {

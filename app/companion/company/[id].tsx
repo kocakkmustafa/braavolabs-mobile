@@ -22,6 +22,7 @@ import {
   companyCommandText,
   formatTokenCount,
   latestPanelSnapshot,
+  routineCommandKey,
   routinesForDisplay,
   type CompanyAction,
   type PanelTone,
@@ -337,7 +338,7 @@ export default function CompanyPanelScreen() {
                 const last = r.lastOutcome ? t("relayPanel.lastOutcome", { outcome: r.lastOutcome }) : t("relayPanel.neverRan");
                 return (
                   <View
-                    key={`${r.name}-${i}`}
+                    key={r.id ?? `${r.name}-${i}`}
                     style={{
                       flexDirection: "row",
                       alignItems: "flex-start",
@@ -361,7 +362,7 @@ export default function CompanyPanelScreen() {
                     <Pill
                       label={t("relayPanel.actionRun")}
                       disabled={actionsDisabled}
-                      onPress={() => void runAction({ kind: "run", routine: r.name })}
+                      onPress={() => void runAction({ kind: "run", routine: routineCommandKey(r) })}
                     />
                   </View>
                 );

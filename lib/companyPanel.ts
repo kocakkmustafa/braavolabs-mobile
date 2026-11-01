@@ -184,6 +184,14 @@ export function companyCommandText(action: CompanyAction): string | null {
   return text.length <= MAX_CHAT_MESSAGE_CHARS ? text : null;
 }
 
+/** What `/run` should address: the routine's id when the snapshot carries
+ *  one (the daemon matches an id first, so duplicate names stay unambiguous),
+ *  otherwise its name (older daemons). */
+export function routineCommandKey(routine: Pick<PanelSnapshotRoutine, "id" | "name">): string {
+  const id = routine.id !== undefined ? oneLine(routine.id) : "";
+  return id || oneLine(routine.name);
+}
+
 /** What to send to address an agent: its name, unless another agent in the
  *  snapshot shares that name (case-insensitively) — then its id, which the
  *  daemon also accepts and which is unambiguous. */

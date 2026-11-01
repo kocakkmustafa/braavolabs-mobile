@@ -85,6 +85,7 @@ describe("Relay companion MOCK_MODE fixtures", () => {
     const snapshot = latestPanelSnapshot(opted.events);
     expect(snapshot?.company.name).toBe("Acme Studio");
     expect(snapshot?.agents.length).toBeGreaterThan(0);
+    expect(snapshot?.routines.every((r) => typeof r.id === "string" && r.id.startsWith("rt_"))).toBe(true);
   });
 
   it("ships a finding audit on the daemon chat session (FK-14)", async () => {

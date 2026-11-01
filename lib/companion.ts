@@ -73,6 +73,9 @@ export interface PanelSnapshotAgent {
   runsThisMonth: number;
 }
 export interface PanelSnapshotRoutine {
+  /** Structured id (`rt_<uuid>`). Optional: snapshots from daemons that
+   *  predate relay-snapshot 1c6e80d carry only the name. */
+  id?: string;
   name: string;
   agentId: string;
   nextFireAt: string | null;
@@ -135,7 +138,10 @@ function isPanelAgent(v: unknown): v is PanelSnapshotAgent {
   );
 }
 function isPanelRoutine(v: unknown): v is PanelSnapshotRoutine {
-  return isRec(v) && isStr(v.name) && isStr(v.agentId) && isStrOrNull(v.nextFireAt) && isStrOrNull(v.lastOutcome);
+  return (
+    isRec(v) && (v.id === undefined || isStr(v.id)) && isStr(v.name) && isStr(v.agentId) &&
+    isStrOrNull(v.nextFireAt) && isStrOrNull(v.lastOutcome)
+  );
 }
 
 /** True when `v` is an event this app knows, with the fields it needs. */
