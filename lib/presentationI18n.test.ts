@@ -18,10 +18,18 @@ import { getPalette } from "./palette";
 const expected = {
   en: ["Published", "Critical", "Unknown"],
   tr: ["Yayımlandı", "Kritik", "Bilinmiyor"],
-  es: ["Publicado", "Crítico", "Desconocido"],
+  "es-419": ["Publicado", "Crítico", "Desconocido"],
+  "pt-BR": ["Publicado", "Crítico", "Desconhecido"],
   de: ["Veröffentlicht", "Kritisch", "Unbekannt"],
   fr: ["Publié", "Critique", "Inconnu"],
+  ja: ["公開済み", "重大", "不明"],
   ar: ["منشور", "حرج", "غير معروف"],
+  it: ["Pubblicato", "Critico", "Sconosciuto"],
+  ko: ["게시됨", "심각", "알 수 없음"],
+  id: ["Dipublikasikan", "Kritis", "Tidak diketahui"],
+  pl: ["Opublikowane", "Krytyczne", "Nieznane"],
+  hi: ["प्रकाशित", "गंभीर", "अज्ञात"],
+  "zh-Hans": ["已发布", "严重", "未知"],
 };
 
 function dictionaries() {
@@ -30,7 +38,9 @@ function dictionaries() {
   for (const statement of source.statements) {
     if (!ts.isVariableStatement(statement)) continue;
     for (const declaration of statement.declarationList.declarations) {
-      const name = declaration.name.getText(source).toLowerCase();
+      // Dictionary constants map to locale codes (ES → es-419, PT_BR → pt-BR, ZH_HANS → zh-Hans).
+      const constant = declaration.name.getText(source);
+      const name = ({ ES: "es-419", PT_BR: "pt-BR", ZH_HANS: "zh-Hans" } as Record<string, string>)[constant] ?? constant.toLowerCase();
       if (!(name in expected) || !declaration.initializer || !ts.isObjectLiteralExpression(declaration.initializer)) continue;
       const entries = declaration.initializer.properties.map(property => {
         if (!ts.isPropertyAssignment(property) || !ts.isStringLiteral(property.name) || !ts.isStringLiteral(property.initializer)) {
@@ -45,14 +55,22 @@ function dictionaries() {
   return result;
 }
 
-describe("presentation labels and full six-locale parity", () => {
+describe("presentation labels and full locale parity", () => {
   it.each(([
     ["en", "Archived", "Steering queued"],
     ["tr", "Arşivlendi", "Yönlendirme sıraya alındı"],
-    ["es", "Archivado", "Instrucción en cola"],
+    ["es-419", "Archivado", "Instrucción en cola"],
     ["de", "Archiviert", "Anweisung eingereiht"],
     ["fr", "Archivé", "Instruction mise en attente"],
     ["ar", "مؤرشف", "تمت إضافة التوجيه إلى قائمة الانتظار"],
+    ["pt-BR", "Arquivado", "Direcionamento na fila"],
+    ["ja", "アーカイブ済み", "指示をキューに追加"],
+    ["it", "Archiviato", "Indicazione in coda"],
+    ["ko", "보관됨", "방향 지시 대기 중"],
+    ["id", "Diarsipkan", "Pengarahan diantrekan"],
+    ["pl", "Zarchiwizowane", "Wskazówka w kolejce"],
+    ["hi", "आर्काइव किया गया", "दिशा-निर्देश कतार में"],
+    ["zh-Hans", "已归档", "引导指令已排队"],
   ] as const).flatMap(([locale, archived, queued]) => [
     { locale, action: "company.archive", verb: archived },
     { locale, action: "run.steer", verb: queued },

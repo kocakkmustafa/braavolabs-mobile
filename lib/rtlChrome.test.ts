@@ -114,8 +114,8 @@ const settingsKeys = [
   "settings.compMotionTitle", "settings.compMotionSub", "settings.compRedactSub", "settings.compManagedNote",
   "settings.offline", "settings.offlineSubtitle",
 ];
-const expectedNames = ["English", "Türkçe", "Español", "Deutsch", "Français", "العربية"];
-const expectedEnglishNames = ["English", "Turkish", "Spanish", "German", "French", "Arabic · RTL"];
+const expectedNames = ["English", "Türkçe", "Español (Latinoamérica)", "Português (Brasil)", "Deutsch", "Français", "日本語", "العربية", "Italiano", "한국어", "Bahasa Indonesia", "Polski", "हिन्दी", "简体中文"];
+const expectedEnglishNames = ["English", "Turkish", "Spanish (Latin America)", "Portuguese (Brazil)", "German", "French", "Japanese", "Arabic · RTL", "Italian", "Korean", "Indonesian", "Polish", "Hindi", "Chinese (Simplified)"];
 
 function expectLeading(el: Element, mode: Mode) {
   expect(el.props.style.textAlign).toBe(mode.os === "web" ? undefined : "left");
@@ -248,7 +248,7 @@ describe("scoped native RTL chrome", () => {
     const radios = nodes(language.tree).filter(el => el.props.accessibilityRole === "radio");
     radios.forEach(el => el.props.onPress());
     expect(language.calls.setLocale.mock.calls).toEqual(SUPPORTED_LOCALES.map(code => [code]));
-    expect(language.calls.selection).toHaveBeenCalledTimes(6);
+    expect(language.calls.selection).toHaveBeenCalledTimes(SUPPORTED_LOCALES.length);
     expect(nodes(language.tree).filter(el => el.type === "Icon" && el.props.name === "check_circle")).toHaveLength(1);
     expect(nodes(language.tree).filter(el => el.type === "Icon" && el.props.name === "format_textdirection_r_to_l")).toHaveLength(locale === "ar" ? 0 : 1);
     radios.forEach(el => expect(el.props.style({ pressed: true })).toMatchObject({ minHeight: 52, paddingHorizontal: 14, paddingVertical: 14, flexDirection: "row", gap: 12, opacity: 0.7 }));

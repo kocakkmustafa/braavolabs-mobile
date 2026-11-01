@@ -22,6 +22,6 @@ describe("font license notices shipped with the mobile app", () => {
     expect(route).toContain('import fontNotices from "../../lib/fontNotices.json"');
     expect(route).toContain("Object.entries(fontNotices).map");
     expect(settings).toContain('router.push("/settings/font-licenses")');
-    expect(localeSource.match(/"settings\.fontLicenses":/g)).toHaveLength(6);
+    expect(localeSource.match(/"settings\.fontLicenses":/g)).toHaveLength(14);
   });
 });

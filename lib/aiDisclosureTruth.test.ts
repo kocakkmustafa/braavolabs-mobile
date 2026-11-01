@@ -42,10 +42,18 @@ describe("AI third-party disclosure", () => {
   it.each([
     ["en", /remote/i, /operator/i],
     ["tr", /uzak/i, /işleten/i],
-    ["es", /remot/i, /operador/i],
+    ["es-419", /remot/i, /operador/i],
+    ["pt-BR", /remot/i, /operador/i],
     ["de", /remote/i, /Betreiber/i],
     ["fr", /distant/i, /opérateur/i],
+    ["ja", /リモート/, /運営者/],
     ["ar", /بعيدة/, /المشغِّلة/],
+    ["it", /remot/i, /gestore/i],
+    ["ko", /원격/, /운영자/],
+    ["id", /jarak jauh/i, /operator/i],
+    ["pl", /zdaln/i, /operator/i],
+    ["hi", /रिमोट/, /संचालक/],
+    ["zh-Hans", /远程/, /运营方/],
   ] as const)("%s explains remote custom endpoint data sharing", (locale, remote, operator) => {
     expect(SUPPORTED_LOCALES).toContain(locale);
     setLocale(locale, { persist: false });
