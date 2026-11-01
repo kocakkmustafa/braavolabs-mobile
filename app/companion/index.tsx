@@ -6,6 +6,7 @@ import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type RelaySession } from "../../lib/api";
 import { relayStatusTone } from "../../lib/companion";
+import { daemonChatHost, isDaemonChatSession, splitDaemonChatSessions } from "../../lib/relayChat";
 
 import { timeAgo } from "../../lib/timeAgo";
 import { useT } from "../../lib/i18n";
@@ -25,7 +26,7 @@ import { EmptyState } from "../../components/EmptyState";
 
 
 
-function SessionRow({ session, onPress }: { session: RelaySession; onPress: () => void }) {
+function SessionRow({ session, onPress, chat = false }: { session: RelaySession; onPress: () => void; chat?: boolean }) {
   const { colors } = useTheme();
   const TONE_COLOR: Record<ReturnType<typeof relayStatusTone>, string> = {
     cyan: colors.cyanLight,
@@ -35,7 +36,9 @@ function SessionRow({ session, onPress }: { session: RelaySession; onPress: () =
   const t = useT();
   const tone = relayStatusTone(session.status);
   const statusLabel = t(`companion.status.${session.status}`);
-  const sub = [session.surface, session.cwd, timeAgo(session.createdAt)]
+  // Daemon chat rows (plan 1.4) lead with the host instead of the raw label.
+  const title = chat ? daemonChatHost(session.label) ?? t("relayChat.title") : session.label ?? session.surface;
+  const sub = (chat ? [t("relayChat.chatBadge"), timeAgo(session.createdAt)] : [session.surface, session.cwd, timeAgo(session.createdAt)])
     .filter(Boolean)
     .join(" · ");
 
@@ -47,7 +50,7 @@ function SessionRow({ session, onPress }: { session: RelaySession; onPress: () =
         onPress();
       }}
       accessibilityRole="button"
-      accessibilityLabel={`${session.label ?? session.surface}, ${statusLabel}`}
+      accessibilityLabel={`${chat ? `${t("relayChat.sectionTitle")}: ${title}` : title}, ${statusLabel}`}
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
         flexDirection: "row",
@@ -71,7 +74,7 @@ function SessionRow({ session, onPress }: { session: RelaySession; onPress: () =
           numberOfLines={1}
           style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textPrimary }}
         >
-          {session.label ?? session.surface}
+          {title}
         </Text>
         <Text
           numberOfLines={1}
@@ -134,10 +137,14 @@ export default function CompanionListScreen() {
     if (s.label) params.set("label", s.label);
     if (s.cwd) params.set("cwd", s.cwd);
     params.set("status", s.status);
-    router.push(`/companion/${s.sessionId}?${params.toString()}` as never);
+    // Daemon chat sessions open the chat view; the raw feed stays reachable
+    // from its header (Activity).
+    const base = isDaemonChatSession(s) ? "/companion/chat" : "/companion";
+    router.push(`${base}/${s.sessionId}?${params.toString()}` as never);
   };
 
   const running = sessions.filter((s) => s.status === "running").length;
+  const { chats, others } = splitDaemonChatSessions(sessions);
 
   return (
     <DrawerHost side="right">
@@ -156,11 +163,25 @@ export default function CompanionListScreen() {
               <Skeleton height={48} radius={10} />
             </View>
           ) : sessions.length === 0 ? (
-            <EmptyState
-              icon="devices"
-              title={t("companion.emptyTitle")}
-              description={t("companion.emptyDesc")}
-            />
+            <>
+              <EmptyState
+                icon="devices"
+                title={t("companion.emptyTitle")}
+                description={t("companion.emptyDesc")}
+              />
+              <Text
+                style={{
+                  fontFamily: "Inter_400Regular",
+                  fontSize: 13,
+                  color: colors.textFaint,
+                  lineHeight: 19,
+                  textAlign: "center",
+                  paddingHorizontal: 12,
+                }}
+              >
+                {t("relayChat.emptyHint")}
+              </Text>
+            </>
           ) : (
             <>
               {/* comp 02: one quiet summary line above the list */}
@@ -174,8 +195,21 @@ export default function CompanionListScreen() {
               >
                 {t("companion.summary", { total: String(sessions.length), running: String(running) })}
               </Text>
-              {sessions.map((s) => (
-                <SessionRow key={s.sessionId} session={s} onPress={() => openSession(s)} />
+              {/* Chat with your computer (plan 1.4): daemon chat sessions first. */}
+              <View style={{ paddingBottom: 12 }}>
+                <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 14.5, color: colors.textPrimary }}>
+                  {t("relayChat.sectionTitle")}
+                </Text>
+                <Text
+                  style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, color: colors.textMuted, lineHeight: 18, marginTop: 2 }}
+                >
+                  {chats.length > 0 ? t("relayChat.sectionDesc") : t("relayChat.emptyHint")}
+                </Text>
+              </View>
+              {[...chats, ...others].map((s, i) => (
+                <View key={s.sessionId} style={i === chats.length && chats.length > 0 ? { marginTop: 18 } : undefined}>
+                  <SessionRow session={s} chat={i < chats.length} onPress={() => openSession(s)} />
+                </View>
               ))}
             </>
           )}

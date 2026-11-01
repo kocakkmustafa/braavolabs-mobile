@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAppStore } from "../../lib/store";
@@ -18,10 +18,12 @@ import { api, type SessionEvent } from "../../lib/api";
 import {
   approveCommand,
   base64Decode,
+  isBaseSessionEvent,
   killCommand,
   mergeSessionEvents,
   nextPollAfter,
   rejectCommand,
+  sanitizeSessionEvents,
   shouldStopPolling,
   steerCommand,
 } from "../../lib/companion";
@@ -38,6 +40,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { BrandMascot } from "../../components/BrandMascot";
 import { companionMotion, companionMotionStatus } from "../../lib/brandMotion";
+import { isDaemonChatSession } from "../../lib/relayChat";
 
 // RN has no EventSource — this screen polls while the session is live,
 // exactly like app/runs/[id].tsx does for server-orchestrated runs (see
@@ -158,6 +161,10 @@ function EventRow({
       </View>
     );
   }
+
+  // Opt-in / future types are never rendered in the raw feed (they are
+  // filtered out before render too — this keeps the switch total).
+  if (event.type !== "agent-turn" && event.type !== "audit" && event.type !== "status") return null;
 
   // agent-turn / audit / status — compact feed line.
   const icon = event.type === "agent-turn" ? "smart_toy" : event.type === "audit" ? "history" : "bolt";
@@ -283,6 +290,7 @@ export default function CompanionDetailScreen() {
     status?: string;
   }>();
   const sessionId = params.id;
+  const router = useRouter();
   const token = useAppStore((s) => s.token);
   const approvalsOnPhone = useAppStore((s) => s.approvalsOnPhone);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
@@ -303,8 +311,12 @@ export default function CompanionDetailScreen() {
     try {
       const result = await api.pollRelayEvents(token, sessionId, afterRef.current);
       afterRef.current = nextPollAfter(afterRef.current, result);
-      if (result.events.length > 0) {
-        setEvents((prev) => mergeSessionEvents(prev, result.events));
+      // Unknown or malformed event types (a newer relay/daemon) are skipped,
+      // as are opt-in types this feed does not render; the cursor above still
+      // moves past them.
+      const known = sanitizeSessionEvents(result.events).filter(isBaseSessionEvent);
+      if (known.length > 0) {
+        setEvents((prev) => mergeSessionEvents(prev, known));
       }
       if (shouldStopPolling(result)) setEnded(true);
     } finally {
@@ -415,6 +427,18 @@ export default function CompanionDetailScreen() {
     ]);
   };
 
+  // Daemon chat session (plan 1.4) reached on its raw feed — offer the chat view.
+  const isDaemonChat = isDaemonChatSession({ label: params.label });
+  const openAsChat = () => {
+    if (!sessionId) return;
+    const q = new URLSearchParams();
+    q.set("surface", params.surface ?? "cli");
+    if (params.label) q.set("label", params.label);
+    if (params.cwd) q.set("cwd", params.cwd);
+    q.set("status", ended ? "ended" : liveStatus);
+    router.push(`/companion/chat/${sessionId}?${q.toString()}` as never);
+  };
+
   const headerTitle =
     params.label || (params.surface === "cli" ? t("companion.surfaceCli") : t("companion.surfaceDesktop"));
 
@@ -488,6 +512,28 @@ export default function CompanionDetailScreen() {
           </Pressable>
         }
       />
+
+      {isDaemonChat ? (
+        <View style={{ paddingHorizontal: 16, paddingBottom: 8, alignItems: "flex-start" }}>
+          <Pressable
+            onPress={openAsChat}
+            accessibilityRole="button"
+            accessibilityLabel={t("relayChat.openChat")}
+            style={{
+              paddingVertical: 7,
+              paddingHorizontal: 12,
+              borderRadius: 999,
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.glassBorder,
+            }}
+          >
+            <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 12.5, color: colors.textPrimary }}>
+              {t("relayChat.openChat")}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {loadedOnce && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingBottom: 8 }}>
