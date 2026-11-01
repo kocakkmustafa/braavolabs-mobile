@@ -149,5 +149,9 @@ describe("routine outcome labels", () => {
       expect(new Set(values).size).toBe(6);
     }
     expect(routineOutcomeKey("something-new")).toBeNull();
+    // Effort levels (the snapshot's closed enum) are translated the same way.
+    for (const effort of ["none", "low", "medium", "high", "max"]) {
+      expect(source.match(new RegExp(`"relayPanel\\.effortLevel\\.${effort}": "`, "g"))).toHaveLength(6);
+    }
   });
 });

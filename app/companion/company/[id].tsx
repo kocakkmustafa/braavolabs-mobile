@@ -202,7 +202,7 @@ export default function CompanyPanelScreen() {
     const tone = toneColor(agentStatusTone(agent.status));
     const toggle = agentToggle(agent.status);
     const key = agentCommandKey(agent, snapshot?.agents ?? []);
-    const meta = [agent.effort ? t("relayPanel.effort", { effort: agent.effort }) : null, t("relayPanel.runs", { count: agent.runsThisMonth })]
+    const meta = [agent.effort ? t("relayPanel.effort", { effort: t(`relayPanel.effortLevel.${agent.effort}`) }) : null, t("relayPanel.runs", { count: agent.runsThisMonth })]
       .filter(Boolean)
       .join(" · ");
     return (
