@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSMicrophoneUsageDescription": "يستخدم Braavolabs الميكروفون فقط أثناء إملاء رسالة.",
+    "NSSpeechRecognitionUsageDescription": "يحوّل Braavolabs إملاءك إلى نص باستخدام التعرف على الكلام في الهاتف، وعلى الجهاز نفسه إذا كان هاتفك يدعم ذلك."
+  }
+}

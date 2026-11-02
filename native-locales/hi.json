@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSMicrophoneUsageDescription": "Braavolabs माइक्रोफ़ोन का उपयोग सिर्फ़ तब करता है जब आप संदेश बोलकर लिखते हैं।",
+    "NSSpeechRecognitionUsageDescription": "Braavolabs फ़ोन की वाक् पहचान से आपकी बोली को टेक्स्ट में बदलता है; फ़ोन समर्थन करे तो डिवाइस पर ही।"
+  }
+}

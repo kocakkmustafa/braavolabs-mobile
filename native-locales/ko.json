@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSMicrophoneUsageDescription": "Braavolabs는 메시지를 받아쓰는 동안에만 마이크를 사용합니다.",
+    "NSSpeechRecognitionUsageDescription": "Braavolabs는 휴대폰의 음성 인식으로 받아쓰기를 텍스트로 바꿉니다. 지원되는 휴대폰에서는 기기에서 처리합니다."
+  }
+}
