@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSMicrophoneUsageDescription": "Braavolabs mikrofonu yalnızca bir mesajı dikte ederken kullanır.",
+    "NSSpeechRecognitionUsageDescription": "Braavolabs diktenizi telefonun konuşma tanımasıyla metne çevirir; telefonunuz destekliyorsa cihaz üzerinde."
+  }
+}

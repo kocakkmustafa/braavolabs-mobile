@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSMicrophoneUsageDescription": "Braavolabs 仅在你听写消息时使用麦克风。",
+    "NSSpeechRecognitionUsageDescription": "Braavolabs 使用手机的语音识别把你的听写转成文字；手机支持时在设备上完成。"
+  }
+}

@@ -50,6 +50,7 @@ import { BackHeader } from "../../../components/BackHeader";
 import { StatusDot } from "../../../components/StatusDot";
 import { Skeleton } from "../../../components/Skeleton";
 import { ReportOutputRow } from "../../../components/ReportOutput";
+import { MicButton, SpeakButton } from "../../../components/VoiceControls";
 
 /**
  * Daemon chat over the relay (plan 1.4): chat with the Braavo daemon on the
@@ -178,6 +179,7 @@ function Bubble({
       ) : null}
       {/* Apple 1.2 / Play AI-GC: the same visible report affordance the
           cloud chat shows under every AI answer. */}
+      {bubble.state !== "streaming" && !isError && bubble.text ? <SpeakButton text={bubble.text} /> : null}
       {bubble.state !== "streaming" && (bubble.text || bubble.partial) ? (
         <ReportOutputRow target={`relay-chat:${sessionId}:${bubble.seq}`} />
       ) : null}
@@ -599,6 +601,13 @@ export default function DaemonChatScreen() {
               >
                 {t("relayChat.counter", { length: trimmedLength, max: MAX_CHAT_MESSAGE_CHARS })}
               </Text>
+            ) : null}
+            {!showStop ? (
+              <MicButton
+                draft={draft}
+                onDraft={(v) => { setDraft(v); if (notice) setNotice(null); }}
+                onError={setNotice}
+              />
             ) : null}
             {showStop ? (
               <Pressable

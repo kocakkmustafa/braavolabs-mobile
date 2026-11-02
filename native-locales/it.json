@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSMicrophoneUsageDescription": "Braavolabs usa il microfono solo mentre detti un messaggio.",
+    "NSSpeechRecognitionUsageDescription": "Braavolabs trasforma la tua dettatura in testo con il riconoscimento vocale del telefono, sul dispositivo quando il telefono lo supporta."
+  }
+}

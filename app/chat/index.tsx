@@ -1,6 +1,7 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -22,6 +23,7 @@ import { useT } from "../../lib/i18n";
 import { BackHeader } from "../../components/BackHeader";
 import { DrawerHost } from "../../components/DrawerHost";
 import { ReportOutputRow } from "../../components/ReportOutput";
+import { MicButton, SpeakButton } from "../../components/VoiceControls";
 import { BrandMascot } from "../../components/BrandMascot";
 import { AskModelPicker } from "../../components/AskModelPicker";
 
@@ -335,6 +337,7 @@ export default function ChatScreen() {
                   {/* Apple 1.2 / Play AI-GC: a VISIBLE reporting affordance per
                       answer, using the same component + reason enum as run
                       output — a long-press-only path is not discoverable. */}
+                  <SpeakButton text={m.text} />
                   <ReportOutputRow target={`chat:${m.id}`} />
                 </View>
               ) : (
@@ -388,6 +391,7 @@ export default function ChatScreen() {
               }}
               accessibilityLabel={t("chat.placeholder")}
             />
+            <MicButton draft={draft} onDraft={setDraft} disabled={busy} onError={(message) => Alert.alert(t("voice.dictate"), message)} />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("chat.send")}

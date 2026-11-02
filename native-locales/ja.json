@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSMicrophoneUsageDescription": "Braavolabs はメッセージを音声入力している間だけマイクを使います。",
+    "NSSpeechRecognitionUsageDescription": "Braavolabs は端末の音声認識で音声入力を文字にします。対応端末では端末上で処理します。"
+  }
+}
