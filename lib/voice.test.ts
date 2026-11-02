@@ -41,12 +41,13 @@ describe("mobile voice helpers (plan 5.9)", () => {
     expect(speakable("## Plan\n- **Ship** `Monday`, see [notes](https://x.example)\n```\ncode\n```\nDone.")).toBe("Plan\nShip Monday, see notes\nDone.");
   });
 
-  it("offers dictation on iOS only and hides modules a build does not have", () => {
-    expect(DICTATION_PLATFORMS).toEqual(["ios"]);
+  it("offers dictation on iOS and Android and hides modules a build does not have", () => {
+    expect(DICTATION_PLATFORMS).toEqual(["ios", "android"]);
     const { mod } = fakeRecognition();
     const speech = { speak: vi.fn(), stop: vi.fn() } as unknown as SpeechModule;
     expect(loadVoiceModules("ios", { recognition: () => mod, speech: () => speech })).toEqual({ recognition: mod, speech });
-    expect(loadVoiceModules("android", { recognition: () => mod, speech: () => speech })).toEqual({ recognition: null, speech });
+    expect(loadVoiceModules("android", { recognition: () => mod, speech: () => speech })).toEqual({ recognition: mod, speech });
+    expect(loadVoiceModules("web", { recognition: () => mod, speech: () => speech })).toEqual({ recognition: null, speech });
     expect(loadVoiceModules("ios", { recognition: () => { throw new Error("Cannot find native module"); }, speech: () => undefined })).toEqual({ recognition: null, speech: null });
     expect(loadVoiceModules("ios", { recognition: () => fakeRecognition({ available: false }).mod, speech: () => speech }).recognition).toBeNull();
   });
@@ -126,7 +127,8 @@ describe("native permission texts", () => {
     expect(plugin[1].microphonePermission).toBe(JSON.parse(readFileSync(join(process.cwd(), "native-locales/en.json"), "utf8")).ios.NSMicrophoneUsageDescription);
   });
 
-  it("keeps the Android microphone blocked until the Data Safety form changes", () => {
-    expect(app.android.blockedPermissions).toContain("android.permission.RECORD_AUDIO");
+  it("declares the Android microphone for dictation and never blocks it", () => {
+    expect(app.android.permissions).toContain("android.permission.RECORD_AUDIO");
+    expect(app.android.blockedPermissions).not.toContain("android.permission.RECORD_AUDIO");
   });
 });
