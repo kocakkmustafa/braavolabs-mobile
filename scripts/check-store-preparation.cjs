@@ -18,6 +18,7 @@ function loadAuthority(root) {
     androidPackage: app.android.package,
     androidPermissions: app.android.permissions,
     androidBlocked: app.android.blockedPermissions,
+    androidDictation: /DICTATION_PLATFORMS[^=]*=\s*\[[^\]]*"android"/.test(read('lib/voice.ts')),
     sendsDeviceName: !/deviceName: null,/.test(read('lib/notifications.ts')),
     iapSourceHasPrice: /\b19[.,]99\b/.test(iap),
   };
@@ -74,8 +75,12 @@ function validateStoreForms(play, iap, authority) {
   add('play.noSharingClaimWithoutRationale', play.sharing.anyDataShared === true || play.dataTypes.every(x => x.shared === false) && play.sharing.rationale.length > 0);
   add('play.coversAccountAndPurchase', ['Email address', 'User IDs', 'Purchase history', 'Device or other IDs'].every(t => types.includes(t)));
   add('play.deletionAndTransit', play.overview.encryptedInTransit === true && play.overview.deletionRequestMechanism === true && /^https:\/\//.test(play.overview.deletionWebUrl));
-  const sensitive = ['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION', 'android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.READ_CONTACTS'];
+  const sensitive = ['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION', 'android.permission.CAMERA', 'android.permission.READ_CONTACTS'];
   add('play.notCollectedMatchesPermissions', sensitive.every(x => !authority.androidPermissions.includes(x) && authority.androidBlocked.includes(x)));
+  // Android dictation (2026-11-02): the microphone ships only together with the voice declaration, and the other way round.
+  const mic = authority.androidPermissions.includes('android.permission.RECORD_AUDIO') && !authority.androidBlocked.includes('android.permission.RECORD_AUDIO');
+  const voice = play.dataTypes.find(x => x.type === 'Voice or sound recordings');
+  add('play.microphoneMatchesVoiceDeclaration', mic === authority.androidDictation && mic === !!voice && (!voice || voice.collected === true && voice.shared === false && voice.ephemeral === true && voice.required === false && /lib\/voice\.ts/.test(voice.evidence)));
   add('play.deviceNameNotSent', authority.sendsDeviceName === false);
   add('iap.declaration.newSaleParity', same([iap.newSale.productId], authority.newSale));
   add('iap.declaration.restoreOnlyCovers', authority.restoreOnly.every(x => iap.restoreOnly.productIds.includes(x)) && !iap.restoreOnly.productIds.includes(iap.newSale.productId));

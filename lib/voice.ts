@@ -12,10 +12,11 @@
  * Expo Go or tests) `loadVoiceModules()` returns nulls and the buttons stay
  * hidden. Dictated text only fills the composer: sending stays the user's tap.
  *
- * Dictation is on for iOS only (DICTATION_PLATFORMS). Android keeps RECORD_AUDIO in
- * app.json `blockedPermissions`, which the Play Data Safety draft and
- * scripts/check-store-preparation.cjs rely on ("audio not collected"); turning it on
- * there is a store-form decision, not a code switch alone.
+ * Dictation runs on iOS and Android (DICTATION_PLATFORMS). On Android it needs
+ * RECORD_AUDIO in app.json `permissions`; the Play Data Safety draft declares
+ * "Voice or sound recordings" (collected, ephemeral, not shared) to match, and
+ * scripts/check-store-preparation.cjs fails if the permission and the
+ * declaration drift apart.
  */
 import type { Locale } from "./localeRegistry";
 
@@ -68,8 +69,8 @@ export interface SpeechModule {
 
 export interface VoiceModules { recognition: RecognitionModule | null; speech: SpeechModule | null }
 
-/** Where dictation may run (see the header: Android needs a Data Safety decision first). */
-export const DICTATION_PLATFORMS: readonly string[] = ["ios"];
+/** Where dictation may run (see the header for the Android store declaration). */
+export const DICTATION_PLATFORMS: readonly string[] = ["ios", "android"];
 
 /** Static requires (Metro bundles only literal module ids); injectable for tests. */
 const NATIVE = {

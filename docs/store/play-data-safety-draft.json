@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "DRAFT_SOURCE_BOUND_NOT_FINAL_BINARY",
   "packageName": "com.braavolabs.mobile",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "preparedUtc": "2026-10-27",
   "portalWritten": false,
   "ownerReviewRequired": true,
@@ -167,6 +167,18 @@
         "App functionality"
       ],
       "evidence": "Expo push token registered to /devices/push-token after notification permission (lib/notifications.ts, lib/pushOwnership.ts); removed from the server on logout"
+    },
+    {
+      "category": "Audio",
+      "type": "Voice or sound recordings",
+      "collected": true,
+      "shared": false,
+      "ephemeral": true,
+      "required": false,
+      "purposes": [
+        "App functionality"
+      ],
+      "evidence": "Dictation in the chat composers (lib/voice.ts, expo-speech-recognition): audio is processed by the device's speech service (on-device when supported); the app keeps only the resulting text in the message field; no audio is sent to Braavolabs servers or stored"
     }
   ],
   "notCollected": [
@@ -181,11 +193,13 @@
     "Personal info: Phone number, Address, Race and ethnicity, Political or religious beliefs, Sexual orientation, Other info",
     "Financial info: Payment info (handled by Google Play), Credit score, Other financial info"
   ],
-  "notCollectedEvidence": "android/app/src/main/AndroidManifest.xml permissions: INTERNET, ACCESS_NETWORK_STATE, POST_NOTIFICATIONS, VIBRATE (+ BILLING from expo-iap); app.json blockedPermissions removes camera, microphone, location, contacts, storage, media and overlay.",
+  "notCollectedEvidence": "android/app/src/main/AndroidManifest.xml permissions: INTERNET, ACCESS_NETWORK_STATE, POST_NOTIFICATIONS, VIBRATE, RECORD_AUDIO (dictation; declared as Voice or sound recordings) (+ BILLING from expo-iap); app.json blockedPermissions removes camera, location, contacts, storage, media and overlay.",
   "openChecks": [
     "Merged release AAB manifest: confirm no AD_ID / location / media permissions were added by dependencies",
     "Sentry DSN present in the production build (eas.json) — if removed, Crash logs / Diagnostics / App interactions become not collected",
     "Privacy policy names both K-13 AI paths and no longer lists the device name in platform 2205554 (server stops storing it; migration 20261027000000_device_name_erasure); live only after the BRV-15 deploy — read braavolabs.com/privacy back before submitting this form",
-    "Current authenticated Play Console readback before editing the live form"
+    "Current authenticated Play Console readback before editing the live form",
+    "Voice or sound recordings: declared as collected + ephemeral + not shared because Android may fall back to Google's speech service when on-device recognition is not supported; owner decides whether to keep this or require on-device only (then 'not collected' and the microphone button hides on unsupported phones)",
+    "Privacy policy 'Data We Collect' has the voice dictation paragraph (EN/TR draft in HAZIRLIK-KURUCU-KARARLARI-2026-11-02) live before this form is submitted"
   ]
 }

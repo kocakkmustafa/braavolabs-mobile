@@ -53,6 +53,18 @@ for (const [name, mutate, expected] of [
 test('sending the device name again invalidates the Data Safety draft', () => {
   assert.ok(validateStoreForms(originalPlay, originalIap, { ...authority, sendsDeviceName: true }).some(x => x.id === 'play.deviceNameNotSent' && !x.pass));
 });
+test('microphone without the voice declaration is detected', () => {
+  const p = structuredClone(originalPlay); p.dataTypes = p.dataTypes.filter(x => x.type !== 'Voice or sound recordings');
+  assert.ok(validateStoreForms(p, originalIap, authority).some(x => x.id === 'play.microphoneMatchesVoiceDeclaration' && !x.pass));
+});
+test('voice declared as stored audio is detected', () => {
+  const p = structuredClone(originalPlay); p.dataTypes.find(x => x.type === 'Voice or sound recordings').ephemeral = false;
+  assert.ok(validateStoreForms(p, originalIap, authority).some(x => x.id === 'play.microphoneMatchesVoiceDeclaration' && !x.pass));
+});
+test('blocking the microphone again without dropping the declaration is detected', () => {
+  const blocked = { ...authority, androidBlocked: [...authority.androidBlocked, 'android.permission.RECORD_AUDIO'] };
+  assert.ok(validateStoreForms(originalPlay, originalIap, blocked).some(x => x.id === 'play.microphoneMatchesVoiceDeclaration' && !x.pass));
+});
 test('a location permission invalidates the not-collected claim', () => {
   assert.ok(validateStoreForms(originalPlay, originalIap, { ...authority, androidPermissions: [...authority.androidPermissions, 'android.permission.ACCESS_FINE_LOCATION'] }).some(x => x.id === 'play.notCollectedMatchesPermissions' && !x.pass));
 });
