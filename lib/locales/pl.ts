@@ -443,6 +443,8 @@ const messages: Record<string, string> = {
   "inbox.receipt.passed": "zaliczono",
   "inbox.receipt.failed": "niezaliczono",
   "inbox.receipt.hide": "Ukryj potwierdzenie",
+  "inbox.history": "Historia",
+  "inbox.historyErrorTitle": "Nie udało się wczytać historii zatwierdzeń",
   "more.sectionMonitor": "Monitorowanie",
   "more.sectionAccount": "Konto",
   "companyDetail.running": "w toku",

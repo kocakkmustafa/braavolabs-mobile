@@ -312,19 +312,23 @@ function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
         {timeAgo(approval.createdAt)}
       </Text>
       {/* amount */}
-      <Text
-        style={{
-          fontFamily: "SpaceGrotesk_700Bold",
-          fontSize: 24,
-          fontWeight: "600",
-          color: colors.warning,
-          marginTop: 8,
-          marginBottom: 12,
-          letterSpacing: 0,
-        }}
-      >
-        {currency(approvalAmount(approval) ?? 0, 2)}
-      </Text>
+      {approvalAmount(approval) !== null ? (
+        <Text
+          style={{
+            fontFamily: "SpaceGrotesk_700Bold",
+            fontSize: 24,
+            fontWeight: "600",
+            color: colors.warning,
+            marginTop: 8,
+            marginBottom: 12,
+            letterSpacing: 0,
+          }}
+        >
+          {currency(approvalAmount(approval), 2)}
+        </Text>
+      ) : (
+        <View style={{ height: 12 }} />
+      )}
       {/* actions */}
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1 }}>

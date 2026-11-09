@@ -443,6 +443,8 @@ const messages: Record<string, string> = {
   "inbox.receipt.passed": "lulus",
   "inbox.receipt.failed": "gagal",
   "inbox.receipt.hide": "Sembunyikan tanda terima",
+  "inbox.history": "Riwayat",
+  "inbox.historyErrorTitle": "Riwayat persetujuan tidak dapat dimuat",
   "more.sectionMonitor": "Pantau",
   "more.sectionAccount": "Akun",
   "companyDetail.running": "berjalan",

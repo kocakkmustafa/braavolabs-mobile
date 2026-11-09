@@ -443,6 +443,8 @@ const ptBR: Record<string, string> = {
   "inbox.receipt.passed": "passou",
   "inbox.receipt.failed": "falhou",
   "inbox.receipt.hide": "Ocultar recibo",
+  "inbox.history": "Histórico",
+  "inbox.historyErrorTitle": "Não foi possível carregar o histórico de aprovações",
   "more.sectionMonitor": "Monitoramento",
   "more.sectionAccount": "Conta",
   "companyDetail.running": "em execução",

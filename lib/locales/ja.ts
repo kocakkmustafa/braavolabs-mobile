@@ -443,6 +443,8 @@ const ja: Record<string, string> = {
   "inbox.receipt.passed": "合格",
   "inbox.receipt.failed": "不合格",
   "inbox.receipt.hide": "レシートを隠す",
+  "inbox.history": "履歴",
+  "inbox.historyErrorTitle": "承認履歴を読み込めませんでした",
   "more.sectionMonitor": "監視",
   "more.sectionAccount": "アカウント",
   "companyDetail.running": "実行中",

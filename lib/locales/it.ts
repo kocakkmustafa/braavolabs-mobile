@@ -443,6 +443,8 @@ const messages: Record<string, string> = {
   "inbox.receipt.passed": "superato",
   "inbox.receipt.failed": "fallito",
   "inbox.receipt.hide": "Nascondi ricevuta",
+  "inbox.history": "Cronologia",
+  "inbox.historyErrorTitle": "Impossibile caricare la cronologia delle approvazioni",
   "more.sectionMonitor": "Monitoraggio",
   "more.sectionAccount": "Account",
   "companyDetail.running": "in esecuzione",

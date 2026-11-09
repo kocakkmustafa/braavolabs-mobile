@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { resolve } from "node:path";
+import { screenHarness } from "./approval-handler-harness";
+
+type H = ReturnType<typeof screenHarness>;
+const tick = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+const find = (h: any, fn: (n: any) => boolean) => {
+  const walk = (node: any): any => {
+    if (!node) return;
+    if (Array.isArray(node)) { for (const c of node) { const f = walk(c); if (f) return f; } return; }
+    if (typeof node !== "object") return;
+    if (fn(node)) return node;
+    return walk(node.props?.children);
+  };
+  return walk(h.tree);
+};
+const byTestId = (h: any, id: string) => find(h, (n) => n.props?.testID === id);
+const byName = (h: any, name: string) => find(h, (n) => typeof n.type === "function" && n.type.name === name);
+
+const hist = (id: string, status: string) => ({ id, runId: "r1", status, description: "d-" + id, amountUsd: null, createdAt: "2026-11-10T00:00:00Z", metadata: {}, artifact: null });
+
+describe("mobile approvals screen (actual source)", () => {
+  let h: H;
+  beforeEach(async () => {
+    h = screenHarness(resolve(process.cwd(), "app/(tabs)/approvals.tsx"), "mobile", "queue");
+    await h.mount();
+  });
+
+  it("switching bucket loads that bucket immediately (not on the next poll)", async () => {
+    h.calls = [];
+    const tabs = find(h, (n) => Array.isArray(n.props?.options) && typeof n.props?.onChange === "function");
+    tabs.props.onChange("done");
+    h.render(); // effect deps changed: effect fires without any poll tick
+    await tick();
+    expect(h.calls).toContainEqual(["runs", "done", null]);
+    expect(h.polls).toHaveLength(1);
+  });
+
+  it("history: APPROVED and REJECTED items are listed from the flat list", async () => {
+    h.history = { APPROVED: [hist("a1", "APPROVED")], REJECTED: [hist("x1", "REJECTED")] };
+    byTestId(h, "history-toggle").props.onPress();
+    h.render(); await tick(); h.render();
+    expect(h.calls).toContainEqual(["history", "APPROVED", null]);
+    expect(h.states.some((s: any) => s?.status === "ready" && s.data?.[0]?.id === "a1")).toBe(true);
+    byTestId(h, "history-filter-REJECTED").props.onPress();
+    h.render(); await tick(); h.render();
+    expect(h.calls).toContainEqual(["history", "REJECTED", null]);
+    expect(h.states.some((s: any) => s?.status === "ready" && s.data?.[0]?.id === "x1")).toBe(true);
+  });
+
+  it("history: a failing request shows the error card, never the empty state", async () => {
+    h.historyFail = true;
+    byTestId(h, "history-toggle").props.onPress();
+    h.render(); await tick(); h.render();
+    const errors: string[] = []; const walkAll = (node: any) => {
+      if (Array.isArray(node)) return node.forEach(walkAll);
+      if (!node || typeof node !== "object") return;
+      if (typeof node.type === "function") errors.push(node.type.name);
+      walkAll(node.props?.children);
+    };
+    walkAll(h.tree);
+    expect(errors).toContain("ConnErrorCard");
+    expect(byName(h, "EmptyState")).toBeUndefined();
+  });
+
+  it("history: only a genuinely empty response shows the empty state", async () => {
+    h.history = { APPROVED: [] };
+    byTestId(h, "history-toggle").props.onPress();
+    h.render(); await tick(); h.render();
+    expect(h.states.some((s: any) => s?.status === "ready" && Array.isArray(s.data) && s.data.length === 0 && s.cursor === null)).toBe(true);
+  });
+});

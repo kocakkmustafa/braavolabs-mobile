@@ -1,5 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../../lib/store";
@@ -27,7 +27,8 @@ import { useT, errorMessage } from "../../lib/i18n";
 type Load<T> =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; data: T; cursor: string | null; more: boolean; moreError: boolean };
+  | { status: "ready"; data: T; cursor: string | null; more: boolean; moreError: boolean; paged?: boolean };
+type HistoryStatus = "APPROVED" | "REJECTED";
 type ReceiptState = { status: "loading" } | { status: "none" } | { status: "error" } | { status: "ready"; receipt: JobReceipt };
 
 const BUCKET_LABEL: Record<InboxBucket, string> = {
@@ -55,8 +56,12 @@ export default function ApprovalsScreen() {
   const [receipts, setReceipts] = useState<Record<string, ReceiptState>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyStatus, setHistoryStatus] = useState<HistoryStatus>("APPROVED");
+  const [history, setHistory] = useState<Load<Approval[]>>({ status: "loading" });
   const runsSeq = useRef(0);
   const groupsSeq = useRef(0);
+  const historySeq = useRef(0);
 
   // Pending-approval IDs seen on the previous poll — `null` until the first load
   // so opening the screen doesn't buzz for existing items.
@@ -83,7 +88,7 @@ export default function ApprovalsScreen() {
     }
   }, [token]);
 
-  const loadGroups = useCallback(async (cursor: string | null) => {
+  const loadGroups = useCallback(async (cursor: string | null, reset = false) => {
     if (!token) return;
     const seq = ++groupsSeq.current;
     if (cursor) setGroups((p) => (p.status === "ready" ? { ...p, more: true, moreError: false } : p));
@@ -98,35 +103,82 @@ export default function ApprovalsScreen() {
         }
         knownPendingIdsRef.current = new Set(incoming.map((a) => a.id));
       }
-      setGroups((p) => ({
-        status: "ready",
-        data: cursor && p.status === "ready" ? mergeApprovalGroups(p.data, page.groups) : page.groups,
-        cursor: page.nextCursor,
-        more: false,
-        moreError: false,
-      }));
+      setGroups((p) => {
+        if (cursor && p.status === "ready") {
+          return { status: "ready", data: mergeApprovalGroups(p.data, page.groups), cursor: page.nextCursor, more: false, moreError: false, paged: true };
+        }
+        // Poll while "Load more" pages are on screen: refresh the first page in place, keep the loaded pages + cursor.
+        if (!cursor && !reset && p.status === "ready" && p.paged) {
+          return { status: "ready", data: mergeApprovalGroups(page.groups, p.data), cursor: p.cursor, more: false, moreError: false, paged: true };
+        }
+        return { status: "ready", data: page.groups, cursor: page.nextCursor, more: false, moreError: false };
+      });
     } catch {
       if (seq !== groupsSeq.current) return;
       setGroups((p) => (p.status === "ready" ? (cursor ? { ...p, more: false, moreError: true } : p) : { status: "error" }));
     }
   }, [token]);
 
-  const load = useCallback(async () => {
-    await Promise.all([loadRuns(tab, null), loadGroups(null)]);
+  const loadHistory = useCallback(async (status: HistoryStatus, cursor: string | null) => {
+    if (!token) return;
+    const seq = ++historySeq.current;
+    if (cursor) setHistory((p) => (p.status === "ready" ? { ...p, more: true, moreError: false } : p));
+    try {
+      // Flat list: array body, next cursor in the X-Next-Cursor header.
+      const page = await api.listApprovalsPage(token, status, cursor);
+      if (seq !== historySeq.current) return;
+      setHistory((p) => ({
+        status: "ready",
+        data: cursor && p.status === "ready" ? mergeById(p.data, page.approvals) : page.approvals,
+        cursor: page.nextCursor,
+        more: false,
+        moreError: false,
+      }));
+    } catch {
+      if (seq !== historySeq.current) return;
+      setHistory((p) => (p.status === "ready" ? (cursor ? { ...p, more: false, moreError: true } : p) : { status: "error" }));
+    }
+  }, [token]);
+
+  const load = useCallback(async (reset: boolean) => {
+    await Promise.all([loadRuns(tab, null), loadGroups(null, reset)]);
   }, [loadRuns, loadGroups, tab]);
+  const poll = useCallback(() => load(false), [load]);
+
+  // Switching bucket loads that bucket right away (not on the next poll tick). Each load takes a new
+  // request id (runsSeq), so a late response for the previous bucket can never overwrite the new one.
+  useEffect(() => {
+    void loadRuns(tab, null);
+  }, [tab, loadRuns]);
 
   const changeTab = (b: InboxBucket) => {
+    if (b === tab) return;
     setRuns({ status: "loading" });
     setReceipts({});
     setTab(b);
   };
 
-  useFocusPoll(load, { intervalMs: tab === "needs_approval" ? 10000 : 60000 });
+  const openHistory = () => {
+    const next = !historyOpen;
+    setHistoryOpen(next);
+    if (next) {
+      setHistory({ status: "loading" });
+      void loadHistory(historyStatus, null);
+    }
+  };
+  const pickHistory = (st: HistoryStatus) => {
+    if (st === historyStatus) return;
+    setHistoryStatus(st);
+    setHistory({ status: "loading" });
+    void loadHistory(st, null);
+  };
+
+  useFocusPoll(poll, { intervalMs: tab === "needs_approval" ? 10000 : 60000 });
 
   const onRefresh = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setRefreshing(true);
-    await load();
+    await load(true);
     setRefreshing(false);
   }, [load]);
 
@@ -163,6 +215,9 @@ export default function ApprovalsScreen() {
     onError: (e) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert(t("common.error"), errorMessage(e, t("approvals.decideFailed")));
+      // 409/403 etc.: the approval may already be decided elsewhere; refresh now instead of waiting for the poll.
+      void loadGroups(null, true);
+      void loadRuns(tab, null);
     },
   });
 
@@ -228,7 +283,7 @@ export default function ApprovalsScreen() {
               <Skeleton height={170} radius={radii.md} />
             ) : groups.status === "error" ? (
               // Never "Caught up" on a failure: explicit error + retry.
-              <ConnErrorCard title={t("inbox.approvalsErrorTitle")} body={t("inbox.errorBody")} onRetry={() => void loadGroups(null)} />
+              <ConnErrorCard title={t("inbox.approvalsErrorTitle")} body={t("inbox.errorBody")} onRetry={() => void loadGroups(null, true)} />
             ) : groups.data.length === 0 ? (
               <GlassCard padding={0}>
                 <EmptyState icon="check_circle" title={t("approvals.emptyPendingTitle")} description={t("approvals.emptyPendingDesc")} />
@@ -268,6 +323,66 @@ export default function ApprovalsScreen() {
               <RunCard key={r.id} run={r} receipt={receipts[r.id] ?? null} onReceipt={() => void toggleReceipt(r.id)} />
             ))}
             {runs.cursor ? moreButton(runs.more, runs.moreError, () => void loadRuns(tab, runs.cursor)) : null}
+          </View>
+        )}
+
+        {tab === "needs_approval" && (
+          <View style={{ marginTop: 24 }}>
+            <Pressable
+              cssInterop={false}
+              testID="history-toggle"
+              onPress={openHistory}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: historyOpen }}
+              style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8 })}
+            >
+              <Icon name={historyOpen ? "expand_less" : "expand_more"} size={18} color={colors.textSecondary} />
+              <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: "700", fontFamily: "Inter_600SemiBold" }}>{t("inbox.history")}</Text>
+            </Pressable>
+            {historyOpen && (
+              <View style={{ gap: 12 }}>
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {(["APPROVED", "REJECTED"] as const).map((st) => (
+                    <Pressable
+                      key={st}
+                      cssInterop={false}
+                      testID={`history-filter-${st}`}
+                      onPress={() => pickHistory(st)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: historyStatus === st }}
+                      style={({ pressed }) => ({
+                        opacity: pressed ? 0.7 : 1, borderRadius: radii.pill, borderWidth: 1, paddingVertical: 6, paddingHorizontal: 14,
+                        borderColor: historyStatus === st ? colors.cyanBright : colors.glassBorder,
+                      })}
+                    >
+                      <Text style={{ color: historyStatus === st ? colors.cyanBright : colors.textSecondary, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
+                        {st === "APPROVED" ? t("approvals.approved") : t("approvals.rejected")}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {history.status === "loading" ? (
+                  <Skeleton height={90} radius={radii.md} />
+                ) : history.status === "error" ? (
+                  <ConnErrorCard title={t("inbox.historyErrorTitle")} body={t("inbox.errorBody")} onRetry={() => void loadHistory(historyStatus, null)} />
+                ) : history.data.length === 0 ? (
+                  <GlassCard padding={0}>
+                    <EmptyState
+                      icon={historyStatus === "APPROVED" ? "verified_user" : "block"}
+                      title={historyStatus === "APPROVED" ? t("approvals.emptyApprovedTitle") : t("approvals.emptyRejectedTitle")}
+                      description={historyStatus === "APPROVED" ? t("approvals.emptyApprovedDesc") : t("approvals.emptyRejectedDesc")}
+                    />
+                  </GlassCard>
+                ) : (
+                  <View style={{ gap: 12 }}>
+                    {history.data.map((a) => (
+                      <ApprovalCard key={a.id} approval={a} showActions={false} disabled onDecide={() => {}} />
+                    ))}
+                    {history.cursor ? moreButton(history.more, history.moreError, () => void loadHistory(historyStatus, history.cursor)) : null}
+                  </View>
+                )}
+              </View>
+            )}
           </View>
         )}
 

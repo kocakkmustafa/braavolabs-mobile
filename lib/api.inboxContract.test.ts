@@ -130,13 +130,14 @@ describe("Approval field mapping (description / amountUsd / metadata)", () => {
     expect(approvalAmount({ amountUsd: null })).toBeNull();
     expect(approvalAmount({ amountUsd: "abc" })).toBeNull();
   });
-  it("keeps the API's own field names; no reason/costUsd/payload", () => {
+  it("parsed rows are the API projection verbatim (not re-mapped to legacy names)", () => {
     const page = parseApprovalGroupsPage({ groups: [{ runId: "r1", runTitle: "P", approvals: [approvalRow] }], nextCursor: null });
-    const a = page.groups[0].approvals[0] as unknown as Record<string, unknown>;
+    const a = page.groups[0].approvals[0];
+    expect(a).toEqual(approvalRow);
     expect(a.description).toBe("Buy ads");
     expect(a.amountUsd).toBe("12.50");
-    expect(a.metadata).toEqual({ toolName: "ads.buy" });
-    expect("reason" in a || "costUsd" in a || "payload" in a).toBe(false);
+    expect(approvalAmount(a)).toBe(12.5);
+    expect(a.metadata.toolName).toBe("ads.buy");
   });
   it("merge dedupes by id across pages and removal drops empty groups", () => {
     const g1 = [{ runId: "r1", runTitle: "P", approvals: [approvalRow as never] }];

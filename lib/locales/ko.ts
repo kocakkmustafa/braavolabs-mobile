@@ -443,6 +443,8 @@ const messages: Record<string, string> = {
   "inbox.receipt.passed": "통과",
   "inbox.receipt.failed": "실패",
   "inbox.receipt.hide": "영수증 숨기기",
+  "inbox.history": "기록",
+  "inbox.historyErrorTitle": "승인 기록을 불러오지 못했습니다",
   "more.sectionMonitor": "모니터링",
   "more.sectionAccount": "계정",
   "companyDetail.running": "실행 중",

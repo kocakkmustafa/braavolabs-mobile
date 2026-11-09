@@ -52,7 +52,7 @@ export interface Approval {
   createdAt: string;
   expiresAt?: string | null;
   metadata: { toolName?: string };
-  /** Düz modda yalnız ilişki adları için; groupBy=run gövdesinde `run` ayıklanır. */
+  /** YALNIZ düz liste modunda gelir (list-select.ts: `run.pipeline.company.name`); `?groupBy=run` gövdesinde `run` ayıklanır (approval/router.ts), orada koşu adı `group.runTitle`dır. */
   run?: { id?: string; pipeline?: { id?: string; name?: string; company?: { name?: string } | null } | null } | null;
   artifact?: InboxArtifact | null;
 }

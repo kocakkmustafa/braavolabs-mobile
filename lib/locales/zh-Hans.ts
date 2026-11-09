@@ -443,6 +443,8 @@ const messages: Record<string, string> = {
   "inbox.receipt.passed": "通过",
   "inbox.receipt.failed": "未通过",
   "inbox.receipt.hide": "隐藏回执",
+  "inbox.history": "历史",
+  "inbox.historyErrorTitle": "无法加载审批历史",
   "more.sectionMonitor": "监控",
   "more.sectionAccount": "账户",
   "companyDetail.running": "运行中",

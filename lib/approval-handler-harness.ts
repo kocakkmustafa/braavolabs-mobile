@@ -38,7 +38,13 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
     decideApproval: async (...args: any[]) => { h.calls.push(["post", ...args]); if (h.reject) throw h.reject; return await (h.pending ?? h.response); },
     listApprovals: async () => [h.row],
     inboxApprovalGroups: async () => ({ groups: [{ runId: h.row.runId, runTitle: "Synthetic run", approvals: [h.row] }], nextCursor: null }),
-    inboxRuns: async () => ({ runs: [], nextCursor: null }), health: async () => ({}), usage: async () => ({}), finance: async () => ({}),
+    inboxRuns: async (...args: any[]) => { h.calls.push(["runs", args[1], args[2] ?? null]); return { runs: [], nextCursor: null }; },
+    listApprovalsPage: async (...args: any[]) => {
+      h.calls.push(["history", args[1], args[2] ?? null]);
+      if (h.historyFail) throw new Error("history down");
+      const approvals = (h.history ?? {})[args[1]] ?? [];
+      return { approvals, nextCursor: null };
+    }, health: async () => ({}), usage: async () => ({}), finance: async () => ({}),
     listCompanies: async () => [], activityLog: async () => ({ logs: [] }), me: async () => ({ tenant: { plan: "TRIAL" } }), listRuns: async () => ({ runs: [] }),
   };
   const placeholder = new Proxy({ default: () => null }, { get: (obj: any, key: any) => key in obj ? obj[key] : () => null });

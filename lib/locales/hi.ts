@@ -443,6 +443,8 @@ const messages: Record<string, string> = {
   "inbox.receipt.passed": "सफल",
   "inbox.receipt.failed": "विफल",
   "inbox.receipt.hide": "रसीद छिपाएँ",
+  "inbox.history": "इतिहास",
+  "inbox.historyErrorTitle": "मंज़ूरी का इतिहास लोड नहीं हो सका",
   "more.sectionMonitor": "निगरानी",
   "more.sectionAccount": "खाता",
   "companyDetail.running": "चल रहा है",
