@@ -49,6 +49,7 @@ import { StatusDot } from "../../components/StatusDot";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { initials } from "../../lib/format";
+import { approvalAmount } from "../../lib/inboxModel";
 
 // ─── FORGE KPI tile (2-col grid) ─────────────────────────────────────────────
 
@@ -296,7 +297,7 @@ function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
         }}
         numberOfLines={1}
       >
-        {approval.reason || t("dashboard.approvalRequired")}
+        {approval.description || t("dashboard.approvalRequired")}
       </Text>
       {/* why / agent */}
       <Text
@@ -311,19 +312,23 @@ function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
         {timeAgo(approval.createdAt)}
       </Text>
       {/* amount */}
-      <Text
-        style={{
-          fontFamily: "SpaceGrotesk_700Bold",
-          fontSize: 24,
-          fontWeight: "600",
-          color: colors.warning,
-          marginTop: 8,
-          marginBottom: 12,
-          letterSpacing: 0,
-        }}
-      >
-        {currency(approval.costUsd, 2)}
-      </Text>
+      {approvalAmount(approval) !== null ? (
+        <Text
+          style={{
+            fontFamily: "SpaceGrotesk_700Bold",
+            fontSize: 24,
+            fontWeight: "600",
+            color: colors.warning,
+            marginTop: 8,
+            marginBottom: 12,
+            letterSpacing: 0,
+          }}
+        >
+          {currency(approvalAmount(approval), 2)}
+        </Text>
+      ) : (
+        <View style={{ height: 12 }} />
+      )}
       {/* actions */}
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1 }}>

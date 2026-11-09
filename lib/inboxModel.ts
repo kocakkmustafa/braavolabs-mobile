@@ -1,0 +1,183 @@
+/**
+ * BRA-P0-04f — Gelen kutusu (4 kova) saf modeli. react-native/i18n bağımlılığı YOK.
+ *
+ * Kaynak: platform `packages/core/src/types/job.ts` (kovalar, JobReceipt), `ui/lib/inboxParse.ts`
+ * (ayrıştırıcılar) ve API gerçeği (`approval/list-select.ts`, `run/router.ts`).
+ * Ayrıştırıcılar beklenmeyen şekilde FIRLATIR: sessiz boş liste yok; ekran hata + "Yeniden dene" gösterir.
+ */
+
+/** Web `/inbox` ile birebir aynı kova adları ve sırası (sunucu `GET /runs?bucket=`). */
+export const INBOX_BUCKETS = ["working", "needs_approval", "done", "stuck"] as const;
+export type InboxBucket = (typeof INBOX_BUCKETS)[number];
+
+export type JobState =
+  | "DRAFT" | "PLANNED" | "READY" | "RUNNING" | "NEEDS_APPROVAL"
+  | "RESUMING" | "PAUSED" | "FAILED" | "CANCELLED" | "COMPLETED";
+
+export interface InboxRun {
+  id: string;
+  pipelineId: string;
+  status: string;
+  state: JobState | null;
+  resultStatus: "VERIFIED" | "UNVERIFIED" | null;
+  trigger?: string | null;
+  costUsd?: number | string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  heartbeatAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  bucket: InboxBucket | null;
+  pipeline?: { id: string; name: string; company?: { id: string; name: string } | null } | null;
+}
+export interface InboxRunsPage { runs: InboxRun[]; nextCursor: string | null }
+
+export interface InboxArtifact {
+  kind: "email" | "social_post" | "message" | "content";
+  title?: string;
+  body: string;
+}
+
+export type ApprovalArtifact = InboxArtifact;
+
+/** GET /approvals satırı (list-select.ts `projectApprovalRow`): `metadata` yalnız `toolName`. */
+export interface Approval {
+  id: string;
+  runId: string;
+  type?: string;
+  status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED";
+  description: string | null;
+  /** Prisma Decimal JSON'da string gelebilir. */
+  amountUsd: number | string | null;
+  createdAt: string;
+  expiresAt?: string | null;
+  metadata: { toolName?: string };
+  /** YALNIZ düz liste modunda gelir (list-select.ts: `run.pipeline.company.name`); `?groupBy=run` gövdesinde `run` ayıklanır (approval/router.ts), orada koşu adı `group.runTitle`dır. */
+  run?: { id?: string; pipeline?: { id?: string; name?: string; company?: { name?: string } | null } | null } | null;
+  artifact?: InboxArtifact | null;
+}
+export interface InboxApprovalGroup { runId: string; runTitle: string | null; approvals: Approval[] }
+export interface InboxApprovalGroupsPage { groups: InboxApprovalGroup[]; nextCursor: string | null }
+export interface ApprovalsPage { approvals: Approval[]; nextCursor: string | null }
+
+export type ReceiptEvidenceKind = "diff" | "test" | "pr" | "artifact" | "log";
+/** GET /runs/:id/receipt (run/receipt.ts `toJobReceiptDto`). */
+export interface JobReceipt {
+  id: string;
+  runId: string;
+  tenantId: string;
+  outcome: JobState;
+  resultStatus: "VERIFIED" | "UNVERIFIED" | null;
+  costUsd: number | null;
+  evidence: Array<{ kind: ReceiptEvidenceKind; ref: string; ok?: boolean }>;
+  approvalIds: string[];
+  contentHash: string;
+  createdAt: string;
+}
+
+export class InboxShapeError extends Error {
+  constructor(what: string) {
+    super(`Unexpected ${what} response shape`);
+    this.name = "InboxShapeError";
+  }
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const cursorOf = (v: unknown, what: string): string | null => {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "string") return v;
+  throw new InboxShapeError(what);
+};
+const checkApprovals = (list: unknown[], what: string): Approval[] => {
+  for (const a of list) {
+    if (!isObj(a) || typeof a.id !== "string" || typeof a.runId !== "string") throw new InboxShapeError(what);
+  }
+  return list as Approval[];
+};
+
+/** GET /runs → `{ runs, nextCursor }` GÖVDEDE (X-Next-Cursor başlığı YOK). */
+export function parseRunsPage(raw: unknown): InboxRunsPage {
+  if (!isObj(raw) || !Array.isArray(raw.runs)) throw new InboxShapeError("runs");
+  for (const r of raw.runs) {
+    if (!isObj(r) || typeof r.id !== "string" || typeof r.status !== "string") throw new InboxShapeError("runs");
+  }
+  return { runs: raw.runs as InboxRun[], nextCursor: cursorOf(raw.nextCursor, "runs") };
+}
+
+/** GET /approvals?groupBy=run → `{ groups, nextCursor }` GÖVDEDE. */
+export function parseApprovalGroupsPage(raw: unknown): InboxApprovalGroupsPage {
+  if (!isObj(raw) || !Array.isArray(raw.groups)) throw new InboxShapeError("approval groups");
+  const groups = raw.groups.map((g): InboxApprovalGroup => {
+    if (!isObj(g) || typeof g.runId !== "string" || !Array.isArray(g.approvals)) throw new InboxShapeError("approval groups");
+    return {
+      runId: g.runId,
+      runTitle: typeof g.runTitle === "string" ? g.runTitle : null,
+      approvals: checkApprovals(g.approvals, "approval groups"),
+    };
+  });
+  return { groups, nextCursor: cursorOf(raw.nextCursor, "approval groups") };
+}
+
+/** GET /approvals (düz) → gövde DİZİ; imleç `X-Next-Cursor` BAŞLIĞINDA (yoksa/boşsa son sayfa). */
+export function parseApprovalsFlat(raw: unknown, headerCursor: string | null): ApprovalsPage {
+  if (!Array.isArray(raw)) throw new InboxShapeError("approvals");
+  return { approvals: checkApprovals(raw, "approvals"), nextCursor: headerCursor && headerCursor.length > 0 ? headerCursor : null };
+}
+
+export function parseReceipt(raw: unknown): JobReceipt {
+  if (!isObj(raw) || typeof raw.id !== "string" || typeof raw.runId !== "string" || typeof raw.outcome !== "string") {
+    throw new InboxShapeError("receipt");
+  }
+  return { ...(raw as unknown as JobReceipt), evidence: Array.isArray(raw.evidence) ? (raw.evidence as JobReceipt["evidence"]) : [] };
+}
+
+/** Receipt ucu 404 + `receipt_not_found` = henüz makbuz yok (hata değil). */
+export function receiptFailureKind(err: unknown): "none" | "error" {
+  const e = err as { status?: unknown; message?: unknown } | null;
+  return e && e.status === 404 && e.message === "receipt_not_found" ? "none" : "error";
+}
+
+/** true=doğrulandı, false=doğrulanmadı, null=durum yok. */
+export function receiptVerified(r: Pick<JobReceipt, "resultStatus">): boolean | null {
+  return r.resultStatus === "VERIFIED" ? true : r.resultStatus === "UNVERIFIED" ? false : null;
+}
+
+/** Tutar (Decimal string olabilir); geçersiz/≤0 → null (içerik onayında "$0" gösterme). */
+export function approvalAmount(a: Pick<Approval, "amountUsd">): number | null {
+  if (a.amountUsd === null || a.amountUsd === undefined || a.amountUsd === "") return null;
+  const n = Number(a.amountUsd);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Bekleyen onayların toplam tutarı (yalnız geçerli tutarlar). */
+export function totalAmount(list: Approval[]): number {
+  return list.reduce((s, a) => s + (approvalAmount(a) ?? 0), 0);
+}
+
+export function countApprovals(groups: InboxApprovalGroup[]): number {
+  return groups.reduce((n, g) => n + g.approvals.length, 0);
+}
+
+/** Aynı kimlikli satırı tekrarlamadan birleştirir (sayfa sınırı kayması). */
+export function mergeById<T extends { id: string }>(old: T[], inc: T[]): T[] {
+  const seen = new Set(old.map((x) => x.id));
+  return [...old, ...inc.filter((x) => !seen.has(x.id))];
+}
+
+/** Aynı koşunun grubu sayfalar arasında bölünebilir; onay kimliğine göre birleştirir. */
+export function mergeApprovalGroups(old: InboxApprovalGroup[], inc: InboxApprovalGroup[]): InboxApprovalGroup[] {
+  const out = old.map((g) => ({ ...g, approvals: [...g.approvals] }));
+  for (const g of inc) {
+    const hit = out.find((o) => o.runId === g.runId);
+    if (hit) hit.approvals = mergeById(hit.approvals, g.approvals);
+    else out.push({ ...g, approvals: [...g.approvals] });
+  }
+  return out;
+}
+
+/** Karar sonrası onayı çıkarır; boşalan grup düşer. */
+export function removeApproval(groups: InboxApprovalGroup[], id: string): InboxApprovalGroup[] {
+  return groups
+    .map((g) => ({ ...g, approvals: g.approvals.filter((a) => a.id !== id) }))
+    .filter((g) => g.approvals.length > 0);
+}

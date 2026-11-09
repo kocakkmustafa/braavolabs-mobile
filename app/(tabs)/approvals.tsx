@@ -1,10 +1,14 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../../lib/store";
 import { useApprovalDecision } from "../../lib/useApprovalDecision";
-import { api, type Approval } from "../../lib/api";
+import { api, type Approval, type JobReceipt } from "../../lib/api";
+import {
+  INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
+  type InboxApprovalGroup, type InboxBucket, type InboxRun,
+} from "../../lib/inboxModel";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -20,10 +24,25 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { useT, errorMessage } from "../../lib/i18n";
 
-type Tab = "PENDING" | "APPROVED" | "REJECTED";
+type Load<T> =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; data: T; cursor: string | null; more: boolean; moreError: boolean; paged?: boolean };
+type HistoryStatus = "APPROVED" | "REJECTED";
+type ReceiptState = { status: "loading" } | { status: "none" } | { status: "error" } | { status: "ready"; receipt: JobReceipt };
 
-// Ember (#FF7A1A) — the FORGE "running / energy" accent, used as the
-// approval-card border and amount display color per the mock.
+const BUCKET_LABEL: Record<InboxBucket, string> = {
+  working: "inbox.bucket.working",
+  needs_approval: "inbox.bucket.needs_approval",
+  done: "inbox.bucket.done",
+  stuck: "inbox.bucket.stuck",
+};
+const EMPTY_KEY: Record<InboxBucket, string> = {
+  working: "inbox.emptyWorking",
+  needs_approval: "inbox.emptyNeedsApproval",
+  done: "inbox.emptyDone",
+  stuck: "inbox.emptyStuck",
+};
 
 export default function ApprovalsScreen() {
   const { colors } = useTheme();
@@ -31,56 +50,152 @@ export default function ApprovalsScreen() {
   const token = useAppStore((s) => s.token);
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
 
-  const [tab, setTab] = useState<Tab>("PENDING");
-  const [approvals, setApprovals] = useState<Approval[]>([]);
-  const [pendingCount, setPendingCount] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState(false);
+  const [tab, setTab] = useState<InboxBucket>("needs_approval");
+  const [runs, setRuns] = useState<Load<InboxRun[]>>({ status: "loading" });
+  const [groups, setGroups] = useState<Load<InboxApprovalGroup[]>>({ status: "loading" });
+  const [receipts, setReceipts] = useState<Record<string, ReceiptState>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyStatus, setHistoryStatus] = useState<HistoryStatus>("APPROVED");
+  const [history, setHistory] = useState<Load<Approval[]>>({ status: "loading" });
+  const runsSeq = useRef(0);
+  const groupsSeq = useRef(0);
+  const historySeq = useRef(0);
 
-  // Pending-approval IDs seen on the previous poll — `null` until the
-  // first load so opening the screen doesn't buzz for existing items.
-  // Backs the "haptic on new" promise in the footer note.
+  // Pending-approval IDs seen on the previous poll — `null` until the first load
+  // so opening the screen doesn't buzz for existing items.
   const knownPendingIdsRef = useRef<Set<string> | null>(null);
 
-  const load = useCallback(async () => {
+  const loadRuns = useCallback(async (bucket: InboxBucket, cursor: string | null) => {
     if (!token) return;
+    const seq = ++runsSeq.current;
+    if (cursor) setRuns((p) => (p.status === "ready" ? { ...p, more: true, moreError: false } : p));
     try {
-      const [data, pending] = await Promise.all([
-        api.listApprovals(token, tab),
-        tab === "PENDING"
-          ? Promise.resolve(null)
-          : api.listApprovals(token, "PENDING").catch(() => [] as Approval[]),
-      ]);
-      setApprovals(data);
-      const pendingList = tab === "PENDING" ? data : pending ?? [];
-      setPendingCount(pendingList.length);
-
-      // Haptic when a brand-new pending approval shows up in a poll.
-      const prevIds = knownPendingIdsRef.current;
-      if (prevIds && pendingList.some((a) => !prevIds.has(a.id))) {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      }
-      knownPendingIdsRef.current = new Set(pendingList.map((a) => a.id));
-      setLoadError(false);
+      const page = await api.inboxRuns(token, bucket, cursor);
+      if (seq !== runsSeq.current) return;
+      setRuns((p) => ({
+        status: "ready",
+        data: cursor && p.status === "ready" ? mergeById(p.data, page.runs) : page.runs,
+        cursor: page.nextCursor,
+        more: false,
+        moreError: false,
+      }));
     } catch {
-      // Keep whatever is already on screen and flag the failure so we
-      // render an honest error state instead of a fake "Caught up".
-      setLoadError(true);
-    } finally {
-      setLoaded(true);
+      if (seq !== runsSeq.current) return;
+      // Honest error: never collapse a failure into an empty list.
+      setRuns((p) => (p.status === "ready" ? (cursor ? { ...p, more: false, moreError: true } : p) : { status: "error" }));
     }
-  }, [token, tab]);
+  }, [token]);
 
-  useFocusPoll(load, { intervalMs: tab === "PENDING" ? 10000 : 60000 });
+  const loadGroups = useCallback(async (cursor: string | null, reset = false) => {
+    if (!token) return;
+    const seq = ++groupsSeq.current;
+    if (cursor) setGroups((p) => (p.status === "ready" ? { ...p, more: true, moreError: false } : p));
+    try {
+      const page = await api.inboxApprovalGroups(token, cursor);
+      if (seq !== groupsSeq.current) return;
+      const incoming = page.groups.flatMap((g) => g.approvals);
+      if (!cursor) {
+        const prevIds = knownPendingIdsRef.current;
+        if (prevIds && incoming.some((a) => !prevIds.has(a.id))) {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+        knownPendingIdsRef.current = new Set(incoming.map((a) => a.id));
+      }
+      setGroups((p) => {
+        if (cursor && p.status === "ready") {
+          return { status: "ready", data: mergeApprovalGroups(p.data, page.groups), cursor: page.nextCursor, more: false, moreError: false, paged: true };
+        }
+        // Poll while "Load more" pages are on screen: refresh the first page in place, keep the loaded pages + cursor.
+        if (!cursor && !reset && p.status === "ready" && p.paged) {
+          return { status: "ready", data: mergeApprovalGroups(page.groups, p.data), cursor: p.cursor, more: false, moreError: false, paged: true };
+        }
+        return { status: "ready", data: page.groups, cursor: page.nextCursor, more: false, moreError: false };
+      });
+    } catch {
+      if (seq !== groupsSeq.current) return;
+      setGroups((p) => (p.status === "ready" ? (cursor ? { ...p, more: false, moreError: true } : p) : { status: "error" }));
+    }
+  }, [token]);
+
+  const loadHistory = useCallback(async (status: HistoryStatus, cursor: string | null) => {
+    if (!token) return;
+    const seq = ++historySeq.current;
+    if (cursor) setHistory((p) => (p.status === "ready" ? { ...p, more: true, moreError: false } : p));
+    try {
+      // Flat list: array body, next cursor in the X-Next-Cursor header.
+      const page = await api.listApprovalsPage(token, status, cursor);
+      if (seq !== historySeq.current) return;
+      setHistory((p) => ({
+        status: "ready",
+        data: cursor && p.status === "ready" ? mergeById(p.data, page.approvals) : page.approvals,
+        cursor: page.nextCursor,
+        more: false,
+        moreError: false,
+      }));
+    } catch {
+      if (seq !== historySeq.current) return;
+      setHistory((p) => (p.status === "ready" ? (cursor ? { ...p, more: false, moreError: true } : p) : { status: "error" }));
+    }
+  }, [token]);
+
+  const load = useCallback(async (reset: boolean) => {
+    await Promise.all([loadRuns(tab, null), loadGroups(null, reset)]);
+  }, [loadRuns, loadGroups, tab]);
+  const poll = useCallback(() => load(false), [load]);
+
+  // Switching bucket loads that bucket right away (not on the next poll tick). Each load takes a new
+  // request id (runsSeq), so a late response for the previous bucket can never overwrite the new one.
+  useEffect(() => {
+    void loadRuns(tab, null);
+  }, [tab, loadRuns]);
+
+  const changeTab = (b: InboxBucket) => {
+    if (b === tab) return;
+    setRuns({ status: "loading" });
+    setReceipts({});
+    setTab(b);
+  };
+
+  const openHistory = () => {
+    const next = !historyOpen;
+    setHistoryOpen(next);
+    if (next) {
+      setHistory({ status: "loading" });
+      void loadHistory(historyStatus, null);
+    }
+  };
+  const pickHistory = (st: HistoryStatus) => {
+    if (st === historyStatus) return;
+    setHistoryStatus(st);
+    setHistory({ status: "loading" });
+    void loadHistory(st, null);
+  };
+
+  useFocusPoll(poll, { intervalMs: tab === "needs_approval" ? 10000 : 60000 });
 
   const onRefresh = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setRefreshing(true);
-    await load();
+    await load(true);
     setRefreshing(false);
   }, [load]);
+
+  const toggleReceipt = async (runId: string) => {
+    if (!token) return;
+    if (receipts[runId]) {
+      setReceipts(({ [runId]: _drop, ...rest }) => rest);
+      return;
+    }
+    setReceipts((r) => ({ ...r, [runId]: { status: "loading" } }));
+    try {
+      const receipt = await api.runReceipt(token, runId);
+      setReceipts((s) => (s[runId] ? { ...s, [runId]: { status: "ready", receipt } } : s));
+    } catch (e) {
+      setReceipts((s) => (s[runId] ? { ...s, [runId]: { status: receiptFailureKind(e) } } : s));
+    }
+  };
 
   const submitDecision = useApprovalDecision({
     scopeKey: sessionGeneration,
@@ -89,8 +204,8 @@ export default function ApprovalsScreen() {
     request: (id, decision) => withOfflineFallback((opts) => api.decideApproval(token!, id, decision, undefined, opts)),
     onBusy: (id, active) => setBusy(active ? id : null),
     onCommit: (id) => {
-      setApprovals((prev) => prev.filter((a) => a.id !== id));
-      setPendingCount((c) => Math.max(0, c - 1));
+      setGroups((p) => (p.status === "ready" ? { ...p, data: removeApproval(p.data, id) } : p));
+      void loadRuns(tab, null);
     },
     onSuccess: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); },
     onBlocked: (reason) => {
@@ -100,15 +215,16 @@ export default function ApprovalsScreen() {
     onError: (e) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert(t("common.error"), errorMessage(e, t("approvals.decideFailed")));
+      // 409/403 etc.: the approval may already be decided elsewhere; refresh now instead of waiting for the poll.
+      void loadGroups(null, true);
+      void loadRuns(tab, null);
     },
   });
 
   const decide = (id: string, decision: "APPROVED" | "REJECTED") => {
     Alert.alert(
       decision === "APPROVED" ? t("approvals.approveTitle") : t("approvals.rejectTitle"),
-      decision === "APPROVED"
-        ? t("approvals.approveBody")
-        : t("approvals.rejectBody"),
+      decision === "APPROVED" ? t("approvals.approveBody") : t("approvals.rejectBody"),
       [
         { text: t("common.cancel"), style: "cancel" },
         {
@@ -120,9 +236,20 @@ export default function ApprovalsScreen() {
     );
   };
 
-  const totalPending = approvals.reduce(
-    (sum, a) => sum + Number(a.costUsd ?? 0),
-    0,
+  const pendingCount = groups.status === "ready" ? countApprovals(groups.data) : undefined;
+  const allPending = groups.status === "ready" ? groups.data.flatMap((g) => g.approvals) : [];
+
+  const moreButton = (loading: boolean, failed: boolean, onPress: () => void) => (
+    <View style={{ alignItems: "center", marginTop: 12 }}>
+      {failed && (
+        <Text style={{ color: colors.danger, fontSize: 12, marginBottom: 6, fontFamily: "Inter_400Regular" }}>
+          {t("inbox.loadMoreError")}
+        </Text>
+      )}
+      <Button variant="ghost" onPress={onPress} disabled={loading}>
+        {loading ? t("inbox.loadingMore") : t("inbox.loadMore")}
+      </Button>
+    </View>
   );
 
   return (
@@ -131,101 +258,226 @@ export default function ApprovalsScreen() {
       <Header
         title={t("tab.approvals")}
         subtitle={
-          tab === "PENDING" && approvals.length > 0
-            ? t("approvals.awaitingCall", { amount: currency(totalPending) })
+          tab === "needs_approval" && allPending.length > 0 && totalAmount(allPending) > 0
+            ? t("approvals.awaitingCall", { amount: currency(totalAmount(allPending)) })
             : t("approvals.subtitle")
         }
       />
-      <SegmentedTabs<Tab>
+      <SegmentedTabs<InboxBucket>
         value={tab}
-        onChange={setTab}
-        options={[
-          { value: "PENDING", label: t("approvals.pending"), count: pendingCount },
-          { value: "APPROVED", label: t("approvals.approved") },
-          { value: "REJECTED", label: t("approvals.rejected") },
-        ]}
+        onChange={changeTab}
+        options={INBOX_BUCKETS.map((b) => ({
+          value: b,
+          label: t(BUCKET_LABEL[b]),
+          count: b === "needs_approval" ? pendingCount : undefined,
+        }))}
       />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.cyanBright}
-          />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.cyanBright} />}
       >
-        {/* Offline with cached approvals still on screen — slim stale banner */}
-        {loaded && loadError && approvals.length > 0 && (
-          <StaleBanner onRetry={onRefresh} />
+        {tab === "needs_approval" && (
+          <View style={{ marginBottom: 20 }}>
+            <SectionTitle>{t("inbox.approvalsTitle")}</SectionTitle>
+            {groups.status === "loading" ? (
+              <Skeleton height={170} radius={radii.md} />
+            ) : groups.status === "error" ? (
+              // Never "Caught up" on a failure: explicit error + retry.
+              <ConnErrorCard title={t("inbox.approvalsErrorTitle")} body={t("inbox.errorBody")} onRetry={() => void loadGroups(null, true)} />
+            ) : groups.data.length === 0 ? (
+              <GlassCard padding={0}>
+                <EmptyState icon="check_circle" title={t("approvals.emptyPendingTitle")} description={t("approvals.emptyPendingDesc")} />
+              </GlassCard>
+            ) : (
+              <View style={{ gap: 12 }}>
+                {groups.data.map((g) => (
+                  <View key={g.runId} style={{ gap: 8 }}>
+                    <Text style={{ color: colors.textSecondary, fontSize: 12, fontFamily: "Inter_500Medium" }} numberOfLines={1}>
+                      {g.runTitle ?? t("inbox.jobUntitled")}
+                    </Text>
+                    {g.approvals.map((a) => (
+                      <ApprovalCard key={a.id} approval={a} showActions disabled={busy === a.id} onDecide={(d) => decide(a.id, d)} />
+                    ))}
+                  </View>
+                ))}
+                {groups.cursor ? moreButton(groups.more, groups.moreError, () => void loadGroups(groups.cursor)) : null}
+              </View>
+            )}
+          </View>
         )}
 
-        {!loaded ? (
+        {tab === "needs_approval" && <SectionTitle>{t("inbox.jobsTitle")}</SectionTitle>}
+        {runs.status === "loading" ? (
           <View style={{ gap: 12 }}>
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} height={170} radius={radii.md} />
-            ))}
+            {[1, 2].map((i) => <Skeleton key={i} height={90} radius={radii.md} />)}
           </View>
-        ) : loadError && approvals.length === 0 ? (
-          // Connection failed with nothing cached — an honest error card,
-          // never a fake "Caught up".
-          <ConnErrorCard onRetry={onRefresh} />
-        ) : approvals.length === 0 ? (
+        ) : runs.status === "error" ? (
+          <ConnErrorCard title={t("inbox.errorTitle")} body={t("inbox.errorBody")} onRetry={() => void loadRuns(tab, null)} />
+        ) : runs.data.length === 0 ? (
           <GlassCard padding={0}>
-            <EmptyState
-              icon={
-                tab === "PENDING"
-                  ? "check_circle"
-                  : tab === "APPROVED"
-                  ? "verified_user"
-                  : "block"
-              }
-              title={
-                tab === "PENDING"
-                  ? t("approvals.emptyPendingTitle")
-                  : tab === "APPROVED"
-                  ? t("approvals.emptyApprovedTitle")
-                  : t("approvals.emptyRejectedTitle")
-              }
-              description={
-                tab === "PENDING"
-                  ? t("approvals.emptyPendingDesc")
-                  : tab === "APPROVED"
-                  ? t("approvals.emptyApprovedDesc")
-                  : t("approvals.emptyRejectedDesc")
-              }
-            />
+            <EmptyState icon="inbox" title={t(EMPTY_KEY[tab])} description="" />
           </GlassCard>
         ) : (
           <View style={{ gap: 12 }}>
-            {approvals.map((a) => (
-              <ApprovalCard
-                key={a.id}
-                approval={a}
-                disabled={busy === a.id}
-                showActions={tab === "PENDING"}
-                onDecide={(d) => decide(a.id, d)}
-              />
+            {runs.data.map((r) => (
+              <RunCard key={r.id} run={r} receipt={receipts[r.id] ?? null} onReceipt={() => void toggleReceipt(r.id)} />
             ))}
+            {runs.cursor ? moreButton(runs.more, runs.moreError, () => void loadRuns(tab, runs.cursor)) : null}
           </View>
         )}
 
-        {/* Footer mono note — matches mock: "Polling every 10s · haptic on new" */}
-        {tab === "PENDING" && loaded && (
-          <Text
-            style={{
-              textAlign: "center",
-              marginTop: 20,
-              fontSize: 11,
-              fontFamily: "Inter_400Regular",
-              color: colors.textFaint,
-              letterSpacing: 0,
-            }}
-          >
+        {tab === "needs_approval" && (
+          <View style={{ marginTop: 24 }}>
+            <Pressable
+              cssInterop={false}
+              testID="history-toggle"
+              onPress={openHistory}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: historyOpen }}
+              style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8 })}
+            >
+              <Icon name={historyOpen ? "expand_less" : "expand_more"} size={18} color={colors.textSecondary} />
+              <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: "700", fontFamily: "Inter_600SemiBold" }}>{t("inbox.history")}</Text>
+            </Pressable>
+            {historyOpen && (
+              <View style={{ gap: 12 }}>
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {(["APPROVED", "REJECTED"] as const).map((st) => (
+                    <Pressable
+                      key={st}
+                      cssInterop={false}
+                      testID={`history-filter-${st}`}
+                      onPress={() => pickHistory(st)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: historyStatus === st }}
+                      style={({ pressed }) => ({
+                        opacity: pressed ? 0.7 : 1, borderRadius: radii.pill, borderWidth: 1, paddingVertical: 6, paddingHorizontal: 14,
+                        borderColor: historyStatus === st ? colors.cyanBright : colors.glassBorder,
+                      })}
+                    >
+                      <Text style={{ color: historyStatus === st ? colors.cyanBright : colors.textSecondary, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
+                        {st === "APPROVED" ? t("approvals.approved") : t("approvals.rejected")}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {history.status === "loading" ? (
+                  <Skeleton height={90} radius={radii.md} />
+                ) : history.status === "error" ? (
+                  <ConnErrorCard title={t("inbox.historyErrorTitle")} body={t("inbox.errorBody")} onRetry={() => void loadHistory(historyStatus, null)} />
+                ) : history.data.length === 0 ? (
+                  <GlassCard padding={0}>
+                    <EmptyState
+                      icon={historyStatus === "APPROVED" ? "verified_user" : "block"}
+                      title={historyStatus === "APPROVED" ? t("approvals.emptyApprovedTitle") : t("approvals.emptyRejectedTitle")}
+                      description={historyStatus === "APPROVED" ? t("approvals.emptyApprovedDesc") : t("approvals.emptyRejectedDesc")}
+                    />
+                  </GlassCard>
+                ) : (
+                  <View style={{ gap: 12 }}>
+                    {history.data.map((a) => (
+                      <ApprovalCard key={a.id} approval={a} showActions={false} disabled onDecide={() => {}} />
+                    ))}
+                    {history.cursor ? moreButton(history.more, history.moreError, () => void loadHistory(historyStatus, history.cursor)) : null}
+                  </View>
+                )}
+              </View>
+            )}
+          </View>
+        )}
+
+        {tab === "needs_approval" && groups.status === "ready" && (
+          <Text style={{ textAlign: "center", marginTop: 20, fontSize: 11, fontFamily: "Inter_400Regular", color: colors.textFaint }}>
             {t("approvals.pollingNote")}
           </Text>
         )}
       </ScrollView>
+    </View>
+  );
+}
+
+function SectionTitle({ children }: { children: string }) {
+  const { colors } = useTheme();
+  return (
+    <Text style={{ color: colors.textPrimary, fontSize: 14, fontWeight: "700", marginBottom: 8, fontFamily: "Inter_600SemiBold" }}>
+      {children}
+    </Text>
+  );
+}
+
+/** Koşu satırı: yalnız OKU (başlat/duraklat/durdur yok) + makbuz. */
+function RunCard({ run, receipt, onReceipt }: { run: InboxRun; receipt: ReceiptState | null; onReceipt: () => void }) {
+  const { colors } = useTheme();
+  const t = useT();
+  const cost = run.costUsd === null || run.costUsd === undefined || run.costUsd === "" || !Number.isFinite(Number(run.costUsd)) ? null : Number(run.costUsd);
+  const meta = [
+    run.pipeline?.company?.name,
+    cost !== null ? t("inbox.cost", { value: currency(cost, 2) }) : null,
+    run.updatedAt ? t("inbox.updated", { value: timeAgo(run.updatedAt) }) : null,
+  ].filter(Boolean).join(" · ");
+  return (
+    <View style={{ borderRadius: radii.md, borderWidth: 1, borderColor: colors.glassBorder, backgroundColor: colors.surface, padding: 14 }}>
+      <Text style={{ color: colors.textPrimary, fontSize: 14, fontFamily: "Inter_500Medium" }}>
+        {run.pipeline?.name ?? t("inbox.jobUntitled")}
+      </Text>
+      {meta ? <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 3, fontFamily: "Inter_400Regular" }}>{meta}</Text> : null}
+      <View style={{ flexDirection: "row", marginTop: 10 }}>
+        <Pressable
+          cssInterop={false}
+          onPress={onReceipt}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: receipt !== null }}
+          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.glassBorder, paddingVertical: 6, paddingHorizontal: 14 })}
+        >
+          <Text style={{ color: colors.textPrimary, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
+            {receipt ? t("inbox.receipt.hide") : t("inbox.receipt.title")}
+          </Text>
+        </Pressable>
+      </View>
+      {receipt ? <ReceiptPanel state={receipt} /> : null}
+    </View>
+  );
+}
+
+function ReceiptPanel({ state }: { state: ReceiptState }) {
+  const { colors } = useTheme();
+  const t = useT();
+  const muted = { color: colors.textSecondary, fontSize: 12, fontFamily: "Inter_400Regular" } as const;
+  let body: ReactNode;
+  if (state.status === "loading") body = <Text style={muted}>{t("inbox.receipt.loading")}</Text>;
+  else if (state.status === "none") body = <Text style={muted}>{t("inbox.receipt.none")}</Text>;
+  else if (state.status === "error") body = <Text style={{ ...muted, color: colors.danger }}>{t("inbox.receipt.error")}</Text>;
+  else {
+    const r = state.receipt;
+    const v = receiptVerified(r);
+    const outcome = r.outcome === "COMPLETED" || r.outcome === "FAILED" || r.outcome === "CANCELLED" ? t(`inbox.state.${r.outcome}`) : r.outcome;
+    const line = [
+      t("inbox.receipt.outcome", { value: outcome }),
+      r.costUsd !== null && r.costUsd !== undefined ? t("inbox.cost", { value: currency(r.costUsd, 2) }) : null,
+      timeAgo(r.createdAt),
+    ].filter(Boolean).join(" · ");
+    body = (
+      <View style={{ gap: 4 }}>
+        <Text style={{ color: v === true ? colors.cyanBright : colors.textPrimary, fontSize: 13, fontWeight: "700", fontFamily: "Inter_600SemiBold" }}>
+          {v === true ? t("inbox.receipt.verified") : v === false ? t("inbox.receipt.unverified") : t("inbox.receipt.noStatus")}
+        </Text>
+        {v !== null ? <Text style={muted}>{v ? t("inbox.receipt.verifiedHint") : t("inbox.receipt.unverifiedHint")}</Text> : null}
+        <Text style={muted}>{line}</Text>
+        {r.evidence.length === 0 ? (
+          <Text style={muted}>{t("inbox.receipt.noEvidence")}</Text>
+        ) : (
+          r.evidence.map((e, i) => (
+            <Text key={`${e.kind}-${e.ref}-${i}`} style={muted}>
+              {e.kind} {e.ref}{e.ok === true ? ` · ${t("inbox.receipt.passed")}` : e.ok === false ? ` · ${t("inbox.receipt.failed")}` : ""}
+            </Text>
+          ))
+        )}
+      </View>
+    );
+  }
+  return (
+    <View accessibilityLiveRegion="polite" style={{ marginTop: 10, padding: 10, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.glassBorder }}>
+      {body}
     </View>
   );
 }
@@ -244,7 +496,7 @@ function ApprovalCard({
   const { colors } = useTheme();
   const t = useT();
   // Pick a contextual icon by reason keyword.
-  const reason = approval.reason ?? t("approvals.reasonFallback");
+  const reason = approval.description ?? t("approvals.reasonFallback");
   const icon =
     /email|mail/i.test(reason)
       ? "mail"
@@ -254,10 +506,8 @@ function ApprovalCard({
       ? "shopping_cart"
       : "verified_user";
 
-  const company =
-    typeof approval.payload === "object" && approval.payload !== null && "company" in approval.payload
-      ? String((approval.payload as { company?: string }).company ?? "")
-      : "";
+  const company = approval.run?.pipeline?.company?.name ?? "";
+  const amount = approvalAmount(approval);
 
   return (
     // Ember-bordered card per FORGE mock (.mappr):
@@ -304,56 +554,6 @@ function ApprovalCard({
           {company ? `${company} · ` : ""}
           {timeAgo(approval.createdAt)}
         </Text>
-
-        {/* Payload detail rows (collapsed context) */}
-        {Object.keys(approval.payload ?? {}).length > 0 && (
-          <View
-            style={{
-              marginTop: 10,
-              padding: 10,
-              borderRadius: radii.sm,
-              backgroundColor: colors.surface,
-              borderWidth: 1,
-              borderColor: colors.glassBorder,
-            }}
-          >
-            {Object.entries(approval.payload)
-              .slice(0, 4)
-              .map(([k, v]) => (
-                <View
-                  key={k}
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    paddingVertical: 2,
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: colors.textFaint,
-                      fontSize: 11,
-                      fontFamily: "Inter_400Regular",
-                    }}
-                  >
-                    {k}
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      color: colors.textSecondary,
-                      fontSize: 11,
-                      fontFamily: "Inter_400Regular",
-                      flexShrink: 1,
-                      marginLeft: 12,
-                      textAlign: "right",
-                    }}
-                  >
-                    {String(v)}
-                  </Text>
-                </View>
-              ))}
-          </View>
-        )}
 
         {/* DRAFT ARTIFACT (D5) — when the approval is about generated content,
             show the real draft (subject + body) so the user reviews the work
@@ -456,7 +656,7 @@ function ApprovalCard({
         {/* AMT — ember display font, 24px bold — the focal number.
             Only render the dollar line for spend approvals (costUsd > 0) so a
             content-only approval doesn't show a misleading "$0.00". */}
-        {Number(approval.costUsd ?? 0) > 0 ? (
+        {amount !== null ? (
           <Text
             style={{
               fontSize: 24,
@@ -468,7 +668,7 @@ function ApprovalCard({
               marginBottom: showActions ? 12 : 0,
             }}
           >
-            {currency(approval.costUsd, 2)}
+            {currency(amount, 2)}
           </Text>
         ) : showActions ? (
           <View style={{ height: 12 }} />
@@ -534,7 +734,7 @@ function ApprovalCard({
 // ─── Connection-error states (molten/ember per FORGE) ───────────────────────
 
 /** Full error card — load failed and there's nothing cached to show. */
-function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
+function ConnErrorCard({ title, body, onRetry }: { title: string; body: string; onRetry: () => void }) {
   const { colors } = useTheme();
   const t = useT();
   return (
@@ -571,7 +771,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             marginBottom: 8,
           }}
         >
-          {t("common.connError")}
+          {title}
         </Text>
         <Text
           style={{
@@ -583,7 +783,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             fontFamily: "Inter_400Regular",
           }}
         >
-          {t("common.connErrorSub")}
+          {body}
         </Text>
         <Pressable
           cssInterop={false}
@@ -618,66 +818,5 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
         </Pressable>
       </View>
     </GlassCard>
-  );
-}
-
-/** Slim ember banner — load failed but cached data is still on screen. */
-function StaleBanner({ onRetry }: { onRetry: () => void }) {
-  const { colors } = useTheme();
-  const t = useT();
-  return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        borderRadius: radii.sm,
-        borderWidth: 1,
-        borderColor: colors.warning + "59",
-        backgroundColor: colors.surface,
-        paddingVertical: 8,
-        paddingHorizontal: 12,
-        marginBottom: 12,
-      }}
-    >
-      <Icon name="cloud_off" size={15} color={colors.warning} />
-      <Text
-        numberOfLines={2}
-        style={{
-          flex: 1,
-          fontSize: 11.5,
-          color: colors.warning,
-          fontFamily: "Inter_500Medium",
-        }}
-      >
-        {t("common.staleData")}
-      </Text>
-      <Pressable
-        cssInterop={false}
-        onPress={onRetry}
-        hitSlop={6}
-        accessibilityRole="button"
-        accessibilityLabel={t("common.retry")}
-        style={({ pressed }) => ({
-          opacity: pressed ? 0.7 : 1,
-          borderRadius: radii.pill,
-          borderWidth: 1,
-          borderColor: colors.warning + "73",
-          paddingVertical: 4,
-          paddingHorizontal: 10,
-        })}
-      >
-        <Text
-          style={{
-            fontSize: 11,
-            fontWeight: "600",
-            color: colors.warning,
-            fontFamily: "Inter_600SemiBold",
-          }}
-        >
-          {t("common.retry")}
-        </Text>
-      </Pressable>
-    </View>
   );
 }
