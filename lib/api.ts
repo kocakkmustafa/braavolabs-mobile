@@ -13,6 +13,12 @@
 import { getLocale, t } from "./i18n";
 import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
 import { parseApprovalDecision } from "./approvalDecision";
+import {
+  parseApprovalGroupsPage, parseApprovalsFlat, parseReceipt, parseRunsPage,
+  type Approval, type ApprovalsPage, type InboxApprovalGroupsPage, type InboxBucket, type InboxRunsPage, type JobReceipt,
+} from "./inboxModel";
+export type { Approval, ApprovalsPage, InboxApprovalGroupsPage, InboxBucket, InboxRunsPage, JobReceipt };
+export type { ApprovalArtifact } from "./inboxModel";
 import { normalizeRiskEvents } from "./riskEvents";
 import { acceptedPushRevision, registerOwnedPushToken, revokeOwnedPushSession, pushSessionId, type PushRegistrationPayload } from "./pushOwnership";
 export type { RiskEvent } from "./riskEvents";
@@ -140,6 +146,8 @@ export interface FetchOptions extends RequestInit {
    * Defaults to false so ordinary authenticated requests retain one refresh.
    */
   skipAuthRefresh?: boolean;
+  /** Başarılı yanıtın başlıklarını okur (örn. düz /approvals listesinde `X-Next-Cursor`). */
+  onResponseHeaders?: (headers: { get(name: string): string | null }) => void;
 }
 
 export class ApiError extends Error {
@@ -311,6 +319,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     signal: callerSignal,
     skipAuthRefresh,
     forceCloud: _forceCloud,
+    onResponseHeaders,
     ...rest
   } = options;
   const requestLocale = getRequestLocale();
@@ -357,6 +366,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
         assertOwner();
         throw new ApiError(res.status, body.error ?? `API error: ${res.status}`);
       }
+      onResponseHeaders?.(res.headers);
       if (res.status === 204) return undefined as T;
       const result = await res.json();
       assertOwner();
@@ -449,12 +459,11 @@ const MOCK_RUNS: Array<{
 
 const MOCK_APPROVALS: Array<{
   id: string;
-  companyId: string;
-  pipelineRunId: string;
-  reason: string;
-  costUsd: number;
-  payload: Record<string, unknown>;
+  runId: string;
   status: "PENDING";
+  description: string | null;
+  amountUsd: number | null;
+  metadata: { toolName?: string };
   createdAt: string;
 }> = [];
 
@@ -765,6 +774,12 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     } as unknown as T;
   }
 
+  if (path.startsWith("/approvals?") && path.includes("groupBy=run")) {
+    return { groups: [], nextCursor: null } as unknown as T;
+  }
+  if (path.startsWith("/runs?")) {
+    return { runs: [], nextCursor: null } as unknown as T;
+  }
   if (path.startsWith("/approvals?")) {
     const status = new URL(`http://x${path}`).searchParams.get("status") ?? "PENDING";
     return MOCK_APPROVALS.filter((a) => a.status === status) as unknown as T;
@@ -985,27 +1000,6 @@ export interface RunExplanation {
   provider: string;
   model: string;
   generatedByAi: boolean;
-}
-// D5 — reviewable draft/content attached to a content approval. Null/absent for
-// spend-only approvals. Lets the card show the real work product inline.
-export interface ApprovalArtifact {
-  kind: "email" | "social_post" | "message" | "content";
-  title?: string;
-  body: string;
-  source: "draft" | "action";
-}
-export interface Approval {
-  id: string;
-  companyId: string;
-  pipelineRunId: string | null;
-  reason: string;
-  costUsd: number;
-  payload: Record<string, unknown>;
-  status: "PENDING" | "APPROVED" | "REJECTED";
-  createdAt: string;
-  // D5: present when the approval concerns generated content (draft email,
-  // social post, outreach message). Omitted for pure spend approvals.
-  artifact?: ApprovalArtifact | null;
 }
 export interface Draft {
   id: string;
@@ -1274,6 +1268,24 @@ export const api = {
   // Approvals
   listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING") =>
     apiFetch<Approval[]>(`/approvals?status=${status}`, { token }),
+  /** Düz sayfalı liste: gövde DİZİ, sonraki imleç `X-Next-Cursor` BAŞLIĞINDA. */
+  listApprovalsPage: async (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING", cursor?: string | null): Promise<ApprovalsPage> => {
+    let header: string | null = null;
+    const raw = await apiFetch<unknown>(
+      `/approvals?status=${status}&limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      { token, onResponseHeaders: (h) => { header = h.get("X-Next-Cursor"); } },
+    );
+    return parseApprovalsFlat(raw, header);
+  },
+  /** `?groupBy=run`: gövde `{ groups, nextCursor }` (imleç gövdede, başlıkta değil). */
+  inboxApprovalGroups: (token: string, cursor?: string | null) =>
+    apiFetch<unknown>(`/approvals?status=PENDING&groupBy=run&limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { token }).then(parseApprovalGroupsPage),
+  /** `GET /runs?bucket=`: gövde `{ runs, nextCursor }`. */
+  inboxRuns: (token: string, bucket: InboxBucket, cursor?: string | null) =>
+    apiFetch<unknown>(`/runs?bucket=${bucket}&limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { token }).then(parseRunsPage),
+  /** Koşu makbuzu; 404 `receipt_not_found` = henüz yok. */
+  runReceipt: (token: string, runId: string) =>
+    apiFetch<unknown>(`/runs/${encodeURIComponent(runId)}/receipt`, { token }).then(parseReceipt),
   // `note` is the answer for an agent ask_user (INPUT) approval, delivered
   // back to the agent on resume; for SPEND it's an optional audit note.
   decideApproval: (

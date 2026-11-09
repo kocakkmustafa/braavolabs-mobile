@@ -49,6 +49,7 @@ import { StatusDot } from "../../components/StatusDot";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { initials } from "../../lib/format";
+import { approvalAmount } from "../../lib/inboxModel";
 
 // ─── FORGE KPI tile (2-col grid) ─────────────────────────────────────────────
 
@@ -296,7 +297,7 @@ function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
         }}
         numberOfLines={1}
       >
-        {approval.reason || t("dashboard.approvalRequired")}
+        {approval.description || t("dashboard.approvalRequired")}
       </Text>
       {/* why / agent */}
       <Text
@@ -322,7 +323,7 @@ function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
           letterSpacing: 0,
         }}
       >
-        {currency(approval.costUsd, 2)}
+        {currency(approvalAmount(approval) ?? 0, 2)}
       </Text>
       {/* actions */}
       <View style={{ flexDirection: "row", gap: 8 }}>
