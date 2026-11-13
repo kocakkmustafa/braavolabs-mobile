@@ -40,6 +40,43 @@ export interface InboxArtifact {
 
 export type ApprovalArtifact = InboxArtifact;
 
+export type ApprovalRisk = "low" | "medium" | "high";
+
+/** BRA-UX-API-01/01c: GET /approvals satırındaki OPSİYONEL `details` (platform `core/types/approval.ts`). */
+export interface ApprovalDetails {
+  risk: ApprovalRisk | null;
+  permissions: string[] | null;
+  dataTransfer: string[] | null;
+  reversible: boolean | null;
+}
+
+const DETAIL_MAX_ITEMS = 10;
+const DETAIL_MAX_LEN = 200;
+
+const detailList = (v: unknown): string[] | null => {
+  if (!Array.isArray(v)) return null;
+  const out = v
+    .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+    .slice(0, DETAIL_MAX_ITEMS)
+    .map((s) => (s.length > DETAIL_MAX_LEN ? s.slice(0, DETAIL_MAX_LEN) : s));
+  return out.length > 0 ? out : null;
+};
+
+/**
+ * Eski sunucu (alan yok), bozuk gövde ya da bilinmeyen değer → ilgili alan null ("Bilinmiyor").
+ * Asla fırlatmaz: `details` opsiyoneldir, eksikliği ekranı bozmaz. `reversible` yalnız boolean.
+ */
+export function normalizeApprovalDetails(raw: unknown): ApprovalDetails {
+  if (!isObj(raw)) return { risk: null, permissions: null, dataTransfer: null, reversible: null };
+  const risk = raw.risk === "low" || raw.risk === "medium" || raw.risk === "high" ? raw.risk : null;
+  return {
+    risk,
+    permissions: detailList(raw.permissions),
+    dataTransfer: detailList(raw.dataTransfer),
+    reversible: typeof raw.reversible === "boolean" ? raw.reversible : null,
+  };
+}
+
 /** GET /approvals satırı (list-select.ts `projectApprovalRow`): `metadata` yalnız `toolName`. */
 export interface Approval {
   id: string;
@@ -55,6 +92,8 @@ export interface Approval {
   /** YALNIZ düz liste modunda gelir (list-select.ts: `run.pipeline.company.name`); `?groupBy=run` gövdesinde `run` ayıklanır (approval/router.ts), orada koşu adı `group.runTitle`dır. */
   run?: { id?: string; pipeline?: { id?: string; name?: string; company?: { name?: string } | null } | null } | null;
   artifact?: InboxArtifact | null;
+  /** Opsiyonel (eski sunucuda yok); okurken `normalizeApprovalDetails(a.details)` kullan. */
+  details?: unknown;
 }
 export interface InboxApprovalGroup { runId: string; runTitle: string | null; approvals: Approval[] }
 export interface InboxApprovalGroupsPage { groups: InboxApprovalGroup[]; nextCursor: string | null }

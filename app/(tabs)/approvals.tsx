@@ -6,7 +6,7 @@ import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../..
 import { useApprovalDecision } from "../../lib/useApprovalDecision";
 import { api, type Approval, type JobReceipt } from "../../lib/api";
 import {
-  INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
+  INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, normalizeApprovalDetails, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
   type InboxApprovalGroup, type InboxBucket, type InboxRun,
 } from "../../lib/inboxModel";
 import { withOfflineFallback } from "../../lib/offlineFallback";
@@ -653,6 +653,9 @@ function ApprovalCard({
           </View>
         ) : null}
 
+        {/* DETAILS (BRA-UX-MOB-01) — risk / yetki / veri / geri alınabilirlik; kaynak yoksa "Bilinmiyor". */}
+        <ApprovalDetailsBlock approval={approval} />
+
         {/* AMT — ember display font, 24px bold — the focal number.
             Only render the dollar line for spend approvals (costUsd > 0) so a
             content-only approval doesn't show a misleading "$0.00". */}
@@ -727,6 +730,44 @@ function ApprovalCard({
           </View>
         )}
       </View>
+    </View>
+  );
+}
+
+/** Onay ayrıntıları: dört satır; eksik/bilinmeyen değer "Bilinmiyor" (asla boş ya da uydurma). */
+function ApprovalDetailsBlock({ approval }: { approval: Approval }) {
+  const { colors } = useTheme();
+  const t = useT();
+  const d = normalizeApprovalDetails(approval.details);
+  const unknown = t("approvals.details.unknown");
+  const rows: Array<[string, string, boolean]> = [
+    [t("approvals.details.risk"), d.risk ? t(`approvals.details.risk.${d.risk}`) : unknown, d.risk === null],
+    [t("approvals.details.permissions"), d.permissions ? d.permissions.join(", ") : unknown, d.permissions === null],
+    [t("approvals.details.dataTransfer"), d.dataTransfer ? d.dataTransfer.join(", ") : unknown, d.dataTransfer === null],
+    [
+      t("approvals.details.reversible"),
+      d.reversible === null ? unknown : d.reversible ? t("approvals.details.yes") : t("approvals.details.no"),
+      d.reversible === null,
+    ],
+  ];
+  return (
+    <View style={{ marginTop: 10, gap: 4 }}>
+      {rows.map(([label, value, isUnknown]) => (
+        <View key={label} style={{ flexDirection: "row", gap: 8 }}>
+          <Text style={{ fontSize: 11, color: colors.textFaint, fontFamily: "Inter_400Regular", width: 92 }}>{label}</Text>
+          <Text
+            style={{
+              flex: 1,
+              fontSize: 12,
+              lineHeight: 17,
+              color: isUnknown ? colors.textFaint : colors.textSecondary,
+              fontFamily: "Inter_400Regular",
+            }}
+          >
+            {value}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
