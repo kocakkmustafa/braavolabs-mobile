@@ -1,6 +1,6 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../../lib/store";
 import { useApprovalDecision } from "../../lib/useApprovalDecision";
@@ -739,6 +739,8 @@ function ApprovalDetailsBlock({ approval }: { approval: Approval }) {
   const { colors } = useTheme();
   const t = useT();
   const d = normalizeApprovalDetails(approval.details);
+  // Büyük yazı ölçeğinde etiket ve değer alt alta (etiket kelime ortasından kırılmasın).
+  const stacked = useWindowDimensions().fontScale > 1.3;
   const unknown = t("approvals.details.unknown");
   const rows: Array<[string, string, boolean]> = [
     [t("approvals.details.risk"), d.risk ? t(`approvals.details.risk.${d.risk}`) : unknown, d.risk === null],
@@ -753,11 +755,16 @@ function ApprovalDetailsBlock({ approval }: { approval: Approval }) {
   return (
     <View style={{ marginTop: 10, gap: 4 }}>
       {rows.map(([label, value, isUnknown]) => (
-        <View key={label} style={{ flexDirection: "row", gap: 8 }}>
-          <Text style={{ fontSize: 11, color: colors.textFaint, fontFamily: "Inter_400Regular", width: 92 }}>{label}</Text>
+        <View
+          key={label}
+          accessible
+          accessibilityLabel={`${label}: ${value}`}
+          style={{ flexDirection: stacked ? "column" : "row", gap: stacked ? 0 : 8 }}
+        >
+          <Text style={{ fontSize: 11, color: colors.textFaint, fontFamily: "Inter_400Regular", ...(stacked ? {} : { width: 92 }) }}>{label}</Text>
           <Text
             style={{
-              flex: 1,
+              ...(stacked ? {} : { flex: 1 }),
               fontSize: 12,
               lineHeight: 17,
               color: isUnknown ? colors.textFaint : colors.textSecondary,
