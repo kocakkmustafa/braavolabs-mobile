@@ -462,6 +462,8 @@ const ptBR: Record<string, string> = {
   "companyDetail.agentCount": "{n} agentes",
   "companyDetail.agents": "Agentes",
   "companyDetail.liveActivity": "Atividade ao vivo",
+  "companyDetail.actorSystem": "Sistema",
+  "companyDetail.actorMember": "Membro da equipe",
   "companyDetail.agentFallback": "agente",
   "companyDetail.agentIdle": "Ocioso",
   "companyDetail.pause": "Pausar",

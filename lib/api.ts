@@ -728,8 +728,15 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
       pipelines: MOCK_PIPELINES.filter((p) => p.companyId === co.id),
     } as unknown as T;
   }
-  if (path.includes("/companies/") && path.includes("/activity")) {
-    return { logs: MOCK_LOGS, total: MOCK_LOGS.length } as unknown as T;
+  if (path.includes("/companies/") && path.includes("/activity-feed")) {
+    const items = MOCK_LOGS.map((l) => ({
+      id: l.id,
+      action: l.action,
+      at: l.createdAt,
+      ...(l.actor ? { actor: l.actor } : {}),
+      summary: l.action,
+    }));
+    return { items, nextCursor: null } as unknown as T;
   }
 
   // Pre-run cost estimate (D3) — must be matched BEFORE the generic
@@ -1018,6 +1025,23 @@ export interface ActivityLog {
   payload: Record<string, unknown>;
   createdAt: string;
 }
+/**
+ * Sanitized company activity item (`GET /companies/:id/activity-feed`).
+ * No payload / e-mail / secret: `actor` is only "system" or an id-shaped
+ * string; `summary` is a fixed English platform label (unknown actions are
+ * rendered by the server as `Event (action)`).
+ */
+export interface CompanyActivityItem {
+  id: string;
+  action: string;
+  at: string;
+  actor?: string;
+  summary: string;
+}
+export interface CompanyActivityFeed {
+  items: CompanyActivityItem[];
+  nextCursor: string | null;
+}
 export interface UserMe {
   id: string;
   email: string;
@@ -1164,8 +1188,8 @@ export const api = {
       { token },
     ),
   companyActivity: (token: string, companyId: string, limit = 50) =>
-    apiFetch<{ logs: ActivityLog[]; total: number }>(
-      `/companies/${companyId}/activity?limit=${limit}`,
+    apiFetch<CompanyActivityFeed>(
+      `/companies/${companyId}/activity-feed?limit=${limit}`,
       { token },
     ),
   /**

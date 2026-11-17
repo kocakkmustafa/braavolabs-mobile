@@ -462,6 +462,8 @@ const messages: Record<string, string> = {
   "companyDetail.agentCount": "Agenci: {n}",
   "companyDetail.agents": "Agenci",
   "companyDetail.liveActivity": "Aktywność na żywo",
+  "companyDetail.actorSystem": "System",
+  "companyDetail.actorMember": "Członek zespołu",
   "companyDetail.agentFallback": "agent",
   "companyDetail.agentIdle": "Bezczynny",
   "companyDetail.pause": "Wstrzymaj",
