@@ -13,7 +13,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 import { api, setApiRefreshHook, setOfflineModeAccessor, type CompanyActivityItem } from "./api";
 import { setLocale } from "./i18n";
-import { colors } from "./theme";
+import { colors, describeAction, iconForAction } from "./theme";
 import { timeAgo } from "./timeAgo";
 import { companyActivityActor, companyActivityPresentation } from "./companyActivity";
 
@@ -94,11 +94,32 @@ describe("component", () => {
     expect(out).toContain("Team member");
     expect(out).not.toContain("cmpfgq1sm0005pc01v0pqq5kf");
   });
-  it("legacy ActivityRow (dashboard) is untouched and screen uses the new row", () => {
-    expect(oldRowSource).toContain("log.payload");
-    expect(oldRowSource).toContain("log.createdAt");
-    expect(screenSource).toContain("CompanyActivityRow");
+  it("screen reads items, ignores nextCursor", () => {
     expect(screenSource).toContain("d.items");
     expect(screenSource).not.toContain("d.logs");
+  });
+  it("legacy ActivityRow still renders the dashboard log shape", () => {
+    const file = ts.createSourceFile("f.tsx", oldRowSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const fn = file.statements.find((n): n is ts.FunctionDeclaration => ts.isFunctionDeclaration(n) && n.name?.text === "ActivityRow")!;
+    const code = ts.transpileModule(fn.getText(file), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, jsxFactory: "element" } }).outputText;
+    const element = (type: string, props: Props | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children });
+    const Row = runInNewContext(code + "\nActivityRow;", {
+      exports: {}, element, Text: "Text", View: "View", Icon: "Icon",
+      useTheme: () => ({ colors }), useWindowDimensions: () => ({ fontScale: 1 }),
+      describeAction, iconForAction, timeAgo,
+    }) as (p: Props) => Node;
+    const text = (n: unknown): string => typeof n === "string" ? n : n && typeof n === "object" ? (n as Node).children.map(text).join("") : "";
+    const out = text(Row({ log: { id: "l", action: "run.completed", actor: "x", payload: { target: "Helio" }, createdAt: "2026-11-01T00:00:00Z" } }));
+    expect(out).toContain("Completed");
+    expect(out).toContain("Helio");
+  });
+  it("tolerates missing summary, undefined action, invalid at, empty items", () => {
+    const base = { id: "i", at: "garbage" } as any;
+    expect(companyActivityPresentation({ ...base, action: "x.y", summary: "" }, colors).label).toBe("x.y");
+    expect(companyActivityPresentation({ ...base, action: "x.y" }, colors).label).toBe("x.y");
+    expect(() => companyActivityPresentation({ ...base, summary: "S" }, colors)).not.toThrow();
+    expect(companyActivityPresentation({ ...base, summary: "S" }, colors).label).toBe("S");
+    expect(timeAgo("garbage")).toBe("\u2014");
+    expect(screenSource).toContain("d.items ?? []");
   });
 });

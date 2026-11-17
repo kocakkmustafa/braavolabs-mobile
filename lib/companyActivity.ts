@@ -19,12 +19,13 @@ export function companyActivityActor(actor: string | undefined): string {
 }
 
 export function companyActivityPresentation(item: CompanyActivityItem, palette: ThemeColors) {
-  const described = describeAction(item.action, palette);
-  const known = described.verb !== item.action.replace(/\./g, " · ");
+  const action = String(item.action ?? "");
+  const described = describeAction(action, palette);
+  const known = described.verb !== action.replace(/\./g, " · ");
   return {
-    label: known ? described.verb : item.summary,
+    label: known ? described.verb : item.summary || item.action || "",
     actor: companyActivityActor(item.actor),
     tone: described.tone,
-    icon: iconForAction(item.action),
+    icon: iconForAction(action),
   };
 }

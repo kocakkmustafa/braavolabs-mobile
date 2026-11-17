@@ -46,6 +46,7 @@ export default function CompanyDetail() {
     await Promise.all([
       api.getCompany(token, id).then(setCompany).catch(() => {}),
       api
+        // nextCursor is ignored on purpose: only the first N items are shown.
         .companyActivity(token, id, 10)
         .then((d) => setLogs(d.items ?? []))
         .catch(() => {}),
