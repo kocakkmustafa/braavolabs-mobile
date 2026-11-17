@@ -17,7 +17,7 @@ const reads = [
   "/users/me", "/dashboard/health", "/dashboard/usage", "/dashboard/finance",
   "/dashboard/runs?limit=2&offset=0", "/dashboard/activity?limit=2&offset=0",
   "/dashboard/risk-events?limit=2", "/dashboard/agent-performance",
-  "/companies", "/companies/c1", "/companies/c1/activity?limit=2",
+  "/companies", "/companies/c1", "/companies/c1/activity-feed?limit=2",
   "/pipelines?companyId=c1", "/pipelines/p1", "/pipelines/scheduled",
   "/pipelines/p1/cost-estimate", "/runs/r1", "/approvals?status=PENDING",
   "/drafts?companyId=c1", "/onboarding/status", "/devices/notification-prefs",

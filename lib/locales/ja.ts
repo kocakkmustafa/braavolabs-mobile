@@ -462,6 +462,8 @@ const ja: Record<string, string> = {
   "companyDetail.agentCount": "{n}個のエージェント",
   "companyDetail.agents": "エージェント",
   "companyDetail.liveActivity": "ライブアクティビティ",
+  "companyDetail.actorSystem": "システム",
+  "companyDetail.actorMember": "チームメンバー",
   "companyDetail.agentFallback": "エージェント",
   "companyDetail.agentIdle": "待機中",
   "companyDetail.pause": "一時停止",

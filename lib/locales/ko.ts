@@ -462,6 +462,8 @@ const messages: Record<string, string> = {
   "companyDetail.agentCount": "에이전트 {n}개",
   "companyDetail.agents": "에이전트",
   "companyDetail.liveActivity": "실시간 활동",
+  "companyDetail.actorSystem": "시스템",
+  "companyDetail.actorMember": "팀원",
   "companyDetail.agentFallback": "에이전트",
   "companyDetail.agentIdle": "대기 중",
   "companyDetail.pause": "일시 중지",

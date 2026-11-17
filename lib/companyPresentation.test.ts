@@ -6,7 +6,7 @@ import ts from "typescript";
 import * as presentation from "./presentationLabels";
 import { describeAction } from "./theme";
 import { getPalette } from "./palette";
-import type { ActivityLog } from "./api";
+import type { CompanyActivityItem } from "./api";
 
 vi.mock("react-native", () => ({
   I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() },
@@ -404,11 +404,11 @@ describe("actual historical ActivityNode never implies present running state", (
         const palette = getPalette(mode);
         const classify = vi.fn(describeAction);
         const render = runInNewContext(`${compiledActivity}\nActivityNode;`, {
-          exports: {}, View: "View", StatusDot: "StatusDot", GlassCard: "GlassCard", ActivityRow: "ActivityRow",
+          exports: {}, View: "View", StatusDot: "StatusDot", GlassCard: "GlassCard", CompanyActivityRow: "CompanyActivityRow",
           element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
           useTheme: () => ({ colors: palette }), describeAction: classify,
-        }) as (props: { log: ActivityLog; isLast: boolean }) => Node;
-        const log = Object.freeze({ id: "fixture-event", action, actor: "Unmodified actor", payload: Object.freeze({ target: "Exact target — محفوظ" }), createdAt: "2026-09-09T00:00:00Z" });
+        }) as (props: { log: CompanyActivityItem; isLast: boolean }) => Node;
+        const log = Object.freeze({ id: "fixture-event", action, actor: "system", summary: "Exact summary — محفوظ", at: "2026-09-09T00:00:00Z" });
         for (const isLast of [false, true]) {
           classify.mockClear();
           const tree = render({ log, isLast });
@@ -417,9 +417,9 @@ describe("actual historical ActivityNode never implies present running state", (
           expect(all.filter(node => node.type === "StatusDot").map(node => node.props)).toEqual([{ color: tone, size: 8 }]);
           expect(classify).toHaveBeenCalledExactlyOnceWith(action, palette);
           if (["future.run", "startup.custom"].includes(action)) expect(tone).toBe(palette.textMuted);
-          const rows = all.filter(node => node.type === "ActivityRow");
+          const rows = all.filter(node => node.type === "CompanyActivityRow");
           expect(rows).toHaveLength(1);
-          expect(rows[0].props.log).toBe(log);
+          expect(rows[0].props.item).toBe(log);
           expect(rows[0].props.isLast).toBe(true);
           const glass = all.filter(node => node.type === "GlassCard");
           expect(glass).toHaveLength(1);

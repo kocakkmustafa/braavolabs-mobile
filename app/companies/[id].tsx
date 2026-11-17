@@ -5,7 +5,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
-import { api, type ActivityLog, type Company, type Pipeline } from "../../lib/api";
+import { api, type CompanyActivityItem, type Company, type Pipeline } from "../../lib/api";
 import { describeAction, radii } from "../../lib/theme";
 import { initials } from "../../lib/format";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -14,7 +14,7 @@ import { GlassCard } from "../../components/GlassCard";
 import { Button } from "../../components/Button";
 import { StatusDot } from "../../components/StatusDot";
 import { Pill } from "../../components/Pill";
-import { ActivityRow } from "../../components/ActivityRow";
+import { CompanyActivityRow } from "../../components/CompanyActivityRow";
 import { PipelineRow } from "../../components/PipelineRow";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
@@ -36,7 +36,7 @@ export default function CompanyDetail() {
   const [company, setCompany] = useState<
     (Company & { agents: any[]; pipelines: Pipeline[] }) | null
   >(null);
-  const [logs, setLogs] = useState<ActivityLog[]>([]);
+  const [logs, setLogs] = useState<CompanyActivityItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [acting, setActing] = useState(false);
@@ -47,7 +47,7 @@ export default function CompanyDetail() {
       api.getCompany(token, id).then(setCompany).catch(() => {}),
       api
         .companyActivity(token, id, 10)
-        .then((d) => setLogs(d.logs ?? []))
+        .then((d) => setLogs(d.items ?? []))
         .catch(() => {}),
     ]);
     setLoaded(true);
@@ -408,7 +408,7 @@ function ActivityNode({
   log,
   isLast,
 }: {
-  log: ActivityLog;
+  log: CompanyActivityItem;
   isLast: boolean;
 }) {
   const { colors } = useTheme();
@@ -451,7 +451,7 @@ function ActivityNode({
             borderColor: colors.glassBorder,
           }}
         >
-          <ActivityRow log={log} isLast />
+          <CompanyActivityRow item={log} isLast />
         </GlassCard>
       </View>
     </View>

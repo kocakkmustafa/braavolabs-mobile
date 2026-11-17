@@ -462,6 +462,8 @@ const messages: Record<string, string> = {
   "companyDetail.agentCount": "{n} 个代理",
   "companyDetail.agents": "代理",
   "companyDetail.liveActivity": "实时活动",
+  "companyDetail.actorSystem": "系统",
+  "companyDetail.actorMember": "团队成员",
   "companyDetail.agentFallback": "代理",
   "companyDetail.agentIdle": "空闲",
   "companyDetail.pause": "暂停",
