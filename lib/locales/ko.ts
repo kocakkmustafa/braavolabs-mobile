@@ -694,5 +694,11 @@ const messages: Record<string, string> = {
   "relayFinding.titleFrom": "{source}의 새 발견 사항",
   "relayFinding.open": "채팅 열기",
   "relayFinding.dismiss": "닫기",
+  "valar.name": "Valar",
+  "valar.greeting": "How can I help?",
+  "valar.suggest1": "Explain something simply",
+  "valar.suggest2": "Help me write a short message",
+  "valar.suggest3": "Brainstorm ideas with me",
+  "valar.suggestA11y": "Use suggestion: {text}",
 };
 export default messages;

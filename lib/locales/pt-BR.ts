@@ -694,6 +694,12 @@ const ptBR: Record<string, string> = {
   "relayFinding.titleFrom": "Nova descoberta de {source}",
   "relayFinding.open": "Abrir chat",
   "relayFinding.dismiss": "Dispensar",
+  "valar.name": "Valar",
+  "valar.greeting": "How can I help?",
+  "valar.suggest1": "Explain something simply",
+  "valar.suggest2": "Help me write a short message",
+  "valar.suggest3": "Brainstorm ideas with me",
+  "valar.suggestA11y": "Use suggestion: {text}",
 };
 
 export default ptBR;

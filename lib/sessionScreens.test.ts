@@ -92,7 +92,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     SessionChangedError: client.SessionChangedError, isCanonicalPaidPlan: client.isCanonicalPaidPlan,
     chatErrorText, toAssistantMessage, chatMotion, initials,
     ...Object.fromEntries(["DrawerHost", "KeyboardAvoidingView", "BackHeader", "View", "Text", "BrandMascot", "ScrollView",
-      "ReportOutputRow", "TextInput", "Pressable", "IconSend", "MeshBackground", "EmailVerifyBanner", "GlassCard",
+      "ReportOutputRow", "ValarHeader", "ValarStatusLine", "ValarEmpty", "TextInput", "Pressable", "IconSend", "MeshBackground", "EmailVerifyBanner", "GlassCard",
       "LinearGradient", "Icon", "Switch", "MoreRow", "Button", "AskModelPicker", "MicButton", "SpeakButton"].map(value => [value, value])),
   };
   runInNewContext(name === "ChatScreen" ? chatCode : settingsCode, context);

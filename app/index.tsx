@@ -13,7 +13,7 @@ export default function Index() {
   const token = useAppStore((s) => s.token);
 
   if (hydrated) {
-    return <Redirect href={token ? "/(tabs)" : "/(auth)/login"} />;
+    return <Redirect href={token ? "/chat" : "/(auth)/login"} />;
   }
 
   return (

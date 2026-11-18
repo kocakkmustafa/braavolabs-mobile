@@ -20,11 +20,10 @@ import { chatMotion } from "../../lib/brandMotion";
 import { AskSelectionProtocolError, AskSelectionUnsupportedError, isAskSelectionAvailable, type AskChoiceState, type AskOptionsStatus, type AskSelection } from "../../lib/askSelection";
 
 import { useT } from "../../lib/i18n";
-import { BackHeader } from "../../components/BackHeader";
+import { ValarHeader, ValarStatusLine, ValarEmpty } from "../../components/ValarChat";
 import { DrawerHost } from "../../components/DrawerHost";
 import { ReportOutputRow } from "../../components/ReportOutput";
 import { MicButton, SpeakButton } from "../../components/VoiceControls";
-import { BrandMascot } from "../../components/BrandMascot";
 import { AskModelPicker } from "../../components/AskModelPicker";
 
 /**
@@ -231,12 +230,12 @@ export default function ChatScreen() {
   const sendDisabled = busy || selectionBlocked || !draft.trim() || draft.trim().length > 4000;
 
   return (
-    <DrawerHost side="right">
+    <DrawerHost>
       <KeyboardAvoidingView
         style={{ flex: 1, backgroundColor: colors.voidBase }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <BackHeader title={t("drawer.chat")} />
+        <ValarHeader />
         <AskModelPicker
           key={sessionGeneration}
           selection={models.selection}
@@ -264,13 +263,12 @@ export default function ChatScreen() {
           </Text>
         ) : null}
 
-        {/* Fixed beside the header so a looping coin never scrolls offscreen. */}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 18, paddingBottom: 8 }}>
-          <BrandMascot state={motionState} size={80} />
-          <Text style={{ flex: 1, fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textMuted }}>
-            {busy ? t("chat.thinking") : motionState === "success" ? t("status.completed") : motionState === "error" ? t("common.error") : t("drawer.chat")}
-          </Text>
-        </View>
+        {motionState === "idle" ? null : (
+          <ValarStatusLine
+            state={motionState}
+            label={busy ? t("chat.thinking") : motionState === "success" ? t("status.completed") : t("common.error")}
+          />
+        )}
 
         <ScrollView
           cssInterop={false}
@@ -279,26 +277,7 @@ export default function ChatScreen() {
           keyboardDismissMode="interactive"
         >
           {messages.length === 0 ? (
-            /* Empty state states the scope instead of advertising three
-               questions the cascade cannot answer — see lib/chat.ts. */
-            <View style={{ gap: 12, paddingTop: 10 }}>
-              <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textMuted, lineHeight: 21 }}>
-                {t("chat.intro")}
-              </Text>
-              <Text
-                style={{
-                  fontFamily: "Inter_400Regular",
-                  fontSize: 13,
-                  color: colors.textFaint,
-                  lineHeight: 19,
-                  borderTopWidth: 1,
-                  borderTopColor: colors.glassBorder,
-                  paddingTop: 12,
-                }}
-              >
-                {t("chat.scopeNote")}
-              </Text>
-            </View>
+            <ValarEmpty onPick={setDraft} />
           ) : (
             messages.map((m) =>
               m.role === "user" ? (
@@ -366,9 +345,7 @@ export default function ChatScreen() {
               flexDirection: "row",
               alignItems: "center",
               gap: 10,
-              borderWidth: 1,
-              borderColor: colors.glassBorder,
-              borderRadius: 18,
+              borderRadius: 26,
               paddingLeft: 18,
               paddingRight: 6,
               paddingVertical: 6,
@@ -401,7 +378,7 @@ export default function ChatScreen() {
               style={{
                 width: 48,
                 height: 48,
-                borderRadius: 20,
+                borderRadius: 24,
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor: sendDisabled ? colors.surfaceVariant : colors.buttonPrimary,

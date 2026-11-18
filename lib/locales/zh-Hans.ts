@@ -694,5 +694,11 @@ const messages: Record<string, string> = {
   "relayFinding.titleFrom": "来自 {source} 的新发现",
   "relayFinding.open": "打开聊天",
   "relayFinding.dismiss": "忽略",
+  "valar.name": "Valar",
+  "valar.greeting": "How can I help?",
+  "valar.suggest1": "Explain something simply",
+  "valar.suggest2": "Help me write a short message",
+  "valar.suggest3": "Brainstorm ideas with me",
+  "valar.suggestA11y": "Use suggestion: {text}",
 };
 export default messages;

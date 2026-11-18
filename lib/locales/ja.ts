@@ -694,6 +694,12 @@ const ja: Record<string, string> = {
   "relayFinding.titleFrom": "{source}からの新しい検出結果",
   "relayFinding.open": "チャットを開く",
   "relayFinding.dismiss": "閉じる",
+  "valar.name": "Valar",
+  "valar.greeting": "How can I help?",
+  "valar.suggest1": "Explain something simply",
+  "valar.suggest2": "Help me write a short message",
+  "valar.suggest3": "Brainstorm ideas with me",
+  "valar.suggestA11y": "Use suggestion: {text}",
 };
 
 export default ja;

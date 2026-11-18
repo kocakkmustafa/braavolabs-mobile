@@ -755,6 +755,12 @@ const EN: Dict = {
   "relayFinding.titleFrom": "New finding from {source}",
   "relayFinding.open": "Open chat",
   "relayFinding.dismiss": "Dismiss",
+  "valar.name": "Valar",
+  "valar.greeting": "How can I help?",
+  "valar.suggest1": "Explain something simply",
+  "valar.suggest2": "Help me write a short message",
+  "valar.suggest3": "Brainstorm ideas with me",
+  "valar.suggestA11y": "Use suggestion: {text}",
 };
 
 const TR: Dict = {
@@ -1460,6 +1466,12 @@ const TR: Dict = {
   "relayFinding.titleFrom": "{source} yeni bir bulgu paylaştı",
   "relayFinding.open": "Sohbeti aç",
   "relayFinding.dismiss": "Kapat",
+  "valar.name": "Valar",
+  "valar.greeting": "Nasıl yardımcı olabilirim?",
+  "valar.suggest1": "Bir şeyi sade anlat",
+  "valar.suggest2": "Kısa bir mesaj yazmama yardım et",
+  "valar.suggest3": "Birlikte fikir üretelim",
+  "valar.suggestA11y": "Öneriyi kullan: {text}",
 };
 
 const ES: Dict = {
@@ -2165,6 +2177,12 @@ const ES: Dict = {
   "relayFinding.titleFrom": "Nuevo hallazgo de {source}",
   "relayFinding.open": "Abrir chat",
   "relayFinding.dismiss": "Descartar",
+  "valar.name": "Valar",
+  "valar.greeting": "How can I help?",
+  "valar.suggest1": "Explain something simply",
+  "valar.suggest2": "Help me write a short message",
+  "valar.suggest3": "Brainstorm ideas with me",
+  "valar.suggestA11y": "Use suggestion: {text}",
 };
 
 const DE: Dict = {
@@ -2870,6 +2888,12 @@ const DE: Dict = {
   "relayFinding.titleFrom": "Neue Erkenntnis von {source}",
   "relayFinding.open": "Chat öffnen",
   "relayFinding.dismiss": "Schließen",
+  "valar.name": "Valar",
+  "valar.greeting": "How can I help?",
+  "valar.suggest1": "Explain something simply",
+  "valar.suggest2": "Help me write a short message",
+  "valar.suggest3": "Brainstorm ideas with me",
+  "valar.suggestA11y": "Use suggestion: {text}",
 };
 
 const FR: Dict = {
@@ -3575,6 +3599,12 @@ const FR: Dict = {
   "relayFinding.titleFrom": "Nouvelle découverte de {source}",
   "relayFinding.open": "Ouvrir le chat",
   "relayFinding.dismiss": "Ignorer",
+  "valar.name": "Valar",
+  "valar.greeting": "How can I help?",
+  "valar.suggest1": "Explain something simply",
+  "valar.suggest2": "Help me write a short message",
+  "valar.suggest3": "Brainstorm ideas with me",
+  "valar.suggestA11y": "Use suggestion: {text}",
 };
 
 const AR: Dict = {
@@ -4280,6 +4310,12 @@ const AR: Dict = {
   "relayFinding.titleFrom": "نتيجة جديدة من {source}",
   "relayFinding.open": "فتح المحادثة",
   "relayFinding.dismiss": "إغلاق",
+  "valar.name": "Valar",
+  "valar.greeting": "How can I help?",
+  "valar.suggest1": "Explain something simply",
+  "valar.suggest2": "Help me write a short message",
+  "valar.suggest3": "Brainstorm ideas with me",
+  "valar.suggestA11y": "Use suggestion: {text}",
 };
 
 const DICTIONARIES: Record<Locale, Dict> = { tr: TR, en: EN, "es-419": ES, "pt-BR": PT_BR, de: DE, fr: FR, ja: JA, ar: AR, it: IT, ko: KO, id: ID, pl: PL, hi: HI, "zh-Hans": ZH_HANS };
