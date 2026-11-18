@@ -181,7 +181,7 @@ function rootHarness(localeReady: Promise<void>) {
     element: (type: unknown, props: Record<string, unknown>, ...children: unknown[]) => ({ type, props, children }),
     require: (name: string) => {
       if (name in boundary) return boundary[name];
-      if (["../global.css", "../lib/usePushNotifications", "../lib/iap", "../lib/api", "../lib/store", "../components/AIConsentSheet", "../components/BackgroundShield", "@expo-google-fonts/inter", "@expo-google-fonts/space-grotesk"].includes(name) || name.endsWith(".ttf")) return {};
+      if (["../global.css", "../lib/usePushNotifications", "../lib/iap", "../lib/api", "../lib/store", "../components/AIConsentSheet", "../components/BackgroundShield", "@expo-google-fonts/geist", "@expo-google-fonts/geist-mono"].includes(name) || name.endsWith(".ttf")) return {};
       throw new Error(`Unexpected root boundary ${name}`);
     },
   });

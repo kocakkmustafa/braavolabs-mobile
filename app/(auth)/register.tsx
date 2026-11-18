@@ -66,7 +66,7 @@ export default function RegisterScreen() {
       { id: res.user.id, email: res.user.email, name: res.user.name },
       res.refreshToken,
     );
-    router.replace("/(tabs)");
+    router.replace("/chat");
   };
 
   const handleSubmit = async () => {

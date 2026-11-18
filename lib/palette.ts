@@ -1,4 +1,4 @@
-/** Pure, shared semantic palette for the approved quiet workbench. */
+/** Pure, shared semantic palette: Ilık Grafit (BRA-UI-04). No accent hue; colour only marks state. */
 export type ThemeMode = "light" | "dark";
 export type AppearancePreference = "system" | ThemeMode;
 
@@ -15,20 +15,25 @@ function makePalette(mode: ThemeMode) {
     cobaltGlow: p.accent, cobaltDeep: p.accent, cobaltShadow: p.border,
     cyanBright: p.accent, cyanLight: p.accent, purpleBright: p.warm, purpleLight: p.warm,
     steelHighlight: p.border, steelMid: p.muted, steelShadow: p.border,
-    textPrimary: p.ink, textSecondary: p.muted, textMuted: p.muted, textFaint: p.muted,
-    success: p.accent, warning: p.warm, danger: p.danger, info: p.accent,
-    statusRunning: p.warm, statusCompleted: p.accent, statusPaused: p.muted,
+    textPrimary: p.ink, textSecondary: p.text2, textMuted: p.muted, textFaint: p.muted,
+    success: p.done, warning: p.working, danger: p.danger, info: p.muted,
+    statusRunning: p.working, statusCompleted: p.done, statusPaused: p.muted,
     statusFailed: p.danger, statusCancelled: p.muted,
-    glassBg: p.surface, glassBorder: p.border, glassBorderHover: p.muted,
+    glassBg: p.surface, glassBorder: "transparent", glassBorderHover: "transparent",
     background: p.canvas, surface: p.surface, surfaceLowest: p.sidebar, surfaceLow: p.sidebar,
     surfaceContainer: p.surface, surfaceHigh: p.selected, surfaceHighest: p.selected,
     surfaceVariant: p.selected, onSurface: p.ink, onSurfaceVariant: p.muted,
     outline: p.muted, outlineVariant: p.border, faint: p.muted,
     primary: p.accent, primaryContainer: p.button, primaryDim: p.accent,
     secondary: p.warm, secondaryContainer: p.selected, brandCyan: p.accent, brandPurple: p.warm,
-    successDim: p.accent, warningDim: p.warm, errorDim: p.danger, error: p.danger,
-    statusPending: p.muted, statusWaiting: p.warm,
+    successDim: p.done, warningDim: p.working, errorDim: p.danger, error: p.danger,
+    statusPending: p.muted, statusWaiting: p.approval,
     buttonPrimary: p.button, onPrimary: p.onButton, sidebar: p.sidebar, overlay: p.overlay, selected: p.selected,
+    // Ilık Grafit tokens (UI-04). dot* = exact spec hues for dots/icons; text uses the AA-safe keys above.
+    text1: p.ink, text2: p.text2, text3: p.text3, text4: p.text4,
+    working: p.working, approval: p.approval, errorTone: p.danger, done: p.done, queued: p.queued,
+    dotWorking: p.dotWorking, dotApproval: p.dotApproval, dotError: p.dotError, dotDone: p.dotDone,
+    diffAdd: p.diffAdd, diffDel: p.diffDel, focus: p.focus,
   };
 }
 
@@ -54,7 +59,7 @@ export function getStatusStyles(mode: ThemeMode): Record<string, { dot: string; 
   const pair = (color: string) => ({ dot: color, text: color });
   return {
     RUNNING: pair(c.warning), COMPLETED: pair(c.success), PAUSED: pair(c.textMuted),
-    FAILED: pair(c.danger), CANCELLED: pair(c.textMuted), PENDING: pair(c.warning),
+    FAILED: pair(c.danger), CANCELLED: pair(c.textMuted), PENDING: pair(c.working),
     ACTIVE: pair(c.success), DRAFT: pair(c.textMuted), ARCHIVED: pair(c.textMuted),
     APPROVED: pair(c.success), REJECTED: pair(c.danger), HIGH: pair(c.danger),
     MEDIUM: pair(c.warning), LOW: pair(c.info),

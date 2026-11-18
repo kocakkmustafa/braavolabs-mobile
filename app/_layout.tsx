@@ -6,16 +6,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as SplashScreen from "expo-splash-screen";
 import { useFonts } from "expo-font";
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-} from "@expo-google-fonts/inter";
-import {
-  SpaceGrotesk_500Medium,
-  SpaceGrotesk_700Bold,
-} from "@expo-google-fonts/space-grotesk";
+import { Geist_400Regular, Geist_500Medium, Geist_600SemiBold } from "@expo-google-fonts/geist";
+import { GeistMono_400Regular } from "@expo-google-fonts/geist-mono";
 import { AppState, Platform, Pressable, Text, View } from "react-native";
 import * as Notifications from "expo-notifications";
 import { useTheme } from "../lib/useTheme";
@@ -58,12 +50,19 @@ export default function RootLayout() {
   const appearanceHydrated = useAppearanceStore((state) => state.hydrated);
   useEffect(() => { void useAppearanceStore.getState().hydrate(); }, []);
   const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-    SpaceGrotesk_500Medium,
-    SpaceGrotesk_700Bold,
+    // Ilık Grafit: Geist is registered under the legacy family keys so every
+    // existing fontFamily reference re-skins at once (UI-05 renames per screen).
+    Inter_400Regular: Geist_400Regular,
+    Inter_500Medium: Geist_500Medium,
+    Inter_600SemiBold: Geist_600SemiBold,
+    Inter_700Bold: Geist_600SemiBold,
+    SpaceGrotesk_500Medium: Geist_500Medium,
+    SpaceGrotesk_700Bold: Geist_600SemiBold,
+    JetBrainsMono_400Regular: GeistMono_400Regular,
+    Geist_400Regular,
+    Geist_500Medium,
+    Geist_600SemiBold,
+    GeistMono_400Regular,
     GoogleSans_500Medium: require("../assets/fonts/GoogleSans-Medium.ttf"),
   });
 

@@ -62,6 +62,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     exports: {} as Record<string, () => unknown>,
     element: (type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }), gradients: { brand: ["a", "b", "c"] } }),
+    useAuthGuard: () => ({ hydrated: true, token: "t" }),
     useT: () => (key: string) => key, useLocale: () => "en",
     useSafeAreaInsets: () => ({ bottom: 0 }),
     useRouter: () => ({ replace, push: vi.fn() }),
@@ -92,7 +93,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     SessionChangedError: client.SessionChangedError, isCanonicalPaidPlan: client.isCanonicalPaidPlan,
     chatErrorText, toAssistantMessage, chatMotion, initials,
     ...Object.fromEntries(["DrawerHost", "KeyboardAvoidingView", "BackHeader", "View", "Text", "BrandMascot", "ScrollView",
-      "ReportOutputRow", "TextInput", "Pressable", "IconSend", "MeshBackground", "EmailVerifyBanner", "GlassCard",
+      "ReportOutputRow", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "TextInput", "Pressable", "IconSend", "MeshBackground", "EmailVerifyBanner", "GlassCard",
       "LinearGradient", "Icon", "Switch", "MoreRow", "Button", "AskModelPicker", "MicButton", "SpeakButton"].map(value => [value, value])),
   };
   runInNewContext(name === "ChatScreen" ? chatCode : settingsCode, context);

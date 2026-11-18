@@ -143,9 +143,9 @@ describe("Android channel localized metadata", () => {
     expect(await registerForPushNotifications()).toBe("fixture-token");
     expect(native.setNotificationChannelAsync.mock.calls.map(([id, options]) => [id, options.name])).toEqual(ids.map((id, index) => [id, names.tr[index]]));
     expect(native.setNotificationChannelAsync.mock.calls.map(([id, { name, description, ...options }]) => [id, options])).toEqual([
-      ["approvals", { importance: 6, sound: "default", vibrationPattern: [0, 250, 250, 250], lightColor: "#00d1ff" }],
-      ["risks", { importance: 6, sound: "default", lightColor: "#f87171" }],
-      ["default", { importance: 5, lightColor: "#a4e6ff" }],
+      ["approvals", { importance: 6, sound: "default", vibrationPattern: [0, 250, 250, 250], lightColor: "#E8E7E4" }],
+      ["risks", { importance: 6, sound: "default", lightColor: "#E8958C" }],
+      ["default", { importance: 5, lightColor: "#C1BFBB" }],
     ]);
     expect(native.getPermissionsAsync).toHaveBeenCalledOnce();
     expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
