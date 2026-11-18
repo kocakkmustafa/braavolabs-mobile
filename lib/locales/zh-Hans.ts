@@ -650,6 +650,7 @@ const messages: Record<string, string> = {
   "relayPanel.waiting": "正在等待您的电脑发送公司面板…",
   "relayPanel.noCompany": "暂无公司面板。您的电脑会在启动时以及公司变更后发送面板。要创建公司，请在您的电脑上运行 braavo company init <name>。",
   "relayPanel.org": "组织",
+  "relayPanel.noRole": "Other agents",
   "relayPanel.routines": "例行任务",
   "relayPanel.noRoutines": "暂无例行任务",
   "relayPanel.month": "本月",

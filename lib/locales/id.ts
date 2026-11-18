@@ -650,6 +650,7 @@ const messages: Record<string, string> = {
   "relayPanel.waiting": "Menunggu panel perusahaan dari komputer Anda…",
   "relayPanel.noCompany": "Belum ada panel perusahaan. Komputer Anda mengirimkannya saat mulai dan setelah perusahaan berubah. Untuk membuat perusahaan, jalankan braavo company init <name> di komputer Anda.",
   "relayPanel.org": "Organisasi",
+  "relayPanel.noRole": "Other agents",
   "relayPanel.routines": "Rutinitas",
   "relayPanel.noRoutines": "Belum ada rutinitas",
   "relayPanel.month": "Bulan ini",

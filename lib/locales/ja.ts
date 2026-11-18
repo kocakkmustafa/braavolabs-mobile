@@ -650,6 +650,7 @@ const ja: Record<string, string> = {
   "relayPanel.waiting": "コンピューターからカンパニーパネルを待っています…",
   "relayPanel.noCompany": "カンパニーパネルはまだありません。コンピューターは起動時とカンパニーの変更後にパネルを送信します。カンパニーを作成するには、コンピューターで braavo company init <name> を実行してください。",
   "relayPanel.org": "組織",
+  "relayPanel.noRole": "Other agents",
   "relayPanel.routines": "ルーティン",
   "relayPanel.noRoutines": "ルーティンはまだありません",
   "relayPanel.month": "今月",

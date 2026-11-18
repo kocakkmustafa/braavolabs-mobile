@@ -36,6 +36,14 @@ export const DRAWER_ITEMS: readonly DrawerItem[] = [
 ];
 
 /**
+ * Rows the drawer list renders. Chat / Company / Code live in the drawer's
+ * top tab strip and Settings in the footer gear (DrawerExtras), so listing
+ * them again as rows made every destination reachable twice (BRA-UI-05).
+ * DRAWER_ITEMS stays whole: it still names the header label for any route.
+ */
+export const DRAWER_LIST_ITEMS: readonly DrawerItem[] = DRAWER_ITEMS.filter((i) => i.group === "workspace");
+
+/**
  * Active test: exact for "/", prefix elsewhere so detail routes keep their
  * parent lit ("/companion/abc" → Code). Longest-prefix disambiguation is not
  * needed while no match is a prefix of another (asserted by tests).

@@ -3,7 +3,7 @@ import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
-import { DRAWER_ITEMS, isItemActive } from "./drawer";
+import { DRAWER_LIST_ITEMS, isItemActive } from "./drawer";
 import { initials } from "./format";
 import { LOCALE_OPTIONS } from "./localeRegistry";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
@@ -103,7 +103,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     useRef: (value: unknown) => ({ current: value }), useCallback: (fn: unknown) => fn,
     useEffect: (fn: () => unknown) => { effects.push(fn); },
     useDrawerChrome: () => options.chrome ?? null, DRAWER_BUTTON_INSET: 66,
-    DrawerChromeContext: { Provider: "DrawerChromeProvider" }, DRAWER_ITEMS, isItemActive,
+    DrawerChromeContext: { Provider: "DrawerChromeProvider" }, DRAWER_LIST_ITEMS, isItemActive,
     Animated: { Value, timing: calls.timing }, BackHandler: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
     Haptics: { selectionAsync: calls.selection, notificationAsync: calls.notification, NotificationFeedbackType: { Warning: "warning" } },
     Alert: { alert: calls.alert }, api: { me: calls.apiMe },
@@ -152,7 +152,7 @@ describe("scoped native RTL chrome", () => {
 
   it.each(modes)("$locale / $os / effective RTL=$rtl emits the correct scoped Text and glyph props", mode => {
     const drawer = render("DrawerHost", mode, { children: "screen", side: "right" }).tree;
-    for (const key of [...DRAWER_ITEMS.map(item => item.labelKey), "drawer.workspace"]) {
+    for (const key of [...DRAWER_LIST_ITEMS.map(item => item.labelKey), "drawer.workspace"]) {
       const matches = nodes(drawer).filter(el => el.type === "Text" && label(el) === t(key));
       expect(matches.length).toBeGreaterThanOrEqual(1);
       matches.forEach(el => expectLeading(el, mode));
@@ -283,14 +283,14 @@ describe("scoped native RTL chrome", () => {
     const mode: Mode = { locale: "ar", os: "ios", rtl };
     const { tree, calls, effects } = render("DrawerHost", mode, { side: "right", children: "screen" });
     const items = nodes(tree).filter(el => el.type === "Pressable" && el.props.accessibilityState);
-    expect(items).toHaveLength(DRAWER_ITEMS.length);
+    expect(items).toHaveLength(DRAWER_LIST_ITEMS.length);
     items.forEach((el, index) => {
-      expect(el.props.accessibilityLabel).toBe(t(DRAWER_ITEMS[index].labelKey));
+      expect(el.props.accessibilityLabel).toBe(t(DRAWER_LIST_ITEMS[index].labelKey));
       el.props.onPress();
     });
-    expect(calls.push.mock.calls).toEqual([["/chat"], ["/companion"]]);
-    expect(calls.replace.mock.calls).toEqual(DRAWER_ITEMS.filter(item => item.route.startsWith("/(tabs)")).map(item => [item.route]));
-    expect(calls.setState.mock.calls).toEqual(DRAWER_ITEMS.map(() => [false]));
+    expect(calls.push.mock.calls).toEqual([]); // Chat/Code/Settings moved to the tab strip and footer gear (BRA-UI-05)
+    expect(calls.replace.mock.calls).toEqual(DRAWER_LIST_ITEMS.filter(item => item.route.startsWith("/(tabs)")).map(item => [item.route]));
+    expect(calls.setState.mock.calls).toEqual(DRAWER_LIST_ITEMS.map(() => [false]));
     const panel = nodes(tree).find(el => el.type === "AnimatedView" && el.props.style.transform)!;
     expect(panel.props.style).toMatchObject({ start: 0, width: 335.4, overflow: "hidden", paddingHorizontal: 14, paddingTop: 24, paddingBottom: 14 });
     expect(panel.props.style.transform[0].translateX.range).toEqual({ inputRange: [0, 1], outputRange: [rtl ? 335.4 : -335.4, 0] });
@@ -299,7 +299,7 @@ describe("scoped native RTL chrome", () => {
     const close = nodes(tree).filter(el => el.type === "Pressable" && el.props.accessibilityLabel === t("drawer.closeA11y"));
     expect(close).toHaveLength(2);
     close.forEach(el => el.props.onPress());
-    expect(calls.setState).toHaveBeenCalledTimes(DRAWER_ITEMS.length + 2);
+    expect(calls.setState).toHaveBeenCalledTimes(DRAWER_LIST_ITEMS.length + 2);
   });
 });
 

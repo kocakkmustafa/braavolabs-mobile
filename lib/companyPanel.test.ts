@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { PanelSnapshotAgent, PanelSnapshotEvent, SessionEvent } from "./companion";
 import {
   agentCommandKey,
+  agentStatusMark,
   agentStatusTone,
+  groupAgentsByRole,
   agentToggle,
   buildOrgTree,
   companyCommandText,
@@ -156,5 +158,28 @@ describe("routine outcome labels", () => {
     for (const effort of ["none", "low", "medium", "high", "max"]) {
       expect(source.match(new RegExp(`"relayPanel\\.effortLevel\\.${effort}": "`, "g"))).toHaveLength(14);
     }
+  });
+});
+
+describe("Ilık Grafit status mark and role groups", () => {
+  it("never leaves a status as colour only: every state has a distinct glyph", () => {
+    const states = ["running", "waiting", "error", "paused", "idle"] as const;
+    const glyphs = states.map((s) => agentStatusMark(s).glyph);
+    expect(new Set(glyphs).size).toBe(states.length);
+    expect(agentStatusMark("running")).toEqual({ tone: "working", glyph: "●" });
+    expect(agentStatusMark("waiting").tone).toBe("approval");
+    expect(agentStatusMark("error").tone).toBe("error");
+  });
+
+  it("groups agents by trimmed, case-insensitive role in first-seen order", () => {
+    const groups = groupAgentsByRole([
+      agent("a", null, { role: "Engineering" }),
+      agent("b", "a", { role: "Support" }),
+      agent("c", "a", { role: " engineering " }),
+      agent("d", null, { role: "" }),
+    ]);
+    expect(groups.map((g) => g.role)).toEqual(["Engineering", "Support", ""]);
+    expect(groups[0].agents.map((a) => a.id)).toEqual(["a", "c"]);
+    expect(groupAgentsByRole([])).toEqual([]);
   });
 });

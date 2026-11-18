@@ -650,6 +650,7 @@ const messages: Record<string, string> = {
   "relayPanel.waiting": "In attesa del pannello aziendale dal tuo computer…",
   "relayPanel.noCompany": "Ancora nessun pannello aziendale. Il tuo computer lo invia all'avvio e dopo ogni modifica all'azienda. Per creare un'azienda, esegui braavo company init <name> sul tuo computer.",
   "relayPanel.org": "Organizzazione",
+  "relayPanel.noRole": "Other agents",
   "relayPanel.routines": "Routine",
   "relayPanel.noRoutines": "Ancora nessuna routine",
   "relayPanel.month": "Questo mese",

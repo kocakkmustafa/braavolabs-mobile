@@ -650,6 +650,7 @@ const messages: Record<string, string> = {
   "relayPanel.waiting": "आपके कंप्यूटर से कंपनी पैनल की प्रतीक्षा है…",
   "relayPanel.noCompany": "अभी कोई कंपनी पैनल नहीं। आपका कंप्यूटर इसे शुरुआत में और कंपनी में बदलाव के बाद भेजता है। कंपनी बनाने के लिए, अपने कंप्यूटर पर braavo company init <name> चलाएँ।",
   "relayPanel.org": "संगठन",
+  "relayPanel.noRole": "Other agents",
   "relayPanel.routines": "रूटीन",
   "relayPanel.noRoutines": "अभी कोई रूटीन नहीं",
   "relayPanel.month": "इस महीने",

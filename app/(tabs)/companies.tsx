@@ -84,8 +84,6 @@ function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }
         alignItems: "flex-start",
         gap: 11,
         paddingVertical: 14,
-        borderTopWidth: 1,
-        borderTopColor: colors.glassBorder,
       })}
     >
       <View style={{ marginTop: 6 }}>
@@ -315,8 +313,6 @@ export default function CompaniesScreen() {
                         alignItems: "center",
                         gap: 12,
                         minHeight: 46,
-                        borderTopWidth: 1,
-                        borderTopColor: colors.glassBorder,
                       }}
                     >
                       <Text
@@ -353,7 +349,7 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
   const { colors } = useTheme();
   const t = useT();
   return (
-    <GlassCard padding={0} borderColor={colors.danger + "59"}>
+    <GlassCard padding={0}>
       <View style={{ alignItems: "center", paddingVertical: 48, paddingHorizontal: 24 }}>
         <View
           style={{
@@ -363,8 +359,6 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: colors.surface,
-            borderWidth: 1,
-            borderColor: colors.danger + "40",
             marginBottom: 20,
             shadowColor: colors.danger,
             shadowOpacity: 0.06,
@@ -412,8 +406,6 @@ function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
             alignItems: "center",
             gap: 7,
             borderRadius: radii.pill,
-            borderWidth: 1,
-            borderColor: colors.warning + "73",
             backgroundColor: colors.surface,
             paddingVertical: 10,
             paddingHorizontal: 22,
@@ -447,8 +439,6 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
         alignItems: "center",
         gap: 8,
         borderRadius: radii.sm,
-        borderWidth: 1,
-        borderColor: colors.warning + "59",
         backgroundColor: colors.surface,
         paddingVertical: 8,
         paddingHorizontal: 12,
@@ -476,8 +466,6 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
         style={({ pressed }) => ({
           opacity: pressed ? 0.7 : 1,
           borderRadius: radii.pill,
-          borderWidth: 1,
-          borderColor: colors.warning + "73",
           paddingVertical: 4,
           paddingHorizontal: 10,
         })}

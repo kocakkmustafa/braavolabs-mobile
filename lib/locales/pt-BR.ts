@@ -650,6 +650,7 @@ const ptBR: Record<string, string> = {
   "relayPanel.waiting": "Aguardando o painel da empresa vindo do seu computador…",
   "relayPanel.noCompany": "Ainda não há painel da empresa. Seu computador o envia ao iniciar e após mudanças na empresa. Para criar uma empresa, execute braavo company init <name> no seu computador.",
   "relayPanel.org": "Organização",
+  "relayPanel.noRole": "Other agents",
   "relayPanel.routines": "Rotinas",
   "relayPanel.noRoutines": "Nenhuma rotina ainda",
   "relayPanel.month": "Este mês",
