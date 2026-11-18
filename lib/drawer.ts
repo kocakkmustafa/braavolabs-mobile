@@ -53,6 +53,17 @@ export function isItemActive(pathname: string, item: DrawerItem): boolean {
   return pathname === item.match || pathname.startsWith(`${item.match}/`);
 }
 
+/**
+ * Whether `route` (as pushed, group segments included) is the screen already
+ * shown at `pathname` (group segments stripped). Used so tapping the current
+ * destination only closes the drawer instead of stacking a duplicate.
+ */
+export function isRouteActive(pathname: string, route: string): boolean {
+  const target = route.replace(/\/\([^/]+\)/g, "").replace(/\?.*$/, "") || "/";
+  if (target === "/") return pathname === "/" || pathname === "/index";
+  return pathname === target || pathname.startsWith(`${target}/`);
+}
+
 /** The label the floating header shows for the current route (null → app name). */
 export function activeLabelKey(pathname: string): string | null {
   for (const item of DRAWER_ITEMS) {

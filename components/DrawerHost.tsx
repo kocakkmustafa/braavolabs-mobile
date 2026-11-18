@@ -18,7 +18,7 @@ import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
 import { useAppStore } from "../lib/store";
 import { useReducedMotion } from "../lib/useReducedMotion";
-import { DRAWER_LIST_ITEMS, isItemActive } from "../lib/drawer";
+import { DRAWER_LIST_ITEMS, isItemActive, isRouteActive } from "../lib/drawer";
 import { initials } from "../lib/format";
 import { DrawerExtras, DrawerSettingsButton } from "./DrawerExtras";
 
@@ -317,7 +317,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           contentContainerStyle={{ paddingBottom: 8 }}
           showsVerticalScrollIndicator={false}
         >
-          <DrawerExtras pathname={pathname} onNavigate={(route) => go(route, false)} />
+          <DrawerExtras pathname={pathname} onNavigate={(route) => go(route, isRouteActive(pathname, route))} />
 
           <Text
             style={{
@@ -367,7 +367,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           >
             {user?.email ?? ""}
           </Text>
-          <DrawerSettingsButton onPress={() => go("/settings", false)} />
+          <DrawerSettingsButton onPress={() => go("/settings", isRouteActive(pathname, "/settings"))} />
         </View>
       </AnimatedView>
     </View>

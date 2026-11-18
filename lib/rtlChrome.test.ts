@@ -3,7 +3,7 @@ import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
-import { DRAWER_LIST_ITEMS, isItemActive } from "./drawer";
+import { DRAWER_LIST_ITEMS, isItemActive, isRouteActive } from "./drawer";
 import { initials } from "./format";
 import { LOCALE_OPTIONS } from "./localeRegistry";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
@@ -103,7 +103,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     useRef: (value: unknown) => ({ current: value }), useCallback: (fn: unknown) => fn,
     useEffect: (fn: () => unknown) => { effects.push(fn); },
     useDrawerChrome: () => options.chrome ?? null, DRAWER_BUTTON_INSET: 66,
-    DrawerChromeContext: { Provider: "DrawerChromeProvider" }, DRAWER_LIST_ITEMS, isItemActive,
+    DrawerChromeContext: { Provider: "DrawerChromeProvider" }, DRAWER_LIST_ITEMS, isItemActive, isRouteActive,
     Animated: { Value, timing: calls.timing }, BackHandler: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
     Haptics: { selectionAsync: calls.selection, notificationAsync: calls.notification, NotificationFeedbackType: { Warning: "warning" } },
     Alert: { alert: calls.alert }, api: { me: calls.apiMe },

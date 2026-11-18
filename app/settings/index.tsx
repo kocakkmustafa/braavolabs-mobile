@@ -7,13 +7,13 @@ import Constants from "expo-constants";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { EmailVerifyBanner } from "../../components/EmailVerifyBanner";
-import { api, isCanonicalPaidPlan, type UserMe } from "../../lib/api";
+import { api, ApiError, isCanonicalPaidPlan, type UserMe } from "../../lib/api";
 import { useTheme } from "../../lib/useTheme";
 import { useAppearanceStore } from "../../lib/appearanceStore";
 import { initials } from "../../lib/format";
 import { useT, useLocale } from "../../lib/i18n";
 import { revokePushTokenThenLogout } from "../../lib/notifications";
-import { stopAllWorkingRuns } from "../../lib/emergencyStop";
+import { emergencyStopFlow } from "../../lib/emergencyStop";
 
 const LOCALE_LABELS: Record<string, string> = {
   en: "English",
@@ -113,42 +113,52 @@ export default function SettingsScreen() {
 
   const [stopBusy, setStopBusy] = useState(false);
   const [stopNote, setStopNote] = useState<string | null>(null);
-  const runEmergencyStop = async () => {
+  // A ref, not state: two taps in the same frame must not start two passes.
+  const stopLock = useRef(false);
+  const confirmStop = () =>
+    new Promise<boolean>((resolve) => {
+      Alert.alert(t("settings.emergencyConfirmTitle"), t("settings.emergencyConfirmBody"), [
+        { text: t("common.cancel"), style: "cancel", onPress: () => resolve(false) },
+        { text: t("settings.emergencyStop"), style: "destructive", onPress: () => resolve(true) },
+      ], { cancelable: true, onDismiss: () => resolve(false) });
+    });
+  const confirmEmergencyStop = async () => {
     const session = getAuthSessionSnapshot();
-    if (!token || session.token !== token || stopBusy) return;
-    setStopBusy(true);
-    setStopNote(null);
+    if (!token || session.token !== token || stopLock.current) return;
+    stopLock.current = true;
     try {
-      const result = await stopAllWorkingRuns({
-        listPage: (cursor) => api.inboxRuns(token, "working", cursor),
+      const flow = await emergencyStopFlow(async () => {
+        const yes = await confirmStop();
+        if (yes && mounted.current) {
+          setStopBusy(true);
+          setStopNote(null);
+        }
+        return yes;
+      }, {
+        listPage: (bucket, cursor) => api.inboxRuns(token, bucket, cursor),
         stopRun: (id) => api.stopRun(token, id),
+        isAlreadyDone: (e) => e instanceof ApiError && (e.status === 404 || e.status === 409),
       });
-      if (!mounted.current || !isAuthSessionCurrent(session)) return;
-      if (result.remaining === 0 && !result.truncated && result.failed === 0) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      const clean = result.remaining === 0 && !result.truncated && result.failed === 0;
+      if (flow.cancelled || !mounted.current || !isAuthSessionCurrent(session)) return;
+      const { result, outcome } = flow;
+      Haptics.notificationAsync(outcome.clean ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
       setStopNote(
-        result.remaining > 0
+        outcome.kind === "remaining"
           ? t("settings.emergencyRemaining", { count: String(result.remaining) })
-          : result.truncated
+          : outcome.kind === "truncated"
             ? t("settings.emergencyTruncated")
-            : result.found === 0
+            : outcome.kind === "none"
               ? t("settings.emergencyNone")
-              : result.failed > 0
+              : outcome.kind === "partial"
                 ? t("settings.emergencyPartial", { stopped: String(result.stopped), failed: String(result.failed) })
-                : t("settings.emergencyDone", { count: String(result.stopped) }),
+                : t("settings.emergencyDone", { count: String(result.stopped + result.alreadyDone) }),
       );
-      if (!clean) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     } catch {
       if (mounted.current) setStopNote(t("settings.emergencyFailed"));
     } finally {
+      stopLock.current = false;
       if (mounted.current) setStopBusy(false);
     }
-  };
-  const confirmEmergencyStop = () => {
-    Alert.alert(t("settings.emergencyConfirmTitle"), t("settings.emergencyConfirmBody"), [
-      { text: t("common.cancel"), style: "cancel" },
-      { text: t("settings.emergencyStop"), style: "destructive", onPress: () => void runEmergencyStop() },
-    ]);
   };
 
   const displayName = me?.name ?? user?.name ?? t("settings.userFallback");
@@ -176,7 +186,7 @@ export default function SettingsScreen() {
           {/* ── Emergency stop (M8): always first, uses the existing per-run stop ── */}
           <Pressable
             cssInterop={false}
-            onPress={confirmEmergencyStop}
+            onPress={() => void confirmEmergencyStop()}
             disabled={stopBusy || !token}
             accessibilityRole="button"
             accessibilityLabel={`${t("settings.emergencyStop")}. ${t("settings.emergencyStopBody")}`}
@@ -207,7 +217,7 @@ export default function SettingsScreen() {
           {stopNote ? (
             <Text
               accessibilityLiveRegion="polite"
-              style={{ fontFamily: "Inter_400Regular", fontSize: 13, color: colors.text2, marginBottom: 12, paddingHorizontal: 4 }}
+              style={{ fontFamily: "Inter_400Regular", fontSize: 15, lineHeight: 21, color: colors.text2, marginBottom: 12, paddingHorizontal: 4 }}
             >
               {stopNote}
             </Text>
