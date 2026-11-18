@@ -33,13 +33,20 @@ describe("appearance resolution", () => {
 for (const mode of ["light", "dark"] as const) {
   const colors = getPalette(mode);
   describe(`${mode} contrast`, () => {
-    for (const text of ["textPrimary", "textSecondary", "textMuted", "textFaint", "success", "warning", "danger"] as const) {
+    for (const text of ["textPrimary", "textSecondary", "textMuted", "textFaint", "success", "warning", "danger", "text1", "text2", "text3", "approval", "working", "statusWaiting"] as const) {
       it(`${text} meets normal-text AA on core surfaces`, () => {
         for (const surface of ["background", "surface", "surfaceContainer", "sidebar", "selected", "surfaceHigh", "surfaceVariant"] as const) {
           expect(contrast(colors[text], colors[surface]), `${text}/${surface}`).toBeGreaterThanOrEqual(4.5);
         }
       });
     }
+    it("keeps text4 and the status dots visible (3:1) on core surfaces", () => {
+      for (const token of ["text4", "dotWorking", "dotApproval", "dotError", "dotDone"] as const) {
+        for (const surface of ["background", "surface", "sidebar", "selected"] as const) {
+          expect(contrast(colors[token], colors[surface]), `${token}/${surface}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    });
     it("keeps the primary button readable", () => {
       expect(contrast(colors.onPrimary, colors.buttonPrimary)).toBeGreaterThanOrEqual(4.5);
     });
@@ -49,7 +56,7 @@ for (const mode of ["light", "dark"] as const) {
 describe("Ilık Grafit tokens", () => {
   it("carries the spec state hues and no accent colour", () => {
     expect(getPalette("dark")).toMatchObject({ dotWorking: "#D9B26E", dotApproval: "#C5B6E6", dotError: "#E8958C", queued: "#5E5C59", buttonPrimary: "#EDEAE7", onPrimary: "#1A1918" });
-    expect(getPalette("light")).toMatchObject({ dotWorking: "#A97B2C", dotError: "#C0574B", buttonPrimary: "#1F1E1C", onPrimary: "#FAF9F7" });
+    expect(getPalette("light")).toMatchObject({ dotWorking: "#9A6E22", dotError: "#C0574B", buttonPrimary: "#1F1E1C", onPrimary: "#FAF9F7" });
     expect(getPalette("dark").glassBorder).toBe("transparent");
   });
 });

@@ -134,7 +134,7 @@ describe("anonymous auth responses retain their initiating owner and mounted scr
       late.resolve(response(authResponse("A")));
       await pending;
       expect(app.useAppStore.getState()).toEqual(expected);
-      expect(form.replace.mock.calls).toEqual(boundary === "B Google login" ? [["/(tabs)"]] : []);
+      expect(form.replace.mock.calls).toEqual(boundary === "B Google login" ? [["/chat"]] : []);
       expect(form.writes).toHaveLength(writes);
     });
 
@@ -149,7 +149,7 @@ describe("anonymous auth responses retain their initiating owner and mounted scr
     late.resolve(authResponse("A"));
     await pending;
     expect(app.useAppStore.getState()).toEqual(expected);
-    expect(form.replace.mock.calls).toEqual([["/(tabs)"]]);
+    expect(form.replace.mock.calls).toEqual([["/chat"]]);
   });
 
   it.each((["apple", "google", "github"] as const).flatMap(provider =>
@@ -175,7 +175,7 @@ describe("anonymous auth responses retain their initiating owner and mounted scr
       await pending;
       expect(app.useAppStore.getState()).toEqual(expected);
       expect(fetchSpy).toHaveBeenCalledTimes(boundary === "B login" ? 1 : 0);
-      expect(form.replace.mock.calls).toEqual(boundary === "B login" ? [["/(tabs)"]] : []);
+      expect(form.replace.mock.calls).toEqual(boundary === "B login" ? [["/chat"]] : []);
       expect(onError).not.toHaveBeenCalled();
     });
 });

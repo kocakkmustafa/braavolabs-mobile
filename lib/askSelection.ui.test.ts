@@ -80,7 +80,7 @@ function fixture() {
   const nativeNames = ["View", "Text", "Pressable", "ScrollView", "TextInput", "KeyboardAvoidingView", "DrawerHost", "BackHeader", "BrandMascot", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "ReportOutputRow", "IconSend", "AskModelPicker", "Modal", "ActivityIndicator", "Button", "MicButton", "SpeakButton"];
   const context = {
     ...Object.fromEntries(nativeNames.map(name => [name, name])), ...selection, AbortController,
-    useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => (key: string) => key,
+    useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => (key: string) => key, useAuthGuard: () => ({ hydrated: true, token: "t" }),
     useReducedMotion: () => true,
     useSafeAreaInsets: () => ({ bottom: 0 }), Platform: { OS: "ios" },
     useAppStore: Object.assign((select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()), { getState: app.useAppStore.getState }),

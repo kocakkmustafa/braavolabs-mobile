@@ -112,7 +112,7 @@ export function DrawerExtras({ pathname, onNavigate }: ExtrasProps) {
       ) : (
         groups.map((group) => (
           <View key={group.key} style={{ gap: 2 }}>
-            <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, color: colors.text4, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4 }}>
+            <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, color: colors.textMuted, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4 }}>
               {t(`drawer.group.${group.key}`)}
             </Text>
             {group.items.map((item) => (

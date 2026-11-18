@@ -71,18 +71,18 @@ async function ensureAndroidChannels() {
       importance: Notifications.AndroidImportance.HIGH,
       sound: "default",
       vibrationPattern: [0, 250, 250, 250],
-      lightColor: "#00d1ff",
+      lightColor: "#E8E7E4",
     });
     await Notifications.setNotificationChannelAsync("risks", {
       ...labels.risks,
       importance: Notifications.AndroidImportance.HIGH,
       sound: "default",
-      lightColor: "#f87171",
+      lightColor: "#E8958C",
     });
     await Notifications.setNotificationChannelAsync("default", {
       ...labels.default,
       importance: Notifications.AndroidImportance.DEFAULT,
-      lightColor: "#a4e6ff",
+      lightColor: "#C1BFBB",
     });
   });
 }

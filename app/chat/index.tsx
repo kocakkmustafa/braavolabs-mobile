@@ -20,6 +20,7 @@ import { chatMotion } from "../../lib/brandMotion";
 import { AskSelectionProtocolError, AskSelectionUnsupportedError, isAskSelectionAvailable, type AskChoiceState, type AskOptionsStatus, type AskSelection } from "../../lib/askSelection";
 
 import { useT } from "../../lib/i18n";
+import { useAuthGuard } from "../../lib/useAuthGuard";
 import { NowButton } from "../../components/NowSheet";
 import { ValarHeader, ValarStatusLine, ValarEmpty } from "../../components/ValarChat";
 import { DrawerHost } from "../../components/DrawerHost";
@@ -53,6 +54,7 @@ export default function ChatScreen() {
   const { colors } = useTheme();
   const t = useT();
   const insets = useSafeAreaInsets();
+  useAuthGuard();
   const token = useAppStore((s) => s.token);
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);

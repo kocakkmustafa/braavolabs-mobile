@@ -152,13 +152,13 @@ export function NowButton() {
                       <Text style={{ fontFamily: "Inter_500Medium", fontSize: 13, color: textTone(section.kind) }}>
                         {t(LABEL_KEY[section.kind])}
                       </Text>
-                      <Text style={{ fontFamily: "Inter_400Regular", fontSize: 13, color: colors.text4 }}>{section.total}</Text>
+                      <Text style={{ fontFamily: "Inter_400Regular", fontSize: 13, color: colors.textMuted }}>{section.total}</Text>
                     </View>
                     {section.rows.map((row) => (
                       <Pressable
                         key={row.id}
                         accessibilityRole="button"
-                        accessibilityLabel={`${t(LABEL_KEY[row.kind])}: ${row.title ?? t("now.untitled")}`}
+                        accessibilityLabel={`${t(LABEL_KEY[row.kind])}: ${row.title ?? t("now.untitled")}${row.company ? ` · ${row.company}` : ""}`}
                         onPress={() => go(row)}
                         style={{
                           minHeight: 56,
