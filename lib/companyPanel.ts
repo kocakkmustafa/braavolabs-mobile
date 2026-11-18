@@ -106,6 +106,51 @@ export function agentStatusTone(status: PanelAgentStatus): PanelTone {
   }
 }
 
+/** Ilık Grafit status mark: colour token + glyph + the i18n word key, so state is never colour-only. */
+export type StatusMarkTone = "working" | "approval" | "error" | "done" | "queued";
+export interface StatusMark {
+  tone: StatusMarkTone;
+  glyph: string;
+}
+
+export function agentStatusMark(status: PanelAgentStatus): StatusMark {
+  switch (status) {
+    case "running":
+      return { tone: "working", glyph: "●" };
+    case "waiting":
+      return { tone: "approval", glyph: "◆" };
+    case "error":
+      return { tone: "error", glyph: "■" };
+    case "paused":
+      return { tone: "queued", glyph: "○" };
+    default:
+      return { tone: "done", glyph: "✓" };
+  }
+}
+
+export interface RoleGroup {
+  /** Trimmed role text; "" when the agent has none. */
+  role: string;
+  agents: PanelSnapshotAgent[];
+}
+
+/**
+ * Group agents by role (the only department-like field the snapshot carries),
+ * keeping first-seen order of roles and of agents inside a role. Case and
+ * surrounding whitespace do not split a group.
+ */
+export function groupAgentsByRole(agents: readonly PanelSnapshotAgent[]): RoleGroup[] {
+  const groups = new Map<string, RoleGroup>();
+  for (const agent of agents) {
+    const role = agent.role.trim();
+    const key = role.toLocaleLowerCase();
+    const group = groups.get(key) ?? { role, agents: [] };
+    group.agents.push(agent);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
 /** Whether the agent can be paused or resumed from the phone right now. */
 export function agentToggle(status: PanelAgentStatus): "pause" | "resume" {
   return status === "paused" ? "resume" : "pause";

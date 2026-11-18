@@ -211,8 +211,6 @@ export default function NotificationsSettings() {
                 gap: 12,
                 paddingHorizontal: 14,
                 paddingVertical: 14,
-                borderBottomWidth: i === CHANNELS.length - 1 ? 0 : 1,
-                borderBottomColor: colors.glassBorder,
               }}
             >
               <View

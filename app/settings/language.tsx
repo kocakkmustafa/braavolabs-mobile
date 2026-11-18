@@ -77,8 +77,6 @@ export default function LanguageScreen() {
                   backgroundColor: isSelected
                     ? colors.selected
                     : "transparent",
-                  borderBottomWidth: i === OPTIONS.length - 1 ? 0 : 1,
-                  borderBottomColor: colors.glassBorder,
                   minHeight: 52,
                 })}
               >
@@ -98,7 +96,7 @@ export default function LanguageScreen() {
                   <Icon
                     name="language"
                     size={18}
-                    color={isSelected ? colors.cobaltGlow : colors.textFaint}
+                    color={isSelected ? colors.text2 : colors.textFaint}
                   />
                 </View>
 
@@ -109,7 +107,7 @@ export default function LanguageScreen() {
                       fontSize: 15,
                       fontWeight: "600",
                       fontFamily: "Inter_600SemiBold",
-                      color: isSelected ? colors.cyanBright : colors.textPrimary,
+                      color: isSelected ? colors.text2 : colors.textPrimary,
                     }}
                   >
                     {opt.native}
@@ -141,7 +139,7 @@ export default function LanguageScreen() {
                   <Icon
                     name="check_circle"
                     size={20}
-                    color={colors.cobaltGlow}
+                    color={colors.text2}
                   />
                 )}
               </Pressable>

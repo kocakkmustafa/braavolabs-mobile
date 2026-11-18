@@ -42,13 +42,13 @@ function SectionLabel({ children }: { children: string }) {
   );
 }
 
-// ─── Icon tile: steel border + arc-bright stroke icon (matches .mli .ic) ─────
+// ─── Icon tile: borderless tinted tile + stroke icon ─────
 function IconTile({ icon, tone }: { icon: string; tone: "arc" | "ember" | "molten" | "muted" }) {
   const { colors } = useTheme();
   const toneColor: Record<typeof tone, string> = {
-    arc: colors.cyanBright,    // arc-bright = #60A5FA
-    ember: colors.purpleBright, // ember = #FF7A1A
-    molten: colors.danger,      // molten = #FF4D4D
+    arc: colors.text2,
+    ember: colors.dotApproval,
+    molten: colors.dotError,
     muted: colors.textSecondary,
   };
   const toneBg: Record<typeof tone, string> = {
@@ -64,8 +64,6 @@ function IconTile({ icon, tone }: { icon: string; tone: "arc" | "ember" | "molte
         height: 34,
         borderRadius: 10,
         backgroundColor: toneBg[tone],
-        borderWidth: 1,
-        borderColor: colors.glassBorder, // steel #232833
         alignItems: "center",
         justifyContent: "center",
         flexShrink: 0,
@@ -76,18 +74,16 @@ function IconTile({ icon, tone }: { icon: string; tone: "arc" | "ember" | "molte
   );
 }
 
-// ─── Ember badge (matches .mli .badge) ───────────────────────────────────────
+// ─── Count badge (approval tone) ───────────────────────────────────────
 function Badge({ count }: { count: number }) {
   const { colors } = useTheme();
   if (count <= 0) return null;
   return (
     <View
       style={{
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.warning + "59",
-        borderRadius: 6,
-        paddingHorizontal: 7,
+        backgroundColor: colors.selected,
+        borderRadius: 8,
+        paddingHorizontal: 8,
         paddingVertical: 1,
         marginRight: 4,
       }}
@@ -95,12 +91,12 @@ function Badge({ count }: { count: number }) {
       <Text
         style={{
           fontFamily: "Inter_400Regular",
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: "600",
-          color: colors.warning,
+          color: colors.approval,
         }}
       >
-        {count}
+        {`◆ ${count}`}
       </Text>
     </View>
   );
@@ -135,8 +131,6 @@ function ForgeRow({ icon, tone, title, subtitle, badge, isLast, onPress }: Forge
         gap: 13,
         paddingHorizontal: 15,
         paddingVertical: 14,
-        borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: colors.glassBorder,
         minHeight: 44,
       })}
     >
@@ -156,8 +150,8 @@ function ForgeRow({ icon, tone, title, subtitle, badge, isLast, onPress }: Forge
           <Text
             style={{
               fontFamily: "Inter_400Regular",
-              fontSize: 10.5,
-              color: colors.textFaint,
+              fontSize: 12.5,
+              color: colors.text3,
               marginTop: 2,
             }}
           >
@@ -273,24 +267,10 @@ export default function MoreScreen() {
         <View
           style={{
             borderRadius: radii.lg,
-            borderWidth: 1,
-            borderColor: colors.glassBorder,
             backgroundColor: colors.glassBg,
             overflow: "hidden",
           }}
         >
-          {/* Arc top-edge rim light */}
-          <View
-            pointerEvents="none"
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 18,
-              right: 18,
-              height: 1,
-              backgroundColor: colors.selected,
-            }}
-          />
           <ForgeRow
             icon="article"
             tone="arc"
@@ -329,24 +309,10 @@ export default function MoreScreen() {
         <View
           style={{
             borderRadius: radii.lg,
-            borderWidth: 1,
-            borderColor: colors.glassBorder,
             backgroundColor: colors.glassBg,
             overflow: "hidden",
           }}
         >
-          {/* Arc top-edge rim light */}
-          <View
-            pointerEvents="none"
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 18,
-              right: 18,
-              height: 1,
-              backgroundColor: colors.selected,
-            }}
-          />
           <ForgeRow
             icon="settings"
             tone="muted"

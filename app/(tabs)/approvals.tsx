@@ -274,7 +274,7 @@ export default function ApprovalsScreen() {
       />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.cyanBright} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text2} />}
       >
         {tab === "needs_approval" && (
           <View style={{ marginBottom: 20 }}>
@@ -352,10 +352,10 @@ export default function ApprovalsScreen() {
                       accessibilityState={{ selected: historyStatus === st }}
                       style={({ pressed }) => ({
                         opacity: pressed ? 0.7 : 1, borderRadius: radii.pill, borderWidth: 1, paddingVertical: 6, paddingHorizontal: 14,
-                        borderColor: historyStatus === st ? colors.cyanBright : colors.glassBorder,
+                        borderColor: historyStatus === st ? colors.textPrimary : colors.glassBorder,
                       })}
                     >
-                      <Text style={{ color: historyStatus === st ? colors.cyanBright : colors.textSecondary, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
+                      <Text style={{ color: historyStatus === st ? colors.textPrimary : colors.textSecondary, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
                         {st === "APPROVED" ? t("approvals.approved") : t("approvals.rejected")}
                       </Text>
                     </Pressable>
@@ -416,7 +416,7 @@ function RunCard({ run, receipt, onReceipt }: { run: InboxRun; receipt: ReceiptS
     run.updatedAt ? t("inbox.updated", { value: timeAgo(run.updatedAt) }) : null,
   ].filter(Boolean).join(" · ");
   return (
-    <View style={{ borderRadius: radii.md, borderWidth: 1, borderColor: colors.glassBorder, backgroundColor: colors.surface, padding: 14 }}>
+    <View style={{ borderRadius: radii.md, backgroundColor: colors.surface, padding: 14 }}>
       <Text style={{ color: colors.textPrimary, fontSize: 14, fontFamily: "Inter_500Medium" }}>
         {run.pipeline?.name ?? t("inbox.jobUntitled")}
       </Text>
@@ -427,7 +427,7 @@ function RunCard({ run, receipt, onReceipt }: { run: InboxRun; receipt: ReceiptS
           onPress={onReceipt}
           accessibilityRole="button"
           accessibilityState={{ expanded: receipt !== null }}
-          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.glassBorder, paddingVertical: 6, paddingHorizontal: 14 })}
+          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, borderRadius: radii.pill, paddingVertical: 6, paddingHorizontal: 14 })}
         >
           <Text style={{ color: colors.textPrimary, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
             {receipt ? t("inbox.receipt.hide") : t("inbox.receipt.title")}
@@ -458,7 +458,7 @@ function ReceiptPanel({ state }: { state: ReceiptState }) {
     ].filter(Boolean).join(" · ");
     body = (
       <View style={{ gap: 4 }}>
-        <Text style={{ color: v === true ? colors.cyanBright : colors.textPrimary, fontSize: 13, fontWeight: "700", fontFamily: "Inter_600SemiBold" }}>
+        <Text style={{ color: v === true ? colors.textPrimary : colors.textPrimary, fontSize: 13, fontWeight: "700", fontFamily: "Inter_600SemiBold" }}>
           {v === true ? t("inbox.receipt.verified") : v === false ? t("inbox.receipt.unverified") : t("inbox.receipt.noStatus")}
         </Text>
         {v !== null ? <Text style={muted}>{v ? t("inbox.receipt.verifiedHint") : t("inbox.receipt.unverifiedHint")}</Text> : null}
@@ -476,7 +476,7 @@ function ReceiptPanel({ state }: { state: ReceiptState }) {
     );
   }
   return (
-    <View accessibilityLiveRegion="polite" style={{ marginTop: 10, padding: 10, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.glassBorder }}>
+    <View accessibilityLiveRegion="polite" style={{ marginTop: 10, padding: 10, borderRadius: radii.sm, }}>
       {body}
     </View>
   );
@@ -510,24 +510,23 @@ function ApprovalCard({
   const amount = approvalAmount(approval);
 
   return (
-    // Ember-bordered card per FORGE mock (.mappr):
-    // border 1px solid rgba(255,122,26,.35), gradient bg from ember@8% to transparent
+    // Ilık Grafit M7: borderless tonal card; pending state is the ◆ mark + word.
     <View
       style={{
-        borderRadius: radii.md,
-        borderWidth: 1,
-        borderColor: (colors.warning + "59"),
+        borderRadius: 14,
         backgroundColor: colors.surface,
         overflow: "hidden",
-        // metal gradient base beneath ember tint
-        shadowColor: colors.warning,
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.06,
-        shadowRadius: 6,
-        elevation: 1,
       }}
     >
-      <View style={{ padding: 15 }}>
+      <View style={{ padding: 16 }}>
+        {showActions ? (
+          <Text
+            accessibilityLabel={t("approvals.awaitingDecision")}
+            style={{ fontSize: 12.5, fontFamily: "Inter_600SemiBold", color: colors.approval, marginBottom: 8 }}
+          >
+            {`◆ ${t("approvals.awaitingDecision")}`}
+          </Text>
+        ) : null}
         {/* WHAT — white, 14px medium */}
         <Text
           style={{
@@ -562,9 +561,7 @@ function ApprovalCard({
           <View
             style={{
               marginTop: 10,
-              borderRadius: radii.sm,
-              borderWidth: 1,
-              borderColor: colors.glassBorder,
+              borderRadius: 12,
               backgroundColor: colors.selected,
               overflow: "hidden",
             }}
@@ -577,8 +574,6 @@ function ApprovalCard({
                 gap: 6,
                 paddingHorizontal: 11,
                 paddingVertical: 8,
-                borderBottomWidth: 1,
-                borderBottomColor: colors.glassBorder,
               }}
             >
               <Icon
@@ -592,12 +587,12 @@ function ApprovalCard({
                     : "draft"
                 }
                 size={14}
-                color={colors.cyanBright}
+                color={colors.textPrimary}
               />
               <Text
                 style={{
                   fontSize: 11,
-                  color: colors.cyanBright,
+                  color: colors.textPrimary,
                   fontFamily: "Inter_500Medium",
                   flex: 1,
                 }}
@@ -663,7 +658,7 @@ function ApprovalCard({
           <Text
             style={{
               fontSize: 24,
-              color: colors.warning,
+              color: colors.textPrimary,
               fontFamily: "SpaceGrotesk_700Bold",
               fontWeight: "700",
               letterSpacing: 0,
@@ -677,7 +672,7 @@ function ApprovalCard({
           <View style={{ height: 12 }} />
         ) : null}
 
-        {/* ACTIONS — Approve (arc pill primary) / Deny (ghost) — flex row */}
+        {/* ACTIONS — Approve is the single primary button; Deny is secondary. */}
         {showActions && (
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button
@@ -706,26 +701,14 @@ function ApprovalCard({
         {/* Resolved-state badge for non-pending tabs */}
         {!showActions && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
-            <View
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: 999,
-                backgroundColor:
-                  approval.status === "APPROVED" ? colors.cobaltGlow : colors.danger,
-              }}
-            />
             <Text
               style={{
-                fontSize: 11,
-                fontFamily: "Inter_400Regular",
-                color:
-                  approval.status === "APPROVED" ? colors.cyanBright : colors.danger,
-                textTransform: "uppercase",
-                letterSpacing: 0,
+                fontSize: 12.5,
+                fontFamily: "Inter_600SemiBold",
+                color: approval.status === "APPROVED" ? colors.text3 : colors.errorTone,
               }}
             >
-              {approval.status === "APPROVED" ? t("approvals.approved") : t("approvals.rejected")}
+              {approval.status === "APPROVED" ? `✓ ${t("approvals.approved")}` : `■ ${t("approvals.rejected")}`}
             </Text>
           </View>
         )}
@@ -796,8 +779,6 @@ function ConnErrorCard({ title, body, onRetry }: { title: string; body: string; 
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: colors.surface,
-            borderWidth: 1,
-            borderColor: colors.danger + "40",
             marginBottom: 20,
             shadowColor: colors.danger,
             shadowOpacity: 0.06,
@@ -845,8 +826,6 @@ function ConnErrorCard({ title, body, onRetry }: { title: string; body: string; 
             alignItems: "center",
             gap: 7,
             borderRadius: radii.pill,
-            borderWidth: 1,
-            borderColor: colors.warning + "73",
             backgroundColor: colors.surface,
             paddingVertical: 10,
             paddingHorizontal: 22,

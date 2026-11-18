@@ -47,12 +47,10 @@ export function EmptyState({
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: colors.selected,
-          borderWidth: 1,
-          borderColor: colors.glassBorder,
           marginBottom: 20,
         }}
       >
-        <Icon name={icon} size={36} color={colors.cyanLight} />
+        <Icon name={icon} size={36} color={colors.text3} />
       </View>
       <Text
         style={{
@@ -70,8 +68,8 @@ export function EmptyState({
       {description && (
         <Text
           style={{
-            fontSize: 13,
-            color: colors.textMuted,
+            fontSize: 14,
+            color: colors.text3,
             textAlign: "center",
             lineHeight: 20,
             maxWidth: 260,

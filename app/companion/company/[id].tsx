@@ -16,9 +16,9 @@ import {
 import {
   PANEL_INCLUDE,
   agentCommandKey,
-  agentStatusTone,
+  agentStatusMark,
+  groupAgentsByRole,
   agentToggle,
-  buildOrgTree,
   companyCommandText,
   formatTokenCount,
   latestPanelSnapshot,
@@ -26,7 +26,7 @@ import {
   routineOutcomeKey,
   routinesForDisplay,
   type CompanyAction,
-  type PanelTone,
+  type StatusMarkTone,
 } from "../../../lib/companyPanel";
 import { buildDaemonChatView, canSendChat, type LocalChatEntry } from "../../../lib/relayChat";
 import { getSent, hydrateSent, subscribeSent, updateSent } from "../../../lib/relayChatStorage";
@@ -35,7 +35,6 @@ import { useFocusPoll } from "../../../lib/useFocusPoll";
 import { timeAgo, timeUntil } from "../../../lib/timeAgo";
 import { useT, errorMessage } from "../../../lib/i18n";
 import { BackHeader } from "../../../components/BackHeader";
-import { StatusDot } from "../../../components/StatusDot";
 import { Skeleton } from "../../../components/Skeleton";
 
 /**
@@ -63,8 +62,6 @@ function Pill({ label, onPress, disabled, tone }: { label: string; onPress: () =
         paddingHorizontal: 12,
         borderRadius: 999,
         backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.glassBorder,
         opacity: disabled ? 0.45 : 1,
       }}
     >
@@ -136,11 +133,13 @@ export default function CompanyPanelScreen() {
 
   const snapshot = useMemo(() => latestPanelSnapshot(events), [events]);
   const view = useMemo(() => buildDaemonChatView(events, local, { ended }), [events, local, ended]);
-  const org = useMemo(() => (snapshot ? buildOrgTree(snapshot.agents) : []), [snapshot]);
+  const groups = useMemo(() => (snapshot ? groupAgentsByRole(snapshot.agents) : []), [snapshot]);
   const routines = useMemo(() => (snapshot ? routinesForDisplay(snapshot) : []), [snapshot]);
 
-  const toneColor = (tone: PanelTone) =>
-    tone === "cyan" ? colors.cyanLight : tone === "warning" ? colors.warning : tone === "red" ? colors.danger : colors.textFaint;
+  const toneColor = (tone: StatusMarkTone) =>
+    tone === "working" ? colors.dotWorking : tone === "approval" ? colors.dotApproval : tone === "error" ? colors.dotError : colors.dotDone;
+  const toneText = (tone: StatusMarkTone) =>
+    tone === "working" ? colors.working : tone === "approval" ? colors.approval : tone === "error" ? colors.errorTone : colors.text3;
 
   const goToChat = () => {
     if (params.from === "chat" && router.canGoBack()) {
@@ -198,8 +197,9 @@ export default function CompanyPanelScreen() {
 
   const actionsDisabled = sending || ended || !snapshot;
 
-  const agentRow = (agent: PanelSnapshotAgent, depth: number) => {
-    const tone = toneColor(agentStatusTone(agent.status));
+  const agentRow = (agent: PanelSnapshotAgent) => {
+    const mark = agentStatusMark(agent.status);
+    const tone = toneText(mark.tone);
     const toggle = agentToggle(agent.status);
     const key = agentCommandKey(agent, snapshot?.agents ?? []);
     const meta = [agent.effort ? t("relayPanel.effort", { effort: t(`relayPanel.effortLevel.${agent.effort}`) }) : null, t("relayPanel.runs", { count: agent.runsThisMonth })]
@@ -213,29 +213,25 @@ export default function CompanyPanelScreen() {
           alignItems: "flex-start",
           gap: 10,
           paddingVertical: 12,
-          paddingStart: Math.min(depth, 4) * 16,
-          borderTopWidth: 1,
-          borderTopColor: colors.glassBorder,
+          paddingHorizontal: 14,
+          minHeight: 52,
         }}
       >
-        <View style={{ marginTop: 6 }}>
-          {agent.status === "running" ? <StatusDot status="running" size={7} ping /> : <StatusDot color={tone} size={7} />}
-        </View>
+        <Text accessible={false} style={{ marginTop: 1, fontSize: 14, color: toneColor(mark.tone), width: 16 }}>
+          {mark.glyph}
+        </Text>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
             <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textPrimary }}>{agent.name}</Text>
-            <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 11, color: tone }}>
+            <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 12, color: tone }}>
               {t(`relayPanel.status.${agent.status}`)}
             </Text>
           </View>
-          <Text numberOfLines={1} style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textMuted, marginTop: 2 }}>
-            {agent.role}
-          </Text>
           <Text
             style={{
               fontFamily: "Inter_400Regular",
               fontSize: 12,
-              color: agent.model ? colors.textSecondary : colors.warning,
+              color: agent.model ? colors.text2 : colors.approval,
               marginTop: 2,
             }}
           >
@@ -323,7 +319,19 @@ export default function CompanyPanelScreen() {
             ) : null}
 
             <SectionTitle>{t("relayPanel.org")}</SectionTitle>
-            {org.map((node) => agentRow(node.agent, node.depth))}
+            {groups.map((group) => (
+              <View key={group.role || "none"} style={{ marginTop: 10 }}>
+                <Text
+                  accessibilityRole="header"
+                  style={{ fontFamily: "Inter_600SemiBold", fontSize: 13, color: colors.text3, paddingHorizontal: 4, paddingBottom: 6 }}
+                >
+                  {group.role || t("relayPanel.noRole")}
+                </Text>
+                <View style={{ borderRadius: 14, backgroundColor: colors.surface, overflow: "hidden" }}>
+                  {group.agents.map((agent) => agentRow(agent))}
+                </View>
+              </View>
+            ))}
 
             <SectionTitle>{t("relayPanel.routines")}</SectionTitle>
             {routines.length === 0 ? (
@@ -346,8 +354,6 @@ export default function CompanyPanelScreen() {
                       alignItems: "flex-start",
                       gap: 10,
                       paddingVertical: 12,
-                      borderTopWidth: 1,
-                      borderTopColor: colors.glassBorder,
                     }}
                   >
                     <View style={{ flex: 1, minWidth: 0 }}>

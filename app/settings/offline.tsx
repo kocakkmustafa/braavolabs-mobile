@@ -53,7 +53,7 @@ export default function OfflineSettings() {
               style={{
                 fontFamily: "Inter_400Regular",
                 fontSize: 11,
-                color: offlineMode ? colors.cyanBright : colors.textSecondary,
+                color: offlineMode ? colors.text2 : colors.textSecondary,
                 marginTop: 14,
                 letterSpacing: 0,
               }}

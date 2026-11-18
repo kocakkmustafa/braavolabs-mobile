@@ -313,7 +313,7 @@ export default function RegisterScreen() {
                 <Icon
                   name={agreed ? "check_box" : "check_box_outline_blank"}
                   size={20}
-                  color={agreed ? colors.cobaltGlow : colors.textMuted}
+                  color={agreed ? colors.text2 : colors.textMuted}
                 />
               </Pressable>
               <Text
@@ -327,7 +327,7 @@ export default function RegisterScreen() {
               >
                 {t("register.iAgreeTo")}{" "}
                 <Text
-                  style={{ color: colors.cyanLight, fontWeight: "600" }}
+                  style={{ color: colors.text2, fontWeight: "600" }}
                   onPress={() =>
                     openExternalUrl("https://braavolabs.com/terms")
                   }
@@ -336,7 +336,7 @@ export default function RegisterScreen() {
                 </Text>
                 {" "}{t("register.and")}{" "}
                 <Text
-                  style={{ color: colors.cyanLight, fontWeight: "600" }}
+                  style={{ color: colors.text2, fontWeight: "600" }}
                   onPress={() =>
                     openExternalUrl("https://braavolabs.com/privacy")
                   }
@@ -353,8 +353,6 @@ export default function RegisterScreen() {
                   backgroundColor: colors.surface,
                   borderRadius: radii.sm,
                   padding: 12,
-                  borderWidth: 1,
-                  borderColor: colors.danger + "40",
                 }}
               >
                 <Text
@@ -404,7 +402,7 @@ export default function RegisterScreen() {
           <Link
             href="/(auth)/login"
             style={{
-              color: colors.cyanLight,
+              color: colors.text2,
               fontWeight: "600",
               fontFamily: "Inter_600SemiBold",
             }}

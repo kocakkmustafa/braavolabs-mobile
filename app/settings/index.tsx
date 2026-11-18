@@ -7,12 +7,13 @@ import Constants from "expo-constants";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { EmailVerifyBanner } from "../../components/EmailVerifyBanner";
-import { api, isCanonicalPaidPlan, type UserMe } from "../../lib/api";
+import { api, ApiError, isCanonicalPaidPlan, type UserMe } from "../../lib/api";
 import { useTheme } from "../../lib/useTheme";
 import { useAppearanceStore } from "../../lib/appearanceStore";
 import { initials } from "../../lib/format";
 import { useT, useLocale } from "../../lib/i18n";
 import { revokePushTokenThenLogout } from "../../lib/notifications";
+import { emergencyStopFlow } from "../../lib/emergencyStop";
 
 const LOCALE_LABELS: Record<string, string> = {
   en: "English",
@@ -110,6 +111,56 @@ export default function SettingsScreen() {
     );
   };
 
+  const [stopBusy, setStopBusy] = useState(false);
+  const [stopNote, setStopNote] = useState<string | null>(null);
+  // A ref, not state: two taps in the same frame must not start two passes.
+  const stopLock = useRef(false);
+  const confirmStop = () =>
+    new Promise<boolean>((resolve) => {
+      Alert.alert(t("settings.emergencyConfirmTitle"), t("settings.emergencyConfirmBody"), [
+        { text: t("common.cancel"), style: "cancel", onPress: () => resolve(false) },
+        { text: t("settings.emergencyStop"), style: "destructive", onPress: () => resolve(true) },
+      ], { cancelable: true, onDismiss: () => resolve(false) });
+    });
+  const confirmEmergencyStop = async () => {
+    const session = getAuthSessionSnapshot();
+    if (!token || session.token !== token || stopLock.current) return;
+    stopLock.current = true;
+    try {
+      const flow = await emergencyStopFlow(async () => {
+        const yes = await confirmStop();
+        if (yes && mounted.current) {
+          setStopBusy(true);
+          setStopNote(null);
+        }
+        return yes;
+      }, {
+        listPage: (bucket, cursor) => api.inboxRuns(token, bucket, cursor),
+        stopRun: (id) => api.stopRun(token, id),
+        isAlreadyDone: (e) => e instanceof ApiError && (e.status === 404 || e.status === 409),
+      });
+      if (flow.cancelled || !mounted.current || !isAuthSessionCurrent(session)) return;
+      const { result, outcome } = flow;
+      Haptics.notificationAsync(outcome.clean ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+      setStopNote(
+        outcome.kind === "remaining"
+          ? t("settings.emergencyRemaining", { count: String(result.remaining) })
+          : outcome.kind === "truncated"
+            ? t("settings.emergencyTruncated")
+            : outcome.kind === "none"
+              ? t("settings.emergencyNone")
+              : outcome.kind === "partial"
+                ? t("settings.emergencyPartial", { stopped: String(result.stopped), failed: String(result.failed) })
+                : t("settings.emergencyDone", { count: String(result.stopped + result.alreadyDone) }),
+      );
+    } catch {
+      if (mounted.current) setStopNote(t("settings.emergencyFailed"));
+    } finally {
+      stopLock.current = false;
+      if (mounted.current) setStopBusy(false);
+    }
+  };
+
   const displayName = me?.name ?? user?.name ?? t("settings.userFallback");
   const displayEmail = me?.email ?? user?.email ?? "";
   const planName = isCanonicalPaidPlan(me?.tenant?.plan)
@@ -132,6 +183,46 @@ export default function SettingsScreen() {
             <EmailVerifyBanner token={token} email={me.email} />
           )}
 
+          {/* ── Emergency stop (M8): always first, uses the existing per-run stop ── */}
+          <Pressable
+            cssInterop={false}
+            onPress={() => void confirmEmergencyStop()}
+            disabled={stopBusy || !token}
+            accessibilityRole="button"
+            accessibilityLabel={`${t("settings.emergencyStop")}. ${t("settings.emergencyStopBody")}`}
+            accessibilityState={{ disabled: stopBusy || !token, busy: stopBusy }}
+            style={({ pressed }) => ({
+              minHeight: 56,
+              borderRadius: 14,
+              backgroundColor: colors.surface,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              marginBottom: stopNote ? 6 : 12,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              opacity: stopBusy ? 0.6 : pressed ? 0.8 : 1,
+            })}
+          >
+            <Text accessible={false} style={{ fontSize: 16, color: colors.dotError }}>■</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 15.5, color: colors.errorTone }}>
+                {t("settings.emergencyStop")}
+              </Text>
+              <Text style={{ fontFamily: "Inter_400Regular", fontSize: 13, color: colors.text3, marginTop: 2 }}>
+                {t("settings.emergencyStopBody")}
+              </Text>
+            </View>
+          </Pressable>
+          {stopNote ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ fontFamily: "Inter_400Regular", fontSize: 15, lineHeight: 21, color: colors.text2, marginBottom: 12, paddingHorizontal: 4 }}
+            >
+              {stopNote}
+            </Text>
+          ) : null}
+
           {/* ── Profile card ─────────────────────────────────────────── */}
           <GlassCard
             style={{
@@ -152,7 +243,7 @@ export default function SettingsScreen() {
                 borderRadius: 12,
                 alignItems: "center",
                 justifyContent: "center",
-                shadowColor: colors.cobaltGlow,
+                shadowColor: colors.text2,
                 shadowOpacity: 0,
                 shadowRadius: 16,
                 shadowOffset: { width: 0, height: 4 },
@@ -282,7 +373,7 @@ export default function SettingsScreen() {
                 accessibilityLabel={t("settings.compApprovalsTitle")}
                 value={approvalsOnPhone}
                 onValueChange={setApprovalsOnPhone}
-                trackColor={{ false: colors.outlineVariant, true: colors.cyanBright }}
+                trackColor={{ false: colors.outlineVariant, true: colors.text2 }}
                 thumbColor="#ffffff"
               />
             </View>
@@ -299,7 +390,7 @@ export default function SettingsScreen() {
                 accessibilityLabel={t("settings.compMotionTitle")}
                 value={reduceMotionPref}
                 onValueChange={setReduceMotionPref}
-                trackColor={{ false: colors.outlineVariant, true: colors.cyanBright }}
+                trackColor={{ false: colors.outlineVariant, true: colors.text2 }}
                 thumbColor="#ffffff"
               />
             </View>
@@ -346,7 +437,7 @@ export default function SettingsScreen() {
                     justifyContent: "center",
                   }}
                 >
-                  <Icon name="shield" size={18} color={colors.cyanBright} />
+                  <Icon name="shield" size={18} color={colors.text2} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text

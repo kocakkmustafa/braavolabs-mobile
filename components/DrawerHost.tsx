@@ -18,7 +18,7 @@ import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
 import { useAppStore } from "../lib/store";
 import { useReducedMotion } from "../lib/useReducedMotion";
-import { DRAWER_ITEMS, isItemActive } from "../lib/drawer";
+import { DRAWER_LIST_ITEMS, isItemActive, isRouteActive } from "../lib/drawer";
 import { initials } from "../lib/format";
 import { DrawerExtras, DrawerSettingsButton } from "./DrawerExtras";
 
@@ -170,10 +170,9 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
     outputRange: [isRTL ? panelW : -panelW, 0],
   });
 
-  const primary = DRAWER_ITEMS.filter((i) => i.group === "primary");
-  const workspace = DRAWER_ITEMS.filter((i) => i.group === "workspace");
+  const workspace = DRAWER_LIST_ITEMS;
 
-  const row = (item: (typeof DRAWER_ITEMS)[number]) => {
+  const row = (item: (typeof DRAWER_LIST_ITEMS)[number]) => {
     const active = isItemActive(pathname, item);
     return (
       <Pressable
@@ -318,8 +317,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           contentContainerStyle={{ paddingBottom: 8 }}
           showsVerticalScrollIndicator={false}
         >
-          <DrawerExtras pathname={pathname} onNavigate={(route) => go(route, false)} />
-          <View style={{ gap: 2, marginTop: 10 }}>{primary.map(row)}</View>
+          <DrawerExtras pathname={pathname} onNavigate={(route) => go(route, isRouteActive(pathname, route))} />
 
           <Text
             style={{
@@ -328,7 +326,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
               color: colors.textFaint,
               fontFamily: "Inter_400Regular",
               paddingHorizontal: 12,
-              paddingTop: 20,
+              paddingTop: 16,
               paddingBottom: 6,
             }}
           >
@@ -369,7 +367,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           >
             {user?.email ?? ""}
           </Text>
-          <DrawerSettingsButton onPress={() => go("/settings", false)} />
+          <DrawerSettingsButton onPress={() => go("/settings", isRouteActive(pathname, "/settings"))} />
         </View>
       </AnimatedView>
     </View>
