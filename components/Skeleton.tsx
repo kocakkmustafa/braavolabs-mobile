@@ -44,7 +44,7 @@ export function Skeleton({ width = "100%", height = 16, radius = 8, style }: Ske
           width,
           height,
           borderRadius: radius,
-          backgroundColor: colors.outlineVariant,
+          backgroundColor: colors.selected,
           opacity,
         },
         style,
