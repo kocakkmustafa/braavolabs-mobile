@@ -20,6 +20,7 @@ import { useAppStore } from "../lib/store";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { DRAWER_ITEMS, isItemActive } from "../lib/drawer";
 import { initials } from "../lib/format";
+import { DrawerExtras, DrawerSettingsButton } from "./DrawerExtras";
 
 /**
  * v2 shell (design "Forge Mobile v2", comp 07): the tab bar is RETIRED —
@@ -191,7 +192,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           // collided and the active row's second line fell outside its
           // own highlight.
           paddingVertical: 10,
-          borderRadius: 14,
+          borderRadius: 12,
           backgroundColor: active ? ROW_ACTIVE : "transparent",
         }}
       >
@@ -238,9 +239,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
                 height: 44,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: colors.surface,
-                borderWidth: 1,
-                borderColor: colors.glassBorder,
+                backgroundColor: "transparent",
                 borderRadius: 22,
               }}
             >
@@ -287,8 +286,6 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           paddingHorizontal: 14,
           paddingBottom: Math.max(insets.bottom, 14),
           transform: [{ translateX }],
-          borderEndWidth: 1,
-          borderEndColor: HAIRLINE,
           // Wrapped labels used to paint outside the panel — visible as a
           // sliver of text at the screen edge while the drawer was CLOSED.
           overflow: "hidden",
@@ -321,6 +318,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           contentContainerStyle={{ paddingBottom: 8 }}
           showsVerticalScrollIndicator={false}
         >
+          <DrawerExtras pathname={pathname} onNavigate={(route) => go(route, false)} />
           <View style={{ gap: 2, marginTop: 10 }}>{primary.map(row)}</View>
 
           <Text
@@ -348,8 +346,6 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
             flexDirection: "row",
             alignItems: "center",
             gap: 11,
-            borderTopWidth: 1,
-            borderTopColor: HAIRLINE,
             paddingHorizontal: 12,
           }}
         >
@@ -373,6 +369,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           >
             {user?.email ?? ""}
           </Text>
+          <DrawerSettingsButton onPress={() => go("/settings", false)} />
         </View>
       </AnimatedView>
     </View>

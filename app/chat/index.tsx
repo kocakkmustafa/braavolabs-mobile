@@ -20,6 +20,7 @@ import { chatMotion } from "../../lib/brandMotion";
 import { AskSelectionProtocolError, AskSelectionUnsupportedError, isAskSelectionAvailable, type AskChoiceState, type AskOptionsStatus, type AskSelection } from "../../lib/askSelection";
 
 import { useT } from "../../lib/i18n";
+import { NowButton } from "../../components/NowSheet";
 import { ValarHeader, ValarStatusLine, ValarEmpty } from "../../components/ValarChat";
 import { DrawerHost } from "../../components/DrawerHost";
 import { ReportOutputRow } from "../../components/ReportOutput";
@@ -235,7 +236,7 @@ export default function ChatScreen() {
         style={{ flex: 1, backgroundColor: colors.voidBase }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <ValarHeader />
+        <ValarHeader trailing={<NowButton />} />
         <AskModelPicker
           key={sessionGeneration}
           selection={models.selection}
