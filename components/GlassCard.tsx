@@ -31,8 +31,8 @@ export function GlassCard({
         {
           borderRadius: 16,
           overflow: "hidden",
-          borderWidth: 1,
-          borderColor: borderColor ?? colors.glassBorder,
+          // No default frame (Ilık Grafit); borderColor is an explicit state override only.
+          ...(borderColor ? { borderWidth: 1, borderColor } : null),
           backgroundColor: tint ?? colors.surface,
           padding,
         },

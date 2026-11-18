@@ -28,12 +28,10 @@ export function BackButton({ onPress }: BackButtonProps) {
     >
       <View
         style={{
-          width: 40,
-          height: 40,
+          width: 44,
+          height: 44,
           borderRadius: 12,
           backgroundColor: colors.selected,
-          borderWidth: 1,
-          borderColor: colors.glassBorder,
           alignItems: "center",
           justifyContent: "center",
         }}

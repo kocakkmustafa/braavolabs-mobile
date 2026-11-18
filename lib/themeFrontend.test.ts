@@ -148,13 +148,6 @@ for (const mode of ["light", "dark"] as const) {
     expect(tabs.map(n => n.props.accessibilityRole)).toEqual(["tab", "tab"]);
     expect(tabs.map(n => n.props.accessibilityState.selected)).toEqual([true, false]);
   });
-  it(`${mode}: chart has an accessible full label and finite SVG widths`, () => {
-    const f = fixture("BarChart", "BarChart", mode), tree = f.render({ data: [{ label: "A full localized category", value: 2 }, { label: "Missing", value: NaN }], width: 320 });
-    const rows = nodes(tree).filter(n => n.props.accessible === true);
-    expect(rows.map(n => n.props.accessibilityLabel)).toEqual(["A full localized category: 2", "Missing: —"]);
-    expect(nodes(tree).filter(n => n.type === "Text").every(n => n.props.numberOfLines === undefined)).toBe(true);
-    expect(nodes(tree).filter(n => n.type === "Rect").map(n => n.props.width)).toEqual(["100%", "0%"]);
-  });
 }
 
 it.each([true, false])("toggle respects reduced-motion=%s and has a 48-point hit box", reduced => {

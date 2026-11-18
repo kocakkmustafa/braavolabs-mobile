@@ -67,7 +67,7 @@ export function MicButton({ draft, onDraft, disabled, onError }: {
       onPress={() => void toggle()}
       hitSlop={6}
       style={{
-        width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center",
+        width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center",
         backgroundColor: listening ? colors.danger + "22" : colors.surfaceVariant,
         borderWidth: 1, borderColor: listening ? colors.danger : "transparent",
         opacity: disabled ? 0.5 : 1,

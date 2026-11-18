@@ -82,7 +82,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
     JOB_STATE_DOT: { manual: "draft" }, JOB_STATE_LABEL_KEY: { manual: "jobs.stateManual" },
     RUN_DOT: {}, radii: {}, currency: String, percent: String, compactNumber: String, timeAgo: String,
     ...Object.fromEntries(["View", "Text", "ScrollView", "RefreshControl", "MeshBackground",
-      "Header", "Skeleton", "EmptyState", "GlassCard", "StatusDot", "SectionHead", "ForgeRow",
+      "Header", "Skeleton", "EmptyState", "GlassCard", "StatusDot", "SectionHead", "WorkflowRow",
       "KpiTile", "Pressable", "LinearGradient"].map(name => [name, name])),
   }) as () => Node;
   const rerender = () => { index = 0; refIndex = 0; return elements(render()); };

@@ -27,8 +27,6 @@ export function CompanyActivityRow({ item, isLast }: CompanyActivityRowProps) {
         alignItems: "center",
         gap: 12,
         paddingVertical: 10,
-        borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: colors.glassBorder,
       }}
     >
       <View
@@ -38,8 +36,6 @@ export function CompanyActivityRow({ item, isLast }: CompanyActivityRowProps) {
           borderRadius: 9,
           flexShrink: 0,
           backgroundColor: `${tone}22`,
-          borderWidth: 1,
-          borderColor: `${tone}33`,
           alignItems: "center",
           justifyContent: "center",
         }}

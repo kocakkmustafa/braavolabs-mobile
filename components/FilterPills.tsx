@@ -62,10 +62,6 @@ export function FilterPills<T extends string>({
                 paddingHorizontal: 14,
                 paddingVertical: 8,
                 borderRadius: 999,
-                borderWidth: 1,
-                borderColor: active
-                  ? "transparent"
-                  : colors.glassBorder,
                 backgroundColor: active
                   ? colors.selected
                   : colors.surface,
@@ -77,7 +73,7 @@ export function FilterPills<T extends string>({
                   fontWeight: "500",
                   fontFamily: "Inter_500Medium",
                   letterSpacing: 0.2,
-                  color: active ? colors.cyanLight : colors.textSecondary,
+                  color: active ? colors.primary : colors.textSecondary,
                 }}
               >
                 {label}

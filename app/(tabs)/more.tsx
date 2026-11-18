@@ -21,7 +21,7 @@ function initials(name: string | null, email: string): string {
   return email.slice(0, 2).toUpperCase();
 }
 
-// ─── Section label (forge mono-caps, matches .sectlabel) ─────────────────────
+// ─── Section label (mono caps, matches .sectlabel) ─────────────────────
 function SectionLabel({ children }: { children: string }) {
   const { colors } = useTheme();
   return (
@@ -103,7 +103,7 @@ function Badge({ count }: { count: number }) {
 }
 
 // ─── Single list row (matches .steel-card.flat.mli) ──────────────────────────
-interface ForgeRowProps {
+interface WorkflowRowProps {
   icon: string;
   tone: "arc" | "ember" | "molten" | "muted";
   title: string;
@@ -113,7 +113,7 @@ interface ForgeRowProps {
   onPress?: () => void;
 }
 
-function ForgeRow({ icon, tone, title, subtitle, badge, isLast, onPress }: ForgeRowProps) {
+function WorkflowRow({ icon, tone, title, subtitle, badge, isLast, onPress }: WorkflowRowProps) {
   const { colors } = useTheme();
   return (
     <Pressable
@@ -226,10 +226,10 @@ export default function MoreScreen() {
   const av = user ? initials(user.name, user.email) : "··";
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
 
-      {/* FORGE header: title left, avatar right */}
+      {/* header: title left, avatar right */}
       <Header
         title={t("nav.more")}
         subtitle={user?.email ?? undefined}
@@ -271,7 +271,7 @@ export default function MoreScreen() {
             overflow: "hidden",
           }}
         >
-          <ForgeRow
+          <WorkflowRow
             icon="article"
             tone="arc"
             title={t("nav.drafts")}
@@ -279,7 +279,7 @@ export default function MoreScreen() {
             badge={draftCount}
             onPress={() => router.push("/drafts")}
           />
-          <ForgeRow
+          <WorkflowRow
             icon="shield"
             tone="molten"
             title={t("more.risk")}
@@ -287,14 +287,14 @@ export default function MoreScreen() {
             badge={riskCount}
             onPress={() => router.push("/risks")}
           />
-          <ForgeRow
+          <WorkflowRow
             icon="insights"
             tone="arc"
             title={t("more.analytics")}
             subtitle={t("more.analyticsSubtitle")}
             onPress={() => router.push("/analytics")}
           />
-          <ForgeRow
+          <WorkflowRow
             icon="devices"
             tone="arc"
             title={t("more.companion")}
@@ -313,7 +313,7 @@ export default function MoreScreen() {
             overflow: "hidden",
           }}
         >
-          <ForgeRow
+          <WorkflowRow
             icon="settings"
             tone="muted"
             title={t("nav.settings")}

@@ -1,6 +1,6 @@
 import { useTheme } from "../../lib/useTheme";
 /**
- * Plans / In-App Purchase screen — THE FORGE redesign.
+ * Plans / In-App Purchase screen — redesign.
  *
  * Reads subscription offerings directly from StoreKit (iOS) / Play
  * Billing (Android) via lib/iap.ts, renders a tier list, and handles
@@ -342,7 +342,7 @@ export default function PlansScreen() {
     status === "READY" ? authoritativePriceSummary(packages) : null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
 
       <BackHeader title={t("plans.title")} />

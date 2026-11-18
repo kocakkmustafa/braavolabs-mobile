@@ -117,10 +117,10 @@ export default function CompanyDetail() {
   const agentCount = company?.agents?.length ?? 0;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
 
-      {/* FORGE header — back + company name + status sub-line (status dot · N agents) */}
+      {/* header — back + company name + status sub-line (status dot · N agents) */}
       <BackHeader
         title={
           loaded && company ? (
@@ -145,7 +145,7 @@ export default function CompanyDetail() {
                 <Text
                   style={{
                     fontSize: 12,
-                    color: isActive ? colors.purpleBright : colors.textMuted,
+                    color: isActive ? colors.secondary : colors.textMuted,
                     fontFamily: "Inter_400Regular",
                     letterSpacing: 0,
                     flexShrink: 1,
@@ -170,7 +170,7 @@ export default function CompanyDetail() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.cobaltGlow}
+            tintColor={colors.primary}
           />
         }
       >
@@ -259,7 +259,7 @@ export default function CompanyDetail() {
               </>
             )}
 
-            {/* Pause / Activity ghost-button row (FORGE: .btn-ghost pair) */}
+            {/* Pause / Activity ghost-button row (Ilık Grafit: .btn-ghost pair) */}
             {(company.status === "ACTIVE" || company.status === "PAUSED") && (
               <View style={{ flexDirection: "row", gap: 10, marginBottom: 20 }}>
                 {company.status === "ACTIVE" ? (
@@ -324,7 +324,7 @@ export default function CompanyDetail() {
   );
 }
 
-/* ─── Agent card (FORGE 2-col .steel-card .mkpi from mock) ─── */
+/* ─── Agent card (2-col .steel-card .mkpi from mock) ─── */
 function AgentCard({
   name,
   activity,
@@ -343,7 +343,7 @@ function AgentCard({
         flexBasis: largeText ? "100%" : "48%",
         flexGrow: 1,
         minWidth: 0,
-        backgroundColor: colors.voidElevated,
+        backgroundColor: colors.surface,
         borderRadius: radii.md,
         borderWidth: 1,
         borderColor: running
@@ -404,7 +404,7 @@ function AgentCard({
   );
 }
 
-/* ─── Historical activity node row (FORGE .mnode from mock) ─── */
+/* ─── Historical activity node row (Ilık Grafit .mnode from mock) ─── */
 function ActivityNode({
   log,
   isLast,

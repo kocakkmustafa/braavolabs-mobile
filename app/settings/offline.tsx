@@ -26,7 +26,7 @@ export default function OfflineSettings() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
       <BackHeader title={t("offline.title")} />
 

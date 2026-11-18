@@ -44,7 +44,7 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -74,7 +74,7 @@ export default function ForgotPasswordScreen() {
               <HelmetLogo size={96} glow={false} />
             </View>
 
-            {/* Screen title — FORGE uppercase SpaceGrotesk, matches .mauth h1 */}
+            {/* Screen title — uppercase SpaceGrotesk, matches .mauth h1 */}
             <Text
               style={{
                 fontSize: 26,

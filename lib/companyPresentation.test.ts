@@ -104,7 +104,7 @@ function finalPillText(node: Node): Node {
 }
 
 type AlertButton = { text: string; style?: string; onPress?: () => void | Promise<void> };
-const colors = { purpleBright: "existing-purple", textMuted: "existing-muted", textPrimary: "existing-primary" };
+const colors = { secondary: "existing-purple", textMuted: "existing-muted", textPrimary: "existing-primary" };
 function elements(tree: unknown): Node[] {
   if (Array.isArray(tree)) return tree.flatMap(elements);
   if (!tree || typeof tree !== "object" || !("type" in tree)) return [];
@@ -185,7 +185,7 @@ describe("actual company detail TSX header", () => {
           color: colors.textPrimary, letterSpacing: 0,
         } });
         expect(titleTexts[1].children.join("")).toBe(expectedLabels[locale][index] + (agents ? ` · ${expectedAgentCount[locale]}` : ""));
-        expect(titleTexts[1].props.style).toEqual({ fontSize: 12, color: status === "ACTIVE" ? colors.purpleBright : colors.textMuted, fontFamily: "Inter_400Regular", letterSpacing: 0, flexShrink: 1, minWidth: 0 });
+        expect(titleTexts[1].props.style).toEqual({ fontSize: 12, color: status === "ACTIVE" ? colors.secondary : colors.textMuted, fontFamily: "Inter_400Regular", letterSpacing: 0, flexShrink: 1, minWidth: 0 });
         expect(title.filter(node => node.type === "View").map(node => node.props.style)).toEqual([{ gap: 2 }, { flexDirection: "row", alignItems: "center", gap: 6 }]);
         const dots = title.filter(node => node.type === "StatusDot");
         expect(dots).toHaveLength(1);
@@ -377,8 +377,8 @@ describe("actual primitive Pill Text casing", () => {
     });
     expect(tree.props.style).toEqual([{
       flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 4,
-      borderRadius: 999, backgroundColor: palette.selected, borderWidth: 1,
-      borderColor: palette.glassBorder, alignSelf: "flex-start",
+      borderRadius: 999, backgroundColor: palette.selected,
+      alignSelf: "flex-start",
     }, { marginTop: 3 }]);
   });
 

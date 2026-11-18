@@ -60,8 +60,6 @@ export function Button({
           borderRadius: 12,
           overflow: "hidden",
           backgroundColor: primary ? colors.buttonPrimary : colors.surface,
-          borderWidth: 1,
-          borderColor: primary ? colors.buttonPrimary : danger ? colors.danger : colors.glassBorder,
           alignSelf: fullWidth ? "stretch" : "flex-start",
         },
         style,

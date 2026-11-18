@@ -23,7 +23,7 @@ import { initials } from "../lib/format";
 import { DrawerExtras, DrawerSettingsButton } from "./DrawerExtras";
 
 /**
- * v2 shell (design "Forge Mobile v2", comp 07): the tab bar is RETIRED —
+ * v2 shell (design "Ilık Grafit Mobile v2", comp 07): the tab bar is RETIRED —
  * navigation lives in a left drawer behind a floating hamburger. Originally
  * this lived inline in app/(tabs)/_layout.tsx, but three PRIMARY drawer
  * destinations (Chat, Code, Settings) render outside the (tabs) group, so
@@ -98,7 +98,6 @@ interface DrawerHostProps {
 
 export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
   const { colors } = useTheme();
-  const HAIRLINE = colors.glassBorder;
   const PANEL_BG = colors.sidebar;
   const ROW_ACTIVE = colors.selected;
   const TEXT_SOFT = colors.textSecondary;
@@ -212,7 +211,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       {/* Screens read this to keep their own chrome clear of the floating
           button overhead (BackHeader reserves DRAWER_BUTTON_INSET). */}
       <DrawerChromeContext.Provider value={{ side }}>{children}</DrawerChromeContext.Provider>
@@ -357,7 +356,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
               justifyContent: "center",
             }}
           >
-            <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: colors.cyanLight }}>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_500Medium", color: colors.primary }}>
               {initials(user?.name || user?.email || "•")}
             </Text>
           </View>

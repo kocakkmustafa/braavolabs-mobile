@@ -34,8 +34,8 @@ describe("real screen presentation wiring", () => {
     expect(body).not.toMatch(/risks\.sev(HardStop|CostStop|BrandCheck)/);
   });
 
-  it("ForgeRunRow contains no invented step progress and keeps actual status and start time", () => {
-    const { body } = screenFunction("../app/(tabs)/index.tsx", "ForgeRunRow");
+  it("ActiveRunRow contains no invented step progress and keeps actual status and start time", () => {
+    const { body } = screenFunction("../app/(tabs)/index.tsx", "ActiveRunRow");
     expect(body).not.toMatch(/stepCount|completedSteps|run\.toolCalls|Array\.from/);
     expect(body).toContain('<StatusDot status="running"');
     expect(body).toContain("timeAgo(run.startedAt)");

@@ -104,8 +104,8 @@ export function ReportOutputBody({ target, scope, currentScope }: { target: stri
           opacity: 0.7,
         }}
       >
-        <Icon name="flag" size={14} color={colors.steelMid} />
-        <Text style={{ color: colors.steelMid, fontSize: 12 }}>{t("report.title")}</Text>
+        <Icon name="flag" size={14} color={colors.textMuted} />
+        <Text style={{ color: colors.textMuted, fontSize: 12 }}>{t("report.title")}</Text>
       </Pressable>
 
       <Modal visible={open} transparent animationType={reduced ? "none" : "fade"} onRequestClose={() => setOpen(false)}>
@@ -121,7 +121,7 @@ export function ReportOutputBody({ target, scope, currentScope }: { target: stri
             <ScrollView keyboardShouldPersistTaps="handled">
             {done ? (
               <View style={{ alignItems: "center", paddingVertical: 18, gap: 10 }}>
-                <Icon name="check_circle" size={28} color={colors.cobaltGlow} />
+                <Icon name="check_circle" size={28} color={colors.primary} />
                 <Text style={{ color: colors.textPrimary, fontSize: 15 }}>{t("report.thanks")}</Text>
               </View>
             ) : (
@@ -158,9 +158,7 @@ export function ReportOutputBody({ target, scope, currentScope }: { target: stri
                           paddingVertical: 7,
                           paddingHorizontal: 14,
                           borderRadius: 999,
-                          borderWidth: 1,
-                          borderColor: active ? colors.cobaltGlow : colors.steelShadow,
-                          backgroundColor: active ? colors.selected : "transparent",
+                          backgroundColor: active ? colors.selected : colors.surface,
                         }}
                       >
                         <Text style={{ color: active ? colors.primary : colors.textSecondary, fontSize: 12.5 }}>
@@ -176,13 +174,12 @@ export function ReportOutputBody({ target, scope, currentScope }: { target: stri
                   onChangeText={setNote}
                   placeholder={t("report.placeholder")}
                   accessibilityLabel={t("report.placeholder")}
-                  placeholderTextColor={colors.steelMid}
+                  placeholderTextColor={colors.textMuted}
                   multiline
                   style={{
                     minHeight: 70,
                     borderRadius: 12,
-                    borderWidth: 1,
-                    borderColor: colors.steelShadow,
+                    backgroundColor: colors.surface,
                     color: colors.textPrimary,
                     padding: 12,
                     fontSize: 13,

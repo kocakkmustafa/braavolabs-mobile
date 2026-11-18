@@ -68,7 +68,7 @@ export function AIConsentSheet() {
         <GlassCard accessibilityViewIsModal style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: "86%" }}>
           <ScrollView showsVerticalScrollIndicator={false}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 }}>
-              <Icon name="shield" size={20} color={colors.cobaltGlow} />
+              <Icon name="shield" size={20} color={colors.primary} />
               <Text
                 style={{
                   color: colors.textPrimary,
@@ -87,8 +87,6 @@ export function AIConsentSheet() {
             <View
               style={{
                 borderRadius: 14,
-                borderWidth: 1,
-                borderColor: colors.glassBorder,
                 backgroundColor: colors.selected,
                 padding: 14,
                 marginBottom: 12,

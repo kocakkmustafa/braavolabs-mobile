@@ -48,7 +48,7 @@ function fixture(status: unknown, opts: { locale?: Locale; consent?: string | nu
     useCallback: (callback: unknown) => callback, useEffect: vi.fn(),
     api, withOfflineFallback: fallback, errorMessage,
     Haptics: { notificationAsync: notification, NotificationFeedbackType: { Success: "success", Error: "error" } },
-    ...Object.fromEntries(["View", "Text", "ScrollView", "RefreshControl", "MeshBackground", "BackHeader", "Skeleton", "EmptyState", "GlassCard", "Icon", "StatusPill", "CostEstimateRow", "Button", "SectionHead", "ForgeStep"].map(name => [name, name])),
+    ...Object.fromEntries(["View", "Text", "ScrollView", "RefreshControl", "MeshBackground", "BackHeader", "Skeleton", "EmptyState", "GlassCard", "Icon", "StatusPill", "CostEstimateRow", "Button", "SectionHead", "PipelineStep"].map(name => [name, name])),
   }) as () => Node;
   const rerender = () => { index = 0; return elements(render()); };
   const nodes = rerender();
@@ -107,7 +107,7 @@ describe("manual workflow lifecycle guards", () => {
       expect(f.fallback).toHaveBeenCalledTimes(1);
       expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
       expect(f.state[3]).toBe(false);
-      expect(f.nodes.find(n => n.type === "ForgeStep")?.props.step).toEqual({ name: "Customer step", description: "User content unchanged" });
+      expect(f.nodes.find(n => n.type === "PipelineStep")?.props.step).toEqual({ name: "Customer step", description: "User content unchanged" });
     }
   });
 

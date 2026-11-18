@@ -63,7 +63,7 @@ export default function AIDataScreen() {
             <Icon
               name={granted ? "verified_user" : "shield"}
               size={18}
-              color={granted ? colors.text2 : colors.steelMid}
+              color={granted ? colors.text2 : colors.textMuted}
             />
             <Text
               style={{
@@ -76,7 +76,7 @@ export default function AIDataScreen() {
             </Text>
           </View>
           {granted && aiConsentAt ? (
-            <Text style={{ color: colors.steelMid, fontSize: 12, marginBottom: 12 }}>
+            <Text style={{ color: colors.textMuted, fontSize: 12, marginBottom: 12 }}>
               {formatDate(aiConsentAt)}
             </Text>
           ) : null}
@@ -100,7 +100,7 @@ export default function AIDataScreen() {
             {t("consent.providersLabel").toUpperCase()}
           </Text>
           <Text style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20 }}>{AI_PROVIDERS}</Text>
-          <Text style={{ color: colors.steelMid, fontSize: 12, lineHeight: 18, marginTop: 10 }}>
+          <Text style={{ color: colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: 10 }}>
             {t("consent.selfHostedNote")}
           </Text>
         </GlassCard>

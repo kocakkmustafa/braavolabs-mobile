@@ -70,7 +70,7 @@ function NodeRail({
           width: 13,
           height: 13,
           borderRadius: 999,
-          backgroundColor: colors.voidSurface,
+          backgroundColor: colors.surface,
           borderWidth: 2,
           borderColor: col,
           marginTop: 14,
@@ -99,7 +99,7 @@ function ToolChip({ toolName }: { toolName: string }) {
   return (
     <View
       style={{
-        backgroundColor: colors.voidSurface,
+        backgroundColor: colors.surface,
         borderRadius: 8,
         paddingVertical: 7,
         paddingHorizontal: 9,
@@ -213,7 +213,7 @@ function SteerComposer({
         paddingHorizontal: 12,
         paddingBottom: 20,
         paddingTop: 8,
-        backgroundColor: colors.voidBase,
+        backgroundColor: colors.background,
       }}
     >
       {feedback ? (
@@ -313,7 +313,7 @@ function fmtSpendUsd(n: number): string {
   return currency(n, Math.abs(n) < 1 ? 4 : 2);
 }
 
-/** Live spend on a run. With a real budget, shows a thin FORGE bar
+/** Live spend on a run. With a real budget, shows a thin bar
  *  (arc under · ember nearing · molten over). No budget → live figure only.
  *  Honest by construction: never invents a budget. */
 function BurnMeterCard({
@@ -384,7 +384,7 @@ function BurnMeterCard({
           style={{
             height: 8,
             borderRadius: 5,
-            backgroundColor: colors.voidSurface,
+            backgroundColor: colors.surface,
             overflow: "hidden",
             marginTop: 8,
           }}
@@ -642,7 +642,7 @@ export default function RunDetailScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.voidBase }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={0}
     >

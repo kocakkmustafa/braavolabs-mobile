@@ -235,7 +235,7 @@ export default function ChatScreen() {
   return (
     <DrawerHost>
       <KeyboardAvoidingView
-        style={{ flex: 1, backgroundColor: colors.voidBase }}
+        style={{ flex: 1, backgroundColor: colors.background }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ValarHeader trailing={<NowButton />} />

@@ -7,7 +7,7 @@ import { useTheme } from "../../lib/useTheme";
  * the platform level on switch, with a "restart the app to apply"
  * banner since Expo Router doesn't re-layout live.
  *
- * THE FORGE re-skin: steel rows, arc-active selected locale, check icon.
+ * re-skin: steel rows, arc-active selected locale, check icon.
  */
 
 import { I18nManager, Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -30,7 +30,7 @@ export default function LanguageScreen() {
   const directionChanged = (current === "ar") !== I18nManager.isRTL;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
       <BackHeader title={t("settings.language")} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>

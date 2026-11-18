@@ -6,7 +6,7 @@ import { useAuthGuard } from "../../lib/useAuthGuard";
 import { DrawerHost } from "../../components/DrawerHost";
 
 /**
- * v2 shell (design "Forge Mobile v2", comp 07): the tab bar is RETIRED —
+ * v2 shell (design "Mobile v2", comp 07): the tab bar is RETIRED —
  * navigation lives in a left drawer behind a floating hamburger. The drawer
  * itself (hamburger, panel, scrim, DRAWER_ITEMS rows) now lives in
  * components/DrawerHost.tsx, shared with the three drawer destinations that
@@ -19,7 +19,7 @@ export default function ShellLayout() {
   const { hydrated, token } = useAuthGuard();
 
   if (!hydrated || !token) {
-    return <View style={{ flex: 1, backgroundColor: colors.voidBase }} />;
+    return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   }
 
   return (

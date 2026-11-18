@@ -29,7 +29,7 @@ import { SectionHead } from "../../components/SectionHead";
 import { useT, errorMessage } from "../../lib/i18n";
 import { currency } from "../../lib/format";
 
-// ─── Steel node dot + animated connector rail (FORGE pipeline stream) ────────
+// ─── Steel node dot + animated connector rail (pipeline stream) ────────
 // Steps here describe the pipeline's STRUCTURE, not a run — neutral steel
 // only. Real per-step run telemetry lives on the run detail screen.
 interface ArcNodeProps {
@@ -64,9 +64,9 @@ function ArcNode({ isLast, show }: ArcNodeProps) {
           width: 16,
           height: 16,
           borderRadius: 8,
-          backgroundColor: colors.voidSurface,
+          backgroundColor: colors.surface,
           borderWidth: 2,
-          borderColor: colors.steelHighlight,
+          borderColor: colors.outlineVariant,
           marginTop: 16,
           zIndex: 2,
         }}
@@ -91,15 +91,15 @@ function ArcNode({ isLast, show }: ArcNodeProps) {
   );
 }
 
-// ─── FORGE step card (replaces plain StepRow inside a steel card) ─────────────
-interface ForgeStepProps {
+// ─── step card (replaces plain StepRow inside a steel card) ─────────────
+interface PipelineStepProps {
   step: { name: string; description?: string };
   index: number;
   isLast: boolean;
   show: boolean;
 }
 
-function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
+function PipelineStep({ step, index, isLast, show }: PipelineStepProps) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const opacity = useRef(new Animated.Value(0)).current;
@@ -139,7 +139,7 @@ function ForgeStep({ step, index, isLast, show }: ForgeStepProps) {
       <View style={{ flex: 1, paddingBottom: isLast ? 0 : 14 }}>
         <GlassCard
           tint={colors.surface}
-          borderColor={colors.steelShadow}
+          borderColor={colors.outlineVariant}
           padding={14}
           style={{ marginTop: 8 }}
         >
@@ -255,7 +255,7 @@ function CostEstimateRow({
         marginBottom: 10,
       }}
     >
-      <Icon name="payments" size={15} color={colors.cobaltGlow} />
+      <Icon name="payments" size={15} color={colors.primary} />
       <View style={{ flex: 1 }}>
         <Text
           style={{
@@ -376,7 +376,7 @@ export default function WorkflowDetail() {
   const runBlockKey = getCompanyRunBlockKey(pipeline?.company?.status);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
       <BackHeader
         title={pipeline?.name ?? t("workflowDetail.fallbackTitle")}
@@ -388,7 +388,7 @@ export default function WorkflowDetail() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.cyanBright}
+            tintColor={colors.primary}
           />
         }
       >
@@ -401,7 +401,7 @@ export default function WorkflowDetail() {
             {/* ── Hero steel card: status + meta ──────────────────────── */}
             <GlassCard
               tint={colors.surface}
-              borderColor={colors.steelHighlight}
+              borderColor={colors.outlineVariant}
               padding={18}
               style={{ marginBottom: 14 }}
             >
@@ -428,7 +428,7 @@ export default function WorkflowDetail() {
                     flexShrink: 0,
                   }}
                 >
-                  <Icon name="account_tree" size={18} color={colors.cobaltGlow} />
+                  <Icon name="account_tree" size={18} color={colors.primary} />
                 </View>
 
                 <View style={{ flex: 1 }}>
@@ -524,7 +524,7 @@ export default function WorkflowDetail() {
                   marginBottom: 16,
                 }}
               >
-                <Icon name="info" size={18} color={colors.cobaltGlow} />
+                <Icon name="info" size={18} color={colors.primary} />
                 <Text
                   style={{
                     flex: 1,
@@ -539,7 +539,7 @@ export default function WorkflowDetail() {
               </GlassCard>
             )}
 
-            {/* ── FORGE pipeline stream — step list with arc node rail ── */}
+            {/* ── pipeline stream — step list with arc node rail ── */}
             <SectionHead title={t("workflows.steps")} />
 
             {(pipeline.steps ?? []).length === 0 ? (
@@ -549,7 +549,7 @@ export default function WorkflowDetail() {
             ) : (
               <View style={{ paddingLeft: 4, paddingTop: 4, paddingBottom: 8 }}>
                 {pipeline.steps.map((step: any, idx: number, arr: any[]) => (
-                  <ForgeStep
+                  <PipelineStep
                     key={idx}
                     step={{
                       name:

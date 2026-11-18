@@ -78,7 +78,7 @@ function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
     Linking: { openSettings: calls.openSettings }, Notifications: { getPermissionsAsync: calls.permissions }, api,
     initials, currency, timeAgo: () => "fixture time", isCanonicalPaidPlan: () => false,
     radii: { sm: 8, lg: 16 }, Haptics: { selectionAsync: vi.fn(), impactAsync: vi.fn(), ImpactFeedbackStyle: { Light: "light" } },
-    ...Object.fromEntries(["View", "Text", "HelmetLogo", "StatusDot", "ScrollView", "Pressable", "RefreshControl", "MeshBackground", "BackHeader", "GlassCard", "Icon", "Toggle", "Skeleton", "SectLabel", "CompanyRow", "ActivityRow", "EmptyState", "ConnErrorCard", "StaleBanner", "ForgeRunRow", "ApprovalCard", "LinearGradient"].map(name => [name, name])),
+    ...Object.fromEntries(["View", "Text", "HelmetLogo", "StatusDot", "ScrollView", "Pressable", "RefreshControl", "MeshBackground", "BackHeader", "GlassCard", "Icon", "Toggle", "Skeleton", "SectLabel", "CompanyRow", "ActivityRow", "EmptyState", "ConnErrorCard", "StaleBanner", "ActiveRunRow", "ApprovalCard", "LinearGradient"].map(name => [name, name])),
   } };
 }
 function renderHeader(props: Props, code = headerCode, platform = "ios") {
@@ -140,7 +140,7 @@ function assertBanner(tree: Node, large: boolean) {
   const action = ofType(card, "Pressable")[0];
   expect(action.props.hitSlop).toBe(8);
   expect(action.props.style).toEqual(large ? { alignSelf: "flex-start" } : undefined);
-  expect(textNode(action, t("notifications.openSettings")).props.style).toEqual({ fontSize: 12, fontWeight: "600", color: colors.cyanLight, fontFamily: "Inter_600SemiBold" });
+  expect(textNode(action, t("notifications.openSettings")).props.style).toEqual({ fontSize: 12, fontWeight: "600", color: colors.primary, fontFamily: "Inter_600SemiBold" });
   expect(card.children.map(child => (child as Node).type)).toEqual(["Icon", "Text", "Pressable"]);
   return action;
 }
@@ -186,7 +186,7 @@ describe("expanded Header and dashboard actual TSX", () => {
     const avatar = ofType(tree, "Header")[0].props.trailing;
     const outer = ofType(avatar, "View")[0];
     const inner = ofType(avatar, "LinearGradient")[0];
-    for (const [node, size] of [[outer, 40], [inner, 32]] as const) {
+    for (const [node, size] of [[outer, 44], [inner, 32]] as const) {
       expect(node.props.style).toMatchObject({ minWidth: size, minHeight: size, padding: 4 });
       expect(node.props.style.width).toBeUndefined();
       expect(node.props.style.height).toBeUndefined();
@@ -275,7 +275,7 @@ describe("expanded Header and dashboard actual TSX", () => {
     expect(result.push).toHaveBeenCalledExactlyOnceWith("/settings");
     const refresh = ofType(result.tree, "ScrollView")[0].props.refreshControl as Node;
     expect(refresh.type).toBe("RefreshControl");
-    expect(refresh.props).toMatchObject({ refreshing: false, tintColor: colors.cyanBright, onRefresh: expect.any(Function) });
+    expect(refresh.props).toMatchObject({ refreshing: false, tintColor: colors.primary, onRefresh: expect.any(Function) });
   });
   it.each(SUPPORTED_LOCALES)("%s keys only the KPI subtree by the existing large-text threshold", locale => {
     setLocale(locale, { persist: false });

@@ -28,8 +28,8 @@ export function MoreRow({
 }: MoreRowProps) {
   const { colors } = useTheme();
   const TONE: Record<MoreRowTone, { bg: string; color: string }> = {
-    cyan: { bg: colors.selected, color: colors.cyanLight },
-    purple: { bg: colors.selected, color: colors.purpleLight },
+    cyan: { bg: colors.selected, color: colors.primary },
+    purple: { bg: colors.selected, color: colors.secondary },
     amber: { bg: colors.selected, color: colors.warning },
     red: { bg: colors.selected, color: colors.danger },
     muted: { bg: colors.selected, color: colors.textSecondary },
@@ -46,8 +46,6 @@ export function MoreRow({
       accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
-        borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: colors.glassBorder,
         minHeight: 44,
       })}
     >

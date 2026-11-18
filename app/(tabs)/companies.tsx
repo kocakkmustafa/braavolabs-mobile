@@ -52,7 +52,7 @@ const STATUS_LABEL_KEY: Record<Company["status"], string> = {
   ARCHIVED: "companies.statusArchived",
 };
 
-/** Single workspace list row — `.steel-card.flat.mli` pattern from THE FORGE mock. */
+/** Single workspace list row — `.steel-card.flat.mli` pattern from mock. */
 function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }) {
   const { colors } = useTheme();
   const router = useRouter();
@@ -165,7 +165,7 @@ export default function CompaniesScreen() {
   });
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       {/* Page header — "Workspaces" + count subtitle (mhead pattern) */}
       <Header
         title={t("nav.companiesTitle")}
@@ -196,7 +196,7 @@ export default function CompaniesScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.cyanBright}
+            tintColor={colors.primary}
           />
         }
       >
@@ -342,7 +342,7 @@ export default function CompaniesScreen() {
   );
 }
 
-// ─── Connection-error states (molten/ember per FORGE) ───────────────────────
+// ─── Connection-error states (molten/ember per Ilık Grafit) ───────────────────────
 
 /** Full error card — load failed and there's nothing cached to show. */
 function ConnErrorCard({ onRetry }: { onRetry: () => void }) {

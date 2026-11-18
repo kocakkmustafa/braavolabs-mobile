@@ -34,8 +34,6 @@ export function ActivityRow({ log, isLast }: ActivityRowProps) {
         alignItems: "center",
         gap: 12,
         paddingVertical: 10,
-        borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: colors.glassBorder,
       }}
     >
       <View
@@ -45,8 +43,6 @@ export function ActivityRow({ log, isLast }: ActivityRowProps) {
           borderRadius: 9,
           flexShrink: 0,
           backgroundColor: `${tone}22`,
-          borderWidth: 1,
-          borderColor: `${tone}33`,
           alignItems: "center",
           justifyContent: "center",
         }}

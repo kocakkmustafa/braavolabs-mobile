@@ -48,7 +48,7 @@ export function StatusDot({ status, color, size = 8, ping }: StatusDotProps) {
     cancelled: colors.statusCancelled,
     draft: colors.textMuted,
     archived: colors.textFaint,
-    low: colors.cyanLight,
+    low: colors.primary,
   };
   const resolved = color ?? (status ? STATUS_COLOR[status] : colors.statusRunning);
 

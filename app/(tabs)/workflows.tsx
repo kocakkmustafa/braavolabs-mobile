@@ -157,7 +157,7 @@ export default function WorkflowsScreen() {
   const scheduledCount = pipelines.filter((p) => jobState(p) === "scheduled").length;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
       <Header
         title={t("nav.workflowsTitle")}
@@ -170,7 +170,7 @@ export default function WorkflowsScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.cyanBright}
+            tintColor={colors.primary}
           />
         }
         showsVerticalScrollIndicator={false}
@@ -213,7 +213,7 @@ export default function WorkflowsScreen() {
               const caption = describeJob(p);
 
               return (
-                <ForgeRow
+                <WorkflowRow
                   key={p.id}
                   onPress={() => {
                     Haptics.selectionAsync();
@@ -266,7 +266,7 @@ export default function WorkflowsScreen() {
                       transform: [{ scale: pressed ? 0.96 : 1 }],
                       borderRadius: radii.pill,
                       overflow: "hidden",
-                      shadowColor: colors.cobaltGlow,
+                      shadowColor: colors.primary,
                       shadowOpacity: 0.06,
                       shadowRadius: 6,
                       shadowOffset: { width: 0, height: 2 },
@@ -296,7 +296,7 @@ export default function WorkflowsScreen() {
                       </Text>
                     </LinearGradient>
                   </Pressable>
-                </ForgeRow>
+                </WorkflowRow>
               );
             })}
           </View>
@@ -326,7 +326,7 @@ export default function WorkflowsScreen() {
               const isRisk = statusUp === "FAILED";
 
               return (
-                <ForgeRow
+                <WorkflowRow
                   key={r.id}
                   onPress={() => {
                     Haptics.selectionAsync();
@@ -384,7 +384,7 @@ export default function WorkflowsScreen() {
                   >
                     {currency(r.costUsd, 2)}
                   </Text>
-                </ForgeRow>
+                </WorkflowRow>
               );
             })}
           </View>
@@ -394,16 +394,16 @@ export default function WorkflowsScreen() {
   );
 }
 
-// ─── ForgeRow — flat steel-card list item ─────────────────────────────────────
+// ─── WorkflowRow — flat steel-card list item ─────────────────────────────────────
 
-interface ForgeRowProps {
+interface WorkflowRowProps {
   children: ReactNode;
   onPress?: () => void;
   /** Optional left-edge accent stripe colour (e.g. molten for risk). */
   borderAccent?: string;
 }
 
-function ForgeRow({ children, onPress, borderAccent }: ForgeRowProps) {
+function WorkflowRow({ children, onPress, borderAccent }: WorkflowRowProps) {
   const { colors } = useTheme();
   return (
     <Pressable
@@ -430,7 +430,7 @@ function ForgeRow({ children, onPress, borderAccent }: ForgeRowProps) {
           position: "relative",
         }}
       >
-        {/* THE FORGE — arc-blue top-edge rim light */}
+        {/* — arc-blue top-edge rim light */}
         <View
           pointerEvents="none"
           style={{

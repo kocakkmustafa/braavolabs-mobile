@@ -31,8 +31,6 @@ export function SegmentedTabs<T extends string>({
         padding: 4,
         gap: 4,
         backgroundColor: colors.selected,
-        borderWidth: 1,
-        borderColor: colors.glassBorder,
         borderRadius: 14,
         marginHorizontal: 16,
         marginBottom: 16,

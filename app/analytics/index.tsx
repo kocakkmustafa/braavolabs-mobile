@@ -122,7 +122,7 @@ function AgentBar({
           flex: 1,
           height: 7,
           borderRadius: 4,
-          backgroundColor: colors.voidSurface,
+          backgroundColor: colors.surface,
           overflow: "hidden",
         }}
         onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
@@ -145,7 +145,7 @@ function AgentBar({
               inputRange: [0, 1],
               outputRange: [trackWidth, 0],
             }),
-            backgroundColor: colors.voidSurface,
+            backgroundColor: colors.surface,
           }}
         />
       </View>
@@ -289,7 +289,7 @@ function AnalyticsBody({ scope }: { scope: string }) {
   const maxRuns = topAgents[0]?.totalRuns ?? 1;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
       <BackHeader
         title={
@@ -325,7 +325,7 @@ function AnalyticsBody({ scope }: { scope: string }) {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.cyanBright}
+            tintColor={colors.primary}
           />
         }
       >
@@ -399,7 +399,7 @@ function AnalyticsBody({ scope }: { scope: string }) {
               <SparkLine
                 data={costSeries}
                 height={30}
-                color={colors.cyanBright}
+                color={colors.primary}
                 area
               />
             )}
@@ -486,7 +486,7 @@ function AnalyticsBody({ scope }: { scope: string }) {
                   >
                     <Text
                       style={{
-                        color: colors.voidDeepest,
+                        color: colors.sidebar,
                         fontSize: 13,
                         fontFamily: "SpaceGrotesk_700Bold",
                         fontWeight: "700",
@@ -518,11 +518,11 @@ function AnalyticsBody({ scope }: { scope: string }) {
                       {a.role} · {a.companyName}
                     </Text>
                   </View>
-                  {/* success rate — arc colour = "ok" in FORGE */}
+                  {/* success rate — arc colour = "ok" in Ilık Grafit */}
                   <Text
                     style={{
                       fontSize: 22,
-                      color: colors.cobaltGlow,
+                      color: colors.primary,
                       fontFamily: "SpaceGrotesk_700Bold",
                       fontWeight: "700",
                       letterSpacing: 0,
