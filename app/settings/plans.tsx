@@ -56,9 +56,9 @@ function FeatureBullet({ label }: { label: string }) {
           width: 7,
           height: 7,
           borderRadius: 2,
-          backgroundColor: colors.cobaltGlow,
+          backgroundColor: colors.text2,
           marginTop: 5,
-          shadowColor: colors.cobaltGlow,
+          shadowColor: colors.text2,
           shadowOpacity: 0.06,
           shadowRadius: 5,
           shadowOffset: { width: 0, height: 0 },
@@ -99,9 +99,9 @@ function TierCard({
   return (
     <View style={{ marginBottom: 14 }}>
       <GlassCard
-        borderColor={colors.cobaltGlow}
+        borderColor={colors.text2}
         style={{
-          shadowColor: colors.cobaltGlow,
+          shadowColor: colors.text2,
           shadowOpacity: 0.06,
           shadowRadius: 6,
           shadowOffset: { width: 0, height: 8 },
@@ -528,7 +528,7 @@ export default function PlansScreen() {
         >
           <Text
             style={{
-              color: colors.cyanBright,
+              color: colors.text2,
               fontSize: 13,
               fontFamily: "Inter_600SemiBold",
               fontWeight: "600",
@@ -546,8 +546,6 @@ export default function PlansScreen() {
           style={{
             marginTop: 24,
             paddingTop: 18,
-            borderTopWidth: 1,
-            borderTopColor: colors.glassBorder,
           }}
         >
           <Text
@@ -583,7 +581,7 @@ export default function PlansScreen() {
                   fontSize: 11,
                   fontFamily: "Inter_600SemiBold",
                   fontWeight: "600",
-                  color: colors.cyanLight,
+                  color: colors.text2,
                 }}
               >
                 {t("plans.eulaTerms")}
@@ -603,7 +601,7 @@ export default function PlansScreen() {
                   fontSize: 11,
                   fontFamily: "Inter_600SemiBold",
                   fontWeight: "600",
-                  color: colors.cyanLight,
+                  color: colors.text2,
                 }}
               >
                 {t("plans.privacyPolicy")}
@@ -623,7 +621,7 @@ export default function PlansScreen() {
                   fontSize: 11,
                   fontFamily: "Inter_600SemiBold",
                   fontWeight: "600",
-                  color: colors.cyanLight,
+                  color: colors.text2,
                 }}
               >
                 {t("plans.manageSubscription")}

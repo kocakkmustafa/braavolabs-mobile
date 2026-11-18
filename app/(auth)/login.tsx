@@ -168,8 +168,7 @@ export default function LoginScreen() {
                 color: colors.textPrimary,
                 textAlign: "center",
                 letterSpacing: 0,
-                lineHeight: 32,
-                textTransform: "uppercase",
+                lineHeight: 36,
               }}
             >
               {t("login.headline")}
@@ -244,7 +243,7 @@ export default function LoginScreen() {
               key={Platform.OS === "android" ? `login-forgot-${fontScale}` : undefined}
               href="/(auth)/forgot-password"
               style={{
-                color: colors.cyanLight,
+                color: colors.text2,
                 fontSize: 12,
                 textAlign: "right",
                 fontWeight: "500",
@@ -261,20 +260,18 @@ export default function LoginScreen() {
               <View
                 style={{
                   backgroundColor: colors.surface,
-                  borderRadius: radii.sm,
-                  padding: 12,
-                  borderWidth: 1,
-                  borderColor: colors.danger + "40",
+                  borderRadius: 12,
+                  padding: 14,
                 }}
               >
                 <Text
                   style={{
-                    color: colors.danger,
-                    fontSize: 12,
+                    color: colors.errorTone,
+                    fontSize: 13,
                     fontFamily: "Inter_400Regular",
                   }}
                 >
-                  {error}
+                  {`■ ${error}`}
                 </Text>
               </View>
             )}
@@ -316,7 +313,7 @@ export default function LoginScreen() {
           <Link
             href="/(auth)/register"
             style={{
-              color: colors.cyanLight,
+              color: colors.text2,
               fontWeight: "600",
               fontFamily: "Inter_600SemiBold",
             }}

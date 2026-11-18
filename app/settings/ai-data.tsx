@@ -63,7 +63,7 @@ export default function AIDataScreen() {
             <Icon
               name={granted ? "verified_user" : "shield"}
               size={18}
-              color={granted ? colors.cobaltGlow : colors.steelMid}
+              color={granted ? colors.text2 : colors.steelMid}
             />
             <Text
               style={{

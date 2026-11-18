@@ -238,7 +238,7 @@ const expectedSites: Record<string, number> = {
   "app/(tabs)/approvals.tsx": 4, "app/(tabs)/companies.tsx": 3, "app/(tabs)/index.tsx": 4,
   "app/(tabs)/more.tsx": 1, "app/(tabs)/workflows.tsx": 2, "app/_layout.tsx": 1,
   "app/companion/[id].tsx": 3, "app/companion/index.tsx": 1, "app/risks/index.tsx": 2,
-  "app/runs/[id].tsx": 2, "app/settings/index.tsx": 2, "app/settings/language.tsx": 1,
+  "app/runs/[id].tsx": 2, "app/settings/index.tsx": 3, "app/settings/language.tsx": 1,
   "app/settings/plans.tsx": 4, "components/AiDisclosureLink.tsx": 1,
   "components/BackButton.tsx": 1, "components/Button.tsx": 1, "components/CompanyRow.tsx": 1,
   "components/EmailVerifyBanner.tsx": 1, "components/MoreRow.tsx": 1,
@@ -274,5 +274,5 @@ it("guards every inline-only callback Pressable against this runtime regression"
     visit(source);
   }
   expect(observed).toEqual(expectedSites);
-  expect(Object.values(observed).reduce((sum, count) => sum + count, 0)).toBe(38);
+  expect(Object.values(observed).reduce((sum, count) => sum + count, 0)).toBe(39);
 });

@@ -125,8 +125,6 @@ export default function ForgotPasswordScreen() {
                     backgroundColor: colors.surface,
                     borderRadius: radii.sm,
                     padding: 12,
-                    borderWidth: 1,
-                    borderColor: colors.danger + "40",
                   }}
                 >
                   <Text
@@ -170,17 +168,15 @@ export default function ForgotPasswordScreen() {
                   alignItems: "center",
                   justifyContent: "center",
                   backgroundColor: colors.selected,
-                  borderWidth: 1,
-                  borderColor: colors.glassBorder,
                   marginBottom: 18,
-                  shadowColor: colors.cobaltGlow,
+                  shadowColor: colors.text2,
                   shadowOpacity: 0.06,
                   shadowRadius: 6,
                   shadowOffset: { width: 0, height: 0 },
                   elevation: 1,
                 }}
               >
-                <Icon name="mark_email_read" size={36} color={colors.cobaltGlow} />
+                <Icon name="mark_email_read" size={36} color={colors.text2} />
               </View>
 
               <Text
@@ -208,7 +204,7 @@ export default function ForgotPasswordScreen() {
                 }}
               >
                 {t("forgot.successBodyPrefix")}{" "}
-                <Text style={{ color: colors.cyanLight }}>{email}</Text>
+                <Text style={{ color: colors.text2 }}>{email}</Text>
                 {t("forgot.successBodySuffix")}
               </Text>
 
@@ -237,7 +233,7 @@ export default function ForgotPasswordScreen() {
               <Link
                 href="/(auth)/login"
                 style={{
-                  color: colors.cyanLight,
+                  color: colors.text2,
                   fontWeight: "600",
                   fontFamily: "Inter_600SemiBold",
                 }}

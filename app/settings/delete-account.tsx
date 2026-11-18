@@ -142,7 +142,6 @@ export default function DeleteAccountScreen() {
             paddingVertical: 14,
             borderRadius: 12,
             backgroundColor: colors.surface,
-            borderWidth: 1,
             borderColor: ready ? colors.danger : colors.glassBorder,
             alignItems: "center",
             opacity: loading ? 0.6 : 1,
