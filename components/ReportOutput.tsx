@@ -158,7 +158,7 @@ export function ReportOutputBody({ target, scope, currentScope }: { target: stri
                           paddingVertical: 7,
                           paddingHorizontal: 14,
                           borderRadius: 999,
-                          backgroundColor: active ? colors.selected : colors.surface,
+                          backgroundColor: active ? colors.selected : colors.background,
                         }}
                       >
                         <Text style={{ color: active ? colors.primary : colors.textSecondary, fontSize: 12.5 }}>
@@ -179,7 +179,7 @@ export function ReportOutputBody({ target, scope, currentScope }: { target: stri
                   style={{
                     minHeight: 70,
                     borderRadius: 12,
-                    backgroundColor: colors.surface,
+                    backgroundColor: colors.background,
                     color: colors.textPrimary,
                     padding: 12,
                     fontSize: 13,
