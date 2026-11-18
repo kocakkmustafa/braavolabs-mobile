@@ -141,7 +141,7 @@ export default function NotificationsSettings() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
       <BackHeader title={t("notifications.title")} />
 
@@ -191,7 +191,7 @@ export default function NotificationsSettings() {
                 style={{
                   fontSize: 12,
                   fontWeight: "600",
-                  color: colors.cyanLight,
+                  color: colors.primary,
                   fontFamily: "Inter_600SemiBold",
                 }}
               >

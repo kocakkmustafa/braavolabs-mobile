@@ -31,7 +31,7 @@ export function AskModelPicker({ selection, options, status, busy, onLoad, onCan
   const canApply = draft === null || status === "ready" && isAskSelectionAvailable(draft, options);
   const cancel = () => { setOpen(false); onCancelLoad(); };
   const apply = () => { if (canApply && onApply(draft)) cancel(); };
-  const rowStyle = { minHeight: 48, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.glassBorder, marginBottom: 8 };
+  const rowStyle = { minHeight: 48, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, marginBottom: 8 };
 
   return (
     <View style={{ paddingHorizontal: 18, paddingBottom: 10, gap: 6 }}>
@@ -54,11 +54,11 @@ export function AskModelPicker({ selection, options, status, busy, onLoad, onCan
             <Text accessibilityRole="header" style={{ fontSize: 18, fontFamily: "Inter_600SemiBold", color: colors.textPrimary, marginBottom: 14 }}>{t("chat.modelChoose")}</Text>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 10 }}>
               <Pressable accessibilityRole="radio" accessibilityLabel={t("chat.modelAutomatic")} accessibilityState={{ checked: draft === null }} onPress={() => setDraft(null)} style={rowStyle}>
-                <Text style={{ color: draft === null ? colors.cyanLight : colors.textPrimary, fontSize: 14 }}>{t("chat.modelAutomatic")}</Text>
+                <Text style={{ color: draft === null ? colors.primary : colors.textPrimary, fontSize: 14 }}>{t("chat.modelAutomatic")}</Text>
               </Pressable>
               {status === "loading" ? (
                 <View style={{ gap: 8, paddingVertical: 14 }}>
-                  <ActivityIndicator accessibilityLabel={t("chat.modelLoading")} color={colors.cyanLight} />
+                  <ActivityIndicator accessibilityLabel={t("chat.modelLoading")} color={colors.primary} />
                   <Text style={{ color: colors.textMuted }}>{t("chat.modelLoading")}</Text>
                 </View>
               ) : status === "ready" ? options.length === 0 ? (
@@ -68,7 +68,7 @@ export function AskModelPicker({ selection, options, status, busy, onLoad, onCan
                 const label = `${option.provider} · ${option.model}`;
                 return (
                   <Pressable key={askPairKey(option)} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked }} onPress={() => setDraft(current => current && askPairKey(current) === askPairKey(option) ? current : { provider: option.provider, model: option.model })} style={rowStyle}>
-                    <Text style={{ color: checked ? colors.cyanLight : colors.textPrimary, fontSize: 14 }}>{label}</Text>
+                    <Text style={{ color: checked ? colors.primary : colors.textPrimary, fontSize: 14 }}>{label}</Text>
                   </Pressable>
                 );
               }) : null}
@@ -81,7 +81,7 @@ export function AskModelPicker({ selection, options, status, busy, onLoad, onCan
                     const label = level ? t(`chat.modelEffort.${level}`) : t("chat.modelEffortDefault");
                     return (
                       <Pressable key={level ?? "default"} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: draft.reasoningEffort === level }} onPress={() => setDraft({ provider: draft.provider, model: draft.model, ...(level ? { reasoningEffort: level } : {}) })} style={rowStyle}>
-                        <Text style={{ color: draft.reasoningEffort === level ? colors.cyanLight : colors.textPrimary }}>{label}</Text>
+                        <Text style={{ color: draft.reasoningEffort === level ? colors.primary : colors.textPrimary }}>{label}</Text>
                       </Pressable>
                     );
                   })}

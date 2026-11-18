@@ -152,7 +152,6 @@ Component primitives:
 
 - `<GlassCard>` — translucent surface with native blur (mirrors
   `.glass-card` from web)
-- `<MetricCard>` — KPI tile with icon, value, subtitle
 - `<MeshBackground>` — three soft radial gradients (cyan / purple /
   cyan) per the web's `.mesh-bg::before`
 - `<StatusDot>` — coloured dot with optional outward ping
@@ -160,7 +159,6 @@ Component primitives:
 - `<Icon>` — Material Symbols-compatible name → MaterialIcons
 - `<Pill>` — labelled chip
 - `<Toggle>` — animated brand-coloured switch (replaces RN's lime green)
-- `<BarChart>` — horizontal SVG bars with gradient fills (analytics)
 - `<SparkLine>` — quadratic-smoothed inline trend line (spend / runs)
 
 ## API contract

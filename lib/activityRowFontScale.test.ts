@@ -132,7 +132,7 @@ describe("ActivityRow action Text font-scale invalidation", () => {
           const log = logs[i], action = actionText(row);
           expect(row.props.log).toBe(log);
           expect(row.props.isLast).toBe(i === 1);
-          expect((row.children[0] as Node).props.style.borderBottomWidth).toBe(i === 1 ? 0 : 1);
+          expect((row.children[0] as Node).props.style).not.toHaveProperty("borderBottomWidth");
           expect(action.props.style).toEqual({ fontSize: 13, fontFamily: "Inter_400Regular" });
           expect(action.children).toHaveLength(3);
           expect(content(action)).toBe(describeAction(log.action).verb + "  " + (i === 0 ? "" : "Helio Skincare"));

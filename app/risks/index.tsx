@@ -90,7 +90,7 @@ export default function RisksScreen() {
   const showConnError = loaded && loadError && events.length === 0;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
 
       {/* Header — title + event count sub-label, matches mock's <h1>+<sub> */}
@@ -134,7 +134,7 @@ export default function RisksScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.cyanBright}
+            tintColor={colors.primary}
           />
         }
       >
@@ -158,7 +158,7 @@ export default function RisksScreen() {
             <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
               <SummaryBadge count={high} color={colors.danger} label={t("risks.badgeHigh")} />
               <SummaryBadge count={med} color={colors.warning} label={t("risks.badgeMed")} />
-              <SummaryBadge count={low} color={colors.cobaltGlow} label={t("risks.badgeLow")} />
+              <SummaryBadge count={low} color={colors.primary} label={t("risks.badgeLow")} />
               {unknown > 0 && <SummaryBadge count={unknown} color={colors.textMuted} label={t("status.unknown")} />}
             </View>
             <Text
@@ -294,7 +294,7 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
         backgroundColor: presentation.dotStatus === "low" ? colors.selected : colors.surface,
         borderWidth: 1,
         borderColor: colors.glassBorder,
-        // Left accent border — key FORGE detail from the mock
+        // Left accent border — key detail from the mock
         borderLeftWidth: 3,
         borderLeftColor: accent,
       }}
@@ -387,7 +387,7 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
   );
 }
 
-// ─── Connection-error states (molten/ember per FORGE) ───────────────────────
+// ─── Connection-error states (molten/ember per Ilık Grafit) ───────────────────────
 
 /** Full error card — load failed and there's nothing cached to show. */
 function ConnErrorCard({ onRetry }: { onRetry: () => void }) {

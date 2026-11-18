@@ -15,7 +15,7 @@ export function MeshBackground() {
         bottom: 0,
         left: 0,
         zIndex: 0,
-        backgroundColor: colors.voidBase,
+        backgroundColor: colors.background,
       }}
     />
   );

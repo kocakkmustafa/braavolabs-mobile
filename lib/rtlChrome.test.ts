@@ -213,7 +213,7 @@ describe("scoped native RTL chrome", () => {
     expect(back.calls.back).not.toHaveBeenCalled();
     expect(back.tree.props).toMatchObject({ cssInterop: false, hitSlop: 8, accessibilityRole: "button", accessibilityLabel: t("common.back") });
     expect(back.tree.props.style({ pressed: true })).toEqual({ opacity: 0.6 });
-    expect(nodes(back.tree).find(el => el.type === "View")?.props.style).toMatchObject({ width: 40, height: 40, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center" });
+    expect(nodes(back.tree).find(el => el.type === "View")?.props.style).toMatchObject({ width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" });
     const defaultBack = render("BackButton", mode);
     defaultBack.tree.props.onPress();
     expect(defaultBack.calls.back).toHaveBeenCalledTimes(1);
@@ -224,7 +224,7 @@ describe("scoped native RTL chrome", () => {
     expect(more.calls.selection).toHaveBeenCalledTimes(1);
     expect(pressed).toHaveBeenCalledTimes(1);
     expect(more.tree.props).toMatchObject({ cssInterop: false, accessibilityRole: "button", accessibilityLabel: "Title, Subtitle" });
-    expect(more.tree.props.style({ pressed: true })).toEqual({ opacity: 0.7, borderBottomWidth: 0, borderBottomColor: "color:glassBorder", minHeight: 44 });
+    expect(more.tree.props.style({ pressed: true })).toEqual({ opacity: 0.7, minHeight: 44 });
   });
 
   it.each(SUPPORTED_LOCALES)("%s keeps settings and locale selection controls wired to their existing callbacks", locale => {

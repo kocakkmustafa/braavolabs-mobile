@@ -157,8 +157,6 @@ export function FindingBanner() {
           padding: 14,
           borderRadius: 16,
           backgroundColor: colors.surface,
-          borderWidth: 1,
-          borderColor: colors.glassBorder,
           shadowColor: "#000",
           shadowOpacity: 0.18,
           shadowRadius: 12,
@@ -178,7 +176,7 @@ export function FindingBanner() {
           <Text numberOfLines={2} style={{ fontFamily: "Inter_400Regular", fontSize: 13, color: colors.textSecondary, marginTop: 3, lineHeight: 18 }}>
             {banner.text}
           </Text>
-          <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 12, color: colors.cyanLight, marginTop: 6 }}>
+          <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 12, color: colors.primary, marginTop: 6 }}>
             {t("relayFinding.open")}
           </Text>
         </Pressable>
@@ -187,7 +185,7 @@ export function FindingBanner() {
           accessibilityRole="button"
           accessibilityLabel={t("relayFinding.dismiss")}
           hitSlop={10}
-          style={{ paddingHorizontal: 4 }}
+          style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
         >
           <Text style={{ fontFamily: "Inter_400Regular", fontSize: 16, color: colors.textFaint }}>✕</Text>
         </Pressable>

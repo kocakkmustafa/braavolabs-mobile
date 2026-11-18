@@ -47,6 +47,16 @@ for (const mode of ["light", "dark"] as const) {
         }
       }
     });
+    it("keeps diff text and the focus ring readable on core surfaces", () => {
+      for (const token of ["diffAdd", "diffDel"] as const) {
+        for (const surface of ["background", "surface", "sidebar", "selected"] as const) {
+          expect(contrast(colors[token], colors[surface]), `${token}/${surface}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      for (const surface of ["background", "surface", "sidebar", "selected"] as const) {
+        expect(contrast(colors.focus, colors[surface]), `focus/${surface}`).toBeGreaterThanOrEqual(3);
+      }
+    });
     it("keeps the primary button readable", () => {
       expect(contrast(colors.onPrimary, colors.buttonPrimary)).toBeGreaterThanOrEqual(4.5);
     });
@@ -58,5 +68,13 @@ describe("Ilık Grafit tokens", () => {
     expect(getPalette("dark")).toMatchObject({ dotWorking: "#D9B26E", dotApproval: "#C5B6E6", dotError: "#E8958C", queued: "#5E5C59", buttonPrimary: "#EDEAE7", onPrimary: "#1A1918" });
     expect(getPalette("light")).toMatchObject({ dotWorking: "#9A6E22", dotError: "#C0574B", buttonPrimary: "#1F1E1C", onPrimary: "#FAF9F7" });
     expect(getPalette("dark").glassBorder).toBe("transparent");
+  });
+});
+
+describe("text4 is reserved for non-text use", () => {
+  it("is not used for body text in screens or components (below 4.5:1 on light surfaces)", async () => {
+    const { execSync } = await import("node:child_process");
+    const hits = execSync("grep -rIlw text4 app components || true", { encoding: "utf8" }).trim();
+    expect(hits).toBe("");
   });
 });

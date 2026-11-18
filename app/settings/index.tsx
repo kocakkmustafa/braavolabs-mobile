@@ -169,7 +169,7 @@ export default function SettingsScreen() {
 
   return (
     <DrawerHost side="right">
-      <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
         <MeshBackground />
         <BackHeader title={t("nav.settings")} />
 

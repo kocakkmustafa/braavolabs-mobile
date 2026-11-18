@@ -177,9 +177,8 @@ for (const mode of modes) for (const variant of variants) {
         expect(typeof tree.props.style).toBe("function");
         expect(nativeStyle(tree, pressed)).toMatchObject({
           backgroundColor: variant === "primary" ? colors.buttonPrimary : colors.surface,
-          borderColor: variant === "primary" ? colors.buttonPrimary : variant === "danger" ? colors.danger : colors.glassBorder,
           opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
-          borderWidth: 1, borderRadius: 12, overflow: "hidden",
+          borderRadius: 12, overflow: "hidden",
           alignSelf: fullWidth ? "stretch" : "flex-start", marginTop: 8,
         });
         expect(flattenStyle(nodes.find(node => node.type === "View")?.props.style)).toMatchObject({

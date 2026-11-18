@@ -29,7 +29,7 @@ import { EmptyState } from "../../components/EmptyState";
 function SessionRow({ session, onPress, chat = false }: { session: RelaySession; onPress: () => void; chat?: boolean }) {
   const { colors } = useTheme();
   const TONE_COLOR: Record<ReturnType<typeof relayStatusTone>, string> = {
-    cyan: colors.cyanLight,
+    cyan: colors.primary,
     muted: colors.textFaint,
     red: colors.danger,
   };
@@ -169,13 +169,13 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
 
   return (
     <DrawerHost side="right">
-      <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
         <BackHeader title={t("companion.title")} />
 
         <ScrollView
           contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 4, paddingBottom: 40 }}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.cobaltGlow} />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
           }
         >
           {loadError && sessions.length > 0 ? (

@@ -51,7 +51,7 @@ import { Icon } from "../../components/Icon";
 import { initials } from "../../lib/format";
 import { approvalAmount } from "../../lib/inboxModel";
 
-// ─── FORGE KPI tile (2-col grid) ─────────────────────────────────────────────
+// ─── KPI tile (2-col grid) ─────────────────────────────────────────────
 
 interface KpiTileProps {
   label: string;
@@ -131,7 +131,7 @@ function KpiTile({
   );
 }
 
-// ─── FORGE section label (mono, translated case, dim) ────────────────────────
+// ─── section label (mono, translated case, dim) ────────────────────────
 
 interface SectLabelProps {
   dotStatus?: "running" | "ok";
@@ -172,12 +172,12 @@ function SectLabel({ dotStatus, children, action, onAction }: SectLabelProps) {
         {children}
       </Text>
       {action && (
-        <Pressable hitSlop={8} onPress={onAction}>
+        <Pressable hitSlop={8} onPress={onAction} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center" }}>
           <Text
             style={{
               fontFamily: "SpaceGrotesk_700Bold",
               fontSize: 11,
-              color: colors.cyanBright,
+              color: colors.primary,
             }}
           >
             {action}
@@ -188,14 +188,14 @@ function SectLabel({ dotStatus, children, action, onAction }: SectLabelProps) {
   );
 }
 
-// ─── FORGE run row (mrun in mock) ─────────────────────────────────────────────
+// ─── run row (mrun in mock) ─────────────────────────────────────────────
 
-interface ForgeRunRowProps {
+interface ActiveRunRowProps {
   run: Run;
   onPress: () => void;
 }
 
-function ForgeRunRow({ run, onPress }: ForgeRunRowProps) {
+function ActiveRunRow({ run, onPress }: ActiveRunRowProps) {
   const { colors } = useTheme();
 
   return (
@@ -261,7 +261,7 @@ function ForgeRunRow({ run, onPress }: ForgeRunRowProps) {
   );
 }
 
-// ─── FORGE approval card (mappr in mock) ─────────────────────────────────────
+// ─── approval card (mappr in mock) ─────────────────────────────────────
 
 interface ApprovalCardProps {
   approval: Approval;
@@ -360,7 +360,7 @@ function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
   );
 }
 
-// ─── Connection-error states (molten/ember per FORGE) ───────────────────────
+// ─── Connection-error states (molten/ember per Ilık Grafit) ───────────────────────
 
 /** Full error card — load failed and there's nothing cached to show. */
 function ConnErrorCard({ onRetry }: { onRetry: () => void }) {
@@ -493,7 +493,8 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
           borderRadius: radii.pill,
           borderWidth: 1,
           borderColor: colors.warning + "73",
-          paddingVertical: 4,
+          minHeight: 44,
+          justifyContent: "center",
           paddingHorizontal: 10,
         })}
       >
@@ -674,17 +675,17 @@ export default function DashboardScreen() {
           cssInterop={false}
           hitSlop={6}
           onPress={() => router.push("/settings")}
+          accessibilityRole="button"
+          accessibilityLabel={t("drawer.settings")}
           style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
         >
           <View
             style={{
-              minWidth: 40,
-              minHeight: 40,
+              minWidth: 44,
+              minHeight: 44,
               padding: 4,
               borderRadius: radii.sm,
               backgroundColor: colors.surfaceVariant,
-              borderWidth: 1,
-              borderColor: colors.glassBorder,
               alignItems: "center",
               justifyContent: "center",
             }}
@@ -704,7 +705,7 @@ export default function DashboardScreen() {
             >
               <Text
                 style={{
-                  color: colors.voidDeepest,
+                  color: colors.sidebar,
                   fontWeight: "700",
                   fontSize: 12,
                   fontFamily: "SpaceGrotesk_700Bold",
@@ -720,7 +721,7 @@ export default function DashboardScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
 
       {/* ── Header ── */}
@@ -735,7 +736,7 @@ export default function DashboardScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.cyanBright}
+            tintColor={colors.primary}
           />
         }
         showsVerticalScrollIndicator={false}
@@ -839,7 +840,7 @@ export default function DashboardScreen() {
               </View>
             ) : (
               liveRuns.slice(0, 3).map((run) => (
-                <ForgeRunRow
+                <ActiveRunRow
                   key={run.id}
                   run={run}
                   onPress={() => {

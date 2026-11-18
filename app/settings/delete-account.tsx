@@ -88,9 +88,9 @@ export default function DeleteAccountScreen() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <ScrollView style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ paddingTop: 56, paddingHorizontal: 20, paddingBottom: 32 }}>
-        <Pressable onPress={() => router.back()} style={{ marginBottom: 16 }}>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ marginBottom: 16, minWidth: 44, minHeight: 44, justifyContent: "center" }}>
           <Icon name="arrow-back" size={24} color={colors.textSecondary} />
         </Pressable>
         <Text style={{ fontSize: 28, fontWeight: "800", color: colors.textPrimary, marginBottom: 6 }}>

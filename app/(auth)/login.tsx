@@ -127,7 +127,7 @@ export default function LoginScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <AccountDeletionNotice />
       <MeshBackground />
       <KeyboardAvoidingView

@@ -70,7 +70,7 @@ function EventRow({
     return (
       <View
         style={{
-          backgroundColor: colors.voidSurface,
+          backgroundColor: colors.surface,
           borderWidth: 1,
           borderColor: colors.glassBorder,
           borderRadius: radii.sm,
@@ -211,8 +211,8 @@ function CompanionSteerComposer({
         paddingBottom: 20,
         paddingTop: 8,
         borderTopWidth: 1,
-        borderTopColor: colors.steelHighlight,
-        backgroundColor: colors.voidBase,
+        borderTopColor: colors.outlineVariant,
+        backgroundColor: colors.background,
       }}
     >
       {feedback ? (
@@ -236,7 +236,7 @@ function CompanionSteerComposer({
           gap: 8,
           backgroundColor: colors.surface,
           borderWidth: 1,
-          borderColor: colors.steelHighlight,
+          borderColor: colors.outlineVariant,
           borderRadius: 16,
           paddingHorizontal: 14,
           paddingVertical: 9,
@@ -526,7 +526,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
 
   if (!sessionId) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
         <MeshBackground />
         <BackHeader title={t("companion.title")} />
         <EmptyState icon="bolt" title={t("companion.noEvents")} />
@@ -536,7 +536,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.voidBase }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <MeshBackground />

@@ -253,7 +253,7 @@ export default function ApprovalsScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
       <Header
         title={t("tab.approvals")}
@@ -351,7 +351,7 @@ export default function ApprovalsScreen() {
                       accessibilityRole="button"
                       accessibilityState={{ selected: historyStatus === st }}
                       style={({ pressed }) => ({
-                        opacity: pressed ? 0.7 : 1, borderRadius: radii.pill, borderWidth: 1, paddingVertical: 6, paddingHorizontal: 14,
+                        opacity: pressed ? 0.7 : 1, borderRadius: radii.pill, borderWidth: 1, minHeight: 44, justifyContent: "center", paddingHorizontal: 14,
                         borderColor: historyStatus === st ? colors.textPrimary : colors.glassBorder,
                       })}
                     >
@@ -427,7 +427,7 @@ function RunCard({ run, receipt, onReceipt }: { run: InboxRun; receipt: ReceiptS
           onPress={onReceipt}
           accessibilityRole="button"
           accessibilityState={{ expanded: receipt !== null }}
-          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, borderRadius: radii.pill, paddingVertical: 6, paddingHorizontal: 14 })}
+          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, borderRadius: radii.pill, minHeight: 44, justifyContent: "center", paddingHorizontal: 14 })}
         >
           <Text style={{ color: colors.textPrimary, fontSize: 12, fontFamily: "Inter_600SemiBold" }}>
             {receipt ? t("inbox.receipt.hide") : t("inbox.receipt.title")}
@@ -762,7 +762,7 @@ function ApprovalDetailsBlock({ approval }: { approval: Approval }) {
   );
 }
 
-// ─── Connection-error states (molten/ember per FORGE) ───────────────────────
+// ─── Connection-error states (molten/ember per Ilık Grafit) ───────────────────────
 
 /** Full error card — load failed and there's nothing cached to show. */
 function ConnErrorCard({ title, body, onRetry }: { title: string; body: string; onRetry: () => void }) {

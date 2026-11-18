@@ -42,7 +42,7 @@ export function SectionHead({ title, action, onAction }: SectionHeadProps) {
           <Text
             style={{
               fontSize: 12,
-              color: colors.cyanLight,
+              color: colors.primary,
               fontWeight: "600",
               fontFamily: "Inter_600SemiBold",
             }}

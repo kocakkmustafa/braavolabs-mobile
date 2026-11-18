@@ -15,7 +15,7 @@ interface PillProps {
 }
 
 /**
- * Compact semantic status label on a quiet bordered surface.
+ * Compact semantic status label on a quiet tonal surface.
  */
 export function Pill({ children, tone = "cyan", uppercase = true, leading, style }: PillProps) {
   const { colors } = useTheme();
@@ -27,7 +27,7 @@ export function Pill({ children, tone = "cyan", uppercase = true, leading, style
     red: colors.danger,
     muted: colors.textSecondary,
   };
-  const t = { bg: colors.selected, border: colors.glassBorder, text: toneColors[tone] };
+  const t = { bg: colors.selected, text: toneColors[tone] };
   return (
     <View
       style={[
@@ -39,8 +39,6 @@ export function Pill({ children, tone = "cyan", uppercase = true, leading, style
           paddingVertical: 4,
           borderRadius: 999,
           backgroundColor: t.bg,
-          borderWidth: 1,
-          borderColor: t.border,
           alignSelf: "flex-start",
         },
         style,

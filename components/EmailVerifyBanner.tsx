@@ -49,8 +49,6 @@ export function EmailVerifyBanner({
         padding: 14,
         borderRadius: 14,
         backgroundColor: colors.selected,
-        borderWidth: 1,
-        borderColor: colors.glassBorder,
       }}
     >
       <View
@@ -90,12 +88,11 @@ export function EmailVerifyBanner({
         disabled={state === "sending" || state === "sent"}
         style={({ pressed }) => ({
           alignSelf: "flex-start",
-          paddingVertical: 6,
+          minHeight: 44,
+          justifyContent: "center",
           paddingHorizontal: 12,
           borderRadius: 8,
           backgroundColor: colors.selected,
-          borderWidth: 1,
-          borderColor: colors.glassBorder,
           opacity: pressed ? 0.7 : 1,
         })}
       >

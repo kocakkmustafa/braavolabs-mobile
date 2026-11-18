@@ -72,7 +72,7 @@ export default function DraftsScreen() {
   const pendingCount = drafts.filter((d) => canDecideDraft(d.status, activeCompany?.status)).length;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
 
       {/* Header — title + pending badge in the subtitle slot */}
@@ -129,7 +129,7 @@ export default function DraftsScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.cobaltGlow}
+            tintColor={colors.primary}
           />
         }
       >
@@ -286,7 +286,7 @@ function DraftCard({
       <View
         style={{
           borderLeftWidth: 2,
-          borderLeftColor: colors.cobaltGlow,
+          borderLeftColor: colors.primary,
           paddingLeft: 11,
           marginBottom: canDecide ? 0 : 2,
         }}

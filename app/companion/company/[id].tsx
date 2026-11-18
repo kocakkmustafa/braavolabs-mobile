@@ -249,7 +249,7 @@ export default function CompanyPanelScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.voidBase }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <BackHeader
         title={
           <View>

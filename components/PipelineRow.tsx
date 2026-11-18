@@ -41,8 +41,6 @@ export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
       accessibilityHint={t("status.a11yHintWorkflow")}
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
-        borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: colors.glassBorder,
         minHeight: 44,
       })}
     >
@@ -60,13 +58,11 @@ export function PipelineRow({ pipeline, isLast }: PipelineRowProps) {
             height: 36,
             borderRadius: 10,
             backgroundColor: colors.selected,
-            borderWidth: 1,
-            borderColor: colors.glassBorder,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Icon name="account_tree" size={18} color={colors.cyanLight} />
+          <Icon name="account_tree" size={18} color={colors.primary} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View

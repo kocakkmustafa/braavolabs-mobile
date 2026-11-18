@@ -8,7 +8,7 @@
     "scheme": "braavolabs",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "backgroundColor": "#232420",
+    "backgroundColor": "#121110",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.braavolabs.mobile",
@@ -143,7 +143,7 @@
       "package": "com.braavolabs.mobile",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0a0d14"
+        "backgroundColor": "#121110"
       },
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
@@ -176,7 +176,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0a0d14",
+          "backgroundColor": "#121110",
           "image": "./assets/splash.png",
           "imageWidth": 200
         }
@@ -184,7 +184,7 @@
       [
         "expo-notifications",
         {
-          "color": "#00d1ff",
+          "color": "#E8E7E4",
           "defaultChannel": "default"
         }
       ],

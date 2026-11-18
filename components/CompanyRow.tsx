@@ -44,8 +44,6 @@ export function CompanyRow({ company, isLast }: CompanyRowProps) {
       accessibilityHint={t("status.a11yHintCompany")}
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
-        borderBottomWidth: isLast ? 0 : 1,
-        borderBottomColor: colors.glassBorder,
         minHeight: 44,
       })}
     >
