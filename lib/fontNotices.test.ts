@@ -4,7 +4,7 @@ import notices from "./fontNotices.json";
 
 describe("font license notices shipped with the mobile app", () => {
   it("contains full OFL text and the copyright line for each embedded font family", () => {
-    expect(Object.keys(notices)).toEqual(["Inter", "Space Grotesk", "Google Sans"]);
+    expect(Object.keys(notices)).toEqual(["Geist", "Geist Mono", "Google Sans"]);
     for (const [family, notice] of Object.entries(notices)) {
       expect(notice, `${family} copyright`).toMatch(/Copyright 20\d\d/);
       expect(notice, `${family} complete license`).toContain("SIL OPEN FONT LICENSE Version 1.1");

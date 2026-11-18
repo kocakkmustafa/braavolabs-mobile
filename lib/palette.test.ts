@@ -24,8 +24,8 @@ describe("appearance resolution", () => {
     expect(resolveAppearance("dark", "light")).toBe("dark");
   });
   it("matches the approved workbench and keeps alias parity", () => {
-    expect(getPalette("light").background).toBe("#faf9f6");
-    expect(getPalette("dark").background).toBe("#232420");
+    expect(getPalette("light").background).toBe("#ECE9E4");
+    expect(getPalette("dark").background).toBe("#121110");
     expect(Object.keys(getPalette("light"))).toEqual(Object.keys(getPalette("dark")));
   });
 });
@@ -45,3 +45,11 @@ for (const mode of ["light", "dark"] as const) {
     });
   });
 }
+
+describe("Ilık Grafit tokens", () => {
+  it("carries the spec state hues and no accent colour", () => {
+    expect(getPalette("dark")).toMatchObject({ dotWorking: "#D9B26E", dotApproval: "#C5B6E6", dotError: "#E8958C", queued: "#5E5C59", buttonPrimary: "#EDEAE7", onPrimary: "#1A1918" });
+    expect(getPalette("light")).toMatchObject({ dotWorking: "#A97B2C", dotError: "#C0574B", buttonPrimary: "#1F1E1C", onPrimary: "#FAF9F7" });
+    expect(getPalette("dark").glassBorder).toBe("transparent");
+  });
+});

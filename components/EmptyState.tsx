@@ -43,7 +43,7 @@ export function EmptyState({
         style={{
           width: 72,
           height: 72,
-          borderRadius: 22,
+          borderRadius: 16,
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: colors.selected,

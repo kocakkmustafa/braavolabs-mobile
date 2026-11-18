@@ -64,7 +64,7 @@ export function FilterPills<T extends string>({
                 borderRadius: 999,
                 borderWidth: 1,
                 borderColor: active
-                  ? colors.primary
+                  ? "transparent"
                   : colors.glassBorder,
                 backgroundColor: active
                   ? colors.selected

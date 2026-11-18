@@ -6,7 +6,14 @@ module.exports = {
   presets: [require("nativewind/preset")],
   theme: {
     extend: {
+      boxShadow: {
+        card: "0 8px 24px rgba(0,0,0,0.28)",
+        sheet: "0 -12px 40px rgba(0,0,0,0.38)",
+      },
       colors: {
+        "text-1": p.ink, "text-2": p.text2, "text-3": p.text3, "text-4": p.text4,
+        working: p.working, approval: p.approval, queued: p.queued, done: p.done,
+        "diff-add": p.diffAdd, "diff-del": p.diffDel, focus: p.focus,
         // ── BRAAVOLABS — semantic tokens (prefer these in new code) ──
         void: p.canvas,
         obsidian: p.surface,
@@ -54,14 +61,14 @@ module.exports = {
         "text-faint": p.muted,
 
         // Semantic (workbench: ok = arc, energy = ember, danger = molten)
-        success: p.accent,
-        warning: p.warm,
+        success: p.done,
+        warning: p.working,
         danger: p.danger,
-        info: p.accent,
+        info: p.muted,
 
         // Status
-        "status-running": p.warm,
-        "status-completed": p.accent,
+        "status-running": p.working,
+        "status-completed": p.done,
         "status-paused": p.border,
         "status-failed": p.danger,
         "status-cancelled": p.muted,
@@ -80,19 +87,19 @@ module.exports = {
         error: p.danger,
       },
       fontFamily: {
-        display: ["SpaceGrotesk_700Bold"],
-        "display-medium": ["SpaceGrotesk_500Medium"],
-        sans: ["Inter_400Regular"],
-        medium: ["Inter_500Medium"],
-        semibold: ["Inter_600SemiBold"],
-        bold: ["Inter_700Bold"],
-        mono: ["JetBrainsMono_400Regular"],
+        display: ["Geist_600SemiBold"],
+        "display-medium": ["Geist_500Medium"],
+        sans: ["Geist_400Regular"],
+        medium: ["Geist_500Medium"],
+        semibold: ["Geist_600SemiBold"],
+        bold: ["Geist_600SemiBold"],
+        mono: ["GeistMono_400Regular"],
       },
       borderRadius: {
-        lg: "1rem", // 16
-        xl: "1.25rem", // 20 — workbench card radius
-        "2xl": "1.25rem",
-        "3xl": "1.5rem", // 24 — workbench hero radius
+        lg: "0.75rem", // 12 — mobile button/input
+        xl: "1rem", // 16 — card
+        "2xl": "1rem",
+        "3xl": "1.5rem", // 24 — hero
       },
     },
   },
