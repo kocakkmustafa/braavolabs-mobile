@@ -43,10 +43,10 @@ const STOPPABLE = ["RUNNING", "PAUSED", "WAITING_APPROVAL"];
 // ─── Step node colours ────────────────────────────────────────────────────────
 function nodeColor(status: string, colors: ThemeColors): string {
   const s = (status ?? "").toUpperCase();
-  if (s === "RUNNING") return colors.purpleBright; // ember
-  if (s === "COMPLETED" || s === "OK" || s === "DONE") return colors.cobaltGlow; // arc
-  if (s === "FAILED" || s === "ERROR") return colors.danger; // molten
-  return colors.steelHighlight; // idle
+  if (s === "RUNNING") return colors.dotWorking;
+  if (s === "COMPLETED" || s === "OK" || s === "DONE") return colors.dotDone;
+  if (s === "FAILED" || s === "ERROR") return colors.dotError;
+  return colors.queued;
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -100,8 +100,6 @@ function ToolChip({ toolName }: { toolName: string }) {
     <View
       style={{
         backgroundColor: colors.voidSurface,
-        borderWidth: 1,
-        borderColor: colors.glassBorder,
         borderRadius: 8,
         paddingVertical: 7,
         paddingHorizontal: 9,
@@ -144,15 +142,14 @@ function StepNode({
       <View style={{ flex: 1, paddingBottom: 12 }}>
         <GlassCard
           tint={colors.surface}
-          borderColor={isRunning ? colors.warning + "59" : colors.glassBorder}
-          padding={12}
+                    padding={12}
         >
           {/* Who — arc-bright mono */}
           <Text
             style={{
               fontFamily: "Inter_400Regular",
               fontSize: 10.5,
-              color: colors.cyanBright,
+              color: colors.text3,
               marginBottom: 2,
             }}
           >
@@ -216,8 +213,6 @@ function SteerComposer({
         paddingHorizontal: 12,
         paddingBottom: 20,
         paddingTop: 8,
-        borderTopWidth: 1,
-        borderTopColor: colors.steelHighlight,
         backgroundColor: colors.voidBase,
       }}
     >
@@ -242,8 +237,6 @@ function SteerComposer({
           alignItems: "center",
           gap: 8,
           backgroundColor: colors.surface,
-          borderWidth: 1,
-          borderColor: colors.steelHighlight,
           borderRadius: 16,
           paddingHorizontal: 14,
           paddingVertical: 9,
@@ -338,7 +331,7 @@ function BurnMeterCard({
   const hasBudget = Number.isFinite(costUsd) && budgetUsd != null && Number.isFinite(budgetUsd) && budgetUsd > 0;
   const ratio = hasBudget ? costUsd / (budgetUsd as number) : 0;
   const pct = Math.max(0, Math.min(ratio * 100, 100));
-  const fillColor = ratio >= 1 ? colors.danger : ratio >= 0.75 ? colors.purpleBright : colors.cobaltGlow;
+  const fillColor = ratio >= 1 ? colors.danger : ratio >= 0.75 ? colors.dotWorking : colors.dotDone;
   const statusLabel = !hasBudget
     ? null
     : ratio >= 1
@@ -392,8 +385,6 @@ function BurnMeterCard({
             height: 8,
             borderRadius: 5,
             backgroundColor: colors.voidSurface,
-            borderWidth: 1,
-            borderColor: colors.glassBorder,
             overflow: "hidden",
             marginTop: 8,
           }}
@@ -698,7 +689,7 @@ export default function RunDetailScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={colors.cobaltGlow}
+            tintColor={colors.text2}
           />
         }
       >
@@ -782,18 +773,16 @@ export default function RunDetailScreen() {
                       paddingVertical: 7,
                       paddingHorizontal: 12,
                       borderRadius: 10,
-                      borderWidth: 1,
-                      borderColor: colors.glassBorder,
                       backgroundColor: colors.selected,
                       opacity: explainBusy ? 0.6 : pressed ? 0.8 : 1,
                     })}
                   >
-                    <Icon name="auto_awesome" size={14} color={colors.cobaltGlow} />
+                    <Icon name="auto_awesome" size={14} color={colors.text2} />
                     <Text
                       style={{
                         fontFamily: "Inter_600SemiBold",
                         fontSize: 12.5,
-                        color: colors.cobaltGlow,
+                        color: colors.text2,
                       }}
                     >
                       {explainBusy ? t("runExplain.loading") : t("runExplain.button")}
@@ -822,17 +811,15 @@ export default function RunDetailScreen() {
                       padding: 13,
                       borderRadius: radii.sm,
                       backgroundColor: colors.selected,
-                      borderWidth: 1,
-                      borderColor: colors.glassBorder,
                     }}
                   >
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 7 }}>
-                      <Icon name="auto_awesome" size={14} color={colors.cobaltGlow} />
+                      <Icon name="auto_awesome" size={14} color={colors.text2} />
                       <Text
                         style={{
                           fontFamily: "Inter_400Regular",
                           fontSize: 10,
-                          color: colors.cobaltGlow,
+                          color: colors.text2,
                           textTransform: "uppercase",
                           letterSpacing: 0,
                         }}
@@ -853,7 +840,7 @@ export default function RunDetailScreen() {
                     {explain.suggestedFix ? (
                       <View style={{ flexDirection: "row", gap: 7, marginTop: 9, alignItems: "flex-start" }}>
                         <View style={{ marginTop: 1 }}>
-                          <Icon name="build" size={14} color={colors.cobaltGlow} />
+                          <Icon name="build" size={14} color={colors.text2} />
                         </View>
                         <View style={{ flex: 1 }}>
                           <Text
@@ -911,16 +898,15 @@ export default function RunDetailScreen() {
             {pendingInput.length > 0 ? (
               <GlassCard
                 tint={colors.surface}
-                borderColor={colors.warning + "59"}
-                style={{ marginBottom: 12 }}
+                                style={{ marginBottom: 12 }}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                  <Icon name="contact_support" size={16} color={colors.purpleBright} />
+                  <Icon name="contact_support" size={16} color={colors.dotApproval} />
                   <Text
                     style={{
                       fontFamily: "Inter_600SemiBold",
                       fontSize: 13,
-                      color: colors.purpleBright,
+                      color: colors.approval,
                     }}
                   >
                     {t("runDetail.askUserTitle")}
@@ -945,8 +931,6 @@ export default function RunDetailScreen() {
                   multiline
                   style={{
                     backgroundColor: colors.surfaceVariant,
-                    borderWidth: 1,
-                    borderColor: colors.warning + "38",
                     borderRadius: radii.sm,
                     padding: 12,
                     color: colors.textPrimary,

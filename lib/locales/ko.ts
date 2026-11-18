@@ -143,6 +143,7 @@ const messages: Record<string, string> = {
   "notifications.draftsDesc": "게시 대기 중인 새 콘텐츠",
   "approvals.pending": "대기 중",
   "approvals.approved": "승인됨",
+  "approvals.awaitingDecision": "Awaiting your decision",
   "approvals.rejected": "거부됨",
   "workflows.pipelines": "파이프라인",
   "workflows.noPipelines": "아직 파이프라인이 없습니다",

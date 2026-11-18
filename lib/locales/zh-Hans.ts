@@ -143,6 +143,7 @@ const messages: Record<string, string> = {
   "notifications.draftsDesc": "等待发布的新内容",
   "approvals.pending": "待处理",
   "approvals.approved": "已批准",
+  "approvals.awaitingDecision": "Awaiting your decision",
   "approvals.rejected": "已拒绝",
   "workflows.pipelines": "流水线",
   "workflows.noPipelines": "暂无流水线",

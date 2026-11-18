@@ -143,6 +143,7 @@ const ptBR: Record<string, string> = {
   "notifications.draftsDesc": "Novos conteúdos aguardando publicação",
   "approvals.pending": "Pendentes",
   "approvals.approved": "Aprovadas",
+  "approvals.awaitingDecision": "Awaiting your decision",
   "approvals.rejected": "Rejeitadas",
   "workflows.pipelines": "Pipelines",
   "workflows.noPipelines": "Nenhum pipeline ainda",

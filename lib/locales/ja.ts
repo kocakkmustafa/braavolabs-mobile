@@ -143,6 +143,7 @@ const ja: Record<string, string> = {
   "notifications.draftsDesc": "公開待ちの新しいコンテンツ",
   "approvals.pending": "保留中",
   "approvals.approved": "承認済み",
+  "approvals.awaitingDecision": "Awaiting your decision",
   "approvals.rejected": "却下済み",
   "workflows.pipelines": "パイプライン",
   "workflows.noPipelines": "パイプラインはまだありません",

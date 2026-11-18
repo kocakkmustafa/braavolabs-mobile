@@ -143,6 +143,7 @@ const messages: Record<string, string> = {
   "notifications.draftsDesc": "प्रकाशन का इंतज़ार कर रहा नया कॉन्टेंट",
   "approvals.pending": "लंबित",
   "approvals.approved": "मंज़ूर",
+  "approvals.awaitingDecision": "Awaiting your decision",
   "approvals.rejected": "अस्वीकृत",
   "workflows.pipelines": "पाइपलाइन",
   "workflows.noPipelines": "अभी कोई पाइपलाइन नहीं है",

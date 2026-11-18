@@ -143,6 +143,7 @@ const messages: Record<string, string> = {
   "notifications.draftsDesc": "Konten baru menunggu penerbitan",
   "approvals.pending": "Tertunda",
   "approvals.approved": "Disetujui",
+  "approvals.awaitingDecision": "Awaiting your decision",
   "approvals.rejected": "Ditolak",
   "workflows.pipelines": "Pipeline",
   "workflows.noPipelines": "Belum ada pipeline",

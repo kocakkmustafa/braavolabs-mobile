@@ -143,6 +143,7 @@ const messages: Record<string, string> = {
   "notifications.draftsDesc": "Nuovi contenuti in attesa di pubblicazione",
   "approvals.pending": "In attesa",
   "approvals.approved": "Approvato",
+  "approvals.awaitingDecision": "Awaiting your decision",
   "approvals.rejected": "Rifiutato",
   "workflows.pipelines": "Pipeline",
   "workflows.noPipelines": "Nessuna pipeline per ora",
