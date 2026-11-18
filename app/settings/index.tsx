@@ -120,18 +120,24 @@ export default function SettingsScreen() {
     setStopNote(null);
     try {
       const result = await stopAllWorkingRuns({
-        listWorking: async () => (await api.inboxRuns(token, "working", null)).runs,
+        listPage: (cursor) => api.inboxRuns(token, "working", cursor),
         stopRun: (id) => api.stopRun(token, id),
       });
       if (!mounted.current || !isAuthSessionCurrent(session)) return;
-      Haptics.notificationAsync(result.failed ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Success);
+      if (result.remaining === 0 && !result.truncated && result.failed === 0) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const clean = result.remaining === 0 && !result.truncated && result.failed === 0;
       setStopNote(
-        result.found === 0
-          ? t("settings.emergencyNone")
-          : result.failed > 0
-            ? t("settings.emergencyPartial", { stopped: String(result.stopped), failed: String(result.failed) })
-            : t("settings.emergencyDone", { count: String(result.stopped) }),
+        result.remaining > 0
+          ? t("settings.emergencyRemaining", { count: String(result.remaining) })
+          : result.truncated
+            ? t("settings.emergencyTruncated")
+            : result.found === 0
+              ? t("settings.emergencyNone")
+              : result.failed > 0
+                ? t("settings.emergencyPartial", { stopped: String(result.stopped), failed: String(result.failed) })
+                : t("settings.emergencyDone", { count: String(result.stopped) }),
       );
+      if (!clean) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     } catch {
       if (mounted.current) setStopNote(t("settings.emergencyFailed"));
     } finally {
