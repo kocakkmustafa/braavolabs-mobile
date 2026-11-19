@@ -2,6 +2,7 @@ import { I18nManager, Platform, Pressable, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
 import { useTheme } from "../lib/useTheme";
+import { LTR_TEXT } from "../lib/bidi";
 
 export type MoreRowTone = "cyan" | "purple" | "amber" | "red" | "muted";
 
@@ -9,6 +10,8 @@ interface MoreRowProps {
   icon: string;
   title: string;
   subtitle?: string;
+  /** Subtitle is a path/URL/e-mail: keep it left-to-right inside RTL locales. */
+  subtitleLtr?: boolean;
   tone?: MoreRowTone;
   isLast?: boolean;
   onPress?: () => void;
@@ -22,6 +25,7 @@ export function MoreRow({
   icon,
   title,
   subtitle,
+  subtitleLtr,
   tone = "cyan",
   isLast,
   onPress,
@@ -90,6 +94,7 @@ export function MoreRow({
                 color: colors.textMuted,
                 marginTop: 2,
                 fontFamily: "Inter_400Regular",
+                ...(subtitleLtr ? LTR_TEXT : null),
               }}
             >
               {subtitle}
