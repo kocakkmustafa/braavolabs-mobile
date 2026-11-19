@@ -34,6 +34,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { BrandMascot } from "../../components/BrandMascot";
 import { runMotion } from "../../lib/brandMotion";
 import { currency } from "../../lib/format";
+import { LTR_TEXT } from "../../lib/bidi";
 
 // RN has no EventSource; poll while the run is live (web uses SSE).
 const LIVE = ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL"];
@@ -113,6 +114,7 @@ function ToolChip({ toolName }: { toolName: string }) {
           fontFamily: "Inter_400Regular",
           fontSize: 10.5,
           color: colors.textSecondary,
+          ...LTR_TEXT,
         }}
       >
         {toolName}

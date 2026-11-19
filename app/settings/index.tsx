@@ -512,6 +512,7 @@ export default function SettingsScreen() {
               tone="muted"
               title={t("settings.helpSupport")}
               subtitle="support@yulalab.com"
+              subtitleLtr
               onPress={() => Linking.openURL("mailto:support@yulalab.com").catch(() => {
                 Alert.alert(t("common.error"), "support@yulalab.com");
               })}
