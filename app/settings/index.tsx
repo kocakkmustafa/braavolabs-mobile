@@ -503,6 +503,7 @@ export default function SettingsScreen() {
               tone="muted"
               title={t("settings.openWeb")}
               subtitle="app.braavolabs.com"
+              subtitleLtr
               onPress={() =>
                 openExternalUrl("https://app.braavolabs.com")
               }

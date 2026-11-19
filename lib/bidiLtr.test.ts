@@ -19,5 +19,7 @@ describe("RTL lock: path/URL/identifier text stays left-to-right (BRA-ADAY-8)", 
     const settings = read("../app/settings/index.tsx");
     const at = settings.indexOf('subtitle="support@yulalab.com"');
     expect(settings.slice(at, at + 80)).toContain("subtitleLtr");
+    const web = settings.indexOf('subtitle="app.braavolabs.com"');
+    expect(settings.slice(web, web + 80)).toContain("subtitleLtr");
   });
 });
