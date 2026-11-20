@@ -18,6 +18,7 @@
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryUsageDescription": "Braavolabs does not read your photos. This message is required by a system library that is linked into the app; no photo access is requested.",
         "CFBundleURLTypes": [
           {
             "CFBundleURLSchemes": [
