@@ -121,11 +121,6 @@
     },
     "onlyBuiltDependencies": [
       "@sentry/cli"
-    ],
-    "auditConfig": {
-      "ignoreGhsas": [
-        "GHSA-g3hv-75wg-m249"
-      ]
-    }
+    ]
   }
 }
