@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Local supply-chain scan for the private mobile repo (no GitHub Actions here).
-# Run from the repo root: .github/workflows/security-scan.local.sh [out-dir]
+# Run from the repo root: scripts/security-scan.local.sh [out-dir]
 # Needs: gitleaks, osv-scanner; syft optional (SBOM). Output: reports in out-dir.
 set -uo pipefail
 out="${1:-${TMPDIR:-/tmp}/mobile-security-scan}"
