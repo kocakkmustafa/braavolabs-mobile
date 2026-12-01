@@ -1,0 +1,23 @@
+[
+  {
+    "RuleID": "generic-api-key",
+    "Description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+    "StartLine": 62,
+    "EndLine": 62,
+    "StartColumn": 11,
+    "EndColumn": 68,
+    "Match": "ascApiKeyIssuerId\": \"REDACTED\"",
+    "Secret": "REDACTED",
+    "File": "eas.json",
+    "SymlinkFile": "",
+    "Commit": "84c19fb158fc9fbfa14145effea9c5d2ab6f2cb8",
+    "Link": "https://github.com/kocakkmustafa/braavolabs-mobile/blob/84c19fb158fc9fbfa14145effea9c5d2ab6f2cb8/eas.json#L62",
+    "Entropy": 3.7873018,
+    "Author": "Mustafa Kaan Ko\u00e7ak",
+    "Email": "kocakmkaan@gmail.com",
+    "Date": "2026-05-25T11:50:02Z",
+    "Message": "fix(ios): use 'latest' EAS image \u2014 Xcode 16.4+ for StoreKit 2 appTransactionID",
+    "Tags": [],
+    "Fingerprint": "84c19fb158fc9fbfa14145effea9c5d2ab6f2cb8:eas.json:generic-api-key:62"
+  }
+]
