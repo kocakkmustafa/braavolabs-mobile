@@ -402,6 +402,7 @@ const messages: Record<string, string> = {
   "approvals.details.yes": "Ya",
   "approvals.details.no": "Tidak",
   "approvals.openDetails": "Buka detail",
+  "approvals.answerQuestion": "Jawab",
   "inbox.bucket.working": "Berjalan",
   "inbox.bucket.needs_approval": "Perlu persetujuan",
   "inbox.bucket.done": "Selesai",

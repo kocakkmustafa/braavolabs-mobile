@@ -402,6 +402,7 @@ const messages: Record<string, string> = {
   "approvals.details.yes": "Sì",
   "approvals.details.no": "No",
   "approvals.openDetails": "Apri dettagli",
+  "approvals.answerQuestion": "Rispondi",
   "inbox.bucket.working": "In corso",
   "inbox.bucket.needs_approval": "Da approvare",
   "inbox.bucket.done": "Fatto",

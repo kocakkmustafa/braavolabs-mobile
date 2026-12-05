@@ -402,6 +402,7 @@ const ja: Record<string, string> = {
   "approvals.details.yes": "はい",
   "approvals.details.no": "いいえ",
   "approvals.openDetails": "詳細を開く",
+  "approvals.answerQuestion": "回答する",
   "inbox.bucket.working": "実行中",
   "inbox.bucket.needs_approval": "承認待ち",
   "inbox.bucket.done": "完了",
