@@ -318,6 +318,7 @@ const messages: Record<string, string> = {
   "status.running": "In esecuzione",
   "status.active": "Attivo",
   "status.paused": "In pausa",
+  "status.waiting_approval": "In attesa di approvazione",
   "status.draft": "Bozza",
   "status.archived": "Archiviato",
   "status.completed": "Completato",

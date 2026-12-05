@@ -318,6 +318,7 @@ const ptBR: Record<string, string> = {
   "status.running": "Em execução",
   "status.active": "Ativo",
   "status.paused": "Pausado",
+  "status.waiting_approval": "Aguardando aprovação",
   "status.draft": "Rascunho",
   "status.archived": "Arquivado",
   "status.completed": "Concluído",

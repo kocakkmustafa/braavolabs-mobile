@@ -1,0 +1,6 @@
+{
+  "source": "BRA-115 golden vectors: platform packages/braavo-core/vectors/relay-contract.json, constants.runStatuses (format 1)",
+  "sourceSha256": "9ed459fcc70af50f7d89796cf71e6829fe98089268f64739ee9ec77d8899805a",
+  "note": "Extract only. The full vector file holds fabricated secret-shaped fixtures and is not vendored here. Contract changes go to the platform first; update this list and sourceSha256 together.",
+  "runStatuses": ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL", "COMPLETED", "FAILED", "CANCELLED"]
+}

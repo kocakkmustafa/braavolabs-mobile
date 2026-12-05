@@ -318,6 +318,7 @@ const messages: Record<string, string> = {
   "status.running": "运行中",
   "status.active": "活跃",
   "status.paused": "已暂停",
+  "status.waiting_approval": "等待批准",
   "status.draft": "草稿",
   "status.archived": "已归档",
   "status.completed": "已完成",

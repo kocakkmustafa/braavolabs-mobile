@@ -318,6 +318,7 @@ const messages: Record<string, string> = {
   "status.running": "실행 중",
   "status.active": "활성",
   "status.paused": "일시 중지됨",
+  "status.waiting_approval": "승인 대기 중",
   "status.draft": "초안",
   "status.archived": "보관됨",
   "status.completed": "완료됨",

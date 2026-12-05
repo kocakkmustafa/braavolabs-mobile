@@ -16,6 +16,7 @@ import { SUPPORTED_LOCALES, setLocale, t, errorMessage } from "./i18n";
 import * as protocol from "./companion";
 import * as relayChat from "./relayChat";
 import { companionMotion, companionMotionStatus, runMotion } from "./brandMotion";
+import { isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey } from "./runStatus";
 import { currency } from "./format";
 
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
@@ -71,6 +72,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     useFocusPoll: (fn: () => Promise<void>, opts: { enabled: boolean }) => { load = fn; pollEnabled = opts.enabled; },
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat,
     companionMotion, companionMotionStatus, runMotion, currency,
+    isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
     withOfflineFallback: async (action: () => Promise<unknown>) => ({ ran: true, result: await action() }),
     Haptics: { notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
     Alert: { alert }, Platform: { OS: "ios" }, radii: {},
