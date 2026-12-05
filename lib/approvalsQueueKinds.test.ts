@@ -34,6 +34,18 @@ describe("approvals screen: card kind per approval type", () => {
   });
 });
 
+describe("approvals screen: handlers per kind (review M3)", () => {
+  it("a question gets onAnswer but no onDecide; a decide card the reverse; both can open the run", async () => {
+    const q = await mountWith("INPUT");
+    expect(card(q).props.onDecide).toBeUndefined();
+    expect(typeof card(q).props.onAnswer).toBe("function");
+    expect(typeof card(q).props.onOpen).toBe("function");
+    const s = await mountWith("SPEND");
+    expect(typeof card(s).props.onDecide).toBe("function");
+    expect(s && card(s).props.onAnswer).toBeUndefined();
+  });
+});
+
 describe("approvals screen: answering an agent question", () => {
   it("sends APPROVED with the trimmed answer as the note, once, and removes the card", async () => {
     const h = await mountWith("INPUT");

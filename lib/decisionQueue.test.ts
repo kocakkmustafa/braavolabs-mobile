@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANSWER_MAX_CHARS, approvalCardKind, checkAnswer } from "./decisionQueue";
+import { ANSWER_COUNTER_FROM, ANSWER_MAX_CHARS, answerCounter, approvalCardKind, checkAnswer } from "./decisionQueue";
 
 // BRA-241 PR-1: the approvals queue must treat an agent question (INPUT) as a
 // question to answer, never as a plain Approve/Deny card, and must not offer a
@@ -41,5 +41,20 @@ describe("checkAnswer", () => {
 
   it("measures the limit after trimming", () => {
     expect(checkAnswer(`  ${"a".repeat(ANSWER_MAX_CHARS)}  `).ok).toBe(true);
+  });
+});
+
+// PR #64 review: an overlong answer must not vanish silently. The field is capped at the server limit
+// and a used/limit counter shows up near it, so the user sees the limit instead of a dead button.
+describe("answerCounter", () => {
+  it("is hidden for ordinary answers", () => {
+    expect(answerCounter("")).toBeNull();
+    expect(answerCounter("a".repeat(ANSWER_COUNTER_FROM - 1))).toBeNull();
+  });
+
+  it("shows used/limit from the warning point up to the limit", () => {
+    expect(ANSWER_COUNTER_FROM).toBe(3600);
+    expect(answerCounter("a".repeat(ANSWER_COUNTER_FROM))).toBe("3600/4000");
+    expect(answerCounter("a".repeat(ANSWER_MAX_CHARS))).toBe("4000/4000");
   });
 });
