@@ -318,6 +318,7 @@ const messages: Record<string, string> = {
   "status.running": "चल रहा है",
   "status.active": "सक्रिय",
   "status.paused": "विराम दिया गया",
+  "status.waiting_approval": "अनुमोदन की प्रतीक्षा में",
   "status.draft": "ड्राफ़्ट",
   "status.archived": "संग्रहीत",
   "status.completed": "पूरा हुआ",

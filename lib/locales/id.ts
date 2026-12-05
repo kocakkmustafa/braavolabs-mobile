@@ -318,6 +318,7 @@ const messages: Record<string, string> = {
   "status.running": "Berjalan",
   "status.active": "Aktif",
   "status.paused": "Dijeda",
+  "status.waiting_approval": "Menunggu persetujuan",
   "status.draft": "Draf",
   "status.archived": "Diarsipkan",
   "status.completed": "Selesai",

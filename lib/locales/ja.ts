@@ -318,6 +318,7 @@ const ja: Record<string, string> = {
   "status.running": "実行中",
   "status.active": "有効",
   "status.paused": "一時停止中",
+  "status.waiting_approval": "承認待ち",
   "status.draft": "下書き",
   "status.archived": "アーカイブ済み",
   "status.completed": "完了",

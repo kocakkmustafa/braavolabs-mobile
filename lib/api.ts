@@ -13,6 +13,7 @@
 import { getLocale, t } from "./i18n";
 import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
 import { parseApprovalDecision } from "./approvalDecision";
+import type { RunStatus } from "./runStatus";
 import {
   parseApprovalGroupsPage, parseApprovalsFlat, parseReceipt, parseRunsPage,
   type Approval, type ApprovalsPage, type InboxApprovalGroupsPage, type InboxBucket, type InboxRunsPage, type JobReceipt,
@@ -956,7 +957,7 @@ export interface Run {
   id: string;
   pipelineId: string;
   companyId: string;
-  status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
+  status: RunStatus;
   startedAt: string;
   finishedAt: string | null;
   costUsd: number;

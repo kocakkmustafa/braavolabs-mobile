@@ -33,13 +33,12 @@ import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { BrandMascot } from "../../components/BrandMascot";
 import { runMotion } from "../../lib/brandMotion";
+import { isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey } from "../../lib/runStatus";
 import { currency } from "../../lib/format";
 import { LTR_TEXT } from "../../lib/bidi";
 
-// RN has no EventSource; poll while the run is live (web uses SSE).
-const LIVE = ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL"];
-// Mirrors the existing /runs/:id/stop contract; PENDING is not stoppable there.
-const STOPPABLE = ["RUNNING", "PAUSED", "WAITING_APPROVAL"];
+// RN has no EventSource; poll while the run is live (web uses SSE). The live and
+// stoppable sets and the status label live in lib/runStatus (BRA-115 contract).
 
 // ─── Step node colours ────────────────────────────────────────────────────────
 function nodeColor(status: string, colors: ThemeColors): string {
@@ -467,7 +466,7 @@ export default function RunDetailScreen() {
   }, [load]);
 
   // Completion-based, foreground/focus-bound polling; no overlapping reads.
-  useFocusPoll(load, { intervalMs: 4000, enabled: Boolean(run && LIVE.includes(run.status)) });
+  useFocusPoll(load, { intervalMs: 4000, enabled: Boolean(run && isLiveRunStatus(run.status)) });
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -475,8 +474,8 @@ export default function RunDetailScreen() {
     setRefreshing(false);
   }, [load]);
 
-  const isLive = run ? LIVE.includes(run.status) : false;
-  const canStop = run ? STOPPABLE.includes(run.status) : false;
+  const isLive = run ? isLiveRunStatus(run.status) : false;
+  const canStop = run ? isStoppableRunStatus(run.status) : false;
   const isRunning = run?.status === "RUNNING";
   const isFailed = run?.status?.toUpperCase() === "FAILED";
   const pendingInput = (isLive ? run?.approvals ?? [] : []).filter(
@@ -487,8 +486,8 @@ export default function RunDetailScreen() {
     ? t("companion.approvalTitle")
     : motionState === "error"
       ? t("status.failed")
-      : ["RUNNING", "COMPLETED", "PENDING", "PAUSED", "CANCELLED"].includes(run?.status ?? "")
-        ? t(`status.${run!.status.toLowerCase()}`)
+      : run?.status
+        ? t(runStatusLabelKey(run.status))
         : t("runDetail.headerFallback");
   const cost =
     typeof run?.costUsd === "number"
@@ -535,7 +534,7 @@ export default function RunDetailScreen() {
       {
         text: t("runDetail.stop"), style: "destructive",
         onPress: async () => {
-          if (stopInFlight.current || !isAuthSessionCurrent(session) || currentRun.current?.id !== runId || !STOPPABLE.includes(currentRun.current.status)) return;
+          if (stopInFlight.current || !isAuthSessionCurrent(session) || currentRun.current?.id !== runId || !isStoppableRunStatus(currentRun.current.status)) return;
           stopInFlight.current = true;
           setStopBusy(true);
           try {
@@ -562,7 +561,7 @@ export default function RunDetailScreen() {
 
   const sendSteer = async () => {
     if (!token || !run || !steer.trim()) return;
-    if (currentRun.current?.id !== run.id || !LIVE.includes(currentRun.current.status)) return;
+    if (currentRun.current?.id !== run.id || !isLiveRunStatus(currentRun.current.status)) return;
     if (aiConsentAt === null) {
       setConsentSheetVisible(true);
       return;
@@ -590,7 +589,7 @@ export default function RunDetailScreen() {
 
   const sendAnswer = async (approvalId: string) => {
     if (!token || !run || !answer.trim()) return;
-    if (currentRun.current?.id !== run.id || !LIVE.includes(currentRun.current.status)) return;
+    if (currentRun.current?.id !== run.id || !isLiveRunStatus(currentRun.current.status)) return;
     // Apple 5.1.2(i): answering an ask_user prompt feeds new user text back into
     // the running agent/LLM loop — gate on AI consent (E8 Q3). SPEND approvals
     // in approvals.tsx / index.tsx are control decisions, intentionally not gated.

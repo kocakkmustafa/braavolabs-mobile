@@ -37,6 +37,7 @@ const RUN_DOT: Record<string, DotStatus> = {
   FAILED: "failed",
   CANCELLED: "paused",
   PENDING: "paused",
+  WAITING_APPROVAL: "paused",
 };
 
 
@@ -51,6 +52,7 @@ export default function WorkflowsScreen() {
     FAILED: colors.statusFailed,    // molten
     CANCELLED: colors.statusCancelled,
     PENDING: colors.statusPaused,
+    WAITING_APPROVAL: colors.statusPaused,
   };
   const t = useT();
   const token = useAppStore((s) => s.token);
