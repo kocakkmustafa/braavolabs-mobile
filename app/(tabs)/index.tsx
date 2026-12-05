@@ -36,7 +36,7 @@ import { timeAgo } from "../../lib/timeAgo";
 import { useT, errorMessage } from "../../lib/i18n";
 import { LinearGradient } from "expo-linear-gradient";
 
-const WEB_DASHBOARD_URL = "https://app.braavolabs.com";
+const WEB_DASHBOARD_URL = "https://app.braavolabs.com/dashboard";
 
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";

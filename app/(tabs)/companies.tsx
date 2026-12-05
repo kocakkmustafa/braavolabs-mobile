@@ -34,7 +34,7 @@ const FILTER_LABEL_KEY: Record<Filter, string> = {
   ARCHIVED: "companies.statusArchived",
 };
 
-const WEB_DASHBOARD_URL = "https://app.braavolabs.com";
+const WEB_DASHBOARD_URL = "https://app.braavolabs.com/dashboard";
 
 // Map company status → StatusDot status name + whether to show ping ring
 type DotStatus = "running" | "completed" | "paused" | "draft" | "archived";
