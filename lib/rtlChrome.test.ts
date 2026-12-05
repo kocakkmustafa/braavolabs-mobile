@@ -279,6 +279,18 @@ describe("scoped native RTL chrome", () => {
     expect(calls.clearAuth).not.toHaveBeenCalled();
   });
 
+  // BRA-264: a loaded profile without a canonical paid plan is not a load failure.
+  it("says there is no active plan for a loaded profile without a canonical paid plan, and keeps 'unavailable' for a missing profile", () => {
+    const mode: Mode = { locale: "en", os: "ios", rtl: false };
+    const none = render("SettingsScreen", mode, {}, { me: { name: "Actual Name", email: "actual@example.test", tenant: { plan: "TRIAL" }, emailVerifiedAt: "fixture" } });
+    expect(textNode(none.tree, t("settings.planNone"))).toBeDefined();
+    expect(nodes(none.tree).some(el => el.type === "Text" && label(el) === t("settings.planUnavailable"))).toBe(false);
+
+    const missing = render("SettingsScreen", mode);
+    expect(textNode(missing.tree, t("settings.planUnavailable"))).toBeDefined();
+    expect(nodes(missing.tree).some(el => el.type === "Text" && label(el) === t("settings.planNone"))).toBe(false);
+  });
+
   it.each([false, true])("retains drawer active/push/replace/close and slide policy for RTL=%s", rtl => {
     const mode: Mode = { locale: "ar", os: "ios", rtl };
     const { tree, calls, effects } = render("DrawerHost", mode, { side: "right", children: "screen" });
