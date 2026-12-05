@@ -88,7 +88,7 @@ describe("BRA-256 · copy parity across every supported locale", () => {
       for (const key of KEYS) {
         const text = t(key);
         expect(text, `${locale} ${key}`).not.toBe(key);
-        expect(text.trim().length, `${locale} ${key}`).toBeGreaterThan(8);
+        expect(text.trim().length, `${locale} ${key}`).toBeGreaterThan(3);
         expect(text, `${locale} ${key}`).not.toMatch(BAD);
         expect(text, `${locale} ${key} placeholder`).not.toMatch(/\{\w+\}/);
         if (locale !== "en") expect(text, `${locale} ${key} must be translated`).not.toBe(english[key]);

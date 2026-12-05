@@ -3,6 +3,7 @@ import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { plansEmptyState } from "./plansView";
 
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
 vi.mock("./secureStorage", () => ({ secureStorage: {
@@ -46,7 +47,8 @@ function compile() {
 
 // Real Plans JSX/event closures and real Zustand session generation. Native
 // StoreKit/Play, React scheduling and their deferred results are synthetic.
-async function screen() {
+async function screen(options: { os?: "ios" | "android"; status?: "READY" | "UNAVAILABLE"; offerings?: unknown[] } = {}) {
+  const { os = "ios", status = "READY", offerings = [pkg] } = options;
   const values: unknown[] = [];
   const refs: Array<{ current: any }> = [];
   const writes: Array<{ slot: number; value: unknown }> = [];
@@ -61,8 +63,8 @@ async function screen() {
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }),
     useT: () => (key: string, args?: Record<string, unknown>) => args?.tier ? `${key}:${args.tier}` : key,
-    Platform: { OS: "ios" }, radii: {}, STORE_SUBSCRIPTIONS_URL: "https://apps.apple.com/account/subscriptions",
-    openExternalUrl: vi.fn(), ensureIapReady: vi.fn().mockResolvedValue("READY"), listOfferings: vi.fn().mockResolvedValue([pkg]),
+    Platform: { OS: os }, radii: {}, plansEmptyState, STORE_SUBSCRIPTIONS_URL: "https://apps.apple.com/account/subscriptions",
+    openExternalUrl: vi.fn(), ensureIapReady: vi.fn().mockResolvedValue(status), listOfferings: vi.fn().mockResolvedValue(offerings),
     purchasePackage, restorePurchases, SessionChangedError: client.SessionChangedError,
     useAppStore: (select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
@@ -96,7 +98,7 @@ async function screen() {
     return tree;
   }
   render();
-  await vi.waitFor(() => expect(context.listOfferings).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(status === "READY" ? context.listOfferings : context.ensureIapReady).toHaveBeenCalledOnce());
   await Promise.resolve();
   function controls(flushEffects = true) {
     const tree = render(flushEffects);
@@ -106,7 +108,12 @@ async function screen() {
       restore: nodes.find(node => node.props.accessibilityLabel === "plans.restorePurchases")!.props.onPress as () => Promise<void>,
     };
   }
-  return { controls, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
+  // Settled render for static states (no offering to tap), after store promises flush.
+  async function settled() {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return { tree: render(false), openExternalUrl: context.openExternalUrl as ReturnType<typeof vi.fn> };
+  }
+  return { controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
 }
 
 beforeEach(async () => {
@@ -245,5 +252,54 @@ describe("Plans operation and feedback ownership", () => {
     app.useAppStore.setState({ token: "rotated-A" });
     await old.restore();
     expect(form.restorePurchases).toHaveBeenCalledExactlyOnceWith("rotated-A", "ios");
+  });
+});
+
+// BRA-256: render-level proof of the empty states, using the real Plans JSX.
+describe("Plans empty states never send the user to the web", () => {
+  const storeButton = (tree: unknown) => elements(tree).find(node => node.type === "Button" && node.props.icon === "open_in_new");
+  const links = (tree: unknown) => elements(tree).filter(node => node.props.accessibilityRole === "link").length;
+
+  it("iOS with IAP ready and an offering still shows the tier card, auto-renew legal and manage link", async () => {
+    const form = await screen();
+    const { tree } = await form.settled();
+    expect(elements(tree).some(node => node.type === "TierCard")).toBe(true);
+    expect(text(tree)).toContain("plans.autoRenewDisclaimer");
+    expect(links(tree)).toBe(3);
+    expect(storeButton(tree)).toBeUndefined();
+  });
+
+  it("iOS with IAP unavailable shows the load-failure text and the App Store subscriptions button only", async () => {
+    const form = await screen({ status: "UNAVAILABLE", offerings: [] });
+    const { tree, openExternalUrl } = await form.settled();
+    expect(text(tree)).toContain("plans.unavailableTitle");
+    expect(text(tree)).toContain("plans.unavailableDesc");
+    expect(text(tree)).not.toContain("plans.iosOnly");
+    expect(text(tree)).toContain("plans.autoRenewDisclaimer");
+    const button = storeButton(tree)!;
+    expect(button).toBeDefined();
+    button.props.onPress();
+    expect(openExternalUrl).toHaveBeenCalledExactlyOnceWith("https://apps.apple.com/account/subscriptions");
+    expect(links(tree)).toBe(3);
+  });
+
+  it("iOS with IAP ready but no offering loaded shows plain load-failure text, no button", async () => {
+    const form = await screen({ offerings: [] });
+    const { tree } = await form.settled();
+    expect(text(tree)).toContain("plans.noOfferings");
+    expect(storeButton(tree)).toBeUndefined();
+    expect(elements(tree).some(node => node.type === "TierCard")).toBe(false);
+  });
+
+  it.each(["UNAVAILABLE", "READY"] as const)("Android without an offering (%s) says subscriptions start on iOS: no button, no store terms", async status => {
+    const form = await screen({ os: "android", status, offerings: [] });
+    const { tree, openExternalUrl } = await form.settled();
+    expect(text(tree)).toContain("plans.iosOnlyTitle");
+    expect(text(tree)).toContain("plans.iosOnlyDesc");
+    expect(text(tree)).not.toContain("plans.unavailableDesc");
+    expect(text(tree)).not.toContain("plans.autoRenewDisclaimer");
+    expect(storeButton(tree)).toBeUndefined();
+    expect(links(tree)).toBe(2);
+    expect(openExternalUrl).not.toHaveBeenCalled();
   });
 });

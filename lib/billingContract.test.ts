@@ -42,8 +42,8 @@ describe("billing recovery URL boundary", () => {
     expect(plansSource).not.toContain("https://app.braavolabs.com/settings?tab=billing");
 
     const unavailableAction = plansSource.slice(
-      plansSource.indexOf('t("plans.unavailableTitle")'),
-      plansSource.indexOf("{/* ── No offerings", plansSource.indexOf('t("plans.unavailableTitle")')),
+      plansSource.indexOf('t(view.titleKey)'),
+      plansSource.indexOf("{/* ── No offerings", plansSource.indexOf('t(view.titleKey)')),
     );
     expect(unavailableAction).toContain("openExternalUrl(STORE_SUBSCRIPTIONS_URL)");
     expect(unavailableAction).toContain('variant="ghost"');
