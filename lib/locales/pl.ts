@@ -401,6 +401,7 @@ const messages: Record<string, string> = {
   "approvals.details.reversible": "Odwracalne",
   "approvals.details.yes": "Tak",
   "approvals.details.no": "Nie",
+  "approvals.openDetails": "Otwórz szczegóły",
   "inbox.bucket.working": "W toku",
   "inbox.bucket.needs_approval": "Czeka na zatwierdzenie",
   "inbox.bucket.done": "Gotowe",

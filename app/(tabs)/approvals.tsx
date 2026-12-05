@@ -1,6 +1,7 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { Alert, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../../lib/store";
 import { useApprovalDecision } from "../../lib/useApprovalDecision";
@@ -9,6 +10,7 @@ import {
   INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, normalizeApprovalDetails, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
   type InboxApprovalGroup, type InboxBucket, type InboxRun,
 } from "../../lib/inboxModel";
+import { approvalCardKind, checkAnswer, type ApprovalCardKind } from "../../lib/decisionQueue";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -47,8 +49,11 @@ const EMPTY_KEY: Record<InboxBucket, string> = {
 export default function ApprovalsScreen() {
   const { colors } = useTheme();
   const t = useT();
+  const router = useRouter();
   const token = useAppStore((s) => s.token);
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
+  const aiConsentAt = useAppStore((s) => s.aiConsentAt);
+  const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
 
   const [tab, setTab] = useState<InboxBucket>("needs_approval");
   const [runs, setRuns] = useState<Load<InboxRun[]>>({ status: "loading" });
@@ -201,7 +206,7 @@ export default function ApprovalsScreen() {
     scopeKey: sessionGeneration,
     captureSession: getAuthSessionSnapshot,
     isSessionCurrent: (session) => !!session.token && isAuthSessionCurrent(session),
-    request: (id, decision) => withOfflineFallback((opts) => api.decideApproval(token!, id, decision, undefined, opts)),
+    request: (id, decision, note) => withOfflineFallback((opts) => api.decideApproval(token!, id, decision, note, opts)),
     onBusy: (id, active) => setBusy(active ? id : null),
     onCommit: (id) => {
       setGroups((p) => (p.status === "ready" ? { ...p, data: removeApproval(p.data, id) } : p));
@@ -234,6 +239,20 @@ export default function ApprovalsScreen() {
         },
       ],
     );
+  };
+
+  // BRA-241 PR-1: an agent question (INPUT) is answered with text (the answer is the `note` of an
+  // APPROVED decision, as on the run screen). Answering feeds new user text to the running agent,
+  // so it is gated on AI consent (Apple 5.1.2(i)); Approve/Deny decisions are control decisions, not gated.
+  const answer = (approval: Approval, text: string) => {
+    if (approvalCardKind(approval) !== "answer") return;
+    const checked = checkAnswer(text);
+    if (!checked.ok) return;
+    if (aiConsentAt === null) {
+      setConsentSheetVisible(true);
+      return;
+    }
+    void submitDecision(approval.id, "APPROVED", checked.note);
   };
 
   const pendingCount = groups.status === "ready" ? countApprovals(groups.data) : undefined;
@@ -296,7 +315,16 @@ export default function ApprovalsScreen() {
                       {g.runTitle ?? t("inbox.jobUntitled")}
                     </Text>
                     {g.approvals.map((a) => (
-                      <ApprovalCard key={a.id} approval={a} showActions disabled={busy === a.id} onDecide={(d) => decide(a.id, d)} />
+                      <ApprovalCard
+                        key={a.id}
+                        approval={a}
+                        kind={approvalCardKind(a)}
+                        showActions
+                        disabled={busy === a.id}
+                        onDecide={approvalCardKind(a) === "decide" ? (d) => decide(a.id, d) : undefined}
+                        onAnswer={approvalCardKind(a) === "answer" ? (text) => answer(a, text) : undefined}
+                        onOpen={() => router.push(`/runs/${a.runId}`)}
+                      />
                     ))}
                   </View>
                 ))}
@@ -376,7 +404,7 @@ export default function ApprovalsScreen() {
                 ) : (
                   <View style={{ gap: 12 }}>
                     {history.data.map((a) => (
-                      <ApprovalCard key={a.id} approval={a} showActions={false} disabled onDecide={() => {}} />
+                      <ApprovalCard key={a.id} approval={a} kind="decide" showActions={false} disabled onOpen={() => {}} />
                     ))}
                     {history.cursor ? moreButton(history.more, history.moreError, () => void loadHistory(historyStatus, history.cursor)) : null}
                   </View>
@@ -484,17 +512,24 @@ function ReceiptPanel({ state }: { state: ReceiptState }) {
 
 function ApprovalCard({
   approval,
+  kind,
   showActions,
   disabled,
   onDecide,
+  onAnswer,
+  onOpen,
 }: {
   approval: Approval;
+  kind: ApprovalCardKind;
   showActions: boolean;
   disabled: boolean;
-  onDecide: (d: "APPROVED" | "REJECTED") => void;
+  onDecide?: (d: "APPROVED" | "REJECTED") => void;
+  onAnswer?: (text: string) => void;
+  onOpen: () => void;
 }) {
   const { colors } = useTheme();
   const t = useT();
+  const [answerText, setAnswerText] = useState("");
   // Pick a contextual icon by reason keyword.
   const reason = approval.description ?? t("approvals.reasonFallback");
   const icon =
@@ -672,12 +707,56 @@ function ApprovalCard({
           <View style={{ height: 12 }} />
         ) : null}
 
+        {/* QUESTION (BRA-241 PR-1) — agent ask_user: answer with text; "Open details" goes to the run. */}
+        {showActions && kind === "answer" && (
+          <View style={{ gap: 8 }}>
+            <TextInput
+              value={answerText}
+              onChangeText={setAnswerText}
+              placeholder={t("runDetail.answerPlaceholder")}
+              placeholderTextColor={colors.textFaint}
+              accessibilityLabel={t("runDetail.askUserTitle")}
+              editable={!disabled}
+              multiline
+              style={{
+                backgroundColor: colors.surfaceVariant,
+                borderRadius: radii.sm,
+                padding: 12,
+                color: colors.textPrimary,
+                fontFamily: "Inter_400Regular",
+                fontSize: 13,
+                minHeight: 64,
+                textAlignVertical: "top",
+              }}
+            />
+            <Button
+              variant="primary"
+              onPress={() => onAnswer?.(answerText)}
+              disabled={disabled || answerText.trim().length === 0}
+              icon="send"
+              fullWidth
+            >
+              {t("runDetail.sendAnswer")}
+            </Button>
+            <Button variant="ghost" onPress={onOpen} icon="open_in_new" fullWidth>
+              {t("approvals.openDetails")}
+            </Button>
+          </View>
+        )}
+
+        {/* UNKNOWN TYPE — nothing to decide here: only open the run. */}
+        {showActions && kind === "open" && (
+          <Button variant="ghost" onPress={onOpen} icon="open_in_new" fullWidth>
+            {t("approvals.openDetails")}
+          </Button>
+        )}
+
         {/* ACTIONS — Approve is the single primary button; Deny is secondary. */}
-        {showActions && (
+        {showActions && kind === "decide" && (
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button
               variant="primary"
-              onPress={() => onDecide("APPROVED")}
+              onPress={() => onDecide?.("APPROVED")}
               disabled={disabled}
               icon="check"
               style={{ flex: 1 }}
@@ -687,7 +766,7 @@ function ApprovalCard({
             </Button>
             <Button
               variant="ghost"
-              onPress={() => onDecide("REJECTED")}
+              onPress={() => onDecide?.("REJECTED")}
               disabled={disabled}
               icon="close"
               style={{ flex: 1 }}

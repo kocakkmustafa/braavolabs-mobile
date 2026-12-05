@@ -401,6 +401,7 @@ const ptBR: Record<string, string> = {
   "approvals.details.reversible": "Reversível",
   "approvals.details.yes": "Sim",
   "approvals.details.no": "Não",
+  "approvals.openDetails": "Abrir detalhes",
   "inbox.bucket.working": "Em andamento",
   "inbox.bucket.needs_approval": "Aguardando aprovação",
   "inbox.bucket.done": "Concluído",

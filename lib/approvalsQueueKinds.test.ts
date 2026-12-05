@@ -72,7 +72,7 @@ describe("approvals screen: answering an agent question", () => {
 
   it("an answer on a non-question card is ignored", async () => {
     const h = await mountWith("SPEND");
-    card(h).props.onAnswer("yes");
+    expect(card(h).props.onAnswer).toBeUndefined();
     await tick();
     expect(h.postCount()).toBe(0);
   });

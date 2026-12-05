@@ -401,6 +401,7 @@ const messages: Record<string, string> = {
   "approvals.details.reversible": "可撤销",
   "approvals.details.yes": "是",
   "approvals.details.no": "否",
+  "approvals.openDetails": "打开详情",
   "inbox.bucket.working": "运行中",
   "inbox.bucket.needs_approval": "待审批",
   "inbox.bucket.done": "已完成",
