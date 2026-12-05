@@ -401,6 +401,7 @@ const messages: Record<string, string> = {
   "approvals.details.reversible": "वापस लिया जा सकता है",
   "approvals.details.yes": "हाँ",
   "approvals.details.no": "नहीं",
+  "approvals.openDetails": "विवरण खोलें",
   "inbox.bucket.working": "चल रहा है",
   "inbox.bucket.needs_approval": "मंज़ूरी चाहिए",
   "inbox.bucket.done": "पूरा",

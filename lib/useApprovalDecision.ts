@@ -5,7 +5,7 @@ interface Options<Session> {
   scopeKey: string | number;
   captureSession: () => Session;
   isSessionCurrent: (session: Session) => boolean;
-  request: (id: string, decision: ApprovalDecision) => Promise<{ ran: false } | { ran: true; result: unknown }>;
+  request: (id: string, decision: ApprovalDecision, note?: string) => Promise<{ ran: false } | { ran: true; result: unknown }>;
   onBusy?: (id: string, busy: boolean) => void;
   onCommit: (id: string) => void;
   onSuccess?: (decision: ApprovalDecision) => void;
@@ -26,14 +26,14 @@ export function useApprovalDecision<Session>(options: Options<Session>) {
     return () => { scope.active = false; };
   }, [scope]);
 
-  return useCallback(async (id: string, decision: ApprovalDecision) => {
+  return useCallback(async (id: string, decision: ApprovalDecision, note?: string) => {
     const callbacks = latest.current;
     const current = () => scope.active && callbacks.isSessionCurrent(scope.owner);
     if (!current() || scope.inFlight.has(id) || scope.settled.has(id)) return;
     scope.inFlight.add(id);
     callbacks.onBusy?.(id, true);
     try {
-      const response = await callbacks.request(id, decision);
+      const response = await callbacks.request(id, decision, note);
       if (!response.ran) return;
       const outcome = parseApprovalDecision(response.result, decision);
       // A committed decision must never be submitted again, including claimFailed.

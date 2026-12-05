@@ -401,6 +401,7 @@ const messages: Record<string, string> = {
   "approvals.details.reversible": "되돌리기 가능",
   "approvals.details.yes": "예",
   "approvals.details.no": "아니요",
+  "approvals.openDetails": "세부 정보 열기",
   "inbox.bucket.working": "실행 중",
   "inbox.bucket.needs_approval": "승인 대기",
   "inbox.bucket.done": "완료",
