@@ -24,7 +24,8 @@ describe("dependency audit exceptions", () => {
   });
 
   it(`${ADVISORY} has no accepted-risk row in SECURITY.md`, () => {
-    expect(read("SECURITY.md")).not.toContain(ADVISORY);
+    // A table row would start with the advisory id; the prose note may name it.
+    expect(read("SECURITY.md")).not.toMatch(new RegExp(`^\\|\\s*${ADVISORY}`, "m"));
   });
 
   it("the lockfile resolves no minimatch inside the advisory range (>=7.0.0 <11.0.1)", () => {
