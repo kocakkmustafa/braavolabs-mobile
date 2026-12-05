@@ -1,0 +1,51 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+// BRA-295: `pnpm audit` reported 31 open advisories (25 high). Fixable ones are
+// closed with `pnpm.overrides`; this test pins the lockfile to the patched floor
+// per major line, so a later install cannot silently resolve a vulnerable copy.
+// Floors come from the advisory databases on 2026-12-05 (`pnpm audit --json`).
+// A major line that is missing from `floors` is not allowed to resolve at all,
+// unless it is listed in `unflagged` (no advisory covers it).
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const lock = readFileSync(resolve(ROOT, "pnpm-lock.yaml"), "utf8");
+
+const AUDITED: Record<string, { floors: Record<string, string>; unflagged?: string[] }> = {
+  tar: { floors: { "8": "8.0.2" } },
+  ws: { floors: { "6": "6.2.7", "7": "7.5.14", "8": "8.23.0" } },
+  "cross-spawn": { floors: { "7": "7.1.1" } },
+  "node-forge": { floors: { "1": "1.4.4" } },
+  terser: { floors: { "5": "5.51.3" } },
+  minimatch: { floors: { "11": "11.0.8" }, unflagged: ["3"] },
+};
+
+const parse = (version: string) => version.split(".").map(Number);
+function atLeast(version: string, floor: string) {
+  const v = parse(version);
+  const f = parse(floor);
+  for (let i = 0; i < 3; i++) if (v[i] !== f[i]) return v[i] > f[i];
+  return true;
+}
+
+function resolved(name: string): string[] {
+  const escaped = name.replace(/[-/]/g, "\\$&");
+  return [...new Set([...lock.matchAll(new RegExp(`^ {2}${escaped}@(\\d+\\.\\d+\\.\\d+):`, "gm"))].map((m) => m[1]))];
+}
+
+describe("lockfile resolves patched versions of the audited packages", () => {
+  for (const [name, { floors, unflagged = [] }] of Object.entries(AUDITED)) {
+    it(`${name} is at or above its patched floor in every major line`, () => {
+      const versions = resolved(name);
+      expect(versions.length, `${name} not found in the lockfile`).toBeGreaterThan(0);
+      const offenders = versions.filter((version) => {
+        const major = version.split(".")[0];
+        if (unflagged.includes(major)) return false;
+        const floor = floors[major];
+        return floor === undefined || !atLeast(version, floor);
+      });
+      expect(offenders).toEqual([]);
+    });
+  }
+});
