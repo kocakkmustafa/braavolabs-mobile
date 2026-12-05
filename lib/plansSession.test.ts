@@ -47,7 +47,7 @@ function compile() {
 
 // Real Plans JSX/event closures and real Zustand session generation. Native
 // StoreKit/Play, React scheduling and their deferred results are synthetic.
-async function screen(options: { os?: "ios" | "android"; status?: "READY" | "UNAVAILABLE"; offerings?: unknown[] } = {}) {
+async function screen(options: { os?: "ios" | "android"; status?: "READY" | "UNAVAILABLE"; offerings?: unknown[]; pendingOfferings?: Promise<unknown[]> } = {}) {
   const { os = "ios", status = "READY", offerings = [pkg] } = options;
   const values: unknown[] = [];
   const refs: Array<{ current: any }> = [];
@@ -64,7 +64,7 @@ async function screen(options: { os?: "ios" | "android"; status?: "READY" | "UNA
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }),
     useT: () => (key: string, args?: Record<string, unknown>) => args?.tier ? `${key}:${args.tier}` : key,
     Platform: { OS: os }, radii: {}, plansEmptyState, STORE_SUBSCRIPTIONS_URL: "https://apps.apple.com/account/subscriptions",
-    openExternalUrl: vi.fn(), ensureIapReady: vi.fn().mockResolvedValue(status), listOfferings: vi.fn().mockResolvedValue(offerings),
+    openExternalUrl: vi.fn(), ensureIapReady: vi.fn().mockResolvedValue(status), listOfferings: vi.fn().mockImplementation(() => options.pendingOfferings ?? Promise.resolve(offerings)),
     purchasePackage, restorePurchases, SessionChangedError: client.SessionChangedError,
     useAppStore: (select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
@@ -289,6 +289,18 @@ describe("Plans empty states never send the user to the web", () => {
     expect(text(tree)).toContain("plans.noOfferings");
     expect(storeButton(tree)).toBeUndefined();
     expect(elements(tree).some(node => node.type === "TierCard")).toBe(false);
+  });
+
+  it.each(["ios", "android"] as const)("%s keeps the loading skeleton while offerings are still loading (no false empty-state flash)", async os => {
+    const pending = deferred<unknown[]>();
+    const form = await screen({ os, pendingOfferings: pending.promise });
+    const loading = await form.settled();
+    expect(elements(loading.tree).some(node => node.type === "Skeleton")).toBe(true);
+    expect(text(loading.tree)).not.toContain("plans.iosOnly");
+    expect(text(loading.tree)).not.toContain("plans.noOfferings");
+    pending.resolve([pkg]);
+    const done = await form.settled();
+    expect(elements(done.tree).some(node => node.type === "TierCard")).toBe(true);
   });
 
   it.each(["UNAVAILABLE", "READY"] as const)("Android without an offering (%s) says subscriptions start on iOS: no button, no store terms", async status => {

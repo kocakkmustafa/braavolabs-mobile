@@ -96,6 +96,24 @@ describe("BRA-256 · copy parity across every supported locale", () => {
     }
   });
 
+  it("raw dictionary text: load-failure copy uses the {store} placeholder, never a hard-coded store name", () => {
+    const sources = [
+      readFileSync(resolve(ROOT, "lib/i18n.ts"), "utf8"),
+      ...["pt-BR", "ja", "it", "id", "ko", "pl", "hi", "zh-Hans"].map((l) => readFileSync(resolve(ROOT, `lib/locales/${l}.ts`), "utf8")),
+    ];
+    let seen = 0;
+    for (const source of sources) {
+      for (const key of ["plans.unavailableTitle", "plans.unavailableDesc", "plans.noOfferings"]) {
+        for (const match of source.matchAll(new RegExp(`^  "${key.replace(".", "\\.")}": (.*),$`, "gm"))) {
+          seen += 1;
+          expect(match[1], key).not.toMatch(/Google Play|Play Store|App Store/);
+          if (key !== "plans.unavailableTitle") expect(match[1], key).toContain("{store}");
+        }
+      }
+    }
+    expect(seen).toBe(14 * 3);
+  });
+
   it("the iOS-only notice names the App Store in every locale", () => {
     for (const locale of SUPPORTED_LOCALES) {
       setLocale(locale, { persist: false });

@@ -287,11 +287,14 @@ export default function PlansScreen() {
       const platform = Platform.OS === "ios" ? "ios" : "android";
       const ready = await ensureIapReady(platform);
       if (cancelled) return;
-      setStatus(ready);
+      // Keep the loading skeleton until the offerings are known, so a slow
+      // store response never flashes an empty-state notice (BRA-256 review).
       if (ready === "READY") {
         const list = await listOfferings(platform);
-        if (!cancelled) setPackages(list);
+        if (cancelled) return;
+        setPackages(list);
       }
+      setStatus(ready);
     })();
     return () => {
       cancelled = true;
