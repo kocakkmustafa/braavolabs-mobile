@@ -8,10 +8,10 @@ import { useTheme } from "../../lib/useTheme";
  * part of the store flow; the backend verifies receipts before
  * flipping the plan so a jailbroken device can't bypass payment.
  *
- * When IAP is UNAVAILABLE (Expo Go, simulator with no signed-in
- * store account, or the build is missing native modules) we render
- * an empty state pointing at the web dashboard so the user has a
- * fallback path to manage their plan.
+ * When IAP is UNAVAILABLE or no offering loads we render a plain
+ * explanation (lib/plansView.ts decides which one) and never send
+ * the user to the web: subscriptions are sold only through the iOS
+ * app, so a web link would loop with the pricing page (BRA-256).
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -37,6 +37,7 @@ import { BackHeader } from "../../components/BackHeader";
 import { Skeleton } from "../../components/Skeleton";
 import { radii } from "../../lib/theme";
 import { useT } from "../../lib/i18n";
+import { plansEmptyState } from "../../lib/plansView";
 
 // ─── Tier feature bullet ─────────────────────────────────────────────────────
 function FeatureBullet({ label }: { label: string }) {
@@ -240,6 +241,7 @@ export default function PlansScreen() {
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const [status, setStatus] = useState<IapStatus>("INITIALIZING");
   const [packages, setPackages] = useState<OfferingPackage[]>([]);
+  const [offeringsLoaded, setOfferingsLoaded] = useState(false);
   const [operationState, setOperationState] = useState<{
     owner: number;
     loadingId: string | null;
@@ -286,11 +288,16 @@ export default function PlansScreen() {
       const platform = Platform.OS === "ios" ? "ios" : "android";
       const ready = await ensureIapReady(platform);
       if (cancelled) return;
+      // Store connection state goes live at once (Restore purchases depends on
+      // it, as before). The skeleton stays until the offerings are known, so a
+      // slow product list never flashes an empty-state notice (BRA-256 review).
       setStatus(ready);
       if (ready === "READY") {
         const list = await listOfferings(platform);
-        if (!cancelled) setPackages(list);
+        if (cancelled) return;
+        setPackages(list);
       }
+      setOfferingsLoaded(true);
     })();
     return () => {
       cancelled = true;
@@ -340,6 +347,13 @@ export default function PlansScreen() {
 
   const priceSummary =
     status === "READY" ? authoritativePriceSummary(packages) : null;
+  const view = plansEmptyState({
+    platform: Platform.OS === "ios" ? "ios" : "android",
+    status,
+    packageCount: packages.length,
+    offeringsLoaded,
+  });
+  const showAutoRenewLegal = !("showAutoRenewLegal" in view) || view.showAutoRenewLegal;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -371,14 +385,14 @@ export default function PlansScreen() {
         )}
 
         {/* ── Loading skeletons ───────────────────────────────────── */}
-        {status === "INITIALIZING" && (
+        {view.kind === "loading" && (
           <View style={{ gap: 14 }}>
             <Skeleton height={160} radius={radii.lg} />
           </View>
         )}
 
-        {/* ── IAP unavailable ─────────────────────────────────────── */}
-        {status === "UNAVAILABLE" && (
+        {/* ── IAP unavailable / iOS-only notice ───────────────────── */}
+        {(view.kind === "load-failed" || view.kind === "ios-only") && (
           <GlassCard
             borderColor={colors.warning + "59"}
             tint={colors.surface}
@@ -406,7 +420,7 @@ export default function PlansScreen() {
                 marginBottom: 6,
               }}
             >
-              {t("plans.unavailableTitle")}
+              {t(view.titleKey)}
             </Text>
             <Text
               style={{
@@ -414,24 +428,26 @@ export default function PlansScreen() {
                 fontFamily: "Inter_400Regular",
                 color: colors.textSecondary,
                 lineHeight: 20,
-                marginBottom: 16,
+                marginBottom: view.showStoreLink ? 16 : 0,
               }}
             >
-              {t("plans.unavailableDesc")}
+              {t(view.descKey)}
             </Text>
-            <Button
-              variant="ghost"
-              fullWidth
-              onPress={() => openExternalUrl(STORE_SUBSCRIPTIONS_URL)}
-              icon="open_in_new"
-            >
-              {t("plans.openBilling")}
-            </Button>
+            {view.showStoreLink && (
+              <Button
+                variant="ghost"
+                fullWidth
+                onPress={() => openExternalUrl(STORE_SUBSCRIPTIONS_URL)}
+                icon="open_in_new"
+              >
+                {t("plans.openBilling")}
+              </Button>
+            )}
           </GlassCard>
         )}
 
         {/* ── No offerings ────────────────────────────────────────── */}
-        {status === "READY" && packages.length === 0 && (
+        {view.kind === "no-offerings" && (
           <GlassCard>
             <Text
               style={{
@@ -548,18 +564,20 @@ export default function PlansScreen() {
             paddingTop: 18,
           }}
         >
-          <Text
-            style={{
-              fontSize: 11,
-              fontFamily: "Inter_400Regular",
-              color: colors.textFaint,
-              textAlign: "center",
-              lineHeight: 17,
-              marginBottom: 12,
-            }}
-          >
-            {t("plans.autoRenewDisclaimer")}
-          </Text>
+          {showAutoRenewLegal && (
+            <Text
+              style={{
+                fontSize: 11,
+                fontFamily: "Inter_400Regular",
+                color: colors.textFaint,
+                textAlign: "center",
+                lineHeight: 17,
+                marginBottom: 12,
+              }}
+            >
+              {t("plans.autoRenewDisclaimer")}
+            </Text>
+          )}
 
           {/* Link row */}
           <View
@@ -608,25 +626,29 @@ export default function PlansScreen() {
               </Text>
             </Pressable>
 
-            <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
+            {showAutoRenewLegal && (
+              <Text style={{ fontSize: 11, color: colors.textFaint }}>·</Text>
+            )}
 
-            <Pressable
-              cssInterop={false}
-              onPress={() => openExternalUrl(STORE_SUBSCRIPTIONS_URL)}
-              accessibilityRole="link"
-              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-            >
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontFamily: "Inter_600SemiBold",
-                  fontWeight: "600",
-                  color: colors.text2,
-                }}
+            {showAutoRenewLegal && (
+              <Pressable
+                cssInterop={false}
+                onPress={() => openExternalUrl(STORE_SUBSCRIPTIONS_URL)}
+                accessibilityRole="link"
+                style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
               >
-                {t("plans.manageSubscription")}
-              </Text>
-            </Pressable>
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontFamily: "Inter_600SemiBold",
+                    fontWeight: "600",
+                    color: colors.text2,
+                  }}
+                >
+                  {t("plans.manageSubscription")}
+                </Text>
+              </Pressable>
+            )}
           </View>
         </View>
       </ScrollView>
