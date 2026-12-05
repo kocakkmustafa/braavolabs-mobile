@@ -402,6 +402,7 @@ const messages: Record<string, string> = {
   "approvals.details.yes": "Ya",
   "approvals.details.no": "Tidak",
   "approvals.openDetails": "Buka detail",
+  "approvals.answerQuestion": "Jawab",
   "approvals.expiresIn": "Ditolak otomatis {time}",
   "approvals.expired": "Kedaluwarsa: permintaan ini ditolak otomatis",
   "approvals.err.expired": "Permintaan ini kedaluwarsa dan ditolak.",

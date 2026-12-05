@@ -402,6 +402,7 @@ const messages: Record<string, string> = {
   "approvals.details.yes": "예",
   "approvals.details.no": "아니요",
   "approvals.openDetails": "세부 정보 열기",
+  "approvals.answerQuestion": "답변하기",
   "approvals.expiresIn": "자동 거절 {time}",
   "approvals.expired": "만료됨: 이 요청은 자동으로 거절되었습니다",
   "approvals.err.expired": "이 요청은 만료되어 거절되었습니다.",

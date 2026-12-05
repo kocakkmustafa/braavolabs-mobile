@@ -402,6 +402,7 @@ const messages: Record<string, string> = {
   "approvals.details.yes": "हाँ",
   "approvals.details.no": "नहीं",
   "approvals.openDetails": "विवरण खोलें",
+  "approvals.answerQuestion": "जवाब दें",
   "approvals.expiresIn": "स्वचालित अस्वीकृति {time}",
   "approvals.expired": "समय समाप्त: यह अनुरोध स्वतः अस्वीकार कर दिया गया",
   "approvals.err.expired": "इस अनुरोध की समय-सीमा समाप्त हो गई और इसे अस्वीकार कर दिया गया।",

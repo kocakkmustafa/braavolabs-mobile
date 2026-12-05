@@ -402,6 +402,7 @@ const ptBR: Record<string, string> = {
   "approvals.details.yes": "Sim",
   "approvals.details.no": "Não",
   "approvals.openDetails": "Abrir detalhes",
+  "approvals.answerQuestion": "Responder",
   "approvals.expiresIn": "Rejeição automática {time}",
   "approvals.expired": "Expirada: esta solicitação foi rejeitada automaticamente",
   "approvals.err.expired": "Esta solicitação expirou e foi rejeitada.",

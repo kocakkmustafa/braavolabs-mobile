@@ -402,6 +402,7 @@ const ja: Record<string, string> = {
   "approvals.details.yes": "はい",
   "approvals.details.no": "いいえ",
   "approvals.openDetails": "詳細を開く",
+  "approvals.answerQuestion": "回答する",
   "approvals.expiresIn": "自動却下 {time}",
   "approvals.expired": "期限切れ: このリクエストは自動的に却下されました",
   "approvals.err.expired": "このリクエストは期限切れで却下されました。",

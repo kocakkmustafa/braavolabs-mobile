@@ -51,6 +51,7 @@ import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { initials } from "../../lib/format";
 import { approvalAmount } from "../../lib/inboxModel";
+import { approvalCardKind, type ApprovalCardKind } from "../../lib/decisionQueue";
 
 // ─── KPI tile (2-col grid) ─────────────────────────────────────────────
 
@@ -266,11 +267,15 @@ function ActiveRunRow({ run, onPress }: ActiveRunRowProps) {
 
 interface ApprovalCardProps {
   approval: Approval;
-  onApprove: (id: string) => void;
-  onDeny: (id: string) => void;
+  /** BRA-312: same pure model as the Approvals tab (lib/decisionQueue.ts). */
+  kind: ApprovalCardKind;
+  /** Only for kind "decide": a question or an unknown type is never decided from this card. */
+  onApprove?: (id: string) => void;
+  onDeny?: (id: string) => void;
+  onOpen: () => void;
 }
 
-function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
+function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen }: ApprovalCardProps) {
   const { colors } = useTheme();
   const t = useT();
   return (
@@ -331,32 +336,44 @@ function ApprovalCard({ approval, onApprove, onDeny }: ApprovalCardProps) {
         <View style={{ height: 12 }} />
       )}
       {/* actions */}
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <View style={{ flex: 1 }}>
-          <Button
-            variant="primary"
-            fullWidth
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              onApprove(approval.id);
-            }}
-          >
-            {t("approvals.approve")}
-          </Button>
+      {kind === "decide" ? (
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Button
+              variant="primary"
+              fullWidth
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                onApprove?.(approval.id);
+              }}
+            >
+              {t("approvals.approve")}
+            </Button>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button
+              variant="ghost"
+              fullWidth
+              onPress={() => {
+                Haptics.selectionAsync();
+                onDeny?.(approval.id);
+              }}
+            >
+              {t("dashboard.deny")}
+            </Button>
+          </View>
         </View>
-        <View style={{ flex: 1 }}>
-          <Button
-            variant="ghost"
-            fullWidth
-            onPress={() => {
-              Haptics.selectionAsync();
-              onDeny(approval.id);
-            }}
-          >
-            {t("dashboard.deny")}
-          </Button>
-        </View>
-      </View>
+      ) : kind === "answer" ? (
+        // An agent question: the answer is typed on the run screen (consent gate, keyboard handling live there).
+        <Button variant="primary" fullWidth icon="reply" onPress={onOpen}>
+          {t("approvals.answerQuestion")}
+        </Button>
+      ) : (
+        // A type this build does not know: nothing to decide here, only open the run.
+        <Button variant="ghost" fullWidth icon="open_in_new" onPress={onOpen}>
+          {t("approvals.openDetails")}
+        </Button>
+      )}
     </View>
   );
 }
@@ -858,14 +875,19 @@ export default function DashboardScreen() {
         {(loaded ? approvals.length > 0 : false) && (
           <>
             <SectLabel dotStatus="running">{t("dashboard.awaitingYou")}</SectLabel>
-            {approvals.slice(0, 3).map((appr) => (
-              <ApprovalCard
-                key={appr.id}
-                approval={appr}
-                onApprove={handleApprove}
-                onDeny={handleDeny}
-              />
-            ))}
+            {approvals.slice(0, 3).map((appr) => {
+              const kind = approvalCardKind(appr);
+              return (
+                <ApprovalCard
+                  key={appr.id}
+                  approval={appr}
+                  kind={kind}
+                  onApprove={kind === "decide" ? handleApprove : undefined}
+                  onDeny={kind === "decide" ? handleDeny : undefined}
+                  onOpen={() => router.push(`/runs/${appr.runId}`)}
+                />
+              );
+            })}
           </>
         )}
 

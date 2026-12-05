@@ -402,6 +402,7 @@ const messages: Record<string, string> = {
   "approvals.details.yes": "Tak",
   "approvals.details.no": "Nie",
   "approvals.openDetails": "Otwórz szczegóły",
+  "approvals.answerQuestion": "Odpowiedz",
   "approvals.expiresIn": "Automatyczne odrzucenie {time}",
   "approvals.expired": "Wygasło: ta prośba została automatycznie odrzucona",
   "approvals.err.expired": "Ta prośba wygasła i została odrzucona.",

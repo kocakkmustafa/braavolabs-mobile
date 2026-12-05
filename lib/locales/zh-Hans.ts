@@ -402,6 +402,7 @@ const messages: Record<string, string> = {
   "approvals.details.yes": "是",
   "approvals.details.no": "否",
   "approvals.openDetails": "打开详情",
+  "approvals.answerQuestion": "回答",
   "approvals.expiresIn": "自动拒绝 {time}",
   "approvals.expired": "已过期：此请求已被自动拒绝",
   "approvals.err.expired": "此请求已过期并被拒绝。",
