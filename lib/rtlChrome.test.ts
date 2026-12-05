@@ -319,8 +319,7 @@ describe("scoped native RTL chrome", () => {
     expect(calls.apiMe).not.toHaveBeenCalled();
     await onFocus();
     expect(calls.apiMe).toHaveBeenCalledExactlyOnceWith("fixture-token");
-    await Promise.resolve();
-    expect(calls.setState).toHaveBeenCalledWith(expect.objectContaining({ tenant: { plan: "INDIVIDUAL" } }));
+    await vi.waitFor(() => expect(calls.setState).toHaveBeenCalledWith(expect.objectContaining({ tenant: { plan: "INDIVIDUAL" } })));
   });
 
   it.each([false, true])("retains drawer active/push/replace/close and slide policy for RTL=%s", rtl => {

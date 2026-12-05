@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, I18nManager, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import Constants from "expo-constants";
@@ -83,6 +83,15 @@ export default function SettingsScreen() {
     void load();
   }, [load, sessionGeneration]);
 
+  // The Plans screen is pushed on top of this one: a purchase made there must
+  // show here on return. The mount effect already did the first read, so only
+  // later focuses reload (the old profile stays visible until the new one lands).
+  const focusedOnce = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (focusedOnce.current) void load();
+    focusedOnce.current = true;
+  }, [load]));
+
   const handleLogout = () => {
     const session = getAuthSessionSnapshot();
     if (!mounted.current || session.token !== token) return;
@@ -163,12 +172,13 @@ export default function SettingsScreen() {
 
   const displayName = me?.name ?? user?.name ?? t("settings.userFallback");
   const displayEmail = me?.email ?? user?.email ?? "";
-  // Fail-closed: only INDIVIDUAL/TEAM are shown as a plan. A loaded profile
-  // without one is "no active plan" (not an error); a profile that has not
-  // loaded (or failed to load) stays "unavailable". No Free/trial guess.
+  // Fail-closed: only INDIVIDUAL/TEAM are shown as a plan. "No active plan" is
+  // said only for a loaded profile whose plan is exactly FREE. Manual-review,
+  // legacy paid tiers, unknown values and a profile that has not loaded stay
+  // "unavailable": they may still be paying customers.
   const planName = isCanonicalPaidPlan(me?.tenant?.plan)
     ? me.tenant.plan
-    : me
+    : me?.tenant?.plan === "FREE"
       ? t("settings.planNone")
       : t("settings.planUnavailable");
 
