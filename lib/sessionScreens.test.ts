@@ -66,6 +66,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     useT: () => (key: string) => key, useLocale: () => "en",
     useSafeAreaInsets: () => ({ bottom: 0 }),
     useRouter: () => ({ replace, push: vi.fn() }),
+    useFocusEffect: () => undefined,
     useAppStore: Object.assign((select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()),
       { getState: app.useAppStore.getState }),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
