@@ -72,10 +72,14 @@ export default function RootLayout() {
     }
   }, [fontsLoaded, fontError, appearanceHydrated, localeHydrated, authHydrated]);
 
-  // Attach IAP connection + purchase listeners at launch so interrupted
-  // purchases, Ask-to-Buy approvals and renewals get finished even when
-  // the user never opens the Plans screen. Native stores only — must
-  // never crash app boot.
+  // Open the store connection and attach the purchase listeners at launch.
+  // The listeners only handle the purchase the user just started on the
+  // Plans screen (an orphan store event is skipped, lib/iap.ts). They do
+  // NOT finish interrupted purchases, Ask-to-Buy approvals or renewals:
+  // interrupted/approved purchases wait in the store queue until the user
+  // taps Restore on the Plans screen; renewals are applied by the server's
+  // store notifications, not by this client.
+  // Native stores only — must never crash app boot.
   useEffect(() => {
     const os = Platform.OS;
     if (os !== "ios" && os !== "android") return;
