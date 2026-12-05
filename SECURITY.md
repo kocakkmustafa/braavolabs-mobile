@@ -41,6 +41,8 @@ CI runs `pnpm audit --audit-level=moderate`. Fixable advisories are closed with
 version is usable, one by one, with the reason here. Each entry is removed as
 soon as a fixed version can be used.
 
-| Advisory | Package | Why it is ignored | Remove when |
-|---|---|---|---|
-| GHSA-g3hv-75wg-m249 (moderate, glob-pattern DoS) | minimatch@3.1.5 | Fixed only in minimatch 11, whose API breaks its callers. It arrives through build, dev-server and test tooling only: `glob@7` (React Native codegen; `rimraf@3` via `chromium-edge-launcher` in `@react-native/dev-middleware`) and `test-exclude@6` (Jest/Istanbul). The glob patterns come from the developer's own tooling, not users, and minimatch is not part of the app bundle. | React Native and Expo tooling move off minimatch 3, or a 3.x fix ships. |
+No advisory is ignored at the moment. GHSA-g3hv-75wg-m249 (minimatch, glob-pattern
+DoS; affects minimatch >=7.0.0 <11.0.1) was listed here before. It needs no
+exception: the lockfile resolves minimatch 3.1.5 (outside the affected range) and
+11.x (patched), and the `minimatch@>=9.0.0 <11.0.1` override keeps the 9/10-range
+requests on 11.x. `lib/auditExceptions.test.ts` pins this.
