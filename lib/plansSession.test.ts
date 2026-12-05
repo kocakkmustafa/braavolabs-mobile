@@ -298,6 +298,9 @@ describe("Plans empty states never send the user to the web", () => {
     expect(elements(loading.tree).some(node => node.type === "Skeleton")).toBe(true);
     expect(text(loading.tree)).not.toContain("plans.iosOnly");
     expect(text(loading.tree)).not.toContain("plans.noOfferings");
+    // Restore stays usable as soon as the store connection is ready, even if the product list is slow or never arrives.
+    const restoreButton = elements(loading.tree).find(node => node.props.accessibilityLabel === "plans.restorePurchases")!;
+    expect(restoreButton.props.disabled).toBe(false);
     pending.resolve([pkg]);
     const done = await form.settled();
     expect(elements(done.tree).some(node => node.type === "TierCard")).toBe(true);

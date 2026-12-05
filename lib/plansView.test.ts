@@ -22,14 +22,23 @@ const plansScreen = readFileSync(resolve(ROOT, "app/settings/plans.tsx"), "utf8"
 // a dev-console explanation) when in-app purchase is not available.
 describe("BRA-256 · Plans screen empty states (no web loop)", () => {
   it("keeps the iOS purchase path unchanged when IAP is ready with offerings", () => {
-    expect(plansEmptyState({ platform: "ios", status: "READY", packageCount: 1 })).toEqual({ kind: "offerings" });
-    expect(plansEmptyState({ platform: "android", status: "READY", packageCount: 1 })).toEqual({ kind: "offerings" });
-    expect(plansEmptyState({ platform: "ios", status: "INITIALIZING", packageCount: 0 })).toEqual({ kind: "loading" });
-    expect(plansEmptyState({ platform: "android", status: "INITIALIZING", packageCount: 0 })).toEqual({ kind: "loading" });
+    expect(plansEmptyState({ platform: "ios", status: "READY", packageCount: 1, offeringsLoaded: true })).toEqual({ kind: "offerings" });
+    expect(plansEmptyState({ platform: "android", status: "READY", packageCount: 1, offeringsLoaded: true })).toEqual({ kind: "offerings" });
+    expect(plansEmptyState({ platform: "ios", status: "INITIALIZING", packageCount: 0, offeringsLoaded: true })).toEqual({ kind: "loading" });
+    expect(plansEmptyState({ platform: "android", status: "INITIALIZING", packageCount: 0, offeringsLoaded: true })).toEqual({ kind: "loading" });
+  });
+
+  it("shows the loading skeleton while the store connection is ready but the offerings have not loaded yet", () => {
+    for (const platform of ["ios", "android"] as const) {
+      expect(plansEmptyState({ platform, status: "READY", packageCount: 0, offeringsLoaded: false })).toEqual({ kind: "loading" });
+    }
+    // An unavailable store connection is final: never wait for offerings that cannot come.
+    expect(plansEmptyState({ platform: "ios", status: "UNAVAILABLE", packageCount: 0, offeringsLoaded: false }).kind).toBe("load-failed");
+    expect(plansEmptyState({ platform: "android", status: "UNAVAILABLE", packageCount: 0, offeringsLoaded: false }).kind).toBe("ios-only");
   });
 
   it("iOS with IAP unavailable: plain load-failure text plus the App Store subscriptions link", () => {
-    expect(plansEmptyState({ platform: "ios", status: "UNAVAILABLE", packageCount: 0 })).toEqual({
+    expect(plansEmptyState({ platform: "ios", status: "UNAVAILABLE", packageCount: 0, offeringsLoaded: true })).toEqual({
       kind: "load-failed",
       titleKey: "plans.unavailableTitle",
       descKey: "plans.unavailableDesc",
@@ -39,7 +48,7 @@ describe("BRA-256 · Plans screen empty states (no web loop)", () => {
   });
 
   it("iOS ready but no product returned: plain load-failure text, no link, auto-renew legal kept", () => {
-    expect(plansEmptyState({ platform: "ios", status: "READY", packageCount: 0 })).toEqual({
+    expect(plansEmptyState({ platform: "ios", status: "READY", packageCount: 0, offeringsLoaded: true })).toEqual({
       kind: "no-offerings",
       titleKey: null,
       descKey: "plans.noOfferings",
@@ -50,7 +59,7 @@ describe("BRA-256 · Plans screen empty states (no web loop)", () => {
 
   it("Android without offerings (unavailable or empty): says subscriptions start on iOS, no store link, no auto-renew legal", () => {
     for (const status of ["UNAVAILABLE", "READY"] as const) {
-      expect(plansEmptyState({ platform: "android", status, packageCount: 0 })).toEqual({
+      expect(plansEmptyState({ platform: "android", status, packageCount: 0, offeringsLoaded: true })).toEqual({
         kind: "ios-only",
         titleKey: "plans.iosOnlyTitle",
         descKey: "plans.iosOnlyDesc",
@@ -114,11 +123,12 @@ describe("BRA-256 · copy parity across every supported locale", () => {
     expect(seen).toBe(14 * 3);
   });
 
-  it("the iOS-only notice names the App Store in every locale", () => {
+  it("the Android notice is neutral in every locale: no other store, platform or payment route (Play policy)", () => {
     for (const locale of SUPPORTED_LOCALES) {
       setLocale(locale, { persist: false });
-      expect(t("plans.iosOnlyDesc"), locale).toContain("App Store");
-      expect(t("plans.iosOnlyDesc"), locale).toContain("iOS");
+      for (const key of ["plans.iosOnlyTitle", "plans.iosOnlyDesc"]) {
+        expect(t(key), `${locale} ${key}`).not.toMatch(/iOS|iPhone|Apple|App Store|Google Play|Play Store/i);
+      }
     }
   });
 });
