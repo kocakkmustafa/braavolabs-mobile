@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { resolve } from "node:path";
+import { screenHarness } from "./approval-handler-harness";
+
+// BRA-312: the home "Waiting for you" cards must follow the same pure model as the Approvals tab
+// (lib/decisionQueue.ts approvalCardKind). Before, every card was Approve / Deny: a question (INPUT)
+// could be "approved" with no answer, and an unknown type could be decided blind.
+// Like approvalsQueueCard.test.ts these run the ApprovalCard function body and read the controls it draws.
+const walk = (node: any, fn: (n: any) => boolean): any => {
+  if (!node) return;
+  if (Array.isArray(node)) { for (const c of node) { const f = walk(c, fn); if (f) return f; } return; }
+  if (typeof node !== "object") return;
+  if (fn(node)) return node;
+  return walk(node.props?.children, fn);
+};
+const nodes = (node: any, out: any[] = []): any[] => {
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) { node.forEach((n) => nodes(n, out)); return out; }
+  out.push(node);
+  nodes(node.props?.children, out);
+  return out;
+};
+const text = (n: any): string => (typeof n.props?.children === "string" ? n.props.children : "");
+const tick = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+
+async function mountWith(type: string | undefined) {
+  const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
+  h.row = { ...h.row, type, description: "Which region should I deploy to?" };
+  await h.mount();
+  return h;
+}
+const cardEl = (h: any) => { h.render(); return walk(h.tree, (n) => n.props?.approval?.id === h.row.id); };
+/** Run the card function once and return the Button elements it draws, by label. */
+function buttons(h: any): Record<string, any> {
+  const el = cardEl(h);
+  const out: Record<string, any> = {};
+  for (const n of nodes(el.type(el.props))) if (typeof n.type === "function" && text(n)) out[text(n)] = n;
+  return out;
+}
+const labels = (h: any) => Object.keys(buttons(h));
+
+describe("home waiting card: decide types keep Approve / Deny exactly", () => {
+  it.each(["SPEND", "HANDOFF", "EXTERNAL_CONTROL", "SANDBOX_ESCAPE", undefined])("%s", async (type) => {
+    const h = await mountWith(type);
+    expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
+  });
+
+  it("Approve still asks for confirmation and then sends APPROVED without a note", async () => {
+    const h = await mountWith("SPEND");
+    buttons(h)["approvals.approve"].props.onPress();
+    expect(h.alerts.at(-1)[0]).toBe("dashboard.confirmApproveTitle");
+    await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
+    await tick();
+    expect(h.calls.filter((c: any[]) => c[0] === "post").map((c: any[]) => c.slice(2, 5))).toEqual([["synthetic-approval", "APPROVED", undefined]]);
+  });
+});
+
+describe("home waiting card: a question (INPUT) is answered, never approved", () => {
+  it("draws one Answer button; no Approve, no Deny", async () => {
+    const h = await mountWith("INPUT");
+    expect(labels(h)).toEqual(["approvals.answerQuestion"]);
+  });
+
+  it("Answer opens the run (where the answer is typed) and sends nothing", async () => {
+    const h = await mountWith("INPUT");
+    h.calls = [];
+    buttons(h)["approvals.answerQuestion"].props.onPress();
+    await tick();
+    expect(h.calls).toContainEqual(["push", "/runs/synthetic-run"]);
+    expect(h.postCount()).toBe(0);
+    expect(h.alerts).toEqual([]);
+  });
+
+  it("the screen hands the card no way to decide a question", async () => {
+    const h = await mountWith("INPUT");
+    const el = cardEl(h);
+    expect(el.props.onApprove).toBeUndefined();
+    expect(el.props.onDeny).toBeUndefined();
+  });
+});
+
+describe("home waiting card: an unknown type only opens the detail", () => {
+  it.each(["FUTURE_KIND", "input", " INPUT"])("%j", async (type) => {
+    const h = await mountWith(type);
+    expect(labels(h)).toEqual(["approvals.openDetails"]);
+    h.calls = [];
+    buttons(h)["approvals.openDetails"].props.onPress();
+    await tick();
+    expect(h.calls).toContainEqual(["push", "/runs/synthetic-run"]);
+    expect(h.postCount()).toBe(0);
+    const el = cardEl(h);
+    expect(el.props.onApprove).toBeUndefined();
+    expect(el.props.onDeny).toBeUndefined();
+  });
+});
