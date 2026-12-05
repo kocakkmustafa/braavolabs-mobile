@@ -505,7 +505,7 @@ export default function SettingsScreen() {
               subtitle="app.braavolabs.com"
               subtitleLtr
               onPress={() =>
-                openExternalUrl("https://app.braavolabs.com")
+                openExternalUrl("https://app.braavolabs.com/dashboard")
               }
             />
             <MoreRow
