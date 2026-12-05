@@ -57,6 +57,20 @@ describe("BRA-263 · empty workspace call to action", () => {
     }
   });
 
+  // The bare app origin 308-redirects to the marketing home page, which shows
+  // pricing and an App Store link. A button that sends a non-subscriber there
+  // is a route to another payment path (Play policy). Target the panel itself.
+  it("the web action opens the authenticated panel, never the bare origin or a marketing/pricing page", () => {
+    for (const source of [dashboard, companies]) {
+      const target = source.match(/const WEB_DASHBOARD_URL = "([^"]+)";/)?.[1] ?? "";
+      expect(target).toBe("https://app.braavolabs.com/dashboard");
+      const url = new URL(target);
+      expect(url.hostname).toBe("app.braavolabs.com");
+      expect(url.pathname).not.toBe("/");
+      expect(target).not.toMatch(/pricing|billing|plans?|subscribe|www\./i);
+    }
+  });
+
   it("the new note exists in every locale, translated, and never points to another store or payment route (Play policy)", () => {
     setLocale("en", { persist: false });
     const english = t("empty.workspaceDescNoPlan");
