@@ -31,6 +31,7 @@
 
 import type { Purchase, ProductSubscription } from "expo-iap";
 
+import { ANDROID_IAP_ENABLED } from "./iapConfig";
 import {
   api,
   type CanonicalPaidPlan,
@@ -384,6 +385,9 @@ function attachListeners(IAP: IapModule): boolean {
 }
 
 export async function ensureIapReady(platform: "ios" | "android"): Promise<IapStatus> {
+  // Android sales are off (lib/iapConfig.ts): never open a Play Billing
+  // connection. Every caller already handles UNAVAILABLE.
+  if (platform === "android" && !ANDROID_IAP_ENABLED) return "UNAVAILABLE";
   if (!initialized) {
     initialized = (async () => {
       try {
