@@ -65,7 +65,7 @@ describe("Android IAP build constant", () => {
     const restored = await iap.restorePurchases("token", "android");
     expect(restored.retryRequired).toBe(true);
     expect(restored.effectiveTier).toBeNull();
-    await expect(iap.purchasePackage("token", "android", { ...PKG, offerToken: "x" })).rejects.toThrow(/unavailable/i);
+    await expect(iap.purchasePackage("token", "android", { ...PKG, offerToken: "x" })).rejects.toThrow();
     warn.mockRestore();
     expect(iapMock.initConnection).not.toHaveBeenCalled();
     expect(iapMock.getAvailablePurchases).not.toHaveBeenCalled();

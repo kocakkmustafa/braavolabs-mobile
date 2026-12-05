@@ -42,6 +42,9 @@ iapMock.emitPurchaseError = (value: unknown) => {
   purchaseErrorCallback(value as PurchaseErrorFixture);
 };
 vi.mock("expo-iap", () => iapMock);
+// Android sales are off in the shipped build (lib/iapConfig.ts); these tests keep
+// exercising the dormant Android purchase paths, so they run with the switch on.
+vi.mock("./iapConfig", () => ({ ANDROID_IAP_ENABLED: true }));
 
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
