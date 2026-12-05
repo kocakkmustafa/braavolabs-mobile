@@ -243,7 +243,7 @@ const ptBR: Record<string, string> = {
   "plans.unavailableDesc": "Não foi possível carregar as opções de assinatura da {store} agora. Tente novamente mais tarde. Para gerenciar uma assinatura existente, use o botão abaixo.",
   "plans.noOfferings": "Não foi possível carregar as opções de assinatura da {store}. Tente novamente mais tarde.",
   "plans.iosOnlyTitle": "As assinaturas não estão disponíveis aqui",
-  "plans.iosOnlyDesc": "As opções de assinatura não podem ser exibidas neste app no momento. Por enquanto, você só pode assinar pelo app para iOS, na App Store.",
+  "plans.iosOnlyDesc": "As opções de assinatura não podem ser exibidas neste app no momento.",
   "plans.monthly": "Mensal",
   "plans.subscribe": "Assinar",
   "plans.restoring": "Restaurando…",

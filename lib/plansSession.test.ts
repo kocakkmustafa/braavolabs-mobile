@@ -306,7 +306,7 @@ describe("Plans empty states never send the user to the web", () => {
     expect(elements(done.tree).some(node => node.type === "TierCard")).toBe(true);
   });
 
-  it.each(["UNAVAILABLE", "READY"] as const)("Android without an offering (%s) says subscriptions start on iOS: no button, no store terms", async status => {
+  it.each(["UNAVAILABLE", "READY"] as const)("Android without an offering (%s) shows the neutral notice: no button, no store terms", async status => {
     const form = await screen({ os: "android", status, offerings: [] });
     const { tree, openExternalUrl } = await form.settled();
     expect(text(tree)).toContain("plans.iosOnlyTitle");

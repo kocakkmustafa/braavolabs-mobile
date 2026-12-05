@@ -57,7 +57,7 @@ describe("BRA-256 · Plans screen empty states (no web loop)", () => {
     });
   });
 
-  it("Android without offerings (unavailable or empty): says subscriptions start on iOS, no store link, no auto-renew legal", () => {
+  it("Android without offerings (unavailable or empty): neutral notice, no store link, no auto-renew legal", () => {
     for (const status of ["UNAVAILABLE", "READY"] as const) {
       expect(plansEmptyState({ platform: "android", status, packageCount: 0, offeringsLoaded: true })).toEqual({
         kind: "ios-only",

@@ -243,7 +243,7 @@ const messages: Record<string, string> = {
   "plans.unavailableDesc": "目前无法从{store}加载订阅选项。请稍后再试。如需管理现有订阅，请使用下方按钮。",
   "plans.noOfferings": "无法从{store}加载订阅选项。请稍后再试。",
   "plans.iosOnlyTitle": "此处无法订阅",
-  "plans.iosOnlyDesc": "此应用目前无法显示订阅选项。现阶段只能在 iOS 应用中通过 App Store 订阅。",
+  "plans.iosOnlyDesc": "此应用目前无法显示订阅选项。",
   "plans.monthly": "每月",
   "plans.subscribe": "订阅",
   "plans.restoring": "正在恢复…",

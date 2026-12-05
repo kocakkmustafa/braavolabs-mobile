@@ -243,7 +243,7 @@ const messages: Record<string, string> = {
   "plans.unavailableDesc": "지금은 {store}에서 구독 옵션을 불러오지 못했습니다. 나중에 다시 시도해 주세요. 기존 구독은 아래 버튼으로 관리할 수 있습니다.",
   "plans.noOfferings": "{store}에서 구독 옵션을 불러오지 못했습니다. 나중에 다시 시도해 주세요.",
   "plans.iosOnlyTitle": "여기서는 구독을 사용할 수 없습니다",
-  "plans.iosOnlyDesc": "지금은 이 앱에서 구독 옵션을 표시할 수 없습니다. 현재는 iOS 앱에서 App Store를 통해서만 구독할 수 있습니다.",
+  "plans.iosOnlyDesc": "지금은 이 앱에서 구독 옵션을 표시할 수 없습니다.",
   "plans.monthly": "월간",
   "plans.subscribe": "구독",
   "plans.restoring": "복원 중…",

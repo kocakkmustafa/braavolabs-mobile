@@ -243,7 +243,7 @@ const messages: Record<string, string> = {
   "plans.unavailableDesc": "Opsi langganan tidak dapat dimuat dari {store} saat ini. Coba lagi nanti. Untuk mengelola langganan yang sudah ada, gunakan tombol di bawah.",
   "plans.noOfferings": "Opsi langganan tidak dapat dimuat dari {store}. Coba lagi nanti.",
   "plans.iosOnlyTitle": "Langganan tidak tersedia di sini",
-  "plans.iosOnlyDesc": "Opsi langganan tidak dapat ditampilkan di aplikasi ini saat ini. Untuk saat ini, kamu hanya bisa berlangganan dari aplikasi iOS melalui App Store.",
+  "plans.iosOnlyDesc": "Opsi langganan tidak dapat ditampilkan di aplikasi ini saat ini.",
   "plans.monthly": "Bulanan",
   "plans.subscribe": "Berlangganan",
   "plans.restoring": "Memulihkan…",

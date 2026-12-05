@@ -241,6 +241,7 @@ export default function PlansScreen() {
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const [status, setStatus] = useState<IapStatus>("INITIALIZING");
   const [packages, setPackages] = useState<OfferingPackage[]>([]);
+  const [offeringsLoaded, setOfferingsLoaded] = useState(false);
   const [operationState, setOperationState] = useState<{
     owner: number;
     loadingId: string | null;
@@ -287,14 +288,16 @@ export default function PlansScreen() {
       const platform = Platform.OS === "ios" ? "ios" : "android";
       const ready = await ensureIapReady(platform);
       if (cancelled) return;
-      // Keep the loading skeleton until the offerings are known, so a slow
-      // store response never flashes an empty-state notice (BRA-256 review).
+      // Store connection state goes live at once (Restore purchases depends on
+      // it, as before). The skeleton stays until the offerings are known, so a
+      // slow product list never flashes an empty-state notice (BRA-256 review).
+      setStatus(ready);
       if (ready === "READY") {
         const list = await listOfferings(platform);
         if (cancelled) return;
         setPackages(list);
       }
-      setStatus(ready);
+      setOfferingsLoaded(true);
     })();
     return () => {
       cancelled = true;
@@ -348,6 +351,7 @@ export default function PlansScreen() {
     platform: Platform.OS === "ios" ? "ios" : "android",
     status,
     packageCount: packages.length,
+    offeringsLoaded,
   });
   const showAutoRenewLegal = !("showAutoRenewLegal" in view) || view.showAutoRenewLegal;
 

@@ -243,7 +243,7 @@ const messages: Record<string, string> = {
   "plans.unavailableDesc": "Nie udało się teraz załadować opcji subskrypcji z {store}. Spróbuj ponownie później. Istniejącą subskrypcją zarządzasz za pomocą przycisku poniżej.",
   "plans.noOfferings": "Nie udało się załadować opcji subskrypcji z {store}. Spróbuj ponownie później.",
   "plans.iosOnlyTitle": "Subskrypcje nie są tu dostępne",
-  "plans.iosOnlyDesc": "Opcje subskrypcji nie mogą być teraz wyświetlone w tej aplikacji. Obecnie subskrybować można tylko w aplikacji na iOS, przez App Store.",
+  "plans.iosOnlyDesc": "Opcje subskrypcji nie mogą być teraz wyświetlone w tej aplikacji.",
   "plans.monthly": "Miesięcznie",
   "plans.subscribe": "Subskrybuj",
   "plans.restoring": "Przywracanie…",

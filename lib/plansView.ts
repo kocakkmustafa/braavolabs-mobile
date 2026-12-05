@@ -30,9 +30,14 @@ export function plansEmptyState(input: {
   platform: "ios" | "android";
   status: IapStatus;
   packageCount: number;
+  /** True once the product list request has finished (with or without products). */
+  offeringsLoaded: boolean;
 }): PlansEmptyState {
-  const { platform, status, packageCount } = input;
+  const { platform, status, packageCount, offeringsLoaded } = input;
   if (status === "INITIALIZING") return { kind: "loading" };
+  // Connection ready but product list still in flight: keep the skeleton (no
+  // false empty-state flash). An UNAVAILABLE connection is final, never waits.
+  if (status === "READY" && !offeringsLoaded) return { kind: "loading" };
   if (status === "READY" && packageCount > 0) return { kind: "offerings" };
 
   // No offerings to sell. Only the iOS app sells subscriptions today.

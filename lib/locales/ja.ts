@@ -243,7 +243,7 @@ const ja: Record<string, string> = {
   "plans.unavailableDesc": "現在、{store}からサブスクリプションの選択肢を読み込めませんでした。しばらくしてからもう一度お試しください。既存のサブスクリプションは下のボタンから管理できます。",
   "plans.noOfferings": "{store}からサブスクリプションの選択肢を読み込めませんでした。しばらくしてからもう一度お試しください。",
   "plans.iosOnlyTitle": "ここではサブスクリプションを利用できません",
-  "plans.iosOnlyDesc": "現在、このアプリではサブスクリプションの選択肢を表示できません。現時点では、iOSアプリからApp Store経由でのみ登録できます。",
+  "plans.iosOnlyDesc": "現在、このアプリではサブスクリプションの選択肢を表示できません。",
   "plans.monthly": "月額",
   "plans.subscribe": "契約する",
   "plans.restoring": "復元中…",

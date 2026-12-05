@@ -243,7 +243,7 @@ const messages: Record<string, string> = {
   "plans.unavailableDesc": "Al momento non è stato possibile caricare le opzioni di abbonamento da {store}. Riprova più tardi. Per gestire un abbonamento esistente, usa il pulsante qui sotto.",
   "plans.noOfferings": "Non è stato possibile caricare le opzioni di abbonamento da {store}. Riprova più tardi.",
   "plans.iosOnlyTitle": "Gli abbonamenti non sono disponibili qui",
-  "plans.iosOnlyDesc": "Al momento le opzioni di abbonamento non possono essere mostrate in questa app. Per ora puoi abbonarti solo dall’app iOS, tramite App Store.",
+  "plans.iosOnlyDesc": "Al momento le opzioni di abbonamento non possono essere mostrate in questa app.",
   "plans.monthly": "Mensile",
   "plans.subscribe": "Abbonati",
   "plans.restoring": "Ripristino…",
