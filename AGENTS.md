@@ -19,6 +19,6 @@ Bu dosya Codex ve diğer kod ajanları içindir. Kısa tutulur; ayrıntı `CLAUD
 
 ## Dokunulmaz
 - Sürüm numarası (`app.json`), imzalama ve EAS yapılandırması (`eas.json`) — yalnız açık talimatla.
-- IAP/receipt kodu ve fiyat/abonelik kimlikleri (riskli sınıf; kurucu onayı).
+- IAP/receipt kodu (riskli sınıf: kanıt + iki yazar olmayan teyit) ve fiyat/abonelik kimlikleri (değişiklik için kurucunun kendi sözü: fiyat/abonelik).
 - Sır dosyaları (`.env*`, anahtarlar, `~/.secrets`, `~/.appstoreconnect`). `main`'e doğrudan push yok, PR ile.
 - Burun Farkı ve Iron Bank.
