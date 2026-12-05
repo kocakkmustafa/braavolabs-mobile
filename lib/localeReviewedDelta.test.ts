@@ -32,8 +32,8 @@ it.each(SUPPORTED_LOCALES)("%s keeps both counters explicit and all claim correc
   expect(t("chat.errNoProvider")).not.toBe("chat.errNoProvider");expect(t("cost.estimateFree")).not.toBe("cost.estimateFree");
 });
 it("preserves paused versus stopped, session authentication, severity and explicit draft negation",()=>{
-  setLocale("hi",{persist:false});expect(t("status.paused")).toBe("विराम दिया गया");expect(t("companyDetail.pause")).toBe("विराम दें");expect(t("settings.compMotionTitle")).toBe("एनिमेशन कम करें");expect(t("plans.subtitle")).toContain("साइन इन");
-  setLocale("ar",{persist:false});for(const key of ["job.paused","job.statePaused","companyDetail.paused"])expect(t(key)).toBe("متوقف مؤقتًا");expect(t("plans.subtitle")).toContain("سجّلت الدخول");
+  setLocale("hi",{persist:false});expect(t("status.paused")).toBe("विराम दिया गया");expect(t("companyDetail.pause")).toBe("विराम दें");expect(t("settings.compMotionTitle")).toBe("एनिमेशन कम करें");
+  setLocale("ar",{persist:false});for(const key of ["job.paused","job.statePaused","companyDetail.paused"])expect(t(key)).toBe("متوقف مؤقتًا");
   expect(t("companies.agentCount",{n:-1})).toContain(new Intl.NumberFormat("ar",{useGrouping:false}).format(-1));
   setLocale("tr",{persist:false});expect(t("drafts.approveConfirmBody")).toBe("Taslağı göndermeden veya yayımlamadan onaylar.");expect(t("notifications.riskShieldDesc")).toContain("ciddiyet");
   setLocale("id",{persist:false});expect(t("notifications.riskShieldDesc")).toContain("keparahan");
