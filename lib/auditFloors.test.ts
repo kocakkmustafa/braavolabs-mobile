@@ -13,7 +13,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const lock = readFileSync(resolve(ROOT, "pnpm-lock.yaml"), "utf8");
 
 const AUDITED: Record<string, { floors: Record<string, string>; unflagged?: string[] }> = {
-  tar: { floors: { "8": "8.0.2" } },
+  // tar 8 (the fix for the other 20 tar advisories) changes `extract()` to return
+  // a Promise instead of a stream; `@expo/cli` 54 pipes into it (utils/npm.js), and
+  // its newest SDK-54 release still asks for ^7.5.2. Moving to tar 8 needs an
+  // Expo SDK upgrade (BRA-103); the remaining tar advisories are listed in SECURITY.md.
+  tar: { floors: { "7": "7.5.24" } },
   ws: { floors: { "6": "6.2.7", "7": "7.5.14", "8": "8.23.0" } },
   "cross-spawn": { floors: { "7": "7.1.1" } },
   "node-forge": { floors: { "1": "1.4.4" } },
@@ -31,7 +35,7 @@ function atLeast(version: string, floor: string) {
 
 function resolved(name: string): string[] {
   const escaped = name.replace(/[-/]/g, "\\$&");
-  return [...new Set([...lock.matchAll(new RegExp(`^ {2}${escaped}@(\\d+\\.\\d+\\.\\d+):`, "gm"))].map((m) => m[1]))];
+  return [...new Set([...lock.matchAll(new RegExp(`^ {2}${escaped}@(\\d+\\.\\d+\\.\\d+):$`, "gm"))].map((m) => m[1]))];
 }
 
 describe("lockfile resolves patched versions of the audited packages", () => {
