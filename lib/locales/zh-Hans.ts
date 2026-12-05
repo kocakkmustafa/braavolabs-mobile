@@ -94,6 +94,7 @@ const messages: Record<string, string> = {
   "logout.body": "您需要重新登录才能监控工作区。",
   "empty.workspaceTitle": "欢迎使用",
   "empty.workspaceDesc": "请在网页端配置您的第一个工作区。设置可能需要上传文件并提供您自己的 AI 提供商密钥。",
+  "empty.workspaceDescNoPlan": "请在网页端配置您的第一个工作区。目前此应用中暂不提供订阅。",
   "empty.subscribe": "选择套餐",
   "empty.openWeb": "打开网页控制台",
   "empty.alreadySubscribed": "已订阅 — 打开网页端",

@@ -1,10 +1,11 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
+import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
 import { api, isCanonicalPaidPlan, type Company, type Pipeline, type UserMe } from "../../lib/api";
 import { radii } from "../../lib/theme";
 import { timeAgo, timeUntil } from "../../lib/timeAgo";
@@ -225,28 +226,30 @@ export default function CompaniesScreen() {
               // covers both the Stripe-side plan field on the
               // tenant and the IAP-side entitlement on the user.
               const planActive = !!me && isCanonicalPaidPlan(me.tenant.plan);
+              const cta = workspaceEmptyState({ platform: Platform.OS, planActive });
+              const secondary = cta.secondary;
+              const runEmptyAction = (target: "web" | "plans") => {
+                if (target === "web") openExternalUrl(WEB_DASHBOARD_URL);
+                else router.push("/settings/plans");
+              };
               return (
                 <EmptyState
                   icon="workspaces"
                   title={t("empty.workspaceTitle")}
-                  description={t("empty.workspaceDesc")}
-                  actionLabel={planActive ? t("empty.openWeb") : t("empty.subscribe")}
+                  description={t(cta.descriptionKey)}
+                  actionLabel={t(cta.primary.labelKey)}
                   onAction={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    if (planActive) {
-                      openExternalUrl(WEB_DASHBOARD_URL);
-                    } else {
-                      router.push("/settings/plans");
-                    }
+                    runEmptyAction(cta.primary.target);
                   }}
-                  secondaryActionLabel={planActive ? undefined : t("empty.alreadySubscribed")}
+                  secondaryActionLabel={secondary ? t(secondary.labelKey) : undefined}
                   onSecondaryAction={
-                    planActive
-                      ? undefined
-                      : () => {
+                    secondary
+                      ? () => {
                           Haptics.selectionAsync();
-                          openExternalUrl(WEB_DASHBOARD_URL);
+                          runEmptyAction(secondary.target);
                         }
+                      : undefined
                   }
                 />
               );

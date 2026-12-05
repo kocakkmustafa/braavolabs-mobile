@@ -94,6 +94,7 @@ const ja: Record<string, string> = {
   "logout.body": "ワークスペースを監視するには、再度ログインする必要があります。",
   "empty.workspaceTitle": "ようこそ",
   "empty.workspaceDesc": "最初のワークスペースをウェブで設定してください。設定にはファイルのアップロードや、ご自身のAIプロバイダーのキーが必要な場合があります。",
+  "empty.workspaceDescNoPlan": "最初のワークスペースをウェブで設定してください。現在、このアプリではサブスクリプションをご利用いただけません。",
   "empty.subscribe": "プランを選択",
   "empty.openWeb": "Webダッシュボードを開く",
   "empty.alreadySubscribed": "契約済み — Webを開く",

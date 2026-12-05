@@ -94,6 +94,7 @@ const messages: Record<string, string> = {
   "logout.body": "Aby monitorować obszary robocze, musisz zalogować się ponownie.",
   "empty.workspaceTitle": "Witamy",
   "empty.workspaceDesc": "Skonfiguruj pierwszy obszar roboczy w przeglądarce. Może to wymagać przesłania plików i własnego klucza dostawcy AI.",
+  "empty.workspaceDescNoPlan": "Skonfiguruj pierwszy obszar roboczy w przeglądarce. Subskrypcje nie są obecnie dostępne w tej aplikacji.",
   "empty.subscribe": "Wybierz plan",
   "empty.openWeb": "Otwórz pulpit w przeglądarce",
   "empty.alreadySubscribed": "Masz już subskrypcję — otwórz wersję web",

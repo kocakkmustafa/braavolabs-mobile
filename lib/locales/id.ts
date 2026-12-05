@@ -94,6 +94,7 @@ const messages: Record<string, string> = {
   "logout.body": "Anda perlu masuk kembali untuk memantau ruang kerja.",
   "empty.workspaceTitle": "Selamat datang",
   "empty.workspaceDesc": "Konfigurasikan ruang kerja pertama Anda di web. Penyiapan mungkin memerlukan unggahan file dan kunci penyedia AI Anda sendiri.",
+  "empty.workspaceDescNoPlan": "Konfigurasikan ruang kerja pertama Anda di web. Saat ini langganan belum tersedia di aplikasi ini.",
   "empty.subscribe": "Pilih paket",
   "empty.openWeb": "Buka dasbor web",
   "empty.alreadySubscribed": "Sudah berlangganan — buka web",

@@ -94,6 +94,7 @@ const ptBR: Record<string, string> = {
   "logout.body": "Você precisará entrar novamente para monitorar seus espaços de trabalho.",
   "empty.workspaceTitle": "Boas-vindas",
   "empty.workspaceDesc": "Configure seu primeiro espaço de trabalho na web. A configuração pode exigir o envio de arquivos e sua própria chave de provedor de IA.",
+  "empty.workspaceDescNoPlan": "Configure seu primeiro espaço de trabalho na web. As assinaturas não estão disponíveis neste app no momento.",
   "empty.subscribe": "Escolher um plano",
   "empty.openWeb": "Abrir painel web",
   "empty.alreadySubscribed": "Já tenho assinatura — abrir web",

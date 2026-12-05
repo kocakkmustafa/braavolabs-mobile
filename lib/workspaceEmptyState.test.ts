@@ -57,7 +57,7 @@ describe("BRA-263 · empty workspace call to action", () => {
     }
   });
 
-  it("the new note exists in every locale, translated, naming iOS and the App Store", () => {
+  it("the new note exists in every locale, translated, and never points to another store or payment route (Play policy)", () => {
     setLocale("en", { persist: false });
     const english = t("empty.workspaceDescNoPlan");
     expect(english).not.toBe("empty.workspaceDescNoPlan");
@@ -65,9 +65,7 @@ describe("BRA-263 · empty workspace call to action", () => {
       setLocale(locale, { persist: false });
       const text = t("empty.workspaceDescNoPlan");
       expect(text, locale).not.toBe("empty.workspaceDescNoPlan");
-      expect(text, locale).toContain("iOS");
-      expect(text, locale).toContain("App Store");
-      expect(text, locale).not.toMatch(/\{\w+\}|https?:\/\//);
+      expect(text, locale).not.toMatch(/iOS|App Store|Google Play|Play Store|\{\w+\}|https?:\/\//i);
       if (locale !== "en") expect(text, locale).not.toBe(english);
     }
   });
