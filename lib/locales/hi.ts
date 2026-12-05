@@ -94,6 +94,7 @@ const messages: Record<string, string> = {
   "logout.body": "अपने वर्कस्पेस की निगरानी के लिए आपको फिर साइन इन करना होगा।",
   "empty.workspaceTitle": "स्वागत है",
   "empty.workspaceDesc": "अपना पहला वर्कस्पेस वेब पर कॉन्फ़िगर करें। सेटअप में फ़ाइलें अपलोड करने और अपने AI प्रदाता की कुंजी की ज़रूरत हो सकती है।",
+  "empty.workspaceDescNoPlan": "अपना पहला वर्कस्पेस वेब पर कॉन्फ़िगर करें। फ़िलहाल इस ऐप में सदस्यता उपलब्ध नहीं है।",
   "empty.subscribe": "प्लान चुनें",
   "empty.openWeb": "वेब डैशबोर्ड खोलें",
   "empty.alreadySubscribed": "पहले से सदस्य हैं — वेब खोलें",

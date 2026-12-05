@@ -94,6 +94,7 @@ const messages: Record<string, string> = {
   "logout.body": "워크스페이스를 모니터링하려면 다시 로그인해야 합니다.",
   "empty.workspaceTitle": "환영합니다",
   "empty.workspaceDesc": "웹에서 첫 워크스페이스를 설정하세요. 설정 시 파일 업로드와 본인의 AI 제공업체 키가 필요할 수 있습니다.",
+  "empty.workspaceDescNoPlan": "웹에서 첫 워크스페이스를 설정하세요. 현재 이 앱에서는 구독을 사용할 수 없습니다.",
   "empty.subscribe": "요금제 선택",
   "empty.openWeb": "웹 대시보드 열기",
   "empty.alreadySubscribed": "이미 구독 중 — 웹 열기",

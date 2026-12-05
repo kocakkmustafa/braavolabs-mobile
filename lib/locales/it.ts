@@ -94,6 +94,7 @@ const messages: Record<string, string> = {
   "logout.body": "Dovrai accedere di nuovo per monitorare i tuoi spazi di lavoro.",
   "empty.workspaceTitle": "Benvenuto",
   "empty.workspaceDesc": "Configura il tuo primo spazio di lavoro sul web. La configurazione potrebbe richiedere file da caricare e la tua chiave di un provider AI.",
+  "empty.workspaceDescNoPlan": "Configura il tuo primo spazio di lavoro sul web. Al momento gli abbonamenti non sono disponibili in questa app.",
   "empty.subscribe": "Scegli un piano",
   "empty.openWeb": "Apri la dashboard web",
   "empty.alreadySubscribed": "Già abbonato: apri il web",
