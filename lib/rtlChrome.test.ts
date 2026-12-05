@@ -246,7 +246,7 @@ describe("scoped native RTL chrome", () => {
     const offline = all.find(el => el.props.accessibilityLabel === `${t("settings.offline")}, ${t("settings.offlineSubtitle")}`)!;
     offline.props.onPress();
     expect(settings.calls.push.mock.calls.map(args => args[0])).toEqual(["/settings/notifications", "/settings/plans", "/settings/ai-data", "/settings/language", "/settings/font-licenses", "/settings/delete-account", "/settings/offline"]);
-    expect(settings.calls.openExternal.mock.calls).toEqual([["https://app.braavolabs.com"]]);
+    expect(settings.calls.openExternal.mock.calls).toEqual([["https://app.braavolabs.com/dashboard"]]);
     expect(settings.calls.openMail).toHaveBeenCalledExactlyOnceWith("mailto:support@yulalab.com");
     const logout = all.find(el => el.type === "Button" && label(el) === t("auth.signOut"))!;
     expect(logout.props).toMatchObject({ variant: "ghost", fullWidth: true, icon: "logout", style: { marginBottom: 16 } });
