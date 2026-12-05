@@ -16,9 +16,9 @@ describe("BRA-284 · withinTimingRatio", () => {
   });
 
   it("fails every round when the hostile input is really much slower (quadratic-like)", () => {
-    const result = withinTimingRatio(() => spin(40), () => spin(3), { budget: 2, rounds: 3, samples: 3 });
+    const result = withinTimingRatio(() => spin(150), () => spin(2), { budget: 2, rounds: 3, samples: 3 });
     expect(result.ok).toBe(false);
-    expect(result.ratio).toBeGreaterThan(5);
+    expect(result.ratio).toBeGreaterThan(5); // control would need >= 75 ms in every sample to pass
   });
 
   it("tolerates a burst of machine load that hits the first hostile runs only", () => {

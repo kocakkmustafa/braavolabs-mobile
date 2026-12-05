@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import { createServer, get, type Server } from "node:http";
 import { expect, describe, it } from "vitest";
+import { withinTimingRatio } from "./testing/timingRatio";
 
 const require = createRequire(import.meta.url);
 const shellQuote = require("shell-quote");
@@ -65,19 +66,17 @@ describe("dependency security boundaries", () => {
     "keeps flat selector work proportional to input (%s)",
     (atom) => {
       // Relative control follows the upstream regression: the separated atoms
-      // do more parsing work. Taking the fastest sample reduces scheduler noise.
-      const fastest = (input: string) => {
-        let best = Infinity;
-        for (let sample = 0; sample < 3; sample++) {
-          const start = performance.now();
-          selectorParser().astSync(input);
-          best = Math.min(best, performance.now() - start);
-        }
-        return best;
-      };
-      const hostile = fastest(atom.repeat(20_000));
-      const control = fastest(`${atom} `.repeat(20_000));
-      expect(hostile / Math.max(control, 1)).toBeLessThan(2);
+      // do more parsing work. The helper takes minimums, interleaves the runs and
+      // retries rounds so scheduler noise cannot fail it (BRA-284); real
+      // super-linear work is slower in every round and still fails.
+      const hostile = atom.repeat(20_000);
+      const control = `${atom} `.repeat(20_000);
+      const result = withinTimingRatio(
+        () => selectorParser().astSync(hostile),
+        () => selectorParser().astSync(control),
+        { budget: 2 },
+      );
+      expect(result.ok, `ratio ${result.ratio.toFixed(2)} after ${result.rounds} rounds`).toBe(true);
     },
   );
 
@@ -89,19 +88,15 @@ describe("dependency security boundaries", () => {
   });
 
   it.each([".a", "#a", "#{a}"])("keeps digit-prefixed flat selectors linear (%s)", (atom) => {
-    const fastest = (input: string) => {
-      let best = Infinity;
-      for (let sample = 0; sample < 3; sample++) {
-        const start = performance.now();
-        selectorParser().astSync(input);
-        best = Math.min(best, performance.now() - start);
-      }
-      return best;
-    };
     const suffix = atom.repeat(20_000);
-    const hostile = fastest("1".repeat(20_000) + suffix);
-    const control = fastest("x".repeat(20_000) + suffix);
-    expect(hostile / Math.max(control, 1)).toBeLessThan(2);
+    const hostile = "1".repeat(20_000) + suffix;
+    const control = "x".repeat(20_000) + suffix;
+    const result = withinTimingRatio(
+      () => selectorParser().astSync(hostile),
+      () => selectorParser().astSync(control),
+      { budget: 2 },
+    );
+    expect(result.ok, `ratio ${result.ratio.toFixed(2)} after ${result.rounds} rounds`).toBe(true);
   });
 
   it.each(["12.5%", "0.5%", "100%", "001.5%"])("preserves keyframe percentage %s", (selector) => {
