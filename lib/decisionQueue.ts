@@ -39,3 +39,77 @@ export function checkAnswer(text: string): AnswerCheck {
   if (note.length > ANSWER_MAX_CHARS) return { ok: false, reason: "too_long" };
   return { ok: true, note };
 }
+
+// ── BRA-241 PR-2: remaining time and 409 messages (shown only while DECISION_QUEUE_V2 is on) ──
+
+export type ApprovalExpiry = { kind: "none" } | { kind: "active"; expiresAt: string } | { kind: "expired" };
+
+/**
+ * When a waiting approval is rejected automatically. Legacy rows have no `expiresAt` (NULL): then
+ * nothing is shown (the server's auto-reject still applies). A past `expiresAt`, or status EXPIRED,
+ * is "expired": the server answers a decision with 409, so the card does not offer one.
+ * The device clock may be off, so the screen words it as "about"; the server decides (409).
+ */
+export function approvalExpiry(a: { status?: string | null; expiresAt?: string | null }, now: number): ApprovalExpiry {
+  if (a.status === "EXPIRED") return { kind: "expired" };
+  const raw = a.expiresAt;
+  if (typeof raw !== "string" || raw.length === 0) return { kind: "none" };
+  const at = Date.parse(raw);
+  if (Number.isNaN(at)) return { kind: "none" };
+  return at <= now ? { kind: "expired" } : { kind: "active", expiresAt: raw };
+}
+
+export type RemainingTime = { unit: "minutes" | "hours" | "days"; n: number };
+
+/** Time left, rounded DOWN (never promises more than is left; at least 1 minute). null = nothing left or unreadable. */
+export function remainingTime(expiresAt: string, now: number): RemainingTime | null {
+  const at = Date.parse(expiresAt);
+  if (Number.isNaN(at) || at <= now) return null;
+  const minutes = Math.floor((at - now) / 60_000);
+  if (minutes < 60) return { unit: "minutes", n: Math.max(1, minutes) };
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return { unit: "hours", n: hours };
+  return { unit: "days", n: Math.floor(hours / 24) };
+}
+
+const REMAINING_KEYS = { minutes: "time.inMinutes", hours: "time.inHours", days: "time.inDays" } as const;
+
+export type ExpiryLabel = { key: "approvals.expired" } | { key: "approvals.expiresIn"; unitKey: (typeof REMAINING_KEYS)[RemainingTime["unit"]]; n: number };
+
+/** What the card says about the expiry: the i18n key and its number (null = say nothing). The screen only translates it. */
+export function expiryLabel(expiry: ApprovalExpiry, now: number): ExpiryLabel | null {
+  if (expiry.kind === "expired") return { key: "approvals.expired" };
+  if (expiry.kind !== "active") return null;
+  const left = remainingTime(expiry.expiresAt, now);
+  // The clock passed expiresAt between the model and the label: the next refresh shows "expired".
+  return left ? { key: "approvals.expiresIn", unitKey: REMAINING_KEYS[left.unit], n: left.n } : null;
+}
+
+export type DecideFailureKind = "expired" | "decided" | "closed" | "run_stopped" | "other";
+
+/** Platform approval/router.ts 409 messages (AppError), matched whole, case-insensitive. */
+const DECIDE_409: ReadonlyMap<string, DecideFailureKind> = new Map([
+  ["approval expired", "expired"],
+  ["approval already decided", "decided"],
+  ["approval was just decided by another admin", "decided"],
+  ["approval was closed by the system (the run was stopped or the approval expired)", "closed"],
+  ["run was stopped; the takeover was not started", "run_stopped"],
+]);
+
+export function decideFailureKind(e: unknown): DecideFailureKind {
+  if (!e || typeof e !== "object") return "other";
+  const { status, message } = e as { status?: unknown; message?: unknown };
+  if (status !== 409 || typeof message !== "string") return "other";
+  return DECIDE_409.get(message.trim().toLowerCase()) ?? "other";
+}
+
+const DECIDE_FAILURE_KEYS = {
+  expired: "approvals.err.expired",
+  decided: "approvals.err.decided",
+  closed: "approvals.err.closed",
+  run_stopped: "approvals.err.runStopped",
+} as const;
+
+export function decideFailureKey(kind: DecideFailureKind): (typeof DECIDE_FAILURE_KEYS)[Exclude<DecideFailureKind, "other">] | null {
+  return kind === "other" ? null : DECIDE_FAILURE_KEYS[kind];
+}

@@ -10,7 +10,19 @@ import {
   INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, normalizeApprovalDetails, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
   type InboxApprovalGroup, type InboxBucket, type InboxRun,
 } from "../../lib/inboxModel";
-import { ANSWER_MAX_CHARS, answerCounter, approvalCardKind, checkAnswer, type ApprovalCardKind } from "../../lib/decisionQueue";
+import {
+  ANSWER_MAX_CHARS,
+  answerCounter,
+  approvalCardKind,
+  approvalExpiry,
+  checkAnswer,
+  decideFailureKey,
+  decideFailureKind,
+  expiryLabel,
+  type ApprovalCardKind,
+  type ApprovalExpiry,
+} from "../../lib/decisionQueue";
+import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -32,6 +44,8 @@ type Load<T> =
   | { status: "ready"; data: T; cursor: string | null; more: boolean; moreError: boolean; paged?: boolean };
 type HistoryStatus = "APPROVED" | "REJECTED";
 type ReceiptState = { status: "loading" } | { status: "none" } | { status: "error" } | { status: "ready"; receipt: JobReceipt };
+
+const NO_EXPIRY: ApprovalExpiry = { kind: "none" };
 
 const BUCKET_LABEL: Record<InboxBucket, string> = {
   working: "inbox.bucket.working",
@@ -219,7 +233,9 @@ export default function ApprovalsScreen() {
     },
     onError: (e) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), errorMessage(e, t("approvals.decideFailed")));
+      // BRA-241 PR-2 (flag on): the server's 409 answers become one clear message; anything else keeps its own text.
+      const failureKey = DECISION_QUEUE_V2 ? decideFailureKey(decideFailureKind(e)) : null;
+      Alert.alert(t("common.error"), failureKey ? t(failureKey) : errorMessage(e, t("approvals.decideFailed")));
       // 409/403 etc.: the approval may already be decided elsewhere; refresh now instead of waiting for the poll.
       void loadGroups(null, true);
       void loadRuns(tab, null);
@@ -320,18 +336,24 @@ export default function ApprovalsScreen() {
                     <Text style={{ color: colors.textSecondary, fontSize: 12, fontFamily: "Inter_500Medium" }} numberOfLines={1}>
                       {g.runTitle ?? t("inbox.jobUntitled")}
                     </Text>
-                    {g.approvals.map((a) => (
-                      <ApprovalCard
-                        key={a.id}
-                        approval={a}
-                        kind={approvalCardKind(a)}
-                        showActions
-                        disabled={busy === a.id}
-                        onDecide={approvalCardKind(a) === "decide" ? (d) => decide(a.id, d) : undefined}
-                        onAnswer={approvalCardKind(a) === "answer" ? (text) => answer(a, text) : undefined}
-                        onOpen={() => router.push(`/runs/${a.runId}`)}
-                      />
-                    ))}
+                    {g.approvals.map((a) => {
+                      // BRA-241 PR-2: flag off = the PR-1 card; on = remaining time, and no decision once it expired.
+                      const expiry = DECISION_QUEUE_V2 ? approvalExpiry(a, Date.now()) : NO_EXPIRY;
+                      const decidable = expiry.kind !== "expired";
+                      return (
+                        <ApprovalCard
+                          key={a.id}
+                          approval={a}
+                          kind={approvalCardKind(a)}
+                          expiry={expiry}
+                          showActions
+                          disabled={busy === a.id}
+                          onDecide={decidable && approvalCardKind(a) === "decide" ? (d) => decide(a.id, d) : undefined}
+                          onAnswer={decidable && approvalCardKind(a) === "answer" ? (text) => answer(a, text) : undefined}
+                          onOpen={() => router.push(`/runs/${a.runId}`)}
+                        />
+                      );
+                    })}
                   </View>
                 ))}
                 {groups.cursor ? moreButton(groups.more, groups.moreError, () => void loadGroups(groups.cursor)) : null}
@@ -524,11 +546,13 @@ function ApprovalCard({
   onDecide,
   onAnswer,
   onOpen,
+  expiry = NO_EXPIRY,
 }: {
   approval: Approval;
   kind: ApprovalCardKind;
   showActions: boolean;
   disabled: boolean;
+  expiry?: ApprovalExpiry;
   onDecide?: (d: "APPROVED" | "REJECTED") => void;
   onAnswer?: (text: string) => void;
   onOpen: () => void;
@@ -536,6 +560,9 @@ function ApprovalCard({
   const { colors } = useTheme();
   const t = useT();
   const [answerText, setAnswerText] = useState("");
+  const expired = expiry.kind === "expired";
+  const label = expiryLabel(expiry, Date.now());
+  const expiryText = !label ? null : label.key === "approvals.expired" ? t(label.key) : t(label.key, { time: t(label.unitKey, { n: label.n }) });
   // Pick a contextual icon by reason keyword.
   const reason = approval.description ?? t("approvals.reasonFallback");
   const icon =
@@ -594,6 +621,22 @@ function ApprovalCard({
           {company ? `${company} · ` : ""}
           {timeAgo(approval.createdAt)}
         </Text>
+
+        {/* BRA-241 PR-2 (DECISION_QUEUE_V2): when it is rejected automatically, or that it already was. */}
+        {showActions && expiryText ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{
+              fontSize: 12,
+              color: expiry.kind === "expired" ? colors.danger : colors.textSecondary,
+              marginTop: 3,
+              fontFamily: expiry.kind === "expired" ? "Inter_600SemiBold" : "Inter_400Regular",
+              lineHeight: 17,
+            }}
+          >
+            {expiryText}
+          </Text>
+        ) : null}
 
         {/* DRAFT ARTIFACT (D5) — when the approval is about generated content,
             show the real draft (subject + body) so the user reviews the work
@@ -714,7 +757,7 @@ function ApprovalCard({
         ) : null}
 
         {/* QUESTION (BRA-241 PR-1) — agent ask_user: answer with text; "Open details" goes to the run. */}
-        {showActions && kind === "answer" && (
+        {showActions && kind === "answer" && !expired && (
           <View style={{ gap: 8 }}>
             <TextInput
               value={answerText}
@@ -765,14 +808,15 @@ function ApprovalCard({
         )}
 
         {/* UNKNOWN TYPE — nothing to decide here: only open the run. */}
-        {showActions && kind === "open" && (
+        {/* EXPIRED (flag on): no decision or answer is offered; the run can still be opened. */}
+        {showActions && (kind === "open" || expired) && (
           <Button variant="ghost" onPress={onOpen} icon="open_in_new" fullWidth>
             {t("approvals.openDetails")}
           </Button>
         )}
 
         {/* ACTIONS — Approve is the single primary button; Deny is secondary. */}
-        {showActions && kind === "decide" && (
+        {showActions && kind === "decide" && !expired && (
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button
               variant="primary"
