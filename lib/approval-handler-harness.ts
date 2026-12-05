@@ -12,7 +12,9 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
     row: { id: "synthetic-approval", status: "PENDING", type: "HANDOFF", description: "Synthetic takeover", reason: "Synthetic takeover", runId: "synthetic-run", createdAt: "2026-10-06T00:00:00Z", amountUsd: null, costUsd: 0, payload: {}, artifact: null } };
   let stateCursor = 0, refCursor = 0, effectCursor = 0, memoCursor = 0;
   const state = () => ({ ...h.session, sessionGeneration: h.session.generation, sessionRevision: h.session.revision,
-    _hydrated: true, user: { id: h.session.userId } });
+    _hydrated: true, user: { id: h.session.userId },
+    aiConsentAt: h.aiConsentAt === undefined ? "2026-01-01T00:00:00Z" : h.aiConsentAt,
+    setConsentSheetVisible: (visible: boolean) => { h.calls.push(["consent", visible]); } });
   const same = (a: any[], b: any[]) => a?.length === b?.length && a.every((x, i) => Object.is(x, b[i]));
   const hooks = {
     useState(initial: any) {
@@ -59,7 +61,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name === "next-intl") return { useTranslations: () => t };
       if (name === "react-native") return new Proxy({ Alert: { alert: (...args: any[]) => h.alerts.push(args) }, useWindowDimensions: () => ({ fontScale: 1 }) }, { get: (obj: any, k: any) => k in obj ? obj[k] : String(k) });
       if (name === "expo-haptics") return { NotificationFeedbackType: { Success: "success", Error: "error" }, notificationAsync: (kind: string) => { h.feedback.push(kind); }, impactAsync() {}, selectionAsync() {} };
-      if (name === "expo-router") return { useRouter: () => ({ push() {}, replace() {} }) };
+      if (name === "expo-router") return { useRouter: () => ({ push: (target: string) => { h.calls.push(["push", target]); }, replace() {} }) };
       if (name.endsWith("/api")) return { api, isCanonicalPaidPlan: () => false };
       if (name.endsWith("/store")) return { useAppStore: store, captureAuthSession: () => ({ ...h.session }), getAuthSessionSnapshot: () => ({ ...h.session }), isAuthSessionCurrent: current };
       if (name.endsWith("/useAuthGuard")) return { useAuthGuard: () => ({ token: h.session.token, hydrated: true }) };
@@ -72,7 +74,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name.endsWith("/format")) return new Proxy({ currency: () => "$0" }, { get: (obj: any, key: any) => key in obj ? obj[key] : () => "U" });
       if (name.endsWith("/theme")) return { radii: {} };
       // These are production decision modules, deliberately NOT mocked.
-      if (/\/(approvalDecision|useApprovalDecision|inboxModel|workspaceEmptyState)$/.test(name)) {
+      if (/\/(approvalDecision|useApprovalDecision|inboxModel|decisionQueue|workspaceEmptyState)$/.test(name)) {
         const absolute = resolve(dirname(path), name + ".ts");
         if (!existsSync(absolute)) throw new Error("Missing production helper: " + absolute);
         return load(absolute);
