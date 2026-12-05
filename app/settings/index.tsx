@@ -163,9 +163,14 @@ export default function SettingsScreen() {
 
   const displayName = me?.name ?? user?.name ?? t("settings.userFallback");
   const displayEmail = me?.email ?? user?.email ?? "";
+  // Fail-closed: only INDIVIDUAL/TEAM are shown as a plan. A loaded profile
+  // without one is "no active plan" (not an error); a profile that has not
+  // loaded (or failed to load) stays "unavailable". No Free/trial guess.
   const planName = isCanonicalPaidPlan(me?.tenant?.plan)
     ? me.tenant.plan
-    : t("settings.planUnavailable");
+    : me
+      ? t("settings.planNone")
+      : t("settings.planUnavailable");
 
   return (
     <DrawerHost side="right">

@@ -546,6 +546,7 @@ const messages: Record<string, string> = {
   "settings.emergencyRemaining": "{count} run(s) still working. Check them and try again.",
   "settings.emergencyTruncated": "The list was cut off, so some working runs may not have been seen. Try again.",
   "settings.planUnavailable": "요금제 상태를 확인할 수 없습니다",
+  "settings.planNone": "활성 요금제 없음",
   "settings.versionStamp": "Braavo Mobile v{version}",
   "offline.statusBlocked": "새 AI 요청 차단됨",
   "offline.statusAllowed": "새 AI 요청 허용됨",

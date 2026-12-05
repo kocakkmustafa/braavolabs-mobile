@@ -546,6 +546,7 @@ const messages: Record<string, string> = {
   "settings.emergencyRemaining": "{count} run(s) still working. Check them and try again.",
   "settings.emergencyTruncated": "The list was cut off, so some working runs may not have been seen. Try again.",
   "settings.planUnavailable": "Stato del piano non disponibile",
+  "settings.planNone": "Nessun piano attivo",
   "settings.versionStamp": "Braavo Mobile v{version}",
   "offline.statusBlocked": "Nuove richieste AI bloccate",
   "offline.statusAllowed": "Nuove richieste AI consentite",
