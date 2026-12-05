@@ -69,7 +69,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     back: vi.fn(), push: vi.fn(), replace: vi.fn(), selection: vi.fn(), notification: vi.fn(),
     setLocale: vi.fn(), setAppearance: vi.fn(), approvals: vi.fn(), motion: vi.fn(),
     clearAuth: vi.fn(), setUser: vi.fn(), openExternal: vi.fn(), openMail: vi.fn().mockResolvedValue(undefined), revokeLogout: vi.fn(),
-    setState: vi.fn(), apiMe: vi.fn(), alert: vi.fn(), timing: vi.fn((_value: unknown, _config: Props) => ({ start: vi.fn() })),
+    setState: vi.fn(), focus: vi.fn(), apiMe: vi.fn(), alert: vi.fn(), timing: vi.fn((_value: unknown, _config: Props) => ({ start: vi.fn() })),
   };
   const colors = new Proxy({} as Record<string, string>, { get: (_target, key) => `color:${String(key)}` });
   const user = { id: "fixture-id", name: "Fixture User", email: "fixture@example.test" };
@@ -102,6 +102,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     useState: () => [name === "DrawerHost" ? options.open ?? true : options.me ?? null, calls.setState],
     useRef: (value: unknown) => ({ current: value }), useCallback: (fn: unknown) => fn,
     useEffect: (fn: () => unknown) => { effects.push(fn); },
+    useFocusEffect: (fn: () => unknown) => { calls.focus(fn); },
     useDrawerChrome: () => options.chrome ?? null, DRAWER_BUTTON_INSET: 66,
     DrawerChromeContext: { Provider: "DrawerChromeProvider" }, DRAWER_LIST_ITEMS, isItemActive, isRouteActive,
     Animated: { Value, timing: calls.timing }, BackHandler: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
@@ -279,16 +280,47 @@ describe("scoped native RTL chrome", () => {
     expect(calls.clearAuth).not.toHaveBeenCalled();
   });
 
-  // BRA-264: a loaded profile without a canonical paid plan is not a load failure.
-  it("says there is no active plan for a loaded profile without a canonical paid plan, and keeps 'unavailable' for a missing profile", () => {
+  // BRA-264: only a loaded FREE profile is "no active plan". Anything else that
+  // is not INDIVIDUAL/TEAM (manual review, legacy paid tiers, unknown values,
+  // a missing tenant) may still be a paying customer: it stays "unavailable".
+  const settingsPlanText = (me: Props | undefined) => {
     const mode: Mode = { locale: "en", os: "ios", rtl: false };
-    const none = render("SettingsScreen", mode, {}, { me: { name: "Actual Name", email: "actual@example.test", tenant: { plan: "TRIAL" }, emailVerifiedAt: "fixture" } });
-    expect(textNode(none.tree, t("settings.planNone"))).toBeDefined();
-    expect(nodes(none.tree).some(el => el.type === "Text" && label(el) === t("settings.planUnavailable"))).toBe(false);
+    const { tree } = me ? render("SettingsScreen", mode, {}, { me }) : render("SettingsScreen", mode);
+    return {
+      none: nodes(tree).some(el => el.type === "Text" && label(el) === t("settings.planNone")),
+      unavailable: nodes(tree).some(el => el.type === "Text" && label(el) === t("settings.planUnavailable")),
+    };
+  };
+  const profile = (tenant: Props | undefined) => ({ name: "Actual Name", email: "actual@example.test", tenant, emailVerifiedAt: "fixture" });
 
-    const missing = render("SettingsScreen", mode);
-    expect(textNode(missing.tree, t("settings.planUnavailable"))).toBeDefined();
-    expect(nodes(missing.tree).some(el => el.type === "Text" && label(el) === t("settings.planNone"))).toBe(false);
+  it("says there is no active plan only for a loaded FREE profile", () => {
+    expect(settingsPlanText(profile({ plan: "FREE" }))).toEqual({ none: true, unavailable: false });
+  });
+
+  it.each(["MANUAL_REVIEW", "PRO", "CREATOR", "BUSINESS", "ENTERPRISE", "TRIAL", "free", ""])("keeps 'unavailable' for a loaded profile on plan %j (it may be a paying customer)", plan => {
+    expect(settingsPlanText(profile({ plan }))).toEqual({ none: false, unavailable: true });
+  });
+
+  it("keeps 'unavailable' for a loaded profile without a tenant or plan, and for a missing profile", () => {
+    expect(settingsPlanText(profile(undefined))).toEqual({ none: false, unavailable: true });
+    expect(settingsPlanText(profile({}))).toEqual({ none: false, unavailable: true });
+    expect(settingsPlanText(undefined)).toEqual({ none: false, unavailable: true });
+  });
+
+  // A profile loaded before the user subscribed on the Plans screen (pushed on
+  // top of Settings) must not stay on screen: refocus reloads it.
+  it("reloads the profile when Settings regains focus, but not on the first focus (mount already loads)", async () => {
+    const mode: Mode = { locale: "en", os: "ios", rtl: false };
+    const { calls } = render("SettingsScreen", mode, {}, { me: profile({ plan: "FREE" }) });
+    expect(calls.focus).toHaveBeenCalledTimes(1);
+    const onFocus = calls.focus.mock.calls[0][0] as () => unknown;
+    calls.apiMe.mockResolvedValue({ id: "fixture-id", email: "actual@example.test", name: "Actual Name", tenant: { plan: "INDIVIDUAL" } });
+    await onFocus();
+    expect(calls.apiMe).not.toHaveBeenCalled();
+    await onFocus();
+    expect(calls.apiMe).toHaveBeenCalledExactlyOnceWith("fixture-token");
+    await Promise.resolve();
+    expect(calls.setState).toHaveBeenCalledWith(expect.objectContaining({ tenant: { plan: "INDIVIDUAL" } }));
   });
 
   it.each([false, true])("retains drawer active/push/replace/close and slide policy for RTL=%s", rtl => {
