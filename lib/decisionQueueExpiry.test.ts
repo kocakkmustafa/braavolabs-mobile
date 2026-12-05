@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DECISION_QUEUE_V2 } from "./decisionQueueConfig";
-import { approvalExpiry, decideFailureKey, decideFailureKind, remainingTime } from "./decisionQueue";
+import { approvalExpiry, decideFailureKey, decideFailureKind, expiryLabel, remainingTime } from "./decisionQueue";
 
 // BRA-241 PR-2: show when a waiting approval will be rejected automatically, and turn the
 // server's 409 answers into one clear, localized message. Both sit behind DECISION_QUEUE_V2.
@@ -90,6 +90,25 @@ describe("remainingTime (rounds down so the screen never promises more time than
     expect(remainingTime(at(0), NOW)).toBeNull();
     expect(remainingTime(at(-5 * MIN), NOW)).toBeNull();
     expect(remainingTime("nope", NOW)).toBeNull();
+  });
+});
+
+describe("expiryLabel (what the card says; the screen only translates it)", () => {
+  const active = (ms: number) => ({ kind: "active", expiresAt: new Date(NOW + ms).toISOString() }) as const;
+
+  it("expired says so", () => {
+    expect(expiryLabel({ kind: "expired" }, NOW)).toEqual({ key: "approvals.expired" });
+  });
+
+  it("active names the remaining time with the shared time.in* key", () => {
+    expect(expiryLabel(active(5 * 60_000), NOW)).toEqual({ key: "approvals.expiresIn", unitKey: "time.inMinutes", n: 5 });
+    expect(expiryLabel(active(4 * 3_600_000), NOW)).toEqual({ key: "approvals.expiresIn", unitKey: "time.inHours", n: 4 });
+    expect(expiryLabel(active(72 * 3_600_000), NOW)).toEqual({ key: "approvals.expiresIn", unitKey: "time.inDays", n: 3 });
+  });
+
+  it("none says nothing; an active row whose time just ran out says nothing until the next refresh", () => {
+    expect(expiryLabel({ kind: "none" }, NOW)).toBeNull();
+    expect(expiryLabel({ kind: "active", expiresAt: new Date(NOW - 1000).toISOString() }, NOW)).toBeNull();
   });
 });
 
