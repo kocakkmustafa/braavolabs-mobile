@@ -23,6 +23,14 @@ export function approvalCardKind(a: { type?: string | null }): ApprovalCardKind 
 /** Server limit for `note` on POST /approvals/{id}/decide (platform approval/router.ts: ≤ 4000). */
 export const ANSWER_MAX_CHARS = 4000;
 
+/** The used/limit counter appears from here (90% of the limit), so a long answer never hits the cap unseen. */
+export const ANSWER_COUNTER_FROM = 3600;
+
+/** "3700/4000" near the limit, null before it (no text, so no translation key). */
+export function answerCounter(text: string): string | null {
+  return text.length >= ANSWER_COUNTER_FROM ? `${text.length}/${ANSWER_MAX_CHARS}` : null;
+}
+
 export type AnswerCheck = { ok: true; note: string } | { ok: false; reason: "empty" | "too_long" };
 
 export function checkAnswer(text: string): AnswerCheck {

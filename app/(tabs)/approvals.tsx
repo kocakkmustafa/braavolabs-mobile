@@ -1,6 +1,6 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../../lib/store";
@@ -10,7 +10,7 @@ import {
   INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, normalizeApprovalDetails, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
   type InboxApprovalGroup, type InboxBucket, type InboxRun,
 } from "../../lib/inboxModel";
-import { approvalCardKind, checkAnswer, type ApprovalCardKind } from "../../lib/decisionQueue";
+import { ANSWER_MAX_CHARS, answerCounter, approvalCardKind, checkAnswer, type ApprovalCardKind } from "../../lib/decisionQueue";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -272,7 +272,12 @@ export default function ApprovalsScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    // Same keyboard handling as the run screen: the answer field of a question card must stay visible.
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={0}
+    >
       <MeshBackground />
       <Header
         title={t("tab.approvals")}
@@ -293,6 +298,7 @@ export default function ApprovalsScreen() {
       />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text2} />}
       >
         {tab === "needs_approval" && (
@@ -420,7 +426,7 @@ export default function ApprovalsScreen() {
           </Text>
         )}
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -717,6 +723,7 @@ function ApprovalCard({
               placeholderTextColor={colors.textFaint}
               accessibilityLabel={t("runDetail.askUserTitle")}
               editable={!disabled}
+              maxLength={ANSWER_MAX_CHARS}
               multiline
               style={{
                 backgroundColor: colors.surfaceVariant,
@@ -729,6 +736,19 @@ function ApprovalCard({
                 textAlignVertical: "top",
               }}
             />
+            {answerCounter(answerText) ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{
+                  alignSelf: "flex-end",
+                  fontSize: 11.5,
+                  fontFamily: "Inter_400Regular",
+                  color: answerText.length >= ANSWER_MAX_CHARS ? colors.danger : colors.textFaint,
+                }}
+              >
+                {answerCounter(answerText)}
+              </Text>
+            ) : null}
             <Button
               variant="primary"
               onPress={() => onAnswer?.(answerText)}
