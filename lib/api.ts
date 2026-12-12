@@ -507,7 +507,7 @@ const MOCK_RELAY_SESSIONS: RelaySession[] = [
     sessionId: "mock-relay-desktop-1",
     surface: "desktop",
     label: "Braavolabs Desktop — MacBook Pro",
-    cwd: "~/braavolabs-worktrees/mobile-companion",
+    cwd: "~/dev/mobile-companion",
     status: "active",
     createdAt: new Date(Date.now() - 12 * 60000).toISOString(),
   },

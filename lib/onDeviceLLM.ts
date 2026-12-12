@@ -3,7 +3,7 @@
  * easy on/off toggle, for cost + security.
  *
  * WHY A SEAM (not a direct import): the on-device runtime (Gemma via
- * react-native-executorch, the E8-chosen runtime — see plan-e8) is a NATIVE
+ * react-native-executorch, the E8-chosen runtime) is a NATIVE
  * module. It links only into a standalone EAS build — in Expo Go, web, and
  * `tsc` there is no binding. A bare `require("react-native-executorch")` would
  * break the Metro bundle wherever the package isn't linked. So the native
@@ -32,9 +32,9 @@ export interface OnDeviceModelInfo {
 /**
  * Curated on-device models. The ship-default is the smallest capable Gemma.
  * NOTE: the old second slot ("Gemma 3n E4B ~2.8GB") was removed — it was not a
- * real downloadable artifact (see findings-e8-audit.json). The FINAL catalog
+ * real downloadable artifact (see the local audit notes). The FINAL catalog
  * (real ids/sizes/labels for the chosen runtime, react-native-executorch) is
- * set in the native phase (plan-e8 T5) once the adapter lands.
+ * set in the native phase (planned native phase) once the adapter lands.
  */
 export const ON_DEVICE_MODELS: OnDeviceModelInfo[] = [
   { id: "gemma-3n-e2b", label: "Gemma 3n E2B", sizeMb: 1400 },

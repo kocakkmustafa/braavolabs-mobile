@@ -37,8 +37,8 @@ standalone build — it cannot live in Expo Go / `tsc` / web.
 3. **Ship the model.** A small capable Gemma (`.pte` for executorch) is the
    ship default (~1.3–1.5 GB); download on first enable (not bundled — keeps
    the IPA/APK small). Add the Gemma **NOTICE** + Prohibited-Use pass-through
-   in-app (plan-e8 T7) so shipping/downloading weights is license-compliant.
-4. **Build:** use the MOCK=0 physical-device profile (plan-e8 T6:
+   in-app (planned native phase) so shipping/downloading weights is license-compliant.
+4. **Build:** use the MOCK=0 physical-device profile (planned native phase:
    `development-device` — the existing `development` profile forces
    `ios.simulator` + `EXPO_PUBLIC_MOCK=1`, unusable for a real on-device test).
    `eas build --profile development-device --platform ios` (and android). Verify

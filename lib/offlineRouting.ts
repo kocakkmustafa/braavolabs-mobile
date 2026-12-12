@@ -12,7 +12,7 @@ export type GenClass = "server-run" | "single-shot" | "infra" | "unknown-write";
  */
 export type Route = "cloud" | "on-device" | "blocked";
 
-/** Server-orchestrated agent-run endpoints (see api.ts line refs in plan-e8). */
+/** Server-orchestrated agent-run endpoints (see api.ts). */
 const SERVER_RUN_PATTERNS: RegExp[] = [
   // An explicit tenant model must never be substituted with an on-device model.
   /^\/research\/cascade\/selected$/,
