@@ -32,6 +32,13 @@ jobs:
       # day-to-day errors (missing imports, prop-shape drift) before they
       # land on a build worker.
       - run: pnpm lint
+
+      # BRA-141: warn-only (eslint-config-expo, errors downgraded to warnings;
+      # prettier check is advisory). Flip continue-on-error off after the backlog.
+      - run: pnpm lint:eslint
+        continue-on-error: true
+      - run: pnpm format:check
+        continue-on-error: true
       - run: pnpm audit --audit-level=moderate
 
   test:
