@@ -21,7 +21,7 @@ your workspaces, workflows, approvals and risk events on the go.
   control. A blocked AI request requires explicit per-request cloud consent.
   `lib/onDeviceLLM` provides a local inference interface, but this source does
   not include a native model binding. An EAS build alone does not add one.
-- **Workspace terminology** + i18n across all 6 locales (en/tr/es/de/fr/ar).
+- **Workspace terminology** + i18n across all 14 locales (tr, en, es-419, pt-BR, de, fr, ja, ar, it, ko, id, pl, hi, zh-Hans; `lib/localeRegistry.ts`).
 
 ## Stack
 
