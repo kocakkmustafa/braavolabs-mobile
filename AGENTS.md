@@ -1,6 +1,6 @@
 # YULAlab — yerel Codex girişi
 
-Önce [ortak bağlam girişini](../../../AGENTS.md), ardından [bu reponun tek yerel ürün/güvenlik kaynağını](CLAUDE.md) oku. CLAUDE.md içindeki yerel bilgiler Codex ve Claude için aynıdır; teknik yöntemi model seçer, dosya işlem yetkisi üretmez.
+Önce depo dışı yönetim belgelerindeki ortak bağlamı, ardından [bu reponun tek yerel ürün/güvenlik kaynağını](CLAUDE.md) oku. CLAUDE.md içindeki yerel bilgiler Codex ve Claude için aynıdır; teknik yöntemi model seçer, dosya işlem yetkisi üretmez.
 
 Bu dosya Codex ve diğer kod ajanları içindir. Kısa tutulur; ayrıntı `CLAUDE.md`'dedir, çelişkide `CLAUDE.md` doğrudur.
 
@@ -20,5 +20,5 @@ Bu dosya Codex ve diğer kod ajanları içindir. Kısa tutulur; ayrıntı `CLAUD
 ## Dokunulmaz
 - Sürüm numarası (`app.json`), imzalama ve EAS yapılandırması (`eas.json`) — yalnız açık talimatla.
 - IAP/receipt kodu (riskli sınıf: kanıt + iki yazar olmayan teyit) ve fiyat/abonelik kimlikleri (değişiklik için kurucunun kendi sözü: fiyat/abonelik).
-- Sır dosyaları (`.env*`, anahtarlar, `~/.secrets`, `~/.appstoreconnect`). `main`'e doğrudan push yok, PR ile.
-- Burun Farkı ve Iron Bank.
+- Sır dosyaları (`.env*`, anahtarlar, ev dizinindeki sır klasörleri, ev dizinindeki Apple sır klasörü). `main`'e doğrudan push yok, PR ile.
+- Bu depo dışındaki diğer şirket depoları.

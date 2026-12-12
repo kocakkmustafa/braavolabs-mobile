@@ -76,7 +76,7 @@ pins Sentry/HybridSDK 8.56.1, but no final resolved Pods/binary was produced her
   physical-device and sandbox IAP/restore, final privacy, listing captures and
   the explicit portfolio/store publication gates remain open.
 
-Task evidence: `/Users/mustafakaankocak/Documents/Codex/2026-10-17/task-10/`.
+Task evidence: kept in local maintainer notes outside this repository.
 Use the dated JSON receipts for exact source/config/output identities. The
 128 Plans/billing source tests and the additional 44 native-preparation contract
 tests are separate from real-account, native-store and physical-device evidence.

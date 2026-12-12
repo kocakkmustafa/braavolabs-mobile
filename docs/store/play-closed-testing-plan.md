@@ -2,7 +2,7 @@
 
 Play requires personal developer accounts to run a closed test with at least
 **12 testers opted in for 14 consecutive days** before production access is
-granted. Status on the last console readback (2026-09-28, `VENTURE.md`):
+granted. Status on the last console readback (2026-09-28, depo dışı yönetim notu):
 closed test (Alpha) live with VC14, **8/12** opted-in testers, the 14-day clock
 not satisfied; Internal VC28 active; Alpha VC28 not submitted.
 

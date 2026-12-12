@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // "founder approval" gates. Only five things wait for the founder's own word:
 // new spend, irreversible deletion of live data, entering a secret, the public
 // 2.0 store release, and a price/subscription change. Any other line that
-// mentions the founder is a stale gate and fails here (Anayasa §3).
+// mentions the founder is a stale gate and fails here (repo-external rules).
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS = ["CLAUDE.md", "AGENTS.md"] as const;
 

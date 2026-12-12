@@ -74,7 +74,7 @@ settings/notifications  # Per-channel push toggles
 ## Setup
 
 ```bash
-cd ventures/braavolabs/mobile
+cd <your checkout of this repository>
 
 # 1. Install
 pnpm install --frozen-lockfile

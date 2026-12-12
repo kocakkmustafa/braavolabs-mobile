@@ -45,7 +45,7 @@
     "Existing 88a9c341 native Ask receipt remains historical, not a native pass for this change",
     "No remote push/CI/deploy/store upload or new credential"
   ],
-  "localEvidenceRoot": "/Users/mustafakaankocak/Documents/Codex/2026-10-17/task-10",
+  "localEvidenceRoot": "local maintainer notes (outside this repository)",
   "backendInterfaceReadOnly": {
     "source": "87290e0c743b94293b2f23be4f7fda0b84cc780d",
     "files": [
