@@ -29,6 +29,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Action pin gate (BRA-548)
+        run: |
+          node --test scripts/check-action-pins.test.mjs
+          node scripts/check-action-pins.mjs
+
       # `lint` here is `tsc --noEmit` — same gate `expo lint` would run.
       # Adding eslint is a follow-up; this catches the bulk of the
       # day-to-day errors (missing imports, prop-shape drift) before they
