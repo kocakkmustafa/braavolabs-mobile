@@ -50,7 +50,7 @@ obtain fresh native/binary/provider acceptance before publication.
 - [ ] Bind source commit/tree, `package.json`, `app.json`, lock SHA, installed
   dependency graph, SDK, build configuration and final binary in one receipt.
 - [ ] The 2026-10-13 normal-signing Simulator mock cold-reopen PASS belongs to
-  that historical source/binary only (see the [dated QA report](/Users/mustafakaankocak/Documents/Codex/2026-10-13/task-4/RESUME-REPORT.md)). It does not
+  that historical source/binary only (see the dated local QA report kept outside this repository). It does not
   establish real-account, OAuth, IAP, production or physical-device acceptance.
 - [ ] Capture listing screens from the final accepted build, per platform and
   EN/TR locale. Record source/build, actual pixel dimensions, screen purpose,
@@ -80,7 +80,7 @@ Accounts (already provisioned, just confirm you can sign in):
 ## 1 · Build (20 min wall time + cloud time)
 
 ```bash
-cd "/Users/mustafakaankocak/Documents/YULAlab-AI/ventures/braavolabs/mobile"
+cd "<path-to-your-checkout>/mobile"
 
 eas whoami                # confirm signed in
 expo-doctor               # should report 17/17 pass — investigate anything red
