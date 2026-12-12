@@ -10,8 +10,8 @@ import { defineConfig } from "vitest/config";
  * - include scoped to lib/**: app/ screens pull in react-native / expo-router
  *   and are out of this tier (they are covered by the on-device acceptance gate,
  *   not by node-env unit tests).
- * - passWithNoTests: a bare `vitest run` with zero matching files would exit
- *   non-zero; keep the script green until/if the suite is momentarily empty.
+ * - passWithNoTests is false on purpose (YENI-3): a run that matches zero test
+ *   files must exit non-zero so a mis-scoped include/filter cannot pass CI silently.
  *
  * NOTE: lib/api.ts transitively imports react-native (via lib/i18n.ts), whose
  * source ships Flow types that node cannot parse. Tests that import api.ts must
