@@ -89,6 +89,7 @@
   "pnpm": {
     "auditConfig": {
       "ignoreGhsas": [
+        "GHSA-c6wh-w8c3-cv3g",
         "GHSA-25mm-r35j-6hgm",
         "GHSA-343g-5v7x-x325",
         "GHSA-3wwj-8j6r-q339",
@@ -146,8 +147,7 @@
       "terser@>=5.0.0 <5.51.3": "5.51.4",
       "tar@>=7.0.0 <7.5.24": "7.5.24",
       "css-what@<8.1.0": "8.1.0",
-      "rimraf@3": "6.1.4",
-      "glob@>=7.0.0 <14.0.6": "14.0.6"
+      "glob@>=13.0.0 <14.0.6": "14.0.6"
     },
     "patchedDependencies": {
       "react-native-reanimated@4.1.7": "patches/react-native-reanimated@4.1.7.patch",

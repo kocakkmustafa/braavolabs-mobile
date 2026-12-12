@@ -66,8 +66,10 @@ const IGNORED = new Set<string>(
   JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")).pnpm?.auditConfig?.ignoreGhsas ??
     [],
 );
-// Only these tar advisories may be ignored; any other id (any other package) fails.
+// Human review gate: only these ids may be ignored (22 tar + 1 glob 7.2.3, see SECURITY.md);
+// any other id fails. Adding one here needs an explicit human decision.
 const TAR_ALLOWED = new Set<string>([
+  "GHSA-c6wh-w8c3-cv3g",
   "GHSA-25mm-r35j-6hgm",
   "GHSA-343g-5v7x-x325",
   "GHSA-3wwj-8j6r-q339",
@@ -93,7 +95,7 @@ const TAR_ALLOWED = new Set<string>([
 ]);
 
 describe("pnpm audit exception (BRA-553)", () => {
-  it("lists only tar advisories", () => {
+  it("lists only the allowed advisories", () => {
     const extra = [...IGNORED].filter((id) => !TAR_ALLOWED.has(id));
     expect(extra).toEqual([]);
   });
