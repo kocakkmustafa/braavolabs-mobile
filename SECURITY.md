@@ -60,12 +60,12 @@ with an effect on the shipped app. The minifier upgrade changes the bytes of the
 shipped JS bundle. After the next real build, run the H1 launch smoke test (cold
 start, sign in, browse the tabs, Settings → Plan, relaunch keeps the session).
 
-**Accepted CI state until BRA-103 (Braavolabs Yönetim decision, 2026-12-05):**
-the CI step `pnpm audit --audit-level=moderate` stays red with the 21 open records
-above (20 tar, 1 glob). It is not silenced and no ignore list is added; the step is
-expected to turn green only when the Expo SDK upgrade (BRA-103) removes them. A red
-audit step with exactly these 21 records is the known state, not a new regression;
-any record beyond them is new and must be handled.
+**Accepted CI state until BRA-103 (Braavolabs Yönetim kararı, 2026-12-12; supersedes the 2026-12-05 "no ignore list" decision):**
+the 26 known open records (22 tar, 1 glob, 3 css-what) are listed one by one
+in `osv-scanner.toml` (`[[IgnoredVulns]]`, no wildcards, `ignoreUntil = 2027-03-12`, each with a
+BRA-103 reason). The OSV job (`security.yml`) is green on the clean tree and fails on any record
+beyond them. `pnpm audit --audit-level=moderate` in `ci.yml` still reports the same records until
+the Expo SDK upgrade (BRA-103) removes them. Re-triage at the `ignoreUntil` date.
 
 GHSA-g3hv-75wg-m249 (minimatch, glob-pattern
 DoS; affects minimatch >=7.0.0 <11.0.1) was listed here before. It needs no
