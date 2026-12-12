@@ -35,7 +35,13 @@ function atLeast(version: string, floor: string) {
 
 function resolved(name: string): string[] {
   const escaped = name.replace(/[-/]/g, "\\$&");
-  return [...new Set([...lock.matchAll(new RegExp(`^ {2}${escaped}@(\\d+\\.\\d+\\.\\d+):$`, "gm"))].map((m) => m[1]))];
+  return [
+    ...new Set(
+      [...lock.matchAll(new RegExp(`^ {2}${escaped}@(\\d+\\.\\d+\\.\\d+):$`, "gm"))].map(
+        (m) => m[1],
+      ),
+    ),
+  ];
 }
 
 describe("lockfile resolves patched versions of the audited packages", () => {
@@ -52,4 +58,48 @@ describe("lockfile resolves patched versions of the audited packages", () => {
       expect(offenders).toEqual([]);
     });
   }
+});
+
+// BRA-553: time-limited `pnpm audit` exception, tar only (see SECURITY.md).
+const IGNORE_DEADLINE = "2027-03-12";
+const IGNORED = new Set<string>(
+  JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")).pnpm?.auditConfig?.ignoreGhsas ??
+    [],
+);
+// Only these tar advisories may be ignored; any other id (any other package) fails.
+const TAR_ALLOWED = new Set<string>([
+  "GHSA-25mm-r35j-6hgm",
+  "GHSA-343g-5v7x-x325",
+  "GHSA-3wwj-8j6r-q339",
+  "GHSA-4pf9-5fpx-xmr6",
+  "GHSA-5qxq-cgm8-6j7r",
+  "GHSA-6wwr-g865-f46r",
+  "GHSA-72fp-85cc-g945",
+  "GHSA-7c32-79xj-j3jp",
+  "GHSA-9239-v992-p74f",
+  "GHSA-98v3-7xjr-fg83",
+  "GHSA-9hmx-4f52-v64x",
+  "GHSA-ffhw-4r4q-5cwv",
+  "GHSA-gvrf-jx37-rjv5",
+  "GHSA-hqgx-p3r3-2cfg",
+  "GHSA-jmj2-9c5q-vw73",
+  "GHSA-mhqm-9wj8-w7r4",
+  "GHSA-mpg7-vg3p-wc3m",
+  "GHSA-p96f-8xj2-g85p",
+  "GHSA-qv2w-fc3h-pm27",
+  "GHSA-rgjp-p5j7-w36x",
+  "GHSA-wpwg-r92p-fjjh",
+  "GHSA-xm6h-2993-3ch9",
+]);
+
+describe("pnpm audit exception (BRA-553)", () => {
+  it("lists only tar advisories", () => {
+    const extra = [...IGNORED].filter((id) => !TAR_ALLOWED.has(id));
+    expect(extra).toEqual([]);
+  });
+
+  it("has not passed its deadline", () => {
+    const today = new Date().toISOString().slice(0, 10);
+    expect(today <= IGNORE_DEADLINE, `exception expired on ${IGNORE_DEADLINE}`).toBe(true);
+  });
 });
