@@ -3,21 +3,6 @@
 # scan root automatically; only NEW advisories fail security.yml.
 
 [[IgnoredVulns]]
-id = "GHSA-2xp8-p559-r942"
-ignoreUntil = 2027-03-12T00:00:00Z
-reason = "BRA-103: css-what 6.2.2 gecisli (svgo), major yukseltme dogrulanamiyor; kalici cozum BRA-103"
-
-[[IgnoredVulns]]
-id = "GHSA-4x64-245j-54h4"
-ignoreUntil = 2027-03-12T00:00:00Z
-reason = "BRA-103: css-what 6.2.2 gecisli (svgo), major yukseltme dogrulanamiyor; kalici cozum BRA-103"
-
-[[IgnoredVulns]]
-id = "GHSA-9j36-46c5-8qff"
-ignoreUntil = 2027-03-12T00:00:00Z
-reason = "BRA-103: css-what 6.2.2 gecisli (svgo), major yukseltme dogrulanamiyor; kalici cozum BRA-103"
-
-[[IgnoredVulns]]
 id = "GHSA-c6wh-w8c3-cv3g"
 ignoreUntil = 2027-03-12T00:00:00Z
 reason = "BRA-103: glob 7.2.3 gecisli (rimraf 3), major yukseltme dogrulanamiyor; kalici cozum BRA-103"
