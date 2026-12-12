@@ -23,6 +23,6 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["lib/**/*.test.ts"],
-    passWithNoTests: true,
+    passWithNoTests: false,
   },
 });
