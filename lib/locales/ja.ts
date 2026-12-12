@@ -85,7 +85,6 @@ const ja: Record<string, string> = {
   "offline.cloudRunTitle": "この操作を送信しますか？",
   "offline.cloudRunBody": "この操作にはサーバーへの接続が必要です。今回のみ送信しますか？",
   "offline.runInCloud": "今回のみ送信",
-  "offline.unavailable": "このバージョンでは端末上でのAI実行を利用できません。",
   "offline.footer": "アカウントやワークスペースへのアクセス、コンテンツの報告、通知、購入には引き続きインターネットを使用します。既存の実行や予定された自動処理は継続します。",
   "settings.notifications": "通知",
   "settings.deleteAccount": "アカウントを削除",

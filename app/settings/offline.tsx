@@ -10,7 +10,6 @@ import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
 import { Toggle } from "../../components/Toggle";
 import { useT } from "../../lib/i18n";
-import { unloadOnDevice } from "../../lib/onDeviceLLM";
 
 /** Controls new AI requests; account and workspace network access remains available. */
 export default function OfflineSettings() {
@@ -22,7 +21,6 @@ export default function OfflineSettings() {
   const onToggle = (v: boolean) => {
     Haptics.selectionAsync();
     setOfflineMode(v);
-    if (!v) void unloadOnDevice();
   };
 
   return (
@@ -134,7 +132,7 @@ export default function OfflineSettings() {
               lineHeight: 18,
             }}
           >
-            {t("offline.intro")}{"\n\n"}{t("offline.unavailable")}
+            {t("offline.intro")}
           </Text>
         </GlassCard>
         {/* Footer note — mirrors .note from the mock */}

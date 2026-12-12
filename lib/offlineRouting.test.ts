@@ -4,7 +4,7 @@ import { classifyPath, routeGeneration, type GenClass, type Route } from "./offl
 describe("classifyPath", () => {
   it("mobile Ask (/research/cascade) is a single-shot helper, not a server run", () => {
     // One prompt in, one answer out — no agent loop, no tools. So offline
-    // mode may route it on-device instead of blocking the Chat screen, and it
+    // mode treats it as an AI request to block, and it
     // must never be misread as "unknown-write" (which would dev-warn as a leak).
     expect(classifyPath("/research/cascade", "POST", true)).toBe("single-shot");
   });
@@ -61,48 +61,37 @@ describe("routeGeneration — AI request blocking", () => {
 
   it("offline OFF: everything goes to the cloud (unchanged behavior)", () => {
     for (const cls of CLASSES) {
-      for (const onDeviceAvailable of [true, false]) {
-        expect(routeGeneration({ offlineMode: false, onDeviceAvailable, cls })).toBe<Route>("cloud");
-      }
+      expect(routeGeneration({ offlineMode: false, cls })).toBe<Route>("cloud");
     }
   });
 
   it("offline ON + infra: ALWAYS cloud — login/refresh/reads must keep working offline", () => {
-    expect(routeGeneration({ offlineMode: true, onDeviceAvailable: false, cls: "infra" })).toBe("cloud");
-    expect(routeGeneration({ offlineMode: true, onDeviceAvailable: true, cls: "infra" })).toBe("cloud");
+    expect(routeGeneration({ offlineMode: true, cls: "infra" })).toBe("cloud");
   });
 
-  it("offline ON + server-run: BLOCKED (server-orchestrated runs cannot go on-device)", () => {
-    expect(routeGeneration({ offlineMode: true, onDeviceAvailable: false, cls: "server-run" })).toBe("blocked");
-    expect(routeGeneration({ offlineMode: true, onDeviceAvailable: true, cls: "server-run" })).toBe("blocked");
+  it("offline ON + server-run: BLOCKED ", () => {
+    expect(routeGeneration({ offlineMode: true, cls: "server-run" })).toBe("blocked");
   });
 
-  it("offline ON + single-shot + backend available: routes on-device", () => {
-    expect(routeGeneration({ offlineMode: true, onDeviceAvailable: true, cls: "single-shot" })).toBe("on-device");
-  });
-
-  it("offline ON + single-shot + NO backend blocks the request", () => {
-    const r = routeGeneration({ offlineMode: true, onDeviceAvailable: false, cls: "single-shot" });
+  it("offline ON + single-shot blocks the request", () => {
+    const r = routeGeneration({ offlineMode: true, cls: "single-shot" });
     expect(r).toBe("blocked");
     expect(r).not.toBe("cloud");
   });
 
-  it("offline ON + unknown-write blocks regardless of native availability", () => {
-    expect(routeGeneration({ offlineMode: true, onDeviceAvailable: false, cls: "unknown-write" })).toBe("blocked");
-    expect(routeGeneration({ offlineMode: true, onDeviceAvailable: true, cls: "unknown-write" })).toBe("blocked");
+  it("offline ON + unknown-write blocks", () => {
+    expect(routeGeneration({ offlineMode: true, cls: "unknown-write" })).toBe("blocked");
   });
 
   it("INVARIANT: while offline ON, no class silently reaches the cloud", () => {
     // Reads and specifically inventoried non-generative writes retain network
     // access. AI and unrecognized mutations require a separate explicit action.
     for (const cls of CLASSES) {
-      for (const onDeviceAvailable of [true, false]) {
-        const r = routeGeneration({ offlineMode: true, onDeviceAvailable, cls });
-        if (cls === "infra") {
-          expect(r).toBe("cloud");
-        } else {
-          expect(r).not.toBe("cloud"); // AI/unknown-write must never silent-cloud
-        }
+      const r = routeGeneration({ offlineMode: true, cls });
+      if (cls === "infra") {
+        expect(r).toBe("cloud");
+      } else {
+        expect(r).not.toBe("cloud"); // AI/unknown-write must never silent-cloud
       }
     }
   });

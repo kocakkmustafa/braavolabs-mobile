@@ -85,7 +85,6 @@ const messages: Record<string, string> = {
   "offline.cloudRunTitle": "发送此项操作？",
   "offline.cloudRunBody": "此项操作需要连接服务器。这次是否发送？",
   "offline.runInCloud": "本次发送",
-  "offline.unavailable": "此版本不支持设备端 AI。",
   "offline.footer": "账户和工作区访问、内容举报、通知及购买仍会使用互联网。已有运行和计划中的自动化会继续执行。",
   "settings.notifications": "通知",
   "settings.deleteAccount": "删除账户",

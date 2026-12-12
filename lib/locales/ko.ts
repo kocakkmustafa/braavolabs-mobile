@@ -85,7 +85,6 @@ const messages: Record<string, string> = {
   "offline.cloudRunTitle": "이 작업을 전송할까요?",
   "offline.cloudRunBody": "이 작업에는 서버 연결이 필요합니다. 이번에 전송할까요?",
   "offline.runInCloud": "이번에 전송",
-  "offline.unavailable": "이 버전에서는 기기 내 AI를 사용할 수 없습니다.",
   "offline.footer": "계정 및 워크스페이스 접근, 콘텐츠 신고, 알림, 구매에는 계속 인터넷이 사용됩니다. 기존 실행과 예약된 자동화는 계속 진행됩니다.",
   "settings.notifications": "알림",
   "settings.deleteAccount": "계정 삭제",

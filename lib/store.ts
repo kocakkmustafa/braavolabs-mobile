@@ -35,13 +35,11 @@ interface AppState {
   user: { id: string; email: string; name: string | null } | null;
   hydrated: boolean;
   /**
-   * Offline / on-device mode. When true, apiFetch (via lib/offlineRouting)
-   * BLOCKS server-orchestrated runs and routes single-shot AI helpers to the
-   * on-device model (Gemma via the lib/onDeviceLLM seam) when a native backend
-   * is available — otherwise it surfaces an honest "still routing via cloud"
-   * state rather than a SILENT cloud egress. A cost + privacy switch. It's a
-   * device preference, not session state, so clearAuth() leaves it untouched
-   * on logout.
+   * Block-new-AI-requests preference. When true, apiFetch (via
+   * lib/offlineRouting) BLOCKS server-orchestrated runs and single-shot AI
+   * helpers rather than silently sending them to the cloud. There is no local
+   * inference. It's a device preference, not session state, so clearAuth()
+   * leaves it untouched on logout.
    */
   offlineMode: boolean;
   /**

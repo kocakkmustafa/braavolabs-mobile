@@ -47,7 +47,7 @@ describe("mobile Ask selected API adapter", () => {
   });
   it("blocks selected inference before fetch and never substitutes an on-device model", async () => {
     const cls = classifyPath("/research/cascade/selected", "POST", true);
-    expect(routeGeneration({ cls, offlineMode: true, onDeviceAvailable: true })).toBe("blocked");
+    expect(routeGeneration({ cls, offlineMode: true })).toBe("blocked");
     setOfflineModeAccessor(() => true);
     await expect(api.selectedCascade("synthetic-token", "question", choice)).rejects.toBeInstanceOf(OfflineBlockedError);
     expect(fetcher).not.toHaveBeenCalled();

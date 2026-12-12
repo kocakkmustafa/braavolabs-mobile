@@ -85,7 +85,6 @@ const messages: Record<string, string> = {
   "offline.cloudRunTitle": "Kirim tindakan ini?",
   "offline.cloudRunBody": "Tindakan ini memerlukan koneksi server. Kirim kali ini?",
   "offline.runInCloud": "Kirim kali ini",
-  "offline.unavailable": "AI di perangkat tidak tersedia dalam versi ini.",
   "offline.footer": "Akses akun dan ruang kerja, laporan konten, notifikasi, dan pembelian tetap menggunakan internet. Proses yang sedang berjalan dan otomatisasi terjadwal tetap berlanjut.",
   "settings.notifications": "Notifikasi",
   "settings.deleteAccount": "Hapus akun",
