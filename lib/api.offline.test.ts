@@ -3,8 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 /**
  * api.ts -> ./i18n -> react-native (Flow-typed source) cannot be parsed by the
  * node-env test runner. api.ts's ONLY react-native chain is through ./i18n, so
- * mocking t() fully severs it — no RN transform needed. (offlineRouting.ts and
- * onDeviceLLM.ts, api.ts's other imports, are pure and import nothing native.)
+ * mocking t() fully severs it — no RN transform needed. (offlineRouting.ts, api.ts's
+ * other import, is pure and import nothing native.)
  */
 vi.mock("./i18n", () => ({ t: (k: string) => k }));
 

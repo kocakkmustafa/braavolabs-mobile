@@ -85,7 +85,6 @@ const messages: Record<string, string> = {
   "offline.cloudRunTitle": "Inviare questa azione?",
   "offline.cloudRunBody": "Questa azione richiede una connessione al server. Inviarla questa volta?",
   "offline.runInCloud": "Invia questa volta",
-  "offline.unavailable": "L’AI sul dispositivo non è disponibile in questa versione.",
   "offline.footer": "L’accesso ad account e spazi di lavoro, le segnalazioni, le notifiche e gli acquisti continuano a usare Internet. Le esecuzioni e le automazioni pianificate esistenti continuano.",
   "settings.notifications": "Notifiche",
   "settings.deleteAccount": "Elimina account",

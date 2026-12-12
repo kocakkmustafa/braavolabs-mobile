@@ -85,7 +85,6 @@ const ptBR: Record<string, string> = {
   "offline.cloudRunTitle": "Enviar esta ação?",
   "offline.cloudRunBody": "Esta ação precisa de uma conexão com o servidor. Enviar desta vez?",
   "offline.runInCloud": "Enviar desta vez",
-  "offline.unavailable": "A IA no dispositivo não está disponível nesta versão.",
   "offline.footer": "O acesso à conta e aos espaços de trabalho, as denúncias de conteúdo, as notificações e as compras continuam usando a internet. Execuções existentes e automações agendadas continuam.",
   "settings.notifications": "Notificações",
   "settings.deleteAccount": "Excluir conta",

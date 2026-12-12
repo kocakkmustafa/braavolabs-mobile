@@ -15,12 +15,11 @@ your workspaces, workflows, approvals and risk events on the go.
   **steer the agent** (inject guidance), and **answer an `ask_user`
   question** to resume it — all from your pocket.
 - **Push deep-links** — a run notification opens straight to that run.
-- **Offline / on-device mode** — Settings → Offline blocks AI-generation and
+- **Block new AI requests** — Settings → Offline blocks AI-generation and
   agent-run requests. Account/workspace reads and allowed non-generative actions
   retain network access; push, telemetry, billing and updates are outside this
   control. A blocked AI request requires explicit per-request cloud consent.
-  `lib/onDeviceLLM` provides a local inference interface, but this source does
-  not include a native model binding. An EAS build alone does not add one.
+  The app does not run AI models on the device.
 - **Workspace terminology** + i18n across all 14 locales (tr, en, es-419, pt-BR, de, fr, ja, ar, it, ko, id, pl, hi, zh-Hans; `lib/localeRegistry.ts`).
 
 ## Stack

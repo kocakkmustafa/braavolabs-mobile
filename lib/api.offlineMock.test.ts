@@ -18,13 +18,4 @@ describe("offline policy before mock dispatch", () => {
     }
     expect(fetch).not.toHaveBeenCalled();
   });
-
-  it("does not mistake a registered but unwired native backend for working generation", async () => {
-    const { apiFetch, OfflineBlockedError, setOfflineModeAccessor } = await import("./api");
-    const { registerOnDeviceBackend } = await import("./onDeviceLLM");
-    registerOnDeviceBackend({ ready: async () => true, generate: vi.fn() });
-    setOfflineModeAccessor(() => true);
-    await expect(apiFetch("/research/cascade", { method: "POST" })).rejects.toBeInstanceOf(OfflineBlockedError);
-    expect(fetch).not.toHaveBeenCalled();
-  });
 });

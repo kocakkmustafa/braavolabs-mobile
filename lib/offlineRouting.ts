@@ -6,15 +6,12 @@
  */
 export type GenClass = "server-run" | "single-shot" | "infra" | "unknown-write";
 
-/**
- * The on-device route is a dormant integration seam, not proof of working
- * inference. apiFetch must refuse cloud dispatch until local dispatch exists.
- */
-export type Route = "cloud" | "on-device" | "blocked";
+/** There is no local inference: AI requests are either sent or blocked. */
+export type Route = "cloud" | "blocked";
 
 /** Server-orchestrated agent-run endpoints (see api.ts). */
 const SERVER_RUN_PATTERNS: RegExp[] = [
-  // An explicit tenant model must never be substituted with an on-device model.
+  // An explicit tenant model must never be substituted with another model.
   /^\/research\/cascade\/selected$/,
   /^\/pipelines\/[^/]+\/run$/, //        triggerRun     (POST)
   /^\/runs\/[^/]+\/steer$/, //           steerRun       (POST)
@@ -29,7 +26,7 @@ const SERVER_RUN_PATTERNS: RegExp[] = [
   /^\/relay\/sessions\/[^/]+\/commands$/,
 ];
 
-/** Single-shot text helpers that COULD run on-device. */
+/** Single-shot text helpers that (AI generation). */
 const SINGLE_SHOT_PATTERNS: RegExp[] = [
   /^\/runs\/[^/]+\/explain$/, //         explainRun     (POST)
   // Mobile Ask (UM4): a single prompt in, one answer out — no agent loop, no
@@ -94,10 +91,8 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
 
 export function routeGeneration(a: {
   offlineMode: boolean;
-  onDeviceAvailable: boolean;
   cls: GenClass;
 }): Route {
   if (!a.offlineMode || a.cls === "infra") return "cloud";
-  if (a.cls === "single-shot" && a.onDeviceAvailable) return "on-device";
   return "blocked";
 }

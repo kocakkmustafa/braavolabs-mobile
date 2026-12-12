@@ -77,7 +77,6 @@ export function isCanonicalPaidPlan(plan: unknown): plan is CanonicalPaidPlan {
   return typeof plan === "string" && CANONICAL_PAID_PLAN_SET.has(plan);
 }
 import { classifyPath, routeGeneration } from "./offlineRouting";
-import { isOnDeviceAvailable } from "./onDeviceLLM";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
 import { assertApiBaseTrusted } from "./apiHostTrust";
 import { parseAskOptions, parseAskSelection, parseSelectedAskAnswer, type AskSelection } from "./askSelection";
@@ -293,7 +292,6 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     if (options.forceCloud || !(offlineModeAccessor?.() ?? false)) return;
     const route = routeGeneration({
       offlineMode: true,
-      onDeviceAvailable: isOnDeviceAvailable(),
       cls: classifyPath(path, options.method ?? "GET", options.body != null),
     });
     if (route !== "cloud") throw new OfflineBlockedError(path);
