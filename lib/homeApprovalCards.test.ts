@@ -93,3 +93,24 @@ describe("home waiting card: an unknown type only opens the detail", () => {
     expect(el.props.onDeny).toBeUndefined();
   });
 });
+
+describe("home waiting card: expired approval (BRA-322, flag on)", () => {
+  it("draws only Open, no Approve / Deny, and the expired label", async () => {
+    const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
+    h.decisionQueueV2 = true;
+    h.row = { ...h.row, type: "SPEND", expiresAt: "2000-01-01T00:00:00Z" };
+    await h.mount();
+    expect(labels(h)).toEqual(["approvals.openDetails"]);
+    const el = cardEl(h);
+    expect(el.props.expired).toBe(true);
+    expect(el.props.onApprove).toBeUndefined();
+    expect(nodes(el.type(el.props)).some((n) => text(n) === "approvals.expired")).toBe(true);
+  });
+
+  it("flag off: the same row still shows Approve / Deny (behaviour unchanged)", async () => {
+    const h = await mountWith("SPEND");
+    h.row = { ...h.row, expiresAt: "2000-01-01T00:00:00Z" };
+    h.render();
+    expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
+  });
+});

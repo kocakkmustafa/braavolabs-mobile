@@ -113,3 +113,48 @@ const DECIDE_FAILURE_KEYS = {
 export function decideFailureKey(kind: DecideFailureKind): (typeof DECIDE_FAILURE_KEYS)[Exclude<DecideFailureKind, "other">] | null {
   return kind === "other" ? null : DECIDE_FAILURE_KEYS[kind];
 }
+
+// ── BRA-320 / BRA-322: the home "Waiting for you" cards ──
+
+export type HomeApprovalCard<T> = { approval: T; kind: ApprovalCardKind; expired: boolean };
+
+/**
+ * Which pending approvals the home screen shows, in order. Live decide/answer cards first (server
+ * order kept), then types this build cannot describe, then expired ones (they offer no decision, so
+ * they never take a slot from a live card). At most `limit`. `expiry` false (DECISION_QUEUE_V2 off)
+ * treats nothing as expired. The server has the last word on expiry (409); this is display only.
+ */
+export function homeApprovalCards<T extends { type?: string | null; status?: string | null; expiresAt?: string | null }>(
+  approvals: readonly T[],
+  now: number,
+  limit = 3,
+  expiry = true,
+): HomeApprovalCard<T>[] {
+  const rank = (c: HomeApprovalCard<T>) => (c.expired ? 2 : c.kind === "open" ? 1 : 0);
+  return approvals
+    .map((approval) => ({
+      approval,
+      kind: approvalCardKind(approval),
+      expired: expiry && approvalExpiry(approval, now).kind === "expired",
+    }))
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i)
+    .map(({ c }) => c)
+    .slice(0, Math.max(0, limit));
+}
+
+/** What the home card draws: an expired approval can only be opened, never decided or answered. */
+export function homeCardMode(kind: ApprovalCardKind, expired: boolean): ApprovalCardKind {
+  return expired ? "open" : kind;
+}
+
+/** i18n key for a decide failure on the home card; null = use the generic `dashboard.decideFailed` text. */
+export function homeDecideErrorKey(e: unknown, expiryEnabled: boolean): ReturnType<typeof decideFailureKey> {
+  return expiryEnabled ? decideFailureKey(decideFailureKind(e)) : null;
+}
+
+/** Accessibility label for a card button: the action plus which approval it acts on. */
+export function approvalActionLabel(action: string, title: string | null | undefined): string {
+  const name = (title ?? "").trim();
+  return name ? `${action}: ${name}` : action;
+}
