@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadAuthority, validate, validateStoreForms, draftVersionWithinApp } = require('./check-store-preparation.cjs');
+const { loadAuthority, validate, validateStoreForms, draftVersionWithinApp, parseSentryPod } = require('./check-store-preparation.cjs');
 const root = path.resolve(__dirname, '..');
 const originalCopy = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/listing-draft.json'), 'utf8'));
 const originalPrivacy = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/privacy-draft.json'), 'utf8'));
@@ -93,4 +93,12 @@ test('Data Safety draft claiming a version ahead of app.json is detected', () =>
 test('Data Safety draft for another package is detected', () => {
   const p = structuredClone(originalPlay); p.packageName = 'com.example.other';
   assert.ok(validateStoreForms(p, originalIap, authority).some(x => x.id === 'play.identity' && !x.pass));
+});
+test('native Sentry SDK is read from both podspec layouts and a missing pin fails loudly', () => {
+  assert.deepEqual(parseSentryPod("  s.dependency 'Sentry/HybridSDK', '8.56.1'\n"), { pod: 'Sentry/HybridSDK', version: '8.56.1' });
+  assert.deepEqual(parseSentryPod("  sentry_cocoa_version = '9.29.3'\n"), { pod: 'Sentry', version: '9.29.3' });
+  assert.throws(() => parseSentryPod("s.dependency 'React-Core'\n"), /native Sentry SDK version not found/);
+});
+test('native SDK pod change invalidates the old privacy draft', () => {
+  assert.ok(validate(originalCopy, originalPrivacy, { ...authority, sentryPod: 'Sentry/HybridSDK' }).some(x => x.id === 'privacy.pinnedSdk' && !x.pass));
 });

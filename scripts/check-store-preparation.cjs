@@ -2,19 +2,31 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+// The native Sentry SDK the iOS build pulls in. @sentry/react-native 7.x pinned the
+// `Sentry/HybridSDK` CocoaPod; 8.x stages the sentry-cocoa xcframework from
+// `sentry_cocoa_version` (the `Sentry` pod left CocoaPods trunk after 9.19.1).
+function parseSentryPod(podspec) {
+  const hybrid = podspec.match(/dependency 'Sentry\/HybridSDK', '([^']+)'/);
+  if (hybrid) return { pod: 'Sentry/HybridSDK', version: hybrid[1] };
+  const xcframework = podspec.match(/^\s*sentry_cocoa_version\s*=\s*'([^']+)'/m);
+  if (xcframework) return { pod: 'Sentry', version: xcframework[1] };
+  throw new Error('RNSentry.podspec: native Sentry SDK version not found');
+}
 function loadAuthority(root) {
   const read = p => fs.readFileSync(path.join(root, p), 'utf8');
   const app = JSON.parse(read('app.json')).expo;
   const iap = read('lib/iap.ts');
   const newBlock = iap.match(/NEW_SALE_SUBSCRIPTION_SKUS\s*=\s*\[([\s\S]*?)\]/)[1];
   const legacyBlock = iap.split('export const LEGACY_SUBSCRIPTION_SKU_MAP')[1].split('};')[0];
+  const sentry = parseSentryPod(read('node_modules/@sentry/react-native/RNSentry.podspec'));
   return {
     bundleId: app.ios.bundleIdentifier, version: app.version,
     newSale: [...newBlock.matchAll(/"(com\.braavolabs\.[^"]+)"/g)].map(x => x[1]),
     restoreOnly: [...legacyBlock.matchAll(/"(com\.braavolabs\.[^"]+)":/g)].map(x => x[1]),
     appTypes: app.ios.privacyManifests.NSPrivacyCollectedDataTypes.map(x => x.NSPrivacyCollectedDataType),
     appManifestSha256: crypto.createHash('sha256').update(read('PrivacyInfo.xcprivacy')).digest('hex'),
-    sentryPodVersion: read('node_modules/@sentry/react-native/RNSentry.podspec').match(/dependency 'Sentry\/HybridSDK', '([^']+)'/)[1],
+    sentryPod: sentry.pod,
+    sentryPodVersion: sentry.version,
     androidPackage: app.android.package,
     androidPermissions: app.android.permissions,
     androidBlocked: app.android.blockedPermissions,
@@ -68,7 +80,7 @@ function validate(copy, privacy, authority) {
     add(`${locale}.noFixedPrices`, !/[$€£₺]\s*\d/.test(JSON.stringify(value)));
   }
   add('privacy.sourceManifestHash', privacy.appManifestSha256 === authority.appManifestSha256);
-  add('privacy.pinnedSdk', privacy.sdk.pod === 'Sentry/HybridSDK' && privacy.sdk.version === authority.sentryPodVersion && /^[a-f0-9]{64}$/.test(privacy.sdk.manifestSha256));
+  add('privacy.pinnedSdk', privacy.sdk.pod === authority.sentryPod && privacy.sdk.version === authority.sentryPodVersion && /^[a-f0-9]{64}$/.test(privacy.sdk.manifestSha256));
   const union = [...new Set([...authority.appTypes, ...privacy.sdk.collectedTypes])];
   add('privacy.sourceAndSdkCoverage', same(privacy.categories.map(x => x.type), union));
   add('privacy.noDuplicateTypes', new Set(privacy.categories.map(x => x.type)).size === privacy.categories.length);
@@ -108,7 +120,7 @@ function validateStoreForms(play, iap, authority) {
   add('iap.declaration.clientAndPortal', price.clientHardcodesPrice === false && !authority.iapSourceHasPrice && iap.portalWritten === false);
   return checks;
 }
-module.exports = { loadAuthority, validate, validateStoreForms, draftVersionWithinApp };
+module.exports = { loadAuthority, validate, validateStoreForms, draftVersionWithinApp, parseSentryPod };
 if (require.main === module) {
   const root = path.resolve(__dirname, '..');
   const copy = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/listing-draft.json'), 'utf8'));
