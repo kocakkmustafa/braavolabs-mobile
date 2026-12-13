@@ -122,6 +122,7 @@ export default function LoginScreen() {
     const res = await api.loginWithGithub({
       code: r.code,
       redirectUri: r.redirectUri,
+      codeVerifier: r.codeVerifier,
     });
     completeAuth(res, session);
   };
