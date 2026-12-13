@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DECISION_QUEUE_V2 } from "./decisionQueueConfig";
-import { approvalExpiry, decideFailureKey, decideFailureKind, expiryLabel, remainingTime } from "./decisionQueue";
+import { approvalExpiry, decideFailureKey, decideFailureKind, expiryAnnouncement, expiryLabel, expiryStage, homeExpiryKey, refreshExpiry, remainingTime } from "./decisionQueue";
 
 // BRA-241 PR-2: show when a waiting approval will be rejected automatically, and turn the
 // server's 409 answers into one clear, localized message. Both sit behind DECISION_QUEUE_V2.
@@ -27,14 +27,14 @@ describe("approvalExpiry", () => {
     expect(approvalExpiry({ expiresAt: "2026-12-05T16:00:00Z" }, NOW)).toEqual({ kind: "active", expiresAt: "2026-12-05T16:00:00Z" });
   });
 
-  it("a past or exactly-now expiresAt is expired (the server rejects the decision with 409)", () => {
-    expect(approvalExpiry({ expiresAt: "2026-12-05T11:59:59Z" }, NOW)).toEqual({ kind: "expired" });
-    expect(approvalExpiry({ expiresAt: "2026-12-05T12:00:00Z" }, NOW)).toEqual({ kind: "expired" });
+  it("a past or exactly-now expiresAt is only clock-expired: the phone clock never closes a decision", () => {
+    expect(approvalExpiry({ expiresAt: "2026-12-05T11:59:59Z" }, NOW)).toEqual({ kind: "clock-expired" });
+    expect(approvalExpiry({ expiresAt: "2026-12-05T12:00:00Z" }, NOW)).toEqual({ kind: "clock-expired" });
   });
 
-  it("status EXPIRED is expired whatever the clock says", () => {
-    expect(approvalExpiry({ status: "EXPIRED", expiresAt: "2099-01-01T00:00:00Z" }, NOW)).toEqual({ kind: "expired" });
-    expect(approvalExpiry({ status: "EXPIRED" }, NOW)).toEqual({ kind: "expired" });
+  it("status EXPIRED is server-expired whatever the clock says", () => {
+    expect(approvalExpiry({ status: "EXPIRED", expiresAt: "2099-01-01T00:00:00Z" }, NOW)).toEqual({ kind: "server-expired" });
+    expect(approvalExpiry({ status: "EXPIRED" }, NOW)).toEqual({ kind: "server-expired" });
   });
 });
 
@@ -96,8 +96,9 @@ describe("remainingTime (rounds down so the screen never promises more time than
 describe("expiryLabel (what the card says; the screen only translates it)", () => {
   const active = (ms: number) => ({ kind: "active", expiresAt: new Date(NOW + ms).toISOString() }) as const;
 
-  it("expired says so", () => {
-    expect(expiryLabel({ kind: "expired" }, NOW)).toEqual({ key: "approvals.expired" });
+  it("server-expired says so; clock-expired only says 'probably' (the server decides)", () => {
+    expect(expiryLabel({ kind: "server-expired" }, NOW)).toEqual({ key: "approvals.expired" });
+    expect(expiryLabel({ kind: "clock-expired" }, NOW)).toEqual({ key: "approvals.expiredProbably" });
   });
 
   it("active names the remaining time with the shared time.in* key", () => {
@@ -106,9 +107,68 @@ describe("expiryLabel (what the card says; the screen only translates it)", () =
     expect(expiryLabel(active(72 * 3_600_000), NOW)).toEqual({ key: "approvals.expiresIn", unitKey: "time.inDays", n: 3 });
   });
 
-  it("none says nothing; an active row whose time just ran out says nothing until the next refresh", () => {
+  it("none says nothing; an active row whose time just ran out says 'probably expired'", () => {
     expect(expiryLabel({ kind: "none" }, NOW)).toBeNull();
-    expect(expiryLabel({ kind: "active", expiresAt: new Date(NOW - 1000).toISOString() }, NOW)).toBeNull();
+    expect(expiryLabel({ kind: "active", expiresAt: new Date(NOW - 1000).toISOString() }, NOW)).toEqual({ key: "approvals.expiredProbably" });
+  });
+});
+
+describe("refreshExpiry (the card's own ticking clock)", () => {
+  it("an active expiry that passed becomes clock-expired, never server-expired", () => {
+    expect(refreshExpiry({ kind: "active", expiresAt: new Date(NOW - 1000).toISOString() }, NOW)).toEqual({ kind: "clock-expired" });
+    const future = { kind: "active", expiresAt: new Date(NOW + 1000).toISOString() } as const;
+    expect(refreshExpiry(future, NOW)).toEqual(future);
+    expect(refreshExpiry({ kind: "server-expired" }, NOW)).toEqual({ kind: "server-expired" });
+    expect(refreshExpiry({ kind: "none" }, NOW)).toEqual({ kind: "none" });
+  });
+});
+
+describe("expiryStage and expiryAnnouncement (iOS VoiceOver: announce once per boundary, never every second)", () => {
+  const at = (ms: number) => ({ kind: "active", expiresAt: new Date(NOW + ms).toISOString() }) as const;
+  const HOUR = 3_600_000;
+
+  it("stage follows the unit shown, then 'probably-expired', then 'expired'", () => {
+    expect(expiryStage({ kind: "none" }, NOW)).toBe("none");
+    expect(expiryStage(at(72 * HOUR), NOW)).toBe("days");
+    expect(expiryStage(at(5 * HOUR), NOW)).toBe("hours");
+    expect(expiryStage(at(5 * 60_000), NOW)).toBe("minutes");
+    expect(expiryStage(at(-1000), NOW)).toBe("probably-expired");
+    expect(expiryStage({ kind: "clock-expired" }, NOW)).toBe("probably-expired");
+    expect(expiryStage({ kind: "server-expired" }, NOW)).toBe("expired");
+  });
+
+  it("the first render never announces", () => {
+    expect(expiryAnnouncement(null, "hours", at(5 * HOUR), NOW)).toBeNull();
+  });
+
+  it("the same stage never announces again (a ticking second changes nothing)", () => {
+    expect(expiryAnnouncement("minutes", "minutes", at(4 * 60_000), NOW)).toBeNull();
+  });
+
+  it("crossing a boundary announces the new label once", () => {
+    expect(expiryAnnouncement("hours", "minutes", at(50 * 60_000), NOW)).toEqual({ key: "approvals.expiresIn", unitKey: "time.inMinutes", n: 50 });
+    expect(expiryAnnouncement("minutes", "probably-expired", { kind: "clock-expired" }, NOW)).toEqual({ key: "approvals.expiredProbably" });
+    expect(expiryAnnouncement("probably-expired", "expired", { kind: "server-expired" }, NOW)).toEqual({ key: "approvals.expired" });
+  });
+
+  it("no announcement when the stage becomes none", () => {
+    expect(expiryAnnouncement("hours", "none", { kind: "none" }, NOW)).toBeNull();
+  });
+});
+
+describe("homeExpiryKey (home card note: the clock only warns, flag on only)", () => {
+  const f = (v2: boolean, serverExpired: boolean, clockExpired: boolean) => ({ v2, serverExpired, clockExpired });
+  it("server-expired shows 'expired' with the flag on or off (today's behaviour)", () => {
+    expect(homeExpiryKey(f(true, true, false))).toBe("approvals.expired");
+    expect(homeExpiryKey(f(false, true, false))).toBe("approvals.expired");
+  });
+  it("clock-expired shows 'probably expired' only with the flag on", () => {
+    expect(homeExpiryKey(f(true, false, true))).toBe("approvals.expiredProbably");
+    expect(homeExpiryKey(f(false, false, true))).toBeNull();
+  });
+  it("live shows nothing", () => {
+    expect(homeExpiryKey(f(true, false, false))).toBeNull();
+    expect(homeExpiryKey(f(false, false, false))).toBeNull();
   });
 });
 

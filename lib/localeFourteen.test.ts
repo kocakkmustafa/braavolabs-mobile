@@ -19,6 +19,18 @@ describe("actual fourteen-locale lookup, cardinal and display contracts", () => 
     expect(compactNumber(undefined)).toBe("—"); expect(formatDate("bad")).toBe("—");
     expect(formatDate("2026-10-20T12:00:00Z", { timeZone: "UTC" })).toBe(new Date("2026-10-20T12:00:00Z").toLocaleDateString(locale, { timeZone: "UTC" }));
   });
+  it.each(SUPPORTED_LOCALES)("%s has the BRA-539 expiry keys, translated (not the English text)", locale => {
+    setLocale("en", { persist: false });
+    const en = { warn: t("approvals.expiredProbably"), soon: t("approvals.expiresIn", { time: "X" }) };
+    expect(en.warn).not.toBe("approvals.expiredProbably");
+    setLocale(locale, { persist: false });
+    expect(t("approvals.expiredProbably")).not.toBe("approvals.expiredProbably");
+    expect(t("approvals.expiresIn", { time: "X" })).toContain("X");
+    if (locale !== "en") {
+      expect(t("approvals.expiredProbably")).not.toBe(en.warn);
+      expect(t("approvals.expiresIn", { time: "X" })).not.toBe(en.soon);
+    }
+  });
   it.each([[0,"many"],[1,"one"],[2,"few"],[5,"many"],[12,"many"],[21,"many"],[22,"few"],[1.5,"other"]] as const)("Polish %s is %s in Intl and fallback", (n, category) => {
     expect(cardinalCategory("pl", n)).toBe(category);
     vi.stubGlobal("Intl", {}); expect(cardinalCategory("pl", n)).toBe(category);

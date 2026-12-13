@@ -34,18 +34,20 @@ describe("homeApprovalCards", () => {
   it("server-EXPIRED goes last, after unknown types, with the flag on or off", () => {
     const list = [mk("x2", "SPEND", { status: "EXPIRED" }), mk("u", "FUTURE_KIND"), mk("live", "SPEND")];
     for (const v2 of [true, false]) {
-      const out = homeApprovalCards(list, NOW, 3, v2);
+      const out = homeApprovalCards(list, NOW, 3);
       expect(ids(out)).toEqual(["live", "u", "x2"]);
       expect(out.map((c) => c.serverExpired)).toEqual([false, false, true]);
     }
   });
 
-  it("clock-expired (past expiresAt, status not EXPIRED): flag on goes last, flag off stays live in place", () => {
+  it("clock-expired (past expiresAt, status not EXPIRED) keeps its place with the flag on or off: the phone clock closes nothing", () => {
     const list = [mk("x1", "SPEND", { expiresAt: PAST }), mk("u", "FUTURE_KIND"), mk("live", "SPEND", { expiresAt: FUTURE })];
-    expect(ids(homeApprovalCards(list, NOW, 3, true))).toEqual(["live", "u", "x1"]);
-    const off = homeApprovalCards(list, NOW, 3, false);
-    expect(ids(off)).toEqual(["x1", "live", "u"]);
-    expect(off.every((c) => !c.serverExpired)).toBe(true);
+    for (const v2 of [true, false]) {
+      const out = homeApprovalCards(list, NOW, 3);
+      expect(ids(out)).toEqual(["x1", "live", "u"]);
+      expect(out.every((c) => !c.serverExpired)).toBe(true);
+      expect(out[0].clockExpired).toBe(true);
+    }
   });
 
   it("default is the safe one: a clock-only expiry stays live when v2 is not passed", () => {
@@ -68,7 +70,7 @@ describe("homeCardMode (what buttons a card draws): flag x server-expired / cloc
   const cases: [string, boolean, boolean, boolean, string][] = [
     // [name, v2, serverExpired, clockExpired, mode for a decide card]
     ["v2 on, server expired", true, true, false, "open"],
-    ["v2 on, clock expired", true, false, true, "open"],
+    ["v2 on, clock expired (warns, server decides)", true, false, true, "decide"],
     ["v2 on, live", true, false, false, "decide"],
     ["v2 off, server expired", false, true, false, "open"],
     ["v2 off, clock expired (server decides)", false, false, true, "decide"],
