@@ -20,6 +20,7 @@ const tabCount = (h: any) => {
   const tabs = find(h, (n) => Array.isArray(n.props?.options) && n.props.options.some((o: any) => o.value === "needs_approval"));
   return tabs.props.options.find((o: any) => o.value === "needs_approval").count;
 };
+const subtitle = (h: any) => { h.render(); return find(h, (n) => typeof n.props?.subtitle === "string").props.subtitle as string; };
 const card = (h: any) => find(h, (n) => n.props?.approval?.id === h.row.id);
 const future = new Date(Date.now() + 4 * 3600_000).toISOString();
 const past = new Date(Date.now() - 3600_000).toISOString();
@@ -133,6 +134,28 @@ describe("flag ON", () => {
     h.row = { ...h.row, status: "EXPIRED" };
     await h.mount();
     expect(tabCount(h)).toBe(0);
+  });
+
+  it("header total: a server-EXPIRED approval's amount is not in 'awaiting your call' (flag on); flag off keeps it", async () => {
+    const on = await mountWith("SPEND", future, { decisionQueueV2: true });
+    on.row = { ...on.row, status: "EXPIRED", amountUsd: 5 };
+    await on.mount();
+    expect(subtitle(on)).toBe("approvals.subtitle");
+    const off = await mountWith("SPEND", future);
+    off.row = { ...off.row, status: "EXPIRED", amountUsd: 5 };
+    await off.mount();
+    expect(subtitle(off)).toBe("approvals.awaitingCall");
+  });
+
+  it("header total: a card closed by a 409 drops out of the total too", async () => {
+    const h = await mountWith("SPEND", past, { decisionQueueV2: true, reject: conflict("Approval expired") });
+    h.row = { ...h.row, amountUsd: 5 };
+    await h.mount();
+    expect(subtitle(h)).toBe("approvals.awaitingCall");
+    await h.decide("APPROVED");
+    await tick();
+    h.render();
+    expect(subtitle(h)).toBe("approvals.subtitle");
   });
 
   it("tab count: a clock-expired approval is still counted (the phone clock closes nothing)", async () => {

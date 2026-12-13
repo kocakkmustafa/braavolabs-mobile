@@ -286,11 +286,10 @@ export default function ApprovalsScreen() {
 
   // Flag on: a server-expired card is not waiting for anyone, so it is not in the tab count.
   const isClosed = (a: Approval) => a.status === "EXPIRED" || closedIds.includes(a.id);
-  const pendingCount =
-    groups.status !== "ready" ? undefined
-    : DECISION_QUEUE_V2 ? countApprovals(groups.data.map((g) => ({ ...g, approvals: g.approvals.filter((a) => !isClosed(a)) })))
-    : countApprovals(groups.data);
-  const allPending = groups.status === "ready" ? groups.data.flatMap((g) => g.approvals) : [];
+  // One predicate feeds the tab count and the header total; flag off keeps every row as before.
+  const skip = DECISION_QUEUE_V2 ? isClosed : undefined;
+  const pendingCount = groups.status === "ready" ? countApprovals(groups.data, skip) : undefined;
+  const allPending = groups.status === "ready" ? groups.data.flatMap((g) => g.approvals).filter((a) => !skip?.(a)) : [];
 
   const moreButton = (loading: boolean, failed: boolean, onPress: () => void) => (
     <View style={{ alignItems: "center", marginTop: 12 }}>
@@ -583,13 +582,16 @@ function ApprovalCard({
   // can warn ("probably expired") but never closes a decision: only a server-expired card hides the buttons.
   const [, setTick] = useState(0);
   const lastStage = useRef<ExpiryStage | null>(null);
-  useEffect(() => {
-    if (!DECISION_QUEUE_V2 || expiry.kind !== "active") return;
-    const timer = setInterval(() => setTick((n) => n + 1), 30_000);
-    return () => clearInterval(timer);
-  }, [expiry]);
   const nowMs = Date.now();
   const shown = DECISION_QUEUE_V2 ? refreshExpiry(expiry, nowMs) : expiry;
+  // Keyed on primitives: ticks only while the countdown is running; stops once the card turns clock-expired.
+  const counting = DECISION_QUEUE_V2 && shown.kind === "active";
+  const expiresAt = shown.kind === "active" ? shown.expiresAt : "";
+  useEffect(() => {
+    if (!counting) return;
+    const timer = setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, [counting, expiresAt]);
   const expired = shown.kind === "server-expired";
   const labelText = (l: ExpiryLabel | null) => (!l ? null : l.key === "approvals.expiresIn" ? t(l.key, { time: t(l.unitKey, { n: l.n }) }) : t(l.key));
   const expiryText = labelText(expiryLabel(shown, nowMs));

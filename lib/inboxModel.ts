@@ -193,9 +193,9 @@ export function totalAmount(list: Approval[]): number {
   return list.reduce((s, a) => s + (approvalAmount(a) ?? 0), 0);
 }
 
-/** `excludeExpired` (decision queue v2): a server-EXPIRED approval is no longer waiting for anyone. */
-export function countApprovals(groups: InboxApprovalGroup[], excludeExpired = false): number {
-  return groups.reduce((n, g) => n + (excludeExpired ? g.approvals.filter((a) => a.status !== "EXPIRED").length : g.approvals.length), 0);
+/** `skip` (decision queue v2): rows no longer waiting for anyone (server-closed) are not counted. */
+export function countApprovals(groups: InboxApprovalGroup[], skip?: (a: Approval) => boolean): number {
+  return groups.reduce((n, g) => n + (skip ? g.approvals.filter((a) => !skip(a)).length : g.approvals.length), 0);
 }
 
 /** Aynı kimlikli satırı tekrarlamadan birleştirir (sayfa sınırı kayması). */

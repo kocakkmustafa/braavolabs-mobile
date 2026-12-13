@@ -4125,7 +4125,7 @@ const AR: Dict = {
   "approvals.answerQuestion": "أجب",
   "approvals.expiresIn": "رفض تلقائي {time} (تقريبًا)",
   "approvals.expired": "انتهت المهلة: تم رفض هذا الطلب تلقائيًا",
-  "approvals.expiredProbably": "من المحتمل أن انتهت مهلة هذا الطلب. قد تكون ساعة هاتفك غير دقيقة؛ والقرار للخادم.",
+  "approvals.expiredProbably": "من المحتمل أن تكون مهلة هذا الطلب قد انتهت. قد تكون ساعة هاتفك غير دقيقة؛ والقرار للخادم.",
   "approvals.err.expired": "انتهت مهلة هذا الطلب وتم رفضه.",
   "approvals.err.decided": "تم اتخاذ قرار بشأن هذا الطلب بالفعل.",
   "approvals.err.closed": "أغلق النظام هذا الطلب (توقف التشغيل أو انتهت مهلة الطلب).",

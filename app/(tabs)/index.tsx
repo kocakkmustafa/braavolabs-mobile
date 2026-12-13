@@ -1,5 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Alert,
   Platform,
@@ -56,7 +56,6 @@ import {
   decideFailureKind,
   homeExpiryKey,
   homeApprovalCards,
-  homeCardExpired,
   homeCardMode,
   homeDecideErrorKey,
   type ApprovalCardKind,
@@ -571,6 +570,8 @@ export default function DashboardScreen() {
   const [me, setMe] = useState<UserMe | null>(null);
   const [liveRuns, setLiveRuns] = useState<Run[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
+  // BRA-539 (flag on): ids the server closed with a 409 "Approval expired"; the 15 s poll must not reopen them.
+  const closedIds = useRef<string[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -599,7 +600,7 @@ export default function DashboardScreen() {
         .catch(() => false),
       api
         .listApprovals(token, "PENDING")
-        .then((list) => { setApprovals(list ?? []); return true; })
+        .then((list) => { setApprovals(DECISION_QUEUE_V2 ? (list ?? []).map((a) => (closedIds.current.includes(a.id) ? { ...a, status: "EXPIRED" as const } : a)) : (list ?? [])); return true; })
         .catch(() => false),
     ]);
     setLoaded(true);
@@ -634,6 +635,7 @@ export default function DashboardScreen() {
     request: (id, decision) =>
       withOfflineFallback((opts) => api.decideApproval(token!, id, decision, undefined, opts)).catch((e: unknown) => {
         // BRA-539 (flag on): the server said "Approval expired" to this decision, so the card closes (the next poll refines it).
+        if (DECISION_QUEUE_V2 && decideFailureKind(e) === "expired") closedIds.current.push(id);
         if (DECISION_QUEUE_V2 && decideFailureKind(e) === "expired") setApprovals((prev) => prev.map((a) => (a.id === id ? { ...a, status: "EXPIRED" as const } : a)));
         throw e;
       }),
@@ -904,7 +906,6 @@ export default function DashboardScreen() {
             <SectLabel dotStatus="running">{t("dashboard.awaitingYou")}</SectLabel>
             {homeApprovalCards(approvals, Date.now(), 3).map(({ approval: appr, kind: rawKind, serverExpired, clockExpired }) => {
               const flags = { serverExpired, clockExpired, v2: DECISION_QUEUE_V2 };
-              const expired = homeCardExpired(flags);
               const kind = homeCardMode(rawKind, flags);
               return (
                 <ApprovalCard

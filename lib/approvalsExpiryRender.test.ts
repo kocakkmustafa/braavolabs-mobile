@@ -43,6 +43,7 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
   const effects: { deps?: any[]; cleanup?: unknown }[] = [];
   const announced: string[] = [];
   const intervals: number[] = [];
+  const cleared: number[] = [];
   let cursor = 0, effectCursor = 0;
   const same = (a?: any[], b?: any[]) => !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
   const explicit: Record<string, unknown> = {
@@ -55,7 +56,7 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
       if (!effects[i] || !same(effects[i].deps, deps)) { (effects[i]?.cleanup as any)?.(); effects[i] = { deps, cleanup: fn() }; } },
     Platform: { OS: opts.os ?? "ios" }, AccessibilityInfo: { announceForAccessibility: (s: string) => announced.push(s) },
     DECISION_QUEUE_V2: opts.v2, NO_EXPIRY: { kind: "none" },
-    setInterval: (_fn: unknown, ms: number) => { intervals.push(ms); return intervals.length; }, clearInterval: () => {},
+    setInterval: (_fn: unknown, ms: number) => { intervals.push(ms); return intervals.length; }, clearInterval: (id: number) => { cleared.push(id); },
     approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails,
     currency: (n: number) => `$${n}`, timeAgo: () => "5m ago", radii: {},
     Text: "Text", View: "View", TextInput: "TextInput", Pressable: "Pressable",
@@ -67,7 +68,9 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
   });
   const Card = runInNewContext(`(function(scope){ with (scope) { return (${code}); } })`, { Date, Math, Number, String, Array, Object, JSON, Intl })(scope) as (p: any) => El;
   return {
-    announced, intervals,
+    announced, intervals, cleared,
+    /** The card leaves the screen: every effect cleanup runs. */
+    unmount: () => { for (const e of effects) (e?.cleanup as any)?.(); },
     draw: (props: Record<string, unknown>) => { cursor = 0; effectCursor = 0; return all(Card({ disabled: false, showActions: true, onOpen: () => {}, ...props })); },
   };
 }
@@ -117,6 +120,34 @@ describe("Approvals card, flag ON", () => {
     const m = mountCard({ v2: true });
     m.draw(card(new Date(NOW + 3_600_000).toISOString()));
     expect(m.intervals).toEqual([30_000]);
+  });
+
+  it("removing the card clears its interval (the effect cleanup)", () => {
+    const m = mountCard({ v2: true });
+    m.draw(card(new Date(NOW + 3_600_000).toISOString()));
+    expect(m.cleared).toEqual([]);
+    m.unmount();
+    expect(m.cleared).toEqual([1]);
+  });
+
+  it("the timer effect is keyed on primitives: a new expiry object with the same values keeps the one interval", () => {
+    const m = mountCard({ v2: true });
+    const at = new Date(NOW + 3_600_000).toISOString();
+    m.draw(card(at));
+    m.draw(card(at));
+    expect(m.intervals).toEqual([30_000]);
+    expect(m.cleared).toEqual([]);
+  });
+
+  it("once the card is clock-expired the interval stops and is not restarted", () => {
+    const m = mountCard({ v2: true });
+    const props = card(new Date(NOW + 60_000).toISOString());
+    m.draw(props);
+    expect(m.intervals).toHaveLength(1);
+    vi.setSystemTime(NOW + 120_000);
+    m.draw(props);
+    expect(m.cleared).toEqual([1]);
+    expect(m.intervals).toHaveLength(1);
   });
 
   it("the card moves to the warning by itself when the time passes under it (active -> clock-expired), still decidable", () => {
