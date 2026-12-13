@@ -19,7 +19,7 @@ function deferred<T>() {
 const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 function compile(relative: string) {
   return ts.transpileModule(readFileSync(resolve(process.cwd(), relative), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element" },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: false, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element" },
   }).outputText;
 }
 

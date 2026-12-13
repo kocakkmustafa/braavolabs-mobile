@@ -1,23 +1,23 @@
 # Dependency compatibility patches
 
-`decode-uri-component@0.5.1.patch` preserves the published 0.5.1 decoding algorithm
-and its denial-of-service corrections (0.5.1 closes GHSA-qr28-fpjm-wq7f). It only restores the CommonJS package type
-and function export required by Expo Router's `query-string@7.1.3` caller. Native
-ESM default imports continue to receive that same function. The package's license
-and TypeScript declarations remain unchanged.
+Only one patch remains after the Expo SDK 58 / React Native 0.88 upgrade (BRA-103).
 
-`lib/urlDecodeSafety.test.ts` checks the real query-string caller, native Node CJS
-and ESM consumers, and bounded malformed input. Verify both Expo native-platform
-exports after changing this patch. Remove it when the supported Expo dependency
-chain adopts a compatible patched decoder without overriding its export contract.
+`postcss-selector-parser@7.1.6.patch` computes the keyframes-percentage test once per
+word instead of once per class marker, which keeps digit-prefixed flat selectors
+linear. `lib/dependencySecurity.test.ts` ("keeps digit-prefixed flat selectors linear")
+measures it. Remove the patch when the supported nativewind/tailwind chain resolves a
+parser release that already contains this change.
 
-The pre-existing Reanimated patch remains independent of this URL decoder change.
+Patches removed in BRA-103:
 
-`metro@0.83.3.patch` and `metro@0.83.7.patch` (the copy React Native's CLI plugin
-uses; same change) route full asset-file dimension reads through the supported
-`image-size/fromFile` asynchronous API in image-size 2.0.4. The existing ZIP-backed
-Buffer branch and `getAssetSize` buffer caller remain unchanged. Image decoder
-security checks are supplied by the unmodified upstream image-size package.
-`lib/imageSizeSafety.test.ts` covers the full file/ZIP branch and malformed buffers.
-Both metro versions are patched because the hoisted `node_modules/metro` copy can be
-either one, and image-size 2.x rejects a file path in its buffer API.
+- `decode-uri-component@0.5.1.patch`: Expo Router 58 no longer depends on
+  `query-string`, so the decoder is no longer in the tree (and its override is gone).
+  `lib/urlDecodeSafety.test.ts` was removed with it.
+- `metro@0.83.3.patch` and `metro@0.83.7.patch`: the Metro that ships with SDK 58
+  (0.88.x) reads asset dimensions with its own `src/lib/imageSize` instead of the
+  `image-size` package; the `image-size` override is gone. `lib/imageSizeSafety.test.ts` still checks the installed Metro
+  against malformed image buffers and passes without a patch.
+- `react-native-reanimated@4.1.7.patch` (Android CMake/worklets linking): Reanimated 4.7.x
+  is a different release line. Its Android build was NOT verified here (no native
+  builds in this change); confirm on the H1 Android build and re-add a patch only if
+  the build fails.

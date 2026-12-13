@@ -18,8 +18,6 @@ overrides:
   '@xmldom/xmldom@0.8': 0.8.15
   '@xmldom/xmldom@0.9': 0.9.12
   browserslist@4: 4.28.7
-  image-size: 2.0.4
-  decode-uri-component: 0.5.1
   postcss-selector-parser@6: 7.1.6
   brace-expansion@<1.1.21: 1.1.21
   brace-expansion@>=2.0.0 <2.1.7: 2.1.7
@@ -38,6 +36,11 @@ overrides:
   css-what@<8.1.0: 8.1.0
   glob@>=13.0.0 <14.0.6: 14.0.6
   zod@<4.6.6: 4.6.6
+
+patchedDependencies:
+  postcss-selector-parser@7.1.6:
+    hash: cmu4shjttvdhoduqjrxexafrku
+    path: patches/postcss-selector-parser@7.1.6.patch
 
 importers:
 
@@ -9430,9 +9433,9 @@ snapshots:
   postcss-nested@6.2.0(postcss@8.5.23):
     dependencies:
       postcss: 8.5.23
-      postcss-selector-parser: 7.1.6
+      postcss-selector-parser: 7.1.6(patch_hash=cmu4shjttvdhoduqjrxexafrku)
 
-  postcss-selector-parser@7.1.6:
+  postcss-selector-parser@7.1.6(patch_hash=cmu4shjttvdhoduqjrxexafrku):
     dependencies:
       cssesc: 3.0.0
       util-deprecate: 1.0.2
@@ -10064,7 +10067,7 @@ snapshots:
       postcss-js: 4.1.0(postcss@8.5.23)
       postcss-load-config: 6.0.1(jiti@1.21.7)(postcss@8.5.23)(yaml@2.8.4)
       postcss-nested: 6.2.0(postcss@8.5.23)
-      postcss-selector-parser: 7.1.6
+      postcss-selector-parser: 7.1.6(patch_hash=cmu4shjttvdhoduqjrxexafrku)
       resolve: 1.22.12
       sucrase: 3.35.1
     transitivePeerDependencies:

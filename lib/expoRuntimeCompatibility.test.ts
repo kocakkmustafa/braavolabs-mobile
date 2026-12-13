@@ -17,12 +17,12 @@ describe("Expo Metro runtime dependency contract", () => {
   it("declares the Expo SDK bundled runtime directly at the application root", () => {
     const expectedRuntime = expoBundledVersions["@expo/metro-runtime"];
 
-    expect(expectedRuntime).toBe("~6.1.2");
+    expect(expectedRuntime).toBe("~58.0.19");
     expect(appPackage.dependencies["@expo/metro-runtime"]).toBe(expectedRuntime);
   });
 
   it("installs the runtime family required by Expo Router", () => {
-    expect(expoRouterPackage.peerDependencies["@expo/metro-runtime"]).toBe("^6.1.2");
-    expect(metroRuntimePackage.version).toMatch(/^6\.1\./);
+    expect(expoRouterPackage.peerDependencies["@expo/metro-runtime"]).toBe("^58.0.19");
+    expect(metroRuntimePackage.version).toMatch(/^58\.0\./);
   });
 });
