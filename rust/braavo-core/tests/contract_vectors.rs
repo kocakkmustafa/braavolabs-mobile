@@ -42,7 +42,9 @@ fn replay(
         .as_array()
         .unwrap_or_else(|| panic!("section {section}"));
     let mut failures = Vec::new();
+    let mut visited = 0usize;
     for row in rows {
+        visited += 1;
         let name = row["name"].as_str().unwrap_or("?");
         let got = check(&contract, &row["input"]);
         match row["expect"].as_str().unwrap() {
@@ -65,7 +67,9 @@ fn replay(
         failures.len(),
         failures.join("\n")
     );
-    rows.len()
+    // Every row in the file must have been visited, not just counted.
+    assert_eq!(visited, rows.len(), "{section}: rows skipped");
+    visited
 }
 
 #[test]
@@ -215,4 +219,42 @@ fn frame_envelope_checks() {
         c.decode_frame(StreamKind::Events, &weird, "s1"),
         Err(FrameError::UnknownEventName(_))
     ));
+}
+
+#[test]
+fn id_must_be_the_canonical_decimal_of_seq() {
+    let (c, _) = contract();
+    let msg = json!({"sessionId": "s1", "seq": 5, "ts": "2026-12-13T10:00:00Z", "type": "kill"});
+    for id in ["05", " 5", "+5", "5.0", "5 ", "0x5", "", "five"] {
+        assert_eq!(
+            c.decode_frame(StreamKind::Commands, &frame(Some(id), &msg), "s1"),
+            Err(FrameError::IdSeqMismatch),
+            "id {id:?}"
+        );
+    }
+    assert!(c
+        .decode_frame(StreamKind::Commands, &frame(Some("5"), &msg), "s1")
+        .is_ok());
+}
+
+#[test]
+fn datetime_rejects_month_and_day_out_of_range() {
+    for bad in [
+        "2026-00-13T10:00:00Z",
+        "2026-13-13T10:00:00Z",
+        "2026-12-00T10:00:00Z",
+        "2026-12-32T10:00:00Z",
+        "2026-04-31T10:00:00Z",
+    ] {
+        assert!(!is_strict_datetime(bad), "{bad}");
+    }
+}
+
+#[test]
+fn steer_strips_unknown_fields() {
+    let (c, _) = contract();
+    let out = c
+        .validate_command(&json!({"type": "steer", "message": " hi ", "extra": {"a": 1}}))
+        .unwrap();
+    assert_eq!(out, json!({"type": "steer", "message": "hi"}));
 }
