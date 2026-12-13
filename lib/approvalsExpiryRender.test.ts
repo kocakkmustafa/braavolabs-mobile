@@ -14,7 +14,7 @@ vi.mock("./secureStorage", () => ({ secureStorage: {
   getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
 } }));
 import { setLocale, t } from "./i18n";
-import { approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS } from "./decisionQueue";
+import { approvalOutcome, approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS } from "./decisionQueue";
 import { approvalAmount, normalizeApprovalDetails } from "./inboxModel";
 
 // BRA-539: draw the actual Approvals-tab ApprovalCard (the TypeScript source of app/(tabs)/approvals.tsx,
@@ -57,7 +57,7 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
     Platform: { OS: opts.os ?? "ios" }, AccessibilityInfo: { announceForAccessibility: (s: string) => announced.push(s) },
     DECISION_QUEUE_V2: opts.v2, NO_EXPIRY: { kind: "none" },
     setInterval: (_fn: unknown, ms: number) => { intervals.push(ms); return intervals.length; }, clearInterval: (id: number) => { cleared.push(id); },
-    approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails,
+    approvalOutcome, approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails,
     currency: (n: number) => `$${n}`, timeAgo: () => "5m ago", radii: {},
     Text: "Text", View: "View", TextInput: "TextInput", Pressable: "Pressable",
     Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock",
@@ -219,5 +219,39 @@ describe("VoiceOver announcement (iOS only, once per boundary)", () => {
     vi.setSystemTime(NOW + 91_000);
     m.draw(p);
     expect(m.announced).toEqual([]);
+  });
+});
+
+describe("BRA-241 PR-4: outcome text under the decision buttons", () => {
+  const card = (type: string, kind: string) => ({ approval: row({ type }), kind, expiry: { kind: "none" }, ...actions });
+
+  it("flag ON: a spend card says what Approve and Deny will do", () => {
+    const x = texts(mountCard({ v2: true }).draw(card("SPEND", "decide")));
+    expect(x).toContain(t("approvals.outcome.spend.yes"));
+    expect(x).toContain(t("approvals.outcome.spend.no"));
+  });
+
+  it("flag ON: an agent question says what sending the answer does", () => {
+    const x = texts(mountCard({ v2: true }).draw(card("INPUT", "answer")));
+    expect(x).toContain(t("approvals.outcome.answer.yes"));
+  });
+
+  it("flag ON: a type this build does not know shows no outcome", () => {
+    const x = texts(mountCard({ v2: true }).draw(card("FUTURE_THING", "open")));
+    expect(x.some((s) => s.startsWith("If you"))).toBe(false);
+  });
+
+  it("flag ON: the buttons carry the outcome in their accessibility hint", () => {
+    const drawn = mountCard({ v2: true }).draw(card("SPEND", "decide"));
+    const hints = drawn.filter((n) => n.type === "Button").map((n) => n.props.accessibilityHint);
+    expect(hints).toEqual([t("approvals.outcome.spend.yes"), t("approvals.outcome.spend.no")]);
+  });
+
+  it("flag OFF: the card is exactly the old card (no outcome text, no hints)", () => {
+    for (const [type, kind] of [["SPEND", "decide"], ["INPUT", "answer"], ["HANDOFF", "decide"], ["FUTURE_THING", "open"]] as const) {
+      const drawn = mountCard({ v2: false }).draw(card(type, kind));
+      expect(texts(drawn).some((s) => s.startsWith("If you"))).toBe(false);
+      expect(drawn.filter((n) => n.type === "Button").every((n) => n.props.accessibilityHint === undefined)).toBe(true);
+    }
   });
 });

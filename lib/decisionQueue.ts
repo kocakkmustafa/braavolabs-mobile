@@ -221,3 +221,59 @@ export function approvalActionLabel(action: string, title: string | null | undef
   const name = (title ?? "").trim();
   return name ? `${action}: ${name}` : action;
 }
+
+// ── BRA-241 PR-3: the queue badge (flag on only) ──
+
+/** The badge shows this many, then "99+". */
+export const BADGE_MAX = 99;
+
+const whole = (n: number) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+
+export type DecisionQueueBadge = { count: number; text: string | undefined };
+
+/**
+ * What is waiting for the user: approvals nobody has decided (server-EXPIRED already left out by the
+ * caller, the same `skip` the approvals tab uses) plus the runs in the `stuck` bucket. `text` is
+ * undefined when there is nothing to show.
+ */
+export function decisionQueueBadge(input: { waiting: number; stuck: number }): DecisionQueueBadge {
+  const count = whole(input.waiting) + whole(input.stuck);
+  if (count === 0) return { count, text: undefined };
+  return { count, text: count > BADGE_MAX ? `${BADGE_MAX}+` : String(count) };
+}
+
+/** Accessibility label (i18n key + the number to say); null when there is no badge. */
+export function decisionQueueBadgeLabel(badge: DecisionQueueBadge): { key: "approvals.badgeA11y"; n: string } | null {
+  return badge.text === undefined ? null : { key: "approvals.badgeA11y", n: badge.text };
+}
+
+/**
+ * Whether the badge may ask the server again. Flag off: never (no request, no change). Flag on: only
+ * with a signed-in user and while the surface is open/focused; there is no background timer.
+ */
+export function shouldRefreshBadge(f: { v2: boolean; token: string | null | undefined; focused: boolean }): boolean {
+  return f.v2 && !!f.token && f.focused;
+}
+
+// ── BRA-241 PR-4: what each choice will do (flag on only) ──
+
+export type ApprovalOutcome = { approve: string; deny: string | null };
+
+/**
+ * i18n keys for the "If you approve: … / If you deny: …" lines, by approval type (same split as
+ * `approvalCardKind`). An agent question has no Deny, so it only says what sending the answer does.
+ * An unknown type offers no decision, so it gets no outcome (null). No type = the old spend-only card.
+ */
+export function approvalOutcome(a: { type?: string | null }): ApprovalOutcome | null {
+  const kind = approvalCardKind(a);
+  if (kind === "open") return null;
+  if (kind === "answer") return { approve: "approvals.outcome.answer.yes", deny: null };
+  const pair = (name: string): ApprovalOutcome => ({ approve: `approvals.outcome.${name}.yes`, deny: `approvals.outcome.${name}.no` });
+  switch (a.type) {
+    case "SPEND": return pair("spend");
+    case "EXTERNAL_CONTROL":
+    case "SANDBOX_ESCAPE": return pair("access");
+    case "HANDOFF": return pair("handoff");
+    default: return pair("generic");
+  }
+}

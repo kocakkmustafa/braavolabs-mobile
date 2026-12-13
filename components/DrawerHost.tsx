@@ -20,6 +20,8 @@ import { useAppStore } from "../lib/store";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { DRAWER_LIST_ITEMS, isItemActive, isRouteActive } from "../lib/drawer";
 import { initials } from "../lib/format";
+import { useDecisionQueueBadge } from "../lib/useDecisionQueueBadge";
+import { decisionQueueBadgeLabel } from "../lib/decisionQueue";
 import { DrawerExtras, DrawerSettingsButton } from "./DrawerExtras";
 
 /**
@@ -121,6 +123,10 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
   const isRTL = I18nManager.isRTL;
 
   const [open, setOpen] = useState(false);
+  // BRA-241 PR-3: flag off = always "no badge" and no request. The drawer opening is the refresh moment.
+  const token = useAppStore((s) => s.token);
+  const queueBadge = useDecisionQueueBadge(token, open);
+  const badgeLabel = decisionQueueBadgeLabel(queueBadge);
   // 0 = closed, 1 = open. Drives both the panel slide and the scrim fade.
   const anim = useRef(new Animated.Value(0)).current;
 
@@ -178,7 +184,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
         key={item.key}
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
-        accessibilityLabel={t(item.labelKey)}
+        accessibilityLabel={item.key === "approvals" && badgeLabel ? `${t(item.labelKey)}, ${t(badgeLabel.key, { n: badgeLabel.n })}` : t(item.labelKey)}
         onPress={() => go(item.route, active)}
         style={{
           minHeight: 48,
@@ -206,6 +212,13 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
         >
           {t(item.labelKey)}
         </Text>
+        {item.key === "approvals" && queueBadge.text !== undefined ? (
+          <View
+            style={{ minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}
+          >
+            <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.background }}>{queueBadge.text}</Text>
+          </View>
+        ) : null}
       </Pressable>
     );
   };

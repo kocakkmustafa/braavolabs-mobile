@@ -18,6 +18,7 @@ import {
   checkAnswer,
   decideFailureKey,
   decideFailureKind,
+  approvalOutcome,
   expiryAnnouncement,
   expiryLabel,
   expiryStage,
@@ -593,6 +594,10 @@ function ApprovalCard({
     return () => clearInterval(timer);
   }, [counting, expiresAt]);
   const expired = shown.kind === "server-expired";
+  // BRA-241 PR-4 (flag on only): say what each choice will do. Flag off: no outcome, nothing changes.
+  const outcome = DECISION_QUEUE_V2 && showActions && !expired ? approvalOutcome(approval) : null;
+  const approveHint = outcome ? t(outcome.approve) : undefined;
+  const denyHint = outcome?.deny ? t(outcome.deny) : undefined;
   const labelText = (l: ExpiryLabel | null) => (!l ? null : l.key === "approvals.expiresIn" ? t(l.key, { time: t(l.unitKey, { n: l.n }) }) : t(l.key));
   const expiryText = labelText(expiryLabel(shown, nowMs));
   // iOS VoiceOver ignores accessibilityLiveRegion: announce once when the countdown crosses a boundary.
@@ -831,11 +836,15 @@ function ApprovalCard({
                 {answerCounter(answerText)}
               </Text>
             ) : null}
+            {outcome && kind === "answer" ? (
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.textSecondary }}>{t(outcome.approve)}</Text>
+            ) : null}
             <Button
               variant="primary"
               onPress={() => onAnswer?.(answerText)}
               disabled={disabled || answerText.trim().length === 0}
               icon="send"
+              accessibilityHint={approveHint}
               fullWidth
             >
               {t("runDetail.sendAnswer")}
@@ -862,6 +871,7 @@ function ApprovalCard({
               onPress={() => onDecide?.("APPROVED")}
               disabled={disabled}
               icon="check"
+              accessibilityHint={approveHint}
               style={{ flex: 1 }}
               fullWidth
             >
@@ -872,11 +882,22 @@ function ApprovalCard({
               onPress={() => onDecide?.("REJECTED")}
               disabled={disabled}
               icon="close"
+              accessibilityHint={denyHint}
               style={{ flex: 1 }}
               fullWidth
             >
               {t("approvals.deny")}
             </Button>
+          </View>
+        )}
+
+        {/* BRA-241 PR-4 (flag on): what Approve / Deny will do. */}
+        {outcome && kind === "decide" && !expired && (
+          <View style={{ gap: 2 }}>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.textSecondary }}>{t(outcome.approve)}</Text>
+            {outcome.deny ? (
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.textSecondary }}>{t(outcome.deny)}</Text>
+            ) : null}
           </View>
         )}
 
