@@ -113,3 +113,17 @@ jobs:
       # run `npx expo install --fix`, verify `pnpm test` and `pnpm lint`, and
       # commit the bump. Do NOT restore `|| true`.
       - run: npx expo-doctor
+
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # rustup and a stable toolchain ship on the runner image; no third-party action needed.
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --manifest-path rust/Cargo.toml --check
+      - run: cargo clippy --manifest-path rust/Cargo.toml --all-targets --locked -- -D warnings
+      - run: cargo test --manifest-path rust/Cargo.toml --locked
