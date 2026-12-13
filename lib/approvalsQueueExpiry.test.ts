@@ -15,6 +15,11 @@ const find = (h: any, fn: (n: any) => boolean) => {
   };
   return walk(h.tree);
 };
+const tabCount = (h: any) => {
+  h.render();
+  const tabs = find(h, (n) => Array.isArray(n.props?.options) && n.props.options.some((o: any) => o.value === "needs_approval"));
+  return tabs.props.options.find((o: any) => o.value === "needs_approval").count;
+};
 const card = (h: any) => find(h, (n) => n.props?.approval?.id === h.row.id);
 const future = new Date(Date.now() + 4 * 3600_000).toISOString();
 const past = new Date(Date.now() - 3600_000).toISOString();
@@ -35,6 +40,24 @@ describe("flag OFF (shipped build): the screen is the PR-1 screen", () => {
     expect(typeof card(h).props.onDecide).toBe("function");
   });
 
+  it("a server-EXPIRED row is unchanged with the flag off: no expiry state, still counted, handlers kept", async () => {
+    const h = await mountWith("SPEND", future);
+    h.row = { ...h.row, status: "EXPIRED" };
+    await h.mount();
+    expect(card(h).props.expiry).toEqual({ kind: "none" });
+    expect(typeof card(h).props.onDecide).toBe("function");
+    expect(tabCount(h)).toBe(1);
+  });
+
+  it("a 409 'Approval expired' does not close the card with the flag off", async () => {
+    const h = await mountWith("SPEND", future, { reject: conflict("Approval expired") });
+    await h.decide("APPROVED");
+    await tick();
+    h.render();
+    expect(card(h).props.expiry).toEqual({ kind: "none" });
+    expect(typeof card(h).props.onDecide).toBe("function");
+  });
+
   it("a 409 still shows the server text as before", async () => {
     const h = await mountWith("SPEND", future, { reject: conflict("Approval expired") });
     await h.decide("APPROVED");
@@ -51,23 +74,70 @@ describe("flag ON", () => {
     expect(typeof card(h).props.onDecide).toBe("function");
   });
 
-  it("an expired approval is marked, cannot be decided and never posts", async () => {
+  it("a clock-expired approval is only warned about: the phone clock keeps the decision open", async () => {
     const h = await mountWith("SPEND", past, { decisionQueueV2: true });
-    expect(card(h).props.expiry).toEqual({ kind: "expired" });
+    expect(card(h).props.expiry).toEqual({ kind: "clock-expired" });
+    expect(typeof card(h).props.onDecide).toBe("function");
+  });
+
+  it("a clock-expired question can still be answered", async () => {
+    const h = await mountWith("INPUT", past, { decisionQueueV2: true });
+    expect(typeof card(h).props.onAnswer).toBe("function");
+  });
+
+  it("a server-EXPIRED approval is marked, cannot be decided and never posts", async () => {
+    const h = await mountWith("SPEND", future, { decisionQueueV2: true });
+    h.row = { ...h.row, status: "EXPIRED" };
+    await h.mount();
+    expect(card(h).props.expiry).toEqual({ kind: "server-expired" });
     expect(card(h).props.onDecide).toBeUndefined();
     await tick();
     expect(h.postCount()).toBe(0);
   });
 
-  it("an expired question cannot be answered", async () => {
-    const h = await mountWith("INPUT", past, { decisionQueueV2: true });
+  it("a server-EXPIRED question cannot be answered", async () => {
+    const h = await mountWith("INPUT", future, { decisionQueueV2: true });
+    h.row = { ...h.row, status: "EXPIRED" };
+    await h.mount();
     expect(card(h).props.onAnswer).toBeUndefined();
   });
 
-  it("an expired card can still open the run", async () => {
-    const h = await mountWith("SPEND", past, { decisionQueueV2: true });
+  it("a server-EXPIRED card can still open the run", async () => {
+    const h = await mountWith("SPEND", future, { decisionQueueV2: true });
+    h.row = { ...h.row, status: "EXPIRED" };
+    await h.mount();
     card(h).props.onOpen();
     expect(h.calls).toContainEqual(["push", "/runs/synthetic-run"]);
+  });
+
+  it("a 409 'Approval expired' closes that card for good, even if the refreshed list still says PENDING", async () => {
+    const h = await mountWith("SPEND", past, { decisionQueueV2: true, reject: conflict("Approval expired") });
+    await h.decide("APPROVED");
+    await tick();
+    h.render();
+    expect(card(h).props.expiry).toEqual({ kind: "server-expired" });
+    expect(card(h).props.onDecide).toBeUndefined();
+  });
+
+  it("any other 409 does not close the card", async () => {
+    const h = await mountWith("SPEND", past, { decisionQueueV2: true, reject: conflict("Approval already decided") });
+    await h.decide("APPROVED");
+    await tick();
+    h.render();
+    expect(card(h).props.expiry).toEqual({ kind: "clock-expired" });
+  });
+
+  it("tab count: a server-EXPIRED approval is not counted as waiting", async () => {
+    const h = await mountWith("SPEND", future, { decisionQueueV2: true });
+    h.approvalList = undefined;
+    h.row = { ...h.row, status: "EXPIRED" };
+    await h.mount();
+    expect(tabCount(h)).toBe(0);
+  });
+
+  it("tab count: a clock-expired approval is still counted (the phone clock closes nothing)", async () => {
+    const h = await mountWith("SPEND", past, { decisionQueueV2: true });
+    expect(tabCount(h)).toBe(1);
   });
 
   it.each([

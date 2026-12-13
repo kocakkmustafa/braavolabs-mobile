@@ -110,9 +110,44 @@ describe("home waiting card: expired approval (BRA-322)", () => {
     expect(nodes(el.type(el.props)).some((n) => text(n) === "approvals.expired")).toBe(true);
   });
 
-  it("clock-expired, flag on: only Open", async () => {
+  it("clock-expired, flag on: Approve / Deny stay and a 'probably expired' note shows", async () => {
     const h = await mountExpired(true, { expiresAt: "2000-01-01T00:00:00Z" });
+    expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
+    const el = cardEl(h);
+    expect(typeof el.props.onApprove).toBe("function");
+    const drawn = nodes(el.type(el.props));
+    expect(drawn.some((n) => text(n) === "approvals.expiredProbably")).toBe(true);
+    expect(drawn.some((n) => text(n) === "approvals.expired")).toBe(false);
+  });
+
+  it("clock-expired, flag off: no note at all (flag-off card is unchanged)", async () => {
+    const h = await mountExpired(false, { expiresAt: "2000-01-01T00:00:00Z" });
+    const el = cardEl(h);
+    expect(nodes(el.type(el.props)).some((n) => text(n).startsWith("approvals.expired"))).toBe(false);
+  });
+
+  it("flag on: a 409 'Approval expired' closes the card for good (Open only, 'expired' note)", async () => {
+    const h = await mountExpired(true, { expiresAt: "2099-01-01T00:00:00Z" });
+    h.reject = { status: 409, message: "Approval expired" };
+    h.realErrorMessage = true;
+    buttons(h)["approvals.approve"].props.onPress();
+    await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
+    await tick();
+    h.render();
     expect(labels(h)).toEqual(["approvals.openDetails"]);
+    const el = cardEl(h);
+    expect(nodes(el.type(el.props)).some((n) => text(n) === "approvals.expired")).toBe(true);
+  });
+
+  it("flag off: a 409 'Approval expired' leaves the card as it was", async () => {
+    const h = await mountExpired(false, { expiresAt: "2099-01-01T00:00:00Z" });
+    h.reject = { status: 409, message: "Approval expired" };
+    h.realErrorMessage = true;
+    buttons(h)["approvals.approve"].props.onPress();
+    await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
+    await tick();
+    h.render();
+    expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
   });
 
   it("clock-expired, flag off: Approve / Deny stay (the server has the last word)", async () => {
@@ -161,9 +196,11 @@ describe("home waiting list on screen (BRA-320)", () => {
     expect(cards(h).map((n) => n.props.approval.id)).toEqual(["c", "d1", "q"]);
   });
 
-  it("flag on: the clock-expired card moves behind the live and unknown ones", async () => {
+  it("flag on: the clock-expired card keeps its place too (the phone clock closes nothing) and carries a warning note", async () => {
     const h = await mountList(true, rows);
-    expect(cards(h).map((n) => n.props.approval.id)).toEqual(["d1", "q", "u"]);
+    expect(cards(h).map((n) => n.props.approval.id)).toEqual(["c", "d1", "q"]);
+    expect(cards(h)[0].props.expiryKey).toBe("approvals.expiredProbably");
+    expect(cards(h)[1].props.expiryKey).toBeNull();
   });
 
   it("server-EXPIRED cards are drawn last and open-only, in either flag state", async () => {
@@ -171,7 +208,7 @@ describe("home waiting list on screen (BRA-320)", () => {
       const h = await mountList(v2, [rows[0], rows[3], { ...rows[0], id: "e2", type: "INPUT" }]);
       const list = cards(h);
       expect(list.map((n) => n.props.approval.id)).toEqual(["d1", "e1", "e2"]);
-      expect(list.map((n) => n.props.expired)).toEqual([false, true, true]);
+      expect(list.map((n) => n.props.expiryKey)).toEqual([null, "approvals.expired", "approvals.expired"]);
       expect(list.map((n) => n.props.kind)).toEqual(["decide", "open", "open"]);
     }
   });

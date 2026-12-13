@@ -53,7 +53,8 @@ import { initials } from "../../lib/format";
 import { approvalAmount } from "../../lib/inboxModel";
 import {
   approvalActionLabel,
-  expiryLabel,
+  decideFailureKind,
+  homeExpiryKey,
   homeApprovalCards,
   homeCardExpired,
   homeCardMode,
@@ -282,15 +283,14 @@ interface ApprovalCardProps {
   onApprove?: (id: string) => void;
   onDeny?: (id: string) => void;
   onOpen: () => void;
-  /** BRA-322: expired (display only; the server decides). The card then offers only "open". */
-  expired?: boolean;
+  /** BRA-539: the note to show (server-expired, or "probably expired" from the phone clock, flag on only). */
+  expiryKey?: "approvals.expired" | "approvals.expiredProbably" | null;
 }
 
-function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expired = false }: ApprovalCardProps) {
+function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expiryKey = null }: ApprovalCardProps) {
   const { colors } = useTheme();
   const t = useT();
   const title = approval.description || t("dashboard.approvalRequired");
-  const expiredText = expired ? expiryLabel({ kind: "expired" }, Date.now()) : null;
   return (
     <View
       style={{
@@ -330,9 +330,9 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expired = fal
       >
         {timeAgo(approval.createdAt)}
       </Text>
-      {expiredText ? (
-        <Text style={{ fontFamily: "SpaceGrotesk_700Bold", fontSize: 12, color: colors.danger, marginTop: 4 }}>
-          {t(expiredText.key)}
+      {expiryKey ? (
+        <Text style={{ fontFamily: "SpaceGrotesk_700Bold", fontSize: 12, color: expiryKey === "approvals.expired" ? colors.danger : colors.textSecondary, marginTop: 4 }}>
+          {t(expiryKey)}
         </Text>
       ) : null}
       {/* amount */}
@@ -631,7 +631,12 @@ export default function DashboardScreen() {
     scopeKey: sessionGeneration,
     captureSession: getAuthSessionSnapshot,
     isSessionCurrent: (session) => !!session.token && isAuthSessionCurrent(session),
-    request: (id, decision) => withOfflineFallback((opts) => api.decideApproval(token!, id, decision, undefined, opts)),
+    request: (id, decision) =>
+      withOfflineFallback((opts) => api.decideApproval(token!, id, decision, undefined, opts)).catch((e: unknown) => {
+        // BRA-539 (flag on): the server said "Approval expired" to this decision, so the card closes (the next poll refines it).
+        if (DECISION_QUEUE_V2 && decideFailureKind(e) === "expired") setApprovals((prev) => prev.map((a) => (a.id === id ? { ...a, status: "EXPIRED" as const } : a)));
+        throw e;
+      }),
     onCommit: (id) => setApprovals((prev) => prev.filter((a) => a.id !== id)),
     onBlocked: (reason) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -897,7 +902,7 @@ export default function DashboardScreen() {
         {(loaded ? approvals.length > 0 : false) && (
           <>
             <SectLabel dotStatus="running">{t("dashboard.awaitingYou")}</SectLabel>
-            {homeApprovalCards(approvals, Date.now(), 3, DECISION_QUEUE_V2).map(({ approval: appr, kind: rawKind, serverExpired, clockExpired }) => {
+            {homeApprovalCards(approvals, Date.now(), 3).map(({ approval: appr, kind: rawKind, serverExpired, clockExpired }) => {
               const flags = { serverExpired, clockExpired, v2: DECISION_QUEUE_V2 };
               const expired = homeCardExpired(flags);
               const kind = homeCardMode(rawKind, flags);
@@ -906,7 +911,7 @@ export default function DashboardScreen() {
                   key={appr.id}
                   approval={appr}
                   kind={kind}
-                  expired={expired}
+                  expiryKey={homeExpiryKey(flags)}
                   onApprove={kind === "decide" ? handleApprove : undefined}
                   onDeny={kind === "decide" ? handleDeny : undefined}
                   onOpen={() => router.push(`/runs/${appr.runId}`)}
