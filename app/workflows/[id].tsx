@@ -15,6 +15,7 @@ import { useAppStore } from "../../lib/store";
 import { api, ApiError, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
+import { failed } from "../../lib/loadState";
 
 import { useReducedMotion } from "../../lib/useReducedMotion";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -301,14 +302,19 @@ export default function WorkflowDetail() {
   const [stepsVisible, setStepsVisible] = useState(false);
   // Pre-run cost ESTIMATE (D3) — advisory, never blocks Run.
   const [estimate, setEstimate] = useState<PipelineCostEstimate | null>(null);
+  // Load failure is tracked apart from "no pipeline": null = last load fine.
+  const [loadFailure, setLoadFailure] = useState<"notFound" | "failed" | null>(null);
 
   const load = useCallback(async () => {
     if (!token || !id) return;
     try {
       const p = await api.getPipeline(token, id);
       setPipeline(p);
-    } catch {
-      // ignore
+      setLoadFailure(null);
+    } catch (e) {
+      const state = failed(e);
+      setLoadFailure(state.notFound ? "notFound" : "failed");
+      if (state.notFound) setPipeline(null);
     } finally {
       setLoaded(true);
       // Short microtask delay so layout settles before animating steps in.
@@ -394,6 +400,14 @@ export default function WorkflowDetail() {
       >
         {!loaded ? (
           <Skeleton height={140} radius={20} />
+        ) : loadFailure === "failed" && !pipeline ? (
+          <EmptyState
+            icon="cloud_off"
+            title={t("loadState.failedTitle")}
+            description={t("loadState.failedBody")}
+            actionLabel={t("common.retry")}
+            onAction={load}
+          />
         ) : !pipeline ? (
           <EmptyState icon="account_tree" title={t("workflows.notFound")} />
         ) : (
