@@ -55,6 +55,7 @@ import {
   approvalActionLabel,
   expiryLabel,
   homeApprovalCards,
+  homeCardExpired,
   homeCardMode,
   homeDecideErrorKey,
   type ApprovalCardKind,
@@ -353,7 +354,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expired = fal
         <View style={{ height: 12 }} />
       )}
       {/* actions */}
-      {homeCardMode(kind, expired) === "decide" ? (
+      {kind === "decide" ? (
         <View style={{ flexDirection: "row", gap: 8 }}>
           <View style={{ flex: 1 }}>
             <Button
@@ -382,7 +383,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expired = fal
             </Button>
           </View>
         </View>
-      ) : homeCardMode(kind, expired) === "answer" ? (
+      ) : kind === "answer" ? (
         // An agent question: the answer is typed on the run screen (consent gate, keyboard handling live there).
         <Button variant="primary" fullWidth icon="reply" onPress={onOpen} accessibilityLabel={approvalActionLabel(t("approvals.answerQuestion"), title)}>
           {t("approvals.answerQuestion")}
@@ -638,8 +639,8 @@ export default function DashboardScreen() {
     },
     onError: (e) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      // BRA-322 (flag on): the server's 409 answers become one clear message; anything else keeps its own text.
-      const failureKey = homeDecideErrorKey(e, DECISION_QUEUE_V2);
+      // BRA-322 (any flag state): the server's 409 answers become one clear message; anything else keeps its own text.
+      const failureKey = homeDecideErrorKey(e);
       Alert.alert(t("common.error"), failureKey ? t(failureKey) : errorMessage(e, t("dashboard.decideFailed")));
     },
   });
@@ -896,8 +897,10 @@ export default function DashboardScreen() {
         {(loaded ? approvals.length > 0 : false) && (
           <>
             <SectLabel dotStatus="running">{t("dashboard.awaitingYou")}</SectLabel>
-            {homeApprovalCards(approvals, Date.now(), 3, DECISION_QUEUE_V2).map(({ approval: appr, kind: rawKind, expired }) => {
-              const kind = homeCardMode(rawKind, expired);
+            {homeApprovalCards(approvals, Date.now(), 3, DECISION_QUEUE_V2).map(({ approval: appr, kind: rawKind, serverExpired, clockExpired }) => {
+              const flags = { serverExpired, clockExpired, v2: DECISION_QUEUE_V2 };
+              const expired = homeCardExpired(flags);
+              const kind = homeCardMode(rawKind, flags);
               return (
                 <ApprovalCard
                   key={appr.id}

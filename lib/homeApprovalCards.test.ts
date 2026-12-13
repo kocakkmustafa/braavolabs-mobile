@@ -94,23 +94,44 @@ describe("home waiting card: an unknown type only opens the detail", () => {
   });
 });
 
-describe("home waiting card: expired approval (BRA-322, flag on)", () => {
-  it("draws only Open, no Approve / Deny, and the expired label", async () => {
+describe("home waiting card: expired approval (BRA-322)", () => {
+  async function mountExpired(v2: boolean, row: Record<string, unknown>) {
     const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
-    h.decisionQueueV2 = true;
-    h.row = { ...h.row, type: "SPEND", expiresAt: "2000-01-01T00:00:00Z" };
+    h.decisionQueueV2 = v2;
+    h.row = { ...h.row, type: "SPEND", ...row };
     await h.mount();
+    return h;
+  }
+  it.each([true, false])("server EXPIRED (flag %s): only Open, expired label, no way to decide", async (v2) => {
+    const h = await mountExpired(v2, { status: "EXPIRED" });
     expect(labels(h)).toEqual(["approvals.openDetails"]);
     const el = cardEl(h);
-    expect(el.props.expired).toBe(true);
     expect(el.props.onApprove).toBeUndefined();
     expect(nodes(el.type(el.props)).some((n) => text(n) === "approvals.expired")).toBe(true);
   });
 
-  it("flag off: the same row still shows Approve / Deny (behaviour unchanged)", async () => {
-    const h = await mountWith("SPEND");
-    h.row = { ...h.row, expiresAt: "2000-01-01T00:00:00Z" };
-    h.render();
+  it("clock-expired, flag on: only Open", async () => {
+    const h = await mountExpired(true, { expiresAt: "2000-01-01T00:00:00Z" });
+    expect(labels(h)).toEqual(["approvals.openDetails"]);
+  });
+
+  it("clock-expired, flag off: Approve / Deny stay (the server has the last word)", async () => {
+    const h = await mountExpired(false, { expiresAt: "2000-01-01T00:00:00Z" });
     expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
+  });
+
+  it.each([
+    [{ status: 409, message: "Approval expired" }, "approvals.err.expired"],
+    [{ status: 409, message: "Approval already decided" }, "approvals.err.decided"],
+    [{ status: 409, message: "Something new" }, "Something new"],
+    [{ status: 500, message: "Boom" }, "Boom"],
+  ])("a failed Approve %j shows %s with the flag off", async (reject, shown) => {
+    const h = await mountExpired(false, {});
+    h.reject = reject;
+    buttons(h)["approvals.approve"].props.onPress();
+    await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
+    await tick();
+    expect(h.alerts.at(-1)[0]).toBe("common.error");
+    expect(h.alerts.at(-1)[1]).toBe(shown);
   });
 });

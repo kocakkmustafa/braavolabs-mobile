@@ -116,27 +116,51 @@ export function decideFailureKey(kind: DecideFailureKind): (typeof DECIDE_FAILUR
 
 // ── BRA-320 / BRA-322: the home "Waiting for you" cards ──
 
-export type HomeApprovalCard<T> = { approval: T; kind: ApprovalCardKind; expired: boolean };
+export type HomeApprovalCard<T> = {
+  approval: T;
+  kind: ApprovalCardKind;
+  /** The server says EXPIRED: a decision is certain to fail, so no flag matters. */
+  serverExpired: boolean;
+  /** Only the device clock says expiresAt has passed (the clock may be off; the server decides via 409). */
+  clockExpired: boolean;
+};
+
+export type HomeExpiryFlags = { serverExpired: boolean; clockExpired: boolean; v2: boolean };
+
+/** Server-reported expiry (status EXPIRED). Independent of DECISION_QUEUE_V2 and of the device clock. */
+export function serverExpired(a: { status?: string | null; expiresAt?: string | null }): boolean {
+  return a.status === "EXPIRED";
+}
+
+/** True when the card must not offer a decision: server-expired always; clock-expired only with V2 on. */
+export function homeCardExpired(f: HomeExpiryFlags): boolean {
+  return f.serverExpired || (f.v2 && f.clockExpired);
+}
 
 /**
  * Which pending approvals the home screen shows, in order. Live decide/answer cards first (server
  * order kept), then types this build cannot describe, then expired ones (they offer no decision, so
- * they never take a slot from a live card). At most `limit`. `expiry` false (DECISION_QUEUE_V2 off)
- * treats nothing as expired. The server has the last word on expiry (409); this is display only.
+ * they never take a slot from a live card). At most `limit`. Server-EXPIRED always counts as expired;
+ * a clock-only expiry counts only when `v2` (DECISION_QUEUE_V2) is on, since the device clock does not
+ * close a decision: the server has the last word (409).
  */
 export function homeApprovalCards<T extends { type?: string | null; status?: string | null; expiresAt?: string | null }>(
   approvals: readonly T[],
   now: number,
   limit = 3,
-  expiry = true,
+  v2 = true,
 ): HomeApprovalCard<T>[] {
-  const rank = (c: HomeApprovalCard<T>) => (c.expired ? 2 : c.kind === "open" ? 1 : 0);
+  const rank = (c: HomeApprovalCard<T>) => (homeCardExpired({ ...c, v2 }) ? 2 : c.kind === "open" ? 1 : 0);
   return approvals
-    .map((approval) => ({
-      approval,
-      kind: approvalCardKind(approval),
-      expired: expiry && approvalExpiry(approval, now).kind === "expired",
-    }))
+    .map((approval) => {
+      const server = serverExpired(approval);
+      return {
+        approval,
+        kind: approvalCardKind(approval),
+        serverExpired: server,
+        clockExpired: !server && approvalExpiry(approval, now).kind === "expired",
+      };
+    })
     .map((c, i) => ({ c, i }))
     .sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i)
     .map(({ c }) => c)
@@ -144,13 +168,13 @@ export function homeApprovalCards<T extends { type?: string | null; status?: str
 }
 
 /** What the home card draws: an expired approval can only be opened, never decided or answered. */
-export function homeCardMode(kind: ApprovalCardKind, expired: boolean): ApprovalCardKind {
-  return expired ? "open" : kind;
+export function homeCardMode(kind: ApprovalCardKind, f: HomeExpiryFlags): ApprovalCardKind {
+  return homeCardExpired(f) ? "open" : kind;
 }
 
-/** i18n key for a decide failure on the home card; null = use the generic `dashboard.decideFailed` text. */
-export function homeDecideErrorKey(e: unknown, expiryEnabled: boolean): ReturnType<typeof decideFailureKey> {
-  return expiryEnabled ? decideFailureKey(decideFailureKind(e)) : null;
+/** i18n key for a decide failure on the home card; null = use the generic `dashboard.decideFailed` text. Not flag-gated. */
+export function homeDecideErrorKey(e: unknown): ReturnType<typeof decideFailureKey> {
+  return decideFailureKey(decideFailureKind(e));
 }
 
 /** Accessibility label for a card button: the action plus which approval it acts on. */

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { approvalActionLabel, homeApprovalCards, homeCardMode, homeDecideErrorKey } from "./decisionQueue";
+import { readFileSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { approvalActionLabel, homeApprovalCards, homeCardMode, homeDecideErrorKey, serverExpired } from "./decisionQueue";
 
 // BRA-320 / BRA-322: pure model behind the home "Waiting for you" cards.
 const NOW = Date.parse("2026-12-13T12:00:00Z");
@@ -29,28 +31,26 @@ describe("homeApprovalCards", () => {
     expect(ids(homeApprovalCards(list, NOW))).toEqual(["s1", "q1", "s2"]);
   });
 
-  it("expired approvals (past expiresAt or status EXPIRED) go last, after unknown types", () => {
-    const list = [
-      mk("x1", "SPEND", { expiresAt: PAST }),
-      mk("x2", "SPEND", { status: "EXPIRED" }),
-      mk("u", "FUTURE_KIND"),
-      mk("live", "SPEND", { expiresAt: FUTURE }),
-    ];
-    const out = homeApprovalCards(list, NOW);
-    expect(ids(out)).toEqual(["live", "u", "x1"]);
-    expect(out.map((c) => c.expired)).toEqual([false, false, true]);
+  it("server-EXPIRED goes last, after unknown types, with the flag on or off", () => {
+    const list = [mk("x2", "SPEND", { status: "EXPIRED" }), mk("u", "FUTURE_KIND"), mk("live", "SPEND")];
+    for (const v2 of [true, false]) {
+      const out = homeApprovalCards(list, NOW, 3, v2);
+      expect(ids(out)).toEqual(["live", "u", "x2"]);
+      expect(out.map((c) => c.serverExpired)).toEqual([false, false, true]);
+    }
+  });
+
+  it("clock-expired (past expiresAt, status not EXPIRED): flag on goes last, flag off stays live in place", () => {
+    const list = [mk("x1", "SPEND", { expiresAt: PAST }), mk("u", "FUTURE_KIND"), mk("live", "SPEND", { expiresAt: FUTURE })];
+    expect(ids(homeApprovalCards(list, NOW, 3, true))).toEqual(["live", "u", "x1"]);
+    const off = homeApprovalCards(list, NOW, 3, false);
+    expect(ids(off)).toEqual(["x1", "live", "u"]);
+    expect(off.every((c) => !c.serverExpired)).toBe(true);
   });
 
   it("an expired approval never takes a slot from a live one", () => {
-    const list = [mk("x", "SPEND", { expiresAt: PAST }), mk("a", "SPEND"), mk("b", "SPEND"), mk("c", "SPEND")];
+    const list = [mk("x", "SPEND", { status: "EXPIRED" }), mk("a", "SPEND"), mk("b", "SPEND"), mk("c", "SPEND")];
     expect(ids(homeApprovalCards(list, NOW))).toEqual(["a", "b", "c"]);
-  });
-
-  it("with expiry handling off (flag off) nothing is treated as expired", () => {
-    const list = [mk("x", "SPEND", { expiresAt: PAST }), mk("a", "SPEND")];
-    const out = homeApprovalCards(list, NOW, 3, false);
-    expect(ids(out)).toEqual(["x", "a"]);
-    expect(out.every((c) => !c.expired)).toBe(true);
   });
 
   it("carries the card kind; untyped is decide, unknown is open", () => {
@@ -59,16 +59,25 @@ describe("homeApprovalCards", () => {
   });
 });
 
-describe("homeCardMode (what buttons a card draws)", () => {
-  it("expired never offers Approve / Deny / Answer, only open", () => {
-    expect(homeCardMode("decide", true)).toBe("open");
-    expect(homeCardMode("answer", true)).toBe("open");
-    expect(homeCardMode("open", true)).toBe("open");
+describe("homeCardMode (what buttons a card draws): flag x server-expired / clock-expired / live", () => {
+  const cases: [string, boolean, boolean, boolean, string][] = [
+    // [name, v2, serverExpired, clockExpired, mode for a decide card]
+    ["v2 on, server expired", true, true, false, "open"],
+    ["v2 on, clock expired", true, false, true, "open"],
+    ["v2 on, live", true, false, false, "decide"],
+    ["v2 off, server expired", false, true, false, "open"],
+    ["v2 off, clock expired (server decides)", false, false, true, "decide"],
+    ["v2 off, live", false, false, false, "decide"],
+  ];
+  it.each(cases)("%s", (_n, v2, serverExpired, clockExpired, mode) => {
+    expect(homeCardMode("decide", { v2, serverExpired, clockExpired })).toBe(mode);
+    expect(homeCardMode("answer", { v2, serverExpired, clockExpired })).toBe(mode === "open" ? "open" : "answer");
+    expect(homeCardMode("open", { v2, serverExpired, clockExpired })).toBe("open");
   });
-  it("live cards keep their kind", () => {
-    expect(homeCardMode("decide", false)).toBe("decide");
-    expect(homeCardMode("answer", false)).toBe("answer");
-    expect(homeCardMode("open", false)).toBe("open");
+  it("serverExpired reads only status EXPIRED", () => {
+    expect(serverExpired({ status: "EXPIRED" })).toBe(true);
+    expect(serverExpired({ status: "PENDING", expiresAt: PAST })).toBe(false);
+    expect(serverExpired({})).toBe(false);
   });
 });
 
@@ -81,15 +90,33 @@ describe("homeDecideErrorKey (409 text translation)", () => {
     ["Approval was closed by the system (the run was stopped or the approval expired)", "approvals.err.closed"],
     ["Run was stopped; the takeover was not started", "approvals.err.runStopped"],
   ])("%s", (message, key) => {
-    expect(homeDecideErrorKey(err(409, message), true)).toBe(key);
+    expect(homeDecideErrorKey(err(409, message))).toBe(key);
   });
   it("unknown 409, other status, non-error give null (caller falls back to dashboard.decideFailed)", () => {
-    expect(homeDecideErrorKey(err(409, "Something new"), true)).toBeNull();
-    expect(homeDecideErrorKey(err(500, "Approval expired"), true)).toBeNull();
-    expect(homeDecideErrorKey(null, true)).toBeNull();
+    expect(homeDecideErrorKey(err(409, "Something new"))).toBeNull();
+    expect(homeDecideErrorKey(err(500, "Approval expired"))).toBeNull();
+    expect(homeDecideErrorKey(null)).toBeNull();
   });
-  it("flag off keeps the server's own text", () => {
-    expect(homeDecideErrorKey(err(409, "Approval expired"), false)).toBeNull();
+  it("works with no flag at all: the keys exist in all 14 dictionaries and differ from English", () => {
+    const KEYS = ["approvals.err.expired", "approvals.err.decided", "approvals.err.closed", "approvals.err.runStopped", "approvals.expired", "dashboard.decideFailed"];
+    const parse = (src: string): Record<string, string> => {
+      const out: Record<string, string> = {};
+      for (const m of src.matchAll(/^\s*"([^"]+)":\s*"((?:[^"\\]|\\.)*)",?\s*$/gm)) out[m[1]] = m[2];
+      return out;
+    };
+    const i18n = readFileSync(resolve(__dirname, "i18n.ts"), "utf8");
+    const dicts: Record<string, Record<string, string>> = {};
+    const parts = i18n.split(/^const ([A-Z_]+): Dict = \{/m);
+    for (let i = 1; i < parts.length; i += 2) dicts[parts[i]] = parse(parts[i + 1].split(/^\};/m)[0]);
+    for (const f of readdirSync(resolve(__dirname, "locales")).filter((f) => f.endsWith(".ts"))) dicts[f] = parse(readFileSync(resolve(__dirname, "locales", f), "utf8"));
+    expect(Object.keys(dicts).length).toBe(14);
+    const en = dicts.EN;
+    for (const [name, dict] of Object.entries(dicts)) {
+      for (const k of KEYS) {
+        expect(Object.hasOwn(dict, k), name + " " + k).toBe(true);
+        if (name !== "EN") expect(dict[k], name + " " + k).not.toBe(en[k]);
+      }
+    }
   });
 });
 
