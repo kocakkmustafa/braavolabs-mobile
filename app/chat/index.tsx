@@ -1,5 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -81,7 +81,7 @@ export default function ChatScreen() {
   /** Synchronous in-flight latch — `busy` state only lands after a commit, so
    *  two taps in the same frame both passed the state guard and double-spent. */
   const inFlight = useRef<AuthSessionSnapshot | null>(null);
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
   useEffect(() => {
     mounted.current = true;

@@ -63,6 +63,12 @@ function rnDeclaration(body: any[], name: string) {
   throw new Error(`Missing transformed RN declaration: ${name}`);
 }
 
+// RN 0.88 destructures the ref and rest props natively, so the Babel rest-helper
+// constant "_excluded" may not exist; the component body is still required.
+function optionalRnDeclaration(body: any[], name: string) {
+  try { return rnDeclaration(body, name); } catch { return ""; }
+}
+
 const viewModule = rn("Libraries/Components/View/View.js");
 const imageModule = rn("Libraries/Image/Image.ios.js");
 const scrollModule = rn("Libraries/Components/ScrollView/ScrollView.js");
@@ -113,7 +119,7 @@ function runtime() {
   const vm = createContext(context);
   runInContext([
     rnDeclaration(viewModule, "View"), rnDeclaration(imageModule, "BaseImage"),
-    rnDeclaration(scrollModule, "ScrollViewWrapper"), rnDeclaration(animatedModule, "_excluded"),
+    rnDeclaration(scrollModule, "ScrollViewWrapper"), optionalRnDeclaration(animatedModule, "_excluded"),
     rnDeclaration(animatedModule, "unstable_createAnimatedComponentWithAllowlist"),
     rnDeclaration(mergeModule, "useMergeRefs"), rnDeclaration(refEffectModule, "useRefEffect"),
     runtimeCode,

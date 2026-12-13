@@ -23,13 +23,15 @@ and Google's [store listing reference](https://support.google.com/googleplay/and
 ## Privacy evidence
 
 `privacy-draft.json` joins the app's eight collected-data types with the three
-types declared by the pinned [Sentry/HybridSDK 8.56.1 manifest](https://raw.githubusercontent.com/getsentry/sentry-cocoa/8.56.1/Sources/Resources/PrivacyInfo.xcprivacy).
+types declared by the pinned [Sentry (sentry-cocoa) 9.29.3 manifest](https://raw.githubusercontent.com/getsentry/sentry-cocoa/9.29.3/Sources/Resources/PrivacyInfo.xcprivacy).
 Crash Data overlaps, so the union has ten types. The native SDK already declares
 Performance Data and Other Diagnostic Data; their absence from the app-only
 manifest does not by itself require duplicating them there. Against the dated
 2026-10-17 ASC snapshot, the three proposed additions are Purchase History,
 Other User Content and Product Interaction. Existing diagnostic labels are
-explained by this SDK input.
+explained by this SDK input. Moving from the `Sentry/HybridSDK` 8.56.1 pod to the
+sentry-cocoa 9.29.3 xcframework (Expo SDK 58 upgrade) left this source manifest
+byte-identical (same SHA-256), so the declared types did not change.
 
 This source/SDK inventory is not a final binary privacy report. The resolved
 Pods graph, merged final app resources, actual collection/linkage/retention and
