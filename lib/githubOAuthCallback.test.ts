@@ -40,4 +40,19 @@ describe("validateGithubCallback", () => {
     const r2 = validateGithubCallback(base({ url: `${GITHUB_REDIRECT_URI}?code=abc#error=access_denied` }));
     expect(r2.ok).toBe(false);
   });
+
+  it("returns a padded code as given, without trimming", () => {
+    const r = validateGithubCallback(base({ params: { state: "s1", code: " abc " } }));
+    expect(r).toEqual({ ok: true, code: " abc " });
+  });
+
+  it("rejects params.error even when no URL is supplied", () => {
+    const r = validateGithubCallback(base({ params: { state: "s1", code: "abc", error: "access_denied" } }));
+    expect(r.ok).toBe(false);
+  });
+
+  it.each([undefined, ""])("rejects when expectedState is %j and params.state is missing", (expectedState) => {
+    const r = validateGithubCallback(base({ expectedState, params: { code: "abc" } }));
+    expect(r.ok).toBe(false);
+  });
 });
