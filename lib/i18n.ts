@@ -189,6 +189,9 @@ const EN: Dict = {
   "workflows.seeAll": "See all",
   "workflows.noRuns": "No runs yet",
   "workflows.notFound": "Workflow not found",
+  "loadState.failedTitle": "Couldn’t load this information",
+  "loadState.failedBody": "Check your connection and try again. This does not mean there is nothing here.",
+  "loadState.countUnavailable": "Count unavailable",
   "workflows.steps": "Steps",
   "workflows.noSteps": "No steps configured",
 
@@ -917,6 +920,9 @@ const TR: Dict = {
   "workflows.seeAll": "Tümünü gör",
   "workflows.noRuns": "Henüz çalıştırma yok",
   "workflows.notFound": "İş akışı bulunamadı",
+  "loadState.failedTitle": "Bu bilgi alınamadı",
+  "loadState.failedBody": "Bağlantını kontrol edip tekrar dene. Bu, burada hiçbir şey olmadığı anlamına gelmez.",
+  "loadState.countUnavailable": "Sayı alınamadı",
   "workflows.steps": "Adımlar",
   "workflows.noSteps": "Yapılandırılmış adım yok",
 
@@ -1645,6 +1651,9 @@ const ES: Dict = {
   "workflows.seeAll": "Ver todo",
   "workflows.noRuns": "Sin ejecuciones aún",
   "workflows.notFound": "Flujo no encontrado",
+  "loadState.failedTitle": "No se pudo cargar esta información",
+  "loadState.failedBody": "Revisa tu conexión e inténtalo de nuevo. Esto no significa que no haya nada aquí.",
+  "loadState.countUnavailable": "Recuento no disponible",
   "workflows.steps": "Pasos",
   "workflows.noSteps": "Sin pasos configurados",
 
@@ -2373,6 +2382,9 @@ const DE: Dict = {
   "workflows.seeAll": "Alle anzeigen",
   "workflows.noRuns": "Noch keine Läufe",
   "workflows.notFound": "Workflow nicht gefunden",
+  "loadState.failedTitle": "Diese Informationen konnten nicht geladen werden",
+  "loadState.failedBody": "Prüfe deine Verbindung und versuche es erneut. Das heißt nicht, dass hier nichts vorhanden ist.",
+  "loadState.countUnavailable": "Anzahl nicht verfügbar",
   "workflows.steps": "Schritte",
   "workflows.noSteps": "Keine Schritte konfiguriert",
 
@@ -3101,6 +3113,9 @@ const FR: Dict = {
   "workflows.seeAll": "Voir tout",
   "workflows.noRuns": "Aucune exécution pour l'instant",
   "workflows.notFound": "Workflow introuvable",
+  "loadState.failedTitle": "Impossible de charger ces informations",
+  "loadState.failedBody": "Vérifiez votre connexion et réessayez. Cela ne signifie pas qu’il n’y a rien ici.",
+  "loadState.countUnavailable": "Nombre indisponible",
   "workflows.steps": "Étapes",
   "workflows.noSteps": "Aucune étape configurée",
 
@@ -3829,6 +3844,9 @@ const AR: Dict = {
   "workflows.seeAll": "عرض الكل",
   "workflows.noRuns": "لا توجد تشغيلات بعد",
   "workflows.notFound": "لم يتم العثور على سير العمل",
+  "loadState.failedTitle": "تعذّر تحميل هذه المعلومات",
+  "loadState.failedBody": "تحقق من اتصالك وحاول مرة أخرى. هذا لا يعني أنه لا يوجد شيء هنا.",
+  "loadState.countUnavailable": "العدد غير متاح",
   "workflows.steps": "الخطوات",
   "workflows.noSteps": "لم يتم تكوين أي خطوة",
 
