@@ -148,7 +148,7 @@ export function homeApprovalCards<T extends { type?: string | null; status?: str
   approvals: readonly T[],
   now: number,
   limit = 3,
-  v2 = true,
+  v2 = false,
 ): HomeApprovalCard<T>[] {
   const rank = (c: HomeApprovalCard<T>) => (homeCardExpired({ ...c, v2 }) ? 2 : c.kind === "open" ? 1 : 0);
   return approvals

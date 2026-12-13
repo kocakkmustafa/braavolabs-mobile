@@ -48,6 +48,11 @@ describe("homeApprovalCards", () => {
     expect(off.every((c) => !c.serverExpired)).toBe(true);
   });
 
+  it("default is the safe one: a clock-only expiry stays live when v2 is not passed", () => {
+    const list = [mk("x1", "SPEND", { expiresAt: PAST }), mk("u", "FUTURE_KIND")];
+    expect(ids(homeApprovalCards(list, NOW))).toEqual(["x1", "u"]);
+  });
+
   it("an expired approval never takes a slot from a live one", () => {
     const list = [mk("x", "SPEND", { status: "EXPIRED" }), mk("a", "SPEND"), mk("b", "SPEND"), mk("c", "SPEND")];
     expect(ids(homeApprovalCards(list, NOW))).toEqual(["a", "b", "c"]);
