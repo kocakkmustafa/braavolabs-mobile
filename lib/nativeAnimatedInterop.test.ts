@@ -65,8 +65,8 @@ function rnDeclaration(body: any[], name: string) {
 
 // RN 0.88 destructures the ref and rest props natively, so the Babel rest-helper
 // constant "_excluded" may not exist; the component body is still required.
-function optionalRnDeclaration(body: any[], name: string) {
-  try { return rnDeclaration(body, name); } catch (error) {
+function optionalRnDeclaration(body: any[], name: string, find: typeof rnDeclaration = rnDeclaration) {
+  try { return find(body, name); } catch (error) {
     // Only a genuinely absent declaration is tolerated; any other failure must surface.
     if (error instanceof Error && error.message === `Missing transformed RN declaration: ${name}`) return "";
     throw error;
@@ -320,4 +320,18 @@ it("guards the finite 10 View / 1 Image inventory without opting out className c
     }
   }
   expect(observed).toEqual(expectedSites);
+});
+
+describe("optionalRnDeclaration", () => {
+  it("returns an empty string only when that declaration is missing", () => {
+    const missing = (_body: any[], name: string): string => { throw new Error(`Missing transformed RN declaration: ${name}`); };
+    expect(optionalRnDeclaration([], "_excluded", missing)).toBe("");
+  });
+
+  it("rethrows any other failure, including a missing message for another name", () => {
+    const typeError = (): string => { throw new TypeError("boom"); };
+    const otherName = (): string => { throw new Error("Missing transformed RN declaration: other"); };
+    expect(() => optionalRnDeclaration([], "_excluded", typeError)).toThrow("boom");
+    expect(() => optionalRnDeclaration([], "_excluded", otherName)).toThrow("other");
+  });
 });
