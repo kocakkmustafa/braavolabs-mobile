@@ -66,7 +66,11 @@ function rnDeclaration(body: any[], name: string) {
 // RN 0.88 destructures the ref and rest props natively, so the Babel rest-helper
 // constant "_excluded" may not exist; the component body is still required.
 function optionalRnDeclaration(body: any[], name: string) {
-  try { return rnDeclaration(body, name); } catch { return ""; }
+  try { return rnDeclaration(body, name); } catch (error) {
+    // Only a genuinely absent declaration is tolerated; any other failure must surface.
+    if (error instanceof Error && error.message === `Missing transformed RN declaration: ${name}`) return "";
+    throw error;
+  }
 }
 
 const viewModule = rn("Libraries/Components/View/View.js");
