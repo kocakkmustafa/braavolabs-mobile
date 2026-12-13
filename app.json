@@ -7,7 +7,6 @@
     "icon": "./assets/icon.png",
     "scheme": "braavolabs",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "backgroundColor": "#121110",
     "ios": {
       "supportsTablet": true,
@@ -213,7 +212,8 @@
         }
       ],
       "expo-web-browser",
-      "./plugins/withGoogleOAuthScheme.cjs"
+      "./plugins/withGoogleOAuthScheme.cjs",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true
