@@ -236,10 +236,12 @@ export type DecisionQueueBadge = { count: number; text: string | undefined };
  * caller, the same `skip` the approvals tab uses) plus the runs in the `stuck` bucket. `text` is
  * undefined when there is nothing to show.
  */
-export function decisionQueueBadge(input: { waiting: number; stuck: number }): DecisionQueueBadge {
+export function decisionQueueBadge(input: { waiting: number; stuck: number; waitingMore?: boolean; stuckMore?: boolean }): DecisionQueueBadge {
   const count = whole(input.waiting) + whole(input.stuck);
   if (count === 0) return { count, text: undefined };
-  return { count, text: count > BADGE_MAX ? `${BADGE_MAX}+` : String(count) };
+  // Only the first page of each list is read: when a next page exists the number is a lower bound ("25+").
+  if (count > BADGE_MAX) return { count, text: `${BADGE_MAX}+` };
+  return { count, text: input.waitingMore || input.stuckMore ? `${count}+` : String(count) };
 }
 
 /** Accessibility label (i18n key + the number to say); null when there is no badge. */
@@ -258,15 +260,16 @@ export function shouldRefreshBadge(f: { v2: boolean; token: string | null | unde
 // ── BRA-241 PR-4: what each choice will do (flag on only) ──
 
 export type ApprovalOutcome = { approve: string; deny: string | null };
+const GENERIC_OUTCOME: ApprovalOutcome = { approve: "approvals.outcome.generic.yes", deny: "approvals.outcome.generic.no" };
 
 /**
  * i18n keys for the "If you approve: … / If you deny: …" lines, by approval type (same split as
  * `approvalCardKind`). An agent question has no Deny, so it only says what sending the answer does.
- * An unknown type offers no decision, so it gets no outcome (null). No type = the old spend-only card.
+ * An unknown type or no type gets the generic text (the card itself only draws it where a decision is offered).
  */
-export function approvalOutcome(a: { type?: string | null }): ApprovalOutcome | null {
+export function approvalOutcome(a: { type?: string | null }): ApprovalOutcome {
   const kind = approvalCardKind(a);
-  if (kind === "open") return null;
+  if (kind === "open") return GENERIC_OUTCOME;
   if (kind === "answer") return { approve: "approvals.outcome.answer.yes", deny: null };
   const pair = (name: string): ApprovalOutcome => ({ approve: `approvals.outcome.${name}.yes`, deny: `approvals.outcome.${name}.no` });
   switch (a.type) {

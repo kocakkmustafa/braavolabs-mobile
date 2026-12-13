@@ -7,6 +7,7 @@ import {
   shouldRefreshBadge,
 } from "./decisionQueue";
 import { DECISION_QUEUE_V2 } from "./decisionQueueConfig";
+import { loadBadge, startBadgeRefresh, visibleBadge } from "./decisionQueueBadgeLoad";
 import { countApprovals, INBOX_BUCKETS } from "./inboxModel";
 
 describe("BRA-241 PR-3: decision-queue badge (pure)", () => {
@@ -63,8 +64,65 @@ describe("BRA-241 PR-4: outcome keys by approval type (pure)", () => {
   });
   it("handoff", () => expect(k("HANDOFF")).toEqual({ approve: "approvals.outcome.handoff.yes", deny: "approvals.outcome.handoff.no" }));
   it("agent question: only the answer outcome, no deny text", () => expect(k("INPUT")).toEqual({ approve: "approvals.outcome.answer.yes", deny: null }));
-  it("missing type keeps the old spend-only card, so it says the generic text", () => {
+  it("missing type says the generic text", () => {
     expect(k(undefined)).toEqual({ approve: "approvals.outcome.generic.yes", deny: "approvals.outcome.generic.no" });
   });
-  it("unknown type: nothing to decide, so no outcome at all", () => expect(k("FUTURE_THING")).toBeNull());
+  it("unknown type: generic text instead of null", () => {
+    const g = { approve: "approvals.outcome.generic.yes", deny: "approvals.outcome.generic.no" };
+    expect(k("FUTURE_THING")).toEqual(g);
+    expect(k("")).toEqual(g);
+  });
+});
+
+describe("BRA-241 review: lower bound when more pages exist", () => {
+  it("a bucket with a next page shows N+ (lower bound), 99+ still wins", () => {
+    expect(decisionQueueBadge({ waiting: 25, stuck: 0, waitingMore: true })).toEqual({ count: 25, text: "25+" });
+    expect(decisionQueueBadge({ waiting: 25, stuck: 25, stuckMore: true })).toEqual({ count: 50, text: "50+" });
+    expect(decisionQueueBadge({ waiting: 80, stuck: 25, waitingMore: true })).toEqual({ count: 105, text: "99+" });
+    expect(decisionQueueBadge({ waiting: 3, stuck: 0, stuckMore: false })).toEqual({ count: 3, text: "3" });
+  });
+});
+
+const page = (n: number, next: string | null) => ({ groups: [{ approvals: Array.from({ length: n }, (_, i) => ({ id: String(i), status: "PENDING" })) }], nextCursor: next });
+const runs = (n: number, next: string | null) => ({ runs: Array.from({ length: n }), nextCursor: next });
+const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe("BRA-241 review: badge loader behaviour", () => {
+  it("loadBadge reads one page each, skips EXPIRED and carries the next-page lower bound", async () => {
+    const g = page(3, "c"); (g.groups[0].approvals[0] as { status: string }).status = "EXPIRED";
+    const b = await loadBadge({ groups: async () => g as never, stuck: async () => runs(25, "n") as never });
+    expect(b).toEqual({ count: 27, text: "27+" });
+  });
+
+  it("visibleBadge: another or missing token never shows a stored number", () => {
+    const snap = { token: "A", badge: { count: 4, text: "4" } };
+    expect(visibleBadge(snap, "A").text).toBe("4");
+    expect(visibleBadge(snap, "B").text).toBeUndefined();
+    expect(visibleBadge(snap, null).text).toBeUndefined();
+    expect(visibleBadge(null, "A").text).toBeUndefined();
+  });
+
+  it("a late answer after cancel (drawer closed / unmounted) is dropped", async () => {
+    const d = deferred<never>(); const applied: unknown[] = [];
+    const cancel = startBadgeRefresh("A", { groups: () => d.promise, stuck: async () => runs(0, null) as never }, (s) => applied.push(s));
+    cancel(); d.resolve(page(2, null) as never); await tick();
+    expect(applied).toEqual([]);
+  });
+
+  it("token change: the old token's late answer cannot land, the new one does", async () => {
+    const a = deferred<never>(); const applied: Array<{ token: string; badge: { text?: string } }> = [];
+    const cancelA = startBadgeRefresh("A", { groups: () => a.promise, stuck: async () => runs(0, null) as never }, (s) => applied.push(s));
+    cancelA();
+    startBadgeRefresh("B", { groups: async () => page(1, null) as never, stuck: async () => runs(0, null) as never }, (s) => applied.push(s));
+    await tick(); a.resolve(page(9, null) as never); await tick();
+    expect(applied.map((x) => [x.token, x.badge.text])).toEqual([["B", "1"]]);
+  });
+
+  it("a failed read applies nothing, so the last number stays", async () => {
+    const applied: unknown[] = [];
+    startBadgeRefresh("A", { groups: async () => { throw new Error("net"); }, stuck: async () => runs(0, null) as never }, (s) => applied.push(s));
+    await tick();
+    expect(applied).toEqual([]);
+  });
 });
