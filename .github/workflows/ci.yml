@@ -80,8 +80,14 @@ jobs:
 
       # BR-P0-005: CI did not run the test suite AT ALL — the repo had tests,
       # and nothing executed them on push or PR. Every existing test file is
-      # covered by this one command (vitest run).
-      - run: pnpm test
+      # covered by this one command (vitest run, with coverage).
+      - run: pnpm run test:coverage
+
+      # BRA-069: coverage summary (measurement only, no threshold yet).
+      - name: Coverage summary
+        if: always()
+        run: |
+          node -e 'const fs=require("fs");const f="coverage/coverage-summary.json";if(!fs.existsSync(f)){console.log("no coverage summary");process.exit(0)}const t=JSON.parse(fs.readFileSync(f,"utf8")).total;const r=["lines","branches","functions","statements"].map(k=>`| ${k} | ${t[k].pct}% |`).join("\n");fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,`### Test coverage\n| metric | pct |\n|---|---|\n${r}\n`)'
 
   expo-doctor:
     runs-on: ubuntu-latest

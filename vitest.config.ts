@@ -24,5 +24,13 @@ export default defineConfig({
     environment: "node",
     include: ["lib/**/*.test.ts"],
     passWithNoTests: false,
+    // BRA-069: measurement only (no threshold yet). Runs only with --coverage
+    // (pnpm run test:coverage); plain `pnpm test` is unchanged.
+    coverage: {
+      provider: "v8",
+      reporter: ["text-summary", "json-summary", "lcov"],
+      include: ["lib/**/*.ts"],
+      exclude: ["lib/**/*.test.ts"],
+    },
   },
 });
