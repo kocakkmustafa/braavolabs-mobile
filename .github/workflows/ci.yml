@@ -34,6 +34,10 @@ jobs:
           node --test scripts/check-action-pins.test.mjs
           node scripts/check-action-pins.mjs
 
+      # BRA-134: warning mode until the maintainer key is in place; release gate uses --require.
+      - name: OTA code signing config check
+        run: node scripts/check-updates-signing.cjs
+
       # `lint` here is `tsc --noEmit` — same gate `expo lint` would run.
       # Adding eslint is a follow-up; this catches the bulk of the
       # day-to-day errors (missing imports, prop-shape drift) before they

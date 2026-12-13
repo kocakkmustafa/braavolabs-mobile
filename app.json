@@ -213,7 +213,8 @@
       ],
       "expo-web-browser",
       "./plugins/withGoogleOAuthScheme.cjs",
-      "expo-status-bar"
+      "expo-status-bar",
+      "./plugins/withUpdatesCodeSigning.cjs"
     ],
     "experiments": {
       "typedRoutes": true

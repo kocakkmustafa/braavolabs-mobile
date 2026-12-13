@@ -15,6 +15,7 @@ import { useAppStore } from "../../lib/store";
 import { api, ApiError, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
+import { createSequence, detailFailure, detailView, showStaleNotice } from "../../lib/loadState";
 
 import { useReducedMotion } from "../../lib/useReducedMotion";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -301,20 +302,31 @@ export default function WorkflowDetail() {
   const [stepsVisible, setStepsVisible] = useState(false);
   // Pre-run cost ESTIMATE (D3) — advisory, never blocks Run.
   const [estimate, setEstimate] = useState<PipelineCostEstimate | null>(null);
+  // Load failure is tracked apart from "no pipeline": null = last load fine.
+  const [loadFailure, setLoadFailure] = useState<"notFound" | "failed" | null>(null);
+
+  const view = detailView(loaded, pipeline !== null, loadFailure);
+  // Only the latest load may write state, so a stale response can't overwrite a newer one.
+  const sequence = useRef(createSequence()).current;
 
   const load = useCallback(async () => {
     if (!token || !id) return;
+    const ticket = sequence.next();
     try {
       const p = await api.getPipeline(token, id);
+      if (!sequence.isLatest(ticket)) return;
       setPipeline(p);
-    } catch {
-      // ignore
-    } finally {
-      setLoaded(true);
-      // Short microtask delay so layout settles before animating steps in.
-      setTimeout(() => setStepsVisible(true), 80);
+      setLoadFailure(null);
+    } catch (e) {
+      if (!sequence.isLatest(ticket)) return;
+      const decision = detailFailure(e);
+      setLoadFailure(decision.failure);
+      if (decision.clearPipeline) setPipeline(null);
     }
-  }, [token, id]);
+    setLoaded(true);
+    // Short microtask delay so layout settles before animating steps in.
+    setTimeout(() => setStepsVisible(true), 80);
+  }, [token, id, sequence]);
 
   useEffect(() => {
     load();
@@ -392,12 +404,28 @@ export default function WorkflowDetail() {
           />
         }
       >
-        {!loaded ? (
+        {view === "loading" ? (
           <Skeleton height={140} radius={20} />
-        ) : !pipeline ? (
+        ) : view === "error" ? (
+          <EmptyState
+            icon="cloud_off"
+            title={t("loadState.failedTitle")}
+            description={t("loadState.failedBody")}
+            actionLabel={t("common.retry")}
+            onAction={load}
+          />
+        ) : view === "notFound" || !pipeline ? (
           <EmptyState icon="account_tree" title={t("workflows.notFound")} />
         ) : (
           <>
+            {showStaleNotice(!!pipeline, loadFailure) && (
+              <Text
+                accessibilityRole="alert"
+                style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, color: colors.text3, marginBottom: 10 }}
+              >
+                {t("loadState.failedTitle")}
+              </Text>
+            )}
             {/* ── Hero steel card: status + meta ──────────────────────── */}
             <GlassCard
               tint={colors.surface}
