@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { DRAWER_LIST_ITEMS, isItemActive, isRouteActive } from "./drawer";
 import { initials } from "./format";
+import { decisionQueueBadgeLabel } from "./decisionQueue";
 import { LOCALE_OPTIONS } from "./localeRegistry";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 
@@ -105,6 +106,8 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     useFocusEffect: (fn: () => unknown) => { calls.focus(fn); },
     useDrawerChrome: () => options.chrome ?? null, DRAWER_BUTTON_INSET: 66,
     DrawerChromeContext: { Provider: "DrawerChromeProvider" }, DRAWER_LIST_ITEMS, isItemActive, isRouteActive,
+    // BRA-241 PR-3: flag off = the hook always answers "no badge" (the same value the real hook returns).
+    useDecisionQueueBadge: () => ({ count: 0, text: undefined }), decisionQueueBadgeLabel,
     Animated: { Value, timing: calls.timing }, BackHandler: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
     Haptics: { selectionAsync: calls.selection, notificationAsync: calls.notification, NotificationFeedbackType: { Warning: "warning" } },
     Alert: { alert: calls.alert }, api: { me: calls.apiMe },
