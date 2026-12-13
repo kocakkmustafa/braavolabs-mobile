@@ -10,7 +10,7 @@ import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
 import { Icon } from "../../components/Icon";
 import { useT } from "../../lib/i18n";
-import { badgeText, failed, LOADING, succeeded, type LoadState } from "../../lib/loadState";
+import { badgeView, countsFromSettled, LOADING, type CountsView, type LoadState } from "../../lib/loadState";
 
 // ─── Avatar initials helper ───────────────────────────────────────────────────
 function initials(name: string | null, email: string): string {
@@ -118,8 +118,7 @@ interface WorkflowRowProps {
 function WorkflowRow({ icon, tone, title, subtitle, badge, isLast, onPress }: WorkflowRowProps) {
   const { colors } = useTheme();
   const t = useT();
-  const text = badge ? badgeText(badge) : null;
-  const unavailable = badge?.kind === "error";
+  const view = badge ? badgeView(badge) : null;
   return (
     <Pressable
       cssInterop={false}
@@ -164,9 +163,7 @@ function WorkflowRow({ icon, tone, title, subtitle, badge, isLast, onPress }: Wo
           </Text>
         )}
       </View>
-      {text !== null && text !== "0" && (
-        <Badge text={text} label={unavailable ? t("loadState.countUnavailable") : undefined} />
-      )}
+      {view !== null && <Badge text={view.text} label={view.labelKey ? t(view.labelKey) : undefined} />}
       <Icon name="chevron_right" size={18} color={colors.textFaint} />
     </Pressable>
   );
@@ -180,8 +177,7 @@ export default function MoreScreen() {
   const user = useAppStore((s) => s.user);
   const token = useAppStore((s) => s.token);
 
-  const [draftState, setDraftState] = useState<LoadState<number>>(LOADING);
-  const [riskState, setRiskState] = useState<LoadState<number>>(LOADING);
+  const [counts, setCounts] = useState<CountsView>({ draft: LOADING, risk: LOADING, showBanner: false });
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -205,15 +201,12 @@ export default function MoreScreen() {
     };
     const [drafts, risks] = await Promise.allSettled([loadDrafts(), loadRisks()]);
     if (!alive.current) return;
-    setDraftState(drafts.status === "fulfilled" ? succeeded(drafts.value) : failed(drafts.reason));
-    setRiskState(risks.status === "fulfilled" ? succeeded(risks.value) : failed(risks.reason));
+    setCounts(countsFromSettled(drafts, risks));
   }, [token]);
 
   useEffect(() => {
     void fetchCounts();
   }, [fetchCounts]);
-
-  const countsFailed = draftState.kind === "error" || riskState.kind === "error";
 
   // Avatar initials
   const av = user ? initials(user.name, user.email) : "··";
@@ -255,7 +248,7 @@ export default function MoreScreen() {
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 32 }}
         showsVerticalScrollIndicator={false}
       >
-        {countsFailed && (
+        {counts.showBanner && (
           <View
             accessibilityRole="alert"
             style={{
@@ -300,7 +293,7 @@ export default function MoreScreen() {
             tone="arc"
             title={t("nav.drafts")}
             subtitle={t("more.draftsSubtitle")}
-            badge={draftState}
+            badge={counts.draft}
             onPress={() => router.push("/drafts")}
           />
           <WorkflowRow
@@ -308,7 +301,7 @@ export default function MoreScreen() {
             tone="molten"
             title={t("more.risk")}
             subtitle={t("more.riskSubtitle")}
-            badge={riskState}
+            badge={counts.risk}
             onPress={() => router.push("/risks")}
           />
           <WorkflowRow
