@@ -24,6 +24,7 @@ import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { Platform } from "react-native";
 import { assertOAuthNonce } from "./oauthNonce";
+import { checkGithubRedirect, validateGithubCallback } from "./githubOAuthCallback";
 
 async function createLoginNonce(): Promise<string> {
   return Array.from(await Crypto.getRandomBytesAsync(32), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -265,6 +266,8 @@ export interface GithubResult {
   provider: "github";
   code: string;
   redirectUri: string;
+  /** PKCE verifier (RFC 7636) the server must forward to GitHub. */
+  codeVerifier: string;
 }
 
 const GITHUB_CLIENT_ID = process.env.EXPO_PUBLIC_GITHUB_CLIENT_ID;
@@ -289,6 +292,8 @@ export async function signInWithGithub(): Promise<GithubResult> {
     scheme: "braavolabs",
     path: "oauth/github/callback",
   });
+  const badRedirect = checkGithubRedirect(redirectUri);
+  if (badRedirect) throw new OAuthError("github", badRedirect.code, badRedirect.message);
 
   const discovery = {
     authorizationEndpoint: "https://github.com/login/oauth/authorize",
@@ -301,6 +306,7 @@ export async function signInWithGithub(): Promise<GithubResult> {
     scopes: ["read:user", "user:email"],
     redirectUri,
     responseType: AuthSession.ResponseType.Code,
+    usePKCE: true,
   });
 
   try {
@@ -319,16 +325,22 @@ export async function signInWithGithub(): Promise<GithubResult> {
       throw new OAuthError("github", "unknown", "GitHub sign-in failed");
     }
 
-    const code = result.params.code;
-    if (!code) {
-      throw new OAuthError(
-        "github",
-        "unknown",
-        "GitHub did not return an authorization code",
-      );
+    const checked = validateGithubCallback({
+      redirectUri,
+      expectedState: request.state,
+      params: result.params,
+      url: (result as { url?: string }).url,
+    });
+    if (!checked.ok) {
+      throw new OAuthError("github", checked.failure.code, checked.failure.message);
+    }
+    const code = checked.code;
+    const codeVerifier = request.codeVerifier;
+    if (!codeVerifier) {
+      throw new OAuthError("github", "unknown", "GitHub sign-in could not create a PKCE verifier");
     }
 
-    return { provider: "github", code, redirectUri };
+    return { provider: "github", code, redirectUri, codeVerifier };
   } catch (err) {
     if (err instanceof OAuthError) throw err;
     throw new OAuthError(

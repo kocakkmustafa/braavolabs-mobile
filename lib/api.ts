@@ -627,6 +627,14 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
   await delay();
 
   // Auth — accept anything, return a fake token + user.
+  if (path === "/auth/github/mobile") {
+    // Mirrors the server contract: RFC 7636 code_verifier is required.
+    let verifier: unknown;
+    try { verifier = JSON.parse(String(options.body ?? "{}")).codeVerifier; } catch { /* rejected below */ }
+    if (typeof verifier !== "string" || !/^[A-Za-z0-9\-._~]{43,128}$/.test(verifier)) {
+      throw new ApiError(400, "Invalid or missing codeVerifier");
+    }
+  }
   if (
     path === "/auth/login" ||
     path === "/auth/register" ||
@@ -1121,7 +1129,7 @@ export const api = {
       "/auth/google/mobile",
       { method: "POST", body: JSON.stringify(payload) },
     ),
-  loginWithGithub: (payload: { code: string; redirectUri: string }) =>
+  loginWithGithub: (payload: { code: string; redirectUri: string; codeVerifier: string }) =>
     apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>(
       "/auth/github/mobile",
       { method: "POST", body: JSON.stringify(payload) },
