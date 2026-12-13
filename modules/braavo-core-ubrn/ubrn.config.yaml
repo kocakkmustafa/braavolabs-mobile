@@ -1,0 +1,13 @@
+# uniffi-bindgen-react-native config (candidate 1). Not run in CI; measured on a device host.
+rust:
+  directory: ../../rust
+  manifestPath: braavo-core-ffi/Cargo.toml
+ios:
+  targets:
+    - aarch64-apple-ios
+    - aarch64-apple-ios-sim
+android:
+  targets:
+    - aarch64-linux-android
+    - armv7-linux-androideabi
+    - x86_64-linux-android

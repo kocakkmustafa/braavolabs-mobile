@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["braavo-core"]
+members = ["braavo-core", "braavo-core-ffi"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +13,7 @@ publish = false
 ed25519-dalek = { version = "2.1", default-features = false, features = ["std"] }
 serde_json = "1.0"
 sha2 = "0.10"
+uniffi = "0.29"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

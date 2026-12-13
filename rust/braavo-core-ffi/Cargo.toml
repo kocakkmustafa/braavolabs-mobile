@@ -1,0 +1,19 @@
+[package]
+name = "braavo-core-ffi"
+description = "Thin UniFFI wrapper over braavo-core (measurement spike)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+braavo-core = { path = "../braavo-core" }
+serde_json = { workspace = true }
+uniffi = { workspace = true }
