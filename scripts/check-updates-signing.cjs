@@ -5,14 +5,14 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const CERT_PATH = "certs/updates-code-signing.pem";
-const METADATA = Object.freeze({ keyid: "main", alg: "rsa-v1_5-sha256" });
+const PLUGIN_ENTRY = "./plugins/withUpdatesCodeSigning.cjs";
+const METADATA =Object.freeze({ keyid: "main", alg: "rsa-v1_5-sha256" });
 
 /** Returns a copy of `updates` with signing fields added when the public cert exists. */
 function applyCodeSigning(updates, root) {
-  const base = { ...(updates || {}) };
-  if (!fs.existsSync(path.join(root, CERT_PATH))) return base;
+  if (!fs.existsSync(path.join(root, CERT_PATH))) return updates;
   return {
-    ...base,
+    ...(updates || {}),
     codeSigningCertificate: `./${CERT_PATH}`,
     codeSigningMetadata: { ...METADATA },
   };
@@ -25,6 +25,11 @@ function validateSigning(updates, root, opts = {}) {
   const cfg = updates || {};
   const certRel = cfg.codeSigningCertificate;
   const meta = cfg.codeSigningMetadata;
+
+  if (opts.pluginRegistered === false) {
+    const msg = `${PLUGIN_ENTRY} is not registered in app.json plugins; signing config is not applied`;
+    (opts.require ? problems : warnings).push(msg);
+  }
 
   if (!certRel && !meta) {
     const msg = "OTA code signing is not configured (updates are accepted unsigned)";
@@ -61,13 +66,15 @@ function main(argv) {
   const root = path.resolve(__dirname, "..");
   const appJson = JSON.parse(fs.readFileSync(path.join(root, "app.json"), "utf8"));
   const updates = applyCodeSigning(appJson.expo && appJson.expo.updates, root);
-  const res = validateSigning(updates, root, { require: argv.includes("--require") });
+  const plugins = (appJson.expo && appJson.expo.plugins) || [];
+  const pluginRegistered = plugins.some((p) => (Array.isArray(p) ? p[0] : p) === PLUGIN_ENTRY);
+  const res = validateSigning(updates, root, { require: argv.includes("--require"), pluginRegistered });
   for (const w of res.warnings) console.warn(`WARN: ${w}`);
   for (const p of res.problems) console.error(`FAIL: ${p}`);
   if (res.ok && res.warnings.length === 0) console.log("OTA code signing config OK");
   return res.ok ? 0 : 1;
 }
 
-module.exports = { applyCodeSigning, validateSigning, CERT_PATH, METADATA };
+module.exports = { applyCodeSigning, validateSigning, CERT_PATH, METADATA, PLUGIN_ENTRY };
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));

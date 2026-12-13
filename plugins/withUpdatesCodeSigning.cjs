@@ -4,7 +4,8 @@
 const path = require("node:path");
 const { applyCodeSigning } = require("../scripts/check-updates-signing.cjs");
 
-module.exports = function withUpdatesCodeSigning(config) {
-  const root = path.resolve(__dirname, "..");
-  return { ...config, updates: applyCodeSigning(config.updates, root) };
+module.exports = function withUpdatesCodeSigning(config, props) {
+  const root = (props && props.root) || path.resolve(__dirname, "..");
+  const updates = applyCodeSigning(config.updates, root);
+  return updates === config.updates ? config : { ...config, updates };
 };
