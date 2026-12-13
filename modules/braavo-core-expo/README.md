@@ -1,6 +1,6 @@
 # Candidate 2: Expo Modules + UniFFI Swift/Kotlin bindings
 
-Skeleton only; nothing here is built by CI.
+Skeleton only; nothing here is built by CI. The root `.gitignore` ignores `ios/` and `android/`, so the module sources live in `swift/` and `kotlin/`; copy them to `ios/BraavoCoreModule.swift` and `android/src/main/java/expo/modules/braavocore/BraavoCoreModule.kt` on the device host.
 
 Device-host steps:
 
