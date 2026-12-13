@@ -51,7 +51,16 @@ import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { initials } from "../../lib/format";
 import { approvalAmount } from "../../lib/inboxModel";
-import { approvalCardKind, type ApprovalCardKind } from "../../lib/decisionQueue";
+import {
+  approvalActionLabel,
+  expiryLabel,
+  homeApprovalCards,
+  homeCardExpired,
+  homeCardMode,
+  homeDecideErrorKey,
+  type ApprovalCardKind,
+} from "../../lib/decisionQueue";
+import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
 
 // ─── KPI tile (2-col grid) ─────────────────────────────────────────────
 
@@ -273,11 +282,15 @@ interface ApprovalCardProps {
   onApprove?: (id: string) => void;
   onDeny?: (id: string) => void;
   onOpen: () => void;
+  /** BRA-322: expired (display only; the server decides). The card then offers only "open". */
+  expired?: boolean;
 }
 
-function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen }: ApprovalCardProps) {
+function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expired = false }: ApprovalCardProps) {
   const { colors } = useTheme();
   const t = useT();
+  const title = approval.description || t("dashboard.approvalRequired");
+  const expiredText = expired ? expiryLabel({ kind: "expired" }, Date.now()) : null;
   return (
     <View
       style={{
@@ -303,7 +316,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen }: ApprovalCar
         }}
         numberOfLines={1}
       >
-        {approval.description || t("dashboard.approvalRequired")}
+        {title}
       </Text>
       {/* why / agent */}
       <Text
@@ -317,6 +330,11 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen }: ApprovalCar
       >
         {timeAgo(approval.createdAt)}
       </Text>
+      {expiredText ? (
+        <Text style={{ fontFamily: "SpaceGrotesk_700Bold", fontSize: 12, color: colors.danger, marginTop: 4 }}>
+          {t(expiredText.key)}
+        </Text>
+      ) : null}
       {/* amount */}
       {approvalAmount(approval) !== null ? (
         <Text
@@ -342,6 +360,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen }: ApprovalCar
             <Button
               variant="primary"
               fullWidth
+              accessibilityLabel={approvalActionLabel(t("approvals.approve"), title)}
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                 onApprove?.(approval.id);
@@ -354,6 +373,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen }: ApprovalCar
             <Button
               variant="ghost"
               fullWidth
+              accessibilityLabel={approvalActionLabel(t("dashboard.deny"), title)}
               onPress={() => {
                 Haptics.selectionAsync();
                 onDeny?.(approval.id);
@@ -365,12 +385,12 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen }: ApprovalCar
         </View>
       ) : kind === "answer" ? (
         // An agent question: the answer is typed on the run screen (consent gate, keyboard handling live there).
-        <Button variant="primary" fullWidth icon="reply" onPress={onOpen}>
+        <Button variant="primary" fullWidth icon="reply" onPress={onOpen} accessibilityLabel={approvalActionLabel(t("approvals.answerQuestion"), title)}>
           {t("approvals.answerQuestion")}
         </Button>
       ) : (
         // A type this build does not know: nothing to decide here, only open the run.
-        <Button variant="ghost" fullWidth icon="open_in_new" onPress={onOpen}>
+        <Button variant="ghost" fullWidth icon="open_in_new" onPress={onOpen} accessibilityLabel={approvalActionLabel(t("approvals.openDetails"), title)}>
           {t("approvals.openDetails")}
         </Button>
       )}
@@ -619,7 +639,9 @@ export default function DashboardScreen() {
     },
     onError: (e) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), errorMessage(e, t("dashboard.decideFailed")));
+      // BRA-322 (any flag state): the server's 409 answers become one clear message; anything else keeps its own text.
+      const failureKey = homeDecideErrorKey(e);
+      Alert.alert(t("common.error"), failureKey ? t(failureKey) : errorMessage(e, t("dashboard.decideFailed")));
     },
   });
 
@@ -875,13 +897,16 @@ export default function DashboardScreen() {
         {(loaded ? approvals.length > 0 : false) && (
           <>
             <SectLabel dotStatus="running">{t("dashboard.awaitingYou")}</SectLabel>
-            {approvals.slice(0, 3).map((appr) => {
-              const kind = approvalCardKind(appr);
+            {homeApprovalCards(approvals, Date.now(), 3, DECISION_QUEUE_V2).map(({ approval: appr, kind: rawKind, serverExpired, clockExpired }) => {
+              const flags = { serverExpired, clockExpired, v2: DECISION_QUEUE_V2 };
+              const expired = homeCardExpired(flags);
+              const kind = homeCardMode(rawKind, flags);
               return (
                 <ApprovalCard
                   key={appr.id}
                   approval={appr}
                   kind={kind}
+                  expired={expired}
                   onApprove={kind === "decide" ? handleApprove : undefined}
                   onDeny={kind === "decide" ? handleDeny : undefined}
                   onOpen={() => router.push(`/runs/${appr.runId}`)}

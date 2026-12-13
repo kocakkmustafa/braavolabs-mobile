@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadAuthority, validate, validateStoreForms } = require('./check-store-preparation.cjs');
+const { loadAuthority, validate, validateStoreForms, draftVersionWithinApp } = require('./check-store-preparation.cjs');
 const root = path.resolve(__dirname, '..');
 const originalCopy = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/listing-draft.json'), 'utf8'));
 const originalPrivacy = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/privacy-draft.json'), 'utf8'));
@@ -67,4 +67,30 @@ test('blocking the microphone again without dropping the declaration is detected
 });
 test('a location permission invalidates the not-collected claim', () => {
   assert.ok(validateStoreForms(originalPlay, originalIap, { ...authority, androidPermissions: [...authority.androidPermissions, 'android.permission.ACCESS_FINE_LOCATION'] }).some(x => x.id === 'play.notCollectedMatchesPermissions' && !x.pass));
+});
+test('draft version is bounded by app.json: same or older passes, newer or malformed fails', () => {
+  assert.equal(draftVersionWithinApp('1.2.0', '1.2.0'), true);
+  assert.equal(draftVersionWithinApp('1.1.9', '1.2.0'), true);
+  assert.equal(draftVersionWithinApp('1.10.0', '1.9.0'), false);
+  assert.equal(draftVersionWithinApp('1.2.1', '1.2.0'), false);
+  assert.equal(draftVersionWithinApp('2.0.0', '1.9.9'), false);
+  assert.equal(draftVersionWithinApp('1.2', '1.2.0'), false);
+  assert.equal(draftVersionWithinApp(undefined, '1.2.0'), false);
+});
+const aheadOfApp = () => { const [ma, mi, pa] = authority.version.split('.').map(Number); return `${ma}.${mi}.${pa + 1}`; };
+test('listing draft claiming a version ahead of app.json is detected', () => {
+  const c = structuredClone(originalCopy); c.version = aheadOfApp();
+  assert.ok(validate(c, originalPrivacy, authority).some(x => x.id === 'draft.identity' && !x.pass));
+});
+test('listing draft for another bundle is detected', () => {
+  const c = structuredClone(originalCopy); c.bundleId = 'com.example.other';
+  assert.ok(validate(c, originalPrivacy, authority).some(x => x.id === 'draft.identity' && !x.pass));
+});
+test('Data Safety draft claiming a version ahead of app.json is detected', () => {
+  const p = structuredClone(originalPlay); p.version = aheadOfApp();
+  assert.ok(validateStoreForms(p, originalIap, authority).some(x => x.id === 'play.identity' && !x.pass));
+});
+test('Data Safety draft for another package is detected', () => {
+  const p = structuredClone(originalPlay); p.packageName = 'com.example.other';
+  assert.ok(validateStoreForms(p, originalIap, authority).some(x => x.id === 'play.identity' && !x.pass));
 });

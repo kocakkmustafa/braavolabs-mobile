@@ -38,7 +38,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
   const store = Object.assign((selector: any) => selector(state()), { getState: state });
   const api: any = {
     decideApproval: async (...args: any[]) => { h.calls.push(["post", ...args]); if (h.reject) throw h.reject; return await (h.pending ?? h.response); },
-    listApprovals: async () => [h.row],
+    listApprovals: async () => h.approvalList ?? [h.row],
     inboxApprovalGroups: async () => ({ groups: [{ runId: h.row.runId, runTitle: "Synthetic run", approvals: [h.row] }], nextCursor: null }),
     inboxRuns: async (...args: any[]) => { h.calls.push(["runs", args[1], args[2] ?? null]); return { runs: [], nextCursor: null }; },
     listApprovalsPage: async (...args: any[]) => {
@@ -66,7 +66,12 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name.endsWith("/store")) return { useAppStore: store, captureAuthSession: () => ({ ...h.session }), getAuthSessionSnapshot: () => ({ ...h.session }), isAuthSessionCurrent: current };
       if (name.endsWith("/useAuthGuard")) return { useAuthGuard: () => ({ token: h.session.token, hydrated: true }) };
       if (name.endsWith("/useTheme")) return { useTheme: () => ({ colors: new Proxy({}, { get: () => "#222222" }) }) };
-      if (name.endsWith("/i18n")) return { useT: () => t, t, errorMessage: (error: any, fallback: string) => error?.message ?? fallback };
+      if (name.endsWith("/i18n")) return { useT: () => t, t, errorMessage: (error: any, fallback: string) => h.realErrorMessage
+        // Opt-in (h.realErrorMessage): mirrors lib/i18n.ts errorMessage, which never shows a raw server string.
+        ? (typeof error?.status === "number"
+          ? (error.status === 0 ? "common.networkError" : error.status === 401 ? "login.invalidCredentials" : error.status >= 500 ? "common.serverError" : (error.status === 400 || error.status === 422) ? "common.invalidInput" : "common.serverError")
+          : fallback ?? "common.serverError")
+        : error?.message ?? fallback };
       if (name.endsWith("/sounds")) return { sounds: { success: () => h.feedback.push("success"), click: () => h.feedback.push("click"), error: () => h.feedback.push("error") } };
       if (name.endsWith("/offlineFallback")) return { withOfflineFallback: async (fn: any) => h.offlineDeclined ? { ran: false } : { ran: true, result: await fn() } };
       if (name.endsWith("/useFocusPoll")) return { useFocusPoll: (fn: any) => { h.polls = [fn]; return { lastUpdated: null }; } };
