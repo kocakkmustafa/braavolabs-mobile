@@ -9,6 +9,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const NAME = /(?<![A-Za-z0-9_])(forge|aicos|ai-company-os|braavo-core|braavo_core)(?![A-Za-z0-9_])/gi;
+const KEYWORD_BEFORE = /(?<![\w$.])(?:return|case|typeof|in|of|void|yield|await|else|do)$/;
 const IMPORT_CTX = /(?:\bfrom|\bimport|\brequire\s*\(|\bimport\s*\()\s*$/;
 
 // Index of the quote closing the ' or " string opened at `i` on the same line, or -1.
@@ -29,6 +30,7 @@ function regexAllowed(text, i) {
   let j = i - 1;
   while (j >= 0 && /\s/.test(text[j])) j -= 1;
   if (j < 0) return true;
+  if ((text[j] === "+" || text[j] === "-") && text[j - 1] === text[j]) return false; // `x++ / 2`: division
   if ("(,=:[!&|?{};+-".includes(text[j])) return true;
   const m = /[A-Za-z]+$/.exec(text.slice(Math.max(0, j - 7), j + 1));
   return m !== null && (m[0] === "return" || m[0] === "typeof");
@@ -130,10 +132,10 @@ function tokenize(text) {
       }
     } else if (
       (c === '"' || c === "'") &&
-      (closingQuote(text, i) < 0 || (c === "'" && /[A-Za-z0-9]/.test(text[i - 1] ?? "")))
+      (closingQuote(text, i) < 0 || (c === "'" && /[A-Za-z0-9]/.test(text[i - 1] ?? "") && !KEYWORD_BEFORE.test(code)))
     ) {
-      // an apostrophe glued to a word (`Forge's`) or a quote with no closing partner on its
-      // line is text, not a string: keep it visible to the JSX text scan
+      // an apostrophe glued to a word (`Forge's`; but not to a keyword: `return'x'`) or a quote with
+      // no closing partner on its line is text, not a string: keep it visible to the JSX text scan
       code += c;
       i += 1;
     } else if (c === '"' || c === "'" || c === "`") {

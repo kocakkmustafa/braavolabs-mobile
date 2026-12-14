@@ -114,6 +114,37 @@ test("a quote that does not close on its line is plain text, not a string", () =
   assert.deepEqual(names("const A = () => <Text>say \"hi {x} Forge</Text>;"), ["forge"]);
 });
 
+test("an apostrophe glued to a word is text even when a later quote closes it (glue rule alone)", () => {
+  // without the glue rule the two apostrophes would pair up and swallow `const forge` as string text
+  assert.deepEqual(names("const A = () => <Text>Don't</Text>; const forge = 1; const s = 'a';"), []);
+  assert.deepEqual(names("const A = () => <Text>Forge's</Text>; const s = 'a';"), ["forge"]);
+});
+
+test("an unclosed quote on a line is text (unclosed rule alone)", () => {
+  // without the unclosed rule the rest of the line would become string text and flag `forge`
+  assert.deepEqual(names('const A = () => <Text>say "hi</Text>; const forge = 1;'), []);
+  assert.deepEqual(names("const A = () => <Text>say 'hi</Text>; const forge = 1;"), []);
+});
+
+test("a quote glued to a keyword in code opens a string; JSX apostrophes still do not", () => {
+  assert.deepEqual(names("function f() { return'Forge'; }"), ["forge"]);
+  assert.deepEqual(names("switch (x) { case'Forge': break; }"), ["forge"]);
+  assert.deepEqual(names("const a = typeof'aicos';"), ["aicos"]);
+  assert.deepEqual(names("const A = () => <Text>Forge's</Text>;"), ["forge"]);
+  assert.deepEqual(names("const A = () => <Text>Don't</Text>; const forge = 1; const s = 'a';"), []);
+  assert.deepEqual(names("const undo = 1; const s = undo'x';"), []);
+});
+
+test("a `/` after ++, --, ), ], an identifier or a number is a division, not a regex", () => {
+  const jsx = "\nconst A = () => <Text>Forge</Text>;";
+  assert.deepEqual(names("const a = `${x++ / 2} / ${y}`;" + jsx), ["forge"]);
+  assert.deepEqual(names("const a = `${x-- / 2} / ${y}`;" + jsx), ["forge"]);
+  assert.deepEqual(names("const a = `${(x) / 2} / ${y}`;" + jsx), ["forge"]);
+  assert.deepEqual(names("const a = `${x[0] / 2} / ${y}`;" + jsx), ["forge"]);
+  assert.deepEqual(names("const a = `${x / 2} / ${y}`;" + jsx), ["forge"]);
+  assert.deepEqual(names("const a = `${3 / 2} / ${y}`;" + jsx), ["forge"]);
+});
+
 test("a `://` in a URL is not a comment, but a spaced `a:// note` in code is", () => {
   assert.deepEqual(names("const A = () => <Text>x a:// Forge</Text>;"), ["forge"]);
   assert.deepEqual(names("const A = () => <Text>see http://x Forge</Text>;"), ["forge"]);
