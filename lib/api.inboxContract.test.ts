@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  InboxShapeError, INBOX_BUCKETS, approvalAmount, mergeApprovalGroups, parseApprovalGroupsPage, parseApprovalsFlat,
+  InboxShapeError, INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, parseApprovalGroupsPage, parseApprovalsFlat,
   parseReceipt, parseRunsPage, receiptFailureKind, receiptVerified, removeApproval,
 } from "./inboxModel";
 
@@ -145,6 +145,12 @@ describe("Approval field mapping (description / amountUsd / metadata)", () => {
     const merged = mergeApprovalGroups(g1, g2);
     expect(merged[0].approvals.map((a) => a.id)).toEqual(["ap1", "ap2"]);
     expect(removeApproval(removeApproval(merged, "ap1"), "ap2")).toEqual([]);
+  });
+  it("countApprovals honours skip: a skipped PENDING row is not counted, without skip it is", () => {
+    const groups = [{ runId: "r1", runTitle: "P", approvals: [approvalRow as never, { ...approvalRow, id: "ap2" } as never] }];
+    expect(countApprovals(groups)).toBe(2);
+    expect(countApprovals(groups, (a) => a.id === "ap2")).toBe(1);
+    expect(countApprovals(groups, () => true)).toBe(0);
   });
   it("parseReceipt rejects garbage", () => {
     expect(() => parseReceipt({})).toThrow(InboxShapeError);

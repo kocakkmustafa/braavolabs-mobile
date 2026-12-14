@@ -158,6 +158,22 @@ describe("flag ON", () => {
     expect(subtitle(h)).toBe("approvals.subtitle");
   });
 
+  it("tab count: a card closed by a 409 drops out of the tab count (flag on)", async () => {
+    const h = await mountWith("SPEND", past, { decisionQueueV2: true, reject: conflict("Approval expired") });
+    expect(tabCount(h)).toBe(1);
+    await h.decide("APPROVED");
+    await tick();
+    expect(tabCount(h)).toBe(0);
+  });
+
+  it("tab count: the same 409 flow leaves the tab count unchanged with the flag off", async () => {
+    const h = await mountWith("SPEND", past, { reject: conflict("Approval expired") });
+    expect(tabCount(h)).toBe(1);
+    await h.decide("APPROVED");
+    await tick();
+    expect(tabCount(h)).toBe(1);
+  });
+
   it("tab count: a clock-expired approval is still counted (the phone clock closes nothing)", async () => {
     const h = await mountWith("SPEND", past, { decisionQueueV2: true });
     expect(tabCount(h)).toBe(1);
