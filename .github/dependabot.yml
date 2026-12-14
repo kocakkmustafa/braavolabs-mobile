@@ -1,0 +1,24 @@
+# Weekly, single-PR version updates for GitHub Actions (BRA-023).
+# Dependabot keeps the full-commit-SHA pin and rewrites the "# vX.Y.Z" comment.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 1
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # npm: no version-update PRs. Expo SDK packages are versioned together and must move
+  # through `expo install --fix`, so a limit of 0 suppresses routine version bumps.
+  # Security updates (enabled in repository settings) are not affected by this limit.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 0
