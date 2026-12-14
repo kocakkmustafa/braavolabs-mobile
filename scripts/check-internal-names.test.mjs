@@ -81,6 +81,39 @@ test("braces inside strings or comments in a template expression do not shift la
   assert.deepEqual(names('const a = `${c ? "{ Forge" : ""}`;'), ["forge"]);
 });
 
+test("regex literals in a template expression are not strings or braces", () => {
+  const jsx = "\nconst A = () => <Text>Forge</Text>;";
+  assert.deepEqual(names("const a = `${s.replace(/'/g, \"\")}`;" + jsx), ["forge"]);
+  assert.deepEqual(names('const a = `${s.replace(/"/g, "")}`;' + jsx), ["forge"]);
+  assert.deepEqual(names("const a = `${s.replace(/`/g, '')}`;" + jsx), ["forge"]);
+  assert.deepEqual(names('const a = `${s.replace(/{/g, "")}`;' + jsx), ["forge"]);
+  assert.deepEqual(names('const a = `${s.replace(/[/}]/g, "")}`;' + jsx), ["forge"]);
+  assert.deepEqual(names("const a = `${s.replace(/\\//g, '')}`;" + jsx), ["forge"]);
+  // division is not a regex
+  assert.deepEqual(names("const a = `${x / 2} ${y / 3}`;" + jsx), ["forge"]);
+});
+
+test("template expression skipping handles // comments and backslash escapes exactly", () => {
+  const tail = "\nconst forge = 1;\nconst A = () => <Text>Forge</Text>;";
+  // identifier `forge` after the template must stay code (a swallowed tail would flag it)
+  assert.deepEqual(names("const a = `${c // {\n}`;" + tail), ["forge"]);
+  assert.deepEqual(names('const a = `${c ? "\\"{" : ""}`;' + tail), ["forge"]);
+  assert.deepEqual(names("const a = `${c ? '\\'{' : ''}`;" + tail), ["forge"]);
+  assert.deepEqual(names("const a = `${c ? `\\`{` : ''}`;" + tail), ["forge"]);
+  assert.deepEqual(names("const a = `${c ? `\\${{` : ''}`;" + tail), ["forge"]);
+});
+
+test("an apostrophe in JSX text does not open a string", () => {
+  assert.deepEqual(names("const A = () => <Text>Forge's plan</Text>;"), ["forge"]);
+  assert.deepEqual(names("const A = () => <Text>Don't {x} Forge</Text>;"), ["forge"]);
+  assert.deepEqual(names("const A = () => <Text>it's</Text>;\nconst B = () => <Text>Forge</Text>;"), ["forge"]);
+  assert.deepEqual(names("const A = () => <Text>users' aicos</Text>;"), ["aicos"]);
+});
+
+test("a quote that does not close on its line is plain text, not a string", () => {
+  assert.deepEqual(names("const A = () => <Text>say \"hi {x} Forge</Text>;"), ["forge"]);
+});
+
 test("a `://` in a URL is not a comment, but a spaced `a:// note` in code is", () => {
   assert.deepEqual(names("const A = () => <Text>x a:// Forge</Text>;"), ["forge"]);
   assert.deepEqual(names("const A = () => <Text>see http://x Forge</Text>;"), ["forge"]);

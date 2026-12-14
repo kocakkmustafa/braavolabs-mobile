@@ -11,6 +11,29 @@ import { fileURLToPath } from "node:url";
 const NAME = /(?<![A-Za-z0-9_])(forge|aicos|ai-company-os|braavo-core|braavo_core)(?![A-Za-z0-9_])/gi;
 const IMPORT_CTX = /(?:\bfrom|\bimport|\brequire\s*\(|\bimport\s*\()\s*$/;
 
+// Index of the quote closing the ' or " string opened at `i` on the same line, or -1.
+function closingQuote(text, i) {
+  const q = text[i];
+  let j = i + 1;
+  while (j < text.length && text[j] !== "\n") {
+    if (text[j] === "\\") j += 2;
+    else if (text[j] === q) return j;
+    else j += 1;
+  }
+  return -1;
+}
+
+// A `/` starts a regex literal (not a division) when the previous significant character cannot
+// end an operand, or the previous word is `return`/`typeof`.
+function regexAllowed(text, i) {
+  let j = i - 1;
+  while (j >= 0 && /\s/.test(text[j])) j -= 1;
+  if (j < 0) return true;
+  if ("(,=:[!&|?{};+-".includes(text[j])) return true;
+  const m = /[A-Za-z]+$/.exec(text.slice(Math.max(0, j - 7), j + 1));
+  return m !== null && (m[0] === "return" || m[0] === "typeof");
+}
+
 // If a string literal or comment starts at `i` inside a template `${...}` expression, return the
 // index just past it (0-length result = nothing to skip). Nested templates recurse via exprEnd.
 function skipNested(text, i) {
@@ -26,10 +49,25 @@ function skipNested(text, i) {
     const end = text.indexOf("*/", i + 2);
     return end < 0 ? n : end + 2;
   }
-  if (c === '"' || c === "'") {
+  if (c === "/" && regexAllowed(text, i)) {
     let j = i + 1;
-    while (j < n && text[j] !== c && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1;
-    return Math.min(j + 1, n);
+    let inClass = false;
+    while (j < n && text[j] !== "\n") {
+      if (text[j] === "\\") j += 2;
+      else if (text[j] === "[") {
+        inClass = true;
+        j += 1;
+      } else if (text[j] === "]") {
+        inClass = false;
+        j += 1;
+      } else if (text[j] === "/" && !inClass) return j + 1;
+      else j += 1;
+    }
+    return i; // no closing slash on the line: not a regex
+  }
+  if (c === '"' || c === "'") {
+    const end = closingQuote(text, i);
+    return end < 0 ? i : end + 1; // unclosed on its line: plain text, scanned as such
   }
   if (c === "`") {
     let j = i + 1;
@@ -90,6 +128,14 @@ function tokenize(text) {
         code += "  ";
         i += 2;
       }
+    } else if (
+      (c === '"' || c === "'") &&
+      (closingQuote(text, i) < 0 || (c === "'" && /[A-Za-z0-9]/.test(text[i - 1] ?? "")))
+    ) {
+      // an apostrophe glued to a word (`Forge's`) or a quote with no closing partner on its
+      // line is text, not a string: keep it visible to the JSX text scan
+      code += c;
+      i += 1;
     } else if (c === '"' || c === "'" || c === "`") {
       const startLine = line;
       const skip = IMPORT_CTX.test(code);
