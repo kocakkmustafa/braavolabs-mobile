@@ -219,6 +219,29 @@ test("block scalar bodies and quoted plain text are not scanned; scanning resume
   assert.equal(sameIndent.violations.length, 1);
 });
 
+// r2: a quote only opens at the start of a scalar/key; an unmatched quote never stops the scan.
+test("stray quote inside a plain flow scalar does not hide later uses keys", () => {
+  const lines = [
+    `      - { name: x 'y, uses: actions/a@v1 }\n`,
+    `      - { name: x "y, uses: actions/b@v1 }\n`,
+    `      - [ x 'y, { uses: actions/c@v1 } ]\n`,
+    `      - { name: x 'y, uses: actions/d@v1, z: 'q }\n`,
+  ];
+  for (const l of lines) {
+    const r = checkPins(raw(l));
+    assert.equal(r.uses, 1, l);
+    assert.equal(r.violations.length, 1, l);
+  }
+  const ok = checkPins(raw(`      - { name: x 'y, uses: actions/a@${SHA} # v1 }\n`));
+  assert.deepEqual(ok.violations, []);
+});
+
+test("tag and anchor prefixes on a uses key are skipped", () => {
+  const r = checkPins(raw(`      - !!str uses: actions/checkout@v4\n      - &x uses: actions/cache@v4\n      - { !!str uses: actions/a@v1, &y uses: actions/b@v1 }\n`));
+  assert.equal(r.uses, 4);
+  assert.equal(r.violations.length, 4);
+});
+
 test("entry check falls back to resolved paths when realpath fails (import, no run)", () => {
   const code = `process.argv[1] = "/nonexistent-dir/none.mjs"; await import(${JSON.stringify(SCRIPT)});`;
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });

@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const PINNED = /^[\w.-]+\/[\w.-]+(?:\/[\w./-]+)?@[0-9a-f]{40} # \S.*$/;
 const DOCKER_PINNED = /^docker:\/\/\S+@sha256:[0-9a-f]{64}(?: #.*)?$/;
-const OPENS_QUOTE = /[\s{[,:]/;
+const OPENS_QUOTE = /[{[,:?]/;
 const ESCAPES = {
   0: "\0",
   a: "\x07",
@@ -106,20 +106,28 @@ function decodeQuoted(raw, q) {
   return out;
 }
 
+const dashPrefix = (line) => /^\s*(?:-\s+)*/.exec(line)[0];
+
+// A quote opens only at the start of a scalar or key: line/item start, or after `{ [ , : ?` (plus spaces).
+// A quote in the middle of a plain scalar is plain text.
+function opensQuote(line, k, startCol) {
+  if (k <= startCol) return true;
+  let p = k - 1;
+  while (p >= startCol && /\s/.test(line[p])) p -= 1;
+  return p < startCol || OPENS_QUOTE.test(line[p]);
+}
+
 function stripComment(line) {
-  for (let k = 0; k < line.length; k++) {
+  const startCol = dashPrefix(line).length;
+  for (let k = startCol; k < line.length; k++) {
     const c = line[k];
-    const before = k === 0 ? " " : line[k - 1];
-    if ((c === '"' || c === "'") && OPENS_QUOTE.test(before)) {
+    if ((c === '"' || c === "'") && opensQuote(line, k, startCol)) {
       const qd = readQuoted(line, k);
-      if (!qd) return line;
-      k = qd.end - 1;
-    } else if (c === "#" && /\s/.test(before)) return line.slice(0, k);
+      if (qd) k = qd.end - 1;
+    } else if (c === "#" && /\s/.test(line[k - 1] ?? " ")) return line.slice(0, k);
   }
   return line;
 }
-
-const dashPrefix = (line) => /^\s*(?:-\s+)*/.exec(line)[0];
 
 // Tries to read a `uses` key at line[pos] (optional `? `, tags/anchors, plain or quoted).
 // Returns { rest } (text after the colon), { explicit: true } (`? uses` without colon) or null.
@@ -181,10 +189,9 @@ function findUses(lines, i) {
   for (let k = keyCol; k < line.length; k++) {
     const c = line[k];
     const before = k === 0 ? " " : line[k - 1];
-    if ((c === '"' || c === "'") && OPENS_QUOTE.test(before)) {
+    if ((c === '"' || c === "'") && opensQuote(line, k, keyCol)) {
       const qd = readQuoted(line, k);
-      if (!qd) break;
-      k = qd.end - 1;
+      if (qd) k = qd.end - 1; // unmatched quote: plain text, keep scanning
     } else if (c === "#" && /\s/.test(before)) break;
     else if (c === "{" || c === "[" || c === ",") {
       candidates.push({ pos: k + 1 + /^\s*/.exec(line.slice(k + 1))[0].length, flow: true });
