@@ -66,6 +66,12 @@ test("nested parentheses and AND/OR precedence", () => {
   assert.equal(evaluateExpression("(MIT"), false);
 });
 
+test("trailing tokens without an operator are red", () => {
+  assert.equal(evaluateExpression("MIT GPL-3.0"), false);
+  assert.equal(evaluateExpression("MIT ISC"), false);
+  assert.equal(checkLicenses(pnpmJson([["x", "1.0.0", "MIT ISC"]])).ok, false);
+});
+
 test("WITH exception must match exactly", () => {
   assert.equal(evaluateExpression("GPL-2.0 WITH Classpath-exception-2.0"), false);
   assert.equal(evaluateExpression("MIT WITH Some-exception"), false);
