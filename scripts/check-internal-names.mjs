@@ -22,7 +22,8 @@ function tokenize(text) {
   while (i < n) {
     const c = text[i];
     const d = text[i + 1];
-    if (c === "/" && d === "/") {
+    if (c === "/" && d === "/" && text[i - 1] !== ":") {
+      // (`://` is a URL inside JSX text, not a comment)
       while (i < n && text[i] !== "\n") {
         code += " ";
         i += 1;
@@ -48,26 +49,59 @@ function tokenize(text) {
       code += c;
       i += 1;
       let depth = 0;
+      let exprStart = 0;
+      let exprLine = 0;
       while (i < n) {
         const e = text[i];
         if (e === "\\") {
-          if (depth === 0) value += text[i + 1] ?? "";
-          code += e === "\n" ? "\n" : " ";
-          if (text[i + 1] === "\n") line += 1;
-          code += text[i + 1] === "\n" ? "\n" : " ";
-          i += 2;
+          const next = text[i + 1] ?? "";
+          let len = 2;
+          let decoded = next;
+          if (/[ntrbfv0\n]/.test(next)) decoded = " "; // control escapes separate words
+          else if (next === "\r") decoded = " ";
+          else if (next === "u" || next === "x") {
+            const m = (next === "u" ? /^\\u(?:\{([0-9a-fA-F]+)\}|([0-9a-fA-F]{4}))/ : /^\\x([0-9a-fA-F]{2})/).exec(
+              text.slice(i, i + 12),
+            );
+            if (m) {
+              const cp = parseInt(m[1] ?? m[2], 16);
+              if (cp <= 0x10ffff) {
+                decoded = String.fromCodePoint(cp);
+                len = m[0].length;
+              }
+            }
+          }
+          if (depth === 0) value += decoded;
+          for (let k = 0; k < len; k++) {
+            if (text[i + k] === "\n") {
+              line += 1;
+              code += "\n";
+            } else code += " ";
+          }
+          i += len;
           continue;
         }
         if (c !== "`" && e === "\n") break; // unterminated: stop at end of line
         if (c === "`" && depth === 0 && e === "$" && text[i + 1] === "{") {
           depth = 1;
+          exprStart = i + 2;
+          exprLine = line;
           code += "  ";
           i += 2;
           continue;
         }
         if (depth > 0) {
           if (e === "{") depth += 1;
-          else if (e === "}") depth -= 1;
+          else if (e === "}") {
+            depth -= 1;
+            if (depth === 0) {
+              // string constants inside the expression are user-facing too
+              for (const s of tokenize(text.slice(exprStart, i)).strings) {
+                strings.push({ value: s.value, line: exprLine + s.line - 1 });
+              }
+              value += " ";
+            }
+          }
         } else if (e === c) {
           break;
         } else {
@@ -113,13 +147,13 @@ export function findInternalNames(text, file) {
   const out = [];
   for (const s of strings) hits(s.value, s.line, file, out);
   if (/\.tsx$/.test(file)) {
-    const jsx = />([^<>{}]*)</g;
+    // text between a `>` or `}` and the next `<` or `{` (lookahead keeps the boundary
+    // available to the next match, so `{a} x {b} y` yields both pieces). Strings are blanked.
+    const jsx = /[>}]([^<>{}]*)(?=[<{])/g;
     let m;
     while ((m = jsx.exec(code))) {
       if (!/[A-Za-z]/.test(m[1])) continue;
-      // jsx text is blanked-string code, so only real text remains
       hits(m[1], lineOf(code, m.index + 1), file, out);
-      jsx.lastIndex = m.index + 1 + m[1].length; // keep the closing `<` available as next opener's `>` check
     }
   }
   return out.sort((a, b) => a.line - b.line);

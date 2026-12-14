@@ -37,9 +37,43 @@ test("template literal text is caught, expression identifiers are not", () => {
   assert.deepEqual(names("const a = `x ${forge} aicos`;"), ["aicos"]);
 });
 
-test("comments are ignored", () => {
+test("comments are ignored (apostrophes in comments must not open a string)", () => {
   assert.deepEqual(names("// forge is internal\nconst a = 1; /* aicos\n braavo-core */"), []);
   assert.deepEqual(names("{/* forge */}"), []);
+  assert.deepEqual(names("const a = 1; // don't touch forge\nconst b = 2;"), []);
+  assert.deepEqual(names("/* don't use aicos */ const a = 1;\nconst b = 2;"), []);
+  assert.deepEqual(names("const A = () => <Text>hi {/* it's aicos */} there</Text>;"), []);
+});
+
+test("string escapes are separators, not glued to the next letter", () => {
+  assert.deepEqual(names('const a = "Reset\\nForge";'), ["forge"]);
+  assert.deepEqual(names('const a = "Tab\\tAICOS";'), ["aicos"]);
+  assert.deepEqual(names("const a = 'x\\r\\nbraavo-core';"), ["braavo-core"]);
+});
+
+test("unicode and hex escapes decode to the real character", () => {
+  assert.deepEqual(names('const a = "\\u0046orge";'), ["forge"]);
+  assert.deepEqual(names('const a = "\\x46orge";'), ["forge"]);
+  assert.deepEqual(names('const a = "\\u{46}orge";'), ["forge"]);
+});
+
+test("JSX text next to {expression} is scanned on both sides", () => {
+  assert.deepEqual(names("const A = () => <Text>{n} forge items</Text>;"), ["forge"]);
+  assert.deepEqual(names("const A = () => <Text>Forge {x}</Text>;"), ["forge"]);
+  assert.deepEqual(names("const A = () => <Text>a {x} b {y} aicos</Text>;"), ["aicos"]);
+  assert.deepEqual(names("const A = () => <Text>{n} forged items</Text>;"), []);
+});
+
+test("string constants inside a template ${...} expression are scanned", () => {
+  assert.deepEqual(names('const a = `${ok ? "Forge" : "x"}`;'), ["forge"]);
+  assert.deepEqual(names("const a = `a ${b}\n${c ? 'aicos' : ''}`;"), ["aicos"]);
+  assert.equal(findInternalNames("const a = `a\n${c ? 'aicos' : ''}`;", "app/x.tsx")[0].line, 2);
+  assert.deepEqual(names("const a = `${forge} ${x ? 'ok' : 'no'}`;"), []);
+});
+
+test("an internal name inside a URL in user-facing text is still a leak", () => {
+  assert.deepEqual(names('const a = "https://forge.example.com/docs";'), ["forge"]);
+  assert.deepEqual(names("const A = () => <Text>See https://aicos.example.com</Text>;"), ["aicos"]);
 });
 
 test("a comment marker inside a string does not hide the rest of the line", () => {
