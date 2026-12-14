@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkLicenses, evaluateExpression } from "./check-licenses.mjs";
+import { EXCEPTIONS, checkLicenses, evaluateExpression } from "./check-licenses.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, "check-licenses.mjs");
@@ -81,7 +81,7 @@ test("array and object license shapes are normalized", () => {
 });
 
 test("an exception passes at the exact version only", () => {
-  const exceptions = { "weird@1.2.3": "reviewed: dual-licensed upstream, permissive grant in README" };
+  const exceptions = { "weird@1.2.3": { license: "GPL-3.0", reason: "reviewed: build-time tool, not bundled" } };
   const data = (v) => pnpmJson([["weird", v, "GPL-3.0"]]);
   assert.equal(checkLicenses(data("1.2.3"), { exceptions }).ok, true);
   const other = checkLicenses(data("1.2.4"), { exceptions });
@@ -90,7 +90,25 @@ test("an exception passes at the exact version only", () => {
 });
 
 test("an exception without a reason does not apply", () => {
-  assert.equal(checkLicenses(pnpmJson([["weird", "1.2.3", "GPL-3.0"]]), { exceptions: { "weird@1.2.3": "" } }).ok, false);
+  const exceptions = { "weird@1.2.3": { license: "GPL-3.0", reason: "" } };
+  assert.equal(checkLicenses(pnpmJson([["weird", "1.2.3", "GPL-3.0"]]), { exceptions }).ok, false);
+});
+
+test("an exception is red when the reported license differs from the excepted one", () => {
+  const exceptions = { "weird@1.2.3": { license: "FSL-1.1-MIT", reason: "reviewed" } };
+  assert.equal(checkLicenses(pnpmJson([["weird", "1.2.3", "FSL-1.1-MIT"]]), { exceptions }).ok, true);
+  assert.equal(checkLicenses(pnpmJson([["weird", "1.2.3", "GPL-3.0"]]), { exceptions }).ok, false);
+  assert.equal(checkLicenses(pnpmJson([["weird", "1.2.3", "Proprietary"]]), { exceptions }).ok, false);
+});
+
+test("built-in exceptions cover only the reviewed Sentry CLI entries", () => {
+  assert.deepEqual(Object.keys(EXCEPTIONS).sort(), [
+    "@sentry/cli-darwin@2.58.6", "@sentry/cli-darwin@3.8.0",
+    "@sentry/cli-linux-x64@2.58.6", "@sentry/cli-linux-x64@3.8.0",
+    "@sentry/cli@2.58.6", "@sentry/cli@3.8.0",
+  ]);
+  for (const e of Object.values(EXCEPTIONS)) assert.equal(e.license, "FSL-1.1-MIT");
+  assert.equal(checkLicenses(pnpmJson([["@sentry/cli-linux-arm64", "3.8.0", "FSL-1.1-MIT"]])).ok, false);
 });
 
 test("a package with several versions is checked per version", () => {

@@ -30,9 +30,21 @@ export const ALLOWED = [
   "Python-2.0", // argparse (permissive)
 ];
 
-// Exceptions are `name@version` -> reason. A new version of the package drops the exception
-// (the gate goes red again and the entry must be re-reviewed). Empty on purpose.
-export const EXCEPTIONS = {};
+// Exceptions are `name@version` -> { license, reason }. A new version of the package drops the
+// exception, and so does a reported license that differs from the excepted one (the gate goes
+// red again and the entry must be re-reviewed).
+const SENTRY_CLI_REASON =
+  "Build-time upload CLI pulled in by @sentry/react-native, not bundled into the app; " +
+  "FSL converts to MIT after two years; re-review on version bump.";
+const sentryCli = (name, version) => [
+  `${name}@${version}`,
+  { license: "FSL-1.1-MIT", reason: SENTRY_CLI_REASON },
+];
+export const EXCEPTIONS = Object.fromEntries(
+  ["2.58.6", "3.8.0"].flatMap((v) =>
+    ["@sentry/cli", "@sentry/cli-linux-x64", "@sentry/cli-darwin"].map((n) => sentryCli(n, v)),
+  ),
+);
 
 const normId = (s) => s.trim().toLowerCase();
 
@@ -129,8 +141,8 @@ export function checkLicenses(data, { exceptions = EXCEPTIONS, allowed = ALLOWED
   for (const p of packages) {
     const label = p.license || "(empty)";
     counts[label] = (counts[label] ?? 0) + 1;
-    const reason = exceptions[`${p.name}@${p.version}`];
-    if (typeof reason === "string" && reason.trim() !== "") continue;
+    const ex = exceptions[`${p.name}@${p.version}`];
+    if (ex && typeof ex.reason === "string" && ex.reason.trim() !== "" && ex.license === p.license) continue;
     if (!evaluateExpression(p.license, allowed)) violations.push(p);
   }
   return { ok: violations.length === 0, packages, violations, counts };
