@@ -71,6 +71,27 @@ test("string constants inside a template ${...} expression are scanned", () => {
   assert.deepEqual(names("const a = `${forge} ${x ? 'ok' : 'no'}`;"), []);
 });
 
+test("braces inside strings or comments in a template expression do not shift later JSX text", () => {
+  const jsx = "\nconst A = () => <Text>Forge</Text>;";
+  assert.deepEqual(names('const a = `${c ? "{" : ""}`;' + jsx), ["forge"]);
+  assert.deepEqual(names("const a = `${c ? '}' : ''}`;" + jsx), ["forge"]);
+  assert.deepEqual(names('const a = `${c ? "{" : "}"}`;' + jsx), ["forge"]);
+  assert.deepEqual(names("const a = `${c /* { */ ? 1 : 2}`;" + jsx), ["forge"]);
+  assert.deepEqual(names("const a = `${c ? `{${d}` : ''}`;" + jsx), ["forge"]);
+  assert.deepEqual(names('const a = `${c ? "{ Forge" : ""}`;'), ["forge"]);
+});
+
+test("a `://` in a URL is not a comment, but a spaced `a:// note` in code is", () => {
+  assert.deepEqual(names("const A = () => <Text>x a:// Forge</Text>;"), ["forge"]);
+  assert.deepEqual(names("const A = () => <Text>see http://x Forge</Text>;"), ["forge"]);
+  assert.deepEqual(names('const a = "a:// forge";'), ["forge"]);
+  // a comment right after a colon must not open a string and hide the rest of the file
+  const jsx = "\nconst A = () => <Text>Forge</Text>;";
+  assert.deepEqual(names("const o = {a:// it's a note\n};" + jsx), ["forge"]);
+  assert.deepEqual(names("const o = {a:// stray ` tick\n};" + jsx), ["forge"]);
+  assert.deepEqual(names("const o = {a:// aicos note\n};"), []);
+});
+
 test("an internal name inside a URL in user-facing text is still a leak", () => {
   assert.deepEqual(names('const a = "https://forge.example.com/docs";'), ["forge"]);
   assert.deepEqual(names("const A = () => <Text>See https://aicos.example.com</Text>;"), ["aicos"]);

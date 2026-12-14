@@ -11,6 +11,54 @@ import { fileURLToPath } from "node:url";
 const NAME = /(?<![A-Za-z0-9_])(forge|aicos|ai-company-os|braavo-core|braavo_core)(?![A-Za-z0-9_])/gi;
 const IMPORT_CTX = /(?:\bfrom|\bimport|\brequire\s*\(|\bimport\s*\()\s*$/;
 
+// If a string literal or comment starts at `i` inside a template `${...}` expression, return the
+// index just past it (0-length result = nothing to skip). Nested templates recurse via exprEnd.
+function skipNested(text, i) {
+  const n = text.length;
+  const c = text[i];
+  const d = text[i + 1];
+  if (c === "/" && d === "/") {
+    let j = i;
+    while (j < n && text[j] !== "\n") j += 1;
+    return j;
+  }
+  if (c === "/" && d === "*") {
+    const end = text.indexOf("*/", i + 2);
+    return end < 0 ? n : end + 2;
+  }
+  if (c === '"' || c === "'") {
+    let j = i + 1;
+    while (j < n && text[j] !== c && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1;
+    return Math.min(j + 1, n);
+  }
+  if (c === "`") {
+    let j = i + 1;
+    while (j < n && text[j] !== "`") {
+      if (text[j] === "\\") j += 2;
+      else if (text[j] === "$" && text[j + 1] === "{") j = exprEnd(text, j + 2) + 1;
+      else j += 1;
+    }
+    return Math.min(j + 1, n);
+  }
+  return i;
+}
+
+// Index of the `}` closing a template expression whose body starts at `i` (or text length).
+function exprEnd(text, i) {
+  let depth = 1;
+  while (i < text.length) {
+    const next = skipNested(text, i);
+    if (next > i) {
+      i = next;
+      continue;
+    }
+    if (text[i] === "{") depth += 1;
+    else if (text[i] === "}" && --depth === 0) return i;
+    i += 1;
+  }
+  return text.length;
+}
+
 // Split source into string literals (value + line) and a "code" copy where comments and
 // string contents are blanked out (newlines kept) so JSX text can be located by line.
 function tokenize(text) {
@@ -91,6 +139,18 @@ function tokenize(text) {
           continue;
         }
         if (depth > 0) {
+          // braces inside nested strings/comments must not count: jump over them
+          const next = skipNested(text, i);
+          if (next > i) {
+            for (let k = i; k < next; k++) {
+              if (text[k] === "\n") {
+                line += 1;
+                code += "\n";
+              } else code += " ";
+            }
+            i = next;
+            continue;
+          }
           if (e === "{") depth += 1;
           else if (e === "}") {
             depth -= 1;
