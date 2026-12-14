@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { findInternalNames, scanInternalNames } from "./check-internal-names.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SCRIPT = join(HERE, "check-internal-names.mjs");
+const names = (text, file = "app/x.tsx") => findInternalNames(text, file).map((v) => v.name.toLowerCase());
+
+test("locale value with a capitalised internal name is caught with its line", () => {
+  const v = findInternalNames('export default {\n  title: "Forge console",\n};\n', "lib/locales/en.ts");
+  assert.equal(v.length, 1);
+  assert.equal(v[0].line, 2);
+  assert.equal(v[0].file, "lib/locales/en.ts");
+  assert.equal(v[0].name.toLowerCase(), "forge");
+});
+
+test("JSX text is caught", () => {
+  assert.deepEqual(names("const A = () => <Text>Welcome to aicos</Text>;"), ["aicos"]);
+});
+
+test("string attribute is caught", () => {
+  assert.deepEqual(names('const A = () => <View accessibilityLabel="braavo-core" />;'), ["braavo-core"]);
+});
+
+test("single-quoted, double-quoted and backtick strings are caught", () => {
+  assert.deepEqual(names("const a = 'ai-company-os';"), ["ai-company-os"]);
+  assert.deepEqual(names('const a = "braavo_core";'), ["braavo_core"]);
+  assert.deepEqual(names("const a = `hello FORGE`;"), ["forge"]);
+});
+
+test("template literal text is caught, expression identifiers are not", () => {
+  assert.deepEqual(names("const a = `x ${forge} aicos`;"), ["aicos"]);
+});
+
+test("comments are ignored", () => {
+  assert.deepEqual(names("// forge is internal\nconst a = 1; /* aicos\n braavo-core */"), []);
+  assert.deepEqual(names("{/* forge */}"), []);
+});
+
+test("a comment marker inside a string does not hide the rest of the line", () => {
+  assert.deepEqual(names('const u = "http://x"; const n = "forge";'), ["forge"]);
+});
+
+test("longer words are not caught", () => {
+  assert.deepEqual(names('const a = "forgetAllSessions forged forget Fire-and-forget";'), []);
+  assert.deepEqual(names("const forgetAllSessions = () => 1;"), []);
+});
+
+test("import paths and identifiers are not scanned", () => {
+  assert.deepEqual(names('import x from "./forge/aicos";\nimport "braavo-core";\nconst forge = 1;'), []);
+  assert.deepEqual(names('export { y } from "../forge";\nconst z = require("aicos");'), []);
+});
+
+test("scan covers lib/i18n.ts, lib/locales, app and components; skips tests and other dirs", () => {
+  const root = mkdtempSync(join(tmpdir(), "names-"));
+  const put = (rel, text) => {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), text);
+  };
+  put("lib/i18n.ts", 'export const a = "Forge";\n');
+  put("lib/locales/tr.ts", 'export default { a: "aicos" };\n');
+  put("app/(tabs)/a.tsx", "export default () => <Text>braavo_core</Text>;\n");
+  put("components/B.tsx", 'export const B = () => <V label="ai-company-os" />;\n');
+  put("components/B.test.tsx", 'const t = "forge";\n');
+  put("lib/other.ts", 'const t = "forge";\n');
+  const r = scanInternalNames(root);
+  assert.equal(r.violations.length, 4);
+  assert.equal(r.files, 4);
+});
+
+test("a missing scan directory is tolerated but an empty surface is not silent", () => {
+  const root = mkdtempSync(join(tmpdir(), "names-"));
+  const r = scanInternalNames(root);
+  assert.equal(r.files, 0);
+});
+
+test("the real repository has 0 violations", () => {
+  const r = scanInternalNames(join(HERE, ".."));
+  assert.ok(r.files > 0, "scan surface must not be empty");
+  assert.deepEqual(r.violations, []);
+});
+
+test("CLI exits 1 with file:line and name on a violation, 0 when clean", () => {
+  const bad = mkdtempSync(join(tmpdir(), "names-"));
+  mkdirSync(join(bad, "components"), { recursive: true });
+  writeFileSync(join(bad, "components", "A.tsx"), 'export const a = "Forge";\n');
+  const r = spawnSync(process.execPath, [SCRIPT, bad], { encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /components[\\/]A\.tsx:1: .*forge/i);
+  const ok = spawnSync(process.execPath, [SCRIPT, join(HERE, "..")], { encoding: "utf8" });
+  assert.equal(ok.status, 0);
+  assert.match(ok.stdout, /check-internal-names: ok/);
+});
