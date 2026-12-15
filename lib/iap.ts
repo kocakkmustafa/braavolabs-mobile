@@ -384,22 +384,36 @@ function attachListeners(IAP: IapModule): boolean {
   return true;
 }
 
+// After UNAVAILABLE, only a failed connection allows another attempt.
+// Module and listener failures remain cached until the app restarts.
+export function canRetryIapConnection(): boolean {
+  return initialized === null;
+}
+
 export async function ensureIapReady(platform: "ios" | "android"): Promise<IapStatus> {
   // Android sales are off (lib/iapConfig.ts): never open a Play Billing
   // connection. Every caller already handles UNAVAILABLE.
   if (platform === "android" && !ANDROID_IAP_ENABLED) return "UNAVAILABLE";
   if (!initialized) {
     initialized = (async () => {
+      // A missing native module stays unavailable for this app instance.
+      const IAP = await loadIap().catch(() => null);
+      if (!IAP) return false;
+
+      let connected: boolean;
       try {
-        const IAP = await loadIap();
-        await IAP.initConnection();
-        return attachListeners(IAP);
+        connected = await IAP.initConnection();
       } catch {
-        // Module isn't installed (Expo Go) or native side failed to
-        // boot (simulator with no signed-in store account). Surface as
-        // UNAVAILABLE so the UI can render an empty state.
+        connected = false;
+      }
+      if (connected !== true) {
+        // No listeners were attached. Only the next caller may retry, and
+        // callers already waiting on this attempt all see UNAVAILABLE.
+        initialized = null;
         return false;
       }
+      // Cache listener failures too. A partial registration must not be repeated.
+      return attachListeners(IAP);
     })();
   }
   const ok = await initialized;

@@ -1282,6 +1282,7 @@ describe("purchase listener reliability", () => {
     warn.mockRestore();
 
     expect(status).toBe("UNAVAILABLE");
+    expect(freshIap.canRetryIapConnection()).toBe(false);
     expect(iapMock.purchaseErrorListener).not.toHaveBeenCalled();
     expect(iapMock.requestPurchase).not.toHaveBeenCalled();
     expect(purchaseErrors).toHaveLength(2);
@@ -1493,5 +1494,41 @@ describe("purchase listener reliability", () => {
       /restore.*restart|restart.*restore/i,
     );
     expect(lateGenerationWasClaimed).toBe(false);
+  });
+});
+
+describe("store connection recovery after launch", () => {
+  it.each(["rejected", "false"])("shares a %s connection attempt and retries only on demand", async (failure) => {
+    vi.resetModules();
+    const freshIap = await import("./iap");
+    const start = deferred<boolean>();
+    iapMock.initConnection.mockReturnValueOnce(start.promise);
+    const launch = freshIap.ensureIapReady("ios");
+    const overlapping = freshIap.ensureIapReady("ios");
+    await vi.waitFor(() => expect(iapMock.initConnection).toHaveBeenCalledOnce());
+    if (failure === "rejected") start.reject(new Error("store unavailable"));
+    else start.resolve(false);
+
+    expect(await Promise.all([launch, overlapping])).toEqual(["UNAVAILABLE", "UNAVAILABLE"]);
+    expect(freshIap.canRetryIapConnection()).toBe(true);
+    expect(iapMock.initConnection).toHaveBeenCalledOnce();
+    expect(iapMock.purchaseUpdatedListener).not.toHaveBeenCalled();
+    expect(iapMock.purchaseErrorListener).not.toHaveBeenCalled();
+    expect(iapMock.getAvailablePurchases).not.toHaveBeenCalled();
+    expect(getIapEntitlement).not.toHaveBeenCalled();
+
+    iapMock.getAvailablePurchases.mockResolvedValueOnce([]);
+    const restore = freshIap.restorePurchases("token", "ios");
+    expect(await freshIap.ensureIapReady("ios")).toBe("READY");
+    expect(await restore).toMatchObject({ retryRequired: false });
+    expect(freshIap.canRetryIapConnection()).toBe(false);
+    expect(await freshIap.ensureIapReady("ios")).toBe("READY");
+    expect(iapMock.initConnection).toHaveBeenCalledTimes(2);
+    expect(iapMock.purchaseUpdatedListener).toHaveBeenCalledOnce();
+    expect(iapMock.purchaseErrorListener).toHaveBeenCalledOnce();
+    expect(iapMock.getAvailablePurchases).toHaveBeenCalledOnce();
+    expect(iapMock.requestPurchase).not.toHaveBeenCalled();
+    expect(verifyIap).not.toHaveBeenCalled();
+    expect(iapMock.finishTransaction).not.toHaveBeenCalled();
   });
 });

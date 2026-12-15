@@ -47,7 +47,7 @@ function compile() {
 
 // Real Plans JSX/event closures and real Zustand session generation. Native
 // StoreKit/Play, React scheduling and their deferred results are synthetic.
-async function screen(options: { os?: "ios" | "android"; status?: "READY" | "UNAVAILABLE"; offerings?: unknown[]; pendingOfferings?: Promise<unknown[]> } = {}) {
+async function screen(options: { retryable?: boolean; os?: "ios" | "android"; status?: "READY" | "UNAVAILABLE"; offerings?: unknown[]; pendingOfferings?: Promise<unknown[]> } = {}) {
   const { os = "ios", status = "READY", offerings = [pkg] } = options;
   const values: unknown[] = [];
   const refs: Array<{ current: any }> = [];
@@ -64,6 +64,7 @@ async function screen(options: { os?: "ios" | "android"; status?: "READY" | "UNA
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }),
     useT: () => (key: string, args?: Record<string, unknown>) => args?.tier ? `${key}:${args.tier}` : key,
     Platform: { OS: os }, radii: {}, plansEmptyState, STORE_SUBSCRIPTIONS_URL: "https://apps.apple.com/account/subscriptions",
+    canRetryIapConnection: () => options.retryable === true,
     openExternalUrl: vi.fn(), ensureIapReady: vi.fn().mockResolvedValue(status), listOfferings: vi.fn().mockImplementation(() => options.pendingOfferings ?? Promise.resolve(offerings)),
     purchasePackage, restorePurchases, SessionChangedError: client.SessionChangedError,
     useAppStore: (select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()),
@@ -113,7 +114,7 @@ async function screen(options: { os?: "ios" | "android"; status?: "READY" | "UNA
     await new Promise(resolve => setTimeout(resolve, 0));
     return { tree: render(false), openExternalUrl: context.openExternalUrl as ReturnType<typeof vi.fn> };
   }
-  return { controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
+  return { render, ensureIapReady: context.ensureIapReady, controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
 }
 
 beforeEach(async () => {
@@ -269,9 +270,30 @@ describe("Plans empty states never send the user to the web", () => {
     expect(storeButton(tree)).toBeUndefined();
   });
 
+  it("retries the iOS connection from Plans without restoring or buying until the user asks", async () => {
+    const form = await screen({ status: "UNAVAILABLE", retryable: true });
+    const retry = elements((await form.settled()).tree).find(node => node.type === "Button" && text(node).includes("common.retry"));
+    expect(retry).toBeDefined();
+    const gate = deferred<string>();
+    form.ensureIapReady.mockReturnValueOnce(gate.promise);
+    retry!.props.onPress();
+    const loading = form.render();
+    expect(text(loading)).not.toContain("common.retry");
+    expect(elements(loading).find(node => node.props.accessibilityLabel === "plans.restorePurchases")?.props.disabled).toBe(true);
+    gate.resolve("READY");
+    const { tree } = await form.settled();
+    expect(form.ensureIapReady).toHaveBeenCalledTimes(2);
+    expect(form.restorePurchases).not.toHaveBeenCalled();
+    expect(form.purchasePackage).not.toHaveBeenCalled();
+    expect(elements(tree).find(node => node.props.accessibilityLabel === "plans.restorePurchases")?.props.disabled).toBe(false);
+    await form.controls().restore();
+    expect(form.restorePurchases).toHaveBeenCalledExactlyOnceWith("A", "ios");
+  });
+
   it("iOS with IAP unavailable shows the load-failure text and the App Store subscriptions button only", async () => {
     const form = await screen({ status: "UNAVAILABLE", offerings: [] });
     const { tree, openExternalUrl } = await form.settled();
+    expect(text(tree)).not.toContain("common.retry");
     expect(text(tree)).toContain("plans.unavailableTitle");
     expect(text(tree)).toContain("plans.unavailableDesc");
     expect(text(tree)).not.toContain("plans.iosOnly");
@@ -307,10 +329,11 @@ describe("Plans empty states never send the user to the web", () => {
   });
 
   it.each(["UNAVAILABLE", "READY"] as const)("Android without an offering (%s) shows the neutral notice: no button, no store terms", async status => {
-    const form = await screen({ os: "android", status, offerings: [] });
+    const form = await screen({ os: "android", status, offerings: [], retryable: true });
     const { tree, openExternalUrl } = await form.settled();
     expect(text(tree)).toContain("plans.iosOnlyTitle");
     expect(text(tree)).toContain("plans.iosOnlyDesc");
+    expect(text(tree)).not.toContain("common.retry");
     expect(text(tree)).not.toContain("plans.unavailableDesc");
     expect(text(tree)).not.toContain("plans.autoRenewDisclaimer");
     expect(storeButton(tree)).toBeUndefined();

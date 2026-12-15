@@ -21,6 +21,7 @@ import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../..
 import type { AuthSessionSnapshot } from "../../lib/api";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import {
+  canRetryIapConnection,
   ensureIapReady,
   listOfferings,
   purchasePackage,
@@ -239,6 +240,8 @@ export default function PlansScreen() {
   const { colors } = useTheme();
   const t = useT();
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
+  const [connectionAttempt, setConnectionAttempt] = useState(0);
+  const [canRetry, setCanRetry] = useState(false);
   const [status, setStatus] = useState<IapStatus>("INITIALIZING");
   const [packages, setPackages] = useState<OfferingPackage[]>([]);
   const [offeringsLoaded, setOfferingsLoaded] = useState(false);
@@ -291,6 +294,7 @@ export default function PlansScreen() {
       // Store connection state goes live at once (Restore purchases depends on
       // it, as before). The skeleton stays until the offerings are known, so a
       // slow product list never flashes an empty-state notice (BRA-256 review).
+      setCanRetry(platform === "ios" && ready === "UNAVAILABLE" && canRetryIapConnection());
       setStatus(ready);
       if (ready === "READY") {
         const list = await listOfferings(platform);
@@ -302,7 +306,7 @@ export default function PlansScreen() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [connectionAttempt]);
 
   const onPurchase = async (pkg: OfferingPackage) => {
     const session = beginOperation(pkg.identifier, false);
@@ -433,6 +437,19 @@ export default function PlansScreen() {
             >
               {t(view.descKey)}
             </Text>
+            {canRetry && view.kind === "load-failed" && (
+              <Button
+                variant="ghost"
+                fullWidth
+                onPress={() => {
+                  setStatus("INITIALIZING");
+                  setOfferingsLoaded(false);
+                  setConnectionAttempt((attempt) => attempt + 1);
+                }}
+              >
+                {t("common.retry")}
+              </Button>
+            )}
             {view.showStoreLink && (
               <Button
                 variant="ghost"
