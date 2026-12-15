@@ -321,6 +321,10 @@ function RootStack() {
         options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
+        name="settings/export-data"
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
+      />
+      <Stack.Screen
         name="settings/delete-account"
         options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
