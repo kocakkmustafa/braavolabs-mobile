@@ -31,7 +31,7 @@
 
 import type { Purchase, ProductSubscription } from "expo-iap";
 
-import { ANDROID_IAP_ENABLED } from "./iapConfig";
+import { ANDROID_IAP_ENABLED, SILENT_RESTORE_ENABLED } from "./iapConfig";
 import {
   api,
   type CanonicalPaidPlan,
@@ -127,7 +127,8 @@ let initialized: Promise<boolean> | null = null;
 
 let listenersAttached = false;
 const androidOfferTokens = new Map<string, string>();
-type IapOperation = "purchase" | "restore";
+// A unique controller identifies each background owner, even across sign-ins.
+type IapOperation = "purchase" | "restore" | AbortController;
 let activeIapOperation: IapOperation | null = null;
 const PURCHASE_EVENT_TIMEOUT_MS = 120_000;
 const purchaseRestartRequired = new Set<string>();
@@ -161,11 +162,14 @@ type PendingPurchase = {
  */
 let pendingPurchase: PendingPurchase | null = null;
 
-function acquireIapOperation(operation: IapOperation): void {
-  if (activeIapOperation !== null) {
+function acquireIapOperation(operation: "purchase" | "restore"): void {
+  const previous = activeIapOperation;
+  if (typeof previous === "string") {
     throw new Error("An IAP operation is already in progress");
   }
+  // Claim the foreground slot before aborting a best-effort background read.
   activeIapOperation = operation;
+  previous?.abort();
 }
 
 function releaseIapOperation(operation: IapOperation): void {
@@ -654,6 +658,63 @@ function isRetryableRestoreError(error: unknown): boolean {
   const status = (error as { status?: unknown }).status;
   if (typeof status !== "number") return true;
   return status === 0 || status >= 500 || status === 408 || status === 429;
+}
+
+/**
+ * Join the existing launch connection only. Never retry connection failures,
+ * sync the App Store, emit listener events, verify fresh receipts or finish.
+ */
+export async function recheckOwnedApplePurchases(
+  currentToken: () => string | null,
+  controller: AbortController,
+): Promise<void> {
+  if (!SILENT_RESTORE_ENABLED || activeIapOperation || !initialized || controller.signal.aborted) return;
+  activeIapOperation = controller;
+  const { signal } = controller;
+  const cancelled = new Promise<void>(resolve => {
+    signal.addEventListener("abort", () => {
+      // A new account can start immediately, before the old finally runs.
+      releaseIapOperation(controller);
+      resolve();
+    }, { once: true });
+  });
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const ready = await Promise.race([initialized, cancelled]);
+    if (!ready || signal.aborted || !currentToken()) return;
+    // StoreKit enumeration cannot be cancelled. Drop late results at the
+    // signal checks below and abort any in-flight transport immediately.
+    await Promise.race([cancelled, recheckActiveChains(currentToken, signal)]);
+  } finally {
+    clearTimeout(timer);
+    releaseIapOperation(controller);
+  }
+}
+
+async function recheckActiveChains(currentToken: () => string | null, signal: AbortSignal): Promise<void> {
+  const IAP = await loadIap();
+  if (signal.aborted || !currentToken()) return;
+  const purchases = await IAP.getAvailablePurchases({
+    onlyIncludeActiveItemsIOS: true,
+    alsoPublishToEventListenerIOS: false,
+  });
+  const seen = new Set<string>();
+  for (const purchase of purchases) {
+    const token = currentToken();
+    if (signal.aborted || !token) return;
+    if (purchase?.platform !== "ios" || purchase.store !== "apple" || purchase.purchaseState !== "purchased" ||
+        !("originalTransactionIdentifierIOS" in purchase) || purchase.environmentIOS?.toLowerCase() !== "production" ||
+        purchase.revocationDateIOS != null || purchase.isUpgradedIOS) continue;
+    const { originalTransactionIdentifierIOS: originalId, productId } = purchase;
+    if (typeof originalId !== "string" || !/^[0-9]{1,64}$/.test(originalId) || seen.has(originalId)) continue;
+    // The server also maps historical Team yearly. Keep it out of new sales
+    // and leave the existing manual restore mapping unchanged.
+    if (typeof productId !== "string" ||
+        (productId !== "com.braavolabs.team.yearly" && !isCanonicalPaidTier(legacyRestorePlanForProduct(productId)))) continue;
+    seen.add(originalId);
+    const response = await api.restoreOwnedIap(token, originalId, productId, signal);
+    if (signal.aborted || !currentToken() || (response?.outcome !== "restored" && response?.outcome !== "skipped")) return;
+  }
 }
 
 /**

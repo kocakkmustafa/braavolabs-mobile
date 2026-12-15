@@ -134,7 +134,9 @@ describe("new handoff-based localization qualification", () => {
 });
 
 type Element = { type: unknown; props?: Record<string, unknown>; children: unknown[] };
-function rootHarness(localeReady: Promise<void>) {
+function rootHarness(localeReady: Promise<void>, os = "web") {
+  const ensureIapReady = vi.fn().mockResolvedValue("READY");
+  const silentRestoreAtStartup = vi.fn().mockResolvedValue(undefined);
   const effects: Array<{ deps: unknown[]; cleanup?: () => void }> = [];
   const values: unknown[] = [];
   let stateIndex = 0, effectIndex = 0, mounted = true;
@@ -160,7 +162,9 @@ function rootHarness(localeReady: Promise<void>) {
   };
   const boundary: Record<string, any> = {
     "react": hooks,
-    "react-native": { AppState: { addEventListener: () => ({ remove: vi.fn() }) }, Platform: { OS: "web" }, Pressable: "Pressable", Text: "Text", View: "View" },
+    "react-native": { AppState: { addEventListener: () => ({ remove: vi.fn() }) }, Platform: { OS: os }, Pressable: "Pressable", Text: "Text", View: "View" },
+    "../lib/iap": { ensureIapReady },
+    "../lib/silentRestore": { silentRestoreAtStartup },
     "expo-router": { Stack: Object.assign(() => undefined, { Screen: "Screen" }) },
     "expo-splash-screen": { preventAutoHideAsync: vi.fn().mockResolvedValue(undefined), hideAsync: hide },
     "expo-font": { useFonts: () => [true, null] },
@@ -181,18 +185,35 @@ function rootHarness(localeReady: Promise<void>) {
     element: (type: unknown, props: Record<string, unknown>, ...children: unknown[]) => ({ type, props, children }),
     require: (name: string) => {
       if (name in boundary) return boundary[name];
-      if (["../global.css", "../lib/usePushNotifications", "../lib/iap", "../lib/api", "../lib/store", "../components/AIConsentSheet", "../components/BackgroundShield", "@expo-google-fonts/geist", "@expo-google-fonts/geist-mono"].includes(name) || name.endsWith(".ttf")) return {};
+      if (["../global.css", "../lib/usePushNotifications", "../lib/api", "../lib/store", "../components/AIConsentSheet", "../components/BackgroundShield", "@expo-google-fonts/geist", "@expo-google-fonts/geist-mono"].includes(name) || name.endsWith(".ttf")) return {};
       throw new Error(`Unexpected root boundary ${name}`);
     },
   });
   return {
-    hide, lateWrites, changeAuth: (next: Partial<typeof auth>) => { auth = { ...auth, ...next }; },
+    hide, lateWrites, ensureIapReady, silentRestoreAtStartup, changeAuth: (next: Partial<typeof auth>) => { auth = { ...auth, ...next }; },
     render: () => { stateIndex = 0; effectIndex = 0; scheduled = []; const tree = exports.default() as Element; for (const effect of scheduled) effect(); return tree; },
     unmount: () => { mounted = false; for (const effect of effects) effect?.cleanup?.(); },
   };
 }
 
 describe("actual root source waits for locale hydration", () => {
+  it("starts silent revalidation on authenticated iOS hydration and new sessions, never on bearer rotation", () => {
+    const h = rootHarness(Promise.resolve(), "ios");
+    h.changeAuth({ hydrated: false });
+    h.render();
+    expect(h.ensureIapReady).toHaveBeenCalledWith("ios");
+    expect(h.silentRestoreAtStartup).not.toHaveBeenCalled();
+    h.changeAuth({ hydrated: true });
+    h.render();
+    h.changeAuth({ token: "rotated-A" });
+    h.render();
+    expect(h.silentRestoreAtStartup.mock.calls).toEqual([["ios"]]);
+    h.changeAuth({ sessionGeneration: 2, user: { id: "B" }, tenantId: "t-B", token: "B" });
+    h.render();
+    expect(h.silentRestoreAtStartup).toHaveBeenCalledTimes(2);
+    expect(h.ensureIapReady).toHaveBeenCalledOnce();
+  });
+
   it("auth hydration hides retained navigation and owner changes replace its key without bearer resets", async () => {
     const h = rootHarness(Promise.resolve());
     h.changeAuth({ hydrated: false });

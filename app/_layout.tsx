@@ -15,6 +15,7 @@ import { useAppearanceStore } from "../lib/appearanceStore";
 import { usePushNotifications } from "../lib/usePushNotifications";
 import { initObservability, captureException } from "../lib/observability";
 import { ensureIapReady } from "../lib/iap";
+import { silentRestoreAtStartup } from "../lib/silentRestore";
 import { api } from "../lib/api";
 import { useAppStore } from "../lib/store";
 import { AIConsentSheet } from "../components/AIConsentSheet";
@@ -91,6 +92,11 @@ export default function RootLayout() {
       console.warn("[iap] launch init failed:", e);
     }
   }, []);
+
+  // Separate from manual Restore. Only known Apple chains may be rechecked.
+  useEffect(() => {
+    if (authHydrated && userId && tenantId) void silentRestoreAtStartup(Platform.OS);
+  }, [authHydrated, generation, userId, tenantId]);
 
   // Clear the app-icon badge whenever the app comes to the foreground —
   // the user is looking at the freshest state, so a stale count would

@@ -1512,6 +1512,19 @@ export const api = {
       "/billing/iap/verify",
       { method: "POST", body: JSON.stringify(payload), token },
     ),
+  // Silent revalidation never creates a new association or retries a 401.
+  restoreOwnedIap: (token: string, originalTransactionId: string, productId: string, signal: AbortSignal) => {
+    // Never use the local-network exception for developer builds.
+    assertApiBaseTrusted(API_BASE, {});
+    return apiFetch<{ outcome: "restored" | "skipped" }>("/billing/iap/restore-owned", {
+      method: "POST",
+      body: JSON.stringify({ originalTransactionId, productId }),
+      token,
+      signal,
+      skipAuthRefresh: true,
+      redirect: "error",
+    });
+  },
   getIapEntitlement: (token: string) =>
     apiFetch<IapEntitlementResponse>("/billing/iap/entitlement", { token }),
 
