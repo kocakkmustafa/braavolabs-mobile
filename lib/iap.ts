@@ -384,6 +384,12 @@ function attachListeners(IAP: IapModule): boolean {
   return true;
 }
 
+// After UNAVAILABLE, only a failed connection allows another attempt.
+// Module and listener failures remain cached until the app restarts.
+export function canRetryIapConnection(): boolean {
+  return initialized === null;
+}
+
 export async function ensureIapReady(platform: "ios" | "android"): Promise<IapStatus> {
   // Android sales are off (lib/iapConfig.ts): never open a Play Billing
   // connection. Every caller already handles UNAVAILABLE.

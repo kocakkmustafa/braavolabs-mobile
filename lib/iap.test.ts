@@ -1282,6 +1282,7 @@ describe("purchase listener reliability", () => {
     warn.mockRestore();
 
     expect(status).toBe("UNAVAILABLE");
+    expect(freshIap.canRetryIapConnection()).toBe(false);
     expect(iapMock.purchaseErrorListener).not.toHaveBeenCalled();
     expect(iapMock.requestPurchase).not.toHaveBeenCalled();
     expect(purchaseErrors).toHaveLength(2);
@@ -1509,6 +1510,7 @@ describe("store connection recovery after launch", () => {
     else start.resolve(false);
 
     expect(await Promise.all([launch, overlapping])).toEqual(["UNAVAILABLE", "UNAVAILABLE"]);
+    expect(freshIap.canRetryIapConnection()).toBe(true);
     expect(iapMock.initConnection).toHaveBeenCalledOnce();
     expect(iapMock.purchaseUpdatedListener).not.toHaveBeenCalled();
     expect(iapMock.purchaseErrorListener).not.toHaveBeenCalled();
@@ -1519,6 +1521,7 @@ describe("store connection recovery after launch", () => {
     const restore = freshIap.restorePurchases("token", "ios");
     expect(await freshIap.ensureIapReady("ios")).toBe("READY");
     expect(await restore).toMatchObject({ retryRequired: false });
+    expect(freshIap.canRetryIapConnection()).toBe(false);
     expect(await freshIap.ensureIapReady("ios")).toBe("READY");
     expect(iapMock.initConnection).toHaveBeenCalledTimes(2);
     expect(iapMock.purchaseUpdatedListener).toHaveBeenCalledOnce();
