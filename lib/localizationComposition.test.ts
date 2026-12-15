@@ -168,6 +168,7 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
     "expo-router": { Stack: Object.assign(() => undefined, { Screen: "Screen" }) },
     "expo-splash-screen": { preventAutoHideAsync: vi.fn().mockResolvedValue(undefined), hideAsync: hide },
     "expo-font": { useFonts: () => [true, null] },
+    "../lib/personalExport": { cleanInterruptedExports: vi.fn() },
     "../lib/i18n": { initI18n: () => localeReady, t: (key: string) => key },
     "../lib/useReducedMotion": { useReducedMotion: () => true },
     "../lib/appearanceStore": { useAppearanceStore: appearance },

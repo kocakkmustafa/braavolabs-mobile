@@ -1,8 +1,11 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { exportPersonalData } from "./personalExport";
+import { Directory, File, Paths } from "expo-file-system";
+import { cleanInterruptedExports, exportPersonalData } from "./personalExport";
 import { getAuthSessionSnapshot, useAppStore } from "./store";
 
 const native = vi.hoisted(() => ({
+  uuid: "00000000-0000-4000-8000-000000000001",
+  list: vi.fn(), mkdir: vi.fn(),
   platform: { OS: "ios" }, app: { currentState: "active" },
   share: vi.fn(), pick: vi.fn(), create: vi.fn(), write: vi.fn(), remove: vi.fn(),
 }));
@@ -13,15 +16,24 @@ vi.mock("./secureStorage", () => ({ secureStorage: {
 vi.mock("react-native", () => ({
   Platform: native.platform, AppState: native.app, Share: { share: native.share, sharedAction: "sharedAction" },
 }));
-vi.mock("expo-crypto", () => ({ randomUUID: () => "unique" }));
+vi.mock("expo-crypto", () => ({ randomUUID: () => native.uuid }));
 vi.mock("expo-file-system", () => ({
-  Paths: { cache: "cache" }, Directory: { pickDirectoryAsync: native.pick },
-  File: class {
+  Paths: { cache: "cache" },
+  Directory: class {
+    static pickDirectoryAsync = native.pick;
     uri: string;
     constructor(root: string, name: string) { this.uri = root + "/" + name; }
+    exists = true;
+    create = native.mkdir;
+    list() { return native.list(this.uri); }
+  },
+  File: class {
+    uri: string;
+    name: string;
+    constructor(root: Directory, name: string) { this.uri = root.uri + "/" + name; this.name = name; }
     create = native.create;
     write = native.write;
-    delete = native.remove;
+    delete() { native.remove(); }
   },
 }));
 
@@ -59,7 +71,7 @@ describe("personal data export", () => {
       headers: expect.objectContaining({ Authorization: "Bearer synthetic", "Cache-Control": "no-store" }),
     }));
     expect(native.write).toHaveBeenCalledExactlyOnceWith(JSON.stringify(fixture));
-    expect(native.share).toHaveBeenCalledExactlyOnceWith({ url: "cache/braavolabs-unique.json" });
+    expect(native.share).toHaveBeenCalledExactlyOnceWith({ url: `cache/personal-exports/braavolabs-${native.uuid}.json` });
     expect(native.remove).toHaveBeenCalledOnce();
   });
 
@@ -74,7 +86,7 @@ describe("personal data export", () => {
   it("writes to the Android folder explicitly selected by the user", async () => {
     native.platform.OS = "android";
     expect(await run()).toBe("saved");
-    expect(native.create).toHaveBeenCalledExactlyOnceWith("braavolabs-unique.json", "application/json");
+    expect(native.create).toHaveBeenCalledExactlyOnceWith(`braavolabs-${native.uuid}.json`, "application/json");
     expect(native.write).toHaveBeenCalledExactlyOnceWith(JSON.stringify(fixture));
     expect(native.share).not.toHaveBeenCalled();
     expect(native.remove).not.toHaveBeenCalled();
@@ -125,5 +137,48 @@ describe("personal data export", () => {
     useAppStore.getState().clearAuth();
     expect(await run()).toBe("failed");
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("cleaning interrupted iOS exports", () => {
+  const folder = new Directory(Paths.cache, "personal-exports");
+  const filename = `braavolabs-${native.uuid}.json`;
+
+  it("deletes only matching files in the dedicated cache and continues past failures", () => {
+    const stale = new File(folder, filename);
+    const failed = new File(folder, filename.replace("1.json", "2.json"));
+    const remove = vi.spyOn(failed, "delete").mockImplementation(() => { throw new Error("locked"); });
+    native.list.mockReturnValue([
+      new File(folder, "braavolabs-other.json"), new File(folder, filename + ".bak"),
+      { name: filename, delete: native.remove }, failed, stale,
+    ]);
+    cleanInterruptedExports();
+    expect(native.list).toHaveBeenCalledExactlyOnceWith("cache/personal-exports");
+    expect(remove).toHaveBeenCalledOnce();
+    expect(native.remove).toHaveBeenCalledOnce();
+  });
+
+  it("never blocks boot if listing fails", () => {
+    native.list.mockImplementation(() => { throw new Error("unavailable"); });
+    expect(cleanInterruptedExports).not.toThrow();
+    expect(native.list).toHaveBeenCalledOnce();
+  });
+
+  it("does not remove an active share", async () => {
+    native.list.mockReturnValue([new File(folder, filename)]);
+    native.share.mockImplementation(async () => {
+      cleanInterruptedExports();
+      return { action: "sharedAction" };
+    });
+    expect(await run()).toBe("shared");
+    expect(native.mkdir).toHaveBeenCalledExactlyOnceWith({ idempotent: true });
+    expect(native.list).toHaveBeenCalledOnce();
+    expect(native.remove).toHaveBeenCalledOnce();
+  });
+
+  it("does not touch Android storage at startup", () => {
+    native.platform.OS = "android";
+    cleanInterruptedExports();
+    expect(native.list).not.toHaveBeenCalled();
   });
 });

@@ -6,6 +6,24 @@ import { isAuthSessionCurrent } from "./store";
 
 type Outcome = "cancelled" | "saved" | "shared" | "limited" | "failed";
 
+const shareDirectory = () => new Directory(Paths.cache, "personal-exports");
+const activeShares = new Set<string>();
+const exportName = /^braavolabs-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json$/i;
+
+// A force quit can bypass finally. Never recurse, inspect file contents, or
+// let an unavailable cache prevent startup. Failed deletes retry next launch.
+export function cleanInterruptedExports(): void {
+  if (Platform.OS !== "ios") return;
+  try {
+    const directory = shareDirectory();
+    if (!directory.exists) return;
+    for (const entry of directory.list()) {
+      if (!(entry instanceof File) || !exportName.test(entry.name) || activeShares.has(entry.name)) continue;
+      try { entry.delete(); } catch { /* Keep attempting the other files. */ }
+    }
+  } catch { /* Cache unavailable. */ }
+}
+
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -50,13 +68,17 @@ export async function exportPersonalData(session: AuthSessionSnapshot, signal: A
       }
     }
 
-    const file = new File(Paths.cache, name);
+    const directory = shareDirectory();
+    directory.create({ idempotent: true });
+    const file = new File(directory, name);
     file.create();
+    activeShares.add(name);
     try {
       file.write(content);
       const result = await Share.share({ url: file.uri });
       return result.action === Share.sharedAction ? "shared" : "cancelled";
     } finally {
+      activeShares.delete(name);
       file.delete();
     }
   } catch (error) {
