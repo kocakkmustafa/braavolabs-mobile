@@ -1,5 +1,5 @@
 import { useTheme } from "../../../lib/useTheme";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -213,7 +213,7 @@ export default function DaemonChatScreen() {
   const afterRef = useRef(0);
   const pollingRef = useRef(false);
   const sendingRef = useRef(false);
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
   // Mirror the shared per-session thread (the Company screen adds to it too).
   useEffect(() => {

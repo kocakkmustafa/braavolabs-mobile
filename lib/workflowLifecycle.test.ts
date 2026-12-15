@@ -8,6 +8,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem
 import { SUPPORTED_LOCALES, setLocale, t, errorMessage, type Locale } from "./i18n";
 import { ApiError } from "./api";
 import { getCompanyRunBlockKey } from "./companyLifecycle";
+import { createSequence, detailFailure, detailView, showStaleNotice } from "./loadState";
 
 const raw = readFileSync(new URL("../app/workflows/[id].tsx", import.meta.url), "utf8");
 const source = ts.createSourceFile("workflow.tsx", raw, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -39,7 +40,7 @@ function fixture(status: unknown, opts: { locale?: Locale; consent?: string | nu
   const api = { getPipeline: vi.fn(async () => pipeline), pipelineCostEstimate: vi.fn(), triggerRun: vi.fn(async () => ({ id: "r" })) };
   const fallback = vi.fn(async (action: (opts?: { forceCloud?: boolean }) => Promise<unknown>) => ({ ran: true, result: await action() }));
   const render = runInNewContext(`${compiled}\nWorkflowDetail;`, {
-    exports: {}, Fragment: "Fragment", ApiError, getCompanyRunBlockKey,
+    exports: {}, Fragment: "Fragment", ApiError, getCompanyRunBlockKey, createSequence, detailFailure, detailView, showStaleNotice, useRef: (v: unknown) => ({ current: v }),
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: {} }), useT: () => t,
     useLocalSearchParams: () => ({ id: "p" }), useRouter: () => ({ push }),

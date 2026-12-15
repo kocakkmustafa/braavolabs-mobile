@@ -193,8 +193,9 @@ export function totalAmount(list: Approval[]): number {
   return list.reduce((s, a) => s + (approvalAmount(a) ?? 0), 0);
 }
 
-export function countApprovals(groups: InboxApprovalGroup[]): number {
-  return groups.reduce((n, g) => n + g.approvals.length, 0);
+/** `skip` (decision queue v2): rows no longer waiting for anyone (server-closed) are not counted. */
+export function countApprovals(groups: InboxApprovalGroup[], skip?: (a: Approval) => boolean): number {
+  return groups.reduce((n, g) => n + (skip ? g.approvals.filter((a) => !skip(a)).length : g.approvals.length), 0);
 }
 
 /** Aynı kimlikli satırı tekrarlamadan birleştirir (sayfa sınırı kayması). */

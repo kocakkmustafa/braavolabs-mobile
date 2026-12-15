@@ -48,3 +48,8 @@ AuthKey_*.p8
 * 2
 * 2.*
 * 2/
+
+# OTA signing: private keys never enter the repo (public cert certs/updates-code-signing.pem is allowed)
+certs/*private*
+*.key
+keys/

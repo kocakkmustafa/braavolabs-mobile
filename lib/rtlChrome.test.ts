@@ -347,25 +347,29 @@ describe("scoped native RTL chrome", () => {
 });
 
 describe("installed native alignment conversion guard", () => {
-  it("uses RN 0.81.5 iOS conversion and the separate Android legacy/TextInput Java helper", () => {
+  it("uses RN 0.88.2 iOS conversion and the separate Android TextInput Kotlin helper", () => {
     const root = "../node_modules/react-native/";
-    expect(JSON.parse(readFileSync(new URL(`${root}package.json`, import.meta.url), "utf8")).version).toBe("0.81.5");
+    expect(JSON.parse(readFileSync(new URL(`${root}package.json`, import.meta.url), "utf8")).version).toBe("0.88.2");
     const ios = readFileSync(new URL(`${root}ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm`, import.meta.url), "utf8");
-    const block = ios.match(/if \(textAttributes\.layoutDirection\.value_or\(LayoutDirection::LeftToRight\) == LayoutDirection::RightToLeft\) \{([\s\S]*?)\n    \}/)?.[1];
-    expect(block).toBeDefined();
-    const convertIOS = runInNewContext(`(textAlignment, rtl) => { const TextAlignment = { Left: "left", Right: "right" }; if (rtl) { ${block!.replaceAll("TextAlignment::", "TextAlignment.")} } return textAlignment; }`) as (value: string, rtl: boolean) => string;
-    const android = readFileSync(new URL(`${root}ReactAndroid/src/main/java/com/facebook/react/views/text/TextAttributeProps.java`, import.meta.url), "utf8");
+    const body = ios.match(/RCTResolveTextAlignment\(TextAlignment textAlignment, bool isRTL\)\s*\{([\s\S]*?)\n\}/)?.[1];
+    expect(body).toBeDefined();
+    expect(ios).toContain("const bool isRTL = textAttributes.layoutDirection == LayoutDirection::RightToLeft;");
+    const convertIOS = runInNewContext(`(textAlignment, isRTL) => { ${body!.replaceAll("TextAlignment::", "TextAlignment.")} }`, {
+      TextAlignment: { Natural: "natural", Start: "start", End: "end", Left: "left", Right: "right" },
+    }) as (value: string, rtl: boolean) => string;
+    const android = readFileSync(new URL(`${root}ReactAndroid/src/main/java/com/facebook/react/views/text/TextAttributeProps.kt`, import.meta.url), "utf8");
     // This helper is used by TextInput; it is not the Fabric Text alignment path.
     const input = readFileSync(new URL(`${root}ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt`, import.meta.url), "utf8");
     expect(input).toContain("TextAttributeProps.getTextAlignment(");
-    const left = android.match(/"left"\.equals\(textAlignPropValue\)\) \{\s*return ([^;]+);/)?.[1];
-    const right = android.match(/"right"\.equals\(textAlignPropValue\)\) \{\s*return ([^;]+);/)?.[1];
-    expect(left).toBeDefined(); expect(right).toBeDefined();
+    const arm = (name: string) => android.match(new RegExp(`"${name}" -> if \\(isRTL\\) (Gravity\\.\\w+) else (Gravity\\.\\w+)`));
+    const left = arm("left"), right = arm("right");
+    expect(left).not.toBeNull(); expect(right).not.toBeNull();
+    const gravity = (m: RegExpMatchArray, rtl: boolean) => (rtl ? m[1] : m[2]).replace("Gravity.", "").toLowerCase();
     for (const rtl of [false, true]) {
       expect(convertIOS("left", rtl)).toBe(rtl ? "right" : "left");
       expect(convertIOS("right", rtl)).toBe(rtl ? "left" : "right");
-      expect(runInNewContext(left!, { isRTL: rtl, Gravity: { LEFT: "left", RIGHT: "right" } })).toBe(rtl ? "right" : "left");
-      expect(runInNewContext(right!, { isRTL: rtl, Gravity: { LEFT: "left", RIGHT: "right" } })).toBe(rtl ? "left" : "right");
+      expect(gravity(left!, rtl)).toBe(rtl ? "right" : "left");
+      expect(gravity(right!, rtl)).toBe(rtl ? "left" : "right");
     }
     const paragraph = readFileSync(new URL(`${root}ReactCommon/react/renderer/components/text/ParagraphShadowNode.cpp`, import.meta.url), "utf8");
     expect(paragraph).toMatch(/textAttributes\.layoutDirection\s*=\s*YGNodeLayoutGetDirection\(&yogaNode_\) == YGDirectionRTL\s*\? LayoutDirection::RightToLeft\s*: LayoutDirection::LeftToRight/);
@@ -378,7 +382,7 @@ const androidFabricSources = {
   layout: "TextLayoutManager.kt",
   view: "ReactTextView.java",
   update: "ReactTextUpdate.kt",
-  attributes: "TextAttributeProps.java",
+  attributes: "TextAttributeProps.kt",
 };
 type AndroidFabricSources = Record<keyof typeof androidFabricSources, string>;
 const installedAndroid = Object.fromEntries(Object.entries(androidFabricSources).map(([key, name]) =>
@@ -442,10 +446,12 @@ function androidFabricConverter(source: AndroidFabricSources, scriptRTL: boolean
   };
   const code = Object.entries(signatures).map(([name, args]) =>
     `function ${name}(${args}) { ${normalizeAlignmentKotlin(kotlinBody(source.layout, name))} }`).join("\n");
-  const direction = source.attributes.match(/public static int getLayoutDirection\(@Nullable String layoutDirection\) \{([\s\S]*?)\n  \}/)?.[1];
-  if (!direction) throw new Error("Installed Java layout-direction converter missing");
-  const directionCode = direction.replace("int androidLayoutDirection;", "let androidLayoutDirection;")
-    .replace(/"(\w+)"\.equals\(layoutDirection\)/g, '(layoutDirection === "$1")');
+  const direction = source.attributes.match(/fun getLayoutDirection\(layoutDirection: String\?\): Int \{\s*return when \(layoutDirection\) \{([\s\S]*?)\n      \}\n    \}/)?.[1];
+  if (!direction) throw new Error("Installed Kotlin layout-direction converter missing");
+  const directionCode = "switch (layoutDirection) { " + direction
+    .replace(/else -> \{[\s\S]*?ReactConstants\.UNSET\s*\}/, "default: return ReactConstants.UNSET;")
+    .replace(/null,\s*"undefined" -> ReactConstants\.UNSET/, 'case null: case undefined: case "undefined": return ReactConstants.UNSET;')
+    .replace(/"(\w+)" -> (LayoutDirection\.\w+)/g, 'case "$1": return $2;') + " }";
   const heuristic = vi.fn(() => scriptRTL);
   return {
     heuristic,
@@ -479,22 +485,22 @@ function assertFabricAndroidContract(source: AndroidFabricSources) {
   const manager = flat(source.manager), layout = flat(source.layout), view = flat(source.view), update = flat(source.update);
   expect(manager).toContain("val stateMapBuffer = stateWrapper.stateDataMapBuffer return if (stateMapBuffer != null) { getReactTextUpdate(view, props, stateMapBuffer)");
   expect(manager).toContain("val attributedString: MapBuffer = state.getMapBuffer(TX_STATE_KEY_ATTRIBUTED_STRING.toInt())");
-  expect(manager).toContain("return ReactTextUpdate( spanned, -1, false, TextLayoutManager.getTextGravity(attributedString, spanned), textBreakStrategy,");
+  expect(manager).toContain("return ReactTextUpdate( spanned, -1, TextLayoutManager.getTextGravity(attributedString, spanned), textBreakStrategy,");
   expect(manager).toContain("val update = extraData as ReactTextUpdate");
   expect(manager).toContain("view.setText(update)");
   expect(update).toContain("public val textAlign: Int");
-  expect(update).toContain("ReactConstants.UNSET.toFloat(), ReactConstants.UNSET.toFloat(), ReactConstants.UNSET.toFloat(), ReactConstants.UNSET.toFloat(), textAlign, textBreakStrategy, justificationMode)");
+  expect(update).toContain("text, jsEventCounter, textAlign, textBreakStrategy, justificationMode,");
   expect(view).toContain("int nextTextAlign = update.getTextAlign(); if (nextTextAlign != getGravityHorizontal()) { setGravityHorizontal(nextTextAlign);");
   expect(view).toContain("setGravity( (getGravity() & ~Gravity.HORIZONTAL_GRAVITY_MASK & ~Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) | gravityHorizontal);");
   expect(layout).toContain("val alignment = getTextAlignment(attributedString, text, alignmentAttr)");
-  expect(layout).toContain("return createLayout( text, boring, width, widthYogaMeasureMode, includeFontPadding, textBreakStrategy, hyphenationFrequency, alignment,");
+  expect(layout).toContain("createLayout( text, boring, width, widthYogaMeasureMode, includeFontPadding, textBreakStrategy, hyphenationFrequency, alignment,");
   expect(layout).toContain(".setAlignment(alignment)");
   expect(layout).toContain("TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(spanned, 0, spanned.length)");
   // Numeric fixture keys are tied to the actual MapBuffer schema, not guessed.
   expect(layout).toContain("const val AS_KEY_FRAGMENTS: Int = 2");
   expect(layout).toContain("const val FR_KEY_TEXT_ATTRIBUTES: Int = 5");
-  expect(source.attributes).toContain("TA_KEY_ALIGNMENT = 12;");
-  expect(source.attributes).toContain("TA_KEY_LAYOUT_DIRECTION = 23;");
+  expect(source.attributes).toContain("TA_KEY_ALIGNMENT: Int = 12");
+  expect(source.attributes).toContain("TA_KEY_LAYOUT_DIRECTION: Int = 23");
   for (const row of alignmentMatrix) {
     const { convert } = androidFabricConverter(source, row.scriptRTL);
     expect(convert(paragraphBuffer(row.paragraphRTL, row.alignment), row.scriptRTL ? "العربية" : "Latin")).toBe(row.physical);
@@ -505,7 +511,7 @@ const fabricMutations: Array<[string, keyof AndroidFabricSources, string, string
   ["Fabric state path", "manager", "stateWrapper.stateDataMapBuffer", "stateWrapper.stateData"],
   ["manager gravity handoff", "manager", "TextLayoutManager.getTextGravity(attributedString, spanned)", "Gravity.LEFT"],
   ["alignment attribute", "layout", "return textAttributes.getString(TextAttributeProps.TA_KEY_ALIGNMENT.toInt())", "return null"],
-  ["paragraph direction", "layout", "==\n        LayoutDirection.RTL", "==\n        LayoutDirection.LTR"],
+  ["paragraph direction", "layout", ") == LayoutDirection.RTL", ") == LayoutDirection.LTR"],
   ["script direction heuristic", "layout", "TextDirectionHeuristics.FIRSTSTRONG_LTR", "TextDirectionHeuristics.FIRSTSTRONG_RTL"],
   ["right alignment branch", "layout", 'alignmentAttr == "right"', 'alignmentAttr == "left"'],
   ["physical gravity", "layout", "ALIGN_NORMAL -> if (swapLeftAndRight) Gravity.RIGHT else Gravity.LEFT", "ALIGN_NORMAL -> if (swapLeftAndRight) Gravity.LEFT else Gravity.RIGHT"],

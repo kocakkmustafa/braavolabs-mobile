@@ -93,3 +93,157 @@ describe("home waiting card: an unknown type only opens the detail", () => {
     expect(el.props.onDeny).toBeUndefined();
   });
 });
+
+describe("home waiting card: expired approval (BRA-322)", () => {
+  async function mountExpired(v2: boolean, row: Record<string, unknown>) {
+    const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
+    h.decisionQueueV2 = v2;
+    h.row = { ...h.row, type: "SPEND", ...row };
+    await h.mount();
+    return h;
+  }
+  it.each([true, false])("server EXPIRED (flag %s): only Open, expired label, no way to decide", async (v2) => {
+    const h = await mountExpired(v2, { status: "EXPIRED" });
+    expect(labels(h)).toEqual(["approvals.openDetails"]);
+    const el = cardEl(h);
+    expect(el.props.onApprove).toBeUndefined();
+    expect(nodes(el.type(el.props)).some((n) => text(n) === "approvals.expired")).toBe(true);
+  });
+
+  it("clock-expired, flag on: Approve / Deny stay and a 'probably expired' note shows", async () => {
+    const h = await mountExpired(true, { expiresAt: "2000-01-01T00:00:00Z" });
+    expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
+    const el = cardEl(h);
+    expect(typeof el.props.onApprove).toBe("function");
+    const drawn = nodes(el.type(el.props));
+    expect(drawn.some((n) => text(n) === "approvals.expiredProbably")).toBe(true);
+    expect(drawn.some((n) => text(n) === "approvals.expired")).toBe(false);
+  });
+
+  it("clock-expired, flag off: no note at all (flag-off card is unchanged)", async () => {
+    const h = await mountExpired(false, { expiresAt: "2000-01-01T00:00:00Z" });
+    const el = cardEl(h);
+    expect(nodes(el.type(el.props)).some((n) => text(n).startsWith("approvals.expired"))).toBe(false);
+  });
+
+  it("flag on: a 409 'Approval expired' closes the card for good (Open only, 'expired' note)", async () => {
+    const h = await mountExpired(true, { expiresAt: "2099-01-01T00:00:00Z" });
+    h.reject = { status: 409, message: "Approval expired" };
+    h.realErrorMessage = true;
+    buttons(h)["approvals.approve"].props.onPress();
+    await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
+    await tick();
+    h.render();
+    expect(labels(h)).toEqual(["approvals.openDetails"]);
+    const el = cardEl(h);
+    expect(nodes(el.type(el.props)).some((n) => text(n) === "approvals.expired")).toBe(true);
+  });
+
+  it("flag on: the 15 s poll that still lists the card as PENDING does not reopen it", async () => {
+    const h = await mountExpired(true, { expiresAt: "2099-01-01T00:00:00Z" });
+    h.reject = { status: 409, message: "Approval expired" };
+    h.realErrorMessage = true;
+    buttons(h)["approvals.approve"].props.onPress();
+    await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
+    await tick();
+    await h.polls[0]();
+    h.render();
+    expect(labels(h)).toEqual(["approvals.openDetails"]);
+    expect(h.row.status).toBe("PENDING");
+  });
+
+  it("flag off: a 409 'Approval expired' leaves the card as it was", async () => {
+    const h = await mountExpired(false, { expiresAt: "2099-01-01T00:00:00Z" });
+    h.reject = { status: 409, message: "Approval expired" };
+    h.realErrorMessage = true;
+    buttons(h)["approvals.approve"].props.onPress();
+    await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
+    await tick();
+    h.render();
+    expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
+  });
+
+  it("clock-expired, flag off: Approve / Deny stay (the server has the last word)", async () => {
+    const h = await mountExpired(false, { expiresAt: "2000-01-01T00:00:00Z" });
+    expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
+  });
+
+  it.each([
+    [{ status: 409, message: "Approval expired" }, "approvals.err.expired"],
+    [{ status: 409, message: "Approval already decided" }, "approvals.err.decided"],
+    [{ status: 409, message: "Something new" }, "common.serverError"],
+    [{ status: 500, message: "Boom" }, "common.serverError"],
+  ])("a failed Approve %j shows %s with the flag off", async (reject, shown) => {
+    const h = await mountExpired(false, {});
+    h.reject = reject;
+    h.realErrorMessage = true;
+    buttons(h)["approvals.approve"].props.onPress();
+    await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
+    await tick();
+    expect(h.alerts.at(-1)[0]).toBe("common.error");
+    expect(h.alerts.at(-1)[1]).toBe(shown);
+  });
+});
+
+// BRA-320: the screen draws at most 3 cards, live first and server-EXPIRED last, whatever the flag says about the clock.
+describe("home waiting list on screen (BRA-320)", () => {
+  const base = { createdAt: "2026-10-06T00:00:00Z", runId: "synthetic-run" };
+  const rows = [
+    { ...base, id: "e1", type: "SPEND", status: "EXPIRED" },
+    { ...base, id: "u", type: "FUTURE_KIND", status: "PENDING" },
+    { ...base, id: "c", type: "SPEND", status: "PENDING", expiresAt: "2000-01-01T00:00:00Z" },
+    { ...base, id: "d1", type: "SPEND", status: "PENDING" },
+    { ...base, id: "q", type: "INPUT", status: "PENDING" },
+  ];
+  async function mountList(v2: boolean, list: any[]) {
+    const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
+    h.decisionQueueV2 = v2;
+    h.approvalList = list;
+    await h.mount();
+    return h;
+  }
+  const cards = (h: any) => { h.render(); return nodes(h.tree).filter((n) => n.props?.approval); };
+
+  it("flag off: 3 cards; live (clock-expired stays live) before unknown, server-EXPIRED cut", async () => {
+    const h = await mountList(false, rows);
+    expect(cards(h).map((n) => n.props.approval.id)).toEqual(["c", "d1", "q"]);
+  });
+
+  it("flag on: the clock-expired card keeps its place too (the phone clock closes nothing) and carries a warning note", async () => {
+    const h = await mountList(true, rows);
+    expect(cards(h).map((n) => n.props.approval.id)).toEqual(["c", "d1", "q"]);
+    expect(cards(h)[0].props.expiryKey).toBe("approvals.expiredProbably");
+    expect(cards(h)[1].props.expiryKey).toBeNull();
+  });
+
+  it("server-EXPIRED cards are drawn last and open-only, in either flag state", async () => {
+    for (const v2 of [false, true]) {
+      const h = await mountList(v2, [rows[0], rows[3], { ...rows[0], id: "e2", type: "INPUT" }]);
+      const list = cards(h);
+      expect(list.map((n) => n.props.approval.id)).toEqual(["d1", "e1", "e2"]);
+      expect(list.map((n) => n.props.expiryKey)).toEqual([null, "approvals.expired", "approvals.expired"]);
+      expect(list.map((n) => n.props.kind)).toEqual(["decide", "open", "open"]);
+    }
+  });
+});
+
+describe("home waiting card: buttons name their approval, deny confirms first (BRA-320)", () => {
+  it("Approve / Deny / Answer carry accessibilityLabel 'action: title'", async () => {
+    const h = await mountWith("SPEND");
+    const b = buttons(h);
+    expect(b["approvals.approve"].props.accessibilityLabel).toBe("approvals.approve: Which region should I deploy to?");
+    expect(b["dashboard.deny"].props.accessibilityLabel).toBe("dashboard.deny: Which region should I deploy to?");
+    const q = await mountWith("INPUT");
+    expect(buttons(q)["approvals.answerQuestion"].props.accessibilityLabel).toBe("approvals.answerQuestion: Which region should I deploy to?");
+  });
+
+  it("Deny opens the confirm dialog first, and only its confirm sends REJECTED with the card's id", async () => {
+    const h = await mountWith("SPEND");
+    buttons(h)["dashboard.deny"].props.onPress();
+    expect(h.alerts.at(-1)[0]).toBe("dashboard.confirmDenyTitle");
+    expect(h.postCount()).toBe(0);
+    await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
+    await tick();
+    expect(h.calls.filter((c: any[]) => c[0] === "post").map((c: any[]) => c.slice(2, 5))).toEqual([["synthetic-approval", "REJECTED", undefined]]);
+  });
+});

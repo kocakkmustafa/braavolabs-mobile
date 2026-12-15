@@ -3,10 +3,10 @@
   "status": "DRAFT_SOURCE_AND_PINNED_SDK_NOT_FINAL_BINARY",
   "appManifestSha256": "bb6200eb2142057a4bbd22d9935aa5f20bce34780d8530736859dc392201f6b7",
   "sdk": {
-    "pod": "Sentry/HybridSDK",
-    "version": "8.56.1",
+    "pod": "Sentry",
+    "version": "9.29.3",
     "manifestSha256": "118b16e0e97ffe8b6f1f01b7e04f68e5da764474a4d39d2933b0eeaef3cdc0ca",
-    "sourceUrl": "https://raw.githubusercontent.com/getsentry/sentry-cocoa/8.56.1/Sources/Resources/PrivacyInfo.xcprivacy",
+    "sourceUrl": "https://raw.githubusercontent.com/getsentry/sentry-cocoa/9.29.3/Sources/Resources/PrivacyInfo.xcprivacy",
     "collectedTypes": [
       "NSPrivacyCollectedDataTypeCrashData",
       "NSPrivacyCollectedDataTypePerformanceData",
@@ -23,7 +23,7 @@
       ],
       "origins": [
         "app",
-        "Sentry/HybridSDK 8.56.1"
+        "Sentry 9.29.3"
       ]
     },
     {
@@ -67,7 +67,7 @@
         "NSPrivacyCollectedDataTypePurposeAppFunctionality"
       ],
       "origins": [
-        "Sentry/HybridSDK 8.56.1"
+        "Sentry 9.29.3"
       ]
     },
     {
@@ -89,7 +89,7 @@
         "NSPrivacyCollectedDataTypePurposeAppFunctionality"
       ],
       "origins": [
-        "Sentry/HybridSDK 8.56.1"
+        "Sentry 9.29.3"
       ]
     },
     {

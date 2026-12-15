@@ -13,7 +13,7 @@ node scripts/check-store-preparation.cjs
 node --test scripts/check-store-preparation.test.cjs
 ```
 
-The checks bind bundle/version, new-sale and restore-only IDs to source, enforce
+The checks bind the bundle ID and the draft version (never ahead of `app.json`), new-sale and restore-only IDs to source, enforce
 localized field limits, count Apple keywords and review notes in UTF-8 bytes,
 and reject unsupported prices, cross-store names and accidental release claims.
 Limits were read on 2026-10-18 from Apple's [app information](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information),
@@ -23,13 +23,15 @@ and Google's [store listing reference](https://support.google.com/googleplay/and
 ## Privacy evidence
 
 `privacy-draft.json` joins the app's eight collected-data types with the three
-types declared by the pinned [Sentry/HybridSDK 8.56.1 manifest](https://raw.githubusercontent.com/getsentry/sentry-cocoa/8.56.1/Sources/Resources/PrivacyInfo.xcprivacy).
+types declared by the pinned [Sentry (sentry-cocoa) 9.29.3 manifest](https://raw.githubusercontent.com/getsentry/sentry-cocoa/9.29.3/Sources/Resources/PrivacyInfo.xcprivacy).
 Crash Data overlaps, so the union has ten types. The native SDK already declares
 Performance Data and Other Diagnostic Data; their absence from the app-only
 manifest does not by itself require duplicating them there. Against the dated
 2026-10-17 ASC snapshot, the three proposed additions are Purchase History,
 Other User Content and Product Interaction. Existing diagnostic labels are
-explained by this SDK input.
+explained by this SDK input. Moving from the `Sentry/HybridSDK` 8.56.1 pod to the
+sentry-cocoa 9.29.3 xcframework (Expo SDK 58 upgrade) left this source manifest
+byte-identical (same SHA-256), so the declared types did not change.
 
 This source/SDK inventory is not a final binary privacy report. The resolved
 Pods graph, merged final app resources, actual collection/linkage/retention and
@@ -69,7 +71,7 @@ build recipe is preparation evidence, not permission for a new heavy run.
   (last readback 8/12 on 2026-09-28).
 
 `node scripts/check-store-preparation.cjs` now also binds these two JSON drafts
-to `app.json` (package, version, permissions), `lib/iap.ts` (SKUs) and
+to `app.json` (package, version not ahead of it, permissions), `lib/iap.ts` (SKUs) and
 `lib/notifications.ts` (push registration payload).
 
 Source inventory findings at `0aca0b3` that shaped the forms:

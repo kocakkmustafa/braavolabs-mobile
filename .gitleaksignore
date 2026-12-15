@@ -1,3 +1,11 @@
 # BRA-546 · 2026-12-12 · Geçmişte silinmiş docs/DEPLOY-STATUS.md içindeki anahtar bulgusu.
 # Anahtar döndürüldü (eski değer geçersiz); dosya HEAD'de yok. Yalnız bu parmak izi.
 841e766b6af11f1e1f2ddd2acb38df7c2da82317:docs/DEPLOY-STATUS.md:generic-api-key:195
+
+# YENI-22 · 2026-12-13 · RFC 8032 section 7.1 public Ed25519 test vectors (published in the RFC,
+# not credentials). Only these five fingerprints.
+3171da1d314daab81f5b8de81a69cbfc6bb97853:rust/braavo-core/vectors/ed25519-rfc8032.json:generic-api-key:6
+3171da1d314daab81f5b8de81a69cbfc6bb97853:rust/braavo-core/vectors/ed25519-rfc8032.json:generic-api-key:13
+3171da1d314daab81f5b8de81a69cbfc6bb97853:rust/braavo-core/vectors/ed25519-rfc8032.json:generic-api-key:20
+3171da1d314daab81f5b8de81a69cbfc6bb97853:rust/braavo-core/vectors/ed25519-rfc8032.json:generic-api-key:27
+3171da1d314daab81f5b8de81a69cbfc6bb97853:rust/braavo-core/vectors/ed25519-rfc8032.json:generic-api-key:34

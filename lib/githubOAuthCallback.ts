@@ -35,9 +35,15 @@ export function validateGithubCallback(
   if (input.url) {
     const base = input.url.split(/[?#]/)[0];
     if (base !== input.redirectUri) return fail("GitHub sign-in returned to an unexpected address");
-    const query = input.url.includes("?") ? input.url.split("?")[1].split("#")[0] : "";
-    if (new URLSearchParams(query).has("error")) return fail("GitHub sign-in failed");
+    const hashAt = input.url.indexOf("#");
+    const beforeHash = hashAt === -1 ? input.url : input.url.slice(0, hashAt);
+    const fragment = hashAt === -1 ? "" : input.url.slice(hashAt + 1);
+    const queryAt = beforeHash.indexOf("?");
+    const query = queryAt === -1 ? "" : beforeHash.slice(queryAt + 1);
+    if (new URLSearchParams(query).has("error") || new URLSearchParams(fragment).has("error")) {
+      return fail("GitHub sign-in failed");
+    }
   }
-  if (!params.code) return fail("GitHub did not return an authorization code");
+  if (!params.code || !params.code.trim()) return fail("GitHub did not return an authorization code");
   return { ok: true, code: params.code };
 }

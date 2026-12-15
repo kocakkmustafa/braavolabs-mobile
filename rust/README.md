@@ -7,7 +7,7 @@ a native bridge. Nothing in the TypeScript app imports it yet.
 
 - `frame`: incremental SSE frame parser (256 KB frame limit, `id` must equal `seq`, `sessionId` must match)
   and validators for relay session events and control commands.
-- `verify`: Ed25519 signature check (`ed25519-dalek` 2.x, `verify_strict`). The relay contract carries no
+- `verify`: Ed25519 signature check (`ed25519-dalek` 3.x on `curve25519-dalek` 5.1+, `verify_strict`). The relay contract carries no
   signatures today; this is groundwork for signed approvals.
 - No network, async runtime or file access in the library (tests read the vector files).
 

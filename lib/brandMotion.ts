@@ -60,7 +60,7 @@ export function motionFrame(state: BrandMotionState, elapsedMs: number, animate:
   return frames[frames.length - 1];
 }
 
-export function shouldAnimateMotion(reduced: boolean, appState: string | null, focused: boolean): boolean {
+export function shouldAnimateMotion(reduced: boolean, appState: string | null | undefined, focused: boolean): boolean {
   return !reduced && appState === "active" && focused;
 }
 

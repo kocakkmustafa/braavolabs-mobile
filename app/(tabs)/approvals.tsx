@@ -1,6 +1,6 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../../lib/store";
@@ -18,7 +18,12 @@ import {
   checkAnswer,
   decideFailureKey,
   decideFailureKind,
+  expiryAnnouncement,
   expiryLabel,
+  expiryStage,
+  refreshExpiry,
+  type ExpiryLabel,
+  type ExpiryStage,
   type ApprovalCardKind,
   type ApprovalExpiry,
 } from "../../lib/decisionQueue";
@@ -75,6 +80,8 @@ export default function ApprovalsScreen() {
   const [receipts, setReceipts] = useState<Record<string, ReceiptState>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  // BRA-539: approvals the server closed with a 409 "Approval expired" in this session (flag on only).
+  const [closedIds, setClosedIds] = useState<string[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>("APPROVED");
   const [history, setHistory] = useState<Load<Approval[]>>({ status: "loading" });
@@ -220,7 +227,13 @@ export default function ApprovalsScreen() {
     scopeKey: sessionGeneration,
     captureSession: getAuthSessionSnapshot,
     isSessionCurrent: (session) => !!session.token && isAuthSessionCurrent(session),
-    request: (id, decision, note) => withOfflineFallback((opts) => api.decideApproval(token!, id, decision, note, opts)),
+    request: (id, decision, note) =>
+      withOfflineFallback((opts) => api.decideApproval(token!, id, decision, note, opts)).catch((e: unknown) => {
+        // BRA-539 (flag on): the server answered "Approval expired" to this decision: that, and only that (or status
+        // EXPIRED), closes the card. A refreshed list that still says PENDING must not reopen it.
+        if (DECISION_QUEUE_V2 && decideFailureKind(e) === "expired") setClosedIds((s) => (s.includes(id) ? s : [...s, id]));
+        throw e;
+      }),
     onBusy: (id, active) => setBusy(active ? id : null),
     onCommit: (id) => {
       setGroups((p) => (p.status === "ready" ? { ...p, data: removeApproval(p.data, id) } : p));
@@ -271,8 +284,12 @@ export default function ApprovalsScreen() {
     void submitDecision(approval.id, "APPROVED", checked.note);
   };
 
-  const pendingCount = groups.status === "ready" ? countApprovals(groups.data) : undefined;
-  const allPending = groups.status === "ready" ? groups.data.flatMap((g) => g.approvals) : [];
+  // Flag on: a server-expired card is not waiting for anyone, so it is not in the tab count.
+  const isClosed = (a: Approval) => a.status === "EXPIRED" || closedIds.includes(a.id);
+  // One predicate feeds the tab count and the header total; flag off keeps every row as before.
+  const skip = DECISION_QUEUE_V2 ? isClosed : undefined;
+  const pendingCount = groups.status === "ready" ? countApprovals(groups.data, skip) : undefined;
+  const allPending = groups.status === "ready" ? groups.data.flatMap((g) => g.approvals).filter((a) => !skip?.(a)) : [];
 
   const moreButton = (loading: boolean, failed: boolean, onPress: () => void) => (
     <View style={{ alignItems: "center", marginTop: 12 }}>
@@ -338,8 +355,9 @@ export default function ApprovalsScreen() {
                     </Text>
                     {g.approvals.map((a) => {
                       // BRA-241 PR-2: flag off = the PR-1 card; on = remaining time, and no decision once it expired.
-                      const expiry = DECISION_QUEUE_V2 ? approvalExpiry(a, Date.now()) : NO_EXPIRY;
-                      const decidable = expiry.kind !== "expired";
+                      // Only the server (status EXPIRED, or a 409 on a decision) closes it; the phone clock only warns.
+                      const expiry: ApprovalExpiry = DECISION_QUEUE_V2 ? (closedIds.includes(a.id) ? { kind: "server-expired" } : approvalExpiry(a, Date.now())) : NO_EXPIRY;
+                      const decidable = expiry.kind !== "server-expired";
                       return (
                         <ApprovalCard
                           key={a.id}
@@ -560,9 +578,30 @@ function ApprovalCard({
   const { colors } = useTheme();
   const t = useT();
   const [answerText, setAnswerText] = useState("");
-  const expired = expiry.kind === "expired";
-  const label = expiryLabel(expiry, Date.now());
-  const expiryText = !label ? null : label.key === "approvals.expired" ? t(label.key) : t(label.key, { time: t(label.unitKey, { n: label.n }) });
+  // BRA-539: the card keeps its own clock (flag on, countdown only) so the text moves by itself; the phone clock
+  // can warn ("probably expired") but never closes a decision: only a server-expired card hides the buttons.
+  const [, setTick] = useState(0);
+  const lastStage = useRef<ExpiryStage | null>(null);
+  const nowMs = Date.now();
+  const shown = DECISION_QUEUE_V2 ? refreshExpiry(expiry, nowMs) : expiry;
+  // Keyed on primitives: ticks only while the countdown is running; stops once the card turns clock-expired.
+  const counting = DECISION_QUEUE_V2 && shown.kind === "active";
+  const expiresAt = shown.kind === "active" ? shown.expiresAt : "";
+  useEffect(() => {
+    if (!counting) return;
+    const timer = setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, [counting, expiresAt]);
+  const expired = shown.kind === "server-expired";
+  const labelText = (l: ExpiryLabel | null) => (!l ? null : l.key === "approvals.expiresIn" ? t(l.key, { time: t(l.unitKey, { n: l.n }) }) : t(l.key));
+  const expiryText = labelText(expiryLabel(shown, nowMs));
+  // iOS VoiceOver ignores accessibilityLiveRegion: announce once when the countdown crosses a boundary.
+  const stage = expiryStage(shown, nowMs);
+  useEffect(() => {
+    const spoken = DECISION_QUEUE_V2 && Platform.OS === "ios" ? labelText(expiryAnnouncement(lastStage.current, stage, shown, Date.now())) : null;
+    lastStage.current = stage;
+    if (spoken) AccessibilityInfo.announceForAccessibility(spoken);
+  }, [stage]);
   // Pick a contextual icon by reason keyword.
   const reason = approval.description ?? t("approvals.reasonFallback");
   const icon =
@@ -628,9 +667,9 @@ function ApprovalCard({
             accessibilityLiveRegion="polite"
             style={{
               fontSize: 12,
-              color: expiry.kind === "expired" ? colors.danger : colors.textSecondary,
+              color: shown.kind === "server-expired" ? colors.danger : colors.textSecondary,
               marginTop: 3,
-              fontFamily: expiry.kind === "expired" ? "Inter_600SemiBold" : "Inter_400Regular",
+              fontFamily: shown.kind !== "active" ? "Inter_600SemiBold" : "Inter_400Regular",
               lineHeight: 17,
             }}
           >

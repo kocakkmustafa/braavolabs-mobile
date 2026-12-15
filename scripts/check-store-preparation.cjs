@@ -2,19 +2,31 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+// The native Sentry SDK the iOS build pulls in. @sentry/react-native 7.x pinned the
+// `Sentry/HybridSDK` CocoaPod; 8.x stages the sentry-cocoa xcframework from
+// `sentry_cocoa_version` (the `Sentry` pod left CocoaPods trunk after 9.19.1).
+function parseSentryPod(podspec) {
+  const hybrid = podspec.match(/dependency 'Sentry\/HybridSDK', '([^']+)'/);
+  if (hybrid) return { pod: 'Sentry/HybridSDK', version: hybrid[1] };
+  const xcframework = podspec.match(/^\s*sentry_cocoa_version\s*=\s*'([^']+)'/m);
+  if (xcframework) return { pod: 'Sentry', version: xcframework[1] };
+  throw new Error('RNSentry.podspec: native Sentry SDK version not found');
+}
 function loadAuthority(root) {
   const read = p => fs.readFileSync(path.join(root, p), 'utf8');
   const app = JSON.parse(read('app.json')).expo;
   const iap = read('lib/iap.ts');
   const newBlock = iap.match(/NEW_SALE_SUBSCRIPTION_SKUS\s*=\s*\[([\s\S]*?)\]/)[1];
   const legacyBlock = iap.split('export const LEGACY_SUBSCRIPTION_SKU_MAP')[1].split('};')[0];
+  const sentry = parseSentryPod(read('node_modules/@sentry/react-native/RNSentry.podspec'));
   return {
     bundleId: app.ios.bundleIdentifier, version: app.version,
     newSale: [...newBlock.matchAll(/"(com\.braavolabs\.[^"]+)"/g)].map(x => x[1]),
     restoreOnly: [...legacyBlock.matchAll(/"(com\.braavolabs\.[^"]+)":/g)].map(x => x[1]),
     appTypes: app.ios.privacyManifests.NSPrivacyCollectedDataTypes.map(x => x.NSPrivacyCollectedDataType),
     appManifestSha256: crypto.createHash('sha256').update(read('PrivacyInfo.xcprivacy')).digest('hex'),
-    sentryPodVersion: read('node_modules/@sentry/react-native/RNSentry.podspec').match(/dependency 'Sentry\/HybridSDK', '([^']+)'/)[1],
+    sentryPod: sentry.pod,
+    sentryPodVersion: sentry.version,
     androidPackage: app.android.package,
     androidPermissions: app.android.permissions,
     androidBlocked: app.android.blockedPermissions,
@@ -23,11 +35,27 @@ function loadAuthority(root) {
     iapSourceHasPrice: /\b19[.,]99\b/.test(iap),
   };
 }
+// A draft records the app.json version it was prepared against. A version bump
+// alone does not change what the app collects or sells; the permission, SKU,
+// SDK-pin and manifest bindings catch that. So the draft version must be a valid
+// x.y.z that is not ahead of app.json (a draft cannot claim a version that does
+// not exist yet), rather than equal to it.
+function parseVersion(v) {
+  const m = typeof v === 'string' && /^(\d+)\.(\d+)\.(\d+)$/.exec(v);
+  return m ? m.slice(1).map(Number) : null;
+}
+function draftVersionWithinApp(draftVersion, appVersion) {
+  const d = parseVersion(draftVersion);
+  const a = parseVersion(appVersion);
+  if (!d || !a) return false;
+  for (let i = 0; i < 3; i++) if (d[i] !== a[i]) return d[i] < a[i];
+  return true;
+}
 function validate(copy, privacy, authority) {
   const checks = [];
   const add = (id, pass, details) => checks.push({ id, pass: !!pass, ...(details ? { details } : {}) });
   const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
-  add('draft.identity', copy.bundleId === authority.bundleId && copy.version === authority.version);
+  add('draft.identity', copy.bundleId === authority.bundleId && draftVersionWithinApp(copy.version, authority.version));
   add('draft.notRemoteOrReady', copy.status === 'DRAFT_NOT_UPLOADED' && copy.portalWritten === false && copy.releaseReady === false && copy.reviewCredentialsStoredHere === false);
   add('iap.newSaleSourceParity', same(copy.iap.newSaleProducts, authority.newSale));
   add('iap.restoreOnlySourceParity', same(copy.iap.restoreOnlyProducts, authority.restoreOnly));
@@ -52,7 +80,7 @@ function validate(copy, privacy, authority) {
     add(`${locale}.noFixedPrices`, !/[$€£₺]\s*\d/.test(JSON.stringify(value)));
   }
   add('privacy.sourceManifestHash', privacy.appManifestSha256 === authority.appManifestSha256);
-  add('privacy.pinnedSdk', privacy.sdk.pod === 'Sentry/HybridSDK' && privacy.sdk.version === authority.sentryPodVersion && /^[a-f0-9]{64}$/.test(privacy.sdk.manifestSha256));
+  add('privacy.pinnedSdk', privacy.sdk.pod === authority.sentryPod && privacy.sdk.version === authority.sentryPodVersion && /^[a-f0-9]{64}$/.test(privacy.sdk.manifestSha256));
   const union = [...new Set([...authority.appTypes, ...privacy.sdk.collectedTypes])];
   add('privacy.sourceAndSdkCoverage', same(privacy.categories.map(x => x.type), union));
   add('privacy.noDuplicateTypes', new Set(privacy.categories.map(x => x.type)).size === privacy.categories.length);
@@ -69,7 +97,7 @@ function validateStoreForms(play, iap, authority) {
   const add = (id, pass, details) => checks.push({ id, pass: !!pass, ...(details ? { details } : {}) });
   const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
   const types = play.dataTypes.map(x => x.type);
-  add('play.identity', play.packageName === authority.androidPackage && play.version === authority.version);
+  add('play.identity', play.packageName === authority.androidPackage && draftVersionWithinApp(play.version, authority.version));
   add('play.draftOnly', play.status === 'DRAFT_SOURCE_BOUND_NOT_FINAL_BINARY' && play.portalWritten === false && play.ownerReviewRequired === true);
   add('play.everyTypeHasEvidence', play.dataTypes.every(x => typeof x.evidence === 'string' && x.evidence.length > 0 && x.purposes.length > 0));
   add('play.noSharingClaimWithoutRationale', play.sharing.anyDataShared === true || play.dataTypes.every(x => x.shared === false) && play.sharing.rationale.length > 0);
@@ -92,7 +120,7 @@ function validateStoreForms(play, iap, authority) {
   add('iap.declaration.clientAndPortal', price.clientHardcodesPrice === false && !authority.iapSourceHasPrice && iap.portalWritten === false);
   return checks;
 }
-module.exports = { loadAuthority, validate, validateStoreForms };
+module.exports = { loadAuthority, validate, validateStoreForms, draftVersionWithinApp, parseSentryPod };
 if (require.main === module) {
   const root = path.resolve(__dirname, '..');
   const copy = JSON.parse(fs.readFileSync(path.join(root, 'docs/store/listing-draft.json'), 'utf8'));
