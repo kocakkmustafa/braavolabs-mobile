@@ -1,0 +1,229 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./i18n", () => ({ t: (key: string) => key }));
+vi.mock("./secureStorage", () => ({
+  secureStorage: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
+}));
+const native = vi.hoisted(() => ({
+  initConnection: vi.fn(), purchaseUpdatedListener: vi.fn(), purchaseErrorListener: vi.fn(),
+  getAvailablePurchases: vi.fn(), finishTransaction: vi.fn(), requestPurchase: vi.fn(),
+  restorePurchases: vi.fn(), syncIOS: vi.fn(),
+}));
+vi.mock("expo-iap", () => native);
+
+const productId = "com.braavolabs.individual.monthly";
+const originalTransactionId = "12345678901234567890";
+const purchase = {
+  platform: "ios", store: "apple", environmentIOS: "Production", purchaseState: "purchased",
+  originalTransactionIdentifierIOS: originalTransactionId, transactionId: "999",
+  purchaseToken: "private-jws", productId,
+};
+const reply = (status: number, outcome: string) => ({
+  ok: status >= 200 && status < 300, status, json: async () => ({ outcome }),
+});
+const fetchSpy = vi.fn();
+let app: typeof import("./store");
+let iap: typeof import("./iap");
+let start: typeof import("./silentRestore").silentRestoreAtStartup;
+
+function login(id = "A") {
+  app.useAppStore.getState().setAuth(id, "tenant-" + id, { id, email: id + "@example.invalid", name: id }, "refresh-" + id);
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+beforeEach(async () => {
+  vi.resetModules();
+  vi.resetAllMocks();
+  vi.doMock("./iapConfig", () => ({ ANDROID_IAP_ENABLED: false, SILENT_RESTORE_ENABLED: true }));
+  vi.stubGlobal("__DEV__", false);
+  vi.stubGlobal("fetch", fetchSpy);
+  fetchSpy.mockResolvedValue(reply(200, "restored"));
+  native.initConnection.mockResolvedValue(true);
+  native.getAvailablePurchases.mockResolvedValue([purchase]);
+  app = await import("./store");
+  await app.useAppStore.persist.rehydrate();
+  login();
+  iap = await import("./iap");
+  start = (await import("./silentRestore")).silentRestoreAtStartup;
+});
+
+afterEach(() => {
+  vi.doUnmock("./iapConfig");
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  expect(native.finishTransaction).not.toHaveBeenCalled();
+  expect(native.requestPurchase).not.toHaveBeenCalled();
+  expect(native.restorePurchases).not.toHaveBeenCalled();
+  expect(native.syncIOS).not.toHaveBeenCalled();
+});
+
+describe("iOS startup revalidation against the real session and REST client", () => {
+  it("ships disabled even when the existing launch connection is ready", async () => {
+    vi.resetModules();
+    vi.doUnmock("./iapConfig");
+    expect((await import("./iapConfig")).SILENT_RESTORE_ENABLED).toBe(false);
+    app = await import("./store");
+    await app.useAppStore.persist.rehydrate();
+    login();
+    await (await import("./iap")).ensureIapReady("ios");
+    await (await import("./silentRestore")).silentRestoreAtStartup("ios");
+    expect(native.getAvailablePurchases).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("does not initialize or retry StoreKit on its own", async () => {
+    native.initConnection.mockResolvedValue(false);
+    await iap.ensureIapReady("ios");
+    await start("ios");
+    expect(native.initConnection).toHaveBeenCalledOnce();
+    expect(native.getAvailablePurchases).not.toHaveBeenCalled();
+  });
+
+  it.each(["android", "web", "debug", "offline", "unhydrated", "anonymous", "missing tenant"])(
+    "does nothing for %s", async condition => {
+      await iap.ensureIapReady("ios");
+      if (condition === "debug") vi.stubGlobal("__DEV__", true);
+      if (condition === "offline") app.useAppStore.getState().setOfflineMode(true);
+      if (condition === "unhydrated") app.useAppStore.setState({ hydrated: false });
+      if (condition === "anonymous") app.useAppStore.getState().clearAuth();
+      if (condition === "missing tenant") app.useAppStore.setState({ tenantId: null });
+      await start(condition === "android" || condition === "web" ? condition : "ios");
+      expect(native.getAvailablePurchases).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    },
+  );
+
+  it("waits for launch readiness, reads active Apple chains once and sends only the original ID and SKU", async () => {
+    const ready = deferred<boolean>();
+    native.initConnection.mockReturnValueOnce(ready.promise);
+    const connection = iap.ensureIapReady("ios");
+    native.getAvailablePurchases.mockResolvedValue([
+      purchase, { ...purchase, transactionId: "1000" },
+      ...[null, undefined, 42, "", "1\n", "１２３", "1".repeat(65)].map(id => ({ ...purchase, originalTransactionIdentifierIOS: id })),
+      ...["other", "constructor", "com.braavolabs.enterprise.monthly"].map(productId => ({ ...purchase, productId })),
+      { ...purchase, store: "google" }, { ...purchase, platform: "android" },
+      { ...purchase, environmentIOS: "Sandbox" }, { ...purchase, purchaseState: "pending" },
+      { ...purchase, revocationDateIOS: 1 }, { ...purchase, isUpgradedIOS: true },
+    ].map((p, i) => i < 9 ? p : { ...p, originalTransactionIdentifierIOS: String(i) }));
+    const attempts = Promise.all([start("ios"), start("ios")]);
+    await vi.waitFor(() => expect(native.initConnection).toHaveBeenCalledOnce());
+    expect(native.getAvailablePurchases).not.toHaveBeenCalled();
+    ready.resolve(true);
+    await Promise.all([connection, attempts]);
+    app.useAppStore.setState({ token: "rotated" });
+    await start("ios");
+    expect(native.getAvailablePurchases.mock.calls).toEqual([[
+      { onlyIncludeActiveItemsIOS: true, alsoPublishToEventListenerIOS: false },
+    ]]);
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(fetchSpy).toHaveBeenCalledWith("https://api.braavolabs.com/api/v1/billing/iap/restore-owned", expect.objectContaining({
+      method: "POST", headers: expect.objectContaining({ Authorization: "Bearer A" }),
+      body: JSON.stringify({ originalTransactionId, productId }),
+    }));
+    login("B");
+    await start("ios");
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy.mock.calls[1][1].headers.Authorization).toBe("Bearer B");
+  });
+
+  it.each(["logout", "relogin", "new owner", "offline"])("stops after %s during enumeration", async boundary => {
+    await iap.ensureIapReady("ios");
+    const gate = deferred<unknown[]>();
+    native.getAvailablePurchases.mockReturnValueOnce(gate.promise);
+    const run = start("ios");
+    await vi.waitFor(() => expect(native.getAvailablePurchases).toHaveBeenCalledOnce());
+    if (boundary === "offline") app.useAppStore.getState().setOfflineMode(true);
+    else if (boundary === "logout") app.useAppStore.getState().clearAuth();
+    else login(boundary === "relogin" ? "A" : "B");
+    gate.resolve([purchase]);
+    await run;
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("does not continue a previous account's scan after a delayed response", async () => {
+    await iap.ensureIapReady("ios");
+    native.getAvailablePurchases.mockResolvedValue([purchase, { ...purchase, originalTransactionIdentifierIOS: "2" }]);
+    const response = deferred<unknown>();
+    fetchSpy.mockReturnValueOnce(response.promise);
+    const run = start("ios");
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledOnce());
+    login("B");
+    response.resolve(reply(200, "restored"));
+    await run;
+    expect(fetchSpy).toHaveBeenCalledOnce();
+  });
+
+  it.each([401, 404, 500, 200, 0])("stops on HTTP %i, malformed body or offline network without fallback or logging", async status => {
+    await iap.ensureIapReady("ios");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    native.getAvailablePurchases.mockResolvedValue([purchase, { ...purchase, originalTransactionIdentifierIOS: "2" }]);
+    if (status) fetchSpy.mockResolvedValueOnce(reply(status, "unexpected"));
+    else fetchSpy.mockRejectedValueOnce(new Error("private-jws"));
+    await start("ios");
+    await start("ios");
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(fetchSpy.mock.calls[0][0]).toMatch(/\/billing\/iap\/restore-owned$/);
+    expect(warn).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("continues after a skip with another mapped chain and uses the current same-session bearer", async () => {
+    await iap.ensureIapReady("ios");
+    native.getAvailablePurchases.mockResolvedValue([purchase, { ...purchase, productId: "com.braavolabs.pro.monthly", originalTransactionIdentifierIOS: "2" }]);
+    fetchSpy.mockImplementationOnce(async () => {
+      app.useAppStore.setState({ token: "rotated" });
+      return reply(200, "skipped");
+    });
+    await start("ios");
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy.mock.calls[1][1].headers.Authorization).toBe("Bearer rotated");
+  });
+
+  it("releases a stalled native read without accepting late results", async () => {
+    await iap.ensureIapReady("ios");
+    const gate = deferred<unknown[]>();
+    native.getAvailablePurchases.mockReturnValueOnce(gate.promise);
+    vi.useFakeTimers();
+    const run = start("ios");
+    await vi.advanceTimersByTimeAsync(6000);
+    await run;
+    gate.resolve([purchase]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    login("B");
+    await start("ios");
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(fetchSpy.mock.calls[0][1].headers.Authorization).toBe("Bearer B");
+  });
+
+  it("shares the operation lock, then leaves manual recovery available after native failure", async () => {
+    await iap.ensureIapReady("ios");
+    const gate = deferred<unknown[]>();
+    native.getAvailablePurchases.mockReturnValueOnce(gate.promise);
+    const run = start("ios");
+    await vi.waitFor(() => expect(native.getAvailablePurchases).toHaveBeenCalledOnce());
+    await expect(iap.restorePurchases("A", "ios")).rejects.toThrow("in progress");
+    await expect(iap.purchasePackage("A", "ios", { productId, identifier: productId, priceLabel: "", period: "monthly", tier: "INDIVIDUAL" })).rejects.toThrow("in progress");
+    gate.resolve([]);
+    await run;
+    login("B");
+    native.getAvailablePurchases.mockRejectedValueOnce(new Error("store"));
+    await start("ios");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    native.getAvailablePurchases.mockResolvedValue([]);
+    fetchSpy.mockResolvedValue({ ok: true, status: 200, json: async () => ({ effectiveTier: null }) });
+    const manual = iap.restorePurchases("B", "ios");
+    login("C");
+    await start("ios");
+    await manual;
+    expect(native.getAvailablePurchases).toHaveBeenCalledTimes(3);
+    expect(native.getAvailablePurchases.mock.calls[2]).toEqual([]);
+  });
+});
