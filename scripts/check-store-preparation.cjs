@@ -23,7 +23,7 @@ function loadAuthority(root) {
     bundleId: app.ios.bundleIdentifier, version: app.version,
     newSale: [...newBlock.matchAll(/"(com\.braavolabs\.[^"]+)"/g)].map(x => x[1]),
     restoreOnly: [...legacyBlock.matchAll(/"(com\.braavolabs\.[^"]+)":/g)].map(x => x[1]),
-    appTypes: app.ios.privacyManifests.NSPrivacyCollectedDataTypes.map(x => x.NSPrivacyCollectedDataType),
+    appCategories: app.ios.privacyManifests.NSPrivacyCollectedDataTypes,
     appManifestSha256: crypto.createHash('sha256').update(read('PrivacyInfo.xcprivacy')).digest('hex'),
     sentryPod: sentry.pod,
     sentryPodVersion: sentry.version,
@@ -81,9 +81,24 @@ function validate(copy, privacy, authority) {
   }
   add('privacy.sourceManifestHash', privacy.appManifestSha256 === authority.appManifestSha256);
   add('privacy.pinnedSdk', privacy.sdk.pod === authority.sentryPod && privacy.sdk.version === authority.sentryPodVersion && /^[a-f0-9]{64}$/.test(privacy.sdk.manifestSha256));
-  const union = [...new Set([...authority.appTypes, ...privacy.sdk.collectedTypes])];
+  const appByType = new Map(authority.appCategories.map(x => [x.NSPrivacyCollectedDataType, x]));
+  const union = [...new Set([...appByType.keys(), ...privacy.sdk.collectedTypes])];
   add('privacy.sourceAndSdkCoverage', same(privacy.categories.map(x => x.type), union));
-  add('privacy.noDuplicateTypes', new Set(privacy.categories.map(x => x.type)).size === privacy.categories.length);
+  // The SDK inventory supplies types only. Compare linkage, tracking and
+  // purposes against Expo for app categories, including shared crash data.
+  add('privacy.categoryParity', privacy.categories.every(category => {
+    const app = appByType.get(category.type);
+    const origins = app ? ['app'] : [];
+    if (privacy.sdk.collectedTypes.includes(category.type)) origins.push(`Sentry ${authority.sentryPodVersion}`);
+    if (!Array.isArray(category.origins) || !same(category.origins, origins)) return false;
+    return !app || (
+      category.linked === app.NSPrivacyCollectedDataTypeLinked &&
+      category.tracking === app.NSPrivacyCollectedDataTypeTracking &&
+      Array.isArray(category.purposes) && same(category.purposes, app.NSPrivacyCollectedDataTypePurposes)
+    );
+  }));
+  add('privacy.noDuplicateTypes', appByType.size === authority.appCategories.length &&
+    new Set(privacy.categories.map(x => x.type)).size === privacy.categories.length);
   add('privacy.draftOnly', privacy.status === 'DRAFT_SOURCE_AND_PINNED_SDK_NOT_FINAL_BINARY' && privacy.finalBinaryVerified === false && privacy.portalWritten === false && privacy.ownerReviewRequired === true);
   add('privacy.noTrackingClaimChange', privacy.categories.every(x => x.tracking === false));
   const ai = privacy.aiProviderTransfer;
