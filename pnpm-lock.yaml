@@ -23,6 +23,8 @@ overrides:
   brace-expansion@>=2.0.0 <2.1.7: 2.1.7
   brace-expansion@>=4.0.0 <5.0.12: 5.0.12
   fast-uri@>=3.0.0 <3.1.9: 3.1.9
+  semver@>=6.0.0 <6.3.2: 6.3.2
+  semver@>=7.0.0 <7.8.6: 7.8.6
   shell-quote@<1.12.0: 1.12.0
   undici@>=6.0.0 <6.29.1: 6.29.1
   node-forge@<1.4.4: 1.4.4
@@ -4345,12 +4347,12 @@ packages:
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
-  semver@6.3.1:
-    resolution: {integrity: sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==}
+  semver@6.3.2:
+    resolution: {integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==}
     hasBin: true
 
-  semver@7.7.4:
-    resolution: {integrity: sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA==}
+  semver@7.8.6:
+    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -5006,7 +5008,7 @@ snapshots:
       debug: 4.4.3
       gensync: 1.0.0-beta.2
       json5: 2.2.3
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -5036,7 +5038,7 @@ snapshots:
       '@babel/helper-validator-option': 7.29.7
       browserslist: 4.28.7
       lru-cache: 5.1.1
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/helper-create-class-features-plugin@7.29.3(@babel/core@7.29.7)':
     dependencies:
@@ -5047,7 +5049,7 @@ snapshots:
       '@babel/helper-replace-supers': 7.28.6(@babel/core@7.29.7)
       '@babel/helper-skip-transparent-expression-wrappers': 7.27.1
       '@babel/traverse': 7.29.18
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -5056,7 +5058,7 @@ snapshots:
       '@babel/core': 7.29.7
       '@babel/helper-annotate-as-pure': 7.29.17
       regexpu-core: 6.5.5
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/helper-define-polyfill-provider@0.6.8(@babel/core@7.29.7)':
     dependencies:
@@ -5423,7 +5425,7 @@ snapshots:
       babel-plugin-polyfill-corejs2: 0.4.17(@babel/core@7.29.7)
       babel-plugin-polyfill-corejs3: 0.13.0(@babel/core@7.29.7)
       babel-plugin-polyfill-regenerator: 0.6.8(@babel/core@7.29.7)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -5657,7 +5659,7 @@ snapshots:
       prompts: 2.4.2
       resolve-from: 5.0.0
       sandbox-cli-detector: 0.2.0
-      semver: 7.7.4
+      semver: 7.8.6
       send: 0.19.2
       slugify: 1.6.9
       stacktrace-parser: 0.1.11
@@ -5696,7 +5698,7 @@ snapshots:
       '@expo/sdk-runtime-versions': 1.0.1
       chalk: 4.1.2
       debug: 4.4.3
-      semver: 7.7.4
+      semver: 7.8.6
       slugify: 1.6.9
       tinyglobby: 0.2.17
       xcode: 4.0.0
@@ -5715,7 +5717,7 @@ snapshots:
       '@expo/platforms': 58.0.1
       '@expo/require-utils': 58.0.6(typescript@6.0.3)
       resolve-workspace-root: 2.0.1
-      semver: 7.7.4
+      semver: 7.8.6
       slugify: 1.6.9
     transitivePeerDependencies:
       - supports-color
@@ -5759,7 +5761,7 @@ snapshots:
       ignore: 5.3.2
       minimatch: 11.0.10
       resolve-from: 5.0.0
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -5770,7 +5772,7 @@ snapshots:
       chalk: 4.1.2
       jimp-compact: 0.16.1
       parse-png: 2.1.0
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
       - typescript
@@ -5933,7 +5935,7 @@ snapshots:
       debug: 4.4.3
       expo-modules-autolinking: 58.1.0(typescript@6.0.3)
       resolve-from: 5.0.0
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
       - typescript
@@ -6327,7 +6329,7 @@ snapshots:
       debug: 4.4.3
       invariant: 2.2.4
       metro: 0.87.3
-      semver: 7.7.4
+      semver: 7.8.6
     optionalDependencies:
       '@react-native/metro-config': 0.89.0(@babel/core@7.29.7)
     transitivePeerDependencies:
@@ -6785,7 +6787,7 @@ snapshots:
       '@typescript-eslint/visitor-keys': 8.75.0
       debug: 4.4.3
       minimatch: 11.0.10
-      semver: 7.7.4
+      semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@6.0.3)
       typescript: 6.0.3
@@ -7073,7 +7075,7 @@ snapshots:
       '@babel/compat-data': 7.29.7
       '@babel/core': 7.29.7
       '@babel/helper-define-polyfill-provider': 0.6.8(@babel/core@7.29.7)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -7693,7 +7695,7 @@ snapshots:
       object.fromentries: 2.0.8
       object.groupby: 1.0.3
       object.values: 1.2.1
-      semver: 6.3.1
+      semver: 6.3.2
       string.prototype.trimend: 1.0.10
       tsconfig-paths: 3.15.0
     optionalDependencies:
@@ -7732,7 +7734,7 @@ snapshots:
       object.values: 1.2.1
       prop-types: 15.8.1
       resolve: 2.0.0-next.7
-      semver: 6.3.1
+      semver: 6.3.2
       string.prototype.matchall: 4.1.0
       string.prototype.repeat: 1.0.0
 
@@ -7865,7 +7867,7 @@ snapshots:
       '@expo/schema-utils': 58.0.3
       expo: 58.1.3(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.19)(expo-router@58.1.0)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
       resolve-from: 5.0.0
-      semver: 7.7.4
+      semver: 7.8.6
 
   expo-constants@58.0.16(expo@58.1.3)(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0))(typescript@6.0.3):
     dependencies:
@@ -8464,7 +8466,7 @@ snapshots:
 
   is-bun-module@2.0.0:
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   is-callable@1.2.7: {}
 
@@ -9220,7 +9222,7 @@ snapshots:
       array.prototype.flatmap: 1.3.3
       es-errors: 1.3.0
       object.entries: 1.1.9
-      semver: 6.3.1
+      semver: 6.3.2
 
   node-fetch@2.7.0:
     dependencies:
@@ -9252,7 +9254,7 @@ snapshots:
     dependencies:
       hosted-git-info: 7.0.2
       proc-log: 4.2.0
-      semver: 7.7.4
+      semver: 7.8.6
       validate-npm-package-name: 5.0.1
 
   nth-check@2.1.1:
@@ -9527,7 +9529,7 @@ snapshots:
       react: 19.3.0
       react-native: 0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0)
       react-native-reanimated: 4.7.1(react-native-worklets@0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
-      semver: 7.7.4
+      semver: 7.8.6
       tailwindcss: 3.4.19(yaml@2.8.4)
     optionalDependencies:
       react-native-safe-area-context: 5.11.1(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -9561,7 +9563,7 @@ snapshots:
       react-native: 0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0)
       react-native-is-edge-to-edge: 1.3.1(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-worklets: 0.13.0(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
-      semver: 7.7.4
+      semver: 7.8.6
 
   react-native-safe-area-context@5.11.1(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:
@@ -9617,7 +9619,7 @@ snapshots:
       convert-source-map: 2.0.0
       react: 19.3.0
       react-native: 0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0)
-      semver: 7.7.4
+      semver: 7.8.6
       whatwg-fetch: 3.6.20
     transitivePeerDependencies:
       - supports-color
@@ -9648,7 +9650,7 @@ snapshots:
       react-refresh: 0.14.2
       regenerator-runtime: 0.13.11
       scheduler: 0.28.0
-      semver: 7.7.4
+      semver: 7.8.6
       stacktrace-parser: 0.1.11
       tinyglobby: 0.2.17
       whatwg-fetch: 3.6.20
@@ -9804,9 +9806,9 @@ snapshots:
 
   scheduler@0.28.0: {}
 
-  semver@6.3.1: {}
+  semver@6.3.2: {}
 
-  semver@7.7.4: {}
+  semver@7.8.6: {}
 
   send@0.19.2:
     dependencies:
