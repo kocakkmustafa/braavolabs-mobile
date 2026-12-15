@@ -1555,6 +1555,15 @@ export const api = {
       token,
       skipAuthRefresh: true,
     }),
+  personalExport: (token: string, signal: AbortSignal) =>
+    apiFetch<unknown>("/users/me/export", {
+      token,
+      signal,
+      method: "GET",
+      cache: "no-store",
+      headers: { "Cache-Control": "no-store" },
+      redirect: "error",
+    }),
   // deleteAccount mirrors the web's DELETE /users/me. Apple App Store
   // Guideline 5.1.1(v) requires this surface in-app or the build is
   // rejected. Body is { confirm: "DELETE" } per the web contract.
