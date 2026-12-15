@@ -26,6 +26,30 @@ test('missing purchase-history category is detected', () => {
   const p = structuredClone(originalPrivacy); p.categories = p.categories.filter(x => !x.type.endsWith('PurchaseHistory'));
   assert.ok(validate(originalCopy, p, authority).some(x => x.id === 'privacy.sourceAndSdkCoverage' && !x.pass));
 });
+for (const [name, suffix, change] of [
+  ['unlinked device identifier', 'DeviceID', { linked: false }],
+  ['missing app purpose', 'EmailAddress', { purposes: [] }],
+  ['missing app origin on overlapping crash data', 'CrashData', { origins: ['Sentry ' + originalPrivacy.sdk.version] }],
+  ['missing SDK origin on overlapping crash data', 'CrashData', { origins: ['app'] }],
+  ['SDK-only type attributed to app', 'PerformanceData', { origins: ['app'] }],
+]) {
+  test(`App Privacy rejects ${name} even when type coverage is unchanged`, () => {
+    const p = structuredClone(originalPrivacy);
+    Object.assign(p.categories.find(x => x.type === 'NSPrivacyCollectedDataType' + suffix), change);
+    const failures = validate(originalCopy, p, authority).filter(x => !x.pass);
+    assert.deepEqual(failures.map(x => x.id), ['privacy.categoryParity']);
+  });
+}
+test('App Privacy detects source tracking changes with an unchanged draft', () => {
+  const source = structuredClone(authority);
+  source.appCategories[0].NSPrivacyCollectedDataTypeTracking = true;
+  assert.ok(validate(originalCopy, originalPrivacy, source).some(x => x.id === 'privacy.categoryParity' && !x.pass));
+});
+test('a duplicate Expo category cannot mask a conflicting entry', () => {
+  const source = structuredClone(authority);
+  source.appCategories.unshift({ ...source.appCategories[0], NSPrivacyCollectedDataTypeTracking: true });
+  assert.ok(validate(originalCopy, originalPrivacy, source).some(x => x.id === 'privacy.noDuplicateTypes' && !x.pass));
+});
 test('AI transfer not covered by a declared App Privacy type is detected', () => {
   const p = structuredClone(originalPrivacy); p.categories = p.categories.filter(x => x.type !== p.aiProviderTransfer.coveredBy);
   assert.ok(validate(originalCopy, p, authority).some(x => x.id === 'privacy.aiTransferDecision' && !x.pass));
