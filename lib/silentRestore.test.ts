@@ -56,6 +56,7 @@ afterEach(() => {
   vi.doUnmock("./iapConfig");
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   expect(native.finishTransaction).not.toHaveBeenCalled();
   expect(native.requestPurchase).not.toHaveBeenCalled();
@@ -74,6 +75,18 @@ describe("iOS startup revalidation against the real session and REST client", ()
     await (await import("./iap")).ensureIapReady("ios");
     await (await import("./silentRestore")).silentRestoreAtStartup("ios");
     expect(native.getAvailablePurchases).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("never submits Apple identifiers to a development LAN host", async () => {
+    vi.resetModules();
+    vi.stubEnv("EXPO_PUBLIC_API_URL", "http://127.0.0.1/api/v1");
+    vi.stubEnv("EXPO_PUBLIC_ENV", "development");
+    app = await import("./store");
+    await app.useAppStore.persist.rehydrate();
+    login();
+    await (await import("./iap")).ensureIapReady("ios");
+    await (await import("./silentRestore")).silentRestoreAtStartup("ios");
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
