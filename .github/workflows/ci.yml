@@ -150,3 +150,9 @@ jobs:
       - run: cargo fmt --manifest-path rust/Cargo.toml --check
       - run: cargo clippy --manifest-path rust/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo test --manifest-path rust/Cargo.toml --locked
+
+      - name: Check Android Rust ELF alignment
+        run: |
+          python3 -B -m unittest discover -s rust -p test_android_alignment.py
+          rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
+          python3 rust/check_android_alignment.py

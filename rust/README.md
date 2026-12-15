@@ -25,3 +25,21 @@ cargo fmt --manifest-path rust/Cargo.toml --check
 cargo clippy --manifest-path rust/Cargo.toml --all-targets --locked -- -D warnings
 cargo test --manifest-path rust/Cargo.toml --locked
 ```
+
+## Android alignment (BRA-160)
+
+Run Cargo from the repository root or under it so Cargo discovers the
+[Android linker flags](../.cargo/config.toml). With Python 3 and the Android
+NDK on macOS or Linux, set `ANDROID_NDK_HOME` to the NDK root and run:
+
+```sh
+python3 -B -m unittest discover -s rust -p test_android_alignment.py
+rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
+python3 rust/check_android_alignment.py
+```
+
+CI temporarily links the core as a test shared library for each target and
+checks every ELF LOAD segment for at least 16 KiB alignment. The normal crate
+type is unchanged. The [bridge prototypes](MEASURE.md) remain separate.
+When a bridge is integrated, repeat the [Android 16 KB checks](https://developer.android.com/guide/practices/page-sizes)
+on the packaged libraries, APK and target device.
