@@ -24,5 +24,13 @@ export default defineConfig({
     environment: "node",
     include: ["lib/**/*.test.ts"],
     passWithNoTests: false,
+    // BRA-069: include unimported screens and components in the denominator.
+    // Only --coverage collects this report. No percentage target yet.
+    coverage: {
+      provider: "v8",
+      reporter: ["text-summary", "json-summary", "lcovonly"],
+      include: ["{app,components,lib}/**/*.{ts,tsx}"],
+      exclude: ["**/*.test.{ts,tsx}"],
+    },
   },
 });

@@ -101,10 +101,14 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # BR-P0-005: CI did not run the test suite AT ALL — the repo had tests,
-      # and nothing executed them on push or PR. Every existing test file is
-      # covered by this one command (vitest run).
-      - run: pnpm test
+      - name: Run the full Vitest suite with V8 coverage (BRA-069)
+        run: pnpm run test:coverage
+
+      - name: Validate and summarize mobile unit coverage
+        run: |
+          node --test scripts/check-coverage.test.mjs
+          test -s coverage/lcov.info
+          node scripts/check-coverage.mjs >> "$GITHUB_STEP_SUMMARY"
 
   expo-doctor:
     runs-on: ubuntu-latest

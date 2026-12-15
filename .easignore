@@ -1,5 +1,6 @@
 # Files excluded from EAS Build uploads — keeps build context lean.
 node_modules/
+coverage/
 .expo/
 ios/
 android/
