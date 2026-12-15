@@ -539,6 +539,15 @@ export default function SettingsScreen() {
               title={t("settings.fontLicenses")}
               onPress={() => router.push("/settings/font-licenses")}
             />
+            {Platform.OS !== "web" && (
+              <MoreRow
+                icon="download"
+                tone="cyan"
+                title={t("export.title")}
+                subtitle="JSON"
+                onPress={() => router.push("/settings/export-data")}
+              />
+            )}
             <MoreRow
               icon="delete_forever"
               tone="muted"

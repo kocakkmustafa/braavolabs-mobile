@@ -16,6 +16,7 @@ import { usePushNotifications } from "../lib/usePushNotifications";
 import { initObservability, captureException } from "../lib/observability";
 import { ensureIapReady } from "../lib/iap";
 import { silentRestoreAtStartup } from "../lib/silentRestore";
+import { cleanInterruptedExports } from "../lib/personalExport";
 import { api } from "../lib/api";
 import { useAppStore } from "../lib/store";
 import { AIConsentSheet } from "../components/AIConsentSheet";
@@ -25,6 +26,8 @@ import { useReducedMotion } from "../lib/useReducedMotion";
 import { FindingBanner } from "../components/FindingBanner";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+// Once at cold start, before any route can start a share. Never on foreground.
+cleanInterruptedExports();
 
 // Fire-and-forget — noop unless EXPO_PUBLIC_SENTRY_DSN is set, in
 // which case @sentry/react-native is dynamically required + init'd.
@@ -318,6 +321,10 @@ function RootStack() {
       />
       <Stack.Screen
         name="settings/plans"
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
+      />
+      <Stack.Screen
+        name="settings/export-data"
         options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
