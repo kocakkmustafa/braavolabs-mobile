@@ -13,3 +13,6 @@
  * founder decision).
  */
 export const ANDROID_IAP_ENABLED = false;
+
+// BRA-298: enable only after the ownership endpoint and device checks are approved.
+export const SILENT_RESTORE_ENABLED = false;

@@ -31,7 +31,7 @@
 
 import type { Purchase, ProductSubscription } from "expo-iap";
 
-import { ANDROID_IAP_ENABLED } from "./iapConfig";
+import { ANDROID_IAP_ENABLED, SILENT_RESTORE_ENABLED } from "./iapConfig";
 import {
   api,
   type CanonicalPaidPlan,
@@ -127,7 +127,7 @@ let initialized: Promise<boolean> | null = null;
 
 let listenersAttached = false;
 const androidOfferTokens = new Map<string, string>();
-type IapOperation = "purchase" | "restore";
+type IapOperation = "purchase" | "restore" | "silent";
 let activeIapOperation: IapOperation | null = null;
 const PURCHASE_EVENT_TIMEOUT_MS = 120_000;
 const purchaseRestartRequired = new Set<string>();
@@ -654,6 +654,54 @@ function isRetryableRestoreError(error: unknown): boolean {
   const status = (error as { status?: unknown }).status;
   if (typeof status !== "number") return true;
   return status === 0 || status >= 500 || status === 408 || status === 429;
+}
+
+/**
+ * Join the existing launch connection only. Never retry connection failures,
+ * sync the App Store, emit listener events, verify fresh receipts or finish.
+ */
+export async function recheckOwnedApplePurchases(currentToken: () => string | null): Promise<void> {
+  if (!SILENT_RESTORE_ENABLED || activeIapOperation || !initialized || !(await initialized)) return;
+  if (activeIapOperation || !currentToken()) return;
+
+  // Do not let a hung native read hold Plans indefinitely. The bridge cannot
+  // cancel enumeration, so also discard any result arriving after timeout.
+  const controller = new AbortController();
+  const { signal } = controller;
+  let timer: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<void>(resolve => {
+    timer = setTimeout(() => { controller.abort(); resolve(); }, 5000);
+  });
+  acquireIapOperation("silent");
+  try {
+    await Promise.race([deadline, recheckActiveChains(currentToken, signal)]);
+  } finally {
+    clearTimeout(timer!);
+    releaseIapOperation("silent");
+  }
+}
+
+async function recheckActiveChains(currentToken: () => string | null, signal: AbortSignal): Promise<void> {
+  const IAP = await loadIap();
+  if (signal.aborted || !currentToken()) return;
+  const purchases = await IAP.getAvailablePurchases({
+    onlyIncludeActiveItemsIOS: true,
+    alsoPublishToEventListenerIOS: false,
+  });
+  const seen = new Set<string>();
+  for (const purchase of purchases) {
+    const token = currentToken();
+    if (signal.aborted || !token) return;
+    if (purchase?.platform !== "ios" || purchase.store !== "apple" || purchase.purchaseState !== "purchased" ||
+        !("originalTransactionIdentifierIOS" in purchase) || purchase.environmentIOS?.toLowerCase() !== "production" ||
+        purchase.revocationDateIOS != null || purchase.isUpgradedIOS) continue;
+    const { originalTransactionIdentifierIOS: originalId, productId } = purchase;
+    if (typeof originalId !== "string" || !/^[0-9]{1,64}$/.test(originalId) || seen.has(originalId)) continue;
+    if (typeof productId !== "string" || !isCanonicalPaidTier(legacyRestorePlanForProduct(productId))) continue;
+    seen.add(originalId);
+    const response = await api.restoreOwnedIap(token, originalId, productId, signal);
+    if (signal.aborted || !currentToken() || (response?.outcome !== "restored" && response?.outcome !== "skipped")) return;
+  }
 }
 
 /**
