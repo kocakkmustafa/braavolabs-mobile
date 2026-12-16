@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useNavigation } from "expo-router";
 import { api, type Approval } from "./api";
 import type { ApprovalDecision } from "./approvalDecision";
@@ -45,7 +45,11 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
     }
   }, []);
 
+  // Polls and pagination can still contain a row after its decision commits.
+  const settledIds = useMemo(() => new Set<string>(), [generation]);
+  const pendingOnly = useCallback((rows: Approval[]) => rows.filter(row => !settledIds.has(row.id)), [settledIds]);
   const submit = useApprovalDecision({
+    settledIds,
     ...feedback,
     scopeKey: generation,
     captureSession: getAuthSessionSnapshot,
@@ -69,5 +73,5 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
       (note === undefined || (!!consent && useAppStore.getState().aiConsentAt === consent));
     return () => submit(id, decision, note, eligible);
   };
-  return { prepareDecision, reconcile };
+  return { prepareDecision, reconcile, pendingOnly };
 }

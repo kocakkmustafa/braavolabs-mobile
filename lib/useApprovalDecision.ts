@@ -3,6 +3,7 @@ import { parseApprovalDecision, type ApprovalDecision } from "./approvalDecision
 
 interface Options<Session> extends DecisionFeedback {
   scopeKey: string | number;
+  settledIds?: Set<string>;
   captureSession: () => Session;
   isSessionCurrent: (session: Session) => boolean;
   request: (id: string, decision: ApprovalDecision, note: string | undefined, eligible: () => boolean) => Promise<{ ran: false } | { ran: true; result: unknown }>;
@@ -10,7 +11,9 @@ interface Options<Session> extends DecisionFeedback {
 
 export interface DecisionFeedback {
   onBusy?: (id: string, busy: boolean) => void;
-  onCommit: (id: string) => void;
+  /** Retire pending rows for the same owner, even after leaving the tab. */
+  onSettled?: (id: string) => void;
+  onCommit?: (id: string) => void;
   onSuccess?: (decision: ApprovalDecision) => void;
   onBlocked: (reason?: string) => void;
   onError: (error: unknown, id: string) => void;
@@ -20,8 +23,8 @@ export interface DecisionFeedback {
 export function useApprovalDecision<Session>(options: Options<Session>) {
   const scope = useMemo(() => ({
     owner: options.captureSession(), active: false,
-    inFlight: new Set<string>(), settled: new Set<string>(),
-  }), [options.scopeKey, options.captureSession]);
+    inFlight: new Set<string>(), settled: options.settledIds ?? new Set<string>(),
+  }), [options.scopeKey, options.captureSession, options.settledIds]);
   useEffect(() => {
     scope.active = true;
     return () => { scope.active = false; };
@@ -40,8 +43,9 @@ export function useApprovalDecision<Session>(options: Options<Session>) {
       const outcome = parseApprovalDecision(response.result, decision);
       // A committed decision must never be submitted again, including claimFailed.
       scope.settled.add(id);
+      if (current()) callbacks.onSettled?.(id);
       if (!eligible()) return;
-      callbacks.onCommit(id);
+      callbacks.onCommit?.(id);
       if (outcome.claimFailed) callbacks.onBlocked(outcome.error);
       else callbacks.onSuccess?.(decision);
     } catch (error) {
