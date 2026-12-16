@@ -3,17 +3,18 @@ import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
+import { announceCommand } from "./announceCommand";
 import { withOfflineFallback } from "./offlineFallback";
 import { useApprovalDecision } from "./useApprovalDecision";
 import { ANSWER_MAX_CHARS, checkAnswer } from "./decisionQueue";
 
-const native = vi.hoisted(() => ({ alert: vi.fn(), ref: vi.fn(), memo: vi.fn(), effect: vi.fn() }));
+const native = vi.hoisted(() => ({ announce: vi.fn(), alert: vi.fn(), ref: vi.fn(), memo: vi.fn(), effect: vi.fn() }));
 vi.mock("react", () => ({
   useEffect: native.effect, useState: vi.fn(), useRef: native.ref, useMemo: native.memo,
   useCallback: (fn: unknown) => fn,
 }));
 vi.mock("react-native", () => ({
-  Alert: { alert: native.alert }, I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() }, Platform: { OS: "ios" },
+  AccessibilityInfo: { announceForAccessibility: native.announce }, Alert: { alert: native.alert }, I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() }, Platform: { OS: "ios" },
 }));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn(), setItem: vi.fn() },
@@ -65,7 +66,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
   let slot = 0, ref = 0;
   let load!: () => Promise<void>;
   let pollEnabled = false;
-  const alert = native.alert.mockReset(), notification = vi.fn(), announce = vi.fn();
+  const alert = native.alert.mockReset(), notification = vi.fn(), announce = native.announce.mockReset();
   // Preserve the real decision hook's owner, in-flight and settled sets across renders.
   let memo: unknown;
   const cleanups: (() => void)[] = [];
@@ -107,7 +108,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
     withOfflineFallback, useApprovalDecision, checkAnswer, ANSWER_MAX_CHARS,
     Haptics: { notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
-    AccessibilityInfo: { announceForAccessibility: announce }, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
+    announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
       "KeyboardAvoidingView", "MeshBackground", "Pressable", "Icon", "StatusDot", "BrandMascot", "EventRow", "CompanionSteerComposer",
       "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
@@ -847,6 +848,16 @@ describe("relay command lifetime", () => {
     fetcher.mockRejectedValueOnce(new TypeError("private synthetic text"));
     await submit();
     expect(f.announce).toHaveBeenCalledExactlyOnceWith(t("companion.commandUnknown"));
+  });
+
+  it("keeps relay success when native speech is unavailable", async () => {
+    const { f, submit } = await prepare("approve");
+    f.announce.mockImplementationOnce(() => { throw new Error("Speech unavailable"); });
+    fetcher.mockResolvedValueOnce(ok({ success: true }));
+    await submit();
+    expect(f.announce).toHaveBeenCalledOnce();
+    expect(f.alert).not.toHaveBeenCalled();
+    expect(f.notification).toHaveBeenCalledExactlyOnceWith("success");
   });
 
   it("exposes the stop button as busy and disabled until the relay answers", async () => {

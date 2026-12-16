@@ -1,4 +1,5 @@
 import type { ThemeColors } from "../../lib/palette";
+import { announceCommand } from "../../lib/announceCommand";
 import { useTheme } from "../../lib/useTheme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -274,7 +275,7 @@ function SteerComposer({
           onPress={onSend}
           disabled={busy || !value.trim()}
           accessibilityRole="button"
-          accessibilityState={{ disabled: busy || !value.trim() }}
+          accessibilityState={{ disabled: busy || !value.trim(), busy }}
           style={({ pressed }) => ({
             minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center",
             opacity: !value.trim() || busy ? 0.4 : pressed ? 0.8 : 1,
@@ -597,7 +598,10 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
               currentRun.current = { ...currentRun.current, status: result.status };
             }
             setRun((current) => current?.id === runId ? { ...current, status: result.status } : current);
-            if (sameVisit()) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            if (sameVisit()) {
+              announceCommand(t(runStatusLabelKey(result.status)));
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            }
           } catch (e) {
             if (!eligible()) return;
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -647,11 +651,15 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       const notify = eligible();
       editSteer("");
       if (!notify) return;
-      setSteerMsg(t("runDetail.steerSent"));
+      const message = t("runDetail.steerSent");
+      setSteerMsg(message);
+      announceCommand(message);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
       if (!eligible()) return;
-      setSteerMsg(errorMessage(e, t("runDetail.steerFailed")));
+      const message = errorMessage(e, t("runDetail.steerFailed"));
+      setSteerMsg(message);
+      announceCommand(message);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       if (current() && isAuthSessionCurrent(owner)) {

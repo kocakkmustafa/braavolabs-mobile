@@ -1,3 +1,4 @@
+import { announceCommand } from "../../lib/announceCommand";
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -264,7 +265,7 @@ function CompanionSteerComposer({
           onPress={onSend}
           disabled={busy || !value.trim()}
           accessibilityRole="button"
-          accessibilityState={{ disabled: busy || !value.trim() }}
+          accessibilityState={{ disabled: busy || !value.trim(), busy }}
           accessibilityLabel={t("companion.sendSteer")}
           style={({ pressed }) => ({
             minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center",
@@ -479,7 +480,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         setDecidedActionIds(prev => new Set([...prev, command.actionId].slice(-500)));
       }
       if (!notify) return;
-      if (command.type === "steer" || command.type === "kill") setSteerMsg(t("companion.commandRequested"));
+      const decision = command.type === "approve" || command.type === "reject";
+      const message = t(decision ? "companion.decisionSent" : "companion.commandRequested");
+      if (!decision) setSteerMsg(message);
+      announceCommand(message);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
       const notify = canSend();
@@ -488,8 +492,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       if (!notify && !(valid() && e instanceof ApiError && [403, 404].includes(e.status))) return;
       const message = commandError(e);
       if (!notify) return;
-      if (command.type === "steer") setSteerMsg(message);
-      else Alert.alert(t("common.error"), message);
+      if (command.type === "steer") {
+        setSteerMsg(message);
+        announceCommand(message);
+      } else Alert.alert(t("common.error"), message);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       actionInFlight.current = false;
@@ -587,6 +593,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
             cssInterop={false}
             onPress={confirmKill}
             disabled={killBusy || !isLive || !approvalsOnPhone}
+            accessibilityState={{ busy: killBusy, disabled: killBusy || !isLive || !approvalsOnPhone }}
             accessibilityRole="button"
             accessibilityLabel={t("companion.kill")}
             style={({ pressed }) => ({
