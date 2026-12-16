@@ -117,6 +117,7 @@ describe("manual workflow lifecycle guards", () => {
       expect(f.session.token).toBe("rotated");
       expect(request).toHaveBeenCalledTimes(change === "unchanged" ? 2 : 1);
       if (change === "unchanged") {
+        expect(request.mock.calls[1][1]).not.toHaveProperty("canReplayAfterRefresh");
         expect(request.mock.calls[1][1].headers.Authorization).toBe("Bearer rotated");
         expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
       } else {
@@ -192,7 +193,7 @@ describe("manual workflow lifecycle guards", () => {
     for (const enabled of [false, true]) {
       const f = fixture(status, { enabled });
       await f.press();
-      expect(f.api.triggerRun).toHaveBeenCalledExactlyOnceWith("fixture-token", "p", undefined, undefined);
+      expect(f.api.triggerRun).toHaveBeenCalledExactlyOnceWith("fixture-token", "p", undefined, { canReplayAfterRefresh: expect.any(Function) });
       expect(f.fallback).toHaveBeenCalledTimes(1);
       expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
       expect(f.state[3]).toBe(false);
@@ -259,7 +260,7 @@ describe("manual workflow lifecycle guards", () => {
     });
     await f.press();
     expect(f.api.getPipeline.mock.calls).toEqual([["fixture-token", "p"], ["rotated", "p"]]);
-    expect(f.api.triggerRun).toHaveBeenLastCalledWith("rotated", "p", undefined, { forceCloud: true });
+    expect(f.api.triggerRun).toHaveBeenLastCalledWith("rotated", "p", undefined, { forceCloud: true, canReplayAfterRefresh: expect.any(Function) });
     expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
   });
 
@@ -342,7 +343,7 @@ describe("manual workflow lifecycle guards", () => {
     const f = fixture("ACTIVE");
     f.fallback.mockImplementationOnce(async action => ({ ran: true, result: await action({ forceCloud: true }) }));
     await f.press();
-    expect(f.api.triggerRun).toHaveBeenCalledExactlyOnceWith("fixture-token", "p", undefined, { forceCloud: true });
+    expect(f.api.triggerRun).toHaveBeenCalledExactlyOnceWith("fixture-token", "p", undefined, { forceCloud: true, canReplayAfterRefresh: expect.any(Function) });
     const cancelled = fixture("DRAFT");
     cancelled.fallback.mockResolvedValueOnce({ ran: false } as never);
     await cancelled.press();

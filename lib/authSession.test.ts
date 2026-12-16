@@ -131,6 +131,26 @@ describe("real persisted Zustand session and REST boundary", () => {
     expect(app.useAppStore.getState().sessionGeneration).toBe(generation);
   });
 
+  it("retiring a workflow does not cancel a sibling request sharing the refresh", async () => {
+    const refresh = deferred<Response>();
+    let active = true;
+    fetchSpy.mockImplementation((url: string, options: RequestInit) => {
+      if (url.endsWith("/auth/refresh")) return refresh.promise;
+      const bearer = (options.headers as Record<string, string>).Authorization;
+      return Promise.resolve(response(bearer === "Bearer A" ? 401 : 200, { id: "A" }));
+    });
+    const run = settle(client.api.triggerRun("A", "p", undefined, { canReplayAfterRefresh: () => active }));
+    const me = client.api.me("A");
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(3));
+    active = false;
+    refresh.resolve(response(200, refreshed("A")));
+    expect((await run).error).toMatchObject({ status: 401 });
+    await expect(me).resolves.toMatchObject({ id: "A" });
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url).endsWith("/pipelines/p/run"))).toHaveLength(1);
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url).endsWith("/auth/refresh"))).toHaveLength(1);
+    expect(tokenAt(3).Authorization).toBe("Bearer A-fresh");
+  });
+
   it("preserves canonical cached user and tenant when a refresh omits optional snapshots", async () => {
     fetchSpy.mockResolvedValueOnce(response(401))
       .mockResolvedValueOnce(response(200, { token: "A-fresh", refreshToken: "refresh-next" }))

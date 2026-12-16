@@ -170,7 +170,7 @@ function WorkflowsScreen() {
               Alert.alert(t("common.error"), t(blockKey));
               return null;
             }
-            const run = await api.triggerRun(sendToken, id, undefined, opts);
+            const run = await api.triggerRun(sendToken, id, undefined, { ...opts, canReplayAfterRefresh: eligible });
             // Same route contract as workflow detail. Never retry a POST
             // just because its acknowledgement was missing or malformed.
             const runId = run?.id;

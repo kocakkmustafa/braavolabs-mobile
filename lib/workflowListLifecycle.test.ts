@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { SUPPORTED_LOCALES, setLocale, t, errorMessage, type Locale } from "./i18n";
-import { api as realApi, ApiError, OfflineBlockedError, setApiRefreshHook } from "./api";
+import { api as realApi, ApiError, OfflineBlockedError, setApiRefreshHook, setOfflineModeAccessor } from "./api";
 import { getCompanyRunBlockKey } from "./companyLifecycle";
 import { withOfflineFallback } from "./offlineFallback";
 
@@ -136,9 +136,11 @@ const denied = [
 beforeEach(() => { native.alert.mockReset(); setLocale("en", { persist: false }); });
 
 describe("workflow list quick-run lifecycle", () => {
-  it.each(["blur", "withdrawal", "renewal", "unchanged"])("checks the current visit and consent before a 401 replay after %s", async change => {
+  it.each(["blur", "withdrawal", "renewal", "unchanged"])("revalidates a one-off cloud confirmation before a 401 replay after %s", async change => {
     const f = fixture("ACTIVE");
-    f.api.triggerRun.mockImplementationOnce(realApi.triggerRun);
+    f.api.triggerRun.mockImplementation(realApi.triggerRun);
+    setOfflineModeAccessor(() => true);
+    native.alert.mockImplementationOnce((_title, _body, buttons) => buttons[1].onPress());
     const request = vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) })
       .mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({ id: "r" }) });
@@ -152,9 +154,11 @@ describe("workflow list quick-run lifecycle", () => {
     });
     try {
       await f.press();
+      expect(native.alert).toHaveBeenCalledOnce();
       expect(f.session.token).toBe("rotated");
       expect(request).toHaveBeenCalledTimes(change === "unchanged" ? 2 : 1);
       if (change === "unchanged") {
+        expect(request.mock.calls[1][1]).not.toHaveProperty("canReplayAfterRefresh");
         expect(request.mock.calls[1][1].headers.Authorization).toBe("Bearer rotated");
         expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
       } else {
@@ -162,6 +166,7 @@ describe("workflow list quick-run lifecycle", () => {
         expect(f.notification).not.toHaveBeenCalled();
       }
     } finally {
+      setOfflineModeAccessor(null);
       setApiRefreshHook(null);
       vi.unstubAllGlobals();
     }
@@ -233,7 +238,7 @@ describe("workflow list quick-run lifecycle", () => {
     });
     await f.press();
     expect(f.api.getPipeline).toHaveBeenLastCalledWith("new", "p");
-    expect(f.api.triggerRun).toHaveBeenLastCalledWith("new", "p", undefined, { forceCloud: true });
+    expect(f.api.triggerRun).toHaveBeenLastCalledWith("new", "p", undefined, { forceCloud: true, canReplayAfterRefresh: expect.any(Function) });
     expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
   });
 
@@ -309,7 +314,7 @@ describe("workflow list quick-run lifecycle", () => {
       const f = fixture(status, { cachedStatus, enabled: false });
       await f.press();
       expect(f.api.getPipeline).toHaveBeenCalledExactlyOnceWith("fixture-token", "p");
-      expect(f.api.triggerRun).toHaveBeenCalledExactlyOnceWith("fixture-token", "p", undefined, undefined);
+      expect(f.api.triggerRun).toHaveBeenCalledExactlyOnceWith("fixture-token", "p", undefined, { canReplayAfterRefresh: expect.any(Function) });
       expect(f.api.getPipeline.mock.invocationCallOrder[0]).toBeLessThan(f.api.triggerRun.mock.invocationCallOrder[0]);
       expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
       expect(f.notification).toHaveBeenCalledExactlyOnceWith("success");
@@ -386,7 +391,7 @@ describe("workflow list quick-run lifecycle", () => {
     expect(f.buttons(f.rerender()).every(b => b.props.disabled === false)).toBe(true);
     await f.press(1);
     expect(f.api.getPipeline).toHaveBeenLastCalledWith("fixture-token", "q");
-    expect(f.api.triggerRun).toHaveBeenLastCalledWith("fixture-token", "q", undefined, undefined);
+    expect(f.api.triggerRun).toHaveBeenLastCalledWith("fixture-token", "q", undefined, { canReplayAfterRefresh: expect.any(Function) });
   });
 
   it("allows retry after a blocked status becomes eligible without reusing cached state", async () => {
@@ -405,8 +410,8 @@ describe("workflow list quick-run lifecycle", () => {
     await f.press();
     expect(f.api.getPipeline).toHaveBeenCalledTimes(2);
     expect(f.api.triggerRun.mock.calls).toEqual([
-      ["fixture-token", "p", undefined, undefined],
-      ["fixture-token", "p", undefined, { forceCloud: true }],
+      ["fixture-token", "p", undefined, { canReplayAfterRefresh: expect.any(Function) }],
+      ["fixture-token", "p", undefined, { forceCloud: true, canReplayAfterRefresh: expect.any(Function) }],
     ]);
     expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
   });
