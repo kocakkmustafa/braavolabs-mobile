@@ -428,7 +428,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const t = useT();
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const current = () => mounted.current && currentScope.current === scope;
+  const accessRevision = useRef(0);
+  const accessAtRender = accessRevision.current;
+  const current = () => mounted.current && currentScope.current === scope && accessRevision.current === accessAtRender;
   const token = useAppStore((s) => s.token);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
@@ -468,7 +470,16 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       setLoadError(null);
     } catch (e) {
       if (!valid()) return;
-      // Retain known progress while making a failed refresh visible.
+      // Keep progress on transient outages. A lost resource or final auth failure
+      // retires pending prompts even if a retry later returns the same question.
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+        accessRevision.current++;
+        currentRun.current = null;
+        setRun(null);
+        setDraft(null);
+        setBusyInput(null);
+        setStopBusy(false);
+      }
       setLoadError(e instanceof ApiError && e.status === 404 ? t("runDetail.notFound") : errorMessage(e));
     } finally {
       loadInFlight.current = false;
@@ -544,7 +555,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   };
 
   const confirmStop = () => {
-    if (!token || !run || !canStop || stopInFlight.current) return;
+    if (!current() || !token || !run || !canStop || stopInFlight.current) return;
     const session = getAuthSessionSnapshot();
     if (session.token !== token) return;
     const runId = run.id;
@@ -553,12 +564,12 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       {
         text: t("runDetail.stop"), style: "destructive",
         onPress: async () => {
-          if (stopInFlight.current || !isAuthSessionCurrent(session) || currentRun.current?.id !== runId || !isStoppableRunStatus(currentRun.current.status)) return;
+          if (!current() || stopInFlight.current || !isAuthSessionCurrent(session) || currentRun.current?.id !== runId || !isStoppableRunStatus(currentRun.current.status)) return;
           stopInFlight.current = true;
           setStopBusy(true);
           try {
             const result = await api.stopRun(token, runId);
-            if (!isAuthSessionCurrent(session)) return;
+            if (!current() || !isAuthSessionCurrent(session)) return;
             stopRevision.current++;
             if (currentRun.current?.id === runId) {
               currentRun.current = { ...currentRun.current, status: result.status };
@@ -566,12 +577,12 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
             setRun((current) => current?.id === runId ? { ...current, status: result.status } : current);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           } catch (e) {
-            if (!isAuthSessionCurrent(session)) return;
+            if (!current() || !isAuthSessionCurrent(session)) return;
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
             Alert.alert(t("common.error"), errorMessage(e, t("runDetail.stopFailed")));
           } finally {
             stopInFlight.current = false;
-            setStopBusy(false);
+            if (current()) setStopBusy(false);
           }
         },
       },
@@ -614,7 +625,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       const owner = getAuthSessionSnapshot();
       const outcome = await withOfflineFallback((opts) => {
         // The cloud prompt can outlive the screen, the session, consent or this question.
-        if (!current() || !owner.token || !isAuthSessionCurrent(owner) ||
+        if (!current() || stopInFlight.current || !owner.token || !isAuthSessionCurrent(owner) ||
             !useAppStore.getState().aiConsentAt || firstInput(currentRun.current)?.id !== approvalId) {
           throw new Error("Input no longer available");
         }
@@ -644,7 +655,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   });
 
   const sendAnswer = () => {
-    if (!current() || !pendingInput || !checked.ok || firstInput(currentRun.current)?.id !== pendingInput.id) return;
+    if (!current() || stopInFlight.current || !pendingInput || !checked.ok || firstInput(currentRun.current)?.id !== pendingInput.id) return;
     // ask_user sends user text back to the running model.
     if (!useAppStore.getState().aiConsentAt) {
       setConsentSheetVisible(true);
@@ -991,7 +1002,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                 ) : null}
                 <Button
                   onPress={sendAnswer}
-                  disabled={!checked.ok}
+                  disabled={stopBusy || !checked.ok}
                   loading={busyInput === pendingInput.id}
                   icon="send"
                   fullWidth

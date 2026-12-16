@@ -350,6 +350,49 @@ describe("run INPUT answers", () => {
     expect(f.notification).not.toHaveBeenCalledWith("success");
   });
 
+  it.each([401, 403, 404])("a %i while awaiting cloud consent invalidates the old INPUT", async status => {
+    const { f, pending, buttons } = await cloudPrompt();
+    const stale = send(f)!.onPress;
+    fetcher.mockResolvedValueOnce({ ok: false, status, json: async () => ({ error: "raw-detail" }) });
+    await f.load();
+    buttons[1].onPress();
+    await pending;
+    expect(fetcher.mock.calls.filter(([, req]) => req.method === "POST")).toHaveLength(0);
+    expect(send(f)).toBeUndefined();
+    expect(f.rerender().find(n => n.type === "EmptyState")?.props.actionLabel).toBe(t("common.retry"));
+    // Even a retry returning the same id cannot revive the old tap or draft.
+    setOfflineModeAccessor(null);
+    fetcher.mockResolvedValueOnce(ok(question()));
+    await f.load();
+    expect(input(f)!.value).toBe("");
+    await stale();
+    expect(fetcher.mock.calls.filter(([, req]) => req.method === "POST")).toHaveLength(0);
+  });
+
+  it("a transient refresh failure retains the question and unsent draft", async () => {
+    const f = await draft();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await f.load();
+    expect(input(f)!.value).toBe(" synthetic answer ");
+    expect(f.rerender().some(n => n.children.includes(t("common.networkError")))).toBe(true);
+  });
+
+  it.each(["tap", "cloud"])("a confirmed stop blocks an INPUT %s before the stop acknowledgement", async mode => {
+    const prompt = mode === "cloud" ? await cloudPrompt() : null;
+    const f = prompt?.f ?? await draft();
+    const press = send(f)!.onPress;
+    f.rerender().find(n => n.type === "Button" && n.children.includes(t("runDetail.stop")))!.props.onPress();
+    let finish!: (value: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const stop = f.alert.mock.calls.at(-1)![2].find((button: { style: string }) => button.style === "destructive").onPress();
+    if (prompt) { prompt.buttons[1].onPress(); await prompt.pending; }
+    else await press();
+    expect(fetcher.mock.calls.filter(([url]) => String(url).includes("/approvals/"))).toHaveLength(0);
+    expect(send(f)!.disabled).toBe(true);
+    finish(ok({ success: true, status: "CANCELLED" }));
+    await stop;
+  });
+
   it("confirmed cloud action commits once and warns on failed handoff without exposing server text", async () => {
     const { f, pending, buttons } = await cloudPrompt();
     fetcher.mockResolvedValueOnce(ok({ success: true, decision: "APPROVED", claimFailed: true, error: "raw-detail" })).mockResolvedValueOnce(ok(question()));
@@ -397,6 +440,33 @@ describe("server-run stop source flow", () => {
     await confirmation(f).onPress();
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(f.notification).not.toHaveBeenCalled();
+  });
+
+  it("a stale Stop prompt or button cannot stop the previous run after navigation", async () => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    const press = stopButton(f)!.props.onPress;
+    press();
+    const confirm = confirmation(f).onPress;
+    f.currentScope.current = "scope-B";
+    await confirm();
+    press();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(f.alert).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])("late stop completion cannot notify a different run (success=%s)", async success => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    let finish!: (value: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const stop = confirmation(f).onPress();
+    f.currentScope.current = "scope-B";
+    finish(success ? ok({ success: true, status: "CANCELLED" }) : { ok: false, status: 403, json: async () => ({}) });
+    await stop;
+    expect(f.notification).not.toHaveBeenCalled();
+    expect(f.alert).toHaveBeenCalledTimes(1);
   });
 
   it("same-frame confirmations dispatch only one stop", async () => {
