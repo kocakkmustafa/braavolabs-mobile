@@ -326,9 +326,7 @@ export default function PlansScreen() {
     } catch (err) {
       // Store cancellation stays silent. Never expose raw native errors.
       const code = err && typeof err === "object" && "code" in err ? err.code : undefined;
-      const cancelled = code === "user-cancelled" ||
-        (code === undefined && err instanceof Error && /^(user|purchase) cancel(l)?ed$/i.test(err.message));
-      if (!cancelled) feedback = { message: t("plans.purchaseFailed"), attention: true };
+      if (code !== "user-cancelled") feedback = { message: t("plans.purchaseFailed"), attention: true };
     } finally {
       finishOperation(session, feedback);
     }

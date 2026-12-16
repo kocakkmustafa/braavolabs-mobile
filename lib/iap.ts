@@ -184,7 +184,10 @@ async function loadIap(): Promise<IapModule> {
 // the Expo code and its legacy equivalent before discarding native metadata.
 function checkoutError(error: unknown): unknown {
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
-  if (code === "user-cancelled" || code === "E_USER_CANCELLED") {
+  const message = error && typeof error === "object" && "message" in error ? error.message : undefined;
+  const legacyCancel = code === undefined && typeof message === "string" &&
+    /^(user|purchase) cancell?ed$/i.test(message.trim());
+  if (code === "user-cancelled" || code === "E_USER_CANCELLED" || legacyCancel) {
     return Object.assign(new Error("User cancelled"), { code: "user-cancelled" });
   }
   return error;
