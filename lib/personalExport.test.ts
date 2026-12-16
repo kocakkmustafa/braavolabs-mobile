@@ -324,6 +324,34 @@ describe("paged personal data export", () => {
     expect(render().live).toBe("export.complete");
   });
 
+  it("ignores cancellation from the previous attempt while retrying", async () => {
+    const render = mount();
+    const pending = render().press();
+    const cancel = render().cancel!;
+    cancel();
+    await pending;
+    const retry = render().press();
+    cancel();
+    await retry;
+    expect(render().live).toBe("export.shared");
+  });
+
+  it.each(["advance", "blur", "expire"])("retires old export actions after %s", async change => {
+    const render = mount();
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: first }));
+    await render().press();
+    const part = render();
+    if (change === "blur") part.blur();
+    else {
+      fetchSpy.mockResolvedValueOnce(change === "expire"
+        ? Response.json({}, { status: 400 })
+        : Response.json({ ...fixture, exportLimits: last }));
+      await part.press();
+    }
+    await part.press();
+    expect(fetchSpy).toHaveBeenCalledTimes(change === "blur" ? 1 : 2);
+  });
+
   it("announces progress, cancellation, retry and legacy iOS share without exposing data", async () => {
     const render = mount();
     const { press, announce } = render();
