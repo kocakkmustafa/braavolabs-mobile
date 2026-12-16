@@ -75,6 +75,8 @@ function stable(value: unknown): unknown {
 // Actual component bodies and event closures; this is not a React reconciler.
 // Simulated hook updates cannot prove Android emits Dimensions events or that
 // native glyph measurement, focus, selection and scroll position are correct.
+const disclosureHook = ts.transpileModule(source("lib/useDisclosureLink.ts").replace(/^import .*$/gm, "").replace("export function", "function"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+
 function fixture(name: Name, os: OS = "android", initial: unknown[] = [], code = compiled[name]) {
   const values = [...initial];
   let cursor = 0, fontScale = 1;
@@ -83,6 +85,19 @@ function fixture(name: Name, os: OS = "android", initial: unknown[] = [], code =
     loginWithGoogle: vi.fn(), loginWithGithub: vi.fn(), setAuth: vi.fn(), replace: vi.fn(),
     openExternalUrl: vi.fn(), impactAsync: vi.fn(async () => {}), onPress: vi.fn(),
   };
+  const alert = vi.fn();
+  let blur = () => {};
+  const navigation = { isFocused: () => true, addListener: (_: string, leave: () => void) => {
+    blur = leave;
+    return () => {};
+  } };
+  // Keep hook state separate from the form field snapshots.
+  const useDisclosureLink = runInNewContext(disclosureHook + "\nuseDisclosureLink;", {
+    useT: () => t, useState: (v: number) => [v, () => {}],
+    useRef: (current: unknown) => ({ current }), useEffect: (effect: () => void) => effect(),
+    useAppStore: () => 1, getAuthSessionSnapshot: () => ({ generation: 1 }),
+    openExternalUrl: calls.openExternalUrl, Alert: { alert },
+  });
   const dimensions = vi.fn(() => ({ width: 390, height: 844, scale: 3, fontScale }));
   const render = runInNewContext(`${code}\n${name};`, {
     exports: {}, element, Fragment: "Fragment", Platform: { OS: os },
@@ -92,6 +107,7 @@ function fixture(name: Name, os: OS = "android", initial: unknown[] = [], code =
       if (!(slot in values)) values[slot] = value;
       return [values[slot], (next: unknown) => { values[slot] = typeof next === "function" ? next(values[slot]) : next; }];
     },
+    useNavigation: () => navigation, useDisclosureLink,
     useRouter: () => ({ replace: calls.replace }),
     useRef: (value: unknown) => ({ current: value }), useEffect: () => {},
     useAppStore: (select: (value: unknown) => unknown) => select({ setAuth: calls.setAuth }),
@@ -100,7 +116,7 @@ function fixture(name: Name, os: OS = "android", initial: unknown[] = [], code =
     ...Object.fromEntries(["View", "Text", "ScrollView", "KeyboardAvoidingView", "Pressable", "Link", "Button", "Input", "Icon", "MeshBackground", "HelmetLogo", "OAuthButtonRow", "AiDisclosureLink", "AccountDeletionNotice", "ActivityIndicator"].map(type => [type, type])),
   }, { timeout: 1000 }) as (props: Props) => Node;
   return {
-    values, calls, dimensions,
+    values, calls, dimensions, alert, blur: () => blur(),
     render: (scale = 1, props: Props = {}) => { cursor = 0; fontScale = scale; return render(props); },
   };
 }
@@ -126,6 +142,47 @@ function assertKeys(name: Name, tree: Node, scale: number, os: OS) {
 }
 const noEffects = (calls: ReturnType<typeof fixture>["calls"]) => Object.values(calls).forEach(call => expect(call).not.toHaveBeenCalled());
 afterEach(() => setLocale("en", { persist: false }));
+
+describe("auth policy links", () => {
+  it("keeps the registration footer and legal text on one pending link", async () => {
+    const form = fixture("RegisterScreen");
+    const tree = form.render();
+    const terms = one(tree, n => n.props.onPress && content(n) === t("register.terms"));
+    const footer = fixture("AiDisclosureLink");
+    const link = footer.render(1, one(tree, n => n.type === "AiDisclosureLink").props);
+    form.calls.openExternalUrl.mockResolvedValue(true);
+    await Promise.all([terms.props.onPress(), link.props.onPress()]);
+    expect(form.calls.openExternalUrl).toHaveBeenCalledExactlyOnceWith("https://braavolabs.com/terms");
+    expect(footer.calls.openExternalUrl).not.toHaveBeenCalled();
+    await link.props.onPress();
+    expect(form.calls.openExternalUrl).toHaveBeenLastCalledWith("https://braavolabs.com/privacy");
+  });
+
+  it.each([
+    ["RegisterScreen", "register.terms", "terms"],
+    ["RegisterScreen", "register.privacyPolicy", "privacy"],
+    ["AiDisclosureLink", "auth.aiDisclosure", "privacy"],
+  ] as const)("%s %s retries the original URL without accepting or submitting", async (name, label, path) => {
+    const f = fixture(name, "ios");
+    const link = one(f.render(), node => node.props.onPress && content(node) === t(label));
+    f.calls.openExternalUrl.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+    const state = [...f.values];
+    await Promise.all([link.props.onPress(), link.props.onPress()]);
+    expect(link.props.accessibilityRole).toBe("link");
+    expect(f.calls.openExternalUrl).toHaveBeenCalledExactlyOnceWith("https://braavolabs.com/" + path);
+    expect(f.alert).toHaveBeenCalledOnce();
+    expect(f.alert.mock.calls[0][1]).toBe(t("common.linkFailed"));
+    const retry = f.alert.mock.calls[0][2][1].onPress;
+    await retry();
+    expect(f.calls.openExternalUrl.mock.calls[1]).toEqual(f.calls.openExternalUrl.mock.calls[0]);
+    f.blur();
+    await f.alert.mock.calls[1][2][1].onPress();
+    expect(f.calls.openExternalUrl).toHaveBeenCalledTimes(2);
+    expect(f.calls.register).not.toHaveBeenCalled();
+    expect(f.calls.login).not.toHaveBeenCalled();
+    expect(f.values).toEqual(state);
+  });
+});
 
 describe("Android-only auth leaf Text font-scale invalidation", () => {
   const matrix = locales.flatMap(locale => (["android", "ios", "web"] as const).flatMap(os =>

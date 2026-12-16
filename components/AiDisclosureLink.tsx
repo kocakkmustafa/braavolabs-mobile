@@ -2,7 +2,8 @@ import { Platform, Pressable, Text, View, useWindowDimensions } from "react-nati
 import { Icon } from "./Icon";
 import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
-import { openExternalUrl } from "../lib/safeOpenUrl";
+import { useNavigation } from "expo-router";
+import { useDisclosureLink } from "../lib/useDisclosureLink";
 
 /**
  * AI-usage disclosure link.
@@ -19,14 +20,15 @@ import { openExternalUrl } from "../lib/safeOpenUrl";
  * the sign-in form, not a hard banner. The goal is disclosure, not
  * friction.
  */
-export function AiDisclosureLink() {
+export function AiDisclosureLink({ onOpenPrivacy }: { onOpenPrivacy?: () => Promise<void> } = {}) {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   const t = useT();
+  const { openPrivacy } = useDisclosureLink(useNavigation());
   return (
     <Pressable
       cssInterop={false}
-      onPress={() => openExternalUrl("https://braavolabs.com/privacy")}
+      onPress={onOpenPrivacy ?? openPrivacy}
       accessibilityRole="link"
       accessibilityLabel={t("auth.aiDisclosure")}
       style={({ pressed }) => ({

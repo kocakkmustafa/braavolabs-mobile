@@ -66,6 +66,7 @@ function component(name: Screen | "OAuthButtonRow", initial: unknown[], props: R
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     StyleSheet: { create: (styles: unknown) => styles },
     useTheme: () => ({ colors: {}, isDark: true }), useT: () => (key: string) => key,
+    useNavigation: () => ({}), useDisclosureLink: () => ({ openPrivacy: vi.fn(), openTerms: vi.fn() }),
     useWindowDimensions: () => ({ fontScale: 1 }), useRouter: () => ({ replace }),
     useAppStore: (select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
