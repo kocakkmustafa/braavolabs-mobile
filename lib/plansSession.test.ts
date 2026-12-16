@@ -57,7 +57,17 @@ async function screen(options: { retryable?: boolean; os?: "ios" | "android"; st
   let stateSlot = 0, refSlot = 0, effectSlot = 0;
   const purchasePackage = vi.fn().mockResolvedValue({ receiptTier: "INDIVIDUAL", effectiveTier: "INDIVIDUAL" });
   const restorePurchases = vi.fn().mockResolvedValue(restored);
+  const announce = vi.fn();
+  let blur = () => {};
+  const navigation = {
+    isFocused: () => true,
+    addListener: (event: string, callback: () => void) => {
+      if (event === "blur") blur = callback;
+      return () => { blur = () => {}; };
+    },
+  };
   const context = {
+    useNavigation: () => navigation, announceCommand: announce,
     Error,
     exports: {} as Record<string, () => Element>,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
@@ -114,7 +124,7 @@ async function screen(options: { retryable?: boolean; os?: "ios" | "android"; st
     await new Promise(resolve => setTimeout(resolve, 0));
     return { tree: render(false), openExternalUrl: context.openExternalUrl as ReturnType<typeof vi.fn> };
   }
-  return { render, listOfferings: context.listOfferings, ensureIapReady: context.ensureIapReady, controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
+  return { render, announce, blur: () => blur(), listOfferings: context.listOfferings, ensureIapReady: context.ensureIapReady, controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
 }
 
 beforeEach(async () => {
@@ -134,6 +144,36 @@ describe("Plans operation and feedback ownership", () => {
     const form = await screen();
     await form.controls()[action]();
     expect(text(form.controls().tree)).toContain(action === "purchase" ? "plans.purchaseSuccess:INDIVIDUAL" : "plans.restoredOk");
+  });
+
+  it("marks restore busy and announces all feedback exactly once", async () => {
+    const form = await screen();
+    const restore = () => elements(form.controls().tree).find(n => n.props.accessibilityLabel === "plans.restorePurchases")!;
+    const gate = deferred<typeof restored>();
+    form.restorePurchases.mockReturnValueOnce(gate.promise);
+    const pending = form.controls().restore();
+    const state = restore().props.accessibilityState;
+    gate.resolve({ ...restored, retryRequired: true });
+    await pending;
+    expect(state).toEqual({ busy: true, disabled: true });
+    expect(restore().props.accessibilityState).toEqual({ busy: false, disabled: false });
+    expect(form.announce).toHaveBeenCalledExactlyOnceWith("plans.restoredOk\nplans.restoredRetryRequired");
+  });
+
+  it.each(["purchase", "restore"] as const)("announces safe feedback for %s failures", async action => {
+    const form = await screen();
+    (action === "purchase" ? form.purchasePackage : form.restorePurchases).mockRejectedValueOnce(new Error("private store detail"));
+    await form.controls()[action]();
+    expect(form.announce).toHaveBeenCalledExactlyOnceWith(action === "purchase" ? "plans.purchaseFailed" : "plans.restoredRetryRequired");
+  });
+
+  it("keeps late restore feedback visible without interrupting another visit", async () => {
+    const form = await screen();
+    const pending = form.controls().restore();
+    form.blur();
+    await pending;
+    expect(text(form.controls().tree)).toContain("plans.restoredOk");
+    expect(form.announce).not.toHaveBeenCalled();
   });
 
   it("does not claim an active plan when a verified receipt has no effective entitlement", async () => {
@@ -187,6 +227,7 @@ describe("Plans operation and feedback ownership", () => {
       const writes = form.writes.length;
       late.resolve(action === "purchase" ? { receiptTier: "INDIVIDUAL", effectiveTier: "INDIVIDUAL" } : restored);
       await pending;
+      expect(form.announce).not.toHaveBeenCalled();
       expect(form.writes).toHaveLength(writes);
     },
   );
@@ -207,6 +248,7 @@ describe("Plans operation and feedback ownership", () => {
     const form = await screen();
     form.purchasePackage.mockRejectedValueOnce(Object.assign(new Error("İşlem iptal edildi"), { code: "user-cancelled" }));
     await form.controls().purchase();
+    expect(form.announce).not.toHaveBeenCalled();
     expect(text(form.controls().tree)).not.toContain("plans.purchaseFailed");
   });
 
@@ -244,6 +286,7 @@ describe("Plans operation and feedback ownership", () => {
     const form = await screen();
     form.purchasePackage.mockRejectedValueOnce(Object.assign(new Error("User cancelled"), { code: "user-cancelled" }));
     await form.controls().purchase();
+    expect(form.announce).not.toHaveBeenCalled();
     expect(text(form.controls().tree)).not.toContain("plans.purchaseFailed");
     await form.controls().restore();
     expect(text(form.controls().tree)).toContain("plans.restoredOk");
@@ -404,6 +447,7 @@ describe("Plans empty states never send the user to the web", () => {
     const form = await screen({ os, pendingOfferings: pending.promise });
     const loading = await form.settled();
     expect(elements(loading.tree).some(node => node.type === "Skeleton")).toBe(true);
+    expect(elements(loading.tree).some(node => node.props.accessibilityLabel === "common.loading" && node.props.accessibilityState?.busy)).toBe(true);
     expect(text(loading.tree)).not.toContain("plans.iosOnly");
     expect(text(loading.tree)).not.toContain("plans.noOfferings");
     // Restore stays usable as soon as the store connection is ready, even if the product list is slow or never arrives.
