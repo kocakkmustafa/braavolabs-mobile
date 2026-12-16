@@ -24,6 +24,23 @@ beforeEach(() => {
 });
 
 describe("billing recovery URL boundary", () => {
+  it.each([
+    "bad PRIVATE",
+    "http://example.invalid/PRIVATE",
+    "https://user:PRIVATE@www.braavolabs.com",
+    "https://example.invalid/PRIVATE",
+    "https://apps.apple.com/account/subscriptions?token=PRIVATE",
+  ])("keeps external link diagnostics free of address data for %s", async url => {
+    if (url.startsWith(APPLE_SUBSCRIPTIONS_URL)) {
+      browser.openBrowserAsync.mockRejectedValueOnce(new Error("Unable to open " + url));
+    }
+    await openExternalUrl(url);
+    expect(captureException).toHaveBeenCalledOnce();
+    const [error, context] = captureException.mock.calls[0];
+    expect(context.source).toMatch(/^openExternalUrl\./);
+    expect(String(error) + JSON.stringify(context)).not.toContain("PRIVATE");
+  });
+
   it.each([APPLE_SUBSCRIPTIONS_URL, PLAY_SUBSCRIPTIONS_URL])(
     "opens official subscription destination %s",
     async (url) => {

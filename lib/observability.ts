@@ -37,29 +37,48 @@ let sentryReady = false;
  * Unlinked in `PrivacyInfo.xcprivacy`; sending PII would silently break
  * that declaration.
  */
-const SENSITIVE_KEY_RE =
-  /("(?:password|passwordHash|token|refreshToken|access_token|accessToken|authorization|bearer|apiKey|api_key|receipt|transactionReceipt|purchaseToken|secret|webhookSecret|email|phone)"\s*:\s*)"[^"]*"/gi;
+const sensitiveKeys = new Set([
+  "password", "passwordhash", "token", "refreshtoken", "accesstoken",
+  "authorization", "bearer", "apikey", "receipt", "transactionreceipt",
+  "purchasetoken", "secret", "webhooksecret", "email", "phone", "name",
+  "idtoken", "identitytoken", "codeverifier", "appleauthorizationcode",
+  "pushtoken", "expopushtoken", "originaltransactionid", "transactionid",
+  "url", "httpurl", "urlfull", "urlquery", "querystring", "referer",
+  "cookie", "setcookie", "xapikey", "xauthtoken",
+]);
 
-function redactString(value: string): string {
-  return value.replace(SENSITIVE_KEY_RE, '$1"[redacted]"');
+function sensitive(key: string): boolean {
+  return sensitiveKeys.has(key.toLowerCase().replace(/[-_.]/g, ""));
 }
 
-function deepRedact(value: unknown, depth = 0): unknown {
-  if (depth > 5) return value; // bail before pathological recursion
-  if (typeof value === "string") return redactString(value);
-  if (Array.isArray(value)) return value.map((v) => deepRedact(v, depth + 1));
-  if (value && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      if (/^(authorization|cookie|set-cookie|x-api-key|x-auth-token)$/i.test(k)) {
-        out[k] = "[redacted]";
-      } else {
-        out[k] = deepRedact(v, depth + 1);
-      }
-    }
-    return out;
+function redactString(value: string): string {
+  // A serialized field can contain escaped quotes or a nested object.
+  // Drop the whole message instead of guessing where the private value ends.
+  const normalized = value.replaceAll("\\", "");
+  if (/(?:https?|braavolabs):\/\//i.test(normalized)) return "[redacted]";
+  if (/"code"\s*:/i.test(normalized) && /"state"\s*:/i.test(normalized)) return "[redacted]";
+  for (const match of normalized.matchAll(/"([a-z_.-]+)"\s*:|[?&]([a-z_.-]+)=/gi)) {
+    if (sensitive(match[1] ?? match[2])) return "[redacted]";
   }
-  return value;
+  return value.replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [redacted]");
+}
+
+function deepRedact(value: unknown, depth = 0, path = new WeakSet<object>()): unknown {
+  if (depth > 12) return "[redacted]";
+  if (typeof value === "string") return redactString(value);
+  if (!value || typeof value !== "object") return value;
+  if (path.has(value)) return "[redacted]";
+  path.add(value);
+  try {
+    if (Array.isArray(value)) return value.map(item => deepRedact(item, depth + 1, path));
+    const oauth = "codeVerifier" in value || "redirectUri" in value || ("code" in value && "state" in value);
+    return Object.fromEntries(Object.entries(value).map(([key, child]) => {
+      const hide = sensitive(key) || (oauth && /^(code|state)$/i.test(key));
+      return [key, hide ? "[redacted]" : deepRedact(child, depth + 1, path)];
+    }));
+  } finally {
+    path.delete(value);
+  }
 }
 
 export async function initObservability(): Promise<void> {
@@ -83,18 +102,14 @@ export async function initObservability(): Promise<void> {
       // Strip secrets + PII from breadcrumb bodies. The redaction list
       // matches the web's pino redaction list so the two sides agree on
       // what's safe to log.
-      beforeBreadcrumb: (crumb: { data?: Record<string, unknown> }) => {
-        if (crumb?.data) {
-          crumb.data = deepRedact(crumb.data) as Record<string, unknown>;
-        }
-        return crumb;
-      },
+      beforeBreadcrumb: (crumb: Record<string, unknown>) => deepRedact(crumb),
       // beforeSend gets the whole event right before transmit — last
       // line of defence for anything beforeBreadcrumb missed (e.g.
       // captured exception messages that interpolate a token).
-      beforeSend: (event: Record<string, unknown>) => {
-        return deepRedact(event) as Record<string, unknown>;
-      },
+      beforeSend: (event: Record<string, unknown>) => deepRedact(event),
+      // Performance telemetry uses separate callbacks from error reports.
+      beforeSendTransaction: (event: Record<string, unknown>) => deepRedact(event),
+      beforeSendSpan: (span: Record<string, unknown>) => deepRedact(span),
     });
     sentryReady = true;
   } catch {
