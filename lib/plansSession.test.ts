@@ -443,6 +443,33 @@ describe("Plans empty states never send the user to the web", () => {
     expect(openExternalUrl).toHaveBeenCalledOnce();
   });
 
+  it.each(["blur", "login"])("does not let the prior visit lock links after %s", async boundary => {
+    const form = await screen({ status: "UNAVAILABLE" });
+    const { tree, openExternalUrl } = await form.settled();
+    const old = deferred<boolean>();
+    const fresh = deferred<boolean>();
+    openExternalUrl.mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
+    const first = storeButton(tree)!.props.onPress();
+    if (boundary === "blur") { form.blur(); form.focus(); }
+    else signIn("B");
+    const press = storeButton(form.render())!.props.onPress;
+    const second = press();
+    expect(openExternalUrl).toHaveBeenCalledTimes(2);
+    old.resolve(false);
+    await first;
+    press();
+    expect(openExternalUrl).toHaveBeenCalledTimes(2);
+    expect(form.alert).not.toHaveBeenCalled();
+    fresh.resolve(false);
+    await second;
+    expect(form.alert).toHaveBeenCalledOnce();
+    const retry = form.alert.mock.calls[0][2][1].onPress;
+    form.blur();
+    form.focus();
+    await retry();
+    expect(openExternalUrl).toHaveBeenCalledTimes(2);
+  });
+
   it("iOS with IAP ready and an offering still shows the tier card, auto-renew legal and manage link", async () => {
     const form = await screen();
     const { tree } = await form.settled();

@@ -257,6 +257,7 @@ const messages: Record<string, string> = {
   "deleteAccount.dismissResult": "继续登录",
   "deleteAccount.confirmPlaceholder": "删除",
   "plans.title": "套餐",
+  "plans.linkFailed": "无法打开此链接。",
   "plans.inferenceNotIncluded": "不包含推理费用。",
   "plans.byokLocalCost": "连接租户自有 BYOK 或本地提供商，提供商费用由您承担。",
   "plans.unavailableTitle": "暂时无法使用订阅选项",
