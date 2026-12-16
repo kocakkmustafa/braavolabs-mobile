@@ -38,6 +38,12 @@ describe("classifyPath", () => {
     expect(classifyPath("/pipelines/abc/run", "GET", false)).toBe("server-run"); // pattern wins regardless of method
   });
 
+  it("allows only the exact personal export continuation POST", () => {
+    expect(classifyPath("/users/me/export/page", "POST", true)).toBe("infra");
+    expect(classifyPath("/users/me/export/page", "PATCH", true)).toBe("unknown-write");
+    expect(classifyPath("/users/me/export/page/other", "POST", true)).toBe("unknown-write");
+  });
+
   it("treats allowlist-unknown writes as unknown-write (fail-safe against a future generative endpoint)", () => {
     expect(classifyPath("/runs/r1/rewrite", "POST", true)).toBe("unknown-write");
     expect(classifyPath("/companies", "POST", true)).toBe("unknown-write");
