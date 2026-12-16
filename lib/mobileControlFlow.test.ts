@@ -1,5 +1,7 @@
+import { screenHarness } from "./approval-handler-harness";
+import { createTabDecisions } from "./tabDecisions";
 import { readFileSync } from "node:fs";
-import { URL } from "node:url";
+import { URL, fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
@@ -76,6 +78,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
   native.effect.mockImplementation((effect) => {
     if (!hookMounted) { cleanups.push(effect()); hookMounted = true; }
   });
+  const shared = createTabDecisions();
   const session = { generation: 1, token: "synthetic-token" as string | null, userId: "synthetic-user", tenantId: "synthetic-tenant" };
   const store = { approvalsOnPhone: true, aiConsentAt: opts.consent === undefined ? "synthetic-consent" : opts.consent, setConsentSheetVisible: vi.fn() };
   const getState = () => ({ ...store, token: session.token });
@@ -87,7 +90,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     useRouter: () => ({ push: vi.fn() }),
     useNavigation: () => navigation,
     useAppStore: Object.assign((select: (state: unknown) => unknown) => select(getState()), { getState }),
-    getAuthSessionSnapshot: () => ({ ...session }),
+    getTabDecisions: () => shared, getAuthSessionSnapshot: () => ({ ...session }),
     isAuthSessionCurrent: (snapshot: typeof session) => snapshot.generation === session.generation &&
       snapshot.userId === session.userId && snapshot.tenantId === session.tenantId && (snapshot.token === null) === (session.token === null),
     useState: (initial: unknown) => {
@@ -115,7 +118,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
-  return { rerender, store, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
+  return { rerender, store, shared, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -245,6 +248,45 @@ describe("run INPUT answers", () => {
     input(f)!.onChangeText(text);
     return f;
   };
+  async function withQueue() {
+    const f = await draft();
+    const h = screenHarness(fileURLToPath(new URL("../app/(tabs)/approvals.tsx", import.meta.url)), "mobile");
+    h.session = f.session;
+    h.row = { ...h.row, ...question().approvals[0], runId: run.id };
+    h.shared = f.shared;
+    await h.mount();
+    return { f, h };
+  }
+
+  it("a queue answer retires the run prompt even after a stale run poll", async () => {
+    const { f, h } = await withQueue();
+    const stale = send(f)!.onPress;
+    h.card().props.onAnswer("queue answer");
+    await vi.waitFor(() => expect(h.rows()).toHaveLength(0));
+    fetcher.mockResolvedValueOnce(ok(question()));
+    await f.load();
+    expect(send(f)).toBeUndefined();
+    await stale();
+    expect(fetcher.mock.calls.filter(([, req]) => req.method === "POST")).toHaveLength(0);
+    expect(f.notification).not.toHaveBeenCalled();
+  });
+
+  it.each(["blur", "unmount"])("one INPUT post across run and queue after %s", async change => {
+    const { f, h } = await withQueue();
+    let finish!: (response: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = send(f)!.onPress();
+    if (change === "blur") f.navigation.blur();
+    else f.unmount();
+    h.card().props.onAnswer("second answer");
+    finish(ok({ success: true, decision: "APPROVED" }));
+    await pending;
+    expect(h.postCount()).toBe(0);
+    h.render();
+    expect(h.card()).toBeUndefined();
+    expect(f.notification).not.toHaveBeenCalled();
+  });
+
   const cloudPrompt = async () => {
     const f = await draft();
     setOfflineModeAccessor(() => true);
