@@ -309,7 +309,9 @@ export default function PlansScreen() {
     if (feedback && isCurrentVisit()) announceCommand(feedback.message);
   };
 
+  const readOwner = useRef({ visit, sessionGeneration, muted: false });
   useEffect(() => {
+    readOwner.current = { visit, sessionGeneration, muted: false };
     let cancelled = false;
     const slowReadMs = 12_000;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -336,12 +338,16 @@ export default function PlansScreen() {
         if (platform === "ios") {
           pendingCatalogue.current = connectionAttempt;
           timer = setTimeout(() => {
-            if (isCurrent() && pendingCatalogue.current === connectionAttempt) setSlowCatalogue(true);
+            if (!isCurrent() || pendingCatalogue.current !== connectionAttempt) return;
+            // Restore may finish and speak before React commits this update.
+            if (inFlight.current) readOwner.current.muted = true;
+            setSlowCatalogue(true);
           }, slowReadMs);
         }
         const list = await listOfferings(platform);
         clearTimeout(timer);
         if (!isCurrent()) return;
+        if (inFlight.current) readOwner.current.muted = true;
         pendingCatalogue.current = null;
         setSlowCatalogue(false);
         setPackages(list);
@@ -410,6 +416,28 @@ export default function PlansScreen() {
     packageCount: packages.length,
     offeringsLoaded,
   });
+  // Announce the action after it appears, without moving focus or speaking
+  // over a restore result. A late failure may add retry after management.
+  const recovery = view.kind === "load-failed"
+    ? (canRetry ? "manage-retry" : "manage")
+    : view.kind === "no-offerings" || (view.kind === "loading" && slowCatalogue)
+      ? "retry" : null;
+  const previousRecovery = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = previousRecovery.current;
+    previousRecovery.current = recovery;
+    if (!recovery || recovery === previous || readOwner.current.muted || !isCurrentVisit() || inFlight.current ||
+        readOwner.current.visit !== visit || latestAttempt.current !== connectionAttempt ||
+        readOwner.current.sessionGeneration !== getAuthSessionSnapshot().generation) return;
+    if (recovery === "retry" || previous === "manage") {
+      announceCommand([t("plans.title"), t("common.retry")].join(". "));
+    } else {
+      const labels = [t("plans.unavailableTitle"), t("plans.openBilling")];
+      if (canRetry) labels.push(t("common.retry"));
+      announceCommand(labels.join(". "));
+    }
+  }, [recovery, connectionAttempt]);
+
   const retryPlans = () => {
     if (!isCurrentVisit() || latestAttempt.current !== connectionAttempt ||
         getAuthSessionSnapshot().generation !== sessionGeneration || inFlight.current) return;
