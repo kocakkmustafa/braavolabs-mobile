@@ -1,3 +1,4 @@
+import { useDisclosureLink } from "../lib/useDisclosureLink";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { Modal, ScrollView, Text, View } from "react-native";
 import { Button } from "./Button";
@@ -36,6 +37,7 @@ export function AIConsentSheet() {
   const setAiConsentAt = useAppStore((s) => s.setAiConsentAt);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const openPrivacy = useDisclosureLink();
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -105,6 +107,10 @@ export function AIConsentSheet() {
               {t("consent.revocable")}
             </Text>
 
+            <Button variant="ghost" fullWidth onPress={openPrivacy}>
+              {t("consent.privacyLink")}
+            </Button>
+            <View style={{ height: 10 }} />
             {failed && <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>{t("common.serverError")}</Text>}
             <Button onPress={grant} loading={busy} fullWidth>
               {t("consent.grant")}

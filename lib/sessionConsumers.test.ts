@@ -33,7 +33,7 @@ function signIn(owner: "A" | "B", consent: string | null = null) {
   app.useAppStore.getState().setConsentSheetVisible(true);
   app.useAppStore.getState().setChatMessages([{ id: owner, role: "assistant", text: `private-${owner}`, at: 1 }]);
 }
-function compile(path: string, name: Screen) {
+function compile(path: string, name: Screen | "useDisclosureLink") {
   const source = ts.createSourceFile(path, readFileSync(new URL(path, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declarations = source.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === name ||
     ts.isVariableStatement(node) && node.declarationList.declarations.some(value => value.name.getText(source) === "AI_PROVIDERS"));
@@ -41,6 +41,7 @@ function compile(path: string, name: Screen) {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element",
   } }).outputText;
 }
+const disclosure = compile("./useDisclosureLink.ts", "useDisclosureLink");
 const code = {
   DeleteAccountScreen: compile("../app/settings/delete-account.tsx", "DeleteAccountScreen"),
   AIConsentSheet: compile("../components/AIConsentSheet.tsx", "AIConsentSheet"),
@@ -109,7 +110,8 @@ function screen(name: Screen) {
     ...Object.fromEntries(["Modal", "ScrollView", "Text", "View", "Button", "GlassCard", "Icon", "Input", "Pressable",
       "BackHeader", "MeshBackground"].map(value => [value, value])),
   };
-  runInNewContext(code[name], context);
+  Object.assign(context.useAppStore, { subscribe: app.useAppStore.subscribe, getState: app.useAppStore.getState });
+  runInNewContext(disclosure + "\n" + code[name], context);
   const render = () => {
     stateSlot = 0; refSlot = 0; effectSlot = 0; pendingEffects = [];
     return context.exports[name === "AIConsentSheet" ? name : "default"]();

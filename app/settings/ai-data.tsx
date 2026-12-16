@@ -9,7 +9,8 @@ import { MeshBackground } from "../../components/MeshBackground";
 import { AI_PROVIDERS } from "../../components/AIConsentSheet";
 import { api, SessionChangedError } from "../../lib/api";
 import { t, formatDate } from "../../lib/i18n";
-import { openExternalUrl } from "../../lib/safeOpenUrl";
+import { useDisclosureLink } from "../../lib/useDisclosureLink";
+import { useNavigation } from "expo-router";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 
 
@@ -26,6 +27,7 @@ export default function AIDataScreen() {
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setAiConsentAt = useAppStore((s) => s.setAiConsentAt);
   const [busy, setBusy] = useState(false);
+  const openPrivacy = useDisclosureLink(useNavigation());
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -109,7 +111,7 @@ export default function AIDataScreen() {
         <Button
           variant="ghost"
           fullWidth
-          onPress={() => openExternalUrl("https://braavolabs.com/privacy")}
+          onPress={openPrivacy}
         >
           {t("consent.privacyLink")}
         </Button>
