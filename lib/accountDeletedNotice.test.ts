@@ -32,6 +32,7 @@ function actualFunction(path: string, name: string) {
   const fn = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name)!;
   return ts.transpileModule(fn.getText(source), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element" } }).outputText;
 }
+const alert = vi.fn();
 const noticeCode = actualFunction("../components/AccountDeletionNotice.tsx", "AccountDeletionNotice");
 const loginCode = actualFunction("../app/(auth)/login.tsx", "LoginScreen");
 function render(code: string, name: string, locale: Locale) {
@@ -42,7 +43,11 @@ function render(code: string, name: string, locale: Locale) {
     useTheme: () => ({ colors: new Proxy({}, { get: (_target, key) => String(key) }) }),
     useReducedMotion: () => true,
     useT: () => t, useLocale: () => locale,
-    useAccountDeletionNotice: (select: (state: ReturnType<typeof useAccountDeletionNotice.getState>) => unknown) => select(useAccountDeletionNotice.getState()),
+    Alert: { alert },
+    useAccountDeletionNotice: Object.assign(
+      (select: (state: ReturnType<typeof useAccountDeletionNotice.getState>) => unknown) => select(useAccountDeletionNotice.getState()),
+      { getState: useAccountDeletionNotice.getState },
+    ),
     dismissAccountDeletionNotice, APPLE_ACCESS_REMOVAL_URL, openExternalUrl,
     useAppStore: (select: (state: ReturnType<typeof useAppStore.getState>) => unknown) => select(useAppStore.getState()),
     useState: (value: unknown) => [value, vi.fn()], useWindowDimensions: () => ({ fontScale: 2 }),
@@ -84,6 +89,43 @@ describe("post-erasure Apple instructions survive private auth cleanup", () => {
       expect(useAppStore.getState().token).toBeNull();
     });
   }
+  it("keeps the notice open and offers a localized retry without repeating deletion", async () => {
+    setLocale("tr", { persist: false });
+    showAccountDeletionNotice(true);
+    const nodes = flatten(render(noticeCode, "AccountDeletionNotice", "tr"));
+    const open = nodes.find(node => node.type === "Button")!.props.onPress;
+    openBrowserAsync.mockRejectedValueOnce(new Error("PRIVATE")).mockResolvedValueOnce({ type: "dismiss" });
+    await Promise.all([open(), open()]);
+    expect(openBrowserAsync).toHaveBeenCalledExactlyOnceWith(APPLE_ACCESS_REMOVAL_URL);
+    expect(alert).toHaveBeenCalledExactlyOnceWith(t("deleteAccount.appleAccessLink"), "Bu bağlantı açılamadı.", [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("common.retry"), onPress: expect.any(Function) },
+    ]);
+    const retry = alert.mock.calls[0][2][1].onPress;
+    await retry();
+    await retry();
+    expect(openBrowserAsync).toHaveBeenCalledTimes(2);
+    expect(alert).toHaveBeenCalledOnce();
+    expect(useAccountDeletionNotice.getState()).toEqual({ appleAccessRemovalRequired: true });
+  });
+
+  it("ignores old help and dismiss actions even when a new notice has the same outcome", async () => {
+    showAccountDeletionNotice(true);
+    const nodes = flatten(render(noticeCode, "AccountDeletionNotice", "en"));
+    const [help, dismiss] = nodes.filter(node => node.type === "Button");
+    openBrowserAsync.mockResolvedValueOnce({ type: "locked" });
+    const pending = help.props.onPress();
+    dismissAccountDeletionNotice();
+    showAccountDeletionNotice(true);
+    await pending;
+    expect(alert).not.toHaveBeenCalled();
+    await help.props.onPress();
+    dismiss.props.onPress();
+    nodes.find(node => node.type === "Modal")!.props.onRequestClose();
+    expect(openBrowserAsync).toHaveBeenCalledOnce();
+    expect(useAccountDeletionNotice.getState()).toEqual({ appleAccessRemovalRequired: true });
+  });
+
   it("non-Apple erasure shows completion without an Apple action", () => {
     showAccountDeletionNotice(false);
     const nodes = flatten(render(noticeCode, "AccountDeletionNotice", "en"));
