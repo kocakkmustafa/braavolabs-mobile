@@ -11,6 +11,7 @@ vi.mock("./secureStorage", () => ({ secureStorage: {
 
 let client: typeof import("./api");
 let app: typeof import("./store");
+let decision: typeof import("./aiConsentDecision");
 let notice: typeof import("./accountDeletionNotice");
 let fetchSpy: ReturnType<typeof vi.fn>;
 type Screen = "DeleteAccountScreen" | "AIConsentSheet" | "AIDataScreen";
@@ -33,13 +34,27 @@ function signIn(owner: "A" | "B", consent: string | null = null) {
   app.useAppStore.getState().setConsentSheetVisible(true);
   app.useAppStore.getState().setChatMessages([{ id: owner, role: "assistant", text: `private-${owner}`, at: 1 }]);
 }
-function compile(path: string, name: Screen | "useDisclosureLink") {
+function compile(path: string, name: Screen | "useDisclosureLink" | "AIConsentGate") {
   const source = ts.createSourceFile(path, readFileSync(new URL(path, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declarations = source.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === name ||
     ts.isVariableStatement(node) && node.declarationList.declarations.some(value => value.name.getText(source) === "AI_PROVIDERS"));
   return ts.transpileModule(declarations.map(node => node.getText(source)).join("\n"), { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element",
   } }).outputText;
+}
+function startProfileRead() {
+  const profile = deferred<Awaited<ReturnType<typeof client.api.me>>>();
+  vi.spyOn(client.api, "me").mockReturnValueOnce(profile.promise);
+  runInNewContext(compile("../app/_layout.tsx", "AIConsentGate") + "\nAIConsentGate()", {
+    ...decision, api: client.api, useAppStore: (select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()),
+    getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
+    useEffect: (effect: () => void) => effect(), AIConsentSheet: "AIConsentSheet", element: () => null,
+  });
+  return async (aiConsentAt: string | null) => {
+    profile.resolve({ aiConsentAt } as Awaited<ReturnType<typeof client.api.me>>);
+    await profile.promise;
+    await Promise.resolve();
+  };
 }
 const disclosure = compile("./useDisclosureLink.ts", "useDisclosureLink");
 const code = {
@@ -58,7 +73,7 @@ function elements(value: unknown): Element[] {
 // and API methods. Only RN primitives/hook scheduling are controlled. Delayed
 // method results isolate the API-resolve -> consumer-commit boundary.
 function screen(name: Screen) {
-  const values: unknown[] = name === "DeleteAccountScreen" ? [{ generation: app.getAuthSessionSnapshot().generation, text: "DELETE" }, false, null] : [false];
+  const values: unknown[] = name === "DeleteAccountScreen" ? [{ generation: app.getAuthSessionSnapshot().generation, text: "DELETE" }, false, null] : [];
   const writes: Array<{ slot: number; value: unknown }> = [];
   const refs: Array<{ current: any }> = [];
   const effects: Array<{ deps: unknown[]; cleanup?: () => void }> = [];
@@ -85,6 +100,11 @@ function screen(name: Screen) {
     errorMessage: () => "delete-safe-error", openExternalUrl: vi.fn(), AI_PROVIDERS: "source provider fixture",
     useNavigation: () => navigation,
     router: { replace, back: vi.fn() }, Alert: { alert }, showAccountDeletionNotice: showNotice,
+    ...decision,
+    useConsentDecision: Object.assign(
+      (select: (s: ReturnType<typeof decision.useConsentDecision.getState>) => boolean) => select(decision.useConsentDecision.getState()),
+      { getState: decision.useConsentDecision.getState },
+    ),
     api: client.api, SessionChangedError: client.SessionChangedError,
     // Session/cleanup ordering is exercised on the non-Apple path; the iOS Apple
     // re-authorization branch (F04) is covered in deleteAccountTruth.test.ts.
@@ -137,6 +157,7 @@ beforeEach(async () => {
   vi.resetModules();
   client = await import("./api");
   app = await import("./store");
+  decision = await import("./aiConsentDecision");
   notice = await import("./accountDeletionNotice");
   await app.useAppStore.persist.rehydrate();
   notice.dismissAccountDeletionNotice();
@@ -283,7 +304,7 @@ describe("delete and consent consumers retain the initiating session at commit",
 
   it.each(["AIConsentSheet", "AIDataScreen"] as const)("%s refuses missing or malformed confirmation and permits retry", async name => {
     const view = screen(name);
-    for (const result of [{}, { aiConsentAt: null }, { aiConsentAt: " " }, { aiConsentAt: true }]) {
+    for (const result of [{}, { aiConsentAt: null }, { aiConsentAt: " " }, { aiConsentAt: true }, { aiConsentAt: "false" }, { aiConsentAt: "2026-02-30T00:00:00Z" }]) {
       fetchSpy.mockResolvedValueOnce(response(result));
       await view.submit();
       expect(app.useAppStore.getState()).toMatchObject({ aiConsentAt: null, consentSheetVisible: true });
@@ -292,6 +313,31 @@ describe("delete and consent consumers retain the initiating session at commit",
     fetchSpy.mockResolvedValueOnce(response({ aiConsentAt: "2026-12-17T00:00:00Z" }));
     await view.submit();
     expect(app.useAppStore.getState().aiConsentAt).toBe("2026-12-17T00:00:00Z");
+  });
+
+  it("does not reinstate revoked consent from an earlier profile read", async () => {
+    signIn("A", "2026-12-15T00:00:00Z");
+    const deliver = startProfileRead();
+    fetchSpy.mockResolvedValue(response({ aiConsentAt: null }));
+    await screen("AIDataScreen").submit();
+    await deliver("2026-12-15T00:00:00Z");
+    expect(app.useAppStore.getState().aiConsentAt).toBeNull();
+  });
+
+  it("does not reopen the prompt after a settings grant when an older profile arrives", async () => {
+    const deliver = startProfileRead();
+    fetchSpy.mockResolvedValue(response({ aiConsentAt: "2026-12-15T00:00:00Z" }));
+    await screen("AIDataScreen").submit();
+    await deliver(null);
+    expect(app.useAppStore.getState()).toMatchObject({ aiConsentAt: "2026-12-15T00:00:00Z", consentSheetVisible: false });
+  });
+
+  it.each(["invalid", "2026-12-15T00:00:00Z"])("validates initial profile consent %s", async value => {
+    app.useAppStore.getState().setConsentSheetVisible(false);
+    await startProfileRead()(value);
+    expect(app.useAppStore.getState()).toMatchObject(value === "invalid"
+      ? { aiConsentAt: null, consentSheetVisible: true }
+      : { aiConsentAt: value, consentSheetVisible: false });
   });
 
   it("requires an explicit null before reporting successful withdrawal", async () => {
@@ -329,17 +375,17 @@ describe("delete and consent consumers retain the initiating session at commit",
     const pending = view.submit();
     view.current().tree.props.onRequestClose();
     expect(app.useAppStore.getState().consentSheetVisible).toBe(true);
-    gate.resolve({ aiConsentAt: "confirmed" });
+    gate.resolve({ aiConsentAt: "2026-12-16T03:00:00Z" });
     await pending;
   });
 
   it.each(["AIConsentSheet", "AIDataScreen"] as const)("%s still grants the current owner's consent", async name => {
-    fetchSpy.mockResolvedValue(response({ aiConsentAt: "server-consent-A" }));
+    fetchSpy.mockResolvedValue(response({ aiConsentAt: "2026-12-15T01:00:00Z" }));
     const view = screen(name);
     await view.submit();
     expect(JSON.parse(fetchSpy.mock.calls[0][1].body)).toEqual({ granted: true });
-    expect(app.useAppStore.getState().aiConsentAt).toBe("server-consent-A");
-    expect(app.useAppStore.getState().consentSheetVisible).toBe(name !== "AIConsentSheet");
+    expect(app.useAppStore.getState().aiConsentAt).toBe("2026-12-15T01:00:00Z");
+    expect(app.useAppStore.getState().consentSheetVisible).toBe(false);
     expect(view.current().button.props.loading).toBe(false);
   });
 
@@ -408,9 +454,9 @@ describe("delete and consent consumers retain the initiating session at commit",
     expect(app.useAppStore.getState()).toEqual(auth);
     expect(view.current().button.props.loading).toBe(false);
     expect(view.alert).toHaveBeenCalledTimes(name === "AIDataScreen" ? 1 : 0);
-    fetchSpy.mockResolvedValueOnce(response({ aiConsentAt: "retried-consent-A" }));
+    fetchSpy.mockResolvedValueOnce(response({ aiConsentAt: "2026-12-16T02:00:00Z" }));
     await view.submit();
-    expect(app.useAppStore.getState().aiConsentAt).toBe("retried-consent-A");
+    expect(app.useAppStore.getState().aiConsentAt).toBe("2026-12-16T02:00:00Z");
   });
 
   it.each(["AIConsentSheet", "AIDataScreen"] as const)("%s lets B start a grant and protects its busy state from A's old finally", async name => {
@@ -428,10 +474,10 @@ describe("delete and consent consumers retain the initiating session at commit",
     expect(view.writes).toHaveLength(writes);
     expect(view.current().button.props.loading).toBe(true);
     expect(app.useAppStore.getState().aiConsentAt).toBeNull();
-    b.resolve({ aiConsentAt: "consent-B" });
+    b.resolve({ aiConsentAt: "2026-12-16T04:00:00Z" });
     await second;
     expect(view.current().button.props.loading).toBe(false);
-    expect(app.useAppStore.getState().aiConsentAt).toBe("consent-B");
+    expect(app.useAppStore.getState().aiConsentAt).toBe("2026-12-16T04:00:00Z");
   });
 
   it.each(surfaces)("%s rejects an already retired render closure before API dispatch", async name => {

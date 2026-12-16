@@ -1,3 +1,4 @@
+import { claimConsentDecision, confirmedConsent, useConsentDecision } from "../lib/aiConsentDecision";
 import { useDisclosureLink } from "../lib/useDisclosureLink";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { Modal, ScrollView, Text, View } from "react-native";
@@ -35,7 +36,7 @@ export function AIConsentSheet() {
   const visible = useAppStore((s) => s.consentSheetVisible);
   const setVisible = useAppStore((s) => s.setConsentSheetVisible);
   const setAiConsentAt = useAppStore((s) => s.setAiConsentAt);
-  const [busy, setBusy] = useState(false);
+  const busy = useConsentDecision(s => s.owner === sessionGeneration);
   const [failed, setFailed] = useState(false);
   const openPrivacy = useDisclosureLink();
   const mounted = useRef(true);
@@ -43,29 +44,44 @@ export function AIConsentSheet() {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  useEffect(() => { setBusy(false); }, [sessionGeneration]);
+
+  const [visit, setVisit] = useState(0);
+  const latestVisit = useRef(0);
+  useEffect(() => useAppStore.subscribe((state, previous) => {
+    if (previous.consentSheetVisible && !state.consentSheetVisible) {
+      setVisit(++latestVisit.current);
+      setFailed(false);
+    }
+  }), []);
+  useEffect(() => { setFailed(false); }, [sessionGeneration]);
+  const current = () => mounted.current && visible && visit === latestVisit.current &&
+    useAppStore.getState().consentSheetVisible && getAuthSessionSnapshot().generation === sessionGeneration;
+  const dismiss = () => {
+    if (current() && useConsentDecision.getState().owner !== sessionGeneration) setVisible(false);
+  };
 
   async function grant() {
-    if (!token || busy) return;
+    if (!token || busy || !current()) return;
     const session = getAuthSessionSnapshot();
     if (!mounted.current || session.token !== token) return;
-    setBusy(true);
+    const release = claimConsentDecision(sessionGeneration, true);
+    if (!release) return;
     setFailed(false);
     try {
       const res = await api.setAiConsent(token, true);
       if (!mounted.current || !isAuthSessionCurrent(session)) return;
-      setAiConsentAt(res.aiConsentAt ?? new Date().toISOString());
+      setAiConsentAt(confirmedConsent(res, true));
       setVisible(false);
     } catch {
       // Preserve the sheet and expose a localized error for retry.
       if (mounted.current && isAuthSessionCurrent(session)) setFailed(true);
     } finally {
-      if (mounted.current && isAuthSessionCurrent(session)) setBusy(false);
+      release();
     }
   }
 
   return (
-    <Modal visible={visible} transparent animationType={reduced ? "none" : "slide"} onRequestClose={() => setVisible(false)}>
+    <Modal visible={visible} transparent animationType={reduced ? "none" : "slide"} onRequestClose={dismiss}>
       <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: "flex-end" }}>
         <GlassCard accessibilityViewIsModal style={{ borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, maxHeight: "86%" }}>
           <ScrollView showsVerticalScrollIndicator={false}>
@@ -116,7 +132,7 @@ export function AIConsentSheet() {
               {t("consent.grant")}
             </Button>
             <View style={{ height: 10 }} />
-            <Button variant="ghost" onPress={() => setVisible(false)} fullWidth>
+            <Button variant="ghost" onPress={dismiss} disabled={busy} fullWidth>
               {t("consent.notNow")}
             </Button>
             <View style={{ height: 14 }} />

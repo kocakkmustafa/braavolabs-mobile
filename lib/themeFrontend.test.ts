@@ -36,7 +36,7 @@ function fixture(file: string, name: string, mode: "light" | "dark" = "light", r
     Haptics: { selectionAsync: vi.fn(async () => {}), impactAsync: vi.fn(async () => {}), ImpactFeedbackStyle: { Light: "light" } },
     compactNumber, barPercentages, validSeries,
   };
-  if (name === "AIConsentSheet") Object.assign(context, { useDisclosureLink: () => vi.fn(), AI_PROVIDERS: "Named providers", useAppStore: (select: any) => select({ token: "synthetic", sessionGeneration: 0, consentSheetVisible: true }), getAuthSessionSnapshot: () => ({ token: "synthetic" }), isAuthSessionCurrent: () => true });
+  if (name === "AIConsentSheet") Object.assign(context, { useConsentDecision: () => false, useDisclosureLink: () => vi.fn(), AI_PROVIDERS: "Named providers", useAppStore: Object.assign((select: any) => select({ token: "synthetic", sessionGeneration: 0, consentSheetVisible: true }), { subscribe: vi.fn() }), getAuthSessionSnapshot: () => ({ token: "synthetic" }), isAuthSessionCurrent: () => true });
   if (name === "ReportOutputBody") Object.assign(context, { REASON_KEYS: ["harmful", "inaccurate", "spam", "other"], useAppStore: (select: any) => select({ token: "synthetic" }) });
   if (name === "AccountDeletionNotice") Object.assign(context, { useAccountDeletionNotice: () => ({ appleAccessRemovalRequired: false }), dismissAccountDeletionNotice: vi.fn() });
   const component = runInNewContext(code, context);
