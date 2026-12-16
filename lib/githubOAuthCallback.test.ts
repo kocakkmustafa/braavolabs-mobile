@@ -3,6 +3,7 @@ import { GITHUB_REDIRECT_URI, validateGithubCallback } from "./githubOAuthCallba
 
 const base = (over: Partial<Parameters<typeof validateGithubCallback>[0]> = {}) => ({
   redirectUri: GITHUB_REDIRECT_URI,
+  url: GITHUB_REDIRECT_URI + "?code=abc&state=s1",
   expectedState: "s1",
   params: { state: "s1", code: "abc" },
   ...over,
@@ -25,7 +26,7 @@ describe("validateGithubCallback", () => {
   });
 
   it.each(["", "   ", "\t\n"])("rejects an empty or whitespace-only code: %j", (code) => {
-    const r = validateGithubCallback(base({ params: { state: "s1", code } }));
+    const r = validateGithubCallback(base({ url: GITHUB_REDIRECT_URI + "?state=s1&code=" + encodeURIComponent(code), params: { state: "s1", code } }));
     expect(r.ok).toBe(false);
   });
 
@@ -42,12 +43,12 @@ describe("validateGithubCallback", () => {
   });
 
   it("returns a padded code as given, without trimming", () => {
-    const r = validateGithubCallback(base({ params: { state: "s1", code: " abc " } }));
+    const r = validateGithubCallback(base({ url: GITHUB_REDIRECT_URI + "?code=%20abc%20&state=s1", params: { state: "s1", code: " abc " } }));
     expect(r).toEqual({ ok: true, code: " abc " });
   });
 
   it("rejects params.error even when no URL is supplied", () => {
-    const r = validateGithubCallback(base({ params: { state: "s1", code: "abc", error: "access_denied" } }));
+    const r = validateGithubCallback(base({ url: undefined, params: { state: "s1", code: "abc", error: "access_denied" } }));
     expect(r.ok).toBe(false);
   });
 

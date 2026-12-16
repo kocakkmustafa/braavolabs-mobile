@@ -32,16 +32,21 @@ export function validateGithubCallback(
   if (!input.expectedState || params.state !== input.expectedState) {
     return fail("GitHub sign-in response did not match the current sign-in");
   }
-  if (input.url) {
-    const base = input.url.split(/[?#]/)[0];
-    if (base !== input.redirectUri) return fail("GitHub sign-in returned to an unexpected address");
-    const hashAt = input.url.indexOf("#");
-    const beforeHash = hashAt === -1 ? input.url : input.url.slice(0, hashAt);
-    const fragment = hashAt === -1 ? "" : input.url.slice(hashAt + 1);
-    const queryAt = beforeHash.indexOf("?");
-    const query = queryAt === -1 ? "" : beforeHash.slice(queryAt + 1);
-    if (new URLSearchParams(query).has("error") || new URLSearchParams(fragment).has("error")) {
-      return fail("GitHub sign-in failed");
+  if (!input.url || !isExpectedGithubRedirect(input.redirectUri) ||
+      input.url.split(/[?#]/)[0] !== input.redirectUri) {
+    return fail("GitHub sign-in returned to an unexpected address");
+  }
+  // Expo merges query and fragment into one object, losing duplicates.
+  // Verify the original browser return before using the decoded fields.
+  const hashAt = input.url.indexOf("#");
+  const beforeHash = hashAt === -1 ? input.url : input.url.slice(0, hashAt);
+  const fragment = new URLSearchParams(hashAt === -1 ? "" : input.url.slice(hashAt + 1));
+  const query = new URLSearchParams(beforeHash.slice(input.redirectUri.length));
+  if (query.has("error") || fragment.has("error")) return fail("GitHub sign-in failed");
+  for (const key of ["state", "code"]) {
+    const values = query.getAll(key);
+    if (values.length !== 1 || values[0] !== params[key] || fragment.has(key)) {
+      return fail("GitHub sign-in response did not match the current sign-in");
     }
   }
   if (!params.code || !params.code.trim()) return fail("GitHub did not return an authorization code");

@@ -50,6 +50,23 @@ describe("GitHub PKCE sign-in", () => {
     fixture.codeVerifier = verifier;
     await expect(oauth.signInWithGithub()).rejects.toMatchObject({ name: "OAuthError", provider: "github", code: "unknown" });
   });
+  it.each([
+    undefined, "", REDIRECT,
+    REDIRECT + "?code=gh-code&state=state-123&state=state-123",
+    REDIRECT + "?code=gh-code&code=gh-code&state=state-123",
+    REDIRECT + "?code=gh-code&state=state-123#state=state-123",
+    REDIRECT + "?state=state-123#code=gh-code",
+    REDIRECT + "?code=other&state=state-123",
+    REDIRECT + "?code=gh-code&state=other",
+  ])("requires one consistent query code and state in the browser return (%j)", async url => {
+    fixture.prompt.mockResolvedValue(success({ code: "gh-code", state: "state-123" }, url));
+    await expect(oauth.signInWithGithub()).rejects.toMatchObject({ name: "OAuthError", code: "unknown" });
+  });
+  it("accepts decoded query fields and unrelated provider metadata", async () => {
+    fixture.prompt.mockResolvedValue(success({ code: "gh-code", state: "state-123" },
+      REDIRECT + "?state=state%2D123&code=gh%2Dcode&scope=user#info=ok"));
+    await expect(oauth.signInWithGithub()).resolves.toMatchObject({ code: "gh-code" });
+  });
   it("rejects a state mismatch", async () => {
     fixture.prompt.mockResolvedValue(success({ code: "gh-code", state: "attacker" }, `${REDIRECT}?code=gh-code&state=attacker`));
     await expect(oauth.signInWithGithub()).rejects.toMatchObject({ name: "OAuthError", code: "unknown" });
