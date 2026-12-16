@@ -476,6 +476,69 @@ describe("run INPUT answers", () => {
   });
 });
 
+describe("run steering lifetime", () => {
+  const composer = (f: ReturnType<typeof fixture>) => f.rerender().find(n => n.type === "SteerComposer")!.props;
+  async function draft() {
+    const f = fixture("run");
+    setAuthSessionAccessor(() => ({ ...f.session }));
+    fetcher.mockResolvedValueOnce(ok(run));
+    await f.load();
+    composer(f).onChange("synthetic guidance");
+    return f;
+  }
+  const accepted = () => ok({ success: true, id: "message" });
+  it("sends once and preserves edits made during delivery", async () => {
+    const f = await draft();
+    fetcher.mockResolvedValue(accepted());
+    const send = composer(f).onSend;
+    const pending = Promise.all([send(), send()]);
+    composer(f).onChange("new draft");
+    await pending;
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(composer(f).value).toBe("new draft");
+    expect(composer(f).busy).toBe(false);
+  });
+
+  for (const stage of ["cloud", "refresh"]) {
+    it.each(["blur", "route", "withdrawn", "renewed", "edit", "completed", "unchanged"])(
+      stage + " checks before sending guidance after %s", async change => {
+        const f = await draft();
+        const update = async () => {
+          if (change === "blur") f.navigation.blur();
+          if (change === "route") f.currentScope.current = "scope-B";
+          if (change === "withdrawn") f.store.aiConsentAt = null;
+          if (change === "renewed") f.store.aiConsentAt = "renewed";
+          if (change === "edit") composer(f).onChange("replacement");
+          if (change === "completed") {
+            fetcher.mockResolvedValueOnce(ok({ ...run, status: "COMPLETED" }));
+            await f.load();
+          }
+          fetcher.mockResolvedValueOnce(accepted());
+        };
+        if (stage === "cloud") {
+          setOfflineModeAccessor(() => true);
+          const pending = composer(f).onSend();
+          await vi.waitFor(() => expect(f.alert).toHaveBeenCalledOnce());
+          await update();
+          f.alert.mock.calls[0][2][1].onPress();
+          await pending;
+        } else {
+          fetcher.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) });
+          setApiRefreshHook(async () => {
+            await update();
+            return f.session.token = "rotated";
+          });
+          await composer(f).onSend();
+          expect(f.session.token).toBe("rotated");
+        }
+        const posts = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/steer"));
+        expect(posts).toHaveLength(Number(stage === "refresh") + Number(change === "unchanged"));
+        expect(f.notification).toHaveBeenCalledTimes(Number(change === "unchanged"));
+        if (change === "unchanged") expect(composer(f).value).toBe("");
+      });
+  }
+});
+
 describe("server-run stop source flow", () => {
   const stopButton = (f: ReturnType<typeof fixture>) => f.rerender().find(n => n.type === "Button" && n.children.includes(t("runDetail.stop")));
   const confirmation = (f: ReturnType<typeof fixture>) => f.alert.mock.calls.at(-1)![2].find((button: { style: string }) => button.style === "destructive");
