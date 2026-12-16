@@ -605,6 +605,18 @@ describe("canonical mobile catalog", () => {
     expect(verifyIap).not.toHaveBeenCalled();
   });
 
+  it("normalizes legacy uncoded checkout cancellation at the native boundary", async () => {
+    const { result } = await dispatchIndividualPurchase();
+    iapMock.emitPurchaseError({ productId: INDIVIDUAL_PACKAGE.productId, message: "User cancelled" });
+    await expect(result).rejects.toMatchObject({ code: "user-cancelled" });
+  });
+
+  it("never normalizes a coded network error as cancellation based on its message", async () => {
+    const { result } = await dispatchIndividualPurchase();
+    iapMock.emitPurchaseError({ code: "network-error", productId: INDIVIDUAL_PACKAGE.productId, message: "Purchase canceled" });
+    await expect(result).rejects.not.toMatchObject({ code: "user-cancelled" });
+  });
+
   it("settles a canceled purchase from purchaseErrorListener without finishing", async () => {
     const { result: pending } = await dispatchIndividualPurchase();
     iapMock.emitPurchaseError({
