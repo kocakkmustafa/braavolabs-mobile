@@ -57,7 +57,7 @@ function elements(value: unknown): Element[] {
 // and API methods. Only RN primitives/hook scheduling are controlled. Delayed
 // method results isolate the API-resolve -> consumer-commit boundary.
 function screen(name: Screen) {
-  const values: unknown[] = name === "DeleteAccountScreen" ? ["DELETE", false, null] : [false];
+  const values: unknown[] = name === "DeleteAccountScreen" ? [{ generation: app.getAuthSessionSnapshot().generation, text: "DELETE" }, false, null] : [false];
   const writes: Array<{ slot: number; value: unknown }> = [];
   const refs: Array<{ current: any }> = [];
   const effects: Array<{ deps: unknown[]; cleanup?: () => void }> = [];
@@ -269,7 +269,7 @@ describe("delete and consent consumers retain the initiating session at commit",
     const auth = app.useAppStore.getState();
     await view.submit();
     expect(app.useAppStore.getState()).toEqual(auth);
-    expect(view.values).toEqual(["DELETE", false, "delete-safe-error"]);
+    expect(view.values).toEqual([{ generation: app.getAuthSessionSnapshot().generation, text: "DELETE" }, false, "delete-safe-error"]);
     expect(view.replace).not.toHaveBeenCalled();
     expect(view.showNotice).not.toHaveBeenCalled();
     fetchSpy.mockResolvedValueOnce(response({ success: true }));

@@ -134,7 +134,7 @@ function harness(locale: Locale = "en", os: PlatformName = "ios", options: Optio
   if (token) useAppStore.getState().setAuth(token, "synthetic-tenant", { id: "synthetic-user", email: "fixture@example.invalid", name: "Fixture" });
   else useAppStore.getState().clearAuth();
   const calls: unknown[][] = [];
-  const state: unknown[] = [options.confirm ?? "", options.loading ?? false, options.error ?? null];
+  const state: unknown[] = [{ generation: getAuthSessionSnapshot().generation, text: options.confirm ?? "" }, options.loading ?? false, options.error ?? null];
   let cursor = 0;
   const deleteAccount = vi.fn(async (token: string, ..._apple: unknown[]) => {
     calls.push(["deleteAccount", token]);
@@ -316,9 +316,8 @@ describe("actual delete-account handler with state, auth, router and API spies",
     expect(h.replace).not.toHaveBeenCalled();
     resolve();
     await pending;
-    expect(h.current().button.props.disabled).toBe(false);
+    expect(h.current().button.props.disabled).toBe(true); // Signed out.
     expect(h.calls.filter(call => call[0] !== "setState").map(call => call[0])).toEqual(["me", "deleteAccount", "clearAuth", "replace"]);
-    // No invented handler-level mutex: production's in-flight guard is disabled.
   });
   it("actual Input callback updates confirmation before action can be used", () => {
     const h = harness("tr");
