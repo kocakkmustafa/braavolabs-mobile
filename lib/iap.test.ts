@@ -222,6 +222,27 @@ beforeEach(() => {
   getIapEntitlement.mockResolvedValue({ effectiveTier: "INDIVIDUAL" });
 });
 
+describe("Plans intent before native dispatch", () => {
+  it.each(["purchase", "restore"])("drops detached %s and releases the operation lock", async action => {
+    const detached = new Error("detached");
+    let active = true;
+    const check = () => { if (!active) throw detached; };
+    if (action === "purchase") iapMock.requestPurchase.mockRejectedValueOnce(new Error("unexpected dispatch"));
+    iapMock.getAvailablePurchases.mockResolvedValue([]);
+    const pending = action === "purchase"
+      ? purchasePackage("token", "ios", INDIVIDUAL_PACKAGE, check)
+      : restorePurchases("token", "ios", check);
+    active = false;
+    await expect(pending).rejects.toBe(detached);
+    expect(iapMock.requestPurchase).not.toHaveBeenCalled();
+    expect(iapMock.getAvailablePurchases).not.toHaveBeenCalled();
+    expect(getIapEntitlement).not.toHaveBeenCalled();
+    await restorePurchases("token", "ios");
+    expect(iapMock.getAvailablePurchases).toHaveBeenCalledOnce();
+    iapMock.requestPurchase.mockReset();
+  });
+});
+
 describe("canonical mobile catalog", () => {
   it("offers exactly the approved Individual monthly identity", () => {
     expect(NEW_SALE_SUBSCRIPTION_SKUS).toEqual(["com.braavolabs.individual.monthly"]);
