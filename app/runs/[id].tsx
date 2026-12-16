@@ -17,7 +17,7 @@ import {
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer } from "../../lib/decisionQueue";
@@ -428,13 +428,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const { colors } = useTheme();
   const t = useT();
   const navigation = useNavigation();
+  const decisions = getTabDecisions();
   const mounted = useRef(true);
   const blurRevision = useRef(0);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    const unsubscribe = navigation.addListener("blur", () => { blurRevision.current++; });
-    return () => { mounted.current = false; unsubscribe(); };
-  }, [navigation]);
   const accessRevision = useRef(0);
   const [accessAtRender, setAccessAtRender] = useState(0);
   const current = () => mounted.current && currentScope.current === scope && accessRevision.current === accessAtRender;
@@ -453,8 +449,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const [steerMsg, setSteerMsg] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ id: string; text: string; cancelled?: boolean } | null>(null);
   const [busyInput, setBusyInput] = useState<string | null>(null);
-  const [committedInputs, setCommittedInputs] = useState<ReadonlySet<string>>(() => new Set());
-  const committedInputsRef = useRef(committedInputs);
+  const [, refreshAnswers] = useState(0);
   // AI failure explanation (D2)
   const [explain, setExplain] = useState<RunExplanation | null>(null);
   const [explainBusy, setExplainBusy] = useState(false);
@@ -465,6 +460,17 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const stopInFlight = useRef(false);
   const stopRevision = useRef(0);
   const currentRun = useRef<RunDetail | null>(null);
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const unsubscribe = navigation.addListener("blur", () => { blurRevision.current++; });
+    const stopListening = decisions.subscribe(approvalId => {
+      if (!currentRun.current?.approvals?.some(a => a.id === approvalId)) return;
+      setDraft(d => d?.id === approvalId ? null : d);
+      refreshAnswers(value => value + 1);
+    });
+    return () => { mounted.current = false; unsubscribe(); stopListening(); };
+  }, [navigation, decisions]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!token || !id || loadInFlight.current) return;
@@ -525,11 +531,11 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     source?.id === id && isLiveRunStatus(source.status)
       ? source.approvals?.find((a) => a.type === "INPUT" && a.status === "PENDING" && !answered.has(a.id))
       : undefined;
-  const pendingInput = firstInput(run, committedInputs);
-  const currentInput = () => firstInput(currentRun.current, committedInputsRef.current);
+  const pendingInput = firstInput(run, decisions.settled);
+  const currentInput = () => firstInput(currentRun.current, decisions.settled);
   const answer = draft && draft.id === pendingInput?.id ? draft.text : "";
   const checked = checkAnswer(answer);
-  const motionState = runMotion(run?.status, run?.approvals?.some((approval) => approval.status === "PENDING"), Boolean(run?.error));
+  const motionState = runMotion(run?.status, run?.approvals?.some((approval) => approval.status === "PENDING" && !decisions.settled.has(approval.id)), Boolean(run?.error));
   const motionLabel = motionState === "attention"
     ? t("companion.approvalTitle")
     : motionState === "error"
@@ -671,8 +677,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
 
   const submitAnswer = useApprovalDecision({
     scopeKey: scope,
+    shared: decisions,
     captureSession: getAuthSessionSnapshot,
-    isSessionCurrent: (owner) => current() && !!owner.token && isAuthSessionCurrent(owner),
+    isSessionCurrent: (owner) => !!owner.token && isAuthSessionCurrent(owner),
     request: async (approvalId, decision, note) => {
       const owner = getAuthSessionSnapshot();
       const consent = useAppStore.getState().aiConsentAt;
@@ -696,15 +703,10 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
         throw error;
       }
     },
-    onBusy: (approvalId, busy) => setBusyInput((active) => busy ? approvalId : active === approvalId ? null : active),
-    onCommit: (approvalId) => {
-      // A poll that started before the decision must not revive the answered card.
-      const answered = new Set(committedInputsRef.current).add(approvalId);
-      committedInputsRef.current = answered;
-      setCommittedInputs(answered);
-      setDraft((d) => d?.id === approvalId ? null : d);
-      void load();
+    onBusy: (approvalId, busy) => {
+      if (current()) setBusyInput(active => busy ? approvalId : active === approvalId ? null : active);
     },
+    onCommit: () => { void load(); },
     onSuccess: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); },
     onBlocked: () => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -723,7 +725,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       setConsentSheetVisible(true);
       return;
     }
-    return submitAnswer(pendingInput.id, "APPROVED", checked.note);
+    const visit = blurRevision.current;
+    return submitAnswer(pendingInput.id, "APPROVED", checked.note,
+      () => current() && navigation.isFocused() && visit === blurRevision.current);
   };
 
   // ── Header sub-row: running ember dot + run id ──
