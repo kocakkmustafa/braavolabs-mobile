@@ -268,6 +268,71 @@ describe("delete and consent consumers retain the initiating session at commit",
     view.unmount();
   });
 
+  it.each(["AIConsentSheet", "AIDataScreen"] as const)("%s accepts one grant across both controls until confirmation", async name => {
+    const gate = deferred<ConsentResult>();
+    const update = vi.spyOn(client.api, "setAiConsent").mockReturnValue(gate.promise);
+    const view = screen(name);
+    const other = screen(name === "AIConsentSheet" ? "AIDataScreen" : "AIConsentSheet");
+    const press = view.current().button.props.onPress;
+    const pending = [press(), press(), other.submit()];
+    gate.resolve({ aiConsentAt: "2026-12-17T00:00:00Z" });
+    await Promise.all(pending);
+    await press();
+    expect(update).toHaveBeenCalledExactlyOnceWith("A", true);
+  });
+
+  it.each(["AIConsentSheet", "AIDataScreen"] as const)("%s refuses missing or malformed confirmation and permits retry", async name => {
+    const view = screen(name);
+    for (const result of [{}, { aiConsentAt: null }, { aiConsentAt: " " }, { aiConsentAt: true }]) {
+      fetchSpy.mockResolvedValueOnce(response(result));
+      await view.submit();
+      expect(app.useAppStore.getState()).toMatchObject({ aiConsentAt: null, consentSheetVisible: true });
+      expect(view.current().button.props.loading).toBe(false);
+    }
+    fetchSpy.mockResolvedValueOnce(response({ aiConsentAt: "2026-12-17T00:00:00Z" }));
+    await view.submit();
+    expect(app.useAppStore.getState().aiConsentAt).toBe("2026-12-17T00:00:00Z");
+  });
+
+  it("requires an explicit null before reporting successful withdrawal", async () => {
+    signIn("A", "2026-12-15T00:00:00Z");
+    const view = screen("AIDataScreen");
+    for (const result of [{}, { aiConsentAt: "2026-12-16T00:00:00Z" }]) {
+      fetchSpy.mockResolvedValueOnce(response(result));
+      await view.submit();
+      expect(app.useAppStore.getState().aiConsentAt).toBe("2026-12-15T00:00:00Z");
+    }
+    expect(view.alert).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a retired grant even on a new login with the same token", async () => {
+    const view = screen("AIConsentSheet");
+    const press = view.current().button.props.onPress;
+    signIn("B");
+    signIn("A");
+    fetchSpy.mockResolvedValueOnce(response({ aiConsentAt: "old" }));
+    await press();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("cannot grant after Not now or close the sheet during a pending grant", async () => {
+    const view = screen("AIConsentSheet");
+    const { tree, button } = view.current();
+    const close = elements(tree).find(n => n.children.includes("consent.notNow"))!.props.onPress;
+    close();
+    const update = vi.spyOn(client.api, "setAiConsent").mockResolvedValue({ aiConsentAt: "stale" });
+    await button.props.onPress();
+    expect(update).not.toHaveBeenCalled();
+    app.useAppStore.getState().setConsentSheetVisible(true);
+    const gate = deferred<ConsentResult>();
+    update.mockReturnValueOnce(gate.promise);
+    const pending = view.submit();
+    view.current().tree.props.onRequestClose();
+    expect(app.useAppStore.getState().consentSheetVisible).toBe(true);
+    gate.resolve({ aiConsentAt: "confirmed" });
+    await pending;
+  });
+
   it.each(["AIConsentSheet", "AIDataScreen"] as const)("%s still grants the current owner's consent", async name => {
     fetchSpy.mockResolvedValue(response({ aiConsentAt: "server-consent-A" }));
     const view = screen(name);
