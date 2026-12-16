@@ -69,7 +69,7 @@ async function screen(options: { retryable?: boolean; os?: "ios" | "android"; st
   };
   const context = {
     useNavigation: () => navigation, announceCommand: announce,
-    Error,
+    Error, setTimeout, clearTimeout,
     exports: {} as Record<string, () => Element>,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }),
@@ -137,6 +137,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   client.setApiRefreshHook(null); client.setAuthSessionAccessor(null); client.setOfflineModeAccessor(null);
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -448,6 +449,54 @@ describe("Plans empty states never send the user to the web", () => {
   });
 
   const retryButton = (tree: unknown) => elements(tree).find(n => n.type === "Button" && text(n).includes("common.retry"));
+
+  it("offers one retry for a stalled iOS read and ignores the replaced request even before render", async () => {
+    vi.useFakeTimers();
+    const first = deferred<unknown[]>();
+    const form = await screen({ pendingOfferings: first.promise });
+    await vi.advanceTimersByTimeAsync(11999);
+    expect(retryButton(form.render())).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    const slow = form.render();
+    expect(text(slow)).not.toContain("plans.noOfferings");
+    expect(elements(slow).find(n => n.props.accessibilityLabel === "plans.restorePurchases")!.props.disabled).toBe(false);
+    const retry = retryButton(slow);
+    expect(retry).toBeDefined();
+    form.listOfferings.mockResolvedValueOnce([pkg]);
+    retry!.props.onPress();
+    retry!.props.onPress();
+    first.resolve([]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(form.render())).not.toContain("plans.noOfferings");
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(elements(form.render()).some(n => n.type === "TierCard")).toBe(true);
+    expect(form.listOfferings).toHaveBeenCalledTimes(2);
+    expect(form.purchasePackage).not.toHaveBeenCalled();
+    expect(form.restorePurchases).not.toHaveBeenCalled();
+  });
+
+  it("accepts a slow response without a retry and retires the delayed retry button", async () => {
+    vi.useFakeTimers();
+    const first = deferred<unknown[]>();
+    const form = await screen({ pendingOfferings: first.promise });
+    await vi.advanceTimersByTimeAsync(12000);
+    const retry = retryButton(form.render());
+    expect(retry).toBeDefined();
+    first.resolve([pkg]);
+    await vi.advanceTimersByTimeAsync(0);
+    retry!.props.onPress();
+    expect(elements(form.render()).some(n => n.type === "TierCard")).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(form.listOfferings).toHaveBeenCalledOnce();
+  });
+
+  it("clears the pending iOS retry timer on unmount", async () => {
+    vi.useFakeTimers();
+    const form = await screen({ pendingOfferings: deferred<unknown[]>().promise });
+    expect(vi.getTimerCount()).toBe(1);
+    form.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 
   it("retries an empty iOS catalogue once, keeping restore available without opening billing", async () => {
     const form = await screen({ offerings: [] });
