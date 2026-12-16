@@ -114,7 +114,7 @@ async function screen(options: { retryable?: boolean; os?: "ios" | "android"; st
     await new Promise(resolve => setTimeout(resolve, 0));
     return { tree: render(false), openExternalUrl: context.openExternalUrl as ReturnType<typeof vi.fn> };
   }
-  return { render, ensureIapReady: context.ensureIapReady, controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
+  return { render, listOfferings: context.listOfferings, ensureIapReady: context.ensureIapReady, controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
 }
 
 beforeEach(async () => {
@@ -305,12 +305,61 @@ describe("Plans empty states never send the user to the web", () => {
     expect(links(tree)).toBe(3);
   });
 
-  it("iOS with IAP ready but no offering loaded shows plain load-failure text, no button", async () => {
+  it("iOS with IAP ready but no offering loaded shows load-failure text without a store link", async () => {
     const form = await screen({ offerings: [] });
     const { tree } = await form.settled();
     expect(text(tree)).toContain("plans.noOfferings");
     expect(storeButton(tree)).toBeUndefined();
     expect(elements(tree).some(node => node.type === "TierCard")).toBe(false);
+  });
+
+  const retryButton = (tree: unknown) => elements(tree).find(n => n.type === "Button" && text(n).includes("common.retry"));
+
+  it("retries an empty iOS catalogue once, keeping restore available without opening billing", async () => {
+    const form = await screen({ offerings: [] });
+    const retry = retryButton((await form.settled()).tree);
+    expect(retry).toBeDefined();
+    const pending = deferred<unknown[]>();
+    form.listOfferings.mockReturnValueOnce(pending.promise);
+    retry!.props.onPress();
+    retry!.props.onPress();
+    form.render();
+    const loading = (await form.settled()).tree;
+    expect(retryButton(loading)).toBeUndefined();
+    expect(elements(loading).some(n => n.type === "Skeleton")).toBe(true);
+    expect(elements(loading).find(n => n.props.accessibilityLabel === "plans.restorePurchases")!.props.disabled).toBe(false);
+    pending.resolve([pkg]);
+    const done = await form.settled();
+    expect(elements(done.tree).some(n => n.type === "TierCard")).toBe(true);
+    retry!.props.onPress();
+    form.render();
+    await form.settled();
+    expect(form.listOfferings).toHaveBeenCalledTimes(2);
+    expect(form.purchasePackage).not.toHaveBeenCalled();
+    expect(form.restorePurchases).not.toHaveBeenCalled();
+    expect(done.openExternalUrl).not.toHaveBeenCalled();
+  });
+
+  it("offers a fresh retry after another empty iOS response", async () => {
+    const form = await screen({ offerings: [] });
+    for (let i = 0; i < 2; i++) {
+      const retry = retryButton((await form.settled()).tree);
+      expect(retry).toBeDefined();
+      retry!.props.onPress();
+      form.render();
+    }
+    await form.settled();
+    expect(form.listOfferings).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["login", "unmount"])("ignores detached connection retry after %s", async boundary => {
+    const form = await screen({ status: "UNAVAILABLE", retryable: true });
+    const retry = retryButton((await form.settled()).tree)!;
+    if (boundary === "login") signIn("B");
+    else form.unmount();
+    const writes = form.writes.length;
+    retry.props.onPress();
+    expect(form.writes).toHaveLength(writes);
   });
 
   it.each(["ios", "android"] as const)("%s keeps the loading skeleton while offerings are still loading (no false empty-state flash)", async os => {

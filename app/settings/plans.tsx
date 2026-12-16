@@ -241,6 +241,7 @@ export default function PlansScreen() {
   const t = useT();
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const [connectionAttempt, setConnectionAttempt] = useState(0);
+  const latestAttempt = useRef(0);
   const [canRetry, setCanRetry] = useState(false);
   const [status, setStatus] = useState<IapStatus>("INITIALIZING");
   const [packages, setPackages] = useState<OfferingPackage[]>([]);
@@ -357,6 +358,15 @@ export default function PlansScreen() {
     packageCount: packages.length,
     offeringsLoaded,
   });
+  const retryPlans = () => {
+    if (!mounted.current || latestAttempt.current !== connectionAttempt ||
+        getAuthSessionSnapshot().generation !== sessionGeneration || inFlight.current) return;
+    // Consume the displayed action synchronously, even before the next render.
+    latestAttempt.current++;
+    if (status !== "READY") setStatus("INITIALIZING");
+    setOfferingsLoaded(false);
+    setConnectionAttempt(latestAttempt.current);
+  };
   const showAutoRenewLegal = !("showAutoRenewLegal" in view) || view.showAutoRenewLegal;
 
   return (
@@ -441,11 +451,7 @@ export default function PlansScreen() {
               <Button
                 variant="ghost"
                 fullWidth
-                onPress={() => {
-                  setStatus("INITIALIZING");
-                  setOfferingsLoaded(false);
-                  setConnectionAttempt((attempt) => attempt + 1);
-                }}
+                onPress={retryPlans}
               >
                 {t("common.retry")}
               </Button>
@@ -477,6 +483,9 @@ export default function PlansScreen() {
             >
               {t("plans.noOfferings")}
             </Text>
+            <Button variant="ghost" fullWidth disabled={restoring || loadingId !== null} onPress={retryPlans}>
+              {t("common.retry")}
+            </Button>
           </GlassCard>
         )}
 
