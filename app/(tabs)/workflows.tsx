@@ -1,10 +1,10 @@
 import { useTheme } from "../../lib/useTheme";
-import { ReactNode, useCallback, useRef, useState } from "react";
+import { ReactNode, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
-import { useAppStore } from "../../lib/store";
+import { useNavigation, useRouter } from "expo-router";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, type Pipeline, type Run } from "../../lib/api";
 import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
 import { withOfflineFallback } from "../../lib/offlineFallback";
@@ -44,7 +44,14 @@ const RUN_DOT: Record<string, DotStatus> = {
 
 // ─── screen ───────────────────────────────────────────────────────────────────
 
-export default function WorkflowsScreen() {
+export default function WorkflowsRoute() {
+  const generation = useAppStore((s) => s.sessionGeneration);
+  const tenant = useAppStore((s) => s.tenantId);
+  const user = useAppStore((s) => s.user?.id);
+  return <WorkflowsScreen key={JSON.stringify([generation, tenant, user])} />;
+}
+
+function WorkflowsScreen() {
   const { colors, gradients } = useTheme();
   const RUN_DOT_COLOR: Record<string, string> = {
     RUNNING: colors.statusRunning,  // ember
@@ -59,6 +66,7 @@ export default function WorkflowsScreen() {
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
   const router = useRouter();
+  const navigation = useNavigation();
 
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -71,8 +79,30 @@ export default function WorkflowsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   // Keep a synchronous lock as well as visual state: two taps can arrive
   // before React rerenders with the new triggeringId.
-  const triggerInFlight = useRef(false);
+  const triggerInFlight = useRef<{ id: string; companyId: string; valid: boolean } | null>(null);
   const [triggeringId, setTriggeringId] = useState<string | null>(null);
+
+  const [owner] = useState(getAuthSessionSnapshot);
+  const visibleRows = useRef<Pipeline[] | null>(null);
+
+  // Retire the prompt even if the user returns before confirming. Keep the
+  // synchronous lock until the pending operation has actually settled.
+  useLayoutEffect(() => {
+    const invalidate = () => {
+      if (triggerInFlight.current) triggerInFlight.current.valid = false;
+    };
+    const unsubscribe = navigation.addListener("blur", invalidate);
+    return () => { invalidate(); unsubscribe(); };
+  }, [navigation, aiConsentAt]);
+
+  useLayoutEffect(() => {
+    visibleRows.current = pipelines;
+    const pending = triggerInFlight.current;
+    if (pending && !pipelines.some(p => p.id === pending.id && p.companyId === pending.companyId)) {
+      pending.valid = false;
+    }
+    return () => { visibleRows.current = null; };
+  }, [pipelines]);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -109,33 +139,56 @@ export default function WorkflowsScreen() {
   // including a cloud retry after the user has considered the offline prompt.
   const triggerPipelineRun = useCallback(
     async (p: Pipeline) => {
-      if (!token || triggerInFlight.current) return;
+      const { id, companyId } = p;
+      if (!id || !companyId || triggerInFlight.current || !navigation.isFocused() ||
+          !isAuthSessionCurrent(owner) || !visibleRows.current?.includes(p)) return;
       // Apple 5.1.2(i): explicit consent before a run can send workspace
       // data to a third-party AI provider.
-      if (aiConsentAt === null) {
+      const consent = useAppStore.getState().aiConsentAt;
+      if (!consent) {
         setConsentSheetVisible(true);
         return;
       }
-      triggerInFlight.current = true;
-      setTriggeringId(p.id);
+      const attempt = { id, companyId, valid: true };
+      const eligible = () => attempt.valid && navigation.isFocused() &&
+        isAuthSessionCurrent(owner) && useAppStore.getState().aiConsentAt === consent;
+      triggerInFlight.current = attempt;
+      setTriggeringId(id);
       try {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         const outcome = await withOfflineFallback(async (opts) => {
-          const fresh = await api.getPipeline(token, p.id);
-          const blockKey = getCompanyRunBlockKey(fresh?.company?.status);
-          if (blockKey !== null) {
-            Alert.alert(t("common.error"), t(blockKey));
-            return null;
+          const readToken = useAppStore.getState().token;
+          if (!readToken || !eligible()) return null;
+          try {
+            const fresh = await api.getPipeline(readToken, id);
+            const sendToken = useAppStore.getState().token;
+            if (!sendToken || !eligible()) return null;
+            const blockKey = fresh?.id === id && fresh.companyId === companyId
+              ? getCompanyRunBlockKey(fresh.company?.status)
+              : "workflowDetail.companyUnavailable";
+            if (blockKey !== null) {
+              Alert.alert(t("common.error"), t(blockKey));
+              return null;
+            }
+            const run = await api.triggerRun(sendToken, id, undefined, opts);
+            // Same route contract as workflow detail. Never retry a POST
+            // just because its acknowledgement was missing or malformed.
+            const runId = run?.id;
+            if (typeof runId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(runId)) {
+              throw new Error("Invalid run acknowledgement");
+            }
+            return runId;
+          } catch (e) {
+            // A late offline error must not open a prompt on another tab.
+            if (!eligible()) return null;
+            throw e;
           }
-          return api.triggerRun(token, p.id, undefined, opts);
         });
-        if (!outcome.ran || outcome.result === null) return;
-        const run = outcome.result;
+        if (!eligible() || !outcome.ran || outcome.result === null) return;
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        if (run?.id) {
-          router.push(`/runs/${run.id}`);
-        }
+        router.push(`/runs/${outcome.result}`);
       } catch (e) {
+        if (!eligible()) return;
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         Alert.alert(
           t("common.error"),
@@ -144,11 +197,11 @@ export default function WorkflowsScreen() {
             : errorMessage(e, t("workflows.startRunFailed")),
         );
       } finally {
-        triggerInFlight.current = false;
-        setTriggeringId(null);
+        triggerInFlight.current = null;
+        if (visibleRows.current) setTriggeringId(null);
       }
     },
-    [token, router, aiConsentAt, setConsentSheetVisible, t],
+    [navigation, owner, router, setConsentSheetVisible, t],
   );
 
   // Was `status === RUNNING|ACTIVE`, which no endpoint ever sends — the

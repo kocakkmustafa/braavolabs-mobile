@@ -3,6 +3,10 @@ import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
+import { SUPPORTED_LOCALES, setLocale, t, errorMessage, type Locale } from "./i18n";
+import { ApiError, OfflineBlockedError } from "./api";
+import { getCompanyRunBlockKey } from "./companyLifecycle";
+import { withOfflineFallback } from "./offlineFallback";
 
 const native = vi.hoisted(() => ({ alert: vi.fn() }));
 vi.mock("react-native", () => ({
@@ -13,10 +17,6 @@ vi.mock("react-native", () => ({
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn(), setItem: vi.fn() },
 }));
-import { SUPPORTED_LOCALES, setLocale, t, errorMessage, type Locale } from "./i18n";
-import { ApiError, OfflineBlockedError } from "./api";
-import { getCompanyRunBlockKey } from "./companyLifecycle";
-import { withOfflineFallback } from "./offlineFallback";
 
 const raw = readFileSync(new URL("../app/(tabs)/workflows.tsx", import.meta.url), "utf8");
 const source = ts.createSourceFile("workflows.tsx", raw, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
