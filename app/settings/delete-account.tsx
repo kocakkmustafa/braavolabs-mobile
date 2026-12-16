@@ -31,7 +31,15 @@ export default function DeleteAccountScreen() {
   const token = useAppStore((s) => s.token);
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const clearAuth = useAppStore((s) => s.clearAuth);
-  const [confirm, setConfirm] = useState("");
+  const [draft, setDraft] = useState({ generation: sessionGeneration, text: "" });
+  const latest = useRef(draft);
+  const pending = useRef<number | null>(null);
+  const confirm = draft.generation === sessionGeneration ? draft.text : "";
+  const setConfirm = (text: string) => {
+    if (getAuthSessionSnapshot().generation !== sessionGeneration || pending.current === sessionGeneration) return;
+    latest.current = { generation: sessionGeneration, text };
+    setDraft(latest.current);
+  };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
@@ -54,7 +62,9 @@ export default function DeleteAccountScreen() {
   const onDelete = async () => {
     if (!ready || !token) return;
     const session = getAuthSessionSnapshot();
-    if (!mounted.current || session.token !== token) return;
+    if (!mounted.current || session.token !== token || session.generation !== sessionGeneration ||
+        latest.current !== draft || pending.current === sessionGeneration || loading) return;
+    pending.current = sessionGeneration;
     setLoading(true);
     setError(null);
     try {
@@ -83,6 +93,7 @@ export default function DeleteAccountScreen() {
       if (!mounted.current || !isAuthSessionCurrent(session) || err instanceof SessionChangedError) return;
       setError(errorMessage(err, t("deleteAccount.error")));
     } finally {
+      if (pending.current === sessionGeneration) pending.current = null;
       if (mounted.current && isAuthSessionCurrent(session)) setLoading(false);
     }
   };
@@ -122,6 +133,8 @@ export default function DeleteAccountScreen() {
             {t("deleteAccount.typeToConfirm", { word: t("deleteAccount.confirmPlaceholder") })}
           </Text>
           <Input
+            key={sessionGeneration}
+            editable={!loading}
             value={confirm}
             onChangeText={setConfirm}
             autoCapitalize="characters"
