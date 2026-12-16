@@ -1,0 +1,73 @@
+import { useCallback, useLayoutEffect, useRef } from "react";
+import { useNavigation } from "expo-router";
+import { api, type Approval } from "./api";
+import type { ApprovalDecision } from "./approvalDecision";
+import { approvalCardKind } from "./decisionQueue";
+import { withOfflineFallback } from "./offlineFallback";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
+import { useApprovalDecision, type DecisionFeedback } from "./useApprovalDecision";
+
+export function approvalAccessDenied(error: unknown): boolean {
+  return !!error && typeof error === "object" && "status" in error && (error.status === 401 || error.status === 403);
+}
+
+/** Bind the native confirmation to the exact pending card the operator saw. */
+export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeedback) {
+  const navigation = useNavigation();
+  const generation = useAppStore(s => s.sessionGeneration);
+  const visit = useRef(0);
+  const visible = useRef(new Map<string, { content: string }>());
+  useLayoutEffect(() => {
+    const retire = () => { visit.current++; };
+    const unsubscribe = navigation.addListener("blur", retire);
+    return () => { retire(); unsubscribe(); };
+  }, [navigation, generation]);
+
+  useLayoutEffect(() => {
+    // An unchanged poll keeps its identity. Removal and reappearance start a new one.
+    const next = new Map<string, { content: string }>();
+    for (const card of cards) {
+      if (card.status !== "PENDING") continue;
+      const content = JSON.stringify(card);
+      const previous = visible.current.get(card.id);
+      next.set(card.id, previous?.content === content ? previous : { content });
+    }
+    visible.current = next;
+  }, [cards]);
+
+  // A refresh can resume between a poll response and React's commit. Retire
+  // stale cards immediately, but only a committed render may enable new ones.
+  const reconcile = useCallback((rows: Approval[], partial = false) => {
+    const incoming = new Map(rows.map(row => [row.id, row]));
+    for (const [id, entry] of visible.current) {
+      const row = incoming.get(id);
+      if (row ? JSON.stringify(row) !== entry.content : !partial) visible.current.delete(id);
+    }
+  }, []);
+
+  const submit = useApprovalDecision({
+    ...feedback,
+    scopeKey: generation,
+    captureSession: getAuthSessionSnapshot,
+    isSessionCurrent: owner => !!owner.token && isAuthSessionCurrent(owner),
+    request: (id, decision, note, eligible) => withOfflineFallback(opts => {
+      const { token } = getAuthSessionSnapshot();
+      if (!token || !eligible()) throw new Error("Approval no longer available");
+      return api.decideApproval(token, id, decision, note, { ...opts, canReplayAfterRefresh: eligible });
+    }),
+  });
+
+  const prepareDecision = (id: string, decision: ApprovalDecision, note?: string) => {
+    const card = cards.find(row => row.id === id);
+    const original = visible.current.get(id);
+    const revision = visit.current;
+    const consent = useAppStore.getState().aiConsentAt;
+    const valid = card && original && original.content === JSON.stringify(card) &&
+      approvalCardKind(card) === (note === undefined ? "decide" : "answer") && navigation.isFocused();
+    const eligible = () => !!valid && visit.current === revision && navigation.isFocused() &&
+      visible.current.get(id) === original &&
+      (note === undefined || (!!consent && useAppStore.getState().aiConsentAt === consent));
+    return () => submit(id, decision, note, eligible);
+  };
+  return { prepareDecision, reconcile };
+}

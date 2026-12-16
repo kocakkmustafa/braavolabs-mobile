@@ -16,7 +16,15 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
     aiConsentAt: h.aiConsentAt === undefined ? "2026-01-01T00:00:00Z" : h.aiConsentAt,
     setConsentSheetVisible: (visible: boolean) => { h.calls.push(["consent", visible]); } });
   const same = (a: any[], b: any[]) => a?.length === b?.length && a.every((x, i) => Object.is(x, b[i]));
+  const navigation = {
+    isFocused: () => h.focused !== false,
+    addListener: (event: string, fn: () => void) => {
+      if (event === "blur") h.blur = fn;
+      return () => { h.blur = undefined; };
+    },
+  };
   const hooks = {
+    useLayoutEffect(fn: any, deps: any[]) { hooks.useEffect(fn, deps); },
     useState(initial: any) {
       const i = stateCursor++;
       if (!(i in h.states)) h.states[i] = typeof initial === "function" ? initial() : initial;
@@ -36,10 +44,14 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
   const t = (key: string, args?: any) => key + (args?.reason ? ": " + args.reason : "");
   const current = (snap: any) => snap.revision === h.session.revision && snap.generation === h.session.generation && snap.tenantId === h.session.tenantId && snap.userId === h.session.userId;
   const store = Object.assign((selector: any) => selector(state()), { getState: state });
+  const approvalRows = () => {
+    if (h.approvalError) throw h.approvalError;
+    return h.approvalList ?? [h.row];
+  };
   const api: any = {
-    decideApproval: async (...args: any[]) => { h.calls.push(["post", ...args]); if (h.reject) throw h.reject; return await (h.pending ?? h.response); },
-    listApprovals: async () => h.approvalList ?? [h.row],
-    inboxApprovalGroups: async () => ({ groups: [{ runId: h.row.runId, runTitle: "Synthetic run", approvals: [h.row] }], nextCursor: null }),
+    decideApproval: async (...args: any[]) => { h.calls.push(["post", ...args]); if (h.decideApi) return h.decideApi(...args); if (h.reject) throw h.reject; return await (h.pending ?? h.response); },
+    listApprovals: async () => approvalRows(),
+    inboxApprovalGroups: async () => ({ groups: [{ runId: h.row.runId, runTitle: "Synthetic run", approvals: approvalRows() }], nextCursor: h.nextCursor ?? null }),
     inboxRuns: async (...args: any[]) => { h.calls.push(["runs", args[1], args[2] ?? null]); return { runs: [], nextCursor: null }; },
     listApprovalsPage: async (...args: any[]) => {
       h.calls.push(["history", args[1], args[2] ?? null]);
@@ -61,7 +73,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name === "next-intl") return { useTranslations: () => t };
       if (name === "react-native") return new Proxy({ Alert: { alert: (...args: any[]) => h.alerts.push(args) }, useWindowDimensions: () => ({ fontScale: 1 }) }, { get: (obj: any, k: any) => k in obj ? obj[k] : String(k) });
       if (name === "expo-haptics") return { NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" }, notificationAsync: (kind: string) => { h.feedback.push(kind); }, impactAsync() {}, selectionAsync() {} };
-      if (name === "expo-router") return { useRouter: () => ({ push: (target: string) => { h.calls.push(["push", target]); }, replace() {} }) };
+      if (name === "expo-router") return { useNavigation: () => navigation, useRouter: () => ({ push: (target: string) => { h.calls.push(["push", target]); }, replace() {} }) };
       if (name.endsWith("/api")) return { api, isCanonicalPaidPlan: () => false };
       if (name.endsWith("/store")) return { useAppStore: store, captureAuthSession: () => ({ ...h.session }), getAuthSessionSnapshot: () => ({ ...h.session }), isAuthSessionCurrent: current };
       if (name.endsWith("/useAuthGuard")) return { useAuthGuard: () => ({ token: h.session.token, hydrated: true }) };
@@ -73,7 +85,10 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
           : fallback ?? "common.serverError")
         : error?.message ?? fallback };
       if (name.endsWith("/sounds")) return { sounds: { success: () => h.feedback.push("success"), click: () => h.feedback.push("click"), error: () => h.feedback.push("error") } };
-      if (name.endsWith("/offlineFallback")) return { withOfflineFallback: async (fn: any) => h.offlineDeclined ? { ran: false } : { ran: true, result: await fn() } };
+      if (name.endsWith("/offlineFallback")) return {
+        withOfflineFallback: (fn: any) => h.withOfflineFallback ? h.withOfflineFallback(fn)
+          : h.offlineDeclined ? Promise.resolve({ ran: false }) : fn().then((result: unknown) => ({ ran: true, result })),
+      };
       if (name.endsWith("/useFocusPoll")) return { useFocusPoll: (fn: any) => { h.polls = [fn]; return { lastUpdated: null }; } };
       if (name.endsWith("/activity")) return { filterActivity: (rows: any) => rows };
       if (name.endsWith("/format")) return new Proxy({ currency: () => "$0" }, { get: (obj: any, key: any) => key in obj ? obj[key] : () => "U" });
@@ -81,7 +96,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       // Build constant of BRA-241 (lib/decisionQueueConfig.ts): the test switches it per run with h.decisionQueueV2.
       if (name.endsWith("/decisionQueueConfig")) return { get DECISION_QUEUE_V2() { return h.decisionQueueV2 === true; } };
       // These are production decision modules, deliberately NOT mocked.
-      if (/\/(approvalDecision|useApprovalDecision|inboxModel|decisionQueue|workspaceEmptyState)$/.test(name)) {
+      if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|workspaceEmptyState)$/.test(name)) {
         const absolute = resolve(dirname(path), name + ".ts");
         if (!existsSync(absolute)) throw new Error("Missing production helper: " + absolute);
         return load(absolute);
@@ -108,7 +123,10 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
     } else await h.polls[0]();
     h.render(); h.calls = []; h.feedback = []; h.alerts = [];
   };
-  h.decide = (decision = "APPROVED") => {
+  h.loadMore = () => walk(h.tree, (n) => n.props?.children === "inbox.loadMore").props.onPress();
+  h.bucket = (value: string) => walk(h.tree, (n) => Array.isArray(n.props?.options) && n.props?.onChange).props.onChange(value);
+  h.card = () => walk(h.tree, (n) => n.props?.approval?.id === h.row.id);
+  h.decide = (decision = "APPROVED", defer = false) => {
     if (surface === "web") {
       const button = walk(h.tree, (n) => n.type === "button" && n.props?.onClick && JSON.stringify(n.props.children).includes(decision === "APPROVED" ? "app.approvals.approve" : "app.approvals.reject"));
       if (!button) throw new Error("Actual approval button not found");
@@ -119,7 +137,8 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
     if (screen === "queue") card.props.onDecide(decision);
     else (decision === "APPROVED" ? card.props.onApprove : card.props.onDeny)(h.row.id);
     const dialog = h.alerts.at(-1);
-    return dialog[2].find((b: any) => b.onPress && b.style !== "cancel").onPress();
+    const confirm = dialog[2].find((b: any) => b.onPress && b.style !== "cancel").onPress;
+    return defer ? confirm : confirm();
   };
   h.postCount = () => h.calls.filter((c: any[]) => c[0] === "post").length;
   h.rows = () => h.states
