@@ -18,6 +18,54 @@ for (const [name, relative, surface, screen] of targets) {
       h.response = { success: true, decision }; await h.decide(decision);
       expect(h.rows()).toHaveLength(0); expect(h.postCount()).toBe(1); expect(h.text()).not.toContain("handoff");
     });
+    it.each(["APPROVED", "REJECTED", "claimFailed"])("ignores a stale pending row after %s and keeps other approvals", async outcome => {
+      const decision = outcome === "REJECTED" ? outcome : "APPROVED";
+      h.response = { success: true, decision, claimFailed: outcome === "claimFailed" };
+      await h.decide(decision);
+      h.render();
+      expect(h.card()).toBeUndefined();
+      const other = { ...h.row, id: "another" };
+      h.approvalList = [{ ...h.row }, other];
+      await h.polls[0]();
+      h.render();
+      expect(h.card()).toBeUndefined();
+      const first = h.row;
+      h.row = other;
+      expect(h.card()).toBeDefined();
+      h.row = first;
+      h.session.generation++;
+      h.render();
+      await h.polls[0]();
+      h.render();
+      expect(h.card()).toBeDefined();
+    });
+
+    it("retires a delivered decision after blur without stale feedback", async () => {
+      let finish!: (value: unknown) => void;
+      h.pending = new Promise(resolve => { finish = resolve; });
+      const pending = h.decide();
+      h.blur();
+      h.feedback = [];
+      finish({ success: true, decision: "APPROVED" });
+      await pending;
+      h.render();
+      expect(h.feedback).toEqual([]);
+      expect(h.card()).toBeUndefined();
+    });
+
+    if (screen === "queue") it("keeps the next page reachable after deciding the last visible row", async () => {
+      h.nextCursor = "page-two";
+      await h.polls[0]();
+      h.render();
+      await h.decide();
+      h.render();
+      h.row = { ...h.row, id: "next" };
+      h.nextCursor = null;
+      await h.loadMore();
+      h.render();
+      expect(h.card()).toBeDefined();
+    });
+
     it("a second in-flight action and a repeated committed action never re-POST", async () => {
       let finish!: (x: unknown) => void; h.pending = new Promise(resolve => { finish = resolve; });
       const first = h.decide(); const second = h.decide();
