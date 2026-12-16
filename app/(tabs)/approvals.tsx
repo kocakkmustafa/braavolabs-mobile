@@ -123,12 +123,12 @@ export default function ApprovalsScreen() {
   const pendingCount = groups.status === "ready" ? countApprovals(groups.data, skip) : undefined;
   const allPending = groups.status === "ready" ? groups.data.flatMap((g) => g.approvals).filter((a) => !skip?.(a)) : [];
 
-  const { prepareDecision, reconcile } = useTabApprovalDecision(tab === "needs_approval" ? allPending : [], {
+  const { prepareDecision, reconcile, pendingOnly } = useTabApprovalDecision(tab === "needs_approval" ? allPending : [], {
     onBusy: (id, active) => setBusy(previous => active ? { id, generation: sessionGeneration } : previous?.id === id ? null : previous),
-    onCommit: (id) => {
+    onSettled: (id) => {
       setGroups((p) => (p.status === "ready" ? { ...p, data: removeApproval(p.data, id) } : p));
-      void loadRuns(tab, null);
     },
+    onCommit: () => { void loadRuns(tab, null); },
     onSuccess: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); },
     onBlocked: (reason) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -155,7 +155,10 @@ export default function ApprovalsScreen() {
     try {
       const page = await api.inboxApprovalGroups(token, cursor);
       if (seq !== groupsSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
-      const incoming = page.groups.flatMap((g) => g.approvals);
+      const pendingGroups = page.groups
+        .map(group => ({ ...group, approvals: pendingOnly(group.approvals) }))
+        .filter(group => group.approvals.length > 0);
+      const incoming = pendingGroups.flatMap((g) => g.approvals);
       reconcile(incoming, !!cursor || (!reset && groups.status === "ready" && !!groups.paged && !!page.nextCursor));
       if (!cursor) {
         const prevIds = knownPendingIdsRef.current;
@@ -171,13 +174,13 @@ export default function ApprovalsScreen() {
           ? p.data.map(g => ({ ...g, approvals: g.approvals.filter(a => !replaced.has(a.id)) })).filter(g => g.approvals.length)
           : [];
         if (cursor && p.status === "ready" && p.generation === sessionGeneration) {
-          return { status: "ready", generation: sessionGeneration, data: mergeApprovalGroups(retained, page.groups), cursor: page.nextCursor, more: false, moreError: false, paged: true };
+          return { status: "ready", generation: sessionGeneration, data: mergeApprovalGroups(retained, pendingGroups), cursor: page.nextCursor, more: false, moreError: false, paged: true };
         }
         // Poll while "Load more" pages are on screen: refresh the first page in place, keep the loaded pages + cursor.
         if (!cursor && !reset && page.nextCursor && p.status === "ready" && p.generation === sessionGeneration && p.paged) {
-          return { status: "ready", generation: sessionGeneration, data: mergeApprovalGroups(page.groups, retained), cursor: p.cursor, more: false, moreError: false, paged: true };
+          return { status: "ready", generation: sessionGeneration, data: mergeApprovalGroups(pendingGroups, retained), cursor: p.cursor, more: false, moreError: false, paged: true };
         }
-        return { status: "ready", generation: sessionGeneration, data: page.groups, cursor: page.nextCursor, more: false, moreError: false };
+        return { status: "ready", generation: sessionGeneration, data: pendingGroups, cursor: page.nextCursor, more: false, moreError: false };
       });
     } catch (error) {
       if (seq !== groupsSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
@@ -188,7 +191,7 @@ export default function ApprovalsScreen() {
       }
       setGroups((p) => (p.status === "ready" && p.generation === sessionGeneration ? (cursor ? { ...p, more: false, moreError: true } : p) : { status: "error" }));
     }
-  }, [token, sessionGeneration, groups, reconcile]);
+  }, [token, sessionGeneration, groups, reconcile, pendingOnly]);
 
   const loadHistory = useCallback(async (status: HistoryStatus, cursor: string | null) => {
     if (!token) return;
@@ -349,7 +352,7 @@ export default function ApprovalsScreen() {
             ) : groups.status === "error" ? (
               // Never "Caught up" on a failure: explicit error + retry.
               <ConnErrorCard title={t("inbox.approvalsErrorTitle")} body={t("inbox.errorBody")} onRetry={() => void loadGroups(null, true)} />
-            ) : groups.data.length === 0 ? (
+            ) : groups.data.length === 0 && !groups.cursor ? (
               <GlassCard padding={0}>
                 <EmptyState icon="check_circle" title={t("approvals.emptyPendingTitle")} description={t("approvals.emptyPendingDesc")} />
               </GlassCard>

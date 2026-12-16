@@ -72,7 +72,7 @@ function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
     useAppStore: (select: (store: Props) => unknown) => select({ token: "fixture-token", user: { name: "Fixture User" } }),
     // This layout-only compiler strips imports; decision callbacks are exercised
     // by approval-handlers.test.ts against the real production hook.
-    useTabApprovalDecision: () => ({ prepareDecision: vi.fn(), reconcile: vi.fn() }),
+    useTabApprovalDecision: () => ({ prepareDecision: vi.fn(), reconcile: vi.fn(), pendingOnly: (rows: unknown[]) => rows }),
     getAuthSessionSnapshot: () => ({ generation: 1, token: "fixture-token" }),
     isAuthSessionCurrent: () => true,
     Linking: { openSettings: calls.openSettings }, Notifications: { getPermissionsAsync: calls.permissions }, api,

@@ -582,8 +582,8 @@ export default function DashboardScreen() {
   // dashboard card must not debit a spend or stop a run silently.
   const cards = loaded && approvals.length && approvalGeneration === sessionGeneration
     ? homeApprovalCards(approvals, Date.now(), 3) : [];
-  const { prepareDecision, reconcile } = useTabApprovalDecision(cards.map(c => c.approval), {
-    onCommit: (id) => setApprovals((prev) => prev.filter((a) => a.id !== id)),
+  const { prepareDecision, reconcile, pendingOnly } = useTabApprovalDecision(cards.map(c => c.approval), {
+    onSettled: (id) => setApprovals((prev) => prev.filter((a) => a.id !== id)),
     onBlocked: (reason) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
@@ -628,7 +628,8 @@ export default function DashboardScreen() {
         .listApprovals(token, "PENDING")
         .then((list) => {
           if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return false;
-          const rows = DECISION_QUEUE_V2 ? (list ?? []).map((a) => (closed.current.generation === sessionGeneration && closed.current.ids.has(a.id) ? { ...a, status: "EXPIRED" as const } : a)) : (list ?? []);
+          const pending = pendingOnly(list ?? []);
+          const rows = DECISION_QUEUE_V2 ? pending.map((a) => (closed.current.generation === sessionGeneration && closed.current.ids.has(a.id) ? { ...a, status: "EXPIRED" as const } : a)) : pending;
           reconcile(homeApprovalCards(rows, Date.now(), 3).map(c => c.approval));
           setApprovals(rows);
           setApprovalGeneration(sessionGeneration);
@@ -648,7 +649,7 @@ export default function DashboardScreen() {
     // Nothing reachable at all — throw so useFocusPoll skips its
     // `lastUpdated` bump and the header doesn't claim a fresh sync.
     if (okCount === 0) throw new Error("Braavolabs API unreachable");
-  }, [token, sessionGeneration, reconcile]);
+  }, [token, sessionGeneration, reconcile, pendingOnly]);
 
   const { lastUpdated } = useFocusPoll(fetchAll, { intervalMs: 15000 });
 

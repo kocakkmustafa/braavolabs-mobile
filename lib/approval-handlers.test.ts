@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolve } from "node:path";
 import { screenHarness } from "./approval-handler-harness";
 
@@ -61,9 +61,11 @@ for (const [name, relative, surface, screen] of targets) {
       h.render();
       h.row = { ...h.row, id: "next" };
       h.nextCursor = null;
-      await h.loadMore();
-      h.render();
-      expect(h.card()).toBeDefined();
+      h.loadMore();
+      await vi.waitFor(() => {
+        h.render();
+        expect(h.card()).toBeDefined();
+      });
     });
 
     it("a second in-flight action and a repeated committed action never re-POST", async () => {
