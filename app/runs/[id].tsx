@@ -19,6 +19,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
+import { ANSWER_MAX_CHARS, checkAnswer } from "../../lib/decisionQueue";
+import { useApprovalDecision } from "../../lib/useApprovalDecision";
 import { radii } from "../../lib/theme";
 import { useT, errorMessage } from "../../lib/i18n";
 import { mdToText } from "../../lib/markdown";
@@ -410,10 +412,23 @@ function BurnMeterCard({
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
-export default function RunDetailScreen() {
+// Never reuse a run, input draft or pending confirmation across account or route changes.
+export default function RunDetailRoute() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const generation = useAppStore((s) => s.sessionGeneration);
+  const tenant = useAppStore((s) => s.tenantId);
+  const scope = JSON.stringify([generation, tenant, id]);
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  return <RunDetailScreen key={scope} id={id} scope={scope} currentScope={currentScope} />;
+}
+
+function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: string; currentScope: { current: string } }) {
   const { colors } = useTheme();
   const t = useT();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const current = () => mounted.current && currentScope.current === scope;
   const token = useAppStore((s) => s.token);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
@@ -424,8 +439,9 @@ export default function RunDetailScreen() {
   const [steer, setSteer] = useState("");
   const [steerBusy, setSteerBusy] = useState(false);
   const [steerMsg, setSteerMsg] = useState<string | null>(null);
-  const [answer, setAnswer] = useState("");
-  const [answerBusy, setAnswerBusy] = useState(false);
+  const [draft, setDraft] = useState<{ id: string; text: string; cancelled?: boolean } | null>(null);
+  const [busyInput, setBusyInput] = useState<string | null>(null);
+  const committedInputs = useRef(new Set<string>());
   // AI failure explanation (D2)
   const [explain, setExplain] = useState<RunExplanation | null>(null);
   const [explainBusy, setExplainBusy] = useState(false);
@@ -436,7 +452,6 @@ export default function RunDetailScreen() {
   const stopInFlight = useRef(false);
   const stopRevision = useRef(0);
   const currentRun = useRef<RunDetail | null>(null);
-  currentRun.current = run;
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!token || !id || loadInFlight.current) return;
@@ -478,9 +493,13 @@ export default function RunDetailScreen() {
   const canStop = run ? isStoppableRunStatus(run.status) : false;
   const isRunning = run?.status === "RUNNING";
   const isFailed = run?.status?.toUpperCase() === "FAILED";
-  const pendingInput = (isLive ? run?.approvals ?? [] : []).filter(
-    (a) => a.type === "INPUT" && a.status === "PENDING",
-  );
+  const firstInput = (source: RunDetail | null) =>
+    source?.id === id && isLiveRunStatus(source.status)
+      ? source.approvals?.find((a) => a.type === "INPUT" && a.status === "PENDING" && !committedInputs.current.has(a.id))
+      : undefined;
+  const pendingInput = firstInput(run);
+  const answer = draft && draft.id === pendingInput?.id ? draft.text : "";
+  const checked = checkAnswer(answer);
   const motionState = runMotion(run?.status, run?.approvals?.some((approval) => approval.status === "PENDING"), Boolean(run?.error));
   const motionLabel = motionState === "attention"
     ? t("companion.approvalTitle")
@@ -587,34 +606,51 @@ export default function RunDetailScreen() {
     }
   };
 
-  const sendAnswer = async (approvalId: string) => {
-    if (!token || !run || !answer.trim()) return;
-    if (currentRun.current?.id !== run.id || !isLiveRunStatus(currentRun.current.status)) return;
-    // Apple 5.1.2(i): answering an ask_user prompt feeds new user text back into
-    // the running agent/LLM loop — gate on AI consent (E8 Q3). SPEND approvals
-    // in approvals.tsx / index.tsx are control decisions, intentionally not gated.
-    if (aiConsentAt === null) {
+  const submitAnswer = useApprovalDecision({
+    scopeKey: scope,
+    captureSession: getAuthSessionSnapshot,
+    isSessionCurrent: (owner) => current() && !!owner.token && isAuthSessionCurrent(owner),
+    request: async (approvalId, decision, note) => {
+      const owner = getAuthSessionSnapshot();
+      const outcome = await withOfflineFallback((opts) => {
+        // The cloud prompt can outlive the screen, the session, consent or this question.
+        if (!current() || !owner.token || !isAuthSessionCurrent(owner) ||
+            !useAppStore.getState().aiConsentAt || firstInput(currentRun.current)?.id !== approvalId) {
+          throw new Error("Input no longer available");
+        }
+        return api.decideApproval(owner.token, approvalId, decision, note, opts);
+      });
+      if (!outcome.ran && current() && isAuthSessionCurrent(owner)) {
+        setDraft((d) => d?.id === approvalId ? { ...d, cancelled: true } : d);
+      }
+      return outcome;
+    },
+    onBusy: (approvalId, busy) => setBusyInput((active) => busy ? approvalId : active === approvalId ? null : active),
+    onCommit: (approvalId) => {
+      // A poll that started before the decision must not revive the answered card.
+      committedInputs.current.add(approvalId);
+      setDraft((d) => d?.id === approvalId ? null : d);
+      void load();
+    },
+    onSuccess: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); },
+    onBlocked: () => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: t("approvals.handoffNeedsAttention") }));
+    },
+    onError: (e) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), errorMessage(e, t("approvals.decideFailed")));
+    },
+  });
+
+  const sendAnswer = () => {
+    if (!current() || !pendingInput || !checked.ok || firstInput(currentRun.current)?.id !== pendingInput.id) return;
+    // ask_user sends user text back to the running model.
+    if (!useAppStore.getState().aiConsentAt) {
       setConsentSheetVisible(true);
       return;
     }
-    setAnswerBusy(true);
-    try {
-      const outcome = await withOfflineFallback((opts) =>
-        api.decideApproval(token, approvalId, "APPROVED", answer.trim(), opts),
-      );
-      if (!outcome.ran) {
-        setAnswerBusy(false);
-        return;
-      }
-      setAnswer("");
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      await load();
-    } catch (e) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), errorMessage(e));
-    } finally {
-      setAnswerBusy(false);
-    }
+    return submitAnswer(pendingInput.id, "APPROVED", checked.note);
   };
 
   // ── Header sub-row: running ember dot + run id ──
@@ -896,7 +932,7 @@ export default function RunDetailScreen() {
             ) : null}
 
             {/* Agent → human: ask_user question (run paused on INPUT) */}
-            {pendingInput.length > 0 ? (
+            {pendingInput ? (
               <GlassCard
                 tint={colors.surface}
                                 style={{ marginBottom: 12 }}
@@ -922,11 +958,13 @@ export default function RunDetailScreen() {
                     marginBottom: 12,
                   }}
                 >
-                  {pendingInput[0].description}
+                  {pendingInput.description}
                 </Text>
                 <TextInput
+                  key={pendingInput.id}
                   value={answer}
-                  onChangeText={setAnswer}
+                  editable={busyInput !== pendingInput.id}
+                  onChangeText={(text) => setDraft({ id: pendingInput.id, text })}
                   placeholder={t("runDetail.answerPlaceholder")}
                   placeholderTextColor={colors.textFaint}
                   multiline
@@ -942,9 +980,19 @@ export default function RunDetailScreen() {
                     marginBottom: 10,
                   }}
                 />
+                {!checked.ok && checked.reason === "too_long" ? (
+                  <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 10 }}>
+                    {t("relayChat.tooLong", { length: answer.trim().length, max: ANSWER_MAX_CHARS })}
+                  </Text>
+                ) : draft?.id === pendingInput.id && draft.cancelled ? (
+                  <Text accessibilityRole="alert" style={{ color: colors.text2, marginBottom: 10 }}>
+                    {t("relayChat.notSent")}
+                  </Text>
+                ) : null}
                 <Button
-                  onPress={() => sendAnswer(pendingInput[0].id)}
-                  loading={answerBusy}
+                  onPress={sendAnswer}
+                  disabled={!checked.ok}
+                  loading={busyInput === pendingInput.id}
                   icon="send"
                   fullWidth
                 >
