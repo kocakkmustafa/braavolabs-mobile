@@ -168,6 +168,32 @@ describe("Plans operation and feedback ownership", () => {
     expect(form.announce).not.toHaveBeenCalled();
   });
 
+  it.each(["purchase", "restore"] as const)("silently releases %s if the visit expires before dispatch", async action => {
+    const form = await screen();
+    const dispatch = action === "purchase" ? form.purchasePackage : form.restorePurchases;
+    dispatch.mockImplementationOnce(async (...args: unknown[]) => {
+      form.blur();
+      form.focus();
+      (args.at(-1) as () => void)();
+      throw new Error("dispatch should have been revoked");
+    });
+    await form.controls()[action]();
+    expect(text(form.controls().tree)).not.toMatch(/purchaseFailed|restoredRetryRequired/);
+    await form.controls()[action]();
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(form.announce).toHaveBeenCalledOnce();
+  });
+
+  it.each(["purchase", "restore"] as const)("revokes pending %s on account change before effects", async action => {
+    const form = await screen();
+    const pending = form.controls()[action]();
+    const dispatch = action === "purchase" ? form.purchasePackage : form.restorePurchases;
+    signIn("B");
+    expect(dispatch.mock.calls[0].at(-1)).toThrow();
+    await pending;
+    expect(form.announce).not.toHaveBeenCalled();
+  });
+
   it.each(["purchase", "restore"] as const)("keeps current-session %s success", async action => {
     const form = await screen();
     await form.controls()[action]();
@@ -360,7 +386,7 @@ describe("Plans operation and feedback ownership", () => {
     const old = form.controls();
     app.useAppStore.setState({ token: "rotated-A" });
     await old.restore();
-    expect(form.restorePurchases).toHaveBeenCalledExactlyOnceWith("rotated-A", "ios");
+    expect(form.restorePurchases).toHaveBeenCalledExactlyOnceWith("rotated-A", "ios", expect.any(Function));
   });
 });
 
@@ -395,7 +421,7 @@ describe("Plans empty states never send the user to the web", () => {
     expect(form.purchasePackage).not.toHaveBeenCalled();
     expect(elements(tree).find(node => node.props.accessibilityLabel === "plans.restorePurchases")?.props.disabled).toBe(false);
     await form.controls().restore();
-    expect(form.restorePurchases).toHaveBeenCalledExactlyOnceWith("A", "ios");
+    expect(form.restorePurchases).toHaveBeenCalledExactlyOnceWith("A", "ios", expect.any(Function));
   });
 
   it("iOS with IAP unavailable shows the load-failure text and the App Store subscriptions button only", async () => {
