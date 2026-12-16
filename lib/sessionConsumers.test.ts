@@ -231,6 +231,38 @@ describe("delete and consent consumers retain the initiating session at commit",
     expect(view.current().button.props.loading).toBe(false);
   });
 
+  it.each(["A", "B"])("requires new confirmation after a new login as %s", async owner => {
+    const view = screen("DeleteAccountScreen");
+    const old = view.current();
+    signIn(owner);
+    await old.button.props.onPress();
+    const next = view.current();
+    expect(next.button.props.disabled).toBe(true);
+    expect(elements(next.tree).find(n => n.type === "Input")!.props.value).toBe("");
+    await next.button.props.onPress();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    elements(next.tree).find(n => n.type === "Input")!.props.onChangeText("DELETE");
+    fetchSpy.mockResolvedValueOnce(response({ success: true }));
+    await view.submit();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("dispatches only once for two same-frame deletion presses", async () => {
+    const view = screen("DeleteAccountScreen");
+    const press = view.current().button.props.onPress;
+    fetchSpy.mockResolvedValue(response({ success: true }));
+    await Promise.all([press(), press()]);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a queued delete press after the confirmation is cleared", async () => {
+    const view = screen("DeleteAccountScreen");
+    const old = view.current();
+    elements(old.tree).find(n => n.type === "Input")!.props.onChangeText("");
+    await old.button.props.onPress();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it("a current offline DELETE failure keeps confirmation/auth and permits retry", async () => {
     fetchSpy.mockRejectedValueOnce(new Error("synthetic transport failure"));
     const view = screen("DeleteAccountScreen");
