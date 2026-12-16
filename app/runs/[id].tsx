@@ -490,6 +490,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
         setDraft(null);
         setBusyInput(null);
         setStopBusy(false);
+        steerInFlight.current = false;
         setSteerBusy(false);
         latestGuidance.current = { text: "" };
         setGuidance(latestGuidance.current);
@@ -640,9 +641,12 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
         if (!eligible()) throw new Error("Steering no longer available");
         return api.steerRun(token, run.id, steer.trim(), { ...opts, canReplayAfterRefresh: eligible });
       });
-      if (!outcome.ran || !eligible()) return;
+      if (!outcome.ran || !current() || !isAuthSessionCurrent(owner) ||
+          currentRun.current?.id !== run.id || guidance !== latestGuidance.current) return;
       if (outcome.result?.success !== true) throw new Error("Invalid steering acknowledgement");
+      const notify = eligible();
       editSteer("");
+      if (!notify) return;
       setSteerMsg(t("runDetail.steerSent"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
@@ -650,8 +654,10 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       setSteerMsg(errorMessage(e, t("runDetail.steerFailed")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
-      steerInFlight.current = false;
-      if (current() && isAuthSessionCurrent(owner)) setSteerBusy(false);
+      if (current() && isAuthSessionCurrent(owner)) {
+        steerInFlight.current = false;
+        setSteerBusy(false);
+      }
     }
   };
 

@@ -487,6 +487,35 @@ describe("run steering lifetime", () => {
     return f;
   }
   const accepted = () => ok({ success: true, id: "message" });
+  it.each([false, true])("settles a delivered draft silently after blur (edited=%s)", async edited => {
+    const f = await draft();
+    fetcher.mockResolvedValueOnce(accepted());
+    const pending = composer(f).onSend();
+    f.navigation.blur();
+    if (edited) composer(f).onChange("replacement");
+    await pending;
+    expect(composer(f).value).toBe(edited ? "replacement" : "");
+    expect(f.notification).not.toHaveBeenCalled();
+  });
+
+  it("permits new guidance after access recovery while an old response is pending", async () => {
+    const f = await draft();
+    let release!: () => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(accepted()); }));
+    const pending = composer(f).onSend();
+    fetcher.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({}) });
+    await f.load();
+    fetcher.mockResolvedValueOnce(ok(run));
+    await f.load();
+    composer(f).onChange("replacement");
+    fetcher.mockResolvedValueOnce(accepted());
+    await composer(f).onSend();
+    release();
+    await pending;
+    expect(composer(f).value).toBe("");
+    expect(f.notification).toHaveBeenCalledExactlyOnceWith("success");
+  });
+
   it("keeps the draft on a negative acknowledgement", async () => {
     const f = await draft();
     fetcher.mockResolvedValueOnce(ok({ success: false }));
