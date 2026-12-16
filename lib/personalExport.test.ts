@@ -268,7 +268,7 @@ describe("paged personal data export", () => {
     const announce = vi.fn();
     let controls: { cancel?: () => void; live?: string; action?: string; loading?: boolean };
     let slot = 0, ref = 0;
-    let press!: () => Promise<void>, blur!: () => void;
+    let press!: () => Promise<void>, blur!: () => void, focus!: () => void;
     const render = runInNewContext(code + "\nExportDataScreen;", {
       exports: {}, AbortController, AccessibilityInfo: { announceForAccessibility: announce }, exportPersonalData, getAuthSessionSnapshot, isAuthSessionCurrent,
       useTheme: () => ({ colors: {} }), Platform: native.platform,
@@ -281,7 +281,7 @@ describe("paged personal data export", () => {
       },
       useRef: (value: unknown) => refs[ref++] ??= { current: value },
       useCallback: (fn: unknown) => fn,
-      useFocusEffect: (setup: () => () => void) => { blur ??= setup(); },
+      useFocusEffect: (setup: () => () => void) => { focus = () => { blur = setup(); }; blur ??= setup(); },
       ...Object.fromEntries(["View", "Text", "Button", "ScrollView", "GlassCard", "BackHeader", "MeshBackground"].map(x => [x, x])),
       element: (type: string, props: { onPress: typeof press; variant?: string; accessibilityLiveRegion?: string; accessibilityLabel?: string; loading?: boolean }, child: string) => {
         if (type === "Button" && !props.variant) {
@@ -298,7 +298,7 @@ describe("paged personal data export", () => {
       slot = ref = labels.length = 0;
       controls = {};
       render();
-      return { press, blur, labels: [...labels], announce, ...controls };
+      return { press, blur, focus, labels: [...labels], announce, ...controls };
     };
   }
 
@@ -322,6 +322,22 @@ describe("paged personal data export", () => {
       await pending;
     }
     expect(render().live).toBe("export.complete");
+  });
+
+  it("starts fresh after returning without reviving the previous part", async () => {
+    const render = mount();
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: first }));
+    await render().press();
+    const previous = render();
+    previous.blur();
+    previous.focus();
+    await previous.press();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const fresh = render();
+    expect(fresh.action).toBe("export.title");
+    await fresh.press();
+    expect(render().live).toBe("export.shared");
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
   it("ignores cancellation from the previous attempt while retrying", async () => {
