@@ -1276,8 +1276,10 @@ describe("fail-closed restore outcome", () => {
     expect(plansScreen).toContain("disabled={disabled}");
     expect(plansScreen).toContain("disabled={restoring || loadingId !== null}");
     expect(plansScreen).toContain(
-      'disabled={restoring || loadingId !== null || status !== "READY"}',
+      'const restoreDisabled = restoring || loadingId !== null || status !== "READY";',
     );
+    expect(plansScreen).toContain("disabled={restoreDisabled}");
+    expect(plansScreen).toContain("accessibilityState={{ busy: restoring, disabled: restoreDisabled }}");
   });
 });
 

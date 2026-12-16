@@ -16,6 +16,8 @@ import { useTheme } from "../../lib/useTheme";
 
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useNavigation } from "expo-router";
+import { announceCommand } from "../../lib/announceCommand";
 import { LinearGradient } from "expo-linear-gradient";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import type { AuthSessionSnapshot } from "../../lib/api";
@@ -258,15 +260,18 @@ export default function PlansScreen() {
   const { loadingId, restoring, feedback } = operationState.owner === sessionGeneration
     ? operationState
     : { loadingId: null, restoring: false, feedback: null };
+  const navigation = useNavigation();
   const mounted = useRef(true);
+  const announceResult = useRef(false);
   // State disables controls after React commits; this latch also covers two
   // taps in one frame and purchase/restore competing for the native sheet.
   const inFlight = useRef<AuthSessionSnapshot | null>(null);
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
+    const unsubscribe = navigation.addListener("blur", () => { announceResult.current = false; });
+    return () => { mounted.current = false; announceResult.current = false; unsubscribe(); };
+  }, [navigation]);
 
   useEffect(() => {
     inFlight.current = null;
@@ -277,6 +282,7 @@ export default function PlansScreen() {
     const session = getAuthSessionSnapshot();
     if (!mounted.current || inFlight.current || !session.token || session.generation !== sessionGeneration) return null;
     inFlight.current = session;
+    announceResult.current = navigation.isFocused();
     setOperationState({ owner: session.generation, loadingId, restoring, feedback: null });
     return session;
   };
@@ -286,6 +292,7 @@ export default function PlansScreen() {
     inFlight.current = null;
     if (!mounted.current || !isAuthSessionCurrent(session)) return;
     setOperationState({ owner: session.generation, loadingId: null, restoring: false, feedback });
+    if (feedback && announceResult.current && navigation.isFocused()) announceCommand(feedback.message);
   };
 
   useEffect(() => {
@@ -356,6 +363,7 @@ export default function PlansScreen() {
     }
   };
 
+  const restoreDisabled = restoring || loadingId !== null || status !== "READY";
   const priceSummary =
     status === "READY" ? authoritativePriceSummary(packages) : null;
   const view = plansEmptyState({
@@ -406,7 +414,7 @@ export default function PlansScreen() {
 
         {/* ── Loading skeletons ───────────────────────────────────── */}
         {view.kind === "loading" && (
-          <View style={{ gap: 14 }}>
+          <View accessible accessibilityLabel={t("common.loading")} accessibilityState={{ busy: true }} style={{ gap: 14 }}>
             <Skeleton height={160} radius={radii.lg} />
           </View>
         )}
@@ -554,7 +562,8 @@ export default function PlansScreen() {
         <Pressable
           cssInterop={false}
           onPress={onRestore}
-          disabled={restoring || loadingId !== null || status !== "READY"}
+          disabled={restoreDisabled}
+          accessibilityState={{ busy: restoring, disabled: restoreDisabled }}
           accessibilityRole="button"
           accessibilityLabel={t("plans.restorePurchases")}
           style={({ pressed }) => ({
