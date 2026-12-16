@@ -76,8 +76,8 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     if (!hookMounted) { cleanups.push(effect()); hookMounted = true; }
   });
   const session = { generation: 1, token: "synthetic-token" as string | null, userId: "synthetic-user", tenantId: "synthetic-tenant" };
-  const store = { aiConsentAt: opts.consent === undefined ? "synthetic-consent" : opts.consent, setConsentSheetVisible: vi.fn() };
-  const getState = () => ({ ...store, token: session.token, approvalsOnPhone: true });
+  const store = { approvalsOnPhone: true, aiConsentAt: opts.consent === undefined ? "synthetic-consent" : opts.consent, setConsentSheetVisible: vi.fn() };
+  const getState = () => ({ ...store, token: session.token });
   const render = runInNewContext(compiled[screen], {
     exports: {}, Fragment: "Fragment", LIVE: ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL"], STOPPABLE: ["RUNNING", "PAUSED", "WAITING_APPROVAL"], POLL_INTERVAL_MS: 2500,
     element: (type: string, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
@@ -99,7 +99,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     useMemo: (fn: () => unknown) => fn(),
     useEffect: vi.fn(),
     useLayoutEffect: (effect: () => () => void) => {
-      if (screen === "run" && !cleanups.length) cleanups.push(effect());
+      if ((screen === "run" || screen === "companion") && !cleanups.length) cleanups.push(effect());
     },
     useFocusPoll: (fn: () => Promise<void>, opts: { enabled: boolean }) => { load = fn; pollEnabled = opts.enabled; },
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat,
@@ -749,6 +749,67 @@ describe("server-run stop source flow", () => {
   });
 });
 
+
+describe("relay command lifetime", () => {
+  async function prepare(action: string) {
+    const f = fixture("companion");
+    setAuthSessionAccessor(() => ({ ...f.session }));
+    const row = { ...event(1), type: "approval-request", actionId: "a1", dialogText: "Synthetic" };
+    fetcher.mockResolvedValueOnce(ok({ events: [row], lastSeq: 1, ended: false }));
+    await f.load();
+    const composer = () => f.rerender().find(n => n.type === "CompanionSteerComposer")!.props;
+    composer().onChange("guidance");
+    const view = f.rerender();
+    const send = view.find(n => n.type === "CompanionSteerComposer")!.props.onSend;
+    const decide = view.find(n => n.type === "EventRow")!.props.onDecide;
+    if (action === "kill") view.find(n => n.props.accessibilityLabel === t("companion.kill"))!.props.onPress();
+    const submit = action === "kill" ? f.alert.mock.calls[0][2][1].onPress :
+      action === "steer" ? send : () => decide("a1", action === "approve");
+    f.alert.mockClear();
+    return { f, submit, composer };
+  }
+  for (const action of ["kill", "approve", "reject", "steer"]) {
+    for (const stage of ["cloud", "refresh"]) {
+      it.each(["blur", "disabled", "ended", "unchanged", ...(action === "steer" ? ["withdrawn", "edit"] : [])])(
+        action + " " + stage + " rechecks after %s", async change => {
+          const { f, submit, composer } = await prepare(action);
+          const update = async () => {
+            if (change === "blur") f.navigation.blur();
+            if (change === "disabled") f.store.approvalsOnPhone = false;
+            if (change === "withdrawn") f.store.aiConsentAt = null;
+            if (change === "edit") composer().onChange("new draft");
+            if (change === "ended") {
+              fetcher.mockResolvedValueOnce(ok({ events: [], lastSeq: 1, ended: true }));
+              await f.load();
+            }
+            fetcher.mockResolvedValueOnce(ok({ success: true }));
+          };
+          if (stage === "cloud") {
+            setOfflineModeAccessor(() => true);
+            const pending = submit();
+            await vi.waitFor(() => expect(f.alert).toHaveBeenCalledOnce());
+            await update();
+            f.alert.mock.calls[0][2][1].onPress();
+            await pending;
+          } else {
+            fetcher.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) });
+            setApiRefreshHook(async () => { await update(); return f.session.token = "rotated"; });
+            await submit();
+            expect(f.session.token).toBe("rotated");
+          }
+          const posts = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/commands"));
+          expect(posts).toHaveLength(Number(stage === "refresh") + Number(change === "unchanged"));
+          expect(f.notification).toHaveBeenCalledTimes(Number(change === "unchanged"));
+        });
+    }
+  }
+  it("retires an unconfirmed stop on blur", async () => {
+    const { f, submit } = await prepare("kill");
+    f.navigation.blur();
+    await submit();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("retired Companion callbacks", () => {
   it("a delayed old list cannot publish rows after scope changes", async () => {
