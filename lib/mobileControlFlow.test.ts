@@ -487,6 +487,14 @@ describe("run steering lifetime", () => {
     return f;
   }
   const accepted = () => ok({ success: true, id: "message" });
+  it("keeps the draft on a negative acknowledgement", async () => {
+    const f = await draft();
+    fetcher.mockResolvedValueOnce(ok({ success: false }));
+    await composer(f).onSend();
+    expect(composer(f).value).toBe("synthetic guidance");
+    expect(f.notification).toHaveBeenCalledExactlyOnceWith("error");
+  });
+
   it("sends once and preserves edits made during delivery", async () => {
     const f = await draft();
     fetcher.mockResolvedValue(accepted());

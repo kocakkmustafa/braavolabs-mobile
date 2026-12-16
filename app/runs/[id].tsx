@@ -444,7 +444,10 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const [run, setRun] = useState<RunDetail | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [steer, setSteer] = useState("");
+  const [guidance, setGuidance] = useState({ text: "" });
+  const steer = guidance.text;
+  const latestGuidance = useRef(guidance);
+  const steerInFlight = useRef(false);
   const [steerBusy, setSteerBusy] = useState(false);
   const [steerMsg, setSteerMsg] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ id: string; text: string; cancelled?: boolean } | null>(null);
@@ -487,6 +490,10 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
         setDraft(null);
         setBusyInput(null);
         setStopBusy(false);
+        setSteerBusy(false);
+        latestGuidance.current = { text: "" };
+        setGuidance(latestGuidance.current);
+        setSteerMsg(null);
       }
       setLoadError(e instanceof ApiError && e.status === 404 ? t("runDetail.notFound") : errorMessage(e));
     } finally {
@@ -603,31 +610,48 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     ]);
   };
 
+  const editSteer = (text: string) => {
+    if (!current()) return;
+    latestGuidance.current = { text };
+    setGuidance(latestGuidance.current);
+    setSteerMsg(null);
+  };
+
   const sendSteer = async () => {
-    if (!token || !run || !steer.trim()) return;
-    if (currentRun.current?.id !== run.id || !isLiveRunStatus(currentRun.current.status)) return;
-    if (aiConsentAt === null) {
+    if (!current() || !token || !run || !steer.trim() || steerInFlight.current) return;
+    const owner = getAuthSessionSnapshot();
+    const visit = blurRevision.current;
+    const consent = useAppStore.getState().aiConsentAt;
+    if (owner.token !== token || !navigation.isFocused() || guidance !== latestGuidance.current) return;
+    if (!consent) {
       setConsentSheetVisible(true);
       return;
     }
+    const eligible = () => current() && navigation.isFocused() && visit === blurRevision.current &&
+      guidance === latestGuidance.current && isAuthSessionCurrent(owner) &&
+      consent === aiConsentAt && useAppStore.getState().aiConsentAt === consent &&
+      !stopInFlight.current && currentRun.current?.id === run.id && isLiveRunStatus(currentRun.current.status);
+    if (!eligible()) return;
+    steerInFlight.current = true;
     setSteerBusy(true);
     setSteerMsg(null);
     try {
-      const outcome = await withOfflineFallback((opts) =>
-        api.steerRun(token, run.id, steer.trim(), opts),
-      );
-      if (!outcome.ran) {
-        setSteerBusy(false);
-        return;
-      }
-      setSteer("");
+      const outcome = await withOfflineFallback((opts) => {
+        if (!eligible()) throw new Error("Steering no longer available");
+        return api.steerRun(token, run.id, steer.trim(), { ...opts, canReplayAfterRefresh: eligible });
+      });
+      if (!outcome.ran || !eligible()) return;
+      if (outcome.result?.success !== true) throw new Error("Invalid steering acknowledgement");
+      editSteer("");
       setSteerMsg(t("runDetail.steerSent"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
+      if (!eligible()) return;
       setSteerMsg(errorMessage(e, t("runDetail.steerFailed")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
-      setSteerBusy(false);
+      steerInFlight.current = false;
+      if (current() && isAuthSessionCurrent(owner)) setSteerBusy(false);
     }
   };
 
@@ -1063,7 +1087,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       {isLive && (
         <SteerComposer
           value={steer}
-          onChange={setSteer}
+          onChange={editSteer}
           onSend={sendSteer}
           busy={steerBusy}
           feedback={steerMsg}

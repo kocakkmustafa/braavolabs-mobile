@@ -1272,11 +1272,12 @@ export const api = {
   },
   // Mid-run steering — inject operator guidance into a live run; the agent
   // loop drains it on its next turn (pocket control).
-  steerRun: (token: string, runId: string, content: string, opts?: { forceCloud?: boolean }) =>
+  steerRun: (token: string, runId: string, content: string, opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean }) =>
     apiFetch<{ success: boolean; id: string }>(`/runs/${runId}/steer`, {
       method: "POST",
       body: JSON.stringify({ content }),
       token,
+      canReplayAfterRefresh: opts?.canReplayAfterRefresh,
       forceCloud: opts?.forceCloud,
     }),
 
