@@ -56,6 +56,7 @@ export default function DeleteAccountScreen() {
   // Turkish) — accept it as well as the literal "DELETE". The backend
   // always receives the literal `{confirm: "DELETE"}` via api.deleteAccount.
   const localizedConfirm = t("deleteAccount.confirmPlaceholder");
+  const instruction = t("deleteAccount.typeToConfirm", { word: localizedConfirm });
   const typed = confirm.trim();
   const ready = typed === "DELETE" || typed === localizedConfirm;
 
@@ -130,10 +131,11 @@ export default function DeleteAccountScreen() {
 
         <View style={{ marginTop: 16 }}>
           <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 6 }}>
-            {t("deleteAccount.typeToConfirm", { word: t("deleteAccount.confirmPlaceholder") })}
+            {instruction}
           </Text>
           <Input
             key={sessionGeneration}
+            accessibilityLabel={instruction}
             editable={!loading}
             value={confirm}
             onChangeText={setConfirm}
@@ -144,11 +146,13 @@ export default function DeleteAccountScreen() {
         </View>
 
         {error && (
-          <Text style={{ marginTop: 12, color: colors.danger, fontSize: 13 }}>{error}</Text>
+          <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{ marginTop: 12, color: colors.danger, fontSize: 13 }}>{error}</Text>
         )}
 
         <Pressable
           onPress={onDelete}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !ready || loading, busy: loading }}
           disabled={!ready || loading}
           style={{
             marginTop: 24,
