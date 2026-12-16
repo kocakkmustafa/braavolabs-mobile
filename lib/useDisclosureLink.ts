@@ -31,7 +31,7 @@ export function useDisclosureLink(navigation?: {
     getAuthSessionSnapshot().generation === generation &&
     (navigation ? navigation.isFocused() : useAppStore.getState().consentSheetVisible);
 
-  return async function openPrivacy(): Promise<void> {
+  async function openPrivacy(): Promise<void> {
     const previous = active.current;
     if (!current() || (previous?.pending && previous.visit === visit && previous.generation === generation)) return;
     const request = { visit, generation, pending: true };
@@ -48,5 +48,7 @@ export function useDisclosureLink(navigation?: {
     } finally {
       request.pending = false;
     }
-  };
+  }
+
+  return { openPrivacy, isCurrentVisit: current };
 }

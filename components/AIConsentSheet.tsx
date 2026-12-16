@@ -38,7 +38,7 @@ export function AIConsentSheet() {
   const setAiConsentAt = useAppStore((s) => s.setAiConsentAt);
   const busy = useConsentDecision(s => s.owner === sessionGeneration);
   const [failed, setFailed] = useState(false);
-  const openPrivacy = useDisclosureLink();
+  const { openPrivacy } = useDisclosureLink();
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
