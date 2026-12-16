@@ -18,7 +18,7 @@ vi.mock("react-native", () => ({
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn(), setItem: vi.fn() },
 }));
-import { api, ApiError, OfflineBlockedError, setAuthSessionAccessor, setOfflineModeAccessor } from "./api";
+import { api, ApiError, OfflineBlockedError, setApiRefreshHook, setAuthSessionAccessor, setOfflineModeAccessor } from "./api";
 import { SUPPORTED_LOCALES, setLocale, t, errorMessage } from "./i18n";
 import * as protocol from "./companion";
 import * as relayChat from "./relayChat";
@@ -53,6 +53,14 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, route: ["../app
 function fixture(screen: keyof typeof screens, opts: { consent?: string | null } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
+  const navigation = {
+    isFocused: () => true,
+    blur: () => {},
+    addListener: (event: string, callback: () => void) => {
+      if (event === "blur") navigation.blur = callback;
+      return () => { navigation.blur = () => {}; };
+    },
+  };
   const state: unknown[] = [], refs: Array<{ current: unknown }> = [];
   let slot = 0, ref = 0;
   let load!: () => Promise<void>;
@@ -76,9 +84,11 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => t,
     useLocalSearchParams: () => ({ id: "fixture-session", surface: "cli", status: "running" }),
     useRouter: () => ({ push: vi.fn() }),
+    useNavigation: () => navigation,
     useAppStore: Object.assign((select: (state: unknown) => unknown) => select(getState()), { getState }),
     getAuthSessionSnapshot: () => ({ ...session }),
-    isAuthSessionCurrent: (snapshot: typeof session) => snapshot.generation === session.generation && snapshot.token === session.token,
+    isAuthSessionCurrent: (snapshot: typeof session) => snapshot.generation === session.generation &&
+      snapshot.userId === session.userId && snapshot.tenantId === session.tenantId && (snapshot.token === null) === (session.token === null),
     useState: (initial: unknown) => {
       const current = slot++;
       if (!(current in state)) state[current] = typeof initial === "function" ? initial() : initial;
@@ -104,7 +114,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
-  return { rerender, store, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, session, pollEnabled: () => pollEnabled, currentScope };
+  return { rerender, store, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, session, pollEnabled: () => pollEnabled, currentScope };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -113,7 +123,7 @@ beforeEach(() => {
   setOfflineModeAccessor(null); setAuthSessionAccessor(null);
   setLocale("en", { persist: false });
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); setLocale("en", { persist: false }); });
+afterEach(() => { setApiRefreshHook(null); setAuthSessionAccessor(null); vi.restoreAllMocks(); vi.unstubAllGlobals(); setLocale("en", { persist: false }); });
 const event = (seq: number): protocol.SessionEvent => ({ sessionId: "fixture-session", seq, ts: "2026-10-16T00:00:00Z", type: "audit", summary: `event-${seq}` });
 const run = { id: "fixture-session", status: "RUNNING", steps: [], approvals: [], pipeline: { name: "Synthetic run" } };
 
@@ -275,6 +285,56 @@ describe("run INPUT answers", () => {
     params.id = "run-b";
     expect(route().key).not.toBe(next.key);
   });
+
+  it.each(["blur", "route", "unmount", "company", "withdrawal", "renewal", "question", "access", "stop", "unchanged"])(
+    "rechecks the pending answer before a 401 replay after %s", async change => {
+      const f = await draft();
+      setAuthSessionAccessor(() => ({ ...f.session }));
+      fetcher.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) });
+      setApiRefreshHook(async () => {
+        if (change === "blur") f.navigation.blur(); // Already back on this screen by the time refresh finishes.
+        if (change === "route") f.currentScope.current = "scope-B";
+        if (change === "unmount") f.unmount();
+        if (change === "company") f.session.tenantId = "other";
+        if (change === "withdrawal") f.store.aiConsentAt = null;
+        if (change === "renewal") f.store.aiConsentAt = "renewed";
+        if (change === "question") {
+          fetcher.mockResolvedValueOnce(ok(question("a2")));
+          await f.load();
+        }
+        if (change === "access") {
+          fetcher.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({}) });
+          await f.load();
+          fetcher.mockResolvedValueOnce(ok(question()));
+          await f.load();
+        }
+        if (change === "stop") {
+          f.rerender().find(n => n.type === "Button" && n.children.includes(t("runDetail.stop")))!.props.onPress();
+          fetcher.mockResolvedValueOnce(ok({ success: true, status: "CANCELLED" }));
+          await f.alert.mock.calls.at(-1)![2].find((b: { style: string }) => b.style === "destructive").onPress();
+          f.alert.mockClear();
+          f.notification.mockClear();
+        }
+        fetcher.mockResolvedValueOnce(ok({ success: true, decision: "APPROVED" })).mockResolvedValue(ok(question()));
+        f.session.token = "rotated";
+        return "rotated";
+      });
+      await send(f)!.onPress();
+      expect(f.session.token).toBe("rotated");
+      const posts = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/approvals/a1/decide"));
+      expect(posts).toHaveLength(change === "unchanged" ? 2 : 1);
+      if (change === "unchanged") {
+        expect(posts[1][1].headers.Authorization).toBe("Bearer rotated");
+        expect(posts[1][1].body).toBe(posts[0][1].body);
+        expect(posts[1][1]).not.toHaveProperty("canReplayAfterRefresh");
+        expect(f.notification).toHaveBeenCalledExactlyOnceWith("success");
+        expect(send(f)).toBeUndefined();
+      } else {
+        expect(f.notification).not.toHaveBeenCalled();
+        expect(f.alert).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it("ignores a late acknowledgement after the company changes", async () => {
     const f = await draft();
