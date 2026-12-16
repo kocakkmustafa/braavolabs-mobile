@@ -180,6 +180,19 @@ async function loadIap(): Promise<IapModule> {
   return import("expo-iap");
 }
 
+// Only native checkout failures carry store cancellation semantics. Normalize
+// the Expo code and its legacy equivalent before discarding native metadata.
+function checkoutError(error: unknown): unknown {
+  const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+  const message = error && typeof error === "object" && "message" in error ? error.message : undefined;
+  const legacyCancel = code === undefined && typeof message === "string" &&
+    /^(user|purchase) cancell?ed$/i.test(message.trim());
+  if (code === "user-cancelled" || code === "E_USER_CANCELLED" || legacyCancel) {
+    return Object.assign(new Error("User cancelled"), { code: "user-cancelled" });
+  }
+  return error;
+}
+
 function errorFromUnknown(error: unknown, fallback: string): Error {
   if (error instanceof Error) return error;
   if (error && typeof error === "object" && "message" in error) {
@@ -380,7 +393,7 @@ function attachListeners(IAP: IapModule): boolean {
     IAP.purchaseErrorListener((error) => {
       const request = pendingPurchase;
       if (!request || request.processing || !purchaseErrorMatchesRequest(error, request)) return;
-      rejectPending(request, error, "Purchase failed");
+      rejectPending(request, checkoutError(error), "Purchase failed");
     });
   } catch {
     console.warn("[iap] purchase_error_listener_attach_failed");
@@ -614,7 +627,7 @@ export async function purchasePackage(
           }
           await dispatch;
         } catch (error) {
-          rejectPending(request, error, "Purchase dispatch failed");
+          rejectPending(request, checkoutError(error), "Purchase dispatch failed");
         } finally {
           request.dispatchSettled = true;
           maybeReleasePurchaseOperation(request);

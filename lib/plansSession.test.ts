@@ -203,9 +203,46 @@ describe("Plans operation and feedback ownership", () => {
     expect(form.writes).toHaveLength(writes);
   });
 
+  it("keeps a localized user cancellation silent", async () => {
+    const form = await screen();
+    form.purchasePackage.mockRejectedValueOnce(Object.assign(new Error("İşlem iptal edildi"), { code: "user-cancelled" }));
+    await form.controls().purchase();
+    expect(text(form.controls().tree)).not.toContain("plans.purchaseFailed");
+  });
+
+  it("does not hide unrelated failures mentioning cancellation", async () => {
+    const form = await screen();
+    form.purchasePackage.mockRejectedValueOnce(new Error("Unable to cancel verification"));
+    await form.controls().purchase();
+    expect(text(form.controls().tree)).toContain("plans.purchaseFailed");
+  });
+
+  it.each(["missing entitlement", "retry", "mixed", "active", "none"])("styles feedback by outcome: %s", async mode => {
+    const form = await screen();
+    if (mode === "missing entitlement") {
+      form.purchasePackage.mockResolvedValueOnce({ effectiveTier: null });
+      await form.controls().purchase();
+    } else {
+      form.restorePurchases.mockResolvedValueOnce({
+        ...restored, effectiveTier: mode === "active" || mode === "mixed" ? "INDIVIDUAL" : null,
+        retryRequired: mode === "retry" || mode === "mixed",
+      });
+      await form.controls().restore();
+    }
+    const card = elements(form.controls().tree).find(n => n.type === "GlassCard" && n.props.tint);
+    expect(card?.props.tint).toBe(mode === "active" || mode === "none" ? "#000" : "#0000F");
+  });
+
+  it("does not infer checkout cancellation from a verification error message", async () => {
+    const form = await screen();
+    form.purchasePackage.mockRejectedValueOnce(new Error("Purchase canceled"));
+    await form.controls().purchase();
+    expect(text(form.controls().tree)).toContain("plans.purchaseFailed");
+  });
+
   it("keeps cancellation silent and allows a later operation", async () => {
     const form = await screen();
-    form.purchasePackage.mockRejectedValueOnce(new Error("User cancelled"));
+    form.purchasePackage.mockRejectedValueOnce(Object.assign(new Error("User cancelled"), { code: "user-cancelled" }));
     await form.controls().purchase();
     expect(text(form.controls().tree)).not.toContain("plans.purchaseFailed");
     await form.controls().restore();

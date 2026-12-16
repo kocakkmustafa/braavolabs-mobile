@@ -591,6 +591,32 @@ describe("canonical mobile catalog", () => {
     });
   });
 
+  it.each(["user-cancelled", "E_USER_CANCELLED"])("normalizes native cancellation %s without relying on English", async code => {
+    const { result } = await dispatchIndividualPurchase();
+    iapMock.emitPurchaseError({ code, productId: INDIVIDUAL_PACKAGE.productId, message: "İşlem iptal edildi" });
+    await expect(result).rejects.toMatchObject({ code: "user-cancelled" });
+    expect(verifyIap).not.toHaveBeenCalled();
+    expect(iapMock.finishTransaction).not.toHaveBeenCalled();
+  });
+
+  it("preserves cancellation when dispatch rejects before the listener", async () => {
+    iapMock.requestPurchase.mockRejectedValueOnce({ code: "user-cancelled", message: "Annulé" });
+    await expect(purchasePackage("token", "ios", INDIVIDUAL_PACKAGE)).rejects.toMatchObject({ code: "user-cancelled" });
+    expect(verifyIap).not.toHaveBeenCalled();
+  });
+
+  it("normalizes legacy uncoded checkout cancellation at the native boundary", async () => {
+    const { result } = await dispatchIndividualPurchase();
+    iapMock.emitPurchaseError({ productId: INDIVIDUAL_PACKAGE.productId, message: "User cancelled" });
+    await expect(result).rejects.toMatchObject({ code: "user-cancelled" });
+  });
+
+  it("never normalizes a coded network error as cancellation based on its message", async () => {
+    const { result } = await dispatchIndividualPurchase();
+    iapMock.emitPurchaseError({ code: "network-error", productId: INDIVIDUAL_PACKAGE.productId, message: "Purchase canceled" });
+    await expect(result).rejects.not.toMatchObject({ code: "user-cancelled" });
+  });
+
   it("settles a canceled purchase from purchaseErrorListener without finishing", async () => {
     const { result: pending } = await dispatchIndividualPurchase();
     iapMock.emitPurchaseError({
