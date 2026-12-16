@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { SUPPORTED_LOCALES, setLocale, t, errorMessage, type Locale } from "./i18n";
-import { ApiError, OfflineBlockedError } from "./api";
+import { api as realApi, ApiError, OfflineBlockedError, setApiRefreshHook } from "./api";
 import { getCompanyRunBlockKey } from "./companyLifecycle";
 import { withOfflineFallback } from "./offlineFallback";
 
@@ -68,7 +68,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
   const effects: { deps: unknown[]; cleanup?: () => void }[] = [];
   const api = {
     getPipeline: vi.fn(async (_token: string, id: string) => ({ ...fresh, id })),
-    triggerRun: vi.fn(async (_token: string, _id: string, _input?: unknown, _opts?: { forceCloud?: boolean }) => ({ id: "r" })),
+    triggerRun: vi.fn(async (..._args: Parameters<typeof realApi.triggerRun>) => ({ id: "r" })),
   };
   const fallback = vi.fn(withOfflineFallback);
   const render = runInNewContext(compiled + "\nWorkflowsScreen;", {
@@ -136,6 +136,37 @@ const denied = [
 beforeEach(() => { native.alert.mockReset(); setLocale("en", { persist: false }); });
 
 describe("workflow list quick-run lifecycle", () => {
+  it.each(["blur", "withdrawal", "renewal", "unchanged"])("checks the current visit and consent before a 401 replay after %s", async change => {
+    const f = fixture("ACTIVE");
+    f.api.triggerRun.mockImplementationOnce(realApi.triggerRun);
+    const request = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) })
+      .mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({ id: "r" }) });
+    vi.stubGlobal("fetch", request);
+    setApiRefreshHook(async () => {
+      if (change === "blur") f.visit.blur(); // Back on the same screen before refresh finishes.
+      if (change === "withdrawal") f.store.aiConsentAt = null;
+      if (change === "renewal") f.store.aiConsentAt = "renewed";
+      f.session.token = "rotated";
+      return "rotated";
+    });
+    try {
+      await f.press();
+      expect(f.session.token).toBe("rotated");
+      expect(request).toHaveBeenCalledTimes(change === "unchanged" ? 2 : 1);
+      if (change === "unchanged") {
+        expect(request.mock.calls[1][1].headers.Authorization).toBe("Bearer rotated");
+        expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
+      } else {
+        expect(f.push).not.toHaveBeenCalled();
+        expect(f.notification).not.toHaveBeenCalled();
+      }
+    } finally {
+      setApiRefreshHook(null);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("resets the list for account boundaries, preserving it on token refresh", () => {
     const route = source.statements.find((n): n is ts.FunctionDeclaration =>
       ts.isFunctionDeclaration(n) && n.name?.text === "WorkflowsRoute");
