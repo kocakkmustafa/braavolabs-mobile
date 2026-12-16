@@ -3,6 +3,9 @@ import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
+import { withOfflineFallback } from "./offlineFallback";
+import { useApprovalDecision } from "./useApprovalDecision";
+import { ANSWER_MAX_CHARS, checkAnswer } from "./decisionQueue";
 
 const native = vi.hoisted(() => ({ alert: vi.fn(), ref: vi.fn(), memo: vi.fn(), effect: vi.fn() }));
 vi.mock("react", () => ({
@@ -21,9 +24,6 @@ import * as protocol from "./companion";
 import * as relayChat from "./relayChat";
 import { companionMotion, companionMotionStatus, runMotion } from "./brandMotion";
 import { isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey } from "./runStatus";
-import { withOfflineFallback } from "./offlineFallback";
-import { useApprovalDecision } from "./useApprovalDecision";
-import { ANSWER_MAX_CHARS, checkAnswer } from "./decisionQueue";
 import { currency } from "./format";
 
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
@@ -60,7 +60,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
   const alert = native.alert.mockReset(), notification = vi.fn();
   // Preserve the real decision hook's owner, in-flight and settled sets across renders.
   let memo: unknown;
-  const cleanups: Array<() => void> = [];
+  const cleanups: (() => void)[] = [];
   native.memo.mockImplementation((init) => memo ??= init());
   native.ref.mockImplementation((initial) => refs[ref++] ??= { current: initial });
   let hookMounted = false;
@@ -87,8 +87,9 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     useRef: (initial: unknown) => refs[ref++] ??= { current: initial },
     useCallback: (fn: () => Promise<void>) => { if (slot > 0 && !load) load = fn; return fn; },
     useMemo: (fn: () => unknown) => fn(),
-    useEffect: (effect: () => () => void, deps: unknown[]) => {
-      if (screen === "run" && !deps.length) cleanups.push(effect());
+    useEffect: vi.fn(),
+    useLayoutEffect: (effect: () => () => void) => {
+      if (screen === "run" && !cleanups.length) cleanups.push(effect());
     },
     useFocusPoll: (fn: () => Promise<void>, opts: { enabled: boolean }) => { load = fn; pollEnabled = opts.enabled; },
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat,
@@ -246,18 +247,28 @@ describe("run INPUT answers", () => {
     const account = { sessionGeneration: 1, tenantId: "first", token: "synthetic" };
     const params = { id: "run-a" };
     const ref = { current: "" };
+    let commit!: () => void;
     const route = runInNewContext(compiled.route, {
+      useLayoutEffect: (effect: () => void) => { commit = effect; },
       exports: {}, RunDetailScreen: "body", useLocalSearchParams: () => params, useRef: () => ref,
       useAppStore: (select: (state: typeof account) => unknown) => select(account),
       element: (_type: string, props: Node["props"]) => props,
     });
     const original = route();
+    commit();
+    // A speculative render can be discarded without running its layout effects.
+    params.id = "abandoned";
+    route();
+    expect(original.currentScope.current).toBe(original.scope);
+    params.id = "run-a";
     account.token = "rotated";
     expect(route().key).toBe(original.key);
     account.tenantId = "second";
     const company = route();
     expect(company.key).not.toBe(original.key);
-    expect(original.currentScope.current).not.toBe(original.scope);
+    expect(original.currentScope.current).toBe(original.scope);
+    commit();
+    expect(original.currentScope.current).toBe(company.scope);
     account.sessionGeneration++;
     const next = route();
     expect(next.key).not.toBe(company.key);

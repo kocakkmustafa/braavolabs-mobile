@@ -1,7 +1,7 @@
 import type { ThemeColors } from "../../lib/palette";
 import { useTheme } from "../../lib/useTheme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -419,7 +419,7 @@ export default function RunDetailRoute() {
   const tenant = useAppStore((s) => s.tenantId);
   const scope = JSON.stringify([generation, tenant, id]);
   const currentScope = useRef(scope);
-  currentScope.current = scope;
+  useLayoutEffect(() => { currentScope.current = scope; }, [scope]);
   return <RunDetailScreen key={scope} id={id} scope={scope} currentScope={currentScope} />;
 }
 
@@ -427,9 +427,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const { colors } = useTheme();
   const t = useT();
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const accessRevision = useRef(0);
-  const accessAtRender = accessRevision.current;
+  const [accessAtRender, setAccessAtRender] = useState(0);
   const current = () => mounted.current && currentScope.current === scope && accessRevision.current === accessAtRender;
   const token = useAppStore((s) => s.token);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
@@ -443,7 +443,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const [steerMsg, setSteerMsg] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ id: string; text: string; cancelled?: boolean } | null>(null);
   const [busyInput, setBusyInput] = useState<string | null>(null);
-  const committedInputs = useRef(new Set<string>());
+  const [committedInputs, setCommittedInputs] = useState<ReadonlySet<string>>(() => new Set());
+  const committedInputsRef = useRef(committedInputs);
   // AI failure explanation (D2)
   const [explain, setExplain] = useState<RunExplanation | null>(null);
   const [explainBusy, setExplainBusy] = useState(false);
@@ -474,6 +475,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       // retires pending prompts even if a retry later returns the same question.
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
         accessRevision.current++;
+        setAccessAtRender(accessRevision.current);
         currentRun.current = null;
         setRun(null);
         setDraft(null);
@@ -504,11 +506,12 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const canStop = run ? isStoppableRunStatus(run.status) : false;
   const isRunning = run?.status === "RUNNING";
   const isFailed = run?.status?.toUpperCase() === "FAILED";
-  const firstInput = (source: RunDetail | null) =>
+  const firstInput = (source: RunDetail | null, answered: ReadonlySet<string>) =>
     source?.id === id && isLiveRunStatus(source.status)
-      ? source.approvals?.find((a) => a.type === "INPUT" && a.status === "PENDING" && !committedInputs.current.has(a.id))
+      ? source.approvals?.find((a) => a.type === "INPUT" && a.status === "PENDING" && !answered.has(a.id))
       : undefined;
-  const pendingInput = firstInput(run);
+  const pendingInput = firstInput(run, committedInputs);
+  const currentInput = () => firstInput(currentRun.current, committedInputsRef.current);
   const answer = draft && draft.id === pendingInput?.id ? draft.text : "";
   const checked = checkAnswer(answer);
   const motionState = runMotion(run?.status, run?.approvals?.some((approval) => approval.status === "PENDING"), Boolean(run?.error));
@@ -626,7 +629,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       const outcome = await withOfflineFallback((opts) => {
         // The cloud prompt can outlive the screen, the session, consent or this question.
         if (!current() || stopInFlight.current || !owner.token || !isAuthSessionCurrent(owner) ||
-            !useAppStore.getState().aiConsentAt || firstInput(currentRun.current)?.id !== approvalId) {
+            !useAppStore.getState().aiConsentAt || currentInput()?.id !== approvalId) {
           throw new Error("Input no longer available");
         }
         return api.decideApproval(owner.token, approvalId, decision, note, opts);
@@ -639,7 +642,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     onBusy: (approvalId, busy) => setBusyInput((active) => busy ? approvalId : active === approvalId ? null : active),
     onCommit: (approvalId) => {
       // A poll that started before the decision must not revive the answered card.
-      committedInputs.current.add(approvalId);
+      const answered = new Set(committedInputsRef.current).add(approvalId);
+      committedInputsRef.current = answered;
+      setCommittedInputs(answered);
       setDraft((d) => d?.id === approvalId ? null : d);
       void load();
     },
@@ -655,7 +660,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   });
 
   const sendAnswer = () => {
-    if (!current() || stopInFlight.current || !pendingInput || !checked.ok || firstInput(currentRun.current)?.id !== pendingInput.id) return;
+    if (!current() || stopInFlight.current || !pendingInput || !checked.ok || currentInput()?.id !== pendingInput.id) return;
     // ask_user sends user text back to the running model.
     if (!useAppStore.getState().aiConsentAt) {
       setConsentSheetVisible(true);
