@@ -146,6 +146,8 @@ export interface FetchOptions extends RequestInit {
    * Defaults to false so ordinary authenticated requests retain one refresh.
    */
   skipAuthRefresh?: boolean;
+  /** An initiating screen may retire its own request while a shared refresh is pending. */
+  canReplayAfterRefresh?: () => boolean;
   /** Başarılı yanıtın başlıklarını okur (örn. düz /approvals listesinde `X-Next-Cursor`). */
   onResponseHeaders?: (headers: { get(name: string): string | null }) => void;
 }
@@ -317,6 +319,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     timeoutMs = REQUEST_TIMEOUT_MS,
     signal: callerSignal,
     skipAuthRefresh,
+    canReplayAfterRefresh,
     forceCloud: _forceCloud,
     onResponseHeaders,
     ...rest
@@ -358,7 +361,10 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
       if (res.status === 401 && token && !skipAuthRefresh && !path.startsWith("/auth/")) {
         const fresh = await tryRefreshOnce(session, token);
         assertOwner();
-        if (fresh) { res = await doFetch(fresh); assertOwner(); }
+        if (fresh && (!canReplayAfterRefresh || canReplayAfterRefresh())) {
+          res = await doFetch(fresh);
+          assertOwner();
+        }
       }
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -1240,13 +1246,14 @@ export const api = {
     token: string,
     pipelineId: string,
     input: Record<string, unknown> = {},
-    opts?: { forceCloud?: boolean },
+    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean },
   ) =>
     apiFetch<Run>(`/pipelines/${pipelineId}/run`, {
       method: "POST",
       body: JSON.stringify({ input }),
       token,
       forceCloud: opts?.forceCloud,
+      canReplayAfterRefresh: opts?.canReplayAfterRefresh,
     }),
   getRun: (token: string, id: string, opts?: { signal?: AbortSignal }) => apiFetch<RunDetail>(`/runs/${id}`, { token, signal: opts?.signal }),
   // Existing server control operation: records cancellation, not a guarantee

@@ -382,11 +382,12 @@ function WorkflowDetail({ id }: { id: string }) {
     if (!token || !id || running || triggerInFlight.current || !current()) return;
     if (visit.pipelineId !== id || !visit.companyId || visit.runBlockKey !== null) return;
     // Apple 5.1.2(i): consent before runs route data to AI providers.
-    if (!useAppStore.getState().aiConsentAt) {
+    const consent = useAppStore.getState().aiConsentAt;
+    if (!consent) {
       setConsentSheetVisible(true);
       return;
     }
-    const eligible = () => current() && !!useAppStore.getState().aiConsentAt;
+    const eligible = () => current() && useAppStore.getState().aiConsentAt === consent;
     triggerInFlight.current = true;
     setRunning(true);
     setFeedback(null);
@@ -406,7 +407,7 @@ function WorkflowDetail({ id }: { id: string }) {
             setFeedback(t(blockKey));
             return null;
           }
-          const run = await api.triggerRun(sendToken, id, undefined, opts);
+          const run = await api.triggerRun(sendToken, id, undefined, { ...opts, canReplayAfterRefresh: eligible });
           // Mirror the run deep-link ID contract in notifications.ts. A missing
           // acknowledgement after POST is an error, never an invitation to retry.
           const runId = run?.id;

@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { SUPPORTED_LOCALES, setLocale, t, errorMessage, type Locale } from "./i18n";
-import { ApiError, OfflineBlockedError } from "./api";
+import { api as realApi, ApiError, OfflineBlockedError, setApiRefreshHook } from "./api";
 import { withOfflineFallback } from "./offlineFallback";
 import { getCompanyRunBlockKey } from "./companyLifecycle";
 import { createSequence, detailFailure, detailView, showStaleNotice } from "./loadState";
@@ -55,7 +55,7 @@ function fixture(status: unknown, opts: { locale?: Locale; consent?: string | nu
   native.alert.mockReset();
   const push = vi.fn();
   const notification = vi.fn();
-  const api = { getPipeline: vi.fn(async () => pipeline), pipelineCostEstimate: vi.fn(), triggerRun: vi.fn(async () => ({ id: "r" })) };
+  const api = { getPipeline: vi.fn(async () => pipeline), pipelineCostEstimate: vi.fn(), triggerRun: vi.fn(async (..._args: Parameters<typeof realApi.triggerRun>) => ({ id: "r" })) };
   const fallback = vi.fn(withOfflineFallback<unknown>);
   const render = runInNewContext(`${compiled}\nWorkflowDetail;`, {
     exports: {}, Fragment: "Fragment", ApiError, getCompanyRunBlockKey, createSequence, detailFailure, detailView, showStaleNotice,
@@ -98,6 +98,38 @@ const denied = [
 ] as const;
 
 describe("manual workflow lifecycle guards", () => {
+  it.each(["blur", "withdrawal", "renewal", "unchanged"])("checks the current visit and consent before a 401 replay after %s", async change => {
+    const f = fixture("ACTIVE");
+    f.api.triggerRun.mockImplementationOnce(realApi.triggerRun);
+    const request = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) })
+      .mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({ id: "r" }) });
+    vi.stubGlobal("fetch", request);
+    setApiRefreshHook(async () => {
+      if (change === "blur") f.screen.blur(); // Back on the same screen before refresh finishes.
+      if (change === "withdrawal") f.store.aiConsentAt = null;
+      if (change === "renewal") f.store.aiConsentAt = "renewed";
+      f.session.token = "rotated";
+      return "rotated";
+    });
+    try {
+      await f.press();
+      expect(f.session.token).toBe("rotated");
+      expect(request).toHaveBeenCalledTimes(change === "unchanged" ? 2 : 1);
+      if (change === "unchanged") {
+        expect(request.mock.calls[1][1]).not.toHaveProperty("canReplayAfterRefresh");
+        expect(request.mock.calls[1][1].headers.Authorization).toBe("Bearer rotated");
+        expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
+      } else {
+        expect(f.push).not.toHaveBeenCalled();
+        expect(f.notification).not.toHaveBeenCalled();
+      }
+    } finally {
+      setApiRefreshHook(null);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("resets detail state for a new workflow or owner, but preserves a token refresh", () => {
     const route = source.statements.find((n): n is ts.FunctionDeclaration => ts.isFunctionDeclaration(n) && n.name?.text === "WorkflowDetailRoute");
     if (!route) throw Error("WorkflowDetailRoute source missing");
@@ -161,7 +193,7 @@ describe("manual workflow lifecycle guards", () => {
     for (const enabled of [false, true]) {
       const f = fixture(status, { enabled });
       await f.press();
-      expect(f.api.triggerRun).toHaveBeenCalledExactlyOnceWith("fixture-token", "p", undefined, undefined);
+      expect(f.api.triggerRun).toHaveBeenCalledExactlyOnceWith("fixture-token", "p", undefined, { canReplayAfterRefresh: expect.any(Function) });
       expect(f.fallback).toHaveBeenCalledTimes(1);
       expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
       expect(f.state[3]).toBe(false);
@@ -228,7 +260,7 @@ describe("manual workflow lifecycle guards", () => {
     });
     await f.press();
     expect(f.api.getPipeline.mock.calls).toEqual([["fixture-token", "p"], ["rotated", "p"]]);
-    expect(f.api.triggerRun).toHaveBeenLastCalledWith("rotated", "p", undefined, { forceCloud: true });
+    expect(f.api.triggerRun).toHaveBeenLastCalledWith("rotated", "p", undefined, { forceCloud: true, canReplayAfterRefresh: expect.any(Function) });
     expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
   });
 
@@ -311,7 +343,7 @@ describe("manual workflow lifecycle guards", () => {
     const f = fixture("ACTIVE");
     f.fallback.mockImplementationOnce(async action => ({ ran: true, result: await action({ forceCloud: true }) }));
     await f.press();
-    expect(f.api.triggerRun).toHaveBeenCalledExactlyOnceWith("fixture-token", "p", undefined, { forceCloud: true });
+    expect(f.api.triggerRun).toHaveBeenCalledExactlyOnceWith("fixture-token", "p", undefined, { forceCloud: true, canReplayAfterRefresh: expect.any(Function) });
     const cancelled = fixture("DRAFT");
     cancelled.fallback.mockResolvedValueOnce({ ran: false } as never);
     await cancelled.press();
