@@ -38,7 +38,7 @@ const screens = {
   companion: ["../app/companion/[id].tsx", "CompanionDetailBody"],
   run: ["../app/runs/[id].tsx", "RunDetailScreen"],
 } as const;
-const compiled = Object.fromEntries(Object.entries(screens).map(([key, [path, name]]) => {
+const compiled = Object.fromEntries(Object.entries({ ...screens, route: ["../app/runs/[id].tsx", "RunDetailRoute"] as const }).map(([key, [path, name]]) => {
   const file = ts.createSourceFile(path, readFileSync(new URL(path, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const fn = file.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === name);
   if (!fn) throw Error(`Missing screen ${name}`);
@@ -241,6 +241,43 @@ describe("run INPUT answers", () => {
     expect(f.alert.mock.calls[0][0]).toBe(t("offline.cloudRunTitle"));
     return { f, pending, buttons: f.alert.mock.calls[0][2] };
   };
+
+  it("remounts the draft on a company, session or run change, but not a token rotation", () => {
+    const account = { sessionGeneration: 1, tenantId: "first", token: "synthetic" };
+    const params = { id: "run-a" };
+    const ref = { current: "" };
+    const route = runInNewContext(compiled.route, {
+      exports: {}, RunDetailScreen: "body", useLocalSearchParams: () => params, useRef: () => ref,
+      useAppStore: (select: (state: typeof account) => unknown) => select(account),
+      element: (_type: string, props: Node["props"]) => props,
+    });
+    const original = route();
+    account.token = "rotated";
+    expect(route().key).toBe(original.key);
+    account.tenantId = "second";
+    const company = route();
+    expect(company.key).not.toBe(original.key);
+    expect(original.currentScope.current).not.toBe(original.scope);
+    account.sessionGeneration++;
+    const next = route();
+    expect(next.key).not.toBe(company.key);
+    params.id = "run-b";
+    expect(route().key).not.toBe(next.key);
+  });
+
+  it("ignores a late acknowledgement after the company changes", async () => {
+    const f = await draft();
+    let finish!: (value: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = send(f)!.onPress();
+    f.session.tenantId = "other";
+    f.session.generation++;
+    finish(ok({ success: true, decision: "APPROVED" }));
+    await pending;
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(f.notification).not.toHaveBeenCalled();
+    expect(f.alert).not.toHaveBeenCalled();
+  });
 
   it("posts a trimmed 4000-character answer once despite double tap and stale poll", async () => {
     const text = "a".repeat(4000);
