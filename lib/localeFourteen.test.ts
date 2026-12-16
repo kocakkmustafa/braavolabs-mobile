@@ -19,6 +19,16 @@ describe("actual fourteen-locale lookup, cardinal and display contracts", () => 
     expect(compactNumber(undefined)).toBe("—"); expect(formatDate("bad")).toBe("—");
     expect(formatDate("2026-10-20T12:00:00Z", { timeZone: "UTC" })).toBe(new Date("2026-10-20T12:00:00Z").toLocaleDateString(locale, { timeZone: "UTC" }));
   });
+  it.each(SUPPORTED_LOCALES)("%s identifies the export part in status and action labels", locale => {
+    for (const key of ["export.progress", "export.cancel", "export.cancelled", "export.retry", "export.failed", "export.partDone"]) {
+      setLocale("en", { persist: false });
+      const fallback = t(key, { part: 23 });
+      setLocale(locale, { persist: false });
+      const label = t(key, { part: 23 });
+      expect(label).toContain(new Intl.NumberFormat(locale).format(23));
+      if (locale !== "en") expect(label).not.toBe(fallback);
+    }
+  });
   it.each(SUPPORTED_LOCALES)("%s has the BRA-539 expiry keys, translated (not the English text)", locale => {
     setLocale("en", { persist: false });
     const en = { warn: t("approvals.expiredProbably"), soon: t("approvals.expiresIn", { time: "X" }) };
