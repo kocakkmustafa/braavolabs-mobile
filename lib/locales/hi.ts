@@ -257,7 +257,7 @@ const messages: Record<string, string> = {
   "deleteAccount.dismissResult": "साइन इन करने के लिए आगे बढ़ें",
   "deleteAccount.confirmPlaceholder": "मिटाएँ",
   "plans.title": "प्लान",
-  "plans.linkFailed": "यह लिंक नहीं खुल सका।",
+  "common.linkFailed": "यह लिंक नहीं खुल सका।",
   "plans.inferenceNotIncluded": "इन्फ़रेंस शामिल नहीं है।",
   "plans.byokLocalCost": "टेनेंट के अपने BYOK या स्थानीय प्रदाता से कनेक्ट करें; प्रदाता का खर्च आपका है।",
   "plans.unavailableTitle": "सदस्यता विकल्प उपलब्ध नहीं हैं",

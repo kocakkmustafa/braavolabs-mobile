@@ -257,7 +257,7 @@ const messages: Record<string, string> = {
   "deleteAccount.dismissResult": "Lanjutkan untuk masuk",
   "deleteAccount.confirmPlaceholder": "HAPUS",
   "plans.title": "Paket",
-  "plans.linkFailed": "Tautan ini tidak dapat dibuka.",
+  "common.linkFailed": "Tautan ini tidak dapat dibuka.",
   "plans.inferenceNotIncluded": "Inferensi tidak termasuk.",
   "plans.byokLocalCost": "Hubungkan BYOK milik tenant atau penyedia lokal; biaya penyedia ditanggung Anda.",
   "plans.unavailableTitle": "Opsi langganan tidak tersedia",

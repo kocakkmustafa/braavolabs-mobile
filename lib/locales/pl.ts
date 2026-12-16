@@ -257,7 +257,7 @@ const messages: Record<string, string> = {
   "deleteAccount.dismissResult": "Przejdź do logowania",
   "deleteAccount.confirmPlaceholder": "USUŃ",
   "plans.title": "Plany",
-  "plans.linkFailed": "Nie udało się otworzyć tego linku.",
+  "common.linkFailed": "Nie udało się otworzyć tego linku.",
   "plans.inferenceNotIncluded": "Wnioskowanie nie jest wliczone.",
   "plans.byokLocalCost": "Połącz BYOK należący do organizacji lub lokalnego dostawcę; koszty dostawcy ponosisz Ty.",
   "plans.unavailableTitle": "Opcje subskrypcji są niedostępne",

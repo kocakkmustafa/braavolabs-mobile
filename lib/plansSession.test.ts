@@ -411,7 +411,7 @@ describe("Plans empty states never send the user to the web", () => {
       link.props.onPress();
       await pending;
       expect(openExternalUrl).toHaveBeenCalledOnce();
-      expect(form.alert).toHaveBeenCalledExactlyOnceWith("plans." + label, "plans.linkFailed", [
+      expect(form.alert).toHaveBeenCalledExactlyOnceWith("plans." + label, "common.linkFailed", [
         { text: "common.cancel", style: "cancel" },
         { text: "common.retry", onPress: expect.any(Function) },
       ]);
