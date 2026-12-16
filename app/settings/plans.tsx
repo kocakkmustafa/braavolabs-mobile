@@ -236,6 +236,8 @@ export function restoreFeedbackKeys(result: RestoreResult): RestoreFeedbackKey[]
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
+type PlanFeedback = { message: string; attention: boolean };
+
 export default function PlansScreen() {
   const { colors } = useTheme();
   const t = useT();
@@ -250,7 +252,7 @@ export default function PlansScreen() {
     owner: number;
     loadingId: string | null;
     restoring: boolean;
-    feedback: string | null;
+    feedback: PlanFeedback | null;
   }>({ owner: sessionGeneration, loadingId: null, restoring: false, feedback: null });
   // Hide the previous account's feedback in the first render, before effects.
   const { loadingId, restoring, feedback } = operationState.owner === sessionGeneration
@@ -279,7 +281,7 @@ export default function PlansScreen() {
     return session;
   };
 
-  const finishOperation = (session: AuthSessionSnapshot, feedback: string | null) => {
+  const finishOperation = (session: AuthSessionSnapshot, feedback: PlanFeedback | null) => {
     if (inFlight.current !== session) return;
     inFlight.current = null;
     if (!mounted.current || !isAuthSessionCurrent(session)) return;
@@ -312,19 +314,21 @@ export default function PlansScreen() {
   const onPurchase = async (pkg: OfferingPackage) => {
     const session = beginOperation(pkg.identifier, false);
     if (!session?.token) return;
-    let feedback: string | null = null;
+    let feedback: PlanFeedback | null = null;
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
       const result = await purchasePackage(session.token, platform, pkg);
       // A verified receipt and the account's current entitlement are distinct.
       // Never promise an active plan using only the receipt's product tier.
       feedback = result.effectiveTier
-        ? t("plans.purchaseSuccess", { tier: result.effectiveTier })
-        : t("plans.purchaseNeedsAttention");
+        ? { message: t("plans.purchaseSuccess", { tier: result.effectiveTier }), attention: false }
+        : { message: t("plans.purchaseNeedsAttention"), attention: true };
     } catch (err) {
       // Store cancellation stays silent. Never expose raw native errors.
-      const msg = err instanceof Error ? err.message : "";
-      feedback = msg.toLowerCase().includes("cancel") ? null : t("plans.purchaseFailed");
+      const code = err && typeof err === "object" && "code" in err ? err.code : undefined;
+      const cancelled = code === "user-cancelled" ||
+        (code === undefined && err instanceof Error && /^(user|purchase) cancel(l)?ed$/i.test(err.message));
+      if (!cancelled) feedback = { message: t("plans.purchaseFailed"), attention: true };
     } finally {
       finishOperation(session, feedback);
     }
@@ -333,18 +337,22 @@ export default function PlansScreen() {
   const onRestore = async () => {
     const session = beginOperation(null, true);
     if (!session?.token) return;
-    let feedback: string | null = null;
+    let feedback: PlanFeedback | null = null;
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
       const result = await restorePurchases(session.token, platform);
-      const messages = restoreFeedbackKeys(result).map((key) =>
+      const keys = restoreFeedbackKeys(result);
+      const messages = keys.map((key) =>
         key === "plans.restoredManualReview"
           ? t(key, { count: result.manualReviewCases.length })
           : t(key),
       );
-      feedback = messages.join("\n");
+      feedback = {
+        message: messages.join("\n"),
+        attention: keys.some(key => key !== "plans.restoredOk" && key !== "plans.restoredNone"),
+      };
     } catch {
-      feedback = t("plans.restoredRetryRequired");
+      feedback = { message: t("plans.restoredRetryRequired"), attention: true };
     } finally {
       finishOperation(session, feedback);
     }
@@ -526,18 +534,8 @@ export default function PlansScreen() {
         {/* ── Feedback / confirmation message ─────────────────────── */}
         {feedback && (
           <GlassCard
-            borderColor={
-              feedback.toLowerCase().includes("fail") ||
-              feedback.toLowerCase().includes("error")
-                ? colors.danger + "59"
-                : colors.selected
-            }
-            tint={
-              feedback.toLowerCase().includes("fail") ||
-              feedback.toLowerCase().includes("error")
-                ? colors.danger + "0F"
-                : colors.selected
-            }
+            borderColor={feedback.attention ? colors.danger + "59" : colors.selected}
+            tint={feedback.attention ? colors.danger + "0F" : colors.selected}
             style={{ marginTop: 4, marginBottom: 4 }}
           >
             <Text
@@ -549,7 +547,7 @@ export default function PlansScreen() {
                 lineHeight: 20,
               }}
             >
-              {feedback}
+              {feedback.message}
             </Text>
           </GlassCard>
         )}
