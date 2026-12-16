@@ -44,10 +44,14 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
   const t = (key: string, args?: any) => key + (args?.reason ? ": " + args.reason : "");
   const current = (snap: any) => snap.revision === h.session.revision && snap.generation === h.session.generation && snap.tenantId === h.session.tenantId && snap.userId === h.session.userId;
   const store = Object.assign((selector: any) => selector(state()), { getState: state });
+  const approvalRows = () => {
+    if (h.approvalError) throw h.approvalError;
+    return h.approvalList ?? [h.row];
+  };
   const api: any = {
     decideApproval: async (...args: any[]) => { h.calls.push(["post", ...args]); if (h.decideApi) return h.decideApi(...args); if (h.reject) throw h.reject; return await (h.pending ?? h.response); },
-    listApprovals: async () => h.approvalList ?? [h.row],
-    inboxApprovalGroups: async () => ({ groups: [{ runId: h.row.runId, runTitle: "Synthetic run", approvals: h.approvalList ?? [h.row] }], nextCursor: null }),
+    listApprovals: async () => approvalRows(),
+    inboxApprovalGroups: async () => ({ groups: [{ runId: h.row.runId, runTitle: "Synthetic run", approvals: approvalRows() }], nextCursor: h.nextCursor ?? null }),
     inboxRuns: async (...args: any[]) => { h.calls.push(["runs", args[1], args[2] ?? null]); return { runs: [], nextCursor: null }; },
     listApprovalsPage: async (...args: any[]) => {
       h.calls.push(["history", args[1], args[2] ?? null]);
@@ -119,6 +123,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
     } else await h.polls[0]();
     h.render(); h.calls = []; h.feedback = []; h.alerts = [];
   };
+  h.loadMore = () => walk(h.tree, (n) => n.props?.children === "inbox.loadMore").props.onPress();
   h.bucket = (value: string) => walk(h.tree, (n) => Array.isArray(n.props?.options) && n.props?.onChange).props.onChange(value);
   h.card = () => walk(h.tree, (n) => n.props?.approval?.id === h.row.id);
   h.decide = (decision = "APPROVED", defer = false) => {

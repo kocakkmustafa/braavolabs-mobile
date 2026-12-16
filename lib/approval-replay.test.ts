@@ -86,6 +86,23 @@ for (const screen of ["queue", "dashboard"] as const) {
       else expect(h.feedback).toEqual([]);
     });
 
+    it.each([401, 403, 503])("handles a list %s while a cloud prompt is open", async status => {
+      setOfflineModeAccessor(() => true);
+      const pending = h.decide();
+      await vi.waitFor(() => expect(cloud).toHaveBeenCalledOnce());
+      h.approvalError = { status };
+      await h.polls[0]();
+      h.render();
+      const available = !!h.card();
+      h.approvalError = null;
+      await poll([h.row]);
+      send.mockResolvedValue(ok("APPROVED"));
+      cloud.mock.calls[0][2][1].onPress();
+      await pending;
+      expect(send).toHaveBeenCalledTimes(status === 503 ? 1 : 0);
+      expect(available).toBe(status === 503);
+    });
+
     it("does not carry a reported expiry into another account", async () => {
       h.decisionQueueV2 = true;
       h.render();
@@ -131,6 +148,17 @@ for (const screen of ["queue", "dashboard"] as const) {
     });
 
     if (screen === "queue") {
+      it("uses the newer row when a later page reports expiry", async () => {
+        h.nextCursor = "next";
+        await poll([h.row]);
+        h.approvalList = [{ ...h.row, status: "EXPIRED" }];
+        h.nextCursor = null;
+        h.loadMore();
+        await Promise.resolve();
+        h.render();
+        expect(h.card().props.approval.status).toBe("EXPIRED");
+      });
+
       it("does not carry a pending submission into a new account", async () => {
         setOfflineModeAccessor(() => true);
         const pending = h.decide();
@@ -144,7 +172,6 @@ for (const screen of ["queue", "dashboard"] as const) {
         expect(send).not.toHaveBeenCalled();
         expect(h.card().props.disabled).toBe(false);
       });
-
 
       it.each(["withdrawn", "renewed", "changed", "same"])("rechecks an INPUT answer after %s during refresh", async kind => {
         h.row = { ...h.row, type: "INPUT" };
