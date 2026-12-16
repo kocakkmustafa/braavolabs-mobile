@@ -19,6 +19,11 @@ export default function ExportDataScreen() {
   const generation = useAppStore(s => s.sessionGeneration);
   const token = useAppStore(s => s.token);
   const pending = useRef<AbortController | null>(null);
+  // A delayed native press must still belong to the controls that produced it.
+  const active = useRef(false);
+  const revision = useRef(0);
+  const [controls, setControls] = useState(0);
+  const retireControls = () => setControls(++revision.current);
   const [continuation, setContinuation] = useState<NextPart | null>(null);
   const next = continuation?.generation === generation ? continuation : null;
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -48,7 +53,10 @@ export default function ExportDataScreen() {
   }
 
   useFocusEffect(useCallback(() => {
+    active.current = true;
     return () => {
+      active.current = false;
+      retireControls();
       setFeedback(null);
       pending.current?.abort();
       pending.current = null;
@@ -56,14 +64,21 @@ export default function ExportDataScreen() {
     };
   }, [generation]));
 
+  function cancel() {
+    if (active.current && controls === revision.current) pending.current?.abort();
+  }
+
   async function start() {
+    if (!active.current || controls !== revision.current || busy) return;
     const session = getAuthSessionSnapshot();
     if (!token || session.token !== token || session.generation !== generation || pending.current) return;
     const controller = new AbortController();
+    retireControls();
     pending.current = controller;
     report("progress");
     const result = await exportPersonalData(session, controller.signal, next ?? undefined);
     if (pending.current !== controller) return;
+    retireControls();
     pending.current = null;
     if (!isAuthSessionCurrent(session)) {
       setFeedback(null);
@@ -102,7 +117,7 @@ export default function ExportDataScreen() {
             {retry ? t("export.retry", { part }) : next ? t("export.next", { part }) : t("export.title")}
           </Button>
           {busy && (
-            <Button variant="ghost" fullWidth onPress={() => pending.current?.abort()}>
+            <Button variant="ghost" fullWidth onPress={cancel}>
               {t("export.cancel", { part })}
             </Button>
           )}
