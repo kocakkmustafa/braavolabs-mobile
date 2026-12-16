@@ -1563,11 +1563,12 @@ export const api = {
       token,
       skipAuthRefresh: true,
     }),
-  personalExport: (token: string, signal: AbortSignal) =>
-    apiFetch<unknown>("/users/me/export", {
+  personalExport: (token: string, signal: AbortSignal, cursor?: string) =>
+    apiFetch<unknown>(cursor ? "/users/me/export/page" : "/users/me/export?paged=1", {
       token,
       signal,
-      method: "GET",
+      method: cursor ? "POST" : "GET",
+      body: cursor ? JSON.stringify({ cursor }) : undefined,
       cache: "no-store",
       headers: { "Cache-Control": "no-store" },
       redirect: "error",

@@ -4,11 +4,14 @@ import { randomUUID } from "expo-crypto";
 import { api, ApiError, type AuthSessionSnapshot } from "./api";
 import { isAuthSessionCurrent } from "./store";
 
-type Outcome = "cancelled" | "saved" | "shared" | "limited" | "failed";
+// Keep only the next request in memory, never previous files or an access token.
+export type NextPart = { generation: number; part: number; cursor: string };
+type Progress = NextPart | "complete" | "partial";
+type Outcome = Progress | "cancelled" | "saved" | "shared" | "limited" | "slowDown" | "expired" | "failed";
 
 const shareDirectory = () => new Directory(Paths.cache, "personal-exports");
 const activeShares = new Set<string>();
-const exportName = /^braavolabs-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json$/i;
+const exportName = /^braavolabs-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:-part-[1-9]\d*)?\.json$/i;
 
 // A force quit can bypass finally. Never recurse, inspect file contents, or
 // let an unavailable cache prevent startup. Failed deletes retry next launch.
@@ -30,7 +33,7 @@ function record(value: unknown): value is Record<string, unknown> {
 
 // Reject wrong-account, partial and error responses before touching the filesystem.
 // Preserve the platform's JSON, including future export fields.
-function matchesOwner(data: unknown, session: AuthSessionSnapshot): boolean {
+function matchesOwner(data: unknown, session: AuthSessionSnapshot): data is Record<string, unknown> {
   return record(data) && typeof data.exportedAt === "string" &&
     record(data.profile) && data.profile.id === session.userId &&
     record(data.tenant) && data.tenant.id === session.tenantId &&
@@ -40,19 +43,48 @@ function matchesOwner(data: unknown, session: AuthSessionSnapshot): boolean {
     record(data.subscription) && Array.isArray(data.subscription.storeSubscriptions);
 }
 
-export async function exportPersonalData(session: AuthSessionSnapshot, signal: AbortSignal): Promise<Outcome> {
+function prepareFile(data: Record<string, unknown>, generation: number, next?: NextPart) {
+  const limits = data.exportLimits;
+  if (limits === undefined && !next) return { data };
+  if (!record(limits) || !Array.isArray(limits.truncatedLists) ||
+    !limits.truncatedLists.every(key => typeof key === "string")) return null;
+
+  const more = limits.truncatedLists.length > 0;
+  if (!next && !("page" in limits) && !("nextCursor" in limits)) {
+    // Older servers may report a cap without providing a way to continue.
+    return { data, progress: more ? "partial" as const : undefined };
+  }
+
+  const { nextCursor, ...publicLimits } = limits;
+  const page = next?.part ?? 1;
+  if (limits.page !== page || limits.perList !== 1000) return null;
+  let progress: Progress = "complete";
+  if (more) {
+    if (typeof nextCursor !== "string" || !nextCursor.trim() ||
+      nextCursor.length > 8192 || nextCursor === next?.cursor) return null;
+    progress = { generation, part: page + 1, cursor: nextCursor };
+  } else if (nextCursor !== null) return null;
+  return { data: { ...data, exportLimits: publicLimits }, progress, page };
+}
+
+export async function exportPersonalData(
+  session: AuthSessionSnapshot, signal: AbortSignal, next?: NextPart,
+): Promise<Outcome> {
   const current = () => !signal.aborted && isAuthSessionCurrent(session);
-  if (!current()) return "cancelled";
+  if (!current() || (next && next.generation !== session.generation)) return "cancelled";
   if (!session.token || !session.userId || !session.tenantId ||
     (Platform.OS !== "ios" && Platform.OS !== "android")) return "failed";
 
   try {
-    const data = await api.personalExport(session.token, signal);
+    const data = await api.personalExport(session.token, signal, next?.cursor);
     if (!current() || AppState.currentState !== "active") return "cancelled";
     if (!matchesOwner(data, session)) return "failed";
-    const content = JSON.stringify(data);
+    const prepared = prepareFile(data, session.generation, next);
+    if (!prepared) return "failed";
+    const content = JSON.stringify(prepared.data);
     // Never use a server-supplied filename, path or signed URL.
-    const name = `braavolabs-${randomUUID()}.json`;
+    const suffix = prepared.page ? `-part-${prepared.page}` : "";
+    const name = `braavolabs-${randomUUID()}${suffix}.json`;
     if (Platform.OS === "android") {
       // RN Android Share only sends text. Write a new JSON file directly to
       // the user's chosen folder without sending personal data via Intent extras.
@@ -61,7 +93,7 @@ export async function exportPersonalData(session: AuthSessionSnapshot, signal: A
       const file = folder.createFile(name, "application/json");
       try {
         file.write(content);
-        return "saved";
+        return prepared.progress ?? "saved";
       } catch {
         file.delete();
         return "failed";
@@ -76,13 +108,16 @@ export async function exportPersonalData(session: AuthSessionSnapshot, signal: A
     try {
       file.write(content);
       const result = await Share.share({ url: file.uri });
-      return result.action === Share.sharedAction ? "shared" : "cancelled";
+      if (!current() || result.action !== Share.sharedAction) return "cancelled";
+      return prepared.progress ?? "shared";
     } finally {
       activeShares.delete(name);
       file.delete();
     }
   } catch (error) {
     if (!current() || (record(error) && error.code === "ERR_PICKER_CANCELLED")) return "cancelled";
-    return error instanceof ApiError && error.status === 429 ? "limited" : "failed";
+    if (error instanceof ApiError && error.status === 400 && next) return "expired";
+    if (error instanceof ApiError && error.status === 429) return next ? "slowDown" : "limited";
+    return "failed";
   }
 }

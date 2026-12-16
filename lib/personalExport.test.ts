@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+import { URL } from "node:url";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { Directory, File, Paths } from "expo-file-system";
-import { cleanInterruptedExports, exportPersonalData } from "./personalExport";
-import { getAuthSessionSnapshot, useAppStore } from "./store";
+import { cleanInterruptedExports, exportPersonalData, type NextPart } from "./personalExport";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 
 const native = vi.hoisted(() => ({
   uuid: "00000000-0000-4000-8000-000000000001",
@@ -44,7 +48,7 @@ const fixture = {
 };
 const fetchSpy = vi.fn();
 let controller: AbortController;
-const run = () => exportPersonalData(getAuthSessionSnapshot(), controller.signal);
+const run = (next?: NextPart) => exportPersonalData(getAuthSessionSnapshot(), controller.signal, next);
 function signIn() {
   useAppStore.getState().setAuth("synthetic", "tenant", { id: "user", email: "user@example.test", name: null });
 }
@@ -66,7 +70,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 describe("personal data export", () => {
   it("uses the authenticated GET and only hands off the private file URL on iOS", async () => {
     expect(await run()).toBe("shared");
-    expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/\/users\/me\/export$/), expect.objectContaining({
+    expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/\/users\/me\/export\?paged=1$/), expect.objectContaining({
       method: "GET", cache: "no-store", redirect: "error",
       headers: expect.objectContaining({ Authorization: "Bearer synthetic", "Cache-Control": "no-store" }),
     }));
@@ -140,6 +144,144 @@ describe("personal data export", () => {
   });
 });
 
+describe("paged personal data export", () => {
+  const secret = "v4:opaque+/==";
+  const next = () => ({ generation: getAuthSessionSnapshot().generation, part: 2, cursor: secret });
+  const limits = { perList: 1000, truncatedLists: ["activity"] };
+  const first = { ...limits, page: 1, nextCursor: secret };
+  const last = { ...limits, truncatedLists: [], page: 2, nextCursor: null };
+
+  it("exports one file per action and sends the continuation only in a private POST body", async () => {
+    native.platform.OS = "android";
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: first }))
+      .mockResolvedValueOnce(Response.json({ ...fixture, activity: [{ id: "extra" }], exportLimits: last }));
+    const result = await run();
+    expect(result).toEqual(next());
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(native.create).toHaveBeenCalledWith(`braavolabs-${native.uuid}-part-1.json`, "application/json");
+    expect(JSON.parse(native.write.mock.calls[0][0])).toEqual({ ...fixture, exportLimits: { ...limits, page: 1 } });
+    if (typeof result === "string") throw Error("Expected continuation");
+    expect(await run(result)).toBe("complete");
+    expect(fetchSpy).toHaveBeenNthCalledWith(2, expect.stringMatching(/\/users\/me\/export\/page$/), expect.objectContaining({
+      method: "POST", body: JSON.stringify({ cursor: secret }), cache: "no-store", redirect: "error",
+      headers: expect.objectContaining({ Authorization: "Bearer synthetic", "Cache-Control": "no-store" }),
+    }));
+    expect(native.create).toHaveBeenCalledWith(`braavolabs-${native.uuid}-part-2.json`, "application/json");
+    expect(JSON.parse(native.write.mock.calls[1][0])).toEqual({
+      ...fixture, activity: [{ id: "extra" }], exportLimits: { perList: 1000, truncatedLists: [], page: 2 },
+    });
+  });
+
+  it("does not mark old truncated responses complete", async () => {
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: limits }));
+    expect(await run()).toBe("partial");
+    expect(native.write).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ ...fixture, exportLimits: limits }));
+  });
+
+  it.each([undefined, first, { ...last, page: 3 }, { ...last, nextCursor: "unexpected" },
+    { ...first, page: 2 }, { ...first, page: 2, nextCursor: "" }, { ...first, page: 2, nextCursor: "x".repeat(8193) },
+    { ...first, page: 2, nextCursor: null }])("rejects inconsistent continuation metadata %#", async exportLimits => {
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits }));
+    expect(await run(next())).toBe("failed");
+    expect(native.create).not.toHaveBeenCalled();
+  });
+
+  it.each([[400, "expired"], [429, "slowDown"], [500, "failed"]] as const)("maps continuation HTTP %i safely", async (status, outcome) => {
+    fetchSpy.mockResolvedValueOnce(Response.json({ error: secret }, { status }));
+    expect(await run(next())).toBe(outcome);
+    expect(native.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses to send a cursor from a former sign-in", async () => {
+    const stale = next();
+    signIn();
+    expect(await run(stale)).toBe("cancelled");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("discards a continuation on a session change during iOS sharing", async () => {
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: first }));
+    native.share.mockImplementationOnce(async () => { signIn(); return { action: "sharedAction" }; });
+    expect(await run()).toBe("cancelled");
+    expect(native.remove).toHaveBeenCalledOnce();
+  });
+
+  // Execute the screen's actual event handlers with synthetic hooks and native I/O.
+  function mount() {
+    const path = "../app/settings/export-data.tsx";
+    const file = ts.createSourceFile(path, readFileSync(new URL(path, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const screen = file.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "ExportDataScreen")!;
+    const code = ts.transpileModule(screen.getText(file), { compilerOptions: {
+      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element",
+    } }).outputText;
+    const state: unknown[] = [], refs: Array<{ current: unknown }> = [];
+    const labels: string[] = [];
+    let slot = 0, ref = 0;
+    let press!: () => Promise<void>, blur!: () => void;
+    const render = runInNewContext(code + "\nExportDataScreen;", {
+      exports: {}, AbortController, exportPersonalData, getAuthSessionSnapshot, isAuthSessionCurrent,
+      useTheme: () => ({ colors: {} }), Platform: native.platform,
+      useAppStore: (select: (s: ReturnType<typeof useAppStore.getState>) => unknown) => select(useAppStore.getState()),
+      useT: () => (key: string, vars?: { part: number }) => vars ? key + vars.part : key,
+      useState: (initial: unknown) => {
+        const i = slot++;
+        if (!(i in state)) state[i] = initial;
+        return [state[i], (value: unknown) => { state[i] = value; }];
+      },
+      useRef: (value: unknown) => refs[ref++] ??= { current: value },
+      useCallback: (fn: unknown) => fn,
+      useFocusEffect: (setup: () => () => void) => { blur ??= setup(); },
+      ...Object.fromEntries(["View", "Text", "Button", "ScrollView", "GlassCard", "BackHeader", "MeshBackground"].map(x => [x, x])),
+      element: (type: string, props: { onPress: typeof press; variant?: string }, child: string) => {
+        if (type === "Button" && !props.variant) press = props.onPress;
+        if (typeof child === "string") labels.push(child);
+      },
+    });
+    return () => {
+      slot = ref = labels.length = 0;
+      render();
+      return { press, blur, labels: [...labels] };
+    };
+  }
+
+  it("suppresses duplicate taps, retries the same part, then clears it after the last share", async () => {
+    const render = mount();
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: first }))
+      .mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: last }))
+      .mockResolvedValueOnce(Response.json({}, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: last }));
+    const start = render().press;
+    await Promise.all([start(), start()]);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(render().labels).toContain("export.more");
+    native.share.mockResolvedValueOnce({ action: "dismissedAction" });
+    await render().press();
+    expect(render().labels).toContain("export.next2");
+    await render().press();
+    expect(render().labels).toContain("common.error");
+    await render().press();
+    expect(fetchSpy.mock.calls.slice(1).map(([, init]) => init.body)).toEqual(Array(3).fill(JSON.stringify({ cursor: secret })));
+    expect(render().labels).toEqual(expect.arrayContaining(["export.complete", "export.title"]));
+    expect(render().labels).not.toContain("export.more");
+  });
+
+  it.each(["expired", "session", "blur"])("drops old progress on %s", async reason => {
+    const render = mount();
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: first }))
+      .mockResolvedValueOnce(Response.json({}, { status: 400 }));
+    await render().press();
+    const part = render();
+    expect(part.labels).toContain("export.next2");
+    const pending = part.press();
+    if (reason === "session") signIn();
+    if (reason === "blur") part.blur();
+    await pending;
+    if (reason === "expired") expect(render().labels).toContain("export.expired");
+    else expect(render().labels).not.toContain("export.expired");
+    expect(render().labels).toContain("export.title");
+  });
+});
+
 describe("cleaning interrupted iOS exports", () => {
   const folder = new Directory(Paths.cache, "personal-exports");
   const filename = `braavolabs-${native.uuid}.json`;
@@ -150,12 +292,13 @@ describe("cleaning interrupted iOS exports", () => {
     const remove = vi.spyOn(failed, "delete").mockImplementation(() => { throw new Error("locked"); });
     native.list.mockReturnValue([
       new File(folder, "braavolabs-other.json"), new File(folder, filename + ".bak"),
-      { name: filename, delete: native.remove }, failed, stale,
+      { name: filename, delete: native.remove }, failed, stale, new File(folder, filename.replace(".json", "-part-12.json")),
+      new File(folder, filename.replace(".json", "-part-invalid.json")),
     ]);
     cleanInterruptedExports();
     expect(native.list).toHaveBeenCalledExactlyOnceWith("cache/personal-exports");
     expect(remove).toHaveBeenCalledOnce();
-    expect(native.remove).toHaveBeenCalledOnce();
+    expect(native.remove).toHaveBeenCalledTimes(2);
   });
 
   it("never blocks boot if listing fails", () => {

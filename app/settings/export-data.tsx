@@ -6,7 +6,7 @@ import { Button } from "../../components/Button";
 import { GlassCard } from "../../components/GlassCard";
 import { MeshBackground } from "../../components/MeshBackground";
 import { useT } from "../../lib/i18n";
-import { exportPersonalData } from "../../lib/personalExport";
+import { exportPersonalData, type NextPart } from "../../lib/personalExport";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useTheme } from "../../lib/useTheme";
 
@@ -16,6 +16,8 @@ export default function ExportDataScreen() {
   const generation = useAppStore(s => s.sessionGeneration);
   const token = useAppStore(s => s.token);
   const pending = useRef<AbortController | null>(null);
+  const [continuation, setContinuation] = useState<NextPart | null>(null);
+  const next = continuation?.generation === generation ? continuation : null;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
@@ -25,6 +27,7 @@ export default function ExportDataScreen() {
     return () => {
       pending.current?.abort();
       pending.current = null;
+      setContinuation(null);
     };
   }, [generation]));
 
@@ -35,14 +38,19 @@ export default function ExportDataScreen() {
     pending.current = controller;
     setBusy(true);
     setNote(null);
-    const result = await exportPersonalData(session, controller.signal);
+    const result = await exportPersonalData(session, controller.signal, next ?? undefined);
     if (pending.current !== controller) return;
     pending.current = null;
     setBusy(false);
     if (!isAuthSessionCurrent(session)) return;
-    if (result === "failed") setNote("common.error");
-    if (result === "limited") setNote("export.limited");
-    if (result === "saved") setNote("export.saved");
+    if (typeof result === "object") {
+      setContinuation(result);
+      return;
+    }
+    // Cancellation and transient errors leave the current part available.
+    if (result === "expired" || result === "complete") setContinuation(null);
+    if (result === "cancelled" || result === "shared") return;
+    setNote(result === "failed" ? "common.error" : `export.${result}`);
   }
 
   return (
@@ -54,8 +62,13 @@ export default function ExportDataScreen() {
           <Text style={{ color: colors.textSecondary, fontSize: 15, lineHeight: 22, marginBottom: 16 }}>
             {t(Platform.OS === "android" ? "export.folder" : "export.share")}
           </Text>
+          {next && (
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary, marginBottom: 12 }}>
+              {t("export.more")}
+            </Text>
+          )}
           <Button onPress={start} fullWidth loading={busy} disabled={!token || Platform.OS === "web"}>
-            {t("export.title")}
+            {next ? t("export.next", { part: next.part }) : t("export.title")}
           </Button>
           {busy && (
             <Button variant="ghost" fullWidth onPress={() => pending.current?.abort()}>
