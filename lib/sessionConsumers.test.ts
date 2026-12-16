@@ -231,7 +231,7 @@ describe("delete and consent consumers retain the initiating session at commit",
     expect(view.current().button.props.loading).toBe(false);
   });
 
-  it.each(["A", "B"])("requires new confirmation after a new login as %s", async owner => {
+  it.each(["A", "B"] as const)("requires new confirmation after a new login as %s", async owner => {
     const view = screen("DeleteAccountScreen");
     const old = view.current();
     signIn(owner);
