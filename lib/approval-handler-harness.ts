@@ -47,6 +47,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
   const t = (key: string, args?: any) => key + (args?.reason ? ": " + args.reason : "");
   const current = (snap: any) => snap.revision === h.session.revision && snap.generation === h.session.generation && snap.tenantId === h.session.tenantId && snap.userId === h.session.userId;
   const getTabDecisions = () => {
+    if (h.shared) return h.shared;
     const previous = decisions.get(h.session);
     if (previous && previous.generation === h.session.generation) return previous.shared;
     const shared = createTabDecisions();
