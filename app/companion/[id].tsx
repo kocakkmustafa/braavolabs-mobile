@@ -1,5 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -10,12 +10,13 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useNavigation, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, type RelaySession, type SessionEvent } from "../../lib/api";
 import {
+  type ControlCommand,
   companionScopeKey,
   approveCommand,
   base64Decode,
@@ -306,7 +307,13 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const router = useRouter();
   const token = useAppStore((s) => s.token);
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const navigation = useNavigation();
+  const visit = useRef(0);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const unsubscribe = navigation.addListener("blur", () => { visit.current++; });
+    return () => { mounted.current = false; unsubscribe(); };
+  }, [navigation]);
   const current = () => mounted.current && currentScope.current === scope;
   const [metadata, setMetadata] = useState<RelaySession | null>(null);
   const [terminal, setTerminal] = useState(false);
@@ -323,7 +330,13 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const [ended, setEnded] = useState(false);
   const [loadedOnce, setLoadedOnce] = useState(false);
   const [decidedActionIds, setDecidedActionIds] = useState<Set<string>>(new Set());
-  const [steer, setSteer] = useState("");
+  const [draft, setDraft] = useState({ text: "" });
+  const latest = useRef(draft);
+  const edit = (text: string) => {
+    latest.current = { text };
+    setDraft(latest.current);
+    setSteerMsg(null);
+  };
   const [steerBusy, setSteerBusy] = useState(false);
   const [steerMsg, setSteerMsg] = useState<string | null>(null);
   const [killBusy, setKillBusy] = useState(false);
@@ -412,100 +425,75 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     }
     return error instanceof ApiError && error.status === 0 ? t("companion.commandUnknown") : errorMessage(error);
   };
-  const sendSteer = async () => {
-    if (!token || !sessionId || !steer.trim() || !current() || !controlFresh.current || actionInFlight.current) return;
+  const dispatch = async (command: ControlCommand) => {
+    if (!token || !sessionId || !current() || actionInFlight.current) return;
     const owner = getAuthSessionSnapshot();
-    const valid = () => current() && isAuthSessionCurrent(owner);
     const revision = controlEpoch.current;
-    const canSend = () => valid() && revision === controlEpoch.current && controlFresh.current;
-    // Apple 5.1.2(i): steering feeds new user text into a live agent loop —
-    // gate on AI consent, same as app/runs/[id].tsx's sendSteer/sendAnswer.
-    if (aiConsentAt === null) {
+    const started = visit.current;
+    const valid = () => current() && isAuthSessionCurrent(owner);
+    const canSend = () => valid() && navigation.isFocused() && started === visit.current &&
+      revision === controlEpoch.current && useAppStore.getState().approvalsOnPhone &&
+      (command.type === "kill" ? sessionAvailable.current : controlFresh.current) &&
+      (command.type !== "steer" || (latest.current === draft && !!aiConsentAt &&
+        aiConsentAt === useAppStore.getState().aiConsentAt));
+    if (owner.token !== token || !canSend()) return;
+    actionInFlight.current = true;
+    if (command.type === "kill") setKillBusy(true);
+    if (command.type === "steer") {
+      setSteerBusy(true);
+      setSteerMsg(null);
+    }
+    try {
+      const outcome = await withOfflineFallback((opts) => {
+        if (!canSend()) throw new Error("Command no longer available");
+        return api.sendRelayCommand(token, sessionId, command, { ...opts, canReplayAfterRefresh: canSend });
+      });
+      if (!outcome.ran || !valid()) return;
+      if (outcome.result?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
+      const notify = canSend();
+      if (command.type === "steer" && latest.current === draft) edit("");
+      if (command.type === "approve" || command.type === "reject") {
+        setDecidedActionIds(prev => new Set([...prev, command.actionId].slice(-500)));
+      }
+      if (!notify) return;
+      if (command.type === "steer" || command.type === "kill") setSteerMsg(t("companion.commandRequested"));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      if (!canSend()) return;
+      const message = commandError(e);
+      if (command.type === "steer") setSteerMsg(message);
+      else Alert.alert(t("common.error"), message);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      actionInFlight.current = false;
+      if (valid() && command.type === "steer") setSteerBusy(false);
+      if (valid() && command.type === "kill") setKillBusy(false);
+    }
+  };
+
+  const sendSteer = async () => {
+    if (!current() || !draft.text.trim() || latest.current !== draft) return;
+    if (!useAppStore.getState().aiConsentAt) {
       setConsentSheetVisible(true);
       return;
     }
-    actionInFlight.current = true;
-    setSteerBusy(true);
-    setSteerMsg(null);
-    try {
-      const outcome = await withOfflineFallback((opts) =>
-        canSend() ? api.sendRelayCommand(token, sessionId, steerCommand(steer.trim()), opts) : Promise.reject(new Error("Session changed")),
-      );
-      if (!valid()) return;
-      if (!outcome.ran) {
-        setSteerBusy(false);
-        return;
-      }
-      setSteer("");
-      setSteerMsg(t("companion.commandRequested"));
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (e) {
-      if (!valid()) return;
-      setSteerMsg(commandError(e));
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    } finally {
-      actionInFlight.current = false;
-      if (valid()) setSteerBusy(false);
-    }
+    await dispatch(steerCommand(draft.text.trim()));
   };
 
   const decide = async (actionId: string, approve: boolean) => {
-    if (!token || !sessionId || !current() || !controlFresh.current || actionInFlight.current || decidedActionIds.has(actionId)) return;
-    const owner = getAuthSessionSnapshot();
-    const valid = () => current() && isAuthSessionCurrent(owner);
-    const revision = controlEpoch.current;
-    const canSend = () => valid() && revision === controlEpoch.current && controlFresh.current;
-    actionInFlight.current = true;
-    try {
-      const outcome = await withOfflineFallback((opts) =>
-        canSend() ? api.sendRelayCommand(token, sessionId,
-          approve ? approveCommand(actionId) : rejectCommand(actionId), opts) : Promise.reject(new Error("Session changed")),
-      );
-      if (!valid() || !outcome.ran) return;
-      setDecidedActionIds((prev) => new Set([...prev, actionId].slice(-500)));
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (e) {
-      if (!valid()) return;
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), commandError(e));
-    } finally { actionInFlight.current = false; }
-  };
-
-  const doKill = async () => {
-    if (!token || !sessionId || !current() || !sessionAvailable.current || actionInFlight.current) return;
-    const owner = getAuthSessionSnapshot();
-    const valid = () => current() && isAuthSessionCurrent(owner);
-    const revision = controlEpoch.current;
-    const canSend = () => valid() && revision === controlEpoch.current && sessionAvailable.current;
-    actionInFlight.current = true;
-    setKillBusy(true);
-    try {
-      const outcome = await withOfflineFallback((opts) =>
-        canSend() ? api.sendRelayCommand(token, sessionId, killCommand(), opts) : Promise.reject(new Error("Session changed")),
-      );
-      if (!valid()) return;
-      if (!outcome.ran) {
-        setKillBusy(false);
-        return;
-      }
-      setSteerMsg(t("companion.commandRequested"));
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (e) {
-      if (!valid()) return;
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), commandError(e));
-    } finally {
-      actionInFlight.current = false;
-      if (valid()) setKillBusy(false);
-    }
+    if (decidedActionIds.has(actionId)) return;
+    await dispatch(approve ? approveCommand(actionId) : rejectCommand(actionId));
   };
 
   const confirmKill = () => {
-    if (!current() || !isLive) return;
+    if (!current() || !isLive || !navigation.isFocused() || !useAppStore.getState().approvalsOnPhone) return;
+    const started = visit.current;
+    const owner = getAuthSessionSnapshot();
     const revision = controlEpoch.current;
     Alert.alert(t("companion.killTitle"), t("companion.killBody"), [
       { text: t("common.cancel"), style: "cancel" },
-      { text: t("companion.kill"), style: "destructive", onPress: () => current() && revision === controlEpoch.current ? doKill() : undefined },
+      { text: t("companion.kill"), style: "destructive", onPress: () => current() && started === visit.current && isAuthSessionCurrent(owner) &&
+        revision === controlEpoch.current ? dispatch(killCommand()) : undefined },
     ]);
   };
 
@@ -667,8 +655,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
 
       {controlsFresh && approvalsOnPhone ? (
         <CompanionSteerComposer
-          value={steer}
-          onChange={setSteer}
+          value={draft.text}
+          onChange={edit}
           onSend={sendSteer}
           busy={steerBusy}
           feedback={steerMsg}

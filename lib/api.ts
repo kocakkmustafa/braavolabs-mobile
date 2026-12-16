@@ -1469,12 +1469,13 @@ export const api = {
     token: string,
     sessionId: string,
     command: ControlCommand,
-    opts?: { forceCloud?: boolean },
+    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean },
   ) =>
     apiFetch<{ success: boolean }>(`/relay/sessions/${sessionId}/commands`, {
       method: "POST",
       body: JSON.stringify(command),
       token,
+      canReplayAfterRefresh: opts?.canReplayAfterRefresh,
       forceCloud: opts?.forceCloud,
     }),
 
