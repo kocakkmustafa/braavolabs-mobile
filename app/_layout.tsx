@@ -18,7 +18,8 @@ import { ensureIapReady } from "../lib/iap";
 import { silentRestoreAtStartup } from "../lib/silentRestore";
 import { cleanInterruptedExports } from "../lib/personalExport";
 import { api } from "../lib/api";
-import { useAppStore } from "../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
+import { isConsentTimestamp, useConsentDecision } from "../lib/aiConsentDecision";
 import { AIConsentSheet } from "../components/AIConsentSheet";
 import { initI18n, t } from "../lib/i18n";
 import { BackgroundShield } from "../components/BackgroundShield";
@@ -221,32 +222,29 @@ export function ErrorBoundary({
  */
 function AIConsentGate() {
   const token = useAppStore((s) => s.token);
-  const aiConsentAt = useAppStore((s) => s.aiConsentAt);
+  const generation = useAppStore((s) => s.sessionGeneration);
   const setAiConsentAt = useAppStore((s) => s.setAiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
 
   useEffect(() => {
     if (!token) return;
+    const session = getAuthSessionSnapshot();
+    const decision = useConsentDecision.getState();
+    if (session.generation !== generation || session.token !== token || decision.owner === generation) return;
     let cancelled = false;
-    api
-      .me(token)
-      .then((me) => {
-        if (cancelled) return;
-        setAiConsentAt(me.aiConsentAt ?? null);
-        if (!me.aiConsentAt) setConsentSheetVisible(true);
-      })
-      .catch(() => {
-        /* offline — keep the cached value; gates re-prompt when needed */
-      });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+    api.me(token).then((me) => {
+      // Claims and releases each replace the snapshot, even if the same
+      // user finished a decision before this older profile arrived.
+      if (cancelled || !isAuthSessionCurrent(session) || decision !== useConsentDecision.getState()) return;
+      const confirmed = isConsentTimestamp(me.aiConsentAt) ? me.aiConsentAt : null;
+      setAiConsentAt(confirmed);
+      setConsentSheetVisible(!confirmed);
+    }).catch(() => {
+      /* offline — keep the cached value; gates re-prompt when needed */
+    });
+    return () => { cancelled = true; };
+  }, [token, generation, setAiConsentAt, setConsentSheetVisible]);
 
-  // Re-render dependency: nothing visual of its own — the sheet reads
-  // visibility from the store.
-  void aiConsentAt;
   return <AIConsentSheet />;
 }
 
