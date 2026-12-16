@@ -434,22 +434,22 @@ describe("Plans empty states never send the user to the web", () => {
     }
   });
 
-  it.each(["blur", "login", "restore"])("does not interrupt %s with a late retry announcement", async boundary => {
+  it.each(["blur", "login", "restore", "restore before render"])("does not interrupt %s with a late retry announcement", async boundary => {
     vi.useFakeTimers();
     const form = await screen({ pendingOfferings: deferred<unknown[]>().promise });
     const gate = deferred<typeof restored>();
     const restore = elements(form.render()).find(n => n.props.accessibilityLabel === "plans.restorePurchases")!;
     form.restorePurchases.mockReturnValueOnce(gate.promise);
-    const pending = boundary === "restore" ? restore.props.onPress() : undefined;
+    const pending = boundary.startsWith("restore") ? restore.props.onPress() : undefined;
     if (boundary === "blur") { form.blur(); form.focus(); }
     if (boundary === "login") signIn("B");
     await vi.advanceTimersByTimeAsync(12000);
-    form.render();
+    if (boundary !== "restore before render") form.render();
     expect(form.announce).not.toHaveBeenCalled();
     gate.resolve(restored);
     await pending;
     form.render();
-    if (boundary === "restore") expect(form.announce).toHaveBeenCalledExactlyOnceWith("plans.restoredOk");
+    if (boundary.startsWith("restore")) expect(form.announce).toHaveBeenCalledExactlyOnceWith("plans.restoredOk");
   });
 
   it("shows subscription management during a stalled iOS connection and accepts late readiness", async () => {
