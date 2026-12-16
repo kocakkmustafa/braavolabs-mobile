@@ -262,15 +262,21 @@ export default function PlansScreen() {
     : { loadingId: null, restoring: false, feedback: null };
   const navigation = useNavigation();
   const mounted = useRef(true);
-  const announceResult = useRef(false);
+  const [visit, setVisit] = useState(0);
+  const latestVisit = useRef(0);
+  const isCurrentVisit = () =>
+    mounted.current && latestVisit.current === visit && navigation.isFocused();
   // State disables controls after React commits; this latch also covers two
   // taps in one frame and purchase/restore competing for the native sheet.
   const inFlight = useRef<AuthSessionSnapshot | null>(null);
 
   useEffect(() => {
     mounted.current = true;
-    const unsubscribe = navigation.addListener("blur", () => { announceResult.current = false; });
-    return () => { mounted.current = false; announceResult.current = false; unsubscribe(); };
+    const unsubscribe = navigation.addListener("blur", () => {
+      // Revoke old callbacks immediately, even if focus returns before render.
+      setVisit(++latestVisit.current);
+    });
+    return () => { mounted.current = false; unsubscribe(); };
   }, [navigation]);
 
   useEffect(() => {
@@ -280,11 +286,17 @@ export default function PlansScreen() {
 
   const beginOperation = (loadingId: string | null, restoring: boolean) => {
     const session = getAuthSessionSnapshot();
-    if (!mounted.current || inFlight.current || !session.token || session.generation !== sessionGeneration) return null;
+    if (!isCurrentVisit() || status !== "READY" || inFlight.current || !session.token || session.generation !== sessionGeneration) return null;
     inFlight.current = session;
-    announceResult.current = navigation.isFocused();
     setOperationState({ owner: session.generation, loadingId, restoring, feedback: null });
     return session;
+  };
+
+  const detachedIntent = Symbol("Plans action expired");
+  const checkDispatch = (session: AuthSessionSnapshot) => () => {
+    if (!isCurrentVisit() || inFlight.current !== session || !isAuthSessionCurrent(session)) {
+      throw detachedIntent;
+    }
   };
 
   const finishOperation = (session: AuthSessionSnapshot, feedback: PlanFeedback | null) => {
@@ -292,7 +304,7 @@ export default function PlansScreen() {
     inFlight.current = null;
     if (!mounted.current || !isAuthSessionCurrent(session)) return;
     setOperationState({ owner: session.generation, loadingId: null, restoring: false, feedback });
-    if (feedback && announceResult.current && navigation.isFocused()) announceCommand(feedback.message);
+    if (feedback && isCurrentVisit()) announceCommand(feedback.message);
   };
 
   useEffect(() => {
@@ -324,13 +336,14 @@ export default function PlansScreen() {
     let feedback: PlanFeedback | null = null;
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
-      const result = await purchasePackage(session.token, platform, pkg);
+      const result = await purchasePackage(session.token, platform, pkg, checkDispatch(session));
       // A verified receipt and the account's current entitlement are distinct.
       // Never promise an active plan using only the receipt's product tier.
       feedback = result.effectiveTier
         ? { message: t("plans.purchaseSuccess", { tier: result.effectiveTier }), attention: false }
         : { message: t("plans.purchaseNeedsAttention"), attention: true };
     } catch (err) {
+      if (err === detachedIntent) return;
       // Store cancellation stays silent. Never expose raw native errors.
       const code = err && typeof err === "object" && "code" in err ? err.code : undefined;
       if (code !== "user-cancelled") feedback = { message: t("plans.purchaseFailed"), attention: true };
@@ -345,7 +358,7 @@ export default function PlansScreen() {
     let feedback: PlanFeedback | null = null;
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
-      const result = await restorePurchases(session.token, platform);
+      const result = await restorePurchases(session.token, platform, checkDispatch(session));
       const keys = restoreFeedbackKeys(result);
       const messages = keys.map((key) =>
         key === "plans.restoredManualReview"
@@ -356,7 +369,8 @@ export default function PlansScreen() {
         message: messages.join("\n"),
         attention: keys.some(key => key !== "plans.restoredOk" && key !== "plans.restoredNone"),
       };
-    } catch {
+    } catch (err) {
+      if (err === detachedIntent) return;
       feedback = { message: t("plans.restoredRetryRequired"), attention: true };
     } finally {
       finishOperation(session, feedback);
@@ -373,7 +387,7 @@ export default function PlansScreen() {
     offeringsLoaded,
   });
   const retryPlans = () => {
-    if (!mounted.current || latestAttempt.current !== connectionAttempt ||
+    if (!isCurrentVisit() || latestAttempt.current !== connectionAttempt ||
         getAuthSessionSnapshot().generation !== sessionGeneration || inFlight.current) return;
     // Consume the displayed action synchronously, even before the next render.
     latestAttempt.current++;

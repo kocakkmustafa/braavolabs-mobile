@@ -58,9 +58,10 @@ async function screen(options: { retryable?: boolean; os?: "ios" | "android"; st
   const purchasePackage = vi.fn().mockResolvedValue({ receiptTier: "INDIVIDUAL", effectiveTier: "INDIVIDUAL" });
   const restorePurchases = vi.fn().mockResolvedValue(restored);
   const announce = vi.fn();
+  let focused = true;
   let blur = () => {};
   const navigation = {
-    isFocused: () => true,
+    isFocused: () => focused,
     addListener: (event: string, callback: () => void) => {
       if (event === "blur") blur = callback;
       return () => { blur = () => {}; };
@@ -124,7 +125,7 @@ async function screen(options: { retryable?: boolean; os?: "ios" | "android"; st
     await new Promise(resolve => setTimeout(resolve, 0));
     return { tree: render(false), openExternalUrl: context.openExternalUrl as ReturnType<typeof vi.fn> };
   }
-  return { render, announce, blur: () => blur(), listOfferings: context.listOfferings, ensureIapReady: context.ensureIapReady, controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
+  return { render, announce, blur: () => { focused = false; blur(); }, focus: () => { focused = true; }, listOfferings: context.listOfferings, ensureIapReady: context.ensureIapReady, controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
 }
 
 beforeEach(async () => {
@@ -140,6 +141,59 @@ afterEach(() => {
 });
 
 describe("Plans operation and feedback ownership", () => {
+  it.each(["purchase", "restore"] as const)("ignores old %s presses across blur and return", async action => {
+    const form = await screen();
+    const stale = form.controls()[action];
+    form.blur();
+    await stale();
+    form.focus();
+    await stale();
+    const dispatch = action === "purchase" ? form.purchasePackage : form.restorePurchases;
+    expect(dispatch).not.toHaveBeenCalled();
+    await form.controls()[action]();
+    expect(dispatch).toHaveBeenCalledOnce();
+  });
+
+  it.each(["purchase", "restore"] as const)("withdraws pending %s permission before native dispatch on blur", async action => {
+    const form = await screen();
+    const dispatch = action === "purchase" ? form.purchasePackage : form.restorePurchases;
+    const pending = form.controls()[action]();
+    const check = dispatch.mock.calls[0].at(-1);
+    expect(typeof check).toBe("function");
+    expect(check).not.toThrow();
+    form.blur();
+    form.focus();
+    expect(check).toThrow();
+    await pending;
+    expect(form.announce).not.toHaveBeenCalled();
+  });
+
+  it.each(["purchase", "restore"] as const)("silently releases %s if the visit expires before dispatch", async action => {
+    const form = await screen();
+    const dispatch = action === "purchase" ? form.purchasePackage : form.restorePurchases;
+    dispatch.mockImplementationOnce(async (...args: unknown[]) => {
+      form.blur();
+      form.focus();
+      (args.at(-1) as () => void)();
+      throw new Error("dispatch should have been revoked");
+    });
+    await form.controls()[action]();
+    expect(text(form.controls().tree)).not.toMatch(/purchaseFailed|restoredRetryRequired/);
+    await form.controls()[action]();
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(form.announce).toHaveBeenCalledOnce();
+  });
+
+  it.each(["purchase", "restore"] as const)("revokes pending %s on account change before effects", async action => {
+    const form = await screen();
+    const pending = form.controls()[action]();
+    const dispatch = action === "purchase" ? form.purchasePackage : form.restorePurchases;
+    signIn("B");
+    expect(dispatch.mock.calls[0].at(-1)).toThrow();
+    await pending;
+    expect(form.announce).not.toHaveBeenCalled();
+  });
+
   it.each(["purchase", "restore"] as const)("keeps current-session %s success", async action => {
     const form = await screen();
     await form.controls()[action]();
@@ -332,7 +386,7 @@ describe("Plans operation and feedback ownership", () => {
     const old = form.controls();
     app.useAppStore.setState({ token: "rotated-A" });
     await old.restore();
-    expect(form.restorePurchases).toHaveBeenCalledExactlyOnceWith("rotated-A", "ios");
+    expect(form.restorePurchases).toHaveBeenCalledExactlyOnceWith("rotated-A", "ios", expect.any(Function));
   });
 });
 
@@ -367,7 +421,7 @@ describe("Plans empty states never send the user to the web", () => {
     expect(form.purchasePackage).not.toHaveBeenCalled();
     expect(elements(tree).find(node => node.props.accessibilityLabel === "plans.restorePurchases")?.props.disabled).toBe(false);
     await form.controls().restore();
-    expect(form.restorePurchases).toHaveBeenCalledExactlyOnceWith("A", "ios");
+    expect(form.restorePurchases).toHaveBeenCalledExactlyOnceWith("A", "ios", expect.any(Function));
   });
 
   it("iOS with IAP unavailable shows the load-failure text and the App Store subscriptions button only", async () => {
@@ -432,10 +486,11 @@ describe("Plans empty states never send the user to the web", () => {
     expect(form.listOfferings).toHaveBeenCalledTimes(3);
   });
 
-  it.each(["login", "unmount"])("ignores detached connection retry after %s", async boundary => {
+  it.each(["login", "unmount", "blur"])("ignores detached connection retry after %s", async boundary => {
     const form = await screen({ status: "UNAVAILABLE", retryable: true });
     const retry = retryButton((await form.settled()).tree)!;
     if (boundary === "login") signIn("B");
+    else if (boundary === "blur") { form.blur(); form.focus(); }
     else form.unmount();
     const writes = form.writes.length;
     retry.props.onPress();

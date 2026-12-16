@@ -549,6 +549,7 @@ export async function purchasePackage(
   authToken: string,
   platform: "ios" | "android",
   pkg: OfferingPackage,
+  checkDispatch?: () => void,
 ): Promise<PurchaseResult> {
   const canonicalTier = "INDIVIDUAL" as const;
   const isApprovedPackage =
@@ -573,6 +574,10 @@ export async function purchasePackage(
   try {
     const status = await ensureIapReady(platform);
     if (status !== "READY") throw new Error("In-app billing is unavailable");
+    // Resolve the module before publishing a listener target. Once dispatched,
+    // the purchase must settle even if its initiating screen disappears.
+    const IAP = await loadIap();
+    checkDispatch?.();
     if (pendingPurchase) throw new Error("A purchase is already in progress");
 
     return await new Promise<PurchaseResult>((resolve, reject) => {
@@ -594,7 +599,6 @@ export async function purchasePackage(
 
       void (async () => {
         try {
-          const IAP = await loadIap();
           // Dispatch only. expo-iap delivers success/error through the listeners
           // attached by ensureIapReady; its return payload is not an outcome.
           const dispatch = IAP.requestPurchase(
@@ -740,10 +744,11 @@ async function recheckActiveChains(currentToken: () => string | null, signal: Ab
 export async function restorePurchases(
   authToken: string,
   platform: "ios" | "android",
+  checkDispatch?: () => void,
 ): Promise<RestoreResult> {
   acquireIapOperation("restore");
   try {
-    return await restorePurchasesLocked(authToken, platform);
+    return await restorePurchasesLocked(authToken, platform, checkDispatch);
   } finally {
     releaseIapOperation("restore");
   }
@@ -752,6 +757,7 @@ export async function restorePurchases(
 async function restorePurchasesLocked(
   authToken: string,
   platform: "ios" | "android",
+  checkDispatch?: () => void,
 ): Promise<RestoreResult> {
   const manualReviewCases = new Set<string>();
   let finishPending = false;
@@ -761,9 +767,10 @@ async function restorePurchasesLocked(
   let purchases: Purchase[] = [];
 
   const status = await ensureIapReady(platform);
-  if (status === "READY") {
+  if (status === "READY") IAP = await loadIap().catch(() => null);
+  checkDispatch?.();
+  if (IAP) {
     try {
-      IAP = await loadIap();
       purchases = (await IAP.getAvailablePurchases()) ?? [];
     } catch {
       retryRequired = true;
