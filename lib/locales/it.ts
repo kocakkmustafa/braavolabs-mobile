@@ -257,7 +257,7 @@ const messages: Record<string, string> = {
   "deleteAccount.dismissResult": "Continua per accedere",
   "deleteAccount.confirmPlaceholder": "ELIMINA",
   "plans.title": "Piani",
-  "plans.linkFailed": "Impossibile aprire questo link.",
+  "common.linkFailed": "Impossibile aprire questo link.",
   "plans.inferenceNotIncluded": "L’inferenza non è inclusa.",
   "plans.byokLocalCost": "Collega un provider BYOK del tenant o un provider locale; i costi del provider sono a tuo carico.",
   "plans.unavailableTitle": "Opzioni di abbonamento non disponibili",

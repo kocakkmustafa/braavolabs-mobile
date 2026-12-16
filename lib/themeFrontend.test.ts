@@ -38,7 +38,7 @@ function fixture(file: string, name: string, mode: "light" | "dark" = "light", r
   };
   if (name === "AIConsentSheet") Object.assign(context, { AI_PROVIDERS: "Named providers", useAppStore: (select: any) => select({ token: "synthetic", sessionGeneration: 0, consentSheetVisible: true }), getAuthSessionSnapshot: () => ({ token: "synthetic" }), isAuthSessionCurrent: () => true });
   if (name === "ReportOutputBody") Object.assign(context, { REASON_KEYS: ["harmful", "inaccurate", "spam", "other"], useAppStore: (select: any) => select({ token: "synthetic" }) });
-  if (name === "AccountDeletionNotice") Object.assign(context, { useAccountDeletionNotice: () => false, dismissAccountDeletionNotice: vi.fn() });
+  if (name === "AccountDeletionNotice") Object.assign(context, { useAccountDeletionNotice: () => ({ appleAccessRemovalRequired: false }), dismissAccountDeletionNotice: vi.fn() });
   const component = runInNewContext(code, context);
   return { timing, refs, context, render: (props: Record<string, any> = {}) => { index = 0; effects = []; return component(props) as Node; }, flush: () => effects.map(effect => effect()) };
 }

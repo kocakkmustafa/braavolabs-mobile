@@ -417,7 +417,7 @@ export default function PlansScreen() {
     try {
       const opened = await open();
       if (opened || !current()) return;
-      Alert.alert(t(label), t("plans.linkFailed"), [
+      Alert.alert(t(label), t("common.linkFailed"), [
         { text: t("common.cancel"), style: "cancel" },
         { text: t("common.retry"), onPress: () => {
           if (linkAttempt.current === attempt) return openPlanLink(label, open);

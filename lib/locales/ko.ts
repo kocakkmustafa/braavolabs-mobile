@@ -257,7 +257,7 @@ const messages: Record<string, string> = {
   "deleteAccount.dismissResult": "로그인 화면으로 계속",
   "deleteAccount.confirmPlaceholder": "삭제",
   "plans.title": "요금제",
-  "plans.linkFailed": "링크를 열 수 없습니다.",
+  "common.linkFailed": "링크를 열 수 없습니다.",
   "plans.inferenceNotIncluded": "추론 비용은 포함되지 않습니다.",
   "plans.byokLocalCost": "테넌트 소유 BYOK 또는 로컬 제공업체를 연결하세요. 제공업체 비용은 사용자 부담입니다.",
   "plans.unavailableTitle": "구독 옵션을 사용할 수 없음",

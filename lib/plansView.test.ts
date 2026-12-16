@@ -82,7 +82,7 @@ describe("BRA-256 · Plans screen empty states (no web loop)", () => {
 });
 
 describe("BRA-256 · copy parity across every supported locale", () => {
-  const KEYS = ["plans.linkFailed", "plans.unavailableTitle", "plans.unavailableDesc", "plans.noOfferings", "plans.iosOnlyTitle", "plans.iosOnlyDesc"] as const;
+  const KEYS = ["common.linkFailed", "plans.unavailableTitle", "plans.unavailableDesc", "plans.noOfferings", "plans.iosOnlyTitle", "plans.iosOnlyDesc"] as const;
   const BAD = /\{storeConsole\}|Expo Go|Play Console|App Store Connect|simulat|simülat|billing dashboard|faturalama panel|https?:\/\//i;
 
   it("covers the full locale registry", () => {

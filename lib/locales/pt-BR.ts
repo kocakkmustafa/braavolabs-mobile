@@ -257,7 +257,7 @@ const ptBR: Record<string, string> = {
   "deleteAccount.dismissResult": "Continuar para entrar",
   "deleteAccount.confirmPlaceholder": "DELETE",
   "plans.title": "Planos",
-  "plans.linkFailed": "Não foi possível abrir este link.",
+  "common.linkFailed": "Não foi possível abrir este link.",
   "plans.inferenceNotIncluded": "A inferência não está incluída.",
   "plans.byokLocalCost": "Conecte chaves BYOK da organização ou um provedor local; os custos do provedor são por sua conta.",
   "plans.unavailableTitle": "Opções de assinatura indisponíveis",
