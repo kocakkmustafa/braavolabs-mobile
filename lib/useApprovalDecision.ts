@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo } from "react";
+import type { createTabDecisions } from "./tabDecisions";
 import { parseApprovalDecision, type ApprovalDecision } from "./approvalDecision";
 
 interface Options<Session> extends DecisionFeedback {
   scopeKey: string | number;
-  settledIds?: Set<string>;
+  shared?: ReturnType<typeof createTabDecisions>;
   captureSession: () => Session;
   isSessionCurrent: (session: Session) => boolean;
   request: (id: string, decision: ApprovalDecision, note: string | undefined, eligible: () => boolean) => Promise<{ ran: false } | { ran: true; result: unknown }>;
@@ -23,8 +24,8 @@ export interface DecisionFeedback {
 export function useApprovalDecision<Session>(options: Options<Session>) {
   const scope = useMemo(() => ({
     owner: options.captureSession(), active: false,
-    inFlight: new Set<string>(), settled: options.settledIds ?? new Set<string>(),
-  }), [options.scopeKey, options.captureSession, options.settledIds]);
+    inFlight: options.shared?.inFlight ?? new Set<string>(), settled: options.shared?.settled ?? new Set<string>(),
+  }), [options.scopeKey, options.captureSession, options.shared]);
   useEffect(() => {
     scope.active = true;
     return () => { scope.active = false; };
@@ -42,8 +43,12 @@ export function useApprovalDecision<Session>(options: Options<Session>) {
       if (!response.ran) return;
       const outcome = parseApprovalDecision(response.result, decision);
       // A committed decision must never be submitted again, including claimFailed.
-      scope.settled.add(id);
-      if (current()) callbacks.onSettled?.(id);
+      // The sending screen may have unmounted while its sibling is still visible.
+      if (callbacks.shared) {
+        if (callbacks.isSessionCurrent(scope.owner)) callbacks.shared.commit(id);
+      } else {
+        scope.settled.add(id);
+      }
       if (!eligible()) return;
       callbacks.onCommit?.(id);
       if (outcome.claimFailed) callbacks.onBlocked(outcome.error);

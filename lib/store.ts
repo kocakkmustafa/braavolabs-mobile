@@ -1,3 +1,4 @@
+import { createTabDecisions } from "./tabDecisions";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { secureStorage } from "./secureStorage";
@@ -207,8 +208,13 @@ export function isAuthSessionCurrent(session: AuthSessionSnapshot): boolean {
 setOfflineModeAccessor(() => useAppStore.getState().offlineMode);
 setAuthSessionAccessor(getAuthSessionSnapshot);
 configurePushOwnership(secureStorage, () => ({ ...getAuthSessionSnapshot(), refreshToken: useAppStore.getState().refreshToken }));
+// Kept outside persisted Zustand state: neither approval IDs nor listeners belong on disk.
+let tabDecisions = createTabDecisions();
+export const getTabDecisions = () => tabDecisions;
+
 useAppStore.subscribe((state, previous) => {
   if (state.sessionGeneration !== previous.sessionGeneration) {
+    tabDecisions = createTabDecisions();
     if (state.user?.id !== previous.user?.id || state.tenantId !== previous.tenantId ||
         pushSessionId(state.token) !== pushSessionId(previous.token)) retirePreviousPushSession(previous);
     // Drop retired bearer lineage immediately at logout/login/owner changes;

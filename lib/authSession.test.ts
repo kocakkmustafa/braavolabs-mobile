@@ -109,6 +109,30 @@ describe("real persisted Zustand session and REST boundary", () => {
     expect(result.error).toMatchObject({ name: "SessionChangedError" });
   });
 
+  it("keeps decisions in memory across rotation but isolates every new login", async () => {
+    const original = app.getTabDecisions();
+    original.inFlight.add("synthetic-pending");
+    original.commit("synthetic-settled");
+    fetchSpy.mockResolvedValueOnce(response(401))
+      .mockResolvedValueOnce(response(200, refreshed("A")))
+      .mockResolvedValueOnce(response(200, { id: "A" }));
+    await client.api.me("A");
+    expect(app.useAppStore.getState().token).toBe("A-fresh");
+    expect(app.getTabDecisions()).toBe(original);
+    expect(storage.setItem.mock.calls.at(-1)![1]).not.toMatch(/synthetic-(pending|settled)/);
+    auth("A");
+    const next = app.getTabDecisions();
+    expect(next).not.toBe(original);
+    expect(next.inFlight.size).toBe(0);
+    expect(next.settled.size).toBe(0);
+    next.commit("synthetic-settled");
+    auth("B");
+    expect(app.getTabDecisions().settled.size).toBe(0);
+    const other = app.getTabDecisions();
+    app.useAppStore.getState().clearAuth();
+    expect(app.getTabDecisions()).not.toBe(other);
+  });
+
   it("shares one refresh across two same-session 401s and replays each request once", async () => {
     const generation = app.useAppStore.getState().sessionGeneration;
     const refresh = deferred<Response>();
