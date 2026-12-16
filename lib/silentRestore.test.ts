@@ -248,7 +248,7 @@ describe("iOS startup revalidation against the real session and REST client", ()
     await vi.waitFor(() => expect(native.getAvailablePurchases).toHaveBeenCalledOnce());
     const restoring = iap.restorePurchases("A", "ios").catch(e => e);
     await vi.waitFor(() => expect(native.getAvailablePurchases).toHaveBeenCalledTimes(2));
-    expect(native.getAvailablePurchases.mock.calls[1]).toEqual([]);
+    expect(native.getAvailablePurchases.mock.calls[1]).toEqual([{ alsoPublishToEventListenerIOS: false }]);
     await run;
     stale.resolve([purchase]);
     await expect(iap.purchasePackage("A", "ios", pkg)).rejects.toThrow("in progress");
@@ -317,6 +317,6 @@ describe("iOS startup revalidation against the real session and REST client", ()
     await start("ios");
     await manual;
     expect(native.getAvailablePurchases).toHaveBeenCalledTimes(2);
-    expect(native.getAvailablePurchases.mock.calls[1]).toEqual([]);
+    expect(native.getAvailablePurchases.mock.calls[1]).toEqual([{ alsoPublishToEventListenerIOS: false }]);
   });
 });

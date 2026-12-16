@@ -1152,6 +1152,68 @@ describe("fail-closed restore outcome", () => {
     expect(getIapEntitlement).toHaveBeenCalledExactlyOnceWith("token");
   });
 
+  it.each(["receipt", "error"])("releases stalled iOS restore and ignores a late %s", async late => {
+    const started = deferred<void>();
+    const gate = deferred<Purchase[]>();
+    iapMock.getAvailablePurchases.mockImplementationOnce(() => {
+      started.resolve();
+      return gate.promise;
+    });
+    getIapEntitlement.mockResolvedValue({ effectiveTier: null });
+    vi.useFakeTimers();
+    const pending = restorePurchases("first", "ios");
+    try {
+      await started.promise;
+      expect(iapMock.getAvailablePurchases).toHaveBeenCalledExactlyOnceWith({ alsoPublishToEventListenerIOS: false });
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(getIapEntitlement).not.toHaveBeenCalled();
+      await expect(restorePurchases("second", "ios")).rejects.toThrow(/in progress/);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(getIapEntitlement).toHaveBeenCalledExactlyOnceWith("first");
+      const result = await pending;
+      expect(restoreFeedbackKeys(result)).toEqual(["plans.restoredRetryRequired"]);
+      iapMock.getAvailablePurchases.mockResolvedValueOnce([]);
+      await expect(restorePurchases("second", "ios")).resolves.toMatchObject({ retryRequired: false });
+      if (late === "receipt") gate.resolve([purchase(INDIVIDUAL_PACKAGE.productId, "late", 1)]);
+      else gate.reject(new Error("late native failure"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(verifyIap).not.toHaveBeenCalled();
+      expect(iapMock.finishTransaction).not.toHaveBeenCalled();
+      expect(getIapEntitlement).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      gate.resolve([]);
+      vi.useRealTimers();
+      await pending;
+    }
+  });
+
+  it("keeps the restore lock through verification after the read deadline", async () => {
+    const started = deferred<void>();
+    const verified = deferred<IapVerifyResponse>();
+    iapMock.getAvailablePurchases.mockResolvedValueOnce([purchase(INDIVIDUAL_PACKAGE.productId, "on-time", 1)]);
+    verifyIap.mockImplementationOnce(() => {
+      started.resolve();
+      return verified.promise;
+    });
+    vi.useFakeTimers();
+    const pending = restorePurchases("first", "ios");
+    try {
+      await started.promise;
+      await vi.advanceTimersByTimeAsync(30_001);
+      expect(vi.getTimerCount()).toBe(0);
+      await expect(restorePurchases("second", "ios")).rejects.toThrow(/in progress/);
+      expect(iapMock.finishTransaction).not.toHaveBeenCalled();
+      verified.resolve(granted());
+      await expect(pending).resolves.toMatchObject({ retryRequired: false });
+      expect(iapMock.finishTransaction).toHaveBeenCalledOnce();
+    } finally {
+      verified.resolve(granted());
+      vi.useRealTimers();
+      await pending;
+    }
+  });
+
   it("sets retryRequired on store enumeration failure and still projects exactly once", async () => {
     iapMock.getAvailablePurchases.mockRejectedValueOnce(new Error("store unavailable"));
     getIapEntitlement.mockResolvedValue({ effectiveTier: "TEAM" });
