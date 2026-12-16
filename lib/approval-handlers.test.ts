@@ -94,3 +94,50 @@ for (const [name, relative, surface, screen] of targets) {
     });
   });
 }
+
+describe("one approval across both mobile screens", () => {
+  async function pair() {
+    const home = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
+    const queue = screenHarness(resolve(process.cwd(), "app/(tabs)/approvals.tsx"), "mobile", "queue");
+    queue.session = home.session;
+    await home.mount();
+    await queue.mount();
+    return { home, queue };
+  }
+
+  it.each(["approved", "handoff failure", "unmounted"])("retires the same card and an open dialog after %s", async scenario => {
+    const { home, queue } = await pair();
+    const confirm = queue.decide("REJECTED", true);
+    let finish!: (value: unknown) => void;
+    home.pending = new Promise(resolve => { finish = resolve; });
+    const pending = home.decide();
+    if (scenario === "unmounted") home.unmount();
+    finish({ success: true, decision: "APPROVED", claimFailed: scenario === "handoff failure" });
+    await pending;
+    await confirm();
+    expect(queue.postCount()).toBe(0);
+    queue.render();
+    expect(queue.card()).toBeUndefined();
+    await queue.polls[0]();
+    queue.render();
+    expect(queue.card()).toBeUndefined();
+    expect(queue.feedback).toEqual([]);
+  });
+
+  it("holds a single request across screens, releasing the other screen on failure", async () => {
+    const { home, queue } = await pair();
+    let fail!: (error: Error) => void;
+    queue.pending = new Promise((_, reject) => { fail = reject; });
+    const pending = queue.decide();
+    queue.blur();
+    await home.decide();
+    const during = home.postCount();
+    fail(new Error("synthetic failure"));
+    await pending;
+    expect(during).toBe(0);
+    await home.decide();
+    expect(home.postCount()).toBe(1);
+    queue.render();
+    expect(queue.card()).toBeUndefined();
+  });
+});
