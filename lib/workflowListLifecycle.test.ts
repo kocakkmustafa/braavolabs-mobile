@@ -239,7 +239,8 @@ describe("workflow list quick-run lifecycle", () => {
   });
 
   it("requires a valid run acknowledgement and never repeats an ambiguous POST", async () => {
-    for (const result of [null, undefined, {}, { id: 1 }, { id: "" }, { id: "x/y" }, { id: "a".repeat(65) }]) {
+    for (const result of [null, undefined, {}, { id: 1 }, { id: "" }, { id: "x/y" }, { id: "a".repeat(65) },
+      { id: "r", companyId: "other" }, { id: "r", pipelineId: "other" }, { id: "r", pipelineId: null }]) {
       const f = fixture();
       f.api.triggerRun.mockResolvedValueOnce(result as never);
       await f.press();
@@ -250,7 +251,7 @@ describe("workflow list quick-run lifecycle", () => {
     }
     const f = fixture();
     const id = "a-_" + "b".repeat(61);
-    f.api.triggerRun.mockResolvedValueOnce({ id });
+    f.api.triggerRun.mockResolvedValueOnce({ id, pipelineId: "p", companyId: "co" } as never);
     await f.press();
     expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/" + id);
   });

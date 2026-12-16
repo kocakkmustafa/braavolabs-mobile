@@ -289,7 +289,8 @@ describe("manual workflow lifecycle guards", () => {
 
   it("refuses empty and unsafe run acknowledgements without retrying the POST", async () => {
     for (const result of [undefined, null, {}, { id: null }, { id: 1 }, { id: "" }, { id: " " },
-      { id: "../x" }, { id: "a/b" }, { id: "p?x" }, { id: "p#x" }, { id: "x\n" }, { id: "x".repeat(65) }]) {
+      { id: "../x" }, { id: "a/b" }, { id: "p?x" }, { id: "p#x" }, { id: "x\n" }, { id: "x".repeat(65) },
+      { id: "r", companyId: "other" }, { id: "r", pipelineId: "other" }, { id: "r", pipelineId: null }]) {
       const f = fixture("ACTIVE");
       f.api.triggerRun.mockResolvedValueOnce(result as never);
       await f.press();
@@ -301,7 +302,7 @@ describe("manual workflow lifecycle guards", () => {
     }
     const valid = fixture("ACTIVE");
     const id = "Run_-" + "a".repeat(59);
-    valid.api.triggerRun.mockResolvedValueOnce({ id });
+    valid.api.triggerRun.mockResolvedValueOnce({ id, pipelineId: "p", companyId: "company" } as never);
     await valid.press();
     expect(valid.push).toHaveBeenCalledExactlyOnceWith("/runs/" + id);
   });

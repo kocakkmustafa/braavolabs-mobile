@@ -174,7 +174,9 @@ function WorkflowsScreen() {
             // Same route contract as workflow detail. Never retry a POST
             // just because its acknowledgement was missing or malformed.
             const runId = run?.id;
-            if (typeof runId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(runId)) {
+            if (typeof runId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(runId) ||
+              (run.pipelineId !== undefined && run.pipelineId !== id) ||
+              (run.companyId !== undefined && run.companyId !== companyId)) {
               throw new Error("Invalid run acknowledgement");
             }
             return runId;
