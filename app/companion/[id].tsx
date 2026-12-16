@@ -327,6 +327,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
 
   const [events, setEvents] = useState<SessionEvent[]>([]);
+  const currentEvents = useRef<SessionEvent[]>([]);
   const [ended, setEnded] = useState(false);
   const [loadedOnce, setLoadedOnce] = useState(false);
   const [decidedActionIds, setDecidedActionIds] = useState<Set<string>>(new Set());
@@ -343,20 +344,36 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const [loadError, setLoadError] = useState<string | null>(null);
   const afterRef = useRef(0);
 
+  const retireSession = useCallback(() => {
+    sessionAvailable.current = false;
+    controlFresh.current = false;
+    currentEvents.current = [];
+    afterRef.current = 0;
+    setTerminal(true);
+    setMetadata(null);
+    setEvents([]);
+    latest.current = { text: "" };
+    setDraft(latest.current);
+    setSteerMsg(null);
+  }, []);
+
   const poll = useCallback(async (signal?: AbortSignal) => {
     if (!token || !sessionId || !current() || pollInFlight.current) return;
     pollInFlight.current = true;
     const owner = getAuthSessionSnapshot();
-    const valid = () => current() && isAuthSessionCurrent(owner) && !signal?.aborted;
+    const epoch = controlEpoch.current;
+    const valid = () => current() && epoch === controlEpoch.current && isAuthSessionCurrent(owner) && !signal?.aborted;
     try {
       const result = await api.pollRelayEvents(token, sessionId, afterRef.current, { signal });
       if (!valid()) return;
       // Navigation query strings are never trusted as private metadata.
+      let status = metadata?.status;
       if (!metadata) {
         const list = await api.listRelaySessions(token, { signal });
         if (!valid()) return;
         const found = list.sessions.find(session => session.sessionId === sessionId);
         if (!found) throw new ApiError(404, "Session unavailable");
+        status = found.status;
         setMetadata(found);
       }
       afterRef.current = nextPollAfter(afterRef.current, result);
@@ -365,29 +382,34 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       // moves past them.
       const known = sanitizeSessionEvents(result.events).filter(isBaseSessionEvent);
       if (known.length > 0) {
-        setEvents((prev) => mergeSessionEvents(prev, known));
+        currentEvents.current = mergeSessionEvents(currentEvents.current, known);
+        setEvents(currentEvents.current);
       }
       if (shouldStopPolling(result)) setEnded(true);
-      sessionAvailable.current = !result.ended;
-      controlFresh.current = !result.ended;
+      // An ended event hides controls immediately. Only the top-level flag stops polling.
+      const latestStatus = currentEvents.current.slice().reverse().find(e => e.type === "status");
+      const available = !result.ended && (latestStatus?.state ?? status) !== "ended";
+      if (!available && sessionAvailable.current) controlEpoch.current++;
+      sessionAvailable.current = available;
+      controlFresh.current = available;
+      setLoadedOnce(true);
       setTerminal(false);
       setLoadError(null);
     } catch (e) {
       if (!valid()) return;
+      setLoadedOnce(true);
       controlEpoch.current++;
       controlFresh.current = false;
       setSteerBusy(false); setKillBusy(false);
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
-        sessionAvailable.current = false;
-        setTerminal(true); setMetadata(null); setEvents([]); afterRef.current = 0;
+        retireSession();
       }
       setLoadError(errorMessage(e));
       throw e;
     } finally {
       pollInFlight.current = false;
-      if (valid()) setLoadedOnce(true);
     }
-  }, [token, sessionId, metadata]);
+  }, [token, sessionId, metadata, retireSession]);
 
   // Polls on focus + every POLL_INTERVAL_MS while focused & foregrounded;
   // stops (and cleans up its interval) on blur, background, unmount, or once
@@ -420,8 +442,9 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
 
   const commandError = (error: unknown) => {
     if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
-      controlFresh.current = false; sessionAvailable.current = false;
-      controlEpoch.current++; setTerminal(true); setMetadata(null); setEvents([]); afterRef.current = 0;
+      controlEpoch.current++;
+      retireSession();
+      setLoadError(errorMessage(error));
     }
     return error instanceof ApiError && error.status === 0 ? t("companion.commandUnknown") : errorMessage(error);
   };
@@ -459,8 +482,12 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       if (command.type === "steer" || command.type === "kill") setSteerMsg(t("companion.commandRequested"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      if (!canSend()) return;
+      const notify = canSend();
+      // A vetoed refresh can surface the original 401. A real denial still
+      // retires private data even if the originating draft or visit changed.
+      if (!notify && !(valid() && e instanceof ApiError && [403, 404].includes(e.status))) return;
       const message = commandError(e);
+      if (!notify) return;
       if (command.type === "steer") setSteerMsg(message);
       else Alert.alert(t("common.error"), message);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
