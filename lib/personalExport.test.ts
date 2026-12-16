@@ -313,8 +313,9 @@ describe("paged personal data export", () => {
     expect(render().labels).toEqual(expect.arrayContaining(["export.cancelled1", "export.retry1"]));
     expect(native.share).not.toHaveBeenCalled();
     await render().press();
-    expect(render().labels).toContain("export.complete");
-    expect(announce.mock.calls.flat()).toEqual(["export.progress1", "export.cancelled1", "export.progress1", "export.complete"]);
+    expect(render().labels).toContain("export.shared");
+    expect(render().labels).not.toContain("export.complete");
+    expect(announce.mock.calls.flat()).toEqual(["export.progress1", "export.cancelled1", "export.progress1", "export.shared"]);
   });
 
   it("updates one persistent TalkBack region through progress, throttling, retry and legacy save", async () => {

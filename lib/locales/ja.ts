@@ -92,6 +92,7 @@ const ja: Record<string, string> = {
   "export.folder": "JSON には個人情報が含まれます。非公開フォルダを選んでください。Android はアプリにそのフォルダへの継続的なアクセスを許可します。",
   "export.limited": "上限に達しました。1 時間後に再試行してください。",
   "export.saved": "JSON ファイルを保存しました。",
+  "export.shared": "JSON ファイルを共有しました。",
   "export.progress": "パート{part}をエクスポート中…",
   "export.cancel": "パート{part}のエクスポートをキャンセル",
   "export.cancelled": "パート{part}のエクスポートをキャンセルしました。",

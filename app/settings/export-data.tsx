@@ -10,7 +10,7 @@ import { exportPersonalData, type NextPart } from "../../lib/personalExport";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useTheme } from "../../lib/useTheme";
 
-type Status = Exclude<Awaited<ReturnType<typeof exportPersonalData>>, NextPart | "shared"> | "progress" | "partDone";
+type Status = Exclude<Awaited<ReturnType<typeof exportPersonalData>>, NextPart> | "progress" | "partDone";
 type Feedback = { generation: number; status: Status; part: number };
 
 export default function ExportDataScreen() {
@@ -72,7 +72,7 @@ export default function ExportDataScreen() {
     }
     // Cancellation and transient errors leave the current part available.
     if (result === "expired" || result === "complete") setContinuation(null);
-    report(result === "shared" ? "complete" : result);
+    report(result);
   }
 
   return (

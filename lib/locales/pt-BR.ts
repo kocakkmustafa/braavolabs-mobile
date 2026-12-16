@@ -92,6 +92,7 @@ const ptBR: Record<string, string> = {
   "export.folder": "O JSON contém dados pessoais. Escolha uma pasta privada. O Android dá ao app acesso permanente à pasta.",
   "export.limited": "Limite atingido. Tente de novo em uma hora.",
   "export.saved": "Arquivo JSON salvo.",
+  "export.shared": "Arquivo JSON compartilhado.",
   "export.progress": "Exportando a parte {part}…",
   "export.cancel": "Cancelar a exportação da parte {part}",
   "export.cancelled": "Exportação da parte {part} cancelada.",

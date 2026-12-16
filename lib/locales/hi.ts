@@ -92,6 +92,7 @@ const messages: Record<string, string> = {
   "export.folder": "JSON में निजी डेटा है। निजी फ़ोल्डर चुनें। Android ऐप को उस फ़ोल्डर का स्थायी ऐक्सेस देता है।",
   "export.limited": "सीमा पूरी हुई। एक घंटे बाद फिर कोशिश करें।",
   "export.saved": "JSON फ़ाइल सेव हो गई।",
+  "export.shared": "JSON फ़ाइल शेयर की गई।",
   "export.progress": "भाग {part} एक्सपोर्ट हो रहा है…",
   "export.cancel": "भाग {part} का एक्सपोर्ट रद्द करें",
   "export.cancelled": "भाग {part} का एक्सपोर्ट रद्द हो गया।",

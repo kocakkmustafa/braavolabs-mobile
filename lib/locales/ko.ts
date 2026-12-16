@@ -92,6 +92,7 @@ const messages: Record<string, string> = {
   "export.folder": "JSON에 개인 정보가 포함됩니다. 비공개 폴더를 선택하세요. Android가 앱에 이 폴더의 지속적인 접근 권한을 부여합니다.",
   "export.limited": "한도에 도달했습니다. 한 시간 후 다시 시도하세요.",
   "export.saved": "JSON 파일이 저장되었습니다.",
+  "export.shared": "JSON 파일을 공유했습니다.",
   "export.progress": "{part}번째 부분 내보내는 중…",
   "export.cancel": "{part}번째 부분 내보내기 취소",
   "export.cancelled": "{part}번째 부분 내보내기를 취소했습니다.",

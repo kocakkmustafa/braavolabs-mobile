@@ -92,6 +92,7 @@ const messages: Record<string, string> = {
   "export.folder": "Il JSON contiene dati personali. Scegli una cartella privata. Android concede all’app accesso permanente alla cartella.",
   "export.limited": "Limite raggiunto. Riprova tra un’ora.",
   "export.saved": "File JSON salvato.",
+  "export.shared": "File JSON condiviso.",
   "export.progress": "Esportazione della parte {part} in corso…",
   "export.cancel": "Annulla l’esportazione della parte {part}",
   "export.cancelled": "Esportazione della parte {part} annullata.",

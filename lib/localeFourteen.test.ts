@@ -20,6 +20,10 @@ describe("actual fourteen-locale lookup, cardinal and display contracts", () => 
     expect(formatDate("2026-10-20T12:00:00Z", { timeZone: "UTC" })).toBe(new Date("2026-10-20T12:00:00Z").toLocaleDateString(locale, { timeZone: "UTC" }));
   });
   it.each(SUPPORTED_LOCALES)("%s identifies the export part in status and action labels", locale => {
+    setLocale(locale, { persist: false });
+    expect(t("export.shared")).not.toBe("export.shared");
+    expect(t("export.shared")).not.toBe(t("export.complete"));
+    if (locale !== "en") expect(t("export.shared")).not.toBe("JSON file shared.");
     for (const key of ["export.progress", "export.cancel", "export.cancelled", "export.retry", "export.failed", "export.partDone"]) {
       setLocale("en", { persist: false });
       const fallback = t(key, { part: 23 });

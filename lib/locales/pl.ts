@@ -92,6 +92,7 @@ const messages: Record<string, string> = {
   "export.folder": "JSON zawiera dane osobowe. Wybierz prywatny folder. Android daje aplikacji stały dostęp do tego folderu.",
   "export.limited": "Osiągnięto limit. Spróbuj za godzinę.",
   "export.saved": "Zapisano plik JSON.",
+  "export.shared": "Udostępniono plik JSON.",
   "export.progress": "Trwa eksport części {part}…",
   "export.cancel": "Anuluj eksport części {part}",
   "export.cancelled": "Anulowano eksport części {part}.",
