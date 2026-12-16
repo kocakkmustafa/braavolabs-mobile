@@ -13,7 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useNavigation } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
@@ -426,8 +426,14 @@ export default function RunDetailRoute() {
 function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: string; currentScope: { current: string } }) {
   const { colors } = useTheme();
   const t = useT();
+  const navigation = useNavigation();
   const mounted = useRef(true);
-  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const blurRevision = useRef(0);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const unsubscribe = navigation.addListener("blur", () => { blurRevision.current++; });
+    return () => { mounted.current = false; unsubscribe(); };
+  }, [navigation]);
   const accessRevision = useRef(0);
   const [accessAtRender, setAccessAtRender] = useState(0);
   const current = () => mounted.current && currentScope.current === scope && accessRevision.current === accessAtRender;
@@ -626,18 +632,26 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     isSessionCurrent: (owner) => current() && !!owner.token && isAuthSessionCurrent(owner),
     request: async (approvalId, decision, note) => {
       const owner = getAuthSessionSnapshot();
-      const outcome = await withOfflineFallback((opts) => {
-        // The cloud prompt can outlive the screen, the session, consent or this question.
-        if (!current() || stopInFlight.current || !owner.token || !isAuthSessionCurrent(owner) ||
-            !useAppStore.getState().aiConsentAt || currentInput()?.id !== approvalId) {
-          throw new Error("Input no longer available");
+      const consent = useAppStore.getState().aiConsentAt;
+      const revision = blurRevision.current;
+      // Both cloud confirmation and a shared token refresh may outlive this visit.
+      const eligible = () => current() && navigation.isFocused() && revision === blurRevision.current &&
+        !stopInFlight.current && !!owner.token && isAuthSessionCurrent(owner) &&
+        !!consent && useAppStore.getState().aiConsentAt === consent && currentInput()?.id === approvalId;
+      try {
+        const outcome = await withOfflineFallback((opts) => {
+          if (!owner.token || !eligible()) throw new Error("Input no longer available");
+          return api.decideApproval(owner.token, approvalId, decision, note, { ...opts, canReplayAfterRefresh: eligible });
+        });
+        if (!outcome.ran && eligible()) {
+          setDraft((d) => d?.id === approvalId ? { ...d, cancelled: true } : d);
         }
-        return api.decideApproval(owner.token, approvalId, decision, note, opts);
-      });
-      if (!outcome.ran && current() && isAuthSessionCurrent(owner)) {
-        setDraft((d) => d?.id === approvalId ? { ...d, cancelled: true } : d);
+        return outcome;
+      } catch (error) {
+        // A vetoed replay surfaces the original 401. Keep it off the next visit.
+        if (!eligible()) return { ran: false };
+        throw error;
       }
-      return outcome;
     },
     onBusy: (approvalId, busy) => setBusyInput((active) => busy ? approvalId : active === approvalId ? null : active),
     onCommit: (approvalId) => {
