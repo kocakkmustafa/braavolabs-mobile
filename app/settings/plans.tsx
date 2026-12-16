@@ -311,11 +311,20 @@ export default function PlansScreen() {
 
   useEffect(() => {
     let cancelled = false;
+    const slowReadMs = 12_000;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const isCurrent = () => !cancelled && latestAttempt.current === connectionAttempt;
     (async () => {
       const platform = Platform.OS === "ios" ? "ios" : "android";
+      if (platform === "ios") {
+        // Surface management while waiting. The native connection is shared
+        // with startup and may still succeed, so do not reset or duplicate it.
+        timer = setTimeout(() => {
+          if (isCurrent()) setStatus(previous => previous === "INITIALIZING" ? "UNAVAILABLE" : previous);
+        }, slowReadMs);
+      }
       const ready = await ensureIapReady(platform);
+      clearTimeout(timer);
       if (!isCurrent()) return;
       // Store connection state goes live at once (Restore purchases depends on
       // it, as before). The skeleton stays until the offerings are known, so a
@@ -328,7 +337,7 @@ export default function PlansScreen() {
           pendingCatalogue.current = connectionAttempt;
           timer = setTimeout(() => {
             if (isCurrent() && pendingCatalogue.current === connectionAttempt) setSlowCatalogue(true);
-          }, 12_000);
+          }, slowReadMs);
         }
         const list = await listOfferings(platform);
         clearTimeout(timer);
@@ -408,7 +417,10 @@ export default function PlansScreen() {
     setSlowCatalogue(false);
     // Consume the displayed action synchronously, even before the next render.
     latestAttempt.current++;
-    if (status !== "READY") setStatus("INITIALIZING");
+    if (status !== "READY") {
+      setCanRetry(false);
+      setStatus("INITIALIZING");
+    }
     setOfferingsLoaded(false);
     setConnectionAttempt(latestAttempt.current);
   };

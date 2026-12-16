@@ -47,7 +47,7 @@ function compile() {
 
 // Real Plans JSX/event closures and real Zustand session generation. Native
 // StoreKit/Play, React scheduling and their deferred results are synthetic.
-async function screen(options: { retryable?: boolean; os?: "ios" | "android"; status?: "READY" | "UNAVAILABLE"; offerings?: unknown[]; pendingOfferings?: Promise<unknown[]> } = {}) {
+async function screen(options: { pendingConnection?: Promise<string>; retryable?: boolean; os?: "ios" | "android"; status?: "READY" | "UNAVAILABLE"; offerings?: unknown[]; pendingOfferings?: Promise<unknown[]> } = {}) {
   const { os = "ios", status = "READY", offerings = [pkg] } = options;
   const values: unknown[] = [];
   const refs: Array<{ current: any }> = [];
@@ -76,7 +76,7 @@ async function screen(options: { retryable?: boolean; os?: "ios" | "android"; st
     useT: () => (key: string, args?: Record<string, unknown>) => args?.tier ? `${key}:${args.tier}` : key,
     Platform: { OS: os }, radii: {}, plansEmptyState, STORE_SUBSCRIPTIONS_URL: "https://apps.apple.com/account/subscriptions",
     canRetryIapConnection: () => options.retryable === true,
-    openExternalUrl: vi.fn(), ensureIapReady: vi.fn().mockResolvedValue(status), listOfferings: vi.fn().mockImplementation(() => options.pendingOfferings ?? Promise.resolve(offerings)),
+    openExternalUrl: vi.fn(), ensureIapReady: vi.fn().mockResolvedValue(options.pendingConnection ?? status), listOfferings: vi.fn().mockImplementation(() => options.pendingOfferings ?? Promise.resolve(offerings)),
     purchasePackage, restorePurchases, SessionChangedError: client.SessionChangedError,
     useAppStore: (select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
@@ -110,7 +110,7 @@ async function screen(options: { retryable?: boolean; os?: "ios" | "android"; st
     return tree;
   }
   render();
-  const expectStarted = () => expect(status === "READY" ? context.listOfferings : context.ensureIapReady).toHaveBeenCalledOnce();
+  const expectStarted = () => expect(status === "READY" && !options.pendingConnection ? context.listOfferings : context.ensureIapReady).toHaveBeenCalledOnce();
   if (vi.isFakeTimers()) {
     // waitFor advances fake time, which would shift the retry boundary.
     await vi.advanceTimersByTimeAsync(0);
@@ -408,6 +408,57 @@ describe("Plans empty states never send the user to the web", () => {
     expect(text(tree)).toContain("plans.autoRenewDisclaimer");
     expect(links(tree)).toBe(3);
     expect(storeButton(tree)).toBeUndefined();
+  });
+
+  it("shows subscription management during a stalled iOS connection and accepts late readiness", async () => {
+    vi.useFakeTimers();
+    const connection = deferred<string>();
+    const form = await screen({ pendingConnection: connection.promise });
+    await vi.advanceTimersByTimeAsync(11999);
+    expect(storeButton(form.render())).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    const stalled = form.render();
+    expect(text(stalled)).toContain("plans.unavailableTitle");
+    expect(storeButton(stalled)).toBeDefined();
+    expect(text(stalled)).not.toContain("common.retry");
+    expect(elements(stalled).find(n => n.props.accessibilityLabel === "plans.restorePurchases")!.props.disabled).toBe(true);
+    expect(form.listOfferings).not.toHaveBeenCalled();
+    connection.resolve("READY");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(elements(form.render()).some(n => n.type === "TierCard")).toBe(true);
+    expect(form.ensureIapReady).toHaveBeenCalledOnce();
+    expect(form.purchasePackage).not.toHaveBeenCalled();
+    expect(form.restorePurchases).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("only retries a stalled reconnect once the native attempt actually fails", async () => {
+    vi.useFakeTimers();
+    const form = await screen({ status: "UNAVAILABLE", retryable: true });
+    const connection = deferred<string>();
+    form.ensureIapReady.mockReturnValueOnce(connection.promise);
+    retryButton(form.render())!.props.onPress();
+    form.render();
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(storeButton(form.render())).toBeDefined();
+    expect(retryButton(form.render())).toBeUndefined();
+    connection.resolve("UNAVAILABLE");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(retryButton(form.render())).toBeDefined();
+    expect(form.ensureIapReady).toHaveBeenCalledTimes(2);
+  });
+
+  it("discards a slow connection after unmount", async () => {
+    vi.useFakeTimers();
+    const connection = deferred<string>();
+    const form = await screen({ pendingConnection: connection.promise });
+    form.unmount();
+    const before = form.writes.length;
+    expect(vi.getTimerCount()).toBe(0);
+    connection.resolve("READY");
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(form.writes).toHaveLength(before);
+    expect(form.listOfferings).not.toHaveBeenCalled();
   });
 
   it("retries the iOS connection from Plans without restoring or buying until the user asks", async () => {
