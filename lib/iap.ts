@@ -131,6 +131,7 @@ const androidOfferTokens = new Map<string, string>();
 type IapOperation = "purchase" | "restore" | AbortController;
 let activeIapOperation: IapOperation | null = null;
 const PURCHASE_EVENT_TIMEOUT_MS = 120_000;
+const IOS_RESTORE_READ_TIMEOUT_MS = 30_000;
 const purchaseRestartRequired = new Set<string>();
 
 type IapModule = typeof import("expo-iap");
@@ -734,6 +735,23 @@ async function recheckActiveChains(currentToken: () => string | null, signal: Ab
   }
 }
 
+// Only bound the read, never receipt verification or acknowledgement. Native
+// enumeration cannot be cancelled. Keep late results out of both the restore
+// loop and the foreground purchase listener that may own the next operation.
+async function readIosRestorePurchases(iap: IapModule): Promise<Purchase[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      iap.getAvailablePurchases({ alsoPublishToEventListenerIOS: false }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Restore read timed out")), IOS_RESTORE_READ_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Restore Purchases — required by Apple Guideline 3.1.1. Without it
  * App Review rejects the build. Reads the device's existing
@@ -771,7 +789,9 @@ async function restorePurchasesLocked(
   checkDispatch?.();
   if (IAP) {
     try {
-      purchases = (await IAP.getAvailablePurchases()) ?? [];
+      purchases = (platform === "ios"
+        ? await readIosRestorePurchases(IAP)
+        : await IAP.getAvailablePurchases()) ?? [];
     } catch {
       retryRequired = true;
       console.warn("[iap] restore_store_enumeration_failed");
