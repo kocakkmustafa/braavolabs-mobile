@@ -476,6 +476,106 @@ describe("run INPUT answers", () => {
   });
 });
 
+describe("run steering lifetime", () => {
+  const composer = (f: ReturnType<typeof fixture>) => f.rerender().find(n => n.type === "SteerComposer")!.props;
+  async function draft() {
+    const f = fixture("run");
+    setAuthSessionAccessor(() => ({ ...f.session }));
+    fetcher.mockResolvedValueOnce(ok(run));
+    await f.load();
+    composer(f).onChange("synthetic guidance");
+    return f;
+  }
+  const accepted = () => ok({ success: true, id: "message" });
+  it.each([false, true])("settles a delivered draft silently after blur (edited=%s)", async edited => {
+    const f = await draft();
+    fetcher.mockResolvedValueOnce(accepted());
+    const pending = composer(f).onSend();
+    f.navigation.blur();
+    if (edited) composer(f).onChange("replacement");
+    await pending;
+    expect(composer(f).value).toBe(edited ? "replacement" : "");
+    expect(f.notification).not.toHaveBeenCalled();
+  });
+
+  it("permits new guidance after access recovery while an old response is pending", async () => {
+    const f = await draft();
+    let release!: () => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(accepted()); }));
+    const pending = composer(f).onSend();
+    fetcher.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({}) });
+    await f.load();
+    fetcher.mockResolvedValueOnce(ok(run));
+    await f.load();
+    composer(f).onChange("replacement");
+    fetcher.mockResolvedValueOnce(accepted());
+    await composer(f).onSend();
+    release();
+    await pending;
+    expect(composer(f).value).toBe("");
+    expect(f.notification).toHaveBeenCalledExactlyOnceWith("success");
+  });
+
+  it("keeps the draft on a negative acknowledgement", async () => {
+    const f = await draft();
+    fetcher.mockResolvedValueOnce(ok({ success: false }));
+    await composer(f).onSend();
+    expect(composer(f).value).toBe("synthetic guidance");
+    expect(f.notification).toHaveBeenCalledExactlyOnceWith("error");
+  });
+
+  it("sends once and preserves edits made during delivery", async () => {
+    const f = await draft();
+    fetcher.mockResolvedValue(accepted());
+    const send = composer(f).onSend;
+    const pending = Promise.all([send(), send()]);
+    composer(f).onChange("new draft");
+    await pending;
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(composer(f).value).toBe("new draft");
+    expect(composer(f).busy).toBe(false);
+  });
+
+  for (const stage of ["cloud", "refresh"]) {
+    it.each(["blur", "route", "withdrawn", "renewed", "edit", "completed", "unchanged"])(
+      stage + " checks before sending guidance after %s", async change => {
+        const f = await draft();
+        const update = async () => {
+          if (change === "blur") f.navigation.blur();
+          if (change === "route") f.currentScope.current = "scope-B";
+          if (change === "withdrawn") f.store.aiConsentAt = null;
+          if (change === "renewed") f.store.aiConsentAt = "renewed";
+          if (change === "edit") composer(f).onChange("replacement");
+          if (change === "completed") {
+            fetcher.mockResolvedValueOnce(ok({ ...run, status: "COMPLETED" }));
+            await f.load();
+          }
+          fetcher.mockResolvedValueOnce(accepted());
+        };
+        if (stage === "cloud") {
+          setOfflineModeAccessor(() => true);
+          const pending = composer(f).onSend();
+          await vi.waitFor(() => expect(f.alert).toHaveBeenCalledOnce());
+          await update();
+          f.alert.mock.calls[0][2][1].onPress();
+          await pending;
+        } else {
+          fetcher.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) });
+          setApiRefreshHook(async () => {
+            await update();
+            return f.session.token = "rotated";
+          });
+          await composer(f).onSend();
+          expect(f.session.token).toBe("rotated");
+        }
+        const posts = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/steer"));
+        expect(posts).toHaveLength(Number(stage === "refresh") + Number(change === "unchanged"));
+        expect(f.notification).toHaveBeenCalledTimes(Number(change === "unchanged"));
+        if (change === "unchanged") expect(composer(f).value).toBe("");
+      });
+  }
+});
+
 describe("server-run stop source flow", () => {
   const stopButton = (f: ReturnType<typeof fixture>) => f.rerender().find(n => n.type === "Button" && n.children.includes(t("runDetail.stop")));
   const confirmation = (f: ReturnType<typeof fixture>) => f.alert.mock.calls.at(-1)![2].find((button: { style: string }) => button.style === "destructive");
