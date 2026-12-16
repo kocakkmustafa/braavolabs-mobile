@@ -34,11 +34,16 @@ describe("billing recovery URL boundary", () => {
     if (url.startsWith(APPLE_SUBSCRIPTIONS_URL)) {
       browser.openBrowserAsync.mockRejectedValueOnce(new Error("Unable to open " + url));
     }
-    await openExternalUrl(url);
+    expect(await openExternalUrl(url)).toBe(false);
     expect(captureException).toHaveBeenCalledOnce();
     const [error, context] = captureException.mock.calls[0];
     expect(context.source).toMatch(/^openExternalUrl\./);
     expect(String(error) + JSON.stringify(context)).not.toContain("PRIVATE");
+  });
+
+  it.each(["opened", "cancel", "dismiss", "locked"])("reports the browser outcome for %s", async type => {
+    browser.openBrowserAsync.mockResolvedValueOnce({ type });
+    expect(await openExternalUrl(APPLE_SUBSCRIPTIONS_URL)).toBe(type !== "locked");
   });
 
   it.each([APPLE_SUBSCRIPTIONS_URL, PLAY_SUBSCRIPTIONS_URL])(
