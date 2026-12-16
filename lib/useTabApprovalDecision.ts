@@ -1,10 +1,10 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { useNavigation } from "expo-router";
 import { api, type Approval } from "./api";
 import type { ApprovalDecision } from "./approvalDecision";
 import { approvalCardKind } from "./decisionQueue";
 import { withOfflineFallback } from "./offlineFallback";
-import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
+import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 import { useApprovalDecision, type DecisionFeedback } from "./useApprovalDecision";
 
 export function approvalAccessDenied(error: unknown): boolean {
@@ -46,10 +46,18 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
   }, []);
 
   // Polls and pagination can still contain a row after its decision commits.
-  const settledIds = useMemo(() => new Set<string>(), [generation]);
+  const shared = getTabDecisions();
+  const settledIds = shared.settled;
+  useLayoutEffect(() => {
+    const remove = feedback.onSettled;
+    if (!remove) return;
+    return shared.subscribe(id => {
+      if (getAuthSessionSnapshot().generation === generation) remove(id);
+    });
+  }, [shared, generation, feedback.onSettled]);
   const pendingOnly = useCallback((rows: Approval[]) => rows.filter(row => !settledIds.has(row.id)), [settledIds]);
   const submit = useApprovalDecision({
-    settledIds,
+    shared,
     ...feedback,
     scopeKey: generation,
     captureSession: getAuthSessionSnapshot,

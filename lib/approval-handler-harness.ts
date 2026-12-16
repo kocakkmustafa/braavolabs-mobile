@@ -4,6 +4,9 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { createTabDecisions } from "./tabDecisions";
+
+const decisions = new WeakMap<object, { generation: number; shared: ReturnType<typeof createTabDecisions> }>();
 
 export function screenHarness(file: string, surface: "web" | "mobile", screen: "queue" | "dashboard" = "queue") {
   const h: any = { states: [], refs: [], effects: [], memos: [], calls: [], feedback: [], alerts: [], mounted: true,
@@ -43,6 +46,13 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
   const element = (type: any, props: any) => ({ type, props: props ?? {} });
   const t = (key: string, args?: any) => key + (args?.reason ? ": " + args.reason : "");
   const current = (snap: any) => snap.revision === h.session.revision && snap.generation === h.session.generation && snap.tenantId === h.session.tenantId && snap.userId === h.session.userId;
+  const getTabDecisions = () => {
+    const previous = decisions.get(h.session);
+    if (previous && previous.generation === h.session.generation) return previous.shared;
+    const shared = createTabDecisions();
+    decisions.set(h.session, { generation: h.session.generation, shared });
+    return shared;
+  };
   const store = Object.assign((selector: any) => selector(state()), { getState: state });
   const approvalRows = () => {
     if (h.approvalError) throw h.approvalError;
@@ -75,7 +85,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name === "expo-haptics") return { NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" }, notificationAsync: (kind: string) => { h.feedback.push(kind); }, impactAsync() {}, selectionAsync() {} };
       if (name === "expo-router") return { useNavigation: () => navigation, useRouter: () => ({ push: (target: string) => { h.calls.push(["push", target]); }, replace() {} }) };
       if (name.endsWith("/api")) return { api, isCanonicalPaidPlan: () => false };
-      if (name.endsWith("/store")) return { useAppStore: store, captureAuthSession: () => ({ ...h.session }), getAuthSessionSnapshot: () => ({ ...h.session }), isAuthSessionCurrent: current };
+      if (name.endsWith("/store")) return { getTabDecisions, useAppStore: store, captureAuthSession: () => ({ ...h.session }), getAuthSessionSnapshot: () => ({ ...h.session }), isAuthSessionCurrent: current };
       if (name.endsWith("/useAuthGuard")) return { useAuthGuard: () => ({ token: h.session.token, hydrated: true }) };
       if (name.endsWith("/useTheme")) return { useTheme: () => ({ colors: new Proxy({}, { get: () => "#222222" }) }) };
       if (name.endsWith("/i18n")) return { useT: () => t, t, errorMessage: (error: any, fallback: string) => h.realErrorMessage
