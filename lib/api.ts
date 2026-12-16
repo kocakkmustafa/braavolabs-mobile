@@ -1331,13 +1331,14 @@ export const api = {
     id: string,
     decision: "APPROVED" | "REJECTED",
     note?: string,
-    opts?: { forceCloud?: boolean },
+    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean },
   ) =>
     apiFetch<unknown>(`/approvals/${id}/decide`, {
       method: "POST",
       body: JSON.stringify({ decision, note }),
       token,
       forceCloud: opts?.forceCloud,
+      canReplayAfterRefresh: opts?.canReplayAfterRefresh,
     }).then((result) => parseApprovalDecision(result, decision)),
 
   // Drafts
