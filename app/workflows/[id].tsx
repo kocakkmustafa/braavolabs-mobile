@@ -410,7 +410,9 @@ function WorkflowDetail({ id }: { id: string }) {
           // Mirror the run deep-link ID contract in notifications.ts. A missing
           // acknowledgement after POST is an error, never an invitation to retry.
           const runId = run?.id;
-          if (typeof runId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(runId)) {
+          if (typeof runId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(runId) ||
+            (run.pipelineId !== undefined && run.pipelineId !== id) ||
+            (run.companyId !== undefined && run.companyId !== visit.companyId)) {
             throw new Error("Invalid run acknowledgement");
           }
           return runId;
