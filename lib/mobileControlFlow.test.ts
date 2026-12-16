@@ -4,9 +4,13 @@ import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 
-vi.mock("react", () => ({ useEffect: vi.fn(), useState: vi.fn() }));
+const native = vi.hoisted(() => ({ alert: vi.fn(), ref: vi.fn(), memo: vi.fn(), effect: vi.fn() }));
+vi.mock("react", () => ({
+  useEffect: native.effect, useState: vi.fn(), useRef: native.ref, useMemo: native.memo,
+  useCallback: (fn: unknown) => fn,
+}));
 vi.mock("react-native", () => ({
-  I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() }, Platform: { OS: "ios" },
+  Alert: { alert: native.alert }, I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() }, Platform: { OS: "ios" },
 }));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn(), setItem: vi.fn() },
@@ -17,6 +21,9 @@ import * as protocol from "./companion";
 import * as relayChat from "./relayChat";
 import { companionMotion, companionMotionStatus, runMotion } from "./brandMotion";
 import { isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey } from "./runStatus";
+import { withOfflineFallback } from "./offlineFallback";
+import { useApprovalDecision } from "./useApprovalDecision";
+import { ANSWER_MAX_CHARS, checkAnswer } from "./decisionQueue";
 import { currency } from "./format";
 
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
@@ -50,15 +57,26 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
   let slot = 0, ref = 0;
   let load!: () => Promise<void>;
   let pollEnabled = false;
-  const alert = vi.fn(), notification = vi.fn();
+  const alert = native.alert.mockReset(), notification = vi.fn();
+  // Preserve the real decision hook's owner, in-flight and settled sets across renders.
+  let memo: unknown;
+  const cleanups: Array<() => void> = [];
+  native.memo.mockImplementation((init) => memo ??= init());
+  native.ref.mockImplementation((initial) => refs[ref++] ??= { current: initial });
+  let hookMounted = false;
+  native.effect.mockImplementation((effect) => {
+    if (!hookMounted) { cleanups.push(effect()); hookMounted = true; }
+  });
   const session = { generation: 1, token: "synthetic-token" as string | null, userId: "synthetic-user", tenantId: "synthetic-tenant" };
+  const store = { aiConsentAt: opts.consent === undefined ? "synthetic-consent" : opts.consent, setConsentSheetVisible: vi.fn() };
+  const getState = () => ({ ...store, token: session.token, approvalsOnPhone: true });
   const render = runInNewContext(compiled[screen], {
     exports: {}, Fragment: "Fragment", LIVE: ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL"], STOPPABLE: ["RUNNING", "PAUSED", "WAITING_APPROVAL"], POLL_INTERVAL_MS: 2500,
     element: (type: string, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => t,
     useLocalSearchParams: () => ({ id: "fixture-session", surface: "cli", status: "running" }),
     useRouter: () => ({ push: vi.fn() }),
-    useAppStore: (select: (state: unknown) => unknown) => select({ token: "synthetic-token", aiConsentAt: opts.consent === undefined ? "synthetic-consent" : opts.consent, approvalsOnPhone: true }),
+    useAppStore: Object.assign((select: (state: unknown) => unknown) => select(getState()), { getState }),
     getAuthSessionSnapshot: () => ({ ...session }),
     isAuthSessionCurrent: (snapshot: typeof session) => snapshot.generation === session.generation && snapshot.token === session.token,
     useState: (initial: unknown) => {
@@ -68,21 +86,24 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     },
     useRef: (initial: unknown) => refs[ref++] ??= { current: initial },
     useCallback: (fn: () => Promise<void>) => { if (slot > 0 && !load) load = fn; return fn; },
-    useMemo: (fn: () => unknown) => fn(), useEffect: vi.fn(),
+    useMemo: (fn: () => unknown) => fn(),
+    useEffect: (effect: () => () => void, deps: unknown[]) => {
+      if (screen === "run" && !deps.length) cleanups.push(effect());
+    },
     useFocusPoll: (fn: () => Promise<void>, opts: { enabled: boolean }) => { load = fn; pollEnabled = opts.enabled; },
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat,
     companionMotion, companionMotionStatus, runMotion, currency,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
-    withOfflineFallback: async (action: () => Promise<unknown>) => ({ ran: true, result: await action() }),
+    withOfflineFallback, useApprovalDecision, checkAnswer, ANSWER_MAX_CHARS,
     Haptics: { notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
     Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
       "KeyboardAvoidingView", "MeshBackground", "Pressable", "Icon", "StatusDot", "BrandMascot", "EventRow", "CompanionSteerComposer",
       "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
   }) as () => Node;
-  const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ sessionId: "fixture-session", scope: "scope-A", currentScope })); };
+  const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
-  return { rerender, load: () => load().catch(() => {}), alert, notification, session, pollEnabled: () => pollEnabled, currentScope };
+  return { rerender, store, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, session, pollEnabled: () => pollEnabled, currentScope };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -198,6 +219,109 @@ describe("mobile failed commands give visible feedback", () => {
     expect(f.rerender().find(n => n.type === "TextInput")?.props.value).toBe("synthetic answer");
     expect(f.notification).not.toHaveBeenCalledWith("success");
     expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ decision: "APPROVED", note: "synthetic answer" });
+  });
+});
+
+describe("run INPUT answers", () => {
+  const question = (id = "a1") => ({ ...run, approvals: [{ id, type: "INPUT", status: "PENDING", description: "Synthetic question" }] });
+  const send = (f: ReturnType<typeof fixture>) => f.rerender().find(n => n.type === "Button" && n.children.includes(t("runDetail.sendAnswer")))?.props;
+  const input = (f: ReturnType<typeof fixture>) => f.rerender().find(n => n.type === "TextInput")?.props;
+  const draft = async (text = " synthetic answer ") => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok(question()));
+    await f.load();
+    input(f)!.onChangeText(text);
+    return f;
+  };
+  const cloudPrompt = async () => {
+    const f = await draft();
+    setOfflineModeAccessor(() => true);
+    const pending = send(f)!.onPress();
+    await vi.waitFor(() => expect(f.alert).toHaveBeenCalledTimes(1));
+    expect(f.alert.mock.calls[0][0]).toBe(t("offline.cloudRunTitle"));
+    return { f, pending, buttons: f.alert.mock.calls[0][2] };
+  };
+
+  it("posts a trimmed 4000-character answer once despite double tap and stale poll", async () => {
+    const text = "a".repeat(4000);
+    const f = await draft(" " + text + " ");
+    const press = send(f)!.onPress;
+    fetcher.mockResolvedValueOnce(ok({ success: true, decision: "APPROVED" })).mockResolvedValue(ok(question()));
+    await Promise.all([press(), press()]);
+    await f.load();
+    await press();
+    expect(fetcher.mock.calls.filter(([, req]) => req.method === "POST")).toHaveLength(1);
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ decision: "APPROVED", note: text });
+    expect(send(f)).toBeUndefined();
+    expect(f.notification).toHaveBeenCalledExactlyOnceWith("success");
+  });
+
+  it("rejects oversized input visibly without silently clipping it", async () => {
+    const f = await draft("x".repeat(4001));
+    expect(send(f)!.disabled).toBe(true);
+    await send(f)!.onPress();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(f.rerender().some(n => n.type === "Text" && n.children.includes(t("relayChat.tooLong", { length: 4001, max: 4000 })))).toBe(true);
+  });
+
+  it("does not transfer a draft or stale submission to a replacement question", async () => {
+    const f = await draft();
+    const stale = send(f)!.onPress;
+    fetcher.mockResolvedValueOnce(ok(question("a2")));
+    await f.load();
+    expect(input(f)!.value).toBe("");
+    await stale();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for AI consent before any dispatch", async () => {
+    const f = await draft();
+    f.store.aiConsentAt = null;
+    await send(f)!.onPress();
+    expect(f.store.setConsentSheetVisible).toHaveBeenCalledWith(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("cloud cancellation leaves the unsent answer visible and retryable", async () => {
+    const { f, pending, buttons } = await cloudPrompt();
+    buttons[0].onPress();
+    await pending;
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(f.notification).not.toHaveBeenCalled();
+    expect(input(f)!.value).toBe(" synthetic answer ");
+    expect(send(f)!.loading).toBe(false);
+    expect(f.rerender().some(n => n.type === "Text" && n.children.includes(t("relayChat.notSent")))).toBe(true);
+    setOfflineModeAccessor(null);
+    fetcher.mockResolvedValueOnce(ok({ success: true, decision: "APPROVED" })).mockResolvedValueOnce(ok(run));
+    await send(f)!.onPress();
+    expect(f.notification).toHaveBeenCalledExactlyOnceWith("success");
+  });
+
+  it.each(["company", "route", "consent", "question", "unmount"])("cloud confirmation rechecks %s before sending", async change => {
+    const { f, pending, buttons } = await cloudPrompt();
+    if (change === "company") { f.session.tenantId = "other"; f.session.generation++; }
+    if (change === "route") f.currentScope.current = "scope-B";
+    if (change === "consent") f.store.aiConsentAt = null;
+    if (change === "unmount") f.unmount();
+    if (change === "question") {
+      fetcher.mockResolvedValueOnce(ok(question("a2")));
+      await f.load();
+    }
+    buttons[1].onPress();
+    await pending;
+    expect(fetcher.mock.calls.filter(([, req]) => req.method === "POST")).toHaveLength(0);
+    expect(f.notification).not.toHaveBeenCalledWith("success");
+  });
+
+  it("confirmed cloud action commits once and warns on failed handoff without exposing server text", async () => {
+    const { f, pending, buttons } = await cloudPrompt();
+    fetcher.mockResolvedValueOnce(ok({ success: true, decision: "APPROVED", claimFailed: true, error: "raw-detail" })).mockResolvedValueOnce(ok(question()));
+    buttons[1].onPress();
+    await pending;
+    expect(fetcher.mock.calls.filter(([, req]) => req.method === "POST")).toHaveLength(1);
+    expect(f.alert).toHaveBeenLastCalledWith(t("common.error"), t("approvals.handoffIncomplete", { reason: t("approvals.handoffNeedsAttention") }));
+    expect(f.notification).not.toHaveBeenCalledWith("success");
+    expect(send(f)).toBeUndefined();
   });
 });
 
