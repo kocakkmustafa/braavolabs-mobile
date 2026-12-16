@@ -42,7 +42,7 @@ for (const screen of ["queue", "dashboard"] as const) {
       if (kind === "unmount") h.unmount();
       if (kind === "account") { h.session.generation++; h.session.userId = "other"; }
       if (kind === "removed") await poll([]);
-      if (kind === "before render") { h.approvalList = []; await h.polls[0](); }
+      if (kind === "removal before render") { h.approvalList = []; await h.polls[0](); }
       if (kind === "reappeared") { await poll([]); await poll([h.row]); }
       if (kind === "expired") await poll([{ ...h.row, status: "EXPIRED" }]);
       if (kind === "changed") await poll([{ ...h.row, amountUsd: 123 }]);
@@ -71,7 +71,7 @@ for (const screen of ["queue", "dashboard"] as const) {
       expect(h.feedback).not.toContain("error");
     });
 
-    it.each(["blur", "unmount", "removed", "before render", "reappeared", "expired", "account", "changed", "same"])("rechecks before replaying a decision after %s", async kind => {
+    it.each(["blur", "unmount", "removed", "removal before render", "reappeared", "expired", "account", "changed", "same"])("rechecks before replaying a decision after %s", async kind => {
       send.mockResolvedValueOnce(unauthorized).mockResolvedValue(ok("APPROVED"));
       setApiRefreshHook(async () => {
         await change(kind);
@@ -86,6 +86,20 @@ for (const screen of ["queue", "dashboard"] as const) {
       else expect(h.feedback).toEqual([]);
     });
 
+    it("does not carry a reported expiry into another account", async () => {
+      h.decisionQueueV2 = true;
+      h.render();
+      send.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: "Approval expired" }) });
+      await h.decide();
+      h.render();
+      const canDecide = () => !!(h.card().props.onDecide ?? h.card().props.onApprove);
+      expect(canDecide()).toBe(false);
+      await change("account");
+      h.render();
+      await poll([h.row]);
+      expect(canDecide()).toBe(true);
+    });
+
     it("does not offer another account's card while waiting for the first poll", async () => {
       await change("account");
       h.render();
@@ -94,7 +108,44 @@ for (const screen of ["queue", "dashboard"] as const) {
       expect(h.card()).toBeDefined();
     });
 
+    it("retires a dialog when its card leaves the selected bucket or home selection", async () => {
+      const confirm = h.decide("APPROVED", true);
+      if (screen === "queue") {
+        h.bucket("working");
+        h.render();
+        h.bucket("needs_approval");
+        h.render();
+      } else {
+        await poll([...["a", "b", "c"].map(id => ({ ...h.row, id })), h.row]);
+      }
+      await confirm();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("keeps a valid confirmation when a different approval changes", async () => {
+      const confirm = h.decide("APPROVED", true);
+      await poll([{ ...h.row, id: "other" }, { ...h.row }]);
+      send.mockResolvedValue(ok("APPROVED"));
+      await confirm();
+      expect(send).toHaveBeenCalledOnce();
+    });
+
     if (screen === "queue") {
+      it("does not carry a pending submission into a new account", async () => {
+        setOfflineModeAccessor(() => true);
+        const pending = h.decide();
+        await vi.waitFor(() => expect(cloud).toHaveBeenCalledOnce());
+        await change("account");
+        h.render();
+        await poll([h.row]);
+        cloud.mock.calls[0][2][1].onPress();
+        await pending;
+        h.render();
+        expect(send).not.toHaveBeenCalled();
+        expect(h.card().props.disabled).toBe(false);
+      });
+
+
       it.each(["withdrawn", "renewed", "changed", "same"])("rechecks an INPUT answer after %s during refresh", async kind => {
         h.row = { ...h.row, type: "INPUT" };
         await poll([h.row]);

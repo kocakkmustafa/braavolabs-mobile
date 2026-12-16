@@ -12,8 +12,8 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../../lib/store";
-import { useApprovalDecision } from "../../lib/useApprovalDecision";
+import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
+import { useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
 import {
@@ -28,7 +28,6 @@ import {
   type UsageData,
   type UserMe,
 } from "../../lib/api";
-import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { currency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -571,16 +570,43 @@ export default function DashboardScreen() {
   const [liveRuns, setLiveRuns] = useState<Run[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   // BRA-539 (flag on): ids the server closed with a 409 "Approval expired"; the 15 s poll must not reopen them.
-  const closedIds = useRef<string[]>([]);
+  const closed = useRef({ generation: sessionGeneration, ids: new Set<string>() });
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [approvalGeneration, setApprovalGeneration] = useState<number | null>(null);
+  const approvalSeq = useRef(0);
+
+  // Approve/Deny spend money (or halt a pipeline), so confirm first —
+  // the same guard the Approvals tab uses. A single mis-tap on the
+  // dashboard card must not debit a spend or stop a run silently.
+  const cards = loaded && approvals.length && approvalGeneration === sessionGeneration
+    ? homeApprovalCards(approvals, Date.now(), 3) : [];
+  const { prepareDecision, reconcile } = useTabApprovalDecision(cards.map(c => c.approval), {
+    onCommit: (id) => setApprovals((prev) => prev.filter((a) => a.id !== id)),
+    onBlocked: (reason) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
+    },
+    onError: (e, id) => {
+      if (DECISION_QUEUE_V2 && decideFailureKind(e) === "expired") {
+        if (closed.current.generation !== sessionGeneration) closed.current = { generation: sessionGeneration, ids: new Set() };
+        closed.current.ids.add(id);
+        setApprovals((prev) => prev.map((a) => (a.id === id ? { ...a, status: "EXPIRED" as const } : a)));
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      // BRA-322 (any flag state): the server's 409 answers become one clear message; anything else keeps its own text.
+      const failureKey = homeDecideErrorKey(e);
+      Alert.alert(t("common.error"), failureKey ? t(failureKey) : errorMessage(e, t("dashboard.decideFailed")));
+    },
+  });
 
   const fetchAll = useCallback(async () => {
     if (!token) return;
     // Each fetch keeps whatever is already on screen when it fails and
     // reports success/failure so we can surface an honest error state
     // instead of rendering happy empty states off missing data.
+    const seq = ++approvalSeq.current;
     const results = await Promise.all([
       api.health(token).then((d) => { setHealth(d); return true; }).catch(() => false),
       api.usage(token).then((d) => { setUsage(d); return true; }).catch(() => false),
@@ -600,7 +626,14 @@ export default function DashboardScreen() {
         .catch(() => false),
       api
         .listApprovals(token, "PENDING")
-        .then((list) => { setApprovals(DECISION_QUEUE_V2 ? (list ?? []).map((a) => (closedIds.current.includes(a.id) ? { ...a, status: "EXPIRED" as const } : a)) : (list ?? [])); return true; })
+        .then((list) => {
+          if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return false;
+          const rows = DECISION_QUEUE_V2 ? (list ?? []).map((a) => (closed.current.generation === sessionGeneration && closed.current.ids.has(a.id) ? { ...a, status: "EXPIRED" as const } : a)) : (list ?? []);
+          reconcile(homeApprovalCards(rows, Date.now(), 3).map(c => c.approval));
+          setApprovals(rows);
+          setApprovalGeneration(sessionGeneration);
+          return true;
+        })
         .catch(() => false),
     ]);
     setLoaded(true);
@@ -609,7 +642,7 @@ export default function DashboardScreen() {
     // Nothing reachable at all — throw so useFocusPoll skips its
     // `lastUpdated` bump and the header doesn't claim a fresh sync.
     if (okCount === 0) throw new Error("Braavolabs API unreachable");
-  }, [token]);
+  }, [token, sessionGeneration, reconcile]);
 
   const { lastUpdated } = useFocusPoll(fetchAll, { intervalMs: 15000 });
 
@@ -625,42 +658,15 @@ export default function DashboardScreen() {
     }
   }, [fetchAll]);
 
-  // Approve/Deny spend money (or halt a pipeline), so confirm first —
-  // the same guard the Approvals tab uses. A single mis-tap on the
-  // dashboard card must not debit a spend or stop a run silently.
-  const decide = useApprovalDecision({
-    scopeKey: sessionGeneration,
-    captureSession: getAuthSessionSnapshot,
-    isSessionCurrent: (session) => !!session.token && isAuthSessionCurrent(session),
-    request: (id, decision) =>
-      withOfflineFallback((opts) => api.decideApproval(token!, id, decision, undefined, opts)).catch((e: unknown) => {
-        // BRA-539 (flag on): the server said "Approval expired" to this decision, so the card closes (the next poll refines it).
-        if (DECISION_QUEUE_V2 && decideFailureKind(e) === "expired") closedIds.current.push(id);
-        if (DECISION_QUEUE_V2 && decideFailureKind(e) === "expired") setApprovals((prev) => prev.map((a) => (a.id === id ? { ...a, status: "EXPIRED" as const } : a)));
-        throw e;
-      }),
-    onCommit: (id) => setApprovals((prev) => prev.filter((a) => a.id !== id)),
-    onBlocked: (reason) => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
-    },
-    onError: (e) => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      // BRA-322 (any flag state): the server's 409 answers become one clear message; anything else keeps its own text.
-      const failureKey = homeDecideErrorKey(e);
-      Alert.alert(t("common.error"), failureKey ? t(failureKey) : errorMessage(e, t("dashboard.decideFailed")));
-    },
-  });
-
   const handleApprove = useCallback(
     (id: string) => {
       if (!token) return;
       Alert.alert(t("dashboard.confirmApproveTitle"), t("dashboard.confirmApproveBody"), [
         { text: t("common.cancel"), style: "cancel" },
-        { text: t("approvals.approve"), style: "default", onPress: () => decide(id, "APPROVED") },
+        { text: t("approvals.approve"), style: "default", onPress: prepareDecision(id, "APPROVED") },
       ]);
     },
-    [token, decide, t],
+    [token, prepareDecision, t],
   );
 
   const handleDeny = useCallback(
@@ -668,10 +674,10 @@ export default function DashboardScreen() {
       if (!token) return;
       Alert.alert(t("dashboard.confirmDenyTitle"), t("dashboard.confirmDenyBody"), [
         { text: t("common.cancel"), style: "cancel" },
-        { text: t("dashboard.deny"), style: "destructive", onPress: () => decide(id, "REJECTED") },
+        { text: t("dashboard.deny"), style: "destructive", onPress: prepareDecision(id, "REJECTED") },
       ]);
     },
-    [token, decide, t],
+    [token, prepareDecision, t],
   );
 
   // Greeting line matching mock: "X runs streaming · Y approvals waiting"
@@ -901,10 +907,10 @@ export default function DashboardScreen() {
         )}
 
         {/* ── Awaiting you — ember approval cards ── */}
-        {(loaded ? approvals.length > 0 : false) && (
+        {cards.length > 0 && (
           <>
             <SectLabel dotStatus="running">{t("dashboard.awaitingYou")}</SectLabel>
-            {homeApprovalCards(approvals, Date.now(), 3).map(({ approval: appr, kind: rawKind, serverExpired, clockExpired }) => {
+            {cards.map(({ approval: appr, kind: rawKind, serverExpired, clockExpired }) => {
               const flags = { serverExpired, clockExpired, v2: DECISION_QUEUE_V2 };
               const kind = homeCardMode(rawKind, flags);
               return (

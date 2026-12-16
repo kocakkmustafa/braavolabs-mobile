@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../../lib/store";
-import { useApprovalDecision } from "../../lib/useApprovalDecision";
+import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
+import { useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
 import { api, type Approval, type JobReceipt } from "../../lib/api";
 import {
   INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, normalizeApprovalDetails, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
@@ -28,7 +28,6 @@ import {
   type ApprovalExpiry,
 } from "../../lib/decisionQueue";
 import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
-import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { currency } from "../../lib/format";
@@ -76,12 +75,15 @@ export default function ApprovalsScreen() {
 
   const [tab, setTab] = useState<InboxBucket>("needs_approval");
   const [runs, setRuns] = useState<Load<InboxRun[]>>({ status: "loading" });
-  const [groups, setGroups] = useState<Load<InboxApprovalGroup[]>>({ status: "loading" });
+  const [groupState, setGroups] = useState<Load<InboxApprovalGroup[]> & { generation?: number }>({ status: "loading" });
+  const groups = groupState.status === "ready" && groupState.generation !== sessionGeneration
+    ? { status: "loading" as const } : groupState;
   const [receipts, setReceipts] = useState<Record<string, ReceiptState>>({});
   const [refreshing, setRefreshing] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ generation: number; id: string } | null>(null);
   // BRA-539: approvals the server closed with a 409 "Approval expired" in this session (flag on only).
-  const [closedIds, setClosedIds] = useState<string[]>([]);
+  const [closed, setClosed] = useState<{ generation: number; ids: string[] } | null>(null);
+  const closedIds = closed?.generation === sessionGeneration ? closed.ids : [];
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>("APPROVED");
   const [history, setHistory] = useState<Load<Approval[]>>({ status: "loading" });
@@ -114,14 +116,47 @@ export default function ApprovalsScreen() {
     }
   }, [token]);
 
+  // Flag on: a server-expired card is not waiting for anyone, so it is not in the tab count.
+  const isClosed = (a: Approval) => a.status === "EXPIRED" || closedIds.includes(a.id);
+  // One predicate feeds the tab count and the header total; flag off keeps every row as before.
+  const skip = DECISION_QUEUE_V2 ? isClosed : undefined;
+  const pendingCount = groups.status === "ready" ? countApprovals(groups.data, skip) : undefined;
+  const allPending = groups.status === "ready" ? groups.data.flatMap((g) => g.approvals).filter((a) => !skip?.(a)) : [];
+
+  const { prepareDecision, reconcile } = useTabApprovalDecision(tab === "needs_approval" ? allPending : [], {
+    onBusy: (id, active) => setBusy(previous => active ? { id, generation: sessionGeneration } : previous?.id === id ? null : previous),
+    onCommit: (id) => {
+      setGroups((p) => (p.status === "ready" ? { ...p, data: removeApproval(p.data, id) } : p));
+      void loadRuns(tab, null);
+    },
+    onSuccess: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); },
+    onBlocked: (reason) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
+    },
+    onError: (e, id) => {
+      if (DECISION_QUEUE_V2 && decideFailureKind(e) === "expired") {
+        setClosed(previous => ({ generation: sessionGeneration, ids: [...(previous?.generation === sessionGeneration ? previous.ids : []), id] }));
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      // BRA-241 PR-2 (flag on): the server's 409 answers become one clear message; anything else keeps its own text.
+      const failureKey = DECISION_QUEUE_V2 ? decideFailureKey(decideFailureKind(e)) : null;
+      Alert.alert(t("common.error"), failureKey ? t(failureKey) : errorMessage(e, t("approvals.decideFailed")));
+      // 409/403 etc.: the approval may already be decided elsewhere; refresh now instead of waiting for the poll.
+      void loadGroups(null, true);
+      void loadRuns(tab, null);
+    },
+  });
+
   const loadGroups = useCallback(async (cursor: string | null, reset = false) => {
-    if (!token) return;
+    if (!token || getAuthSessionSnapshot().generation !== sessionGeneration) return;
     const seq = ++groupsSeq.current;
-    if (cursor) setGroups((p) => (p.status === "ready" ? { ...p, more: true, moreError: false } : p));
+    if (cursor) setGroups((p) => (p.status === "ready" && p.generation === sessionGeneration ? { ...p, more: true, moreError: false } : p));
     try {
       const page = await api.inboxApprovalGroups(token, cursor);
-      if (seq !== groupsSeq.current) return;
+      if (seq !== groupsSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
       const incoming = page.groups.flatMap((g) => g.approvals);
+      reconcile(incoming, !!cursor || (!reset && groups.status === "ready" && !!groups.paged && !!page.nextCursor));
       if (!cursor) {
         const prevIds = knownPendingIdsRef.current;
         if (prevIds && incoming.some((a) => !prevIds.has(a.id))) {
@@ -130,20 +165,20 @@ export default function ApprovalsScreen() {
         knownPendingIdsRef.current = new Set(incoming.map((a) => a.id));
       }
       setGroups((p) => {
-        if (cursor && p.status === "ready") {
-          return { status: "ready", data: mergeApprovalGroups(p.data, page.groups), cursor: page.nextCursor, more: false, moreError: false, paged: true };
+        if (cursor && p.status === "ready" && p.generation === sessionGeneration) {
+          return { status: "ready", generation: sessionGeneration, data: mergeApprovalGroups(p.data, page.groups), cursor: page.nextCursor, more: false, moreError: false, paged: true };
         }
         // Poll while "Load more" pages are on screen: refresh the first page in place, keep the loaded pages + cursor.
-        if (!cursor && !reset && p.status === "ready" && p.paged) {
-          return { status: "ready", data: mergeApprovalGroups(page.groups, p.data), cursor: p.cursor, more: false, moreError: false, paged: true };
+        if (!cursor && !reset && page.nextCursor && p.status === "ready" && p.generation === sessionGeneration && p.paged) {
+          return { status: "ready", generation: sessionGeneration, data: mergeApprovalGroups(page.groups, p.data), cursor: p.cursor, more: false, moreError: false, paged: true };
         }
-        return { status: "ready", data: page.groups, cursor: page.nextCursor, more: false, moreError: false };
+        return { status: "ready", generation: sessionGeneration, data: page.groups, cursor: page.nextCursor, more: false, moreError: false };
       });
     } catch {
-      if (seq !== groupsSeq.current) return;
-      setGroups((p) => (p.status === "ready" ? (cursor ? { ...p, more: false, moreError: true } : p) : { status: "error" }));
+      if (seq !== groupsSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
+      setGroups((p) => (p.status === "ready" && p.generation === sessionGeneration ? (cursor ? { ...p, more: false, moreError: true } : p) : { status: "error" }));
     }
-  }, [token]);
+  }, [token, sessionGeneration, groups, reconcile]);
 
   const loadHistory = useCallback(async (status: HistoryStatus, cursor: string | null) => {
     if (!token) return;
@@ -179,6 +214,7 @@ export default function ApprovalsScreen() {
 
   const changeTab = (b: InboxBucket) => {
     if (b === tab) return;
+    reconcile([]);
     setRuns({ status: "loading" });
     setReceipts({});
     setTab(b);
@@ -223,38 +259,6 @@ export default function ApprovalsScreen() {
     }
   };
 
-  const submitDecision = useApprovalDecision({
-    scopeKey: sessionGeneration,
-    captureSession: getAuthSessionSnapshot,
-    isSessionCurrent: (session) => !!session.token && isAuthSessionCurrent(session),
-    request: (id, decision, note) =>
-      withOfflineFallback((opts) => api.decideApproval(token!, id, decision, note, opts)).catch((e: unknown) => {
-        // BRA-539 (flag on): the server answered "Approval expired" to this decision: that, and only that (or status
-        // EXPIRED), closes the card. A refreshed list that still says PENDING must not reopen it.
-        if (DECISION_QUEUE_V2 && decideFailureKind(e) === "expired") setClosedIds((s) => (s.includes(id) ? s : [...s, id]));
-        throw e;
-      }),
-    onBusy: (id, active) => setBusy(active ? id : null),
-    onCommit: (id) => {
-      setGroups((p) => (p.status === "ready" ? { ...p, data: removeApproval(p.data, id) } : p));
-      void loadRuns(tab, null);
-    },
-    onSuccess: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); },
-    onBlocked: (reason) => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
-    },
-    onError: (e) => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      // BRA-241 PR-2 (flag on): the server's 409 answers become one clear message; anything else keeps its own text.
-      const failureKey = DECISION_QUEUE_V2 ? decideFailureKey(decideFailureKind(e)) : null;
-      Alert.alert(t("common.error"), failureKey ? t(failureKey) : errorMessage(e, t("approvals.decideFailed")));
-      // 409/403 etc.: the approval may already be decided elsewhere; refresh now instead of waiting for the poll.
-      void loadGroups(null, true);
-      void loadRuns(tab, null);
-    },
-  });
-
   const decide = (id: string, decision: "APPROVED" | "REJECTED") => {
     Alert.alert(
       decision === "APPROVED" ? t("approvals.approveTitle") : t("approvals.rejectTitle"),
@@ -264,7 +268,7 @@ export default function ApprovalsScreen() {
         {
           text: decision === "APPROVED" ? t("approvals.approve") : t("approvals.reject"),
           style: decision === "APPROVED" ? "default" : "destructive",
-          onPress: () => submitDecision(id, decision),
+          onPress: prepareDecision(id, decision),
         },
       ],
     );
@@ -281,15 +285,8 @@ export default function ApprovalsScreen() {
       setConsentSheetVisible(true);
       return;
     }
-    void submitDecision(approval.id, "APPROVED", checked.note);
+    void prepareDecision(approval.id, "APPROVED", checked.note)();
   };
-
-  // Flag on: a server-expired card is not waiting for anyone, so it is not in the tab count.
-  const isClosed = (a: Approval) => a.status === "EXPIRED" || closedIds.includes(a.id);
-  // One predicate feeds the tab count and the header total; flag off keeps every row as before.
-  const skip = DECISION_QUEUE_V2 ? isClosed : undefined;
-  const pendingCount = groups.status === "ready" ? countApprovals(groups.data, skip) : undefined;
-  const allPending = groups.status === "ready" ? groups.data.flatMap((g) => g.approvals).filter((a) => !skip?.(a)) : [];
 
   const moreButton = (loading: boolean, failed: boolean, onPress: () => void) => (
     <View style={{ alignItems: "center", marginTop: 12 }}>
@@ -365,7 +362,7 @@ export default function ApprovalsScreen() {
                           kind={approvalCardKind(a)}
                           expiry={expiry}
                           showActions
-                          disabled={busy === a.id}
+                          disabled={busy?.generation === sessionGeneration && busy.id === a.id}
                           onDecide={decidable && approvalCardKind(a) === "decide" ? (d) => decide(a.id, d) : undefined}
                           onAnswer={decidable && approvalCardKind(a) === "answer" ? (text) => answer(a, text) : undefined}
                           onOpen={() => router.push(`/runs/${a.runId}`)}

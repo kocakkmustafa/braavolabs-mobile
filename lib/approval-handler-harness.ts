@@ -81,7 +81,10 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
           : fallback ?? "common.serverError")
         : error?.message ?? fallback };
       if (name.endsWith("/sounds")) return { sounds: { success: () => h.feedback.push("success"), click: () => h.feedback.push("click"), error: () => h.feedback.push("error") } };
-      if (name.endsWith("/offlineFallback")) return { withOfflineFallback: (fn: any) => h.withOfflineFallback ? h.withOfflineFallback(fn) : (async () => h.offlineDeclined ? { ran: false } : { ran: true, result: await fn() })() };
+      if (name.endsWith("/offlineFallback")) return {
+        withOfflineFallback: (fn: any) => h.withOfflineFallback ? h.withOfflineFallback(fn)
+          : h.offlineDeclined ? Promise.resolve({ ran: false }) : fn().then((result: unknown) => ({ ran: true, result })),
+      };
       if (name.endsWith("/useFocusPoll")) return { useFocusPoll: (fn: any) => { h.polls = [fn]; return { lastUpdated: null }; } };
       if (name.endsWith("/activity")) return { filterActivity: (rows: any) => rows };
       if (name.endsWith("/format")) return new Proxy({ currency: () => "$0" }, { get: (obj: any, key: any) => key in obj ? obj[key] : () => "U" });
@@ -89,7 +92,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       // Build constant of BRA-241 (lib/decisionQueueConfig.ts): the test switches it per run with h.decisionQueueV2.
       if (name.endsWith("/decisionQueueConfig")) return { get DECISION_QUEUE_V2() { return h.decisionQueueV2 === true; } };
       // These are production decision modules, deliberately NOT mocked.
-      if (/\/(approvalDecision|useApprovalDecision|inboxModel|decisionQueue|workspaceEmptyState)$/.test(name)) {
+      if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|workspaceEmptyState)$/.test(name)) {
         const absolute = resolve(dirname(path), name + ".ts");
         if (!existsSync(absolute)) throw new Error("Missing production helper: " + absolute);
         return load(absolute);
@@ -116,6 +119,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
     } else await h.polls[0]();
     h.render(); h.calls = []; h.feedback = []; h.alerts = [];
   };
+  h.bucket = (value: string) => walk(h.tree, (n) => Array.isArray(n.props?.options) && n.props?.onChange).props.onChange(value);
   h.card = () => walk(h.tree, (n) => n.props?.approval?.id === h.row.id);
   h.decide = (decision = "APPROVED", defer = false) => {
     if (surface === "web") {
