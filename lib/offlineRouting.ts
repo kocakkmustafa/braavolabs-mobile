@@ -57,6 +57,7 @@ const INFRA_MUTATIONS = new Set([
   "PATCH /devices/notification-prefs",
   "POST /users/me/ai-consent",
   "POST /users/me/report-content",
+  "POST /users/me/export/page", // Read only. Keep the cursor out of the URL.
   "DELETE /users/me",
   "POST /billing/iap/verify",
 ]);

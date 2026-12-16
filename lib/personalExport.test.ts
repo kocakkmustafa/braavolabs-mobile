@@ -172,6 +172,23 @@ describe("paged personal data export", () => {
     });
   });
 
+  it("can read later parts with AI requests blocked, replacing the previous cursor", async () => {
+    const second = { ...first, page: 2, nextCursor: "v4:another" };
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: second }))
+      .mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: { ...last, page: 3 } }));
+    useAppStore.getState().setOfflineMode(true);
+    try {
+      const third = await run(next());
+      expect(third).toEqual({ ...next(), part: 3, cursor: second.nextCursor });
+      if (typeof third === "string") throw Error("Expected continuation");
+      expect(await run(third)).toBe("complete");
+      expect(fetchSpy.mock.calls[1][1].body).toEqual(JSON.stringify({ cursor: second.nextCursor }));
+      expect(JSON.stringify(native.write.mock.calls)).not.toContain("v4:");
+    } finally {
+      useAppStore.getState().setOfflineMode(false);
+    }
+  });
+
   it("does not mark old truncated responses complete", async () => {
     fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: limits }));
     expect(await run()).toBe("partial");
