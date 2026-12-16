@@ -33,7 +33,7 @@ function signIn(owner: "A" | "B", consent: string | null = null) {
   app.useAppStore.getState().setConsentSheetVisible(true);
   app.useAppStore.getState().setChatMessages([{ id: owner, role: "assistant", text: `private-${owner}`, at: 1 }]);
 }
-function compile(path: string, name: Screen) {
+function compile(path: string, name: Screen | "useDisclosureLink") {
   const source = ts.createSourceFile(path, readFileSync(new URL(path, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const declarations = source.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === name ||
     ts.isVariableStatement(node) && node.declarationList.declarations.some(value => value.name.getText(source) === "AI_PROVIDERS"));
@@ -41,6 +41,7 @@ function compile(path: string, name: Screen) {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element",
   } }).outputText;
 }
+const disclosure = compile("./useDisclosureLink.ts", "useDisclosureLink");
 const code = {
   DeleteAccountScreen: compile("../app/settings/delete-account.tsx", "DeleteAccountScreen"),
   AIConsentSheet: compile("../components/AIConsentSheet.tsx", "AIConsentSheet"),
@@ -67,6 +68,14 @@ function screen(name: Screen) {
   let effectSlot = 0;
   const replace = vi.fn();
   const alert = vi.fn();
+  let blur = () => {};
+  const navigation = {
+    isFocused: () => true,
+    addListener: (_event: string, callback: () => void) => {
+      blur = callback;
+      return () => { blur = () => {}; };
+    },
+  };
   const showNotice = vi.fn(notice.showAccountDeletionNotice);
   const context = {
     exports: {} as Record<string, () => Element>,
@@ -74,6 +83,7 @@ function screen(name: Screen) {
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }), useReducedMotion: () => true,
     useT: () => (key: string) => key, t: (key: string) => key, formatDate: (value: string) => value,
     errorMessage: () => "delete-safe-error", openExternalUrl: vi.fn(), AI_PROVIDERS: "source provider fixture",
+    useNavigation: () => navigation,
     router: { replace, back: vi.fn() }, Alert: { alert }, showAccountDeletionNotice: showNotice,
     api: client.api, SessionChangedError: client.SessionChangedError,
     // Session/cleanup ordering is exercised on the non-Apple path; the iOS Apple
@@ -100,7 +110,8 @@ function screen(name: Screen) {
     ...Object.fromEntries(["Modal", "ScrollView", "Text", "View", "Button", "GlassCard", "Icon", "Input", "Pressable",
       "BackHeader", "MeshBackground"].map(value => [value, value])),
   };
-  runInNewContext(code[name], context);
+  Object.assign(context.useAppStore, { subscribe: app.useAppStore.subscribe, getState: app.useAppStore.getState });
+  runInNewContext(disclosure + "\n" + code[name], context);
   const render = () => {
     stateSlot = 0; refSlot = 0; effectSlot = 0; pendingEffects = [];
     return context.exports[name === "AIConsentSheet" ? name : "default"]();
@@ -116,7 +127,7 @@ function screen(name: Screen) {
     return { tree, button };
   };
   current();
-  return { current, writes, values, replace, alert, showNotice,
+  return { current, open: context.openExternalUrl, blur: () => blur(), writes, values, replace, alert, showNotice,
     submit: () => current().button.props.onPress() as Promise<void>,
     unmount: () => effects.forEach(effect => effect.cleanup?.()),
   };
@@ -209,6 +220,52 @@ describe("delete and consent consumers retain the initiating session at commit",
     expect(view.replace).toHaveBeenCalledExactlyOnceWith("/(auth)/login");
     expect(view.showNotice.mock.invocationCallOrder[0]).toBeLessThan(view.replace.mock.invocationCallOrder[0]);
     expect(view.values[1]).toBe(false);
+  });
+
+  it.each(["AIConsentSheet", "AIDataScreen"] as const)("%s retries only the privacy link without changing consent", async name => {
+    const view = screen(name);
+    const privacy = elements(view.current().tree).find(node => node.children.includes("consent.privacyLink"))!;
+    expect(privacy).toBeDefined();
+    view.open.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await Promise.all([privacy.props.onPress(), privacy.props.onPress()]);
+    expect(view.open).toHaveBeenCalledExactlyOnceWith("https://braavolabs.com/privacy");
+    expect(view.alert).toHaveBeenCalledExactlyOnceWith("consent.privacyLink", "common.linkFailed", [
+      { text: "common.cancel", style: "cancel" },
+      { text: "common.retry", onPress: expect.any(Function) },
+    ]);
+    const retry = view.alert.mock.calls[0][2][1].onPress;
+    await retry();
+    await retry();
+    expect(view.open).toHaveBeenCalledTimes(2);
+    expect(view.open.mock.calls[1]).toEqual(view.open.mock.calls[0]);
+    expect(view.alert).toHaveBeenCalledOnce();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(app.useAppStore.getState()).toMatchObject({ aiConsentAt: null, consentSheetVisible: true });
+  });
+
+  it.each(["AIConsentSheet", "AIDataScreen"] as const)("%s ignores a delayed privacy failure after leaving and returning", async name => {
+    const view = screen(name);
+    const privacy = () => elements(view.current().tree).find(node => node.children.includes("consent.privacyLink"))!;
+    const gate = deferred<boolean>();
+    view.open.mockReturnValueOnce(gate.promise).mockResolvedValue(true);
+    const press = privacy().props.onPress;
+    const pending = press();
+    if (name === "AIConsentSheet") {
+      app.useAppStore.getState().setConsentSheetVisible(false);
+      app.useAppStore.getState().setConsentSheetVisible(true);
+    } else view.blur();
+    await privacy().props.onPress();
+    gate.resolve(false);
+    await pending;
+    await press();
+    expect(view.alert).not.toHaveBeenCalled();
+    expect(view.open).toHaveBeenCalledTimes(2);
+    const current = privacy().props.onPress;
+    signIn("B");
+    await current();
+    expect(view.open).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    view.unmount();
   });
 
   it.each(["AIConsentSheet", "AIDataScreen"] as const)("%s still grants the current owner's consent", async name => {
