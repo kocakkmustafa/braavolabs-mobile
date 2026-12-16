@@ -44,7 +44,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
 } = {}) {
   setLocale(opts.locale ?? "en", { persist: false });
   const pipelines = ["p", "q"].map(id => ({
-    id, name: "Customer workflow اسم", steps: [], enabled: opts.enabled ?? false,
+    id, companyId: "co", name: "Customer workflow اسم", steps: [], enabled: opts.enabled ?? false,
     company: opts.cachedStatus === undefined ? undefined : { status: opts.cachedStatus },
   }));
   const fresh = { ...pipelines[0], company: opts.missingCompany ? undefined : { status } };
@@ -52,6 +52,20 @@ function fixture(status: unknown = "ACTIVE", opts: {
   const refs: { current: unknown }[] = [];
   let index = 0, refIndex = 0;
   const consent = vi.fn(), push = vi.fn(), notification = vi.fn();
+  const session = { token: opts.token === undefined ? "fixture-token" : opts.token,
+    generation: 1, tenantId: "tenant", userId: "user" };
+  const store = { aiConsentAt: opts.consent === undefined ? "recorded" : opts.consent, setConsentSheetVisible: consent };
+  const getState = () => ({ ...store, token: session.token });
+  const visit = { focused: true, blur: () => {} };
+  const navigation = {
+    isFocused: () => visit.focused,
+    addListener: (name: string, listener: () => void) => {
+      if (name === "blur") visit.blur = listener;
+      return () => { visit.blur = () => {}; };
+    },
+  };
+  let effectIndex = 0;
+  const effects: { deps: unknown[]; cleanup?: () => void }[] = [];
   const api = {
     getPipeline: vi.fn(async (_token: string, id: string) => ({ ...fresh, id })),
     triggerRun: vi.fn(async (_token: string, _id: string, _input?: unknown, _opts?: { forceCloud?: boolean }) => ({ id: "r" })),
@@ -63,12 +77,21 @@ function fixture(status: unknown = "ACTIVE", opts: {
       ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: {}, gradients: { brand: ["#111", "#222"] } }),
     useT: () => t, useRouter: () => ({ push }),
-    useAppStore: (selector: (s: unknown) => unknown) => selector({
-      token: opts.token === undefined ? "fixture-token" : opts.token,
-      aiConsentAt: opts.consent === undefined ? "recorded" : opts.consent,
-      setConsentSheetVisible: consent,
-    }),
-    useState: () => { const slot = index++; return [state[slot], (value: unknown) => {
+    useAppStore: Object.assign((selector: (s: unknown) => unknown) => selector(getState()), { getState }),
+    getAuthSessionSnapshot: () => ({ ...session }),
+    isAuthSessionCurrent: (owner: typeof session) => !!session.token && owner.tenantId === session.tenantId &&
+      owner.generation === session.generation && owner.userId === session.userId,
+    useNavigation: () => navigation,
+    useLayoutEffect: (effect: () => (() => void) | undefined, deps: unknown[]) => {
+      const slot = effectIndex++;
+      const old = effects[slot];
+      if (old && deps.every((d, i) => d === old.deps[i])) return;
+      old?.cleanup?.();
+      effects[slot] = { deps, cleanup: effect() };
+    },
+    useState: (initial: unknown) => { const slot = index++;
+      if (!(slot in state)) state[slot] = typeof initial === "function" ? initial() : initial;
+      return [state[slot], (value: unknown) => {
       state[slot] = typeof value === "function" ? value(state[slot]) : value;
     }]; },
     useRef: (initial: unknown) => { const slot = refIndex++; return refs[slot] ??= { current: initial }; },
@@ -85,11 +108,12 @@ function fixture(status: unknown = "ACTIVE", opts: {
       "Header", "Skeleton", "EmptyState", "GlassCard", "StatusDot", "SectionHead", "WorkflowRow",
       "KpiTile", "Pressable", "LinearGradient"].map(name => [name, name])),
   }) as () => Node;
-  const rerender = () => { index = 0; refIndex = 0; return elements(render()); };
+  const rerender = () => { index = 0; refIndex = 0; effectIndex = 0; return elements(render()); };
   const nodes = rerender();
   const buttons = (tree: Node[]) => tree.filter(n => n.type === "Pressable" && n.props.accessibilityRole === "button");
   const initialButtons = buttons(nodes);
   return {
+    store, session, visit, pipelines, unmount: () => effects.forEach(effect => effect.cleanup?.()),
     fresh, state, refs, api, consent, push, notification, fallback, nodes, buttons, rerender,
     press: (row = 0) => (initialButtons[row].props.onPress as () => Promise<void>)(),
   };
@@ -112,6 +136,125 @@ const denied = [
 beforeEach(() => { native.alert.mockReset(); setLocale("en", { persist: false }); });
 
 describe("workflow list quick-run lifecycle", () => {
+  it("resets the list for account boundaries, preserving it on token refresh", () => {
+    const route = source.statements.find((n): n is ts.FunctionDeclaration =>
+      ts.isFunctionDeclaration(n) && n.name?.text === "WorkflowsRoute");
+    if (!route) throw Error("WorkflowsRoute source missing");
+    const code = ts.transpileModule(route.getText(source), { compilerOptions: {
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, jsxFactory: "element",
+    } }).outputText;
+    const account = { token: "fixture", tenantId: "tenant", user: { id: "person" }, sessionGeneration: 1 };
+    const render = runInNewContext(code + "\nWorkflowsRoute;", {
+      exports: {}, WorkflowsScreen: "body",
+      useAppStore: (selector: (s: typeof account) => unknown) => selector(account),
+      element: (_type: string, props: Node["props"]) => props,
+    });
+    const original = render().key;
+    account.token = "rotated";
+    expect(render().key).toBe(original);
+    account.tenantId = "other";
+    const switched = render().key;
+    expect(switched).not.toBe(original);
+    account.user.id = "next";
+    const next = render().key;
+    expect(next).not.toBe(switched);
+    account.sessionGeneration++;
+    expect(render().key).not.toBe(next);
+  });
+
+  it.each(["logout", "tenant", "user", "generation", "consent", "renewal", "blur", "hidden", "unmount", "removed", "moved"])(
+    "ignores a cloud confirmation after %s", async change => {
+      const f = fixture();
+      f.api.triggerRun.mockRejectedValueOnce(new OfflineBlockedError("/pipelines/p/run"));
+      native.alert.mockImplementationOnce((_title, _body, buttons) => {
+        if (change === "logout") f.session.token = null;
+        if (change === "tenant") f.session.tenantId = "other";
+        if (change === "user") f.session.userId = "other";
+        if (change === "generation") f.session.generation++;
+        if (change === "consent") f.store.aiConsentAt = null;
+        if (change === "renewal") f.store.aiConsentAt = "new";
+        if (change === "blur") f.visit.blur(); // Refocused before confirm.
+        if (change === "hidden") f.visit.focused = false;
+        if (change === "unmount") f.unmount();
+        if (change === "removed" || change === "moved") {
+          f.state[0] = change === "removed" ? [] : [{ ...f.fresh, companyId: "other" }];
+          f.rerender();
+          f.state[0] = f.pipelines;
+          f.rerender();
+        }
+        buttons[1].onPress();
+      });
+      await f.press();
+      expect(f.api.getPipeline).toHaveBeenCalledTimes(1);
+      expect(f.api.triggerRun).toHaveBeenCalledTimes(1);
+      expect(f.push).not.toHaveBeenCalled();
+      expect(f.notification).not.toHaveBeenCalled();
+    });
+
+  it("keeps an unchanged row through polling and uses rotated tokens on retry", async () => {
+    const f = fixture();
+    f.api.triggerRun.mockRejectedValueOnce(new OfflineBlockedError("/pipelines/p/run"));
+    native.alert.mockImplementationOnce((_title, _body, buttons) => {
+      f.session.token = "new";
+      f.state[0] = [{ ...f.fresh }];
+      f.rerender();
+      buttons[1].onPress();
+    });
+    await f.press();
+    expect(f.api.getPipeline).toHaveBeenLastCalledWith("new", "p");
+    expect(f.api.triggerRun).toHaveBeenLastCalledWith("new", "p", undefined, { forceCloud: true });
+    expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/r");
+  });
+
+  it.each(["company", "workflow", "consent", "session", "blur"])("rechecks %s after fetching detail", async change => {
+    const f = fixture();
+    f.api.getPipeline.mockImplementationOnce(async () => {
+      if (change === "company") return { ...f.fresh, companyId: "other" };
+      if (change === "workflow") return { ...f.fresh, id: "other" };
+      if (change === "consent") f.store.aiConsentAt = null;
+      if (change === "session") f.session.generation++;
+      if (change === "blur") f.visit.blur();
+      return f.fresh;
+    });
+    await f.press();
+    expect(f.api.triggerRun).not.toHaveBeenCalled();
+    expect(f.push).not.toHaveBeenCalled();
+    expect(f.state[5]).toBeNull();
+  });
+
+  it.each(["success", "failure", "offline"])("ignores a late %s after leaving the tab", async result => {
+    const f = fixture();
+    f.api.triggerRun.mockImplementationOnce(async () => {
+      f.visit.blur();
+      if (result === "offline") throw new OfflineBlockedError("/pipelines/p/run");
+      if (result === "failure") throw new ApiError(500, "failed");
+      return { id: "r" };
+    });
+    native.alert.mockImplementationOnce((_title, _body, buttons) => buttons?.[0].onPress());
+    await f.press();
+    expect(native.alert).not.toHaveBeenCalled();
+    expect(f.push).not.toHaveBeenCalled();
+    expect(f.notification).not.toHaveBeenCalled();
+    expect(f.state[5]).toBeNull();
+  });
+
+  it("requires a valid run acknowledgement and never repeats an ambiguous POST", async () => {
+    for (const result of [null, undefined, {}, { id: 1 }, { id: "" }, { id: "x/y" }, { id: "a".repeat(65) }]) {
+      const f = fixture();
+      f.api.triggerRun.mockResolvedValueOnce(result as never);
+      await f.press();
+      expect(f.api.triggerRun).toHaveBeenCalledTimes(1);
+      expect(f.notification).toHaveBeenCalledExactlyOnceWith("error");
+      expect(f.push).not.toHaveBeenCalled();
+      expect(f.state[5]).toBeNull();
+    }
+    const f = fixture();
+    const id = "a-_" + "b".repeat(61);
+    f.api.triggerRun.mockResolvedValueOnce({ id });
+    await f.press();
+    expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/" + id);
+  });
+
   it.each(SUPPORTED_LOCALES)("%s blocks every denied fresh status despite a stale ACTIVE list row", async locale => {
     for (const [status, key] of denied) {
       // Undefined must be a fresh missing status, not fixture's default ACTIVE.
