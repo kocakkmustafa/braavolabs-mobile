@@ -83,12 +83,12 @@ function screen(name: Screen) {
   let effectSlot = 0;
   const replace = vi.fn();
   const alert = vi.fn();
-  let blur = () => {};
+  const blurListeners = new Set<() => void>();
   const navigation = {
     isFocused: () => true,
     addListener: (_event: string, callback: () => void) => {
-      blur = callback;
-      return () => { blur = () => {}; };
+      blurListeners.add(callback);
+      return () => { blurListeners.delete(callback); };
     },
   };
   const showNotice = vi.fn(notice.showAccountDeletionNotice);
@@ -147,7 +147,7 @@ function screen(name: Screen) {
     return { tree, button };
   };
   current();
-  return { current, open: context.openExternalUrl, blur: () => blur(), writes, values, replace, alert, showNotice,
+  return { current, open: context.openExternalUrl, blur: () => blurListeners.forEach(listener => listener()), writes, values, replace, alert, showNotice,
     submit: () => current().button.props.onPress() as Promise<void>,
     unmount: () => effects.forEach(effect => effect.cleanup?.()),
   };
@@ -196,7 +196,7 @@ describe("delete and consent consumers retain the initiating session at commit",
       expect(notice.useAccountDeletionNotice.getState().appleAccessRemovalRequired).toBeNull();
     });
 
-  it.each(["B login", "logout", "unmount"] as const)("late A consent withdrawal cannot revoke the next owner's grant after %s", async boundary => {
+  it.each(["B login", "logout", "unmount and new A login"] as const)("late A consent withdrawal cannot revoke the next owner's grant after %s", async boundary => {
     signIn("A", "consent-A");
     const late = deferred<ConsentResult>();
     const update = vi.spyOn(client.api, "setAiConsent").mockImplementationOnce(() => late.promise);
@@ -206,10 +206,55 @@ describe("delete and consent consumers retain the initiating session at commit",
     late.resolve({ aiConsentAt: null });
     if (boundary === "B login") signIn("B", "consent-B");
     else if (boundary === "logout") app.useAppStore.getState().clearAuth();
-    else view.unmount();
+    else { view.unmount(); signIn("A", "new-A"); }
     const expected = app.useAppStore.getState();
     await pending;
     expect(app.useAppStore.getState()).toEqual(expected);
+  });
+
+  it.each(["same session", "rotated token", "newer grant", "invalid response"])(
+    "settles a withdrawal after leaving settings for %s", async boundary => {
+      signIn("A", "2026-12-15T12:00:00Z");
+      const late = deferred<ConsentResult>();
+      vi.spyOn(client.api, "setAiConsent").mockReturnValueOnce(late.promise);
+      const view = screen("AIDataScreen");
+      const pending = view.submit();
+      view.unmount();
+      if (boundary === "rotated token") app.useAppStore.setState({ token: "rotated" });
+      if (boundary === "newer grant") app.useAppStore.getState().setAiConsentAt("2026-12-16T00:00:00Z");
+      const before = app.useAppStore.getState();
+      const writes = view.writes.length;
+      late.resolve(boundary === "invalid response" ? {} as ConsentResult : { aiConsentAt: null });
+      await pending;
+      const revoked = boundary === "same session" || boundary === "rotated token";
+      expect(app.useAppStore.getState()).toEqual({ ...before, aiConsentAt: revoked ? null : before.aiConsentAt });
+      expect(view.writes).toHaveLength(writes);
+      expect(view.alert).not.toHaveBeenCalled();
+      expect(decision.useConsentDecision.getState().owner).toBeNull();
+    },
+  );
+
+  it.each([null, "2026-12-15T12:00:00Z"])("ignores stale settings presses after blur with grant %s", async consent => {
+    signIn("A", consent);
+    const view = screen("AIDataScreen");
+    const press = view.current().button.props.onPress;
+    const update = vi.spyOn(client.api, "setAiConsent").mockResolvedValue({ aiConsentAt: null });
+    view.blur();
+    await press();
+    expect(update).not.toHaveBeenCalled();
+    await view.submit();
+    expect(update).toHaveBeenCalledOnce();
+  });
+
+  it("does not present a late settings error over a different screen", async () => {
+    const view = screen("AIDataScreen");
+    const gate = deferred<ConsentResult>();
+    vi.spyOn(client.api, "setAiConsent").mockReturnValueOnce(gate.promise);
+    const pending = view.submit();
+    view.blur();
+    gate.reject(new Error("late"));
+    await pending;
+    expect(view.alert).not.toHaveBeenCalled();
   });
 
   it.each(surfaces.flatMap(name => (["B login", "unmount"] as const).map(boundary => ({ name, boundary }))))(
