@@ -154,9 +154,10 @@ for (const screen of ["queue", "dashboard"] as const) {
         h.approvalList = [{ ...h.row, status: "EXPIRED" }];
         h.nextCursor = null;
         h.loadMore();
-        await Promise.resolve();
-        h.render();
-        expect(h.card().props.approval.status).toBe("EXPIRED");
+        await vi.waitFor(() => {
+          h.render();
+          expect(h.card().props.approval.status).toBe("EXPIRED");
+        });
       });
 
       it("does not carry a pending submission into a new account", async () => {

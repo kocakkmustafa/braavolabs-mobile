@@ -4,7 +4,7 @@ import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, Re
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
-import { useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
+import { approvalAccessDenied, useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
 import { api, type Approval, type JobReceipt } from "../../lib/api";
 import {
   INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, normalizeApprovalDetails, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
@@ -165,17 +165,27 @@ export default function ApprovalsScreen() {
         knownPendingIdsRef.current = new Set(incoming.map((a) => a.id));
       }
       setGroups((p) => {
+        // An overlapping page owns the latest version of each returned approval.
+        const replaced = new Set(incoming.map(a => a.id));
+        const retained = p.status === "ready" && p.generation === sessionGeneration
+          ? p.data.map(g => ({ ...g, approvals: g.approvals.filter(a => !replaced.has(a.id)) })).filter(g => g.approvals.length)
+          : [];
         if (cursor && p.status === "ready" && p.generation === sessionGeneration) {
-          return { status: "ready", generation: sessionGeneration, data: mergeApprovalGroups(p.data, page.groups), cursor: page.nextCursor, more: false, moreError: false, paged: true };
+          return { status: "ready", generation: sessionGeneration, data: mergeApprovalGroups(retained, page.groups), cursor: page.nextCursor, more: false, moreError: false, paged: true };
         }
         // Poll while "Load more" pages are on screen: refresh the first page in place, keep the loaded pages + cursor.
         if (!cursor && !reset && page.nextCursor && p.status === "ready" && p.generation === sessionGeneration && p.paged) {
-          return { status: "ready", generation: sessionGeneration, data: mergeApprovalGroups(page.groups, p.data), cursor: p.cursor, more: false, moreError: false, paged: true };
+          return { status: "ready", generation: sessionGeneration, data: mergeApprovalGroups(page.groups, retained), cursor: p.cursor, more: false, moreError: false, paged: true };
         }
         return { status: "ready", generation: sessionGeneration, data: page.groups, cursor: page.nextCursor, more: false, moreError: false };
       });
-    } catch {
+    } catch (error) {
       if (seq !== groupsSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
+      if (approvalAccessDenied(error)) {
+        reconcile([]);
+        setGroups({ status: "error" });
+        return;
+      }
       setGroups((p) => (p.status === "ready" && p.generation === sessionGeneration ? (cursor ? { ...p, more: false, moreError: true } : p) : { status: "error" }));
     }
   }, [token, sessionGeneration, groups, reconcile]);

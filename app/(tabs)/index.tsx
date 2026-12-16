@@ -13,7 +13,7 @@ import {
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
-import { useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
+import { approvalAccessDenied, useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
 import {
@@ -634,7 +634,13 @@ export default function DashboardScreen() {
           setApprovalGeneration(sessionGeneration);
           return true;
         })
-        .catch(() => false),
+        .catch((error: unknown) => {
+          if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration && approvalAccessDenied(error)) {
+            reconcile([]);
+            setApprovals([]);
+          }
+          return false;
+        }),
     ]);
     setLoaded(true);
     const okCount = results.filter(Boolean).length;

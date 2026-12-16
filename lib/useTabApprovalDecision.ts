@@ -7,6 +7,10 @@ import { withOfflineFallback } from "./offlineFallback";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 import { useApprovalDecision, type DecisionFeedback } from "./useApprovalDecision";
 
+export function approvalAccessDenied(error: unknown): boolean {
+  return !!error && typeof error === "object" && "status" in error && (error.status === 401 || error.status === 403);
+}
+
 /** Bind the native confirmation to the exact pending card the operator saw. */
 export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeedback) {
   const navigation = useNavigation();
