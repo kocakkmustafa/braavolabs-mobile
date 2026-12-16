@@ -195,6 +195,24 @@ describe("paged personal data export", () => {
     expect(native.write).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ ...fixture, exportLimits: limits }));
   });
 
+  it.each([
+    { activity: new Array(1001) },
+    { subscription: { storeSubscriptions: new Array(1001) } },
+    { exportLimits: { ...first, truncatedLists: ["unknown"] } },
+    { exportLimits: { ...first, truncatedLists: ["devices", "devices"] } },
+    { exportLimits: { ...limits, perList: 1 } },
+  ])("rejects an oversized list or malformed list metadata before writing %#", async fields => {
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: first, ...fields }));
+    expect(await run()).toBe("failed");
+    expect(native.create).not.toHaveBeenCalled();
+  });
+
+  it("accepts the full page size and all six distinct list paths", async () => {
+    const truncatedLists = ["companyMemberships", "approvalDecisions", "ownedRuns", "devices", "activity", "subscription.storeSubscriptions"];
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, activity: new Array(1000), exportLimits: { ...first, truncatedLists } }));
+    expect(await run()).toEqual(next());
+  });
+
   it.each([undefined, first, { ...last, page: 3 }, { ...last, nextCursor: "unexpected" },
     { ...first, page: 2 }, { ...first, page: 2, nextCursor: "" }, { ...first, page: 2, nextCursor: "x".repeat(8193) },
     { ...first, page: 2, nextCursor: null }])("rejects inconsistent continuation metadata %#", async exportLimits => {

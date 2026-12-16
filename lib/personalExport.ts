@@ -31,23 +31,28 @@ function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
+const perList = 1000;
+const topLevelLists = ["companyMemberships", "approvalDecisions", "ownedRuns", "devices", "activity"];
+const listPaths = new Set([...topLevelLists, "subscription.storeSubscriptions"]);
+const bounded = (rows: unknown) => Array.isArray(rows) && rows.length <= perList;
+
 // Reject wrong-account, partial and error responses before touching the filesystem.
 // Preserve the platform's JSON, including future export fields.
 function matchesOwner(data: unknown, session: AuthSessionSnapshot): data is Record<string, unknown> {
   return record(data) && typeof data.exportedAt === "string" &&
     record(data.profile) && data.profile.id === session.userId &&
     record(data.tenant) && data.tenant.id === session.tenantId &&
-    ["companyMemberships", "approvalDecisions", "ownedRuns", "devices", "activity"]
-      .every(key => Array.isArray(data[key])) &&
+    topLevelLists.every(key => bounded(data[key])) &&
     "notificationPreferences" in data && "skillPublisher" in data &&
-    record(data.subscription) && Array.isArray(data.subscription.storeSubscriptions);
+    record(data.subscription) && bounded(data.subscription.storeSubscriptions);
 }
 
 function prepareFile(data: Record<string, unknown>, generation: number, next?: NextPart) {
   const limits = data.exportLimits;
   if (limits === undefined && !next) return { data };
-  if (!record(limits) || !Array.isArray(limits.truncatedLists) ||
-    !limits.truncatedLists.every(key => typeof key === "string")) return null;
+  if (!record(limits) || limits.perList !== perList || !Array.isArray(limits.truncatedLists) ||
+    limits.truncatedLists.length > listPaths.size || !limits.truncatedLists.every(key => listPaths.has(key)) ||
+    new Set(limits.truncatedLists).size !== limits.truncatedLists.length) return null;
 
   const more = limits.truncatedLists.length > 0;
   if (!next && !("page" in limits) && !("nextCursor" in limits)) {
@@ -57,7 +62,7 @@ function prepareFile(data: Record<string, unknown>, generation: number, next?: N
 
   const { nextCursor, ...publicLimits } = limits;
   const page = next?.part ?? 1;
-  if (limits.page !== page || limits.perList !== 1000) return null;
+  if (limits.page !== page) return null;
   let progress: Progress = "complete";
   if (more) {
     if (typeof nextCursor !== "string" || !nextCursor.trim() ||
