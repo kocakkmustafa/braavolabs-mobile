@@ -65,7 +65,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
   let slot = 0, ref = 0;
   let load!: () => Promise<void>;
   let pollEnabled = false;
-  const alert = native.alert.mockReset(), notification = vi.fn();
+  const alert = native.alert.mockReset(), notification = vi.fn(), announce = vi.fn();
   // Preserve the real decision hook's owner, in-flight and settled sets across renders.
   let memo: unknown;
   const cleanups: (() => void)[] = [];
@@ -107,14 +107,14 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
     withOfflineFallback, useApprovalDecision, checkAnswer, ANSWER_MAX_CHARS,
     Haptics: { notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
-    Alert: { alert }, Platform: { OS: "ios" }, radii: {},
+    AccessibilityInfo: { announceForAccessibility: announce }, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
       "KeyboardAvoidingView", "MeshBackground", "Pressable", "Icon", "StatusDot", "BrandMascot", "EventRow", "CompanionSteerComposer",
       "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
-  return { rerender, store, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, session, pollEnabled: () => pollEnabled, currentScope };
+  return { rerender, store, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -494,6 +494,7 @@ describe("run steering lifetime", () => {
     f.navigation.blur();
     if (edited) composer(f).onChange("replacement");
     await pending;
+    expect(f.announce).not.toHaveBeenCalled();
     expect(composer(f).value).toBe(edited ? "replacement" : "");
     expect(f.notification).not.toHaveBeenCalled();
   });
@@ -520,6 +521,7 @@ describe("run steering lifetime", () => {
     const f = await draft();
     fetcher.mockResolvedValueOnce(ok({ success: false }));
     await composer(f).onSend();
+    expect(f.announce).toHaveBeenCalledExactlyOnceWith(t("runDetail.steerFailed"));
     expect(composer(f).value).toBe("synthetic guidance");
     expect(f.notification).toHaveBeenCalledExactlyOnceWith("error");
   });
@@ -571,6 +573,7 @@ describe("run steering lifetime", () => {
         const posts = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/steer"));
         expect(posts).toHaveLength(Number(stage === "refresh") + Number(change === "unchanged"));
         expect(f.notification).toHaveBeenCalledTimes(Number(change === "unchanged"));
+        expect(f.announce.mock.calls).toEqual(change === "unchanged" ? [[t("runDetail.steerSent")]] : []);
         if (change === "unchanged") expect(composer(f).value).toBe("");
       });
   }
@@ -590,6 +593,7 @@ describe("server-run stop source flow", () => {
     expect(String(fetcher.mock.calls[1][0])).toMatch(/\/runs\/fixture-session\/stop$/);
     expect(fetcher.mock.calls[1][1].method).toBe("POST");
     expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({});
+    expect(f.announce).toHaveBeenCalledExactlyOnceWith(t("status.cancelled"));
     expect(stopButton(f)).toBeUndefined();
     expect(f.rerender().some(n => n.type === "SteerComposer")).toBe(false);
     expect(f.notification).toHaveBeenCalledExactlyOnceWith("success");
@@ -716,6 +720,7 @@ describe("server-run stop source flow", () => {
     fetcher.mockResolvedValueOnce(ok({ success: true, status: "CANCELLED" }));
     await confirmation(f).onPress();
     complete(ok(run)); await stalePoll;
+    expect(f.announce).toHaveBeenCalledExactlyOnceWith(t("status.cancelled"));
     expect(stopButton(f)).toBeUndefined();
     expect(f.rerender().some(n => n.type === "SteerComposer")).toBe(false);
   });
@@ -800,6 +805,8 @@ describe("relay command lifetime", () => {
           const posts = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/commands"));
           expect(posts).toHaveLength(Number(stage === "refresh") + Number(change === "unchanged"));
           expect(f.notification).toHaveBeenCalledTimes(Number(change === "unchanged"));
+          const label = action === "approve" || action === "reject" ? "companion.decisionSent" : "companion.commandRequested";
+          expect(f.announce.mock.calls).toEqual(change === "unchanged" ? [[t(label)]] : []);
         });
     }
   }
@@ -832,6 +839,24 @@ describe("relay command lifetime", () => {
     f.alert.mock.calls[0][2][1].onPress();
     await pending;
     expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/commands"))).toBe(false);
+  });
+
+  it.each(SUPPORTED_LOCALES)("%s announces only the safe relay result on disconnect", async locale => {
+    setLocale(locale, { persist: false });
+    const { f, submit } = await prepare("steer");
+    fetcher.mockRejectedValueOnce(new TypeError("private synthetic text"));
+    await submit();
+    expect(f.announce).toHaveBeenCalledExactlyOnceWith(t("companion.commandUnknown"));
+  });
+
+  it("exposes the stop button as busy and disabled until the relay answers", async () => {
+    const { f, submit } = await prepare("kill");
+    const button = () => f.rerender().find(n => n.props.accessibilityLabel === t("companion.kill"))!;
+    fetcher.mockResolvedValueOnce(ok({ success: true }));
+    const pending = submit();
+    expect(button().props.accessibilityState).toEqual({ busy: true, disabled: true });
+    await pending;
+    expect(button().props.accessibilityState).toEqual({ busy: false, disabled: false });
   });
 
   it("retires an unconfirmed stop on blur", async () => {
