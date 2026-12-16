@@ -803,6 +803,37 @@ describe("relay command lifetime", () => {
         });
     }
   }
+  it.each([403, 404])("clears private events after late %s despite blur and an older poll", async status => {
+    const { f, submit } = await prepare("steer");
+    fetcher.mockResolvedValueOnce({ ok: false, status, json: async () => ({}) });
+    const pending = submit();
+    f.navigation.blur();
+    fetcher.mockResolvedValueOnce(ok({ events: [event(2)], lastSeq: 2, ended: false }));
+    const older = f.load();
+    await pending;
+    await older;
+    expect(f.rerender().some(n => n.type === "EventRow")).toBe(false);
+    expect(f.notification).not.toHaveBeenCalled();
+    expect(f.pollEnabled()).toBe(false);
+  });
+
+  it("retires pending commands on ended status without stopping event polling", async () => {
+    const { f, submit } = await prepare("approve");
+    setOfflineModeAccessor(() => true);
+    const pending = submit();
+    await vi.waitFor(() => expect(f.alert).toHaveBeenCalledOnce());
+    const status = { ...event(2), type: "status", state: "ended" };
+    fetcher.mockResolvedValueOnce(ok({ events: [status], lastSeq: 2, ended: false }));
+    await f.load();
+    expect(f.rerender().some(n => n.type === "CompanionSteerComposer")).toBe(false);
+    expect(f.pollEnabled()).toBe(true);
+    fetcher.mockResolvedValueOnce(ok({ events: [], lastSeq: 2, ended: false }));
+    await f.load();
+    f.alert.mock.calls[0][2][1].onPress();
+    await pending;
+    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/commands"))).toBe(false);
+  });
+
   it("retires an unconfirmed stop on blur", async () => {
     const { f, submit } = await prepare("kill");
     f.navigation.blur();
