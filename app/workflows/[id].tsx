@@ -1,6 +1,6 @@
 import { AnimatedView } from "../../components/NativeAnimated";
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -9,9 +9,9 @@ import {
   Text,
   View,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
@@ -42,7 +42,7 @@ interface ArcNodeProps {
 function ArcNode({ isLast, show }: ArcNodeProps) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
-  const scaleY = useRef(new Animated.Value(0)).current;
+  const [scaleY] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     if (isLast || reduced) return;
@@ -103,8 +103,8 @@ interface PipelineStepProps {
 function PipelineStep({ step, index, isLast, show }: PipelineStepProps) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
-  const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(14)).current;
+  const [opacity] = useState(() => new Animated.Value(0));
+  const [translateY] = useState(() => new Animated.Value(14));
 
   useEffect(() => {
     if (reduced || !show) return;
@@ -284,10 +284,18 @@ function CostEstimateRow({
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
-export default function WorkflowDetail() {
+export default function WorkflowDetailRoute() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const generation = useAppStore((s) => s.sessionGeneration);
+  const tenant = useAppStore((s) => s.tenantId);
+  const user = useAppStore((s) => s.user?.id);
+  return <WorkflowDetail key={JSON.stringify([generation, tenant, user, id])} id={id} />;
+}
+
+function WorkflowDetail({ id }: { id: string }) {
   const { colors } = useTheme();
   const t = useT();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const navigation = useNavigation();
   const router = useRouter();
   const token = useAppStore((s) => s.token);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
@@ -307,7 +315,24 @@ export default function WorkflowDetail() {
 
   const view = detailView(loaded, pipeline !== null, loadFailure);
   // Only the latest load may write state, so a stale response can't overwrite a newer one.
-  const sequence = useRef(createSequence()).current;
+  const [sequence] = useState(createSequence);
+  const [owner] = useState(getAuthSessionSnapshot);
+  const triggerInFlight = useRef(false);
+  const runBlockKey = pipeline && pipeline.id === id && pipeline.companyId
+    ? getCompanyRunBlockKey(pipeline.company?.status)
+    : "workflowDetail.companyUnavailable";
+  // A prompt belongs to one committed visit. Even returning to the same screen
+  // after a blur must not reactivate old confirmations or late replies.
+  const visit = useMemo(() => ({
+    pipelineId: pipeline?.id, companyId: pipeline?.companyId, runBlockKey, aiConsentAt,
+  }), [pipeline?.id, pipeline?.companyId, runBlockKey, aiConsentAt]);
+  const activeVisit = useRef<typeof visit | null>(null);
+  const blurRevision = useRef(0);
+  useLayoutEffect(() => {
+    activeVisit.current = visit;
+    const unsubscribe = navigation.addListener("blur", () => { blurRevision.current++; });
+    return () => { activeVisit.current = null; unsubscribe(); };
+  }, [visit, navigation]);
 
   const load = useCallback(async () => {
     if (!token || !id) return;
@@ -351,41 +376,64 @@ export default function WorkflowDetail() {
   }, [load]);
 
   const handleRun = async () => {
-    if (!token || !id || running) return;
-    if (getCompanyRunBlockKey(pipeline?.company?.status) !== null) return;
+    const revision = blurRevision.current;
+    const current = () => activeVisit.current === visit && revision === blurRevision.current &&
+      navigation.isFocused() && isAuthSessionCurrent(owner);
+    if (!token || !id || running || triggerInFlight.current || !current()) return;
+    if (visit.pipelineId !== id || !visit.companyId || visit.runBlockKey !== null) return;
     // Apple 5.1.2(i): consent before runs route data to AI providers.
-    if (aiConsentAt === null) {
+    if (!useAppStore.getState().aiConsentAt) {
       setConsentSheetVisible(true);
       return;
     }
+    const eligible = () => current() && !!useAppStore.getState().aiConsentAt;
+    triggerInFlight.current = true;
     setRunning(true);
     setFeedback(null);
     try {
-      const outcome = await withOfflineFallback((opts) =>
-        api.triggerRun(token, id, undefined, opts),
-      );
-      if (!outcome.ran) {
-        setRunning(false);
-        return;
-      }
-      const run = outcome.result;
+      const outcome = await withOfflineFallback(async (opts) => {
+        // Re-read the workflow on each attempt, including a one-off cloud retry.
+        const readToken = useAppStore.getState().token;
+        if (!readToken || !eligible()) return null;
+        try {
+          const fresh = await api.getPipeline(readToken, id);
+          const sendToken = useAppStore.getState().token;
+          if (!sendToken || !eligible()) return null;
+          const blockKey = fresh?.id === id && fresh.companyId === visit.companyId
+            ? getCompanyRunBlockKey(fresh.company?.status)
+            : "workflowDetail.companyUnavailable";
+          if (blockKey !== null) {
+            setFeedback(t(blockKey));
+            return null;
+          }
+          const run = await api.triggerRun(sendToken, id, undefined, opts);
+          // Mirror the run deep-link ID contract in notifications.ts. A missing
+          // acknowledgement after POST is an error, never an invitation to retry.
+          const runId = run?.id;
+          if (typeof runId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(runId)) {
+            throw new Error("Invalid run acknowledgement");
+          }
+          return runId;
+        } catch (e) {
+          // Do not let a late offline error open a prompt on a different screen.
+          if (!eligible()) return null;
+          throw e;
+        }
+      });
+      if (!eligible() || !outcome.ran || outcome.result === null) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      if (run?.id) {
-        router.push(`/runs/${run.id}`);
-      } else {
-        setFeedback(t("workflowDetail.runStarted"));
-      }
+      router.push(`/runs/${outcome.result}`);
     } catch (e) {
+      if (!eligible()) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setFeedback(e instanceof ApiError && e.status === 409
         ? t("workflowDetail.companyConflict")
         : errorMessage(e, t("workflowDetail.runFailed")));
     } finally {
-      setRunning(false);
+      triggerInFlight.current = false;
+      if (activeVisit.current) setRunning(false);
     }
   };
-
-  const runBlockKey = getCompanyRunBlockKey(pipeline?.company?.status);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>

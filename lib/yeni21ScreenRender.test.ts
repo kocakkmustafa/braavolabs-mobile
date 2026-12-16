@@ -71,7 +71,7 @@ function harness() {
     hooks: {
       useState: (initial: unknown) => {
         const i = slot++;
-        if (!(i in values)) values[i] = initial;
+        if (!(i in values)) values[i] = typeof initial === "function" ? initial() : initial;
         return [values[i], (next: unknown) => { values[i] = typeof next === "function" ? (next as (v: unknown) => unknown)(values[i]) : next; }];
       },
       useRef: (initial: unknown) => (refs[ref] ??= { current: initial }, refs[ref++]),
@@ -208,14 +208,15 @@ async function renderDetail(getPipeline: () => Promise<unknown>, mutate: Mutate 
   const get = vi.fn(getPipeline);
   const Screen = run(`${mutate(compile(detailSource))}\nWorkflowDetail;`, {
     ...h.hooks, useTheme: () => ({ colors }), useT: () => t,
-    useLocalSearchParams: () => ({ id: "p1" }), useRouter: () => ({ push: vi.fn() }),
+    useRouter: () => ({ push: vi.fn() }), useNavigation: vi.fn(),
+    getAuthSessionSnapshot: () => ({ token: "tok" }), useLayoutEffect: vi.fn(), useMemo: (init: () => unknown) => init(),
     useAppStore: (sel: (s: unknown) => unknown) => sel({ token: "tok", aiConsentAt: null, setConsentSheetVisible: vi.fn() }),
     api: { getPipeline: get, pipelineCostEstimate: vi.fn(async () => null), triggerRun: vi.fn() },
     createSequence, detailFailure, detailView, showStaleNotice, getCompanyRunBlockKey,
     ApiError: class extends Error { constructor(public status: number) { super("api"); } },
     withOfflineFallback: vi.fn(), errorMessage: () => "", Haptics: {}, setTimeout: () => 0,
-  }) as () => unknown;
-  const draw = () => { h.begin(); const tree = Screen(); h.end(); return tree; };
+  }) as (props: { id: string }) => unknown;
+  const draw = () => { h.begin(); const tree = Screen({ id: "p1" }); h.end(); return tree; };
   draw();
   h.effects.forEach(fn => fn());
   await flush();
