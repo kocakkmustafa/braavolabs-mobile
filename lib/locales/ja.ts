@@ -257,6 +257,7 @@ const ja: Record<string, string> = {
   "deleteAccount.dismissResult": "ログイン画面へ",
   "deleteAccount.confirmPlaceholder": "DELETE",
   "plans.title": "プラン",
+  "plans.linkFailed": "リンクを開けませんでした。",
   "plans.inferenceNotIncluded": "推論の費用は含まれません。",
   "plans.byokLocalCost": "組織所有のBYOKキーまたはローカルプロバイダーを接続してください。プロバイダーの費用はお客様の負担です。",
   "plans.unavailableTitle": "サブスクリプションの選択肢を利用できません",

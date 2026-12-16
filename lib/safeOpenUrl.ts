@@ -41,9 +41,10 @@ const ALLOWED_ORIGINS: ReadonlySet<string> = new Set([
 // credentials and query parameters. Report only the failing stage.
 function reportLinkFailure(stage: "parse" | "protocol" | "credentials" | "origin" | "open") {
   captureException(new Error("External link failed: " + stage), { source: "openExternalUrl." + stage });
+  return false;
 }
 
-export async function openExternalUrl(url: string): Promise<void> {
+export async function openExternalUrl(url: string): Promise<boolean> {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -55,8 +56,10 @@ export async function openExternalUrl(url: string): Promise<void> {
   if (!ALLOWED_ORIGINS.has(parsed.origin)) return reportLinkFailure("origin");
 
   try {
-    await WebBrowser.openBrowserAsync(url);
+    // iOS cancellation and dismissal mean the browser did open.
+    const result = await WebBrowser.openBrowserAsync(url);
+    return result?.type !== "locked";
   } catch {
-    reportLinkFailure("open");
+    return reportLinkFailure("open");
   }
 }

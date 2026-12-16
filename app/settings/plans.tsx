@@ -15,7 +15,7 @@ import { useTheme } from "../../lib/useTheme";
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useNavigation } from "expo-router";
 import { announceCommand } from "../../lib/announceCommand";
 import { LinearGradient } from "expo-linear-gradient";
@@ -407,6 +407,27 @@ export default function PlansScreen() {
     }
   };
 
+  const linkAttempt = useRef<{ visit: number; sessionGeneration: number; pending: boolean } | null>(null);
+  const openPlanLink = async (label: string, open: () => Promise<boolean>) => {
+    const current = () => isCurrentVisit() && getAuthSessionSnapshot().generation === sessionGeneration;
+    const previous = linkAttempt.current;
+    if (!current() || (previous?.pending && previous.visit === visit && previous.sessionGeneration === sessionGeneration)) return;
+    const attempt = { visit, sessionGeneration, pending: true };
+    linkAttempt.current = attempt;
+    try {
+      const opened = await open();
+      if (opened || !current()) return;
+      Alert.alert(t(label), t("plans.linkFailed"), [
+        { text: t("common.cancel"), style: "cancel" },
+        { text: t("common.retry"), onPress: () => {
+          if (linkAttempt.current === attempt) return openPlanLink(label, open);
+        } },
+      ]);
+    } finally {
+      attempt.pending = false;
+    }
+  };
+
   const restoreDisabled = restoring || loadingId !== null || status !== "READY";
   const priceSummary =
     status === "READY" ? authoritativePriceSummary(packages) : null;
@@ -551,7 +572,7 @@ export default function PlansScreen() {
               <Button
                 variant="ghost"
                 fullWidth
-                onPress={() => openExternalUrl(STORE_SUBSCRIPTIONS_URL)}
+                onPress={() => openPlanLink("plans.openBilling", () => openExternalUrl(STORE_SUBSCRIPTIONS_URL))}
                 icon="open_in_new"
               >
                 {t("plans.openBilling")}
@@ -698,7 +719,7 @@ export default function PlansScreen() {
           >
             <Pressable
               cssInterop={false}
-              onPress={() => openExternalUrl("https://www.braavolabs.com/terms")}
+              onPress={() => openPlanLink("plans.eulaTerms", () => openExternalUrl("https://www.braavolabs.com/terms"))}
               accessibilityRole="link"
               style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
             >
@@ -718,7 +739,7 @@ export default function PlansScreen() {
 
             <Pressable
               cssInterop={false}
-              onPress={() => openExternalUrl("https://www.braavolabs.com/privacy")}
+              onPress={() => openPlanLink("plans.privacyPolicy", () => openExternalUrl("https://www.braavolabs.com/privacy"))}
               accessibilityRole="link"
               style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
             >
@@ -741,7 +762,7 @@ export default function PlansScreen() {
             {showAutoRenewLegal && (
               <Pressable
                 cssInterop={false}
-                onPress={() => openExternalUrl(STORE_SUBSCRIPTIONS_URL)}
+                onPress={() => openPlanLink("plans.manageSubscription", () => openExternalUrl(STORE_SUBSCRIPTIONS_URL))}
                 accessibilityRole="link"
                 style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
               >

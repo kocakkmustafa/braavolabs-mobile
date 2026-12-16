@@ -69,7 +69,7 @@ async function screen(options: { pendingConnection?: Promise<string>; retryable?
   };
   const context = {
     useNavigation: () => navigation, announceCommand: announce,
-    Error, setTimeout, clearTimeout,
+    Error, setTimeout, clearTimeout, Alert: { alert: vi.fn() },
     exports: {} as Record<string, () => Element>,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }),
@@ -130,7 +130,7 @@ async function screen(options: { pendingConnection?: Promise<string>; retryable?
     await new Promise(resolve => setTimeout(resolve, 0));
     return { tree: render(false), openExternalUrl: context.openExternalUrl as ReturnType<typeof vi.fn> };
   }
-  return { render, announce, blur: () => { focused = false; blur(); }, focus: () => { focused = true; }, listOfferings: context.listOfferings, ensureIapReady: context.ensureIapReady, controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
+  return { render, announce, alert: context.Alert.alert, blur: () => { focused = false; blur(); }, focus: () => { focused = true; }, listOfferings: context.listOfferings, ensureIapReady: context.ensureIapReady, controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
 }
 
 beforeEach(async () => {
@@ -400,6 +400,75 @@ describe("Plans operation and feedback ownership", () => {
 describe("Plans empty states never send the user to the web", () => {
   const storeButton = (tree: unknown) => elements(tree).find(node => node.type === "Button" && node.props.icon === "open_in_new");
   const links = (tree: unknown) => elements(tree).filter(node => node.props.accessibilityRole === "link").length;
+
+  it.each(["openBilling", "manageSubscription", "eulaTerms", "privacyPolicy"])(
+    "offers one explicit retry for a failed %s link", async label => {
+      const form = await screen({ status: "UNAVAILABLE" });
+      const { tree, openExternalUrl } = await form.settled();
+      const link = elements(tree).find(n => (n.type === "Button" || n.type === "Pressable") && text(n).includes("plans." + label))!;
+      openExternalUrl.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      const pending = link.props.onPress();
+      link.props.onPress();
+      await pending;
+      expect(openExternalUrl).toHaveBeenCalledOnce();
+      expect(form.alert).toHaveBeenCalledExactlyOnceWith("plans." + label, "plans.linkFailed", [
+        { text: "common.cancel", style: "cancel" },
+        { text: "common.retry", onPress: expect.any(Function) },
+      ]);
+      const retry = form.alert.mock.calls[0][2][1].onPress;
+      await retry();
+      await retry();
+      expect(openExternalUrl).toHaveBeenCalledTimes(2);
+      expect(openExternalUrl.mock.calls[1]).toEqual(openExternalUrl.mock.calls[0]);
+      expect(form.alert).toHaveBeenCalledOnce();
+      expect(form.purchasePackage).not.toHaveBeenCalled();
+      expect(form.restorePurchases).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["blur", "login", "unmount"])("drops late link failure after %s", async boundary => {
+    const form = await screen({ status: "UNAVAILABLE" });
+    const { tree, openExternalUrl } = await form.settled();
+    const gate = deferred<boolean>();
+    openExternalUrl.mockReturnValueOnce(gate.promise);
+    const press = storeButton(tree)!.props.onPress;
+    const pending = press();
+    if (boundary === "blur") { form.blur(); form.focus(); }
+    if (boundary === "login") signIn("B");
+    if (boundary === "unmount") form.unmount();
+    gate.resolve(false);
+    await pending;
+    await press();
+    expect(form.alert).not.toHaveBeenCalled();
+    expect(openExternalUrl).toHaveBeenCalledOnce();
+  });
+
+  it.each(["blur", "login"])("does not let the prior visit lock links after %s", async boundary => {
+    const form = await screen({ status: "UNAVAILABLE" });
+    const { tree, openExternalUrl } = await form.settled();
+    const old = deferred<boolean>();
+    const fresh = deferred<boolean>();
+    openExternalUrl.mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
+    const first = storeButton(tree)!.props.onPress();
+    if (boundary === "blur") { form.blur(); form.focus(); }
+    else signIn("B");
+    const press = storeButton(form.render())!.props.onPress;
+    const second = press();
+    expect(openExternalUrl).toHaveBeenCalledTimes(2);
+    old.resolve(false);
+    await first;
+    press();
+    expect(openExternalUrl).toHaveBeenCalledTimes(2);
+    expect(form.alert).not.toHaveBeenCalled();
+    fresh.resolve(false);
+    await second;
+    expect(form.alert).toHaveBeenCalledOnce();
+    const retry = form.alert.mock.calls[0][2][1].onPress;
+    form.blur();
+    form.focus();
+    await retry();
+    expect(openExternalUrl).toHaveBeenCalledTimes(2);
+  });
 
   it("iOS with IAP ready and an offering still shows the tier card, auto-renew legal and manage link", async () => {
     const form = await screen();
