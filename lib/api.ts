@@ -1258,10 +1258,11 @@ export const api = {
   getRun: (token: string, id: string, opts?: { signal?: AbortSignal }) => apiFetch<RunDetail>(`/runs/${id}`, { token, signal: opts?.signal }),
   // Existing server control operation: records cancellation, not a guarantee
   // that an already-dispatched provider call has been interrupted or refunded.
-  stopRun: async (token: string, runId: string) => {
+  stopRun: async (token: string, runId: string, opts?: { canReplayAfterRefresh?: () => boolean }) => {
     const result = await apiFetch<{ success: boolean; status: string }>(`/runs/${encodeURIComponent(runId)}/stop`, {
       method: "POST",
       body: JSON.stringify({}),
+      canReplayAfterRefresh: opts?.canReplayAfterRefresh,
       token,
     });
     if (result?.success !== true || result.status !== "CANCELLED") {

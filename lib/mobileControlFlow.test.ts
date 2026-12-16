@@ -513,6 +513,46 @@ describe("server-run stop source flow", () => {
     expect(f.notification).not.toHaveBeenCalled();
   });
 
+  it("retires a stop dialog on blur even after returning", async () => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    f.navigation.blur();
+    await confirmation(f).onPress();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["blur", "route", "unmount", "completed", "access", "unchanged"])("rechecks Stop before replay after %s", async change => {
+    const f = fixture("run");
+    setAuthSessionAccessor(() => ({ ...f.session }));
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    fetcher.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) });
+    setApiRefreshHook(async () => {
+      if (change === "blur") f.navigation.blur();
+      if (change === "route") f.currentScope.current = "scope-B";
+      if (change === "unmount") f.unmount();
+      if (change === "completed") {
+        fetcher.mockResolvedValueOnce(ok({ ...run, status: "COMPLETED" }));
+        await f.load();
+      }
+      if (change === "access") {
+        fetcher.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({}) });
+        await f.load();
+        fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+      }
+      fetcher.mockResolvedValueOnce(ok({ success: true, status: "CANCELLED" }));
+      return f.session.token = "rotated";
+    });
+    await confirmation(f).onPress();
+    expect(f.session.token).toBe("rotated");
+    const posts = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/stop"));
+    expect(posts).toHaveLength(change === "unchanged" ? 2 : 1);
+    expect(f.notification).toHaveBeenCalledTimes(change === "unchanged" ? 1 : 0);
+    expect(f.alert).toHaveBeenCalledTimes(1);
+    if (change === "blur") expect(stopButton(f)?.props.loading).toBe(false);
+  });
+
   it("a stale Stop prompt or button cannot stop the previous run after navigation", async () => {
     const f = fixture("run");
     fetcher.mockResolvedValueOnce(ok(run)); await f.load();

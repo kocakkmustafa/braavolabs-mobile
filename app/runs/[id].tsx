@@ -568,25 +568,30 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     const session = getAuthSessionSnapshot();
     if (session.token !== token) return;
     const runId = run.id;
+    const visit = blurRevision.current;
+    const sameVisit = () => navigation.isFocused() && visit === blurRevision.current;
+    const eligible = () => current() && sameVisit() && isAuthSessionCurrent(session) &&
+      currentRun.current?.id === runId && isStoppableRunStatus(currentRun.current.status);
+    if (!eligible()) return;
     Alert.alert(t("runDetail.stopTitle"), t("runDetail.stopBody"), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("runDetail.stop"), style: "destructive",
         onPress: async () => {
-          if (!current() || stopInFlight.current || !isAuthSessionCurrent(session) || currentRun.current?.id !== runId || !isStoppableRunStatus(currentRun.current.status)) return;
+          if (stopInFlight.current || !eligible()) return;
           stopInFlight.current = true;
           setStopBusy(true);
           try {
-            const result = await api.stopRun(token, runId);
+            const result = await api.stopRun(token, runId, { canReplayAfterRefresh: eligible });
             if (!current() || !isAuthSessionCurrent(session)) return;
             stopRevision.current++;
             if (currentRun.current?.id === runId) {
               currentRun.current = { ...currentRun.current, status: result.status };
             }
             setRun((current) => current?.id === runId ? { ...current, status: result.status } : current);
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            if (sameVisit()) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           } catch (e) {
-            if (!current() || !isAuthSessionCurrent(session)) return;
+            if (!eligible()) return;
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
             Alert.alert(t("common.error"), errorMessage(e, t("runDetail.stopFailed")));
           } finally {
