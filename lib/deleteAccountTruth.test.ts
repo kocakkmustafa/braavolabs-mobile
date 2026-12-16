@@ -253,6 +253,33 @@ describe("actual delete-account conditional copy and preserved store interpolati
   }
 });
 
+describe("deletion accessibility", () => {
+  for (const locale of locales) for (const os of platforms) {
+    it(`names the confirmation field and exposes button state: ${locale}/${os}`, () => {
+      const h = harness(locale, os);
+      const word = h.actual.t("deleteAccount.confirmPlaceholder");
+      const field = h.current().all.find(n => n.type === "Input")!;
+      expect(field.props.accessibilityLabel).toBe(h.actual.t("deleteAccount.typeToConfirm", { word }));
+      expect(h.current().button.props).toMatchObject({
+        accessibilityRole: "button",
+        accessibilityState: { disabled: true, busy: false },
+      });
+      field.props.onChangeText(word);
+      expect(h.current().button.props.accessibilityState).toEqual({ disabled: false, busy: false });
+      const busy = harness(locale, os, { confirm: word, loading: true });
+      expect(busy.current().button.props.accessibilityState).toEqual({ disabled: true, busy: true });
+    });
+  }
+
+  it("exposes a failed deletion as an alert with safe text", async () => {
+    const h = harness("tr", "android", { confirm: "DELETE", reject: { status: 500 } });
+    await h.current().button.props.onPress();
+    const alert = h.current().all.find(n => n.props.accessibilityRole === "alert");
+    expect(alert?.props.accessibilityLiveRegion).toBe("assertive");
+    expect(alert?.children).toEqual([h.state[2]]);
+  });
+});
+
 describe("actual delete-account handler with state, auth, router and API spies", () => {
   it.each([true, false])("keeps only the deletion outcome before auth cleanup: Apple=%s", async (appleAccessRemovalRequired) => {
     const h = harness("en", "ios", { confirm: "DELETE", appleAccessRemovalRequired });
