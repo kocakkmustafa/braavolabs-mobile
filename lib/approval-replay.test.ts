@@ -42,6 +42,7 @@ for (const screen of ["queue", "dashboard"] as const) {
       if (kind === "unmount") h.unmount();
       if (kind === "account") { h.session.generation++; h.session.userId = "other"; }
       if (kind === "removed") await poll([]);
+      if (kind === "before render") { h.approvalList = []; await h.polls[0](); }
       if (kind === "reappeared") { await poll([]); await poll([h.row]); }
       if (kind === "expired") await poll([{ ...h.row, status: "EXPIRED" }]);
       if (kind === "changed") await poll([{ ...h.row, amountUsd: 123 }]);
@@ -70,10 +71,11 @@ for (const screen of ["queue", "dashboard"] as const) {
       expect(h.feedback).not.toContain("error");
     });
 
-    it.each(["blur", "unmount", "removed", "reappeared", "expired", "account", "changed", "same"])("rechecks before replaying a decision after %s", async kind => {
+    it.each(["blur", "unmount", "removed", "before render", "reappeared", "expired", "account", "changed", "same"])("rechecks before replaying a decision after %s", async kind => {
       send.mockResolvedValueOnce(unauthorized).mockResolvedValue(ok("APPROVED"));
       setApiRefreshHook(async () => {
         await change(kind);
+        h.feedback = []; // Ignore the queue's independent notification for a reappearing card.
         h.session.token = "rotated";
         return "rotated";
       });
@@ -82,6 +84,14 @@ for (const screen of ["queue", "dashboard"] as const) {
       expect(send).toHaveBeenCalledTimes(kind === "same" ? 2 : 1);
       if (kind === "same") expect(send.mock.calls[1][1].headers.Authorization).toBe("Bearer rotated");
       else expect(h.feedback).toEqual([]);
+    });
+
+    it("does not offer another account's card while waiting for the first poll", async () => {
+      await change("account");
+      h.render();
+      expect(h.card()).toBeUndefined();
+      await poll([h.row]);
+      expect(h.card()).toBeDefined();
     });
 
     if (screen === "queue") {
