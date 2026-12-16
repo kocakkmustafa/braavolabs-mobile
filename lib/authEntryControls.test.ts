@@ -255,6 +255,7 @@ function screenFixture(name: keyof typeof screenCode, os: OS, locale: Locale) {
     exports: {}, element, Fragment: "Fragment", useState: state.useState, useTheme: () => ({ colors: {} }), useT: () => t,
     useRef: (value: unknown) => ({ current: value }), useEffect: () => {},
     getAuthSessionSnapshot, isAuthSessionCurrent, SessionChangedError,
+    useNavigation: () => ({}), useDisclosureLink: () => ({ openPrivacy: vi.fn(), openTerms: vi.fn() }),
     useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
     Platform: { OS: os }, useRouter: () => ({ replace: calls.replace }),
     useAppStore: (select: (value: unknown) => unknown) => select({ setAuth: calls.setAuth }),

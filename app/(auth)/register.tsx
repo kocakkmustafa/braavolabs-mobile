@@ -8,9 +8,9 @@ import {
   Text,
   View,
 } from "react-native";
-import { Link, useRouter } from "expo-router";
+import { Link, useNavigation, useRouter } from "expo-router";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
-import { openExternalUrl } from "../../lib/safeOpenUrl";
+import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { api, ApiError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
 import { radii } from "../../lib/theme";
 import { Button } from "../../components/Button";
@@ -52,6 +52,7 @@ export default function RegisterScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const { openTerms, openPrivacy } = useDisclosureLink(useNavigation());
 
   const completeAuth = (res: {
     token: string;
@@ -329,18 +330,16 @@ export default function RegisterScreen() {
                 {t("register.iAgreeTo")}{" "}
                 <Text
                   style={{ color: colors.text2, fontWeight: "600" }}
-                  onPress={() =>
-                    openExternalUrl("https://braavolabs.com/terms")
-                  }
+                  accessibilityRole="link"
+                  onPress={openTerms}
                 >
                   {t("register.terms")}
                 </Text>
                 {" "}{t("register.and")}{" "}
                 <Text
                   style={{ color: colors.text2, fontWeight: "600" }}
-                  onPress={() =>
-                    openExternalUrl("https://braavolabs.com/privacy")
-                  }
+                  accessibilityRole="link"
+                  onPress={openPrivacy}
                 >
                   {t("register.privacyPolicy")}
                 </Text>
@@ -380,7 +379,7 @@ export default function RegisterScreen() {
             </Button>
           </View>
 
-          <AiDisclosureLink />
+          <AiDisclosureLink onOpenPrivacy={openPrivacy} />
         </ScrollView>
       </KeyboardAvoidingView>
 

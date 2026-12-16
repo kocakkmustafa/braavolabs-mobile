@@ -31,18 +31,18 @@ export function useDisclosureLink(navigation?: {
     getAuthSessionSnapshot().generation === generation &&
     (navigation ? navigation.isFocused() : useAppStore.getState().consentSheetVisible);
 
-  async function openPrivacy(): Promise<void> {
+  async function openPolicy(page: "privacy" | "terms"): Promise<void> {
     const previous = active.current;
     if (!current() || (previous?.pending && previous.visit === visit && previous.generation === generation)) return;
     const request = { visit, generation, pending: true };
     active.current = request;
     try {
-      const opened = await openExternalUrl("https://braavolabs.com/privacy");
+      const opened = await openExternalUrl(page === "terms" ? "https://braavolabs.com/terms" : "https://braavolabs.com/privacy");
       if (opened || !current()) return;
-      Alert.alert(t("consent.privacyLink"), t("common.linkFailed"), [
+      Alert.alert(t(page === "terms" ? "register.terms" : "consent.privacyLink"), t("common.linkFailed"), [
         { text: t("common.cancel"), style: "cancel" },
         { text: t("common.retry"), onPress: () => {
-          if (active.current === request) return openPrivacy();
+          if (active.current === request) return openPolicy(page);
         } },
       ]);
     } finally {
@@ -50,5 +50,9 @@ export function useDisclosureLink(navigation?: {
     }
   }
 
-  return { openPrivacy, isCurrentVisit: current };
+  return {
+    openPrivacy: () => openPolicy("privacy"),
+    openTerms: () => openPolicy("terms"),
+    isCurrentVisit: current,
+  };
 }

@@ -75,8 +75,7 @@ function stable(value: unknown): unknown {
 // Actual component bodies and event closures; this is not a React reconciler.
 // Simulated hook updates cannot prove Android emits Dimensions events or that
 // native glyph measurement, focus, selection and scroll position are correct.
-const disclosureHook = ts.transpileModule(source("lib/useDisclosureLink.ts").split("export function useDisclosureLink")[1]
-  .replace(/^/, "function useDisclosureLink"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+const disclosureHook = ts.transpileModule(source("lib/useDisclosureLink.ts").replace(/^import .*$/gm, "").replace("export function", "function"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
 function fixture(name: Name, os: OS = "android", initial: unknown[] = [], code = compiled[name]) {
   const values = [...initial];
@@ -145,6 +144,20 @@ const noEffects = (calls: ReturnType<typeof fixture>["calls"]) => Object.values(
 afterEach(() => setLocale("en", { persist: false }));
 
 describe("auth policy links", () => {
+  it("keeps the registration footer and legal text on one pending link", async () => {
+    const form = fixture("RegisterScreen");
+    const tree = form.render();
+    const terms = one(tree, n => n.props.onPress && content(n) === t("register.terms"));
+    const footer = fixture("AiDisclosureLink");
+    const link = footer.render(1, one(tree, n => n.type === "AiDisclosureLink").props);
+    form.calls.openExternalUrl.mockResolvedValue(true);
+    await Promise.all([terms.props.onPress(), link.props.onPress()]);
+    expect(form.calls.openExternalUrl).toHaveBeenCalledExactlyOnceWith("https://braavolabs.com/terms");
+    expect(footer.calls.openExternalUrl).not.toHaveBeenCalled();
+    await link.props.onPress();
+    expect(form.calls.openExternalUrl).toHaveBeenLastCalledWith("https://braavolabs.com/privacy");
+  });
+
   it.each([
     ["RegisterScreen", "register.terms", "terms"],
     ["RegisterScreen", "register.privacyPolicy", "privacy"],
