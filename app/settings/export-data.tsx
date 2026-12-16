@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { Platform, ScrollView, Text, View } from "react-native";
+import { AccessibilityInfo, Platform, ScrollView, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
@@ -10,6 +10,9 @@ import { exportPersonalData, type NextPart } from "../../lib/personalExport";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useTheme } from "../../lib/useTheme";
 
+type Status = Exclude<Awaited<ReturnType<typeof exportPersonalData>>, NextPart> | "progress" | "partDone";
+type Feedback = { generation: number; status: Status; part: number; retry: boolean };
+
 export default function ExportDataScreen() {
   const t = useT();
   const { colors } = useTheme();
@@ -18,13 +21,35 @@ export default function ExportDataScreen() {
   const pending = useRef<AbortController | null>(null);
   const [continuation, setContinuation] = useState<NextPart | null>(null);
   const next = continuation?.generation === generation ? continuation : null;
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const current = feedback?.generation === generation ? feedback : null;
+  const busy = current?.status === "progress";
+  const retry = current?.retry ?? false;
+  const part = next?.part ?? 1;
+
+  function message({ status, part }: Feedback) {
+    if (status === "partDone") return `${t("export.partDone", { part })} ${t("export.more")}`;
+    if (status === "progress" || status === "failed" || status === "cancelled") {
+      return t(`export.${status}`, { part });
+    }
+    return t(`export.${status}`);
+  }
+
+  function report(status: Status) {
+    // Preserve the initiating button name while its spinner is visible.
+    const update = {
+      generation, part, status,
+      retry: status === "progress" ? retry :
+        status === "failed" || status === "cancelled" || status === "slowDown" || status === "limited",
+    };
+    setFeedback(update);
+    // TalkBack uses the persistent live region. VoiceOver needs an explicit announcement.
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(message(update));
+  }
 
   useFocusEffect(useCallback(() => {
-    setBusy(false);
-    setNote(null);
     return () => {
+      setFeedback(null);
       pending.current?.abort();
       pending.current = null;
       setContinuation(null);
@@ -36,21 +61,22 @@ export default function ExportDataScreen() {
     if (!token || session.token !== token || session.generation !== generation || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
-    setBusy(true);
-    setNote(null);
+    report("progress");
     const result = await exportPersonalData(session, controller.signal, next ?? undefined);
     if (pending.current !== controller) return;
     pending.current = null;
-    setBusy(false);
-    if (!isAuthSessionCurrent(session)) return;
+    if (!isAuthSessionCurrent(session)) {
+      setFeedback(null);
+      return;
+    }
     if (typeof result === "object") {
       setContinuation(result);
+      report("partDone");
       return;
     }
     // Cancellation and transient errors leave the current part available.
     if (result === "expired" || result === "complete") setContinuation(null);
-    if (result === "cancelled" || result === "shared") return;
-    setNote(result === "failed" ? "common.error" : `export.${result}`);
+    report(result);
   }
 
   return (
@@ -62,21 +88,23 @@ export default function ExportDataScreen() {
           <Text style={{ color: colors.textSecondary, fontSize: 15, lineHeight: 22, marginBottom: 16 }}>
             {t(Platform.OS === "android" ? "export.folder" : "export.share")}
           </Text>
-          {next && (
-            <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary, marginBottom: 12 }}>
-              {t("export.more")}
-            </Text>
+          <Text
+            accessible={!!current}
+            accessibilityLiveRegion="polite"
+            style={{ color: colors.textPrimary, ...(current ? { marginBottom: 12 } : { height: 0 }) }}
+          >
+            {current ? message(current) : ""}
+          </Text>
+          {next && retry && !busy && (
+            <Text style={{ color: colors.textPrimary, marginBottom: 12 }}>{t("export.more")}</Text>
           )}
           <Button onPress={start} fullWidth loading={busy} disabled={!token || Platform.OS === "web"}>
-            {next ? t("export.next", { part: next.part }) : t("export.title")}
+            {retry ? t("export.retry", { part }) : next ? t("export.next", { part }) : t("export.title")}
           </Button>
           {busy && (
             <Button variant="ghost" fullWidth onPress={() => pending.current?.abort()}>
-              {t("common.cancel")}
+              {t("export.cancel", { part })}
             </Button>
-          )}
-          {note && (
-            <Text accessibilityRole="alert" style={{ color: colors.textPrimary, marginTop: 12 }}>{t(note)}</Text>
           )}
         </GlassCard>
       </ScrollView>

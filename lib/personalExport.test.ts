@@ -265,10 +265,12 @@ describe("paged personal data export", () => {
     } }).outputText;
     const state: unknown[] = [], refs: Array<{ current: unknown }> = [];
     const labels: string[] = [];
+    const announce = vi.fn();
+    let controls: { cancel?: () => void; live?: string; action?: string; loading?: boolean };
     let slot = 0, ref = 0;
     let press!: () => Promise<void>, blur!: () => void;
     const render = runInNewContext(code + "\nExportDataScreen;", {
-      exports: {}, AbortController, exportPersonalData, getAuthSessionSnapshot, isAuthSessionCurrent,
+      exports: {}, AbortController, AccessibilityInfo: { announceForAccessibility: announce }, exportPersonalData, getAuthSessionSnapshot, isAuthSessionCurrent,
       useTheme: () => ({ colors: {} }), Platform: native.platform,
       useAppStore: (select: (s: ReturnType<typeof useAppStore.getState>) => unknown) => select(useAppStore.getState()),
       useT: () => (key: string, vars?: { part: number }) => vars ? key + vars.part : key,
@@ -281,17 +283,109 @@ describe("paged personal data export", () => {
       useCallback: (fn: unknown) => fn,
       useFocusEffect: (setup: () => () => void) => { blur ??= setup(); },
       ...Object.fromEntries(["View", "Text", "Button", "ScrollView", "GlassCard", "BackHeader", "MeshBackground"].map(x => [x, x])),
-      element: (type: string, props: { onPress: typeof press; variant?: string }, child: string) => {
-        if (type === "Button" && !props.variant) press = props.onPress;
+      element: (type: string, props: { onPress: typeof press; variant?: string; accessibilityLiveRegion?: string; accessibilityLabel?: string; loading?: boolean }, child: string) => {
+        if (type === "Button" && !props.variant) {
+          press = props.onPress;
+          controls.loading = props.loading;
+          controls.action = props.accessibilityLabel ?? child;
+        }
+        if (type === "Button" && props.variant === "ghost") controls.cancel = props.onPress;
+        if (type === "Text" && props.accessibilityLiveRegion === "polite") controls.live = child;
         if (typeof child === "string") labels.push(child);
       },
     });
     return () => {
       slot = ref = labels.length = 0;
+      controls = {};
       render();
-      return { press, blur, labels: [...labels] };
+      return { press, blur, labels: [...labels], announce, ...controls };
     };
   }
+
+  it.each(["ios", "android"])("keeps the %s button name stable while the live region reports progress", async os => {
+    native.platform.OS = os;
+    const render = mount();
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: first }))
+      .mockResolvedValueOnce(Response.json({}, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: last }));
+    for (const [action, live] of [
+      ["export.title", "export.progress1"],
+      ["export.next2", "export.progress2"],
+      ["export.retry2", "export.progress2"],
+    ]) {
+      const idle = render();
+      expect(idle.action).toBe(action);
+      const pending = idle.press();
+      const busy = render();
+      expect(busy).toMatchObject({ action, live, loading: true });
+      expect(busy.labels.filter(label => label === live)).toHaveLength(1);
+      await pending;
+    }
+    expect(render().live).toBe("export.complete");
+  });
+
+  it("announces progress, cancellation, retry and legacy iOS share without exposing data", async () => {
+    const render = mount();
+    const { press, announce } = render();
+    const pending = press();
+    const busy = render();
+    expect(busy.loading).toBe(true);
+    expect(busy.labels).toContain("export.cancel1");
+    busy.cancel!();
+    await pending;
+    expect(render().labels).toEqual(expect.arrayContaining(["export.cancelled1", "export.retry1"]));
+    expect(native.share).not.toHaveBeenCalled();
+    await render().press();
+    expect(render().labels).toContain("export.shared");
+    expect(render().labels).not.toContain("export.complete");
+    expect(announce.mock.calls.flat()).toEqual(["export.progress1", "export.cancelled1", "export.progress1", "export.shared"]);
+  });
+
+  it("updates one persistent TalkBack region through progress, throttling, retry and legacy save", async () => {
+    native.platform.OS = "android";
+    const render = mount();
+    fetchSpy.mockResolvedValueOnce(Response.json({}, { status: 429 }));
+    const initial = render();
+    expect(initial.live).toBe("");
+    const pending = initial.press();
+    expect(render().live).toBe("export.progress1");
+    await pending;
+    expect(render().live).toBe("export.limited");
+    expect(render().labels).toContain("export.retry1");
+    await render().press();
+    expect(render().live).toBe("export.saved");
+    expect(initial.announce).not.toHaveBeenCalled();
+  });
+
+  it("keeps the Android continuation after a rate limit and cancelled folder selection", async () => {
+    native.platform.OS = "android";
+    const render = mount();
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: first }))
+      .mockResolvedValueOnce(Response.json({}, { status: 429 }))
+      .mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: last }))
+      .mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: last }));
+    await render().press();
+    expect(render().live).toBe("export.partDone1 export.more");
+    await render().press();
+    expect(render().live).toBe("export.slowDown");
+    expect(render().labels).toContain("export.retry2");
+    native.pick.mockRejectedValueOnce({ code: "ERR_PICKER_CANCELLED" });
+    await render().press();
+    expect(render().live).toBe("export.cancelled2");
+    expect(render().labels).toContain("export.retry2");
+    await render().press();
+    expect(render().live).toBe("export.complete");
+    expect(render().labels).toContain("export.title");
+    expect(fetchSpy.mock.calls.slice(1).map(([, init]) => init.body)).toEqual(Array(3).fill(JSON.stringify({ cursor: secret })));
+  });
+
+  it("announces a legacy partial export without claiming completion", async () => {
+    const render = mount();
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: limits }));
+    await render().press();
+    expect(render().announce).toHaveBeenLastCalledWith("export.partial");
+    expect(render().labels).not.toContain("export.complete");
+  });
 
   it("suppresses duplicate taps, retries the same part, then clears it after the last share", async () => {
     const render = mount();
@@ -302,16 +396,21 @@ describe("paged personal data export", () => {
     const start = render().press;
     await Promise.all([start(), start()]);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(render().labels).toContain("export.more");
+    expect(render().labels).toContain("export.partDone1 export.more");
+    expect(render().announce).toHaveBeenLastCalledWith("export.partDone1 export.more");
     native.share.mockResolvedValueOnce({ action: "dismissedAction" });
     await render().press();
-    expect(render().labels).toContain("export.next2");
+    expect(render().labels).toContain("export.retry2");
+    expect(render().announce).toHaveBeenLastCalledWith("export.cancelled2");
     await render().press();
-    expect(render().labels).toContain("common.error");
+    expect(render().labels).toContain("export.retry2");
+    expect(render().announce).toHaveBeenLastCalledWith("export.failed2");
     await render().press();
     expect(fetchSpy.mock.calls.slice(1).map(([, init]) => init.body)).toEqual(Array(3).fill(JSON.stringify({ cursor: secret })));
     expect(render().labels).toEqual(expect.arrayContaining(["export.complete", "export.title"]));
-    expect(render().labels).not.toContain("export.more");
+    expect(render().labels.join(" ")).not.toContain("export.more");
+    expect(render().announce).toHaveBeenLastCalledWith("export.complete");
+    expect(JSON.stringify(render().announce.mock.calls)).not.toContain(secret);
   });
 
   it.each(["expired", "session", "blur"])("drops old progress on %s", async reason => {
@@ -326,7 +425,11 @@ describe("paged personal data export", () => {
     if (reason === "blur") part.blur();
     await pending;
     if (reason === "expired") expect(render().labels).toContain("export.expired");
-    else expect(render().labels).not.toContain("export.expired");
+    else {
+      expect(render().labels).not.toContain("export.expired");
+      expect(part.announce).toHaveBeenLastCalledWith("export.progress2");
+      expect(render().live).toBe("");
+    }
     expect(render().labels).toContain("export.title");
   });
 });
