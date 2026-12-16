@@ -117,7 +117,8 @@ export async function exportPersonalData(
       return prepared.progress ?? "shared";
     } finally {
       activeShares.delete(name);
-      file.delete();
+      // Cleanup must not undo a completed share. Retry leftovers on cold start.
+      try { file.delete(); } catch { /* cleanInterruptedExports handles this file. */ }
     }
   } catch (error) {
     if (!current() || (record(error) && error.code === "ERR_PICKER_CANCELLED")) return "cancelled";

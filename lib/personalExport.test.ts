@@ -234,6 +234,20 @@ describe("paged personal data export", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it.each(["first", "last"])("preserves a successful %s share when cleanup must retry on launch", async part => {
+    const isFirst = part === "first";
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: isFirst ? first : last }));
+    native.remove.mockImplementationOnce(() => { throw new Error("locked"); });
+    expect(await run(isFirst ? undefined : next())).toEqual(isFirst ? next() : "complete");
+    expect(native.share).toHaveBeenCalledOnce();
+    expect(native.remove).toHaveBeenCalledOnce();
+
+    const folder = new Directory(Paths.cache, "personal-exports");
+    native.list.mockReturnValue([new File(folder, `braavolabs-${native.uuid}-part-${isFirst ? 1 : 2}.json`)]);
+    cleanInterruptedExports();
+    expect(native.remove).toHaveBeenCalledTimes(2);
+  });
+
   it("discards a continuation on a session change during iOS sharing", async () => {
     fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: first }));
     native.share.mockImplementationOnce(async () => { signIn(); return { action: "sharedAction" }; });
