@@ -11,7 +11,7 @@ import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../..
 import { useTheme } from "../../lib/useTheme";
 
 type Status = Exclude<Awaited<ReturnType<typeof exportPersonalData>>, NextPart> | "progress" | "partDone";
-type Feedback = { generation: number; status: Status; part: number };
+type Feedback = { generation: number; status: Status; part: number; retry: boolean };
 
 export default function ExportDataScreen() {
   const t = useT();
@@ -24,8 +24,7 @@ export default function ExportDataScreen() {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const current = feedback?.generation === generation ? feedback : null;
   const busy = current?.status === "progress";
-  const retry = current?.status === "failed" || current?.status === "cancelled" ||
-    current?.status === "slowDown" || current?.status === "limited";
+  const retry = current?.retry ?? false;
   const part = next?.part ?? 1;
 
   function message({ status, part }: Feedback) {
@@ -37,7 +36,12 @@ export default function ExportDataScreen() {
   }
 
   function report(status: Status) {
-    const update = { generation, part, status };
+    // Preserve the initiating button name while its spinner is visible.
+    const update = {
+      generation, part, status,
+      retry: status === "progress" ? retry :
+        status === "failed" || status === "cancelled" || status === "slowDown" || status === "limited",
+    };
     setFeedback(update);
     // TalkBack uses the persistent live region. VoiceOver needs an explicit announcement.
     if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(message(update));
@@ -91,12 +95,11 @@ export default function ExportDataScreen() {
           >
             {current ? message(current) : ""}
           </Text>
-          {next && retry && (
+          {next && retry && !busy && (
             <Text style={{ color: colors.textPrimary, marginBottom: 12 }}>{t("export.more")}</Text>
           )}
           <Button onPress={start} fullWidth loading={busy} disabled={!token || Platform.OS === "web"}>
-            {busy ? t("export.progress", { part }) : retry ? t("export.retry", { part }) :
-              next ? t("export.next", { part }) : t("export.title")}
+            {retry ? t("export.retry", { part }) : next ? t("export.next", { part }) : t("export.title")}
           </Button>
           {busy && (
             <Button variant="ghost" fullWidth onPress={() => pending.current?.abort()}>

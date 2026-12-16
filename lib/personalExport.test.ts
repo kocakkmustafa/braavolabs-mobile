@@ -266,7 +266,7 @@ describe("paged personal data export", () => {
     const state: unknown[] = [], refs: Array<{ current: unknown }> = [];
     const labels: string[] = [];
     const announce = vi.fn();
-    let controls: { cancel?: () => void; live?: string; loading?: boolean };
+    let controls: { cancel?: () => void; live?: string; action?: string; loading?: boolean };
     let slot = 0, ref = 0;
     let press!: () => Promise<void>, blur!: () => void;
     const render = runInNewContext(code + "\nExportDataScreen;", {
@@ -283,10 +283,11 @@ describe("paged personal data export", () => {
       useCallback: (fn: unknown) => fn,
       useFocusEffect: (setup: () => () => void) => { blur ??= setup(); },
       ...Object.fromEntries(["View", "Text", "Button", "ScrollView", "GlassCard", "BackHeader", "MeshBackground"].map(x => [x, x])),
-      element: (type: string, props: { onPress: typeof press; variant?: string; accessibilityLiveRegion?: string; loading?: boolean }, child: string) => {
+      element: (type: string, props: { onPress: typeof press; variant?: string; accessibilityLiveRegion?: string; accessibilityLabel?: string; loading?: boolean }, child: string) => {
         if (type === "Button" && !props.variant) {
           press = props.onPress;
           controls.loading = props.loading;
+          controls.action = props.accessibilityLabel ?? child;
         }
         if (type === "Button" && props.variant === "ghost") controls.cancel = props.onPress;
         if (type === "Text" && props.accessibilityLiveRegion === "polite") controls.live = child;
@@ -300,6 +301,28 @@ describe("paged personal data export", () => {
       return { press, blur, labels: [...labels], announce, ...controls };
     };
   }
+
+  it.each(["ios", "android"])("keeps the %s button name stable while the live region reports progress", async os => {
+    native.platform.OS = os;
+    const render = mount();
+    fetchSpy.mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: first }))
+      .mockResolvedValueOnce(Response.json({}, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({ ...fixture, exportLimits: last }));
+    for (const [action, live] of [
+      ["export.title", "export.progress1"],
+      ["export.next2", "export.progress2"],
+      ["export.retry2", "export.progress2"],
+    ]) {
+      const idle = render();
+      expect(idle.action).toBe(action);
+      const pending = idle.press();
+      const busy = render();
+      expect(busy).toMatchObject({ action, live, loading: true });
+      expect(busy.labels.filter(label => label === live)).toHaveLength(1);
+      await pending;
+    }
+    expect(render().live).toBe("export.complete");
+  });
 
   it("announces progress, cancellation, retry and legacy iOS share without exposing data", async () => {
     const render = mount();
