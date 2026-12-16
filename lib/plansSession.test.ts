@@ -110,7 +110,12 @@ async function screen(options: { retryable?: boolean; os?: "ios" | "android"; st
     return tree;
   }
   render();
-  await vi.waitFor(() => expect(status === "READY" ? context.listOfferings : context.ensureIapReady).toHaveBeenCalledOnce());
+  const expectStarted = () => expect(status === "READY" ? context.listOfferings : context.ensureIapReady).toHaveBeenCalledOnce();
+  if (vi.isFakeTimers()) {
+    // waitFor advances fake time, which would shift the retry boundary.
+    await vi.advanceTimersByTimeAsync(0);
+    expectStarted();
+  } else await vi.waitFor(expectStarted);
   await Promise.resolve();
   function controls(flushEffects = true) {
     const tree = render(flushEffects);
@@ -488,6 +493,30 @@ describe("Plans empty states never send the user to the web", () => {
     expect(elements(form.render()).some(n => n.type === "TierCard")).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(form.listOfferings).toHaveBeenCalledOnce();
+  });
+
+  it("does not retry a stalled catalogue during restore", async () => {
+    vi.useFakeTimers();
+    const form = await screen({ pendingOfferings: deferred<unknown[]>().promise });
+    await vi.advanceTimersByTimeAsync(12000);
+    const button = retryButton(form.render())!;
+    const gate = deferred<typeof restored>();
+    form.restorePurchases.mockReturnValueOnce(gate.promise);
+    const restore = elements(form.render()).find(n => n.props.accessibilityLabel === "plans.restorePurchases")!;
+    const pending = restore.props.onPress();
+    button.props.onPress();
+    expect(retryButton(form.render())!.props.disabled).toBe(true);
+    gate.resolve(restored);
+    await pending;
+    expect(retryButton(form.render())!.props.disabled).toBe(false);
+    expect(form.listOfferings).toHaveBeenCalledOnce();
+  });
+
+  it("does not offer an iOS retry for stalled Android reads", async () => {
+    vi.useFakeTimers();
+    const form = await screen({ os: "android", pendingOfferings: deferred<unknown[]>().promise });
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(retryButton(form.render())).toBeUndefined();
   });
 
   it("clears the pending iOS retry timer on unmount", async () => {

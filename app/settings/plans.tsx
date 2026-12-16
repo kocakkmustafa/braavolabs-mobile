@@ -246,6 +246,8 @@ export default function PlansScreen() {
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
   const [connectionAttempt, setConnectionAttempt] = useState(0);
   const latestAttempt = useRef(0);
+  const [slowCatalogue, setSlowCatalogue] = useState(false);
+  const pendingCatalogue = useRef<number | null>(null);
   const [canRetry, setCanRetry] = useState(false);
   const [status, setStatus] = useState<IapStatus>("INITIALIZING");
   const [packages, setPackages] = useState<OfferingPackage[]>([]);
@@ -309,24 +311,37 @@ export default function PlansScreen() {
 
   useEffect(() => {
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const isCurrent = () => !cancelled && latestAttempt.current === connectionAttempt;
     (async () => {
       const platform = Platform.OS === "ios" ? "ios" : "android";
       const ready = await ensureIapReady(platform);
-      if (cancelled) return;
+      if (!isCurrent()) return;
       // Store connection state goes live at once (Restore purchases depends on
       // it, as before). The skeleton stays until the offerings are known, so a
       // slow product list never flashes an empty-state notice (BRA-256 review).
       setCanRetry(platform === "ios" && ready === "UNAVAILABLE" && canRetryIapConnection());
       setStatus(ready);
       if (ready === "READY") {
+        // A slow read is still valid until the user explicitly replaces it.
+        if (platform === "ios") {
+          pendingCatalogue.current = connectionAttempt;
+          timer = setTimeout(() => {
+            if (isCurrent() && pendingCatalogue.current === connectionAttempt) setSlowCatalogue(true);
+          }, 12_000);
+        }
         const list = await listOfferings(platform);
-        if (cancelled) return;
+        clearTimeout(timer);
+        if (!isCurrent()) return;
+        pendingCatalogue.current = null;
+        setSlowCatalogue(false);
         setPackages(list);
       }
       setOfferingsLoaded(true);
     })();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [connectionAttempt]);
 
@@ -389,6 +404,8 @@ export default function PlansScreen() {
   const retryPlans = () => {
     if (!isCurrentVisit() || latestAttempt.current !== connectionAttempt ||
         getAuthSessionSnapshot().generation !== sessionGeneration || inFlight.current) return;
+    if (slowCatalogue && pendingCatalogue.current !== connectionAttempt) return;
+    setSlowCatalogue(false);
     // Consume the displayed action synchronously, even before the next render.
     latestAttempt.current++;
     if (status !== "READY") setStatus("INITIALIZING");
@@ -431,6 +448,12 @@ export default function PlansScreen() {
           <View accessible accessibilityLabel={t("common.loading")} accessibilityState={{ busy: true }} style={{ gap: 14 }}>
             <Skeleton height={160} radius={radii.lg} />
           </View>
+        )}
+
+        {view.kind === "loading" && slowCatalogue && (
+          <Button variant="ghost" fullWidth disabled={restoring || loadingId !== null} onPress={retryPlans}>
+            {t("common.retry")}
+          </Button>
         )}
 
         {/* ── IAP unavailable / iOS-only notice ───────────────────── */}
