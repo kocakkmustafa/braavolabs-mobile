@@ -34,6 +34,29 @@ describe("mobile diagnostic redaction", () => {
     expect(extra.accessToken).toBe("PRIVATE");
   });
 
+  it.each(["beforeSend", "beforeBreadcrumb", "beforeSendTransaction", "beforeSendSpan"])(
+    "filters mobile identity fields, serialized payloads and request addresses in %s",
+    async callback => {
+      const filter = (await hooks())[callback];
+      const data = {
+        idToken: "PRIVATE", identityToken: "PRIVATE", codeVerifier: "PRIVATE", pushToken: "PRIVATE",
+        originalTransactionId: "PRIVATE", transactionId: "PRIVATE", "http.url": "https://example.invalid/PRIVATE",
+        url: "https://example.invalid/?token=PRIVATE",
+        body: JSON.stringify({ body: JSON.stringify({ token: "PRIVATE" }) }),
+      };
+      const result = filter({
+        data, request: { url: "https://user:PRIVATE@example.invalid/", query_string: "token=PRIVATE" },
+        description: "GET https://example.invalid/path?token=PRIVATE",
+        message: "Callback braavolabs://oauth/github/callback?code=PRIVATE&state=PRIVATE",
+        auth: { code: "PRIVATE", state: "PRIVATE", codeVerifier: "PRIVATE" },
+        serializedCallback: JSON.stringify({ code: "PRIVATE", state: "PRIVATE" }),
+        trace_id: "trace-fixture", op: "request", contexts: { data },
+      });
+      expect(JSON.stringify(result)).not.toContain("PRIVATE");
+      expect(result).toMatchObject({ trace_id: "trace-fixture", op: "request" });
+    },
+  );
+
   it("never falls back to the original subtree at the recursion limit", async () => {
     const { beforeSend } = await hooks();
     const nested = { token: "PRIVATE" };

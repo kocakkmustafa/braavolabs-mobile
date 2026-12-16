@@ -37,45 +37,26 @@ const ALLOWED_ORIGINS: ReadonlySet<string> = new Set([
   "https://www.braavolabs.com",  // Public terms + privacy
 ]);
 
+// URL parser and browser errors can echo the entire input, including
+// credentials and query parameters. Report only the failing stage.
+function reportLinkFailure(stage: "parse" | "protocol" | "credentials" | "origin" | "open") {
+  captureException(new Error("External link failed: " + stage), { source: "openExternalUrl." + stage });
+}
+
 export async function openExternalUrl(url: string): Promise<void> {
   let parsed: URL;
   try {
     parsed = new URL(url);
-  } catch (err) {
-    // Malformed URL — refuse and report. Never opens.
-    captureException(err, { source: "openExternalUrl.parse", url });
-    return;
+  } catch {
+    return reportLinkFailure("parse");
   }
-
-  if (parsed.protocol !== "https:") {
-    captureException(new Error("Blocked non-HTTPS external URL"), {
-      source: "openExternalUrl.protocol",
-      url,
-      protocol: parsed.protocol,
-    });
-    return;
-  }
-
-  if (parsed.username || parsed.password) {
-    captureException(new Error("Blocked credential-bearing external URL"), {
-      source: "openExternalUrl.credentials",
-      url,
-    });
-    return;
-  }
-
-  if (!ALLOWED_ORIGINS.has(parsed.origin)) {
-    captureException(new Error("Blocked non-allowlisted external URL origin"), {
-      source: "openExternalUrl.origin",
-      url,
-      origin: parsed.origin,
-    });
-    return;
-  }
+  if (parsed.protocol !== "https:") return reportLinkFailure("protocol");
+  if (parsed.username || parsed.password) return reportLinkFailure("credentials");
+  if (!ALLOWED_ORIGINS.has(parsed.origin)) return reportLinkFailure("origin");
 
   try {
     await WebBrowser.openBrowserAsync(url);
-  } catch (err) {
-    captureException(err, { source: "openExternalUrl.open", url });
+  } catch {
+    reportLinkFailure("open");
   }
 }
