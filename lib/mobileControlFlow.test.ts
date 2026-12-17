@@ -1310,6 +1310,33 @@ describe("MOB-03 company controls", () => {
     expect(f.pollEnabled()).toBe(false);
   });
 
+  it.each(["replace", "blur", "consent", "account", "unchanged"])("checks the original target after an offline prompt: %s", async change => {
+    const f = await company();
+    f.post.mockRejectedValueOnce(new OfflineBlockedError("/relay/sessions/fixture-session/commands"));
+    f.run();
+    await vi.waitFor(() => expect(f.alert).toHaveBeenCalledOnce());
+    if (change === "replace") { f.read.mockResolvedValueOnce(page(2, "changed")); await f.load(); }
+    if (change === "blur") f.navigation.blur();
+    if (change === "consent") f.store.aiConsentAt = null;
+    if (change === "account") f.session.generation++;
+    f.alert.mock.calls[0][2][1].onPress();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(f.post).toHaveBeenCalledTimes(change === "unchanged" ? 2 : 1);
+    expect(f.push).toHaveBeenCalledTimes(change === "unchanged" ? 1 : 0);
+  });
+
+  it("does not skip an invalid panel while reusing a cached target", async () => {
+    const f = await company();
+    const malformed = page(2);
+    Object.assign(malformed.events[0], { routines: null });
+    f.read.mockResolvedValueOnce(malformed).mockResolvedValueOnce(page(2));
+    await f.load();
+    expect(f.button()?.disabled).toBe(true);
+    await f.load();
+    expect(f.read.mock.calls[2][2]).toBe(1);
+    expect(f.button()?.disabled).toBe(false);
+  });
+
   it("prevents token refresh replay and late navigation after leaving", async () => {
     const f = await company();
     let finish!: () => void;
