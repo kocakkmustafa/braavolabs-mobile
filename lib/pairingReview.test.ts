@@ -113,3 +113,74 @@ it("accepts a complete in-app paste only in the waiting visit and still needs ex
   expect(f.begin).not.toHaveBeenCalled();
   expect(f.view()).toBeNull();
 });
+
+describe("EK2-01 explicit QR intake", () => {
+  async function scanner(android = false) {
+    const { createPairingScan, PAIRING_SCAN } = await import("./pairingScan");
+    expect(PAIRING_SCAN).toBe(false);
+    const f = setup();
+    const paste = vi.fn(f.view().paste!);
+    const update = vi.fn();
+    let owner = true, foreground = true;
+    const permission = vi.fn(async () => true);
+    let event = (_input: unknown) => {};
+    const remove = vi.fn();
+    let dismiss = () => {};
+    const launch = vi.fn(() => new Promise<void>(resolve => { dismiss = resolve; }));
+    const scan = createPairingScan({
+      android, permission, launch, subscribe(cb) { event = cb; return { remove }; },
+    }, () => owner, () => foreground, paste, update);
+    return { ...f, scan, paste, update, permission, launch, remove, event: (input: unknown) => event(input),
+      dismiss: () => dismiss(), change: () => { owner = false; }, focus: (active: boolean) => { foreground = active; } };
+  }
+  it("requires manual activation, accepts the scoped link once and never confirms it", async () => {
+    const f = await scanner();
+    f.scan.frame(qrText);
+    expect(f.permission).not.toHaveBeenCalled();
+    await Promise.all([f.scan.start(), f.scan.start()]);
+    expect(f.permission).toHaveBeenCalledOnce();
+    const link = "braavolabs://pair/v1#" + "ab".repeat(32);
+    f.scan.frame(link);
+    f.scan.frame(link);
+    await vi.waitFor(() => expect(f.view().phase).toBe("consent"));
+    expect(f.paste).toHaveBeenCalledOnce();
+    expect(f.begin).not.toHaveBeenCalled();
+    expect(f.prove).not.toHaveBeenCalled();
+    expect(JSON.stringify(f.update.mock.calls)).not.toContain("ab".repeat(32));
+    f.leave();
+  });
+  it.each(["denied", "cancel", "owner", "late", "malformed", "failure"])("ignores %s", async reason => {
+    const f = await scanner();
+    if (reason === "denied") f.permission.mockResolvedValue(false);
+    if (reason === "failure") f.permission.mockRejectedValue(new Error(qrText));
+    const pending = f.scan.start();
+    if (reason === "cancel") f.scan.cancel();
+    if (reason === "owner") f.change();
+    await pending;
+    if (reason === "late") f.scan.cancel();
+    f.scan.frame(reason === "malformed" ? qrText + "?x" : qrText);
+    expect(f.paste).not.toHaveBeenCalled();
+    expect(f.begin).not.toHaveBeenCalled();
+    expect(JSON.stringify(f.update.mock.calls)).not.toContain(qrText);
+    f.leave();
+  });
+  it.each(["return", "cancel", "owner"])("uses the Android system scanner without app camera access on %s", async reason => {
+    const f = await scanner(true);
+    const pending = f.scan.start();
+    expect(f.permission).not.toHaveBeenCalled();
+    f.focus(false);
+    if (reason === "cancel") f.scan.cancel();
+    if (reason === "owner") f.change();
+    f.event({ type: 256, raw: qrText, data: "display only" });
+    f.event({ type: 256, raw: qrText });
+    f.dismiss();
+    await pending;
+    expect(f.paste).not.toHaveBeenCalled();
+    f.focus(true);
+    f.scan.resume();
+    expect(f.paste).toHaveBeenCalledTimes(reason === "return" ? 1 : 0);
+    expect(f.remove).toHaveBeenCalledOnce();
+    expect(f.begin).not.toHaveBeenCalled();
+    f.leave();
+  });
+});
