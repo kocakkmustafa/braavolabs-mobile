@@ -204,7 +204,7 @@ const ptBR: Record<string, string> = {
   "drawer.menuA11y": "Abrir menu",
   "drawer.closeA11y": "Fechar menu",
   "pair.start": "Parear este telefone",
-  "pair.waiting": "Abra o link de pareamento do computador.",
+  "pair.waiting": "Cole aqui o link de pareamento completo do computador.",
   "pair.consent": "Enviar a chave pública e os identificadores para verificação? Continue apenas se iniciou o pareamento.",
   "pair.send": "Enviar para análise",
   "pair.compare": "Compare cada grupo no computador. Aprove lá somente se todos coincidirem. O telefone ainda não foi registrado.",

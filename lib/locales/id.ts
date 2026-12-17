@@ -204,7 +204,7 @@ const messages: Record<string, string> = {
   "drawer.menuA11y": "Buka menu",
   "drawer.closeA11y": "Tutup menu",
   "pair.start": "Pasangkan ponsel ini",
-  "pair.waiting": "Buka tautan pemasangan dari komputer.",
+  "pair.waiting": "Tempel tautan pemasangan lengkap dari komputer di sini.",
   "pair.consent": "Kirim kunci publik dan ID perangkat untuk verifikasi? Lanjutkan hanya jika Anda memulai pemasangan.",
   "pair.send": "Kirim untuk ditinjau",
   "pair.compare": "Bandingkan setiap grup di komputer. Setujui di sana hanya jika semuanya cocok. Ponsel belum terdaftar.",

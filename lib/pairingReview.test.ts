@@ -94,3 +94,21 @@ it("invalidates late proof and its dispatch guard on cancellation", async () => 
   await Promise.resolve();
   expect(f.view()).toBeNull();
 });
+
+it("accepts a complete in-app paste only in the waiting visit and still needs explicit consent", async () => {
+  const f = setup();
+  const paste = f.view().paste!;
+  const link = "braavolabs://pair/v1#" + "ab".repeat(32);
+  paste(link.slice(0, -1));
+  await Promise.resolve();
+  expect(f.view().phase).toBe("waiting");
+  paste(link);
+  await vi.waitFor(() => expect(f.view().phase).toBe("consent"));
+  expect(f.view().paste).toBeUndefined();
+  const confirm = f.view().confirm!;
+  f.view().cancel();
+  paste(link);
+  confirm();
+  expect(f.begin).not.toHaveBeenCalled();
+  expect(f.view()).toBeNull();
+});

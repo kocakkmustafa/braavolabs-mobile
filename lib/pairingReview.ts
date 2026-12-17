@@ -7,6 +7,7 @@ export type ReviewState = {
   fingerprint?: string;
   cancel(): void;
   confirm?: () => void;
+  paste?: (text: string) => void;
 };
 
 // A future provisioned adapter owns the key. It must check eligible before
@@ -78,9 +79,13 @@ export function reviewPairing(
     return close;
   }
   timer = setTimeout(fail, until - opened);
-  show({ phase: "waiting", cancel });
+  let waiting = true;
   leave = intake.arm(identity, valid, card => {
+    waiting = false;
     if (valid()) show({ phase: "consent", cancel, confirm: card.confirm });
   }, qrText => { void begin(qrText); });
+  show({ phase: "waiting", cancel, paste(text) {
+    if (waiting && valid()) void intake.receive(text).catch(fail);
+  } });
   return close;
 }

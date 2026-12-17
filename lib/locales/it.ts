@@ -204,7 +204,7 @@ const messages: Record<string, string> = {
   "drawer.menuA11y": "Apri menu",
   "drawer.closeA11y": "Chiudi menu",
   "pair.start": "Abbina questo telefono",
-  "pair.waiting": "Apri il link di abbinamento dal computer.",
+  "pair.waiting": "Incolla qui il link di abbinamento completo dal computer.",
   "pair.consent": "Inviare la chiave pubblica e gli identificativi per la verifica? Continua solo se hai avviato tu la procedura.",
   "pair.send": "Invia per verifica",
   "pair.compare": "Confronta ogni gruppo sul computer. Approva lì solo se coincidono tutti. Il telefono non è ancora registrato.",

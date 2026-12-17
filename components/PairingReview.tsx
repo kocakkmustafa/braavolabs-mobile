@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { AppState, Text, View } from "react-native";
+import { AppState, Text, TextInput, View } from "react-native";
 import { useFocusEffect, useNavigation } from "expo-router";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { PAIRING_INTAKE, pairingIntake } from "../lib/pairingIntake";
@@ -60,6 +60,19 @@ export function PairingReview({ phone }: { phone: ProvisionedPhone }) {
   return (
     <View style={{ gap: 10, marginBottom: 12 }}>
       <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{message}</Text>
+      {view.paste && (
+        <TextInput
+          accessibilityLabel={message}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="off"
+          textContentType="none"
+          maxLength={100}
+          onChangeText={view.paste}
+          style={{ color: colors.textPrimary, borderWidth: 1, borderColor: colors.outlineVariant, padding: 12 }}
+        />
+      )}
       {view.fingerprint && (
         <Text style={{ color: colors.textPrimary, writingDirection: "ltr", textAlign: "left" }}>
           {view.fingerprint.match(/.{4}/g)?.join(" ")}

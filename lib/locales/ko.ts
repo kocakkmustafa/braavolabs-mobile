@@ -204,7 +204,7 @@ const messages: Record<string, string> = {
   "drawer.menuA11y": "메뉴 열기",
   "drawer.closeA11y": "메뉴 닫기",
   "pair.start": "이 휴대폰 연결",
-  "pair.waiting": "컴퓨터의 연결 링크를 여세요.",
+  "pair.waiting": "컴퓨터의 전체 연결 링크를 여기에 붙여 넣으세요.",
   "pair.consent": "확인을 위해 공개 키와 기기 ID를 보낼까요? 직접 연결을 시작한 경우에만 계속하세요.",
   "pair.send": "검토 요청",
   "pair.compare": "컴퓨터에서 모든 그룹을 비교하세요. 모두 일치할 때만 컴퓨터에서 승인하세요. 아직 휴대폰이 등록되지 않았습니다.",

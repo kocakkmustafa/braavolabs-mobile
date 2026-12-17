@@ -204,7 +204,7 @@ const messages: Record<string, string> = {
   "drawer.menuA11y": "打开菜单",
   "drawer.closeA11y": "关闭菜单",
   "pair.start": "配对此手机",
-  "pair.waiting": "打开来自电脑的配对链接。",
+  "pair.waiting": "请在此粘贴电脑上的完整配对链接。",
   "pair.consent": "发送公钥和设备标识符以供验证吗？仅在你本人发起配对时继续。",
   "pair.send": "发送以供审核",
   "pair.compare": "在电脑上逐组对比。仅当全部一致时才在电脑上批准。手机尚未注册。",

@@ -204,7 +204,7 @@ const messages: Record<string, string> = {
   "drawer.menuA11y": "Otwórz menu",
   "drawer.closeA11y": "Zamknij menu",
   "pair.start": "Sparuj ten telefon",
-  "pair.waiting": "Otwórz łącze parowania z komputera.",
+  "pair.waiting": "Wklej tutaj cały link parowania z komputera.",
   "pair.consent": "Wysłać klucz publiczny i identyfikatory urządzenia do weryfikacji? Kontynuuj tylko po samodzielnym rozpoczęciu parowania.",
   "pair.send": "Wyślij do weryfikacji",
   "pair.compare": "Porównaj wszystkie grupy na komputerze. Zatwierdź tam tylko wtedy, gdy wszystkie są zgodne. Telefon nie jest jeszcze zarejestrowany.",
