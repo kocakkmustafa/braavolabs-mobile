@@ -675,6 +675,16 @@ describe("MOB-09 notification preference recovery", () => {
     expect(screen.view().toggles.map(node => node.props.value)).toEqual(Object.values(prefs));
   });
 
+  it("writes exactly the enabled channel and shows the confirmed result", async () => {
+    const save = vi.spyOn(client.api, "updateNotificationPrefs").mockResolvedValue({ success: true });
+    vi.spyOn(client.api, "getNotificationPrefs").mockResolvedValueOnce(prefs).mockResolvedValueOnce({ ...prefs, runs: true });
+    const screen = mount("NotificationsSettings"); await flush();
+    screen.view().toggles[2].props.onValueChange(true);
+    await flush();
+    expect(save).toHaveBeenCalledExactlyOnceWith(app.useAppStore.getState().token, { runs: true });
+    expect(screen.view().toggles[2].props.value).toBe(true);
+  });
+
   it("coalesces rapid writes and verifies saved values against the server", async () => {
     const write = deferred<{ success: boolean }>();
     const save = vi.spyOn(client.api, "updateNotificationPrefs").mockReturnValueOnce(write.promise);

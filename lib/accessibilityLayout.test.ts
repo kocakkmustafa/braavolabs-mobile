@@ -335,13 +335,13 @@ describe("Notifications actual TSX permission layout", () => {
     expect(toggles.map(node => node.props.disabled)).toEqual([true, true, true, true]);
     expect(toggles.map(node => node.props.accessibilityLabel)).toEqual(["notifications.approvals", "notifications.riskShield", "notifications.pipelineRuns", "notifications.drafts"].map(key => t(key)));
     toggles[2].props.onValueChange(true);
-    expect(result.updatePrefs).toHaveBeenCalledExactlyOnceWith("fixture-token", { runs: true });
+    expect(result.updatePrefs).not.toHaveBeenCalled(); // OS disabled: even a retained callback must be inert.
     expect(textNode(result.tree, t("notifications.footer")).props.style).toMatchObject({ fontSize: 11, lineHeight: 16, textAlign: "center" });
   });
   it.each([true, false, null].flatMap(granted => [true, false].map(loaded => ({ granted, loaded }))))("keeps permission/loading state %j", options => {
     const { tree, getPrefs, permissions } = renderNotifications(3.571, options);
     expect(ofType(tree, "Text").filter(node => label(node) === t("notifications.osOffBanner"))).toHaveLength(options.granted === false ? 1 : 0);
-    expect(ofType(tree, "Toggle").map(node => node.props.disabled)).toEqual(Array(4).fill(!options.loaded || options.granted === false));
+    expect(ofType(tree, "Toggle").map(node => node.props.disabled)).toEqual(Array(4).fill(!options.loaded || options.granted !== true));
     expect(getPrefs).not.toHaveBeenCalled();
     expect(permissions).not.toHaveBeenCalled();
   });
