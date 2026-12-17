@@ -17,6 +17,8 @@ const pushLocaleSync = createPushLocaleSynchronizer(async (authToken, pushToken,
 export function queuePushLocaleSync(request: {
   locale: Locale; pushToken: string; getAuthToken: () => string | null; shouldContinue: () => boolean;
 }): Promise<boolean> { return pushLocaleSync.enqueue(request); }
+// New settings controls stay off until device review.
+export const NOTIFICATION_TOOLS = false;
 export const hasPushSessionAuthority = (authToken: string): boolean => pushSessionId(authToken) !== null;
 
 /**

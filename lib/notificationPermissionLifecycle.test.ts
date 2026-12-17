@@ -82,7 +82,7 @@ function elements(value: unknown): Element[] {
 
 // Persistent refs/state, Object.is dependency checks, old cleanup before new
 // setup, stable useCallback: this executes the actual closures without RN.
-function mount(name: keyof typeof code) {
+function mount(name: keyof typeof code, tools: boolean = helpers.NOTIFICATION_TOOLS) {
   const values: any[] = [];
   const refs: Array<{ current: any }> = [];
   const callbacks: Array<{ deps: unknown[]; value: Function }> = [];
@@ -97,7 +97,7 @@ function mount(name: keyof typeof code) {
   const changed = (before: unknown[] | undefined, next: unknown[]) => !before || before.length !== next.length || next.some((value, index) => !Object.is(value, before[index]));
   const context = {
     exports: {} as Record<string, () => Element>,
-    ...helpers,
+    ...helpers, NOTIFICATION_TOOLS: tools,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }), useWindowDimensions: () => ({ fontScale: 1 }),
     useT: () => (key: string) => key, useLocale: () => testLocale, useRouter: () => router,
@@ -711,5 +711,39 @@ describe("MOB-09 notification preference recovery", () => {
     }
     toggle(false);
     expect(save).not.toHaveBeenCalled();
+  });
+});
+
+describe("MOB-09 staged presets and device checks", () => {
+  it.each([
+    ["all", true, true],
+    ["decisionsOnly", true, false],
+    ["silent", false, false],
+  ] as const)("saves %s as one four-channel change and shows the server readback", async (mode, approvals, rest) => {
+    const values = { approvals, risks: rest, runs: rest, drafts: rest };
+    const save = vi.spyOn(client.api, "updateNotificationPrefs").mockResolvedValue({ success: true });
+    vi.spyOn(client.api, "getNotificationPrefs")
+      .mockResolvedValueOnce({ approvals: true, risks: true, runs: false, drafts: false })
+      .mockResolvedValueOnce(values);
+    const screen = mount("NotificationsSettings", true); await flush();
+    const control = () => elements(screen.view().tree).find(n => n.props.accessibilityLabel === "notifications." + mode)!;
+    control().props.onPress();
+    await flush();
+    expect(save).toHaveBeenCalledExactlyOnceWith(app.useAppStore.getState().token, values);
+    expect(control().props.accessibilityState.selected).toBe(true);
+    expect(screen.view().toggles.map(n => n.props.value)).toEqual(Object.values(values));
+    expect(elements(screen.view().tree).some(n => n.children.includes("notifications.localCheck"))).toBe(true);
+    expect(native.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(native.getExpoPushTokenAsync).not.toHaveBeenCalled();
+  });
+
+  it("keeps presets off by default and identifies a session without push authority when staged", async () => {
+    const off = mount("NotificationsSettings"); await flush();
+    expect(elements(off.view().tree).some(n => n.children.includes("notifications.all"))).toBe(false);
+    off.unmount();
+    app.useAppStore.getState().setAuth("legacy", "tenant-A", { id: "A", email: "A@example.invalid", name: "A" }, "legacy-refresh");
+    const on = mount("NotificationsSettings", true); await flush();
+    expect(elements(on.view().tree).some(n => n.children.includes("notifications.sessionMissing"))).toBe(true);
+    expect(native.getExpoPushTokenAsync).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import { AppState, Linking, Pressable, ScrollView, Text, View, useWindowDimensio
 import { useFocusEffect } from "expo-router";
 import * as Notifications from "expo-notifications";
 import { getAuthSessionSnapshot, useAppStore } from "../../lib/store";
+import { NOTIFICATION_TOOLS, hasPushSessionAuthority } from "../../lib/notifications";
 import { api } from "../../lib/api";
 
 import { MeshBackground } from "../../components/MeshBackground";
@@ -184,6 +185,12 @@ export default function NotificationsSettings() {
     void sync(patch);
   };
 
+  const modes = [
+    { label: "notifications.all", values: { approvals: true, risks: true, runs: true, drafts: true } },
+    { label: "notifications.decisionsOnly", values: { approvals: true, risks: false, runs: false, drafts: false } },
+    { label: "notifications.silent", values: { approvals: false, risks: false, runs: false, drafts: false } },
+  ];
+  const disabled = !loaded || !!saving || systemGranted !== true;
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
@@ -260,6 +267,31 @@ export default function NotificationsSettings() {
           </View>
         )}
         {!prefs && !failed && <Text style={{ color: colors.textMuted }}>{t("common.loading")}</Text>}
+        {NOTIFICATION_TOOLS && prefs && (
+          <View style={{ gap: 8, marginBottom: 16 }}>
+            <View style={{ flexDirection: largeText ? "column" : "row", flexWrap: "wrap", gap: 8 }}>
+              {modes.map(({ label, values }) => {
+                const selected = CHANNELS.every(({ key }) => prefs[key] === values[key]);
+                return (
+                  <Pressable key={label} accessibilityRole="button" accessibilityLabel={t(label)}
+                    accessibilityState={{ selected, disabled }} disabled={disabled}
+                    onPress={() => { if (!selected) save(values); }}
+                    style={{ justifyContent: "center", minHeight: 44, paddingHorizontal: 12, borderRadius: 12,
+                      backgroundColor: selected ? colors.selected : colors.surface, opacity: disabled ? 0.55 : 1 }}>
+                    <Text style={{ color: selected ? colors.primary : colors.textPrimary, fontFamily: "Inter_600SemiBold" }}>{t(label)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {systemGranted === true && token && (
+              <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, lineHeight: 19 }}>
+                {hasPushSessionAuthority(token)
+                  ? t("notifications.localCheck", { n: CHANNELS.filter(({ key }) => prefs[key]).length })
+                  : t("notifications.sessionMissing")}
+              </Text>
+            )}
+          </View>
+        )}
         {prefs && <GlassCard padding={0}>
           {CHANNELS.map((ch, i) => (
             <View
@@ -309,7 +341,7 @@ export default function NotificationsSettings() {
               <Toggle
                 value={!!prefs[ch.key]}
                 onValueChange={(v) => save({ [ch.key]: v })}
-                disabled={!loaded || !!saving || systemGranted !== true}
+                disabled={disabled}
                 accessibilityLabel={t(ch.labelKey)}
               />
             </View>
