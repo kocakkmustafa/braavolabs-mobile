@@ -205,6 +205,7 @@
       "./plugins/withPodDeploymentTargetFloor.cjs",
       "./plugins/withSceneLifecycle.cjs",
       ["./plugins/withLockStatus.cjs", { "enabled": false }],
+      ["./plugins/withSharePreview.cjs", { "enabled": false }],
       ["./plugins/withApprovalShortcut.cjs", { "enabled": false }],
       ["./plugins/withWatchStatus.cjs", { "enabled": false }],
       [
