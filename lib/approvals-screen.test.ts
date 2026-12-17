@@ -207,13 +207,21 @@ describe("MOB-08 observed jobs", () => {
   it.each(["COMPLETED", "CANCELLED"])("separates %s from a decision and refuses a different receipt", async state => {
     const h = await inbox(null);
     h.api.inboxRuns = async () => ({ runs: [{ ...stuck, bucket: "done", state, status: state }], nextCursor: null });
-    h.api.runReceipt = async () => ({ runId: "other", outcome: state });
+    h.api.runReceipt = async () => ({ runId: "other", tenantId: h.session.tenantId, outcome: state });
     h.bucket("done"); h.render(); await tick(); h.render();
     expect(byName(h, "RunCard").props.outcome).toBe("inbox.state." + state);
     byName(h, "RunCard").props.onReceipt(); await tick(); h.render();
     expect(byName(h, "RunCard").props.receipt.status).toBe("error");
     h.session.generation++; h.render();
     expect(byName(h, "RunCard")).toBeUndefined();
+  });
+
+  it.each([undefined, "wrong", "synthetic-tenant"])("binds the receipt to the current tenant %s", async tenantId => {
+    const h = await inbox({ runs: [stuck], nextCursor: null });
+    h.api.runReceipt = async () => ({ runId: "r", tenantId, outcome: "FAILED" });
+    h.bucket("stuck"); h.render(); await tick(); h.render();
+    byName(h, "RunCard").props.onReceipt(); await tick(); h.render();
+    expect(byName(h, "RunCard").props.receipt.status).toBe(tenantId === h.session.tenantId ? "ready" : "error");
   });
 
   it.each(["FAILED", "PAUSED", "unknown"])("labels only an explicit terminal state %s", async state => {

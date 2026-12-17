@@ -333,7 +333,8 @@ export default function ApprovalsScreen() {
   }, [load]);
 
   const toggleReceipt = async (runId: string) => {
-    if (!token || sessionGeneration !== getAuthSessionSnapshot().generation || !navigation.isFocused()) return;
+    const owner = getAuthSessionSnapshot();
+    if (!token || sessionGeneration !== owner.generation || !navigation.isFocused()) return;
     if (receipts[runId]) {
       setReceipts(({ [runId]: _drop, ...rest }) => rest);
       return;
@@ -342,7 +343,8 @@ export default function ApprovalsScreen() {
     setReceipts((r) => ({ ...r, [runId]: request }));
     try {
       const receipt = await api.runReceipt(token, runId);
-      if (receipt.runId !== runId) throw new Error("Receipt mismatch");
+      if (receipt.runId !== runId || !owner.tenantId || receipt.tenantId !== owner.tenantId ||
+          getAuthSessionSnapshot().generation !== owner.generation) throw new Error("Receipt mismatch");
       setReceipts((s) => (s[runId] === request ? { ...s, [runId]: { status: "ready", receipt } } : s));
     } catch (e) {
       setReceipts((s) => (s[runId] === request ? { ...s, [runId]: { status: receiptFailureKind(e) } } : s));
