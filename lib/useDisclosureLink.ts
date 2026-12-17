@@ -31,18 +31,24 @@ export function useDisclosureLink(navigation?: {
     getAuthSessionSnapshot().generation === generation &&
     (navigation ? navigation.isFocused() : useAppStore.getState().consentSheetVisible);
 
-  async function openWithRetry(label: string, open: () => Promise<boolean>): Promise<void> {
+  async function openWithRetry(label: string, open: () => Promise<boolean>, fallbackAddress?: string): Promise<void> {
     const previous = active.current;
     if (!current() || (previous?.pending && previous.visit === visit && previous.generation === generation)) return;
     const request = { visit, generation, pending: true };
     active.current = request;
     try {
-      const opened = await open();
+      let opened = false;
+      try {
+        opened = await open();
+      } catch {
+        // A native URL handler can reject. Keep its error out of the alert.
+      }
       if (opened || !current()) return;
-      Alert.alert(t(label), t("common.linkFailed"), [
+      const message = t("common.linkFailed");
+      Alert.alert(t(label), fallbackAddress ? message + "\n\n" + fallbackAddress : message, [
         { text: t("common.cancel"), style: "cancel" },
         { text: t("common.retry"), onPress: () => {
-          if (active.current === request) return openWithRetry(label, open);
+          if (active.current === request) return openWithRetry(label, open, fallbackAddress);
         } },
       ]);
     } finally {

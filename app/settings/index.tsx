@@ -531,9 +531,12 @@ export default function SettingsScreen() {
               title={t("settings.helpSupport")}
               subtitle="support@yulalab.com"
               subtitleLtr
-              onPress={() => Linking.openURL("mailto:support@yulalab.com").catch(() => {
-                Alert.alert(t("common.error"), "support@yulalab.com");
-              })}
+              onPress={() =>
+                openWithRetry("settings.helpSupport", async () => {
+                  await Linking.openURL("mailto:support@yulalab.com");
+                  return true;
+                }, "support@yulalab.com")
+              }
             />
             <MoreRow
               icon="description"
