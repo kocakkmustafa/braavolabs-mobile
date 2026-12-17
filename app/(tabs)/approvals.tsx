@@ -7,7 +7,7 @@ import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
 import { approvalAccessDenied, useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
 import { api, type Approval, type JobReceipt } from "../../lib/api";
 import {
-  INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, normalizeApprovalDetails, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
+  INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, rejectedHistory, normalizeApprovalDetails, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
   type InboxApprovalGroup, type InboxBucket, type InboxRun,
 } from "../../lib/inboxModel";
 import {
@@ -27,6 +27,7 @@ import {
   type ApprovalCardKind,
   type ApprovalExpiry,
 } from "../../lib/decisionQueue";
+import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
 import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -42,10 +43,11 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { useT, errorMessage } from "../../lib/i18n";
 
-type Load<T> =
+type Load<T, Cursor = string> =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; data: T; cursor: string | null; more: boolean; moreError: boolean; paged?: boolean };
+  | { status: "ready"; data: T; cursor: Cursor | null; more: boolean; moreError: boolean; paged?: boolean };
+type HistoryCursor = { regular: string | null; expired: string | null };
 type HistoryStatus = "APPROVED" | "REJECTED";
 type ReceiptState = { status: "loading" } | { status: "none" } | { status: "error" } | { status: "ready"; receipt: JobReceipt };
 
@@ -86,7 +88,9 @@ export default function ApprovalsScreen() {
   const closedIds = closed?.generation === sessionGeneration ? closed.ids : [];
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>("APPROVED");
-  const [history, setHistory] = useState<Load<Approval[]>>({ status: "loading" });
+  const [historyState, setHistory] = useState<Load<Approval[], HistoryCursor> & { generation?: number }>({ status: "loading" });
+  const history = historyState.status === "ready" && historyState.generation !== sessionGeneration
+    ? { status: "error" as const } : historyState;
   const runsSeq = useRef(0);
   const groupsSeq = useRef(0);
   const historySeq = useRef(0);
@@ -193,26 +197,34 @@ export default function ApprovalsScreen() {
     }
   }, [token, sessionGeneration, groups, reconcile, pendingOnly]);
 
-  const loadHistory = useCallback(async (status: HistoryStatus, cursor: string | null) => {
-    if (!token) return;
+  const loadHistory = useCallback(async (status: HistoryStatus, cursor: HistoryCursor | null) => {
+    if (!token || getAuthSessionSnapshot().generation !== sessionGeneration) return;
     const seq = ++historySeq.current;
+    const current = () => seq === historySeq.current && getAuthSessionSnapshot().generation === sessionGeneration;
+    const previous = cursor && history.status === "ready" ? history.data : [];
     if (cursor) setHistory((p) => (p.status === "ready" ? { ...p, more: true, moreError: false } : p));
     try {
-      // Flat list: array body, next cursor in the X-Next-Cursor header.
-      const page = await api.listApprovalsPage(token, status, cursor);
-      if (seq !== historySeq.current) return;
-      setHistory((p) => ({
-        status: "ready",
-        data: cursor && p.status === "ready" ? mergeById(p.data, page.approvals) : page.approvals,
-        cursor: page.nextCursor,
-        more: false,
-        moreError: false,
-      }));
+      // Page both authorized streams independently. Never restart an exhausted stream.
+      const includeExpiry = APPROVAL_EXPIRY_HISTORY && status === "REJECTED";
+      const [page, expiry] = await Promise.all([
+        !cursor || cursor.regular ? api.listApprovalsPage(token, status, cursor?.regular ?? null) : null,
+        includeExpiry && (!cursor || cursor.expired) ? api.listApprovalsPage(token, "EXPIRED", cursor?.expired ?? null) : null,
+      ]);
+      if (!current()) return;
+      const regular = page?.nextCursor ?? null;
+      const expired = expiry?.nextCursor ?? null;
+      const rows = page?.approvals ?? [];
+      setHistory({
+        status: "ready", generation: sessionGeneration,
+        data: includeExpiry ? rejectedHistory(previous, rows, expiry?.approvals ?? []) : mergeById(previous, rows),
+        cursor: regular || expired ? { regular, expired } : null,
+        more: false, moreError: false,
+      });
     } catch {
-      if (seq !== historySeq.current) return;
-      setHistory((p) => (p.status === "ready" ? (cursor ? { ...p, more: false, moreError: true } : p) : { status: "error" }));
+      if (!current()) return;
+      setHistory((p) => (p.status === "ready" && cursor ? { ...p, more: false, moreError: true } : { status: "error" }));
     }
-  }, [token]);
+  }, [token, sessionGeneration, history]);
 
   const load = useCallback(async (reset: boolean) => {
     await Promise.all([loadRuns(tab, null), loadGroups(null, reset)]);
@@ -236,6 +248,7 @@ export default function ApprovalsScreen() {
   const openHistory = () => {
     const next = !historyOpen;
     setHistoryOpen(next);
+    if (!next) historySeq.current++;
     if (next) {
       setHistory({ status: "loading" });
       void loadHistory(historyStatus, null);
@@ -449,7 +462,7 @@ export default function ApprovalsScreen() {
                   <Skeleton height={90} radius={radii.md} />
                 ) : history.status === "error" ? (
                   <ConnErrorCard title={t("inbox.historyErrorTitle")} body={t("inbox.errorBody")} onRetry={() => void loadHistory(historyStatus, null)} />
-                ) : history.data.length === 0 ? (
+                ) : history.data.length === 0 && !history.cursor ? (
                   <GlassCard padding={0}>
                     <EmptyState
                       icon={historyStatus === "APPROVED" ? "verified_user" : "block"}
@@ -900,7 +913,7 @@ function ApprovalCard({
                 color: approval.status === "APPROVED" ? colors.text3 : colors.errorTone,
               }}
             >
-              {approval.status === "APPROVED" ? `✓ ${t("approvals.approved")}` : `■ ${t("approvals.rejected")}`}
+              {approval.status === "EXPIRED" ? t("approvals.expired") : approval.status === "APPROVED" ? `✓ ${t("approvals.approved")}` : `■ ${t("approvals.rejected")}`}
             </Text>
           </View>
         )}

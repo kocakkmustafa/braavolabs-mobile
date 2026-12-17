@@ -69,6 +69,31 @@ describe("mobile approvals screen (actual source)", () => {
     expect(find(h, (n: any) => n.props?.approval?.id === "x")).toBeUndefined();
   });
 
+  it.each(["EXPIRED", "REJECTED"])("continues only the remaining %s cursor and keeps expiry across pages", async remaining => {
+    const requests: string[] = [];
+    h.api.listApprovalsPage = async (_: string, status: string, cursor: string | null) => {
+      requests.push(status + ":" + cursor);
+      if (status === "APPROVED") return { approvals: [], nextCursor: null };
+      return {
+        approvals: [hist("x", status)],
+        nextCursor: status === remaining && !cursor ? "more" : null,
+      };
+    };
+    await rejected();
+    h.loadMore();
+    await tick(); h.render();
+    expect(requests).toEqual(["APPROVED:null", "REJECTED:null", "EXPIRED:null", remaining + ":more"]);
+    const page = h.states.find((s: any) => s?.data?.[0]?.id === "x");
+    expect(page.data).toEqual([hist("x", "EXPIRED")]);
+    expect(page.cursor).toBeNull();
+  });
+
+  it("does not combine records for different runs", async () => {
+    h.history = { REJECTED: [hist("x", "REJECTED")], EXPIRED: [{ ...hist("x", "EXPIRED"), runId: "r2" }] };
+    await rejected();
+    expect(h.states.some((s: any) => s?.status === "error")).toBe(true);
+  });
+
   it("does not label a conflicting expiry response as a rejection", async () => {
     h.history = { REJECTED: [hist("x", "REJECTED")], EXPIRED: [hist("x", "PENDING")] };
     await rejected();

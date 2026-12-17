@@ -163,6 +163,22 @@ export function parseApprovalsFlat(raw: unknown, headerCursor: string | null): A
   return { approvals: checkApprovals(raw, "approvals"), nextCursor: headerCursor && headerCursor.length > 0 ? headerCursor : null };
 }
 
+// Expired approvals also remain in REJECTED. Never infer expiry from age,
+// a push, or absence from the pending queue.
+export function rejectedHistory(previous: Approval[], rejected: Approval[], expired: Approval[]): Approval[] {
+  const rows = new Map(previous.map(row => [row.id, row]));
+  for (const [status, page] of [["REJECTED", rejected], ["EXPIRED", expired]] as const) {
+    for (const row of page) {
+      const prior = rows.get(row.id);
+      if (row.status !== status || !row.id || !row.runId || (prior && prior.runId !== row.runId)) {
+        throw new InboxShapeError("approvals");
+      }
+      if (!prior || status === "EXPIRED") rows.set(row.id, row);
+    }
+  }
+  return [...rows.values()];
+}
+
 export function parseReceipt(raw: unknown): JobReceipt {
   if (!isObj(raw) || typeof raw.id !== "string" || typeof raw.runId !== "string" || typeof raw.outcome !== "string") {
     throw new InboxShapeError("receipt");

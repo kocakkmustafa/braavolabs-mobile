@@ -2,6 +2,8 @@ import type { Approval, ApprovalsPage } from "./inboxModel";
 
 // Separate from the decision queue rollout. Enable only after device review.
 export const APPROVAL_PUSH_DETAIL = false;
+// Requires the server's APPROVAL_EXPIRY_NOTIFICATIONS readback.
+export const APPROVAL_EXPIRY_HISTORY = false;
 
 export function validTarget(id: unknown): id is string {
   return typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
