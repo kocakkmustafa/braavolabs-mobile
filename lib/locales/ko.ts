@@ -333,6 +333,7 @@ const messages: Record<string, string> = {
   "dashboard.syncing": "동기화 중…",
   "dashboard.liveUpdated": "실시간 · {time} 업데이트",
   "dashboard.liveSyncing": "실시간 · 동기화 중…",
+  "dashboard.lockStatus": "이 화면을 보는 동안 잠금 화면에 건수 표시",
   "dashboard.kpiActiveRuns": "활성 실행",
   "dashboard.kpiSpend": "지출",
   "dashboard.kpiWorkspaces": "워크스페이스",

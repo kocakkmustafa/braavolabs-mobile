@@ -333,6 +333,7 @@ const messages: Record<string, string> = {
   "dashboard.syncing": "Sincronizzazione…",
   "dashboard.liveUpdated": "In tempo reale · aggiornato {time}",
   "dashboard.liveSyncing": "In tempo reale · sincronizzazione…",
+  "dashboard.lockStatus": "Mostra i conteggi nella schermata di blocco mentre sei qui",
   "dashboard.kpiActiveRuns": "Esecuzioni attive",
   "dashboard.kpiSpend": "Spesa",
   "dashboard.kpiWorkspaces": "Spazi di lavoro",

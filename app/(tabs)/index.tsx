@@ -60,6 +60,8 @@ import {
   homeDecideErrorKey,
   type ApprovalCardKind,
 } from "../../lib/decisionQueue";
+import { LockStatusControl } from "../../components/LockStatusControl";
+import type { LockSample } from "../../lib/lockStatus";
 import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
 
 // ─── KPI tile (2-col grid) ─────────────────────────────────────────────
@@ -595,6 +597,7 @@ export default function DashboardScreen() {
   const [activityUnavailable, setActivityUnavailable] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const approvalSeq = useRef(0);
+  const [lockSample, setLockSample] = useState<(LockSample & { generation: number }) | null>(null);
 
   // Approve/Deny spend money (or halt a pipeline), so confirm first —
   // the same guard the Approvals tab uses. A single mis-tap on the
@@ -626,6 +629,7 @@ export default function DashboardScreen() {
     // reports success/failure so we can surface an honest error state
     // instead of rendering happy empty states off missing data.
     const seq = ++approvalSeq.current;
+    const started = Date.now();
     const results = await Promise.all([
       api.health(token).catch(() => null),
       api.usage(token).catch(() => null),
@@ -676,7 +680,12 @@ export default function DashboardScreen() {
         }),
     ]);
     if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
-    const [metrics, consumption, costs, rows, activity, profile] = results;
+    const [metrics, consumption, costs, rows, activity, profile, runsOK, approvalsOK] = results;
+    if (!signal?.aborted) {
+      setLockSample(metrics && runsOK && approvalsOK ? {
+        generation: sessionGeneration, active: metrics.activeRuns, pending: metrics.pendingApprovals, started,
+      } : null);
+    }
     if (metrics) setHealth(metrics);
     if (consumption) setUsage(consumption);
     if (costs) setFinance(costs);
@@ -923,6 +932,10 @@ export default function DashboardScreen() {
             </View>
           </View>
         )}
+
+        {token && <LockStatusControl generation={sessionGeneration}
+          sample={lockSample?.generation === sessionGeneration ? lockSample : null}
+          refresh={() => { void fetchAll().catch(() => {}); }} />}
 
         {/* ── Live runs section ── */}
         {(loaded ? liveRuns.length > 0 : true) && (

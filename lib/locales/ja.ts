@@ -333,6 +333,7 @@ const ja: Record<string, string> = {
   "dashboard.syncing": "同期中…",
   "dashboard.liveUpdated": "ライブ · 更新：{time}",
   "dashboard.liveSyncing": "ライブ · 同期中…",
+  "dashboard.lockStatus": "この画面を開いている間、ロック画面に件数を表示",
   "dashboard.kpiActiveRuns": "アクティブな実行",
   "dashboard.kpiSpend": "支出",
   "dashboard.kpiWorkspaces": "ワークスペース",

@@ -80,7 +80,7 @@ function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
     Linking: { openSettings: calls.openSettings }, Notifications: { getPermissionsAsync: calls.permissions }, api,
     initials, currency, timeAgo: () => "fixture time", isCanonicalPaidPlan: () => false,
     radii: { sm: 8, lg: 16 }, Haptics: { selectionAsync: vi.fn(), impactAsync: vi.fn(), ImpactFeedbackStyle: { Light: "light" } },
-    ...Object.fromEntries(["View", "Text", "HelmetLogo", "StatusDot", "ScrollView", "Pressable", "RefreshControl", "MeshBackground", "BackHeader", "GlassCard", "Icon", "Toggle", "Skeleton", "SectLabel", "CompanyRow", "ActivityRow", "EmptyState", "ConnErrorCard", "StaleBanner", "ActiveRunRow", "ApprovalCard", "LinearGradient"].map(name => [name, name])),
+    ...Object.fromEntries(["View", "Text", "HelmetLogo", "StatusDot", "ScrollView", "Pressable", "RefreshControl", "MeshBackground", "BackHeader", "GlassCard", "Icon", "Toggle", "Skeleton", "SectLabel", "CompanyRow", "ActivityRow", "EmptyState", "ConnErrorCard", "StaleBanner", "ActiveRunRow", "LockStatusControl", "ApprovalCard", "LinearGradient"].map(name => [name, name])),
   } };
 }
 function renderHeader(props: Props, code = headerCode, platform = "ios") {
