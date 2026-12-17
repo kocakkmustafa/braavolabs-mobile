@@ -5,11 +5,17 @@ import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { devicePost, trustedDevices, TRUSTED_DEVICES, type DeviceView } from "../lib/trustedDevices";
 import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
+import { PairingReview, type ProvisionedPhone } from "./PairingReview";
 import { Button } from "./Button";
 
-export function TrustedDevices({ generation }: { generation: number }) {
+export function TrustedDevices({ generation, phone }: { generation: number; phone?: ProvisionedPhone }) {
   if (!TRUSTED_DEVICES || process.env.EXPO_PUBLIC_MOCK === "1") return null;
-  return <Panel key={generation} generation={generation} />;
+  return (
+    <>
+      {phone?.generation === generation && <PairingReview key={generation} phone={phone} />}
+      <Panel key={`devices-${generation}`} generation={generation} />
+    </>
+  );
 }
 
 function Panel({ generation }: { generation: number }) {
