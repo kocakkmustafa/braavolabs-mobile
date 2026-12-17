@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { deviceList, trustedDevices, TRUSTED_DEVICES, type DeviceView } from "./trustedDevices";
+import { setApiRefreshHook } from "./api";
+import { devicePost, deviceList, trustedDevices, TRUSTED_DEVICES, type DeviceView } from "./trustedDevices";
+
+vi.mock("./i18n", () => ({ getLocale: () => "en", t: (key: string) => key }));
 
 // backend-pairing #615 synthetic v1.json list and revoke.
 const phone = { deviceId: "phone1", keyId: "key1" };
@@ -75,4 +78,30 @@ describe("MOB-10 trusted device management", () => {
     expect(f.post).toHaveBeenCalledTimes(2);
     expect(f.state().phase).toBe("loading");
   });
+});
+
+it("uses authenticated v1 POST and does not replay revocation after refresh", async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json(list)).mockResolvedValueOnce(Response.json({}, { status: 401 }));
+  vi.stubGlobal("fetch", fetcher);
+  setApiRefreshHook(async () => "refreshed");
+  try {
+    let state!: DeviceView;
+    const leave = trustedDevices(devicePost(() => "fixture"), () => true, next => { state = next; });
+    await state.reload!();
+    state.rows![0]!.select();
+    await state.confirm!();
+    expect(state.phase).toBe("unknown");
+    expect(fetcher.mock.calls).toHaveLength(2);
+    for (const [index, action] of ["list", "revoke"].entries()) {
+      const [url, opts] = fetcher.mock.calls[index]!;
+      expect(url.endsWith("/device-pairing/v1/" + action)).toBe(true);
+      expect(opts.method).toBe("POST");
+      expect(opts.headers.Authorization).toBe("Bearer fixture");
+      expect(JSON.parse(opts.body)).toEqual(index === 0 ? {} : { ...phone, confirmed: true });
+    }
+    leave();
+  } finally {
+    setApiRefreshHook(null);
+    vi.unstubAllGlobals();
+  }
 });
