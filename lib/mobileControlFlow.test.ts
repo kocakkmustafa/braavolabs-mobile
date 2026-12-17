@@ -26,7 +26,7 @@ import { SUPPORTED_LOCALES, setLocale, t, errorMessage } from "./i18n";
 import * as panel from "./companyPanel";
 import * as protocol from "./companion";
 import * as relayChat from "./relayChat";
-import { companionMotion, companionMotionStatus, runMotion } from "./brandMotion";
+import { COMPANY_MASCOT, companionMotion, companionMotionStatus, runMotion } from "./brandMotion";
 import { isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey } from "./runStatus";
 import { currency } from "./format";
 
@@ -56,7 +56,7 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
-function fixture(screen: keyof typeof screens, opts: { consent?: string | null; timed?: boolean; diagnosis?: boolean } = {}) {
+function fixture(screen: keyof typeof screens, opts: { consent?: string | null; timed?: boolean; mascot?: boolean; diagnosis?: boolean } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
@@ -124,7 +124,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
       load = fn; pollEnabled = opts.enabled ?? true;
       return { refresh: () => fn().catch(() => {}) };
     },
-    api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
+    api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
     withOfflineFallback, useApprovalDecision, checkAnswer, ANSWER_MAX_CHARS,
@@ -1302,6 +1302,20 @@ describe("MOB-03 company controls", () => {
       month: { inputTokens: 0, outputTokens: 0 },
     }],
   });
+  it.each([undefined, true])("gates the idle panel mascot on an actual team (%s)", async mascot => {
+    const f = fixture("panel", { mascot });
+    const empty = page(2);
+    for (const e of empty.events) if (e.type === "panel-snapshot") e.agents = [];
+    vi.spyOn(api, "pollRelayEvents").mockResolvedValueOnce(page()).mockResolvedValueOnce(empty);
+    const marks = () => f.rerender().filter(n => n.type === "BrandMascot");
+    expect(marks()).toHaveLength(0);
+    await f.load();
+    expect(marks()).toHaveLength(mascot ? 1 : 0);
+    if (mascot) expect(marks()[0]?.props).toMatchObject({ state: "idle", size: 32 });
+    await f.load();
+    expect(marks()).toHaveLength(0);
+  });
+
   const company = async () => {
     const f = fixture("panel");
     const read = vi.spyOn(api, "pollRelayEvents").mockResolvedValueOnce(page());
