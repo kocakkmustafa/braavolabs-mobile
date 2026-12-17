@@ -55,3 +55,50 @@ describe.each(["index", "companies"])("%s workspace reads", tab => {
     h.unmount();
   });
 });
+
+describe.each(["index", "companies"])("%s workspace links", tab => {
+  const empty = (h: any) => h.find((n: any) => n.props?.title === "empty.workspaceTitle");
+  const refresh = async (h: any) => { await h.polls[0](); h.render(); };
+  const settle = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
+
+  it.each(["populated", "offline", "plan change", "same"])("scopes retries across a %s refresh", async change => {
+    const h = workspaceTab(tab);
+    const urls: string[] = [];
+    h.openUrl = async (url: string) => { urls.push(url); return false; };
+    await h.mount();
+    const action = empty(h).props.onAction;
+    action();
+    await settle();
+    const retry = h.alerts[0][2][1].onPress;
+    const list = h.api.listCompanies;
+    if (change === "populated") h.api.listCompanies = async () => [{ id: "one", name: "Synthetic" }];
+    if (change === "offline") h.api.listCompanies = async () => { throw new Error("offline"); };
+    if (change === "plan change") h.api.me = async () => ({ tenant: { plan: "INDIVIDUAL" } });
+    await refresh(h);
+    h.api.listCompanies = list;
+    await refresh(h);
+    await retry();
+    if (change !== "same") {
+      action();
+      await settle();
+      expect(urls).toHaveLength(1);
+      empty(h).props.onAction();
+    }
+    expect(urls).toEqual(Array(2).fill("https://app.braavolabs.com/dashboard"));
+    h.unmount();
+  });
+
+  it("drops a delayed failure after the empty screen disappears", async () => {
+    const h = workspaceTab(tab);
+    let finish!: (opened: boolean) => void;
+    h.openUrl = () => new Promise(resolve => { finish = resolve; });
+    await h.mount();
+    empty(h).props.onAction();
+    h.api.listCompanies = async () => [{ id: "one", name: "Synthetic" }];
+    await refresh(h);
+    finish(false);
+    await settle();
+    expect(h.alerts).toHaveLength(0);
+    h.unmount();
+  });
+});
