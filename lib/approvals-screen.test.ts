@@ -154,3 +154,59 @@ describe("mobile approvals screen (actual source)", () => {
     expect(h.states.some((s: any) => s?.status === "ready" && Array.isArray(s.data) && s.data.length === 0 && s.cursor === null)).toBe(true);
   });
 });
+
+describe("MOB-08 observed jobs", () => {
+  const stuck = { id: "r", bucket: "stuck", status: "RUNNING", state: "RUNNING" };
+  async function inbox(page: any, enabled = true) {
+    const h = screenHarness(resolve(process.cwd(), "app/(tabs)/approvals.tsx"), "mobile", "queue");
+    h.observations = enabled;
+    h.api.inboxRuns = async (_: string, bucket: string) => {
+      h.calls.push(["read", bucket]);
+      return bucket === "stuck" ? page : { runs: [], nextCursor: null };
+    };
+    await h.mount();
+    return h;
+  }
+
+  it("keeps the extra read off by default", async () => {
+    const h = await inbox(null, false);
+    await h.polls[0]();
+    expect(h.calls).not.toContainEqual(["read", "stuck"]);
+    expect(byTestId(h, "observed-stuck")).toBeUndefined();
+  });
+
+  it("keeps stuck jobs separate from decisions without predicting failure", async () => {
+    const h = await inbox({ runs: [stuck], nextCursor: null });
+    expect(byTestId(h, "observed-stuck").props.accessibilityLabel).toContain("1");
+    expect(h.card()).toBeDefined();
+    byTestId(h, "observed-stuck").props.onPress();
+    h.render(); await tick(); h.render();
+    expect(byName(h, "RunCard").props.outcome).toBeUndefined();
+    expect(h.postCount()).toBe(0);
+  });
+
+  it.each([{ runs: [stuck], nextCursor: "next" }, { runs: [stuck, stuck], nextCursor: null },
+    { runs: [{ ...stuck, bucket: null }], nextCursor: null }, { runs: [stuck] }])("does not invent totals %#", async page => {
+    const h = await inbox(page);
+    expect(byTestId(h, "observed-stuck")).toBeUndefined();
+  });
+
+  it.each(["account", "blur", "error"])("retires a previous count on %s", async cause => {
+    const h = await inbox({ runs: [stuck], nextCursor: null });
+    expect(byTestId(h, "observed-stuck")).toBeDefined();
+    if (cause === "account") h.session.generation++;
+    if (cause === "blur") h.blur();
+    if (cause === "error") {
+      h.api.inboxRuns = async () => { throw Error("offline"); };
+      await h.polls[0]();
+    }
+    h.render();
+    expect(byTestId(h, "observed-stuck")).toBeUndefined();
+  });
+
+  it.each(["FAILED", "PAUSED", "unknown"])("labels only an explicit terminal state %s", async state => {
+    const h = await inbox({ runs: [{ ...stuck, state, status: state }], nextCursor: null });
+    h.bucket("stuck"); h.render(); await tick(); h.render();
+    expect(byName(h, "RunCard").props.outcome).toBe(state === "FAILED" ? "inbox.state.FAILED" : undefined);
+  });
+});
