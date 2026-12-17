@@ -72,9 +72,25 @@ describe("G05 phone delegation review", () => {
     await f.intake.receive(qrText);
     f.view().confirm!();
     await vi.waitFor(() => expect(f.begin).toHaveBeenCalled());
-    expect(f.view().fingerprint).toBeUndefined();
+    expect(f.view()?.fingerprint).toBeUndefined();
     if (!why.startsWith("wrong")) expect(f.prove).not.toHaveBeenCalled();
     if (!why.startsWith("late")) expect(f.view().phase).toBe("error");
     f.leave();
   });
+});
+
+it("invalidates late proof and its dispatch guard on cancellation", async () => {
+  const f = setup();
+  let finish!: () => void;
+  f.prove.mockImplementation(() => new Promise(resolve => { finish = () => resolve({ intentId, fingerprint }); }));
+  await f.intake.receive(qrText);
+  f.view().confirm!();
+  await vi.waitFor(() => expect(f.prove).toHaveBeenCalled());
+  const eligible = f.prove.mock.calls[0][2];
+  expect(eligible()).toBe(true);
+  f.view().cancel();
+  expect(eligible()).toBe(false);
+  finish();
+  await Promise.resolve();
+  expect(f.view()).toBeNull();
 });
