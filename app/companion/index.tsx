@@ -1,10 +1,11 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { Redirect, useRouter } from "expo-router";
+import { Redirect, useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
-import { api, type RelaySession } from "../../lib/api";
+import { useFocusPoll } from "../../lib/useFocusPoll";
+import { api, ApiError, type RelaySession } from "../../lib/api";
 import { companionScopeKey, relayStatusTone } from "../../lib/companion";
 import { daemonChatHost, isDaemonChatSession, splitDaemonChatSessions } from "../../lib/relayChat";
 
@@ -26,7 +27,7 @@ import { EmptyState } from "../../components/EmptyState";
 
 
 
-function SessionRow({ session, onPress, chat = false }: { session: RelaySession; onPress: () => void; chat?: boolean }) {
+function SessionRow({ session, onPress, disabled, chat = false }: { session: RelaySession; disabled: boolean; onPress: () => void; chat?: boolean }) {
   const { colors } = useTheme();
   const TONE_COLOR: Record<ReturnType<typeof relayStatusTone>, string> = {
     cyan: colors.primary,
@@ -45,6 +46,8 @@ function SessionRow({ session, onPress, chat = false }: { session: RelaySession;
   return (
     <Pressable
       cssInterop={false}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
       onPress={() => {
         Haptics.selectionAsync();
         onPress();
@@ -52,7 +55,7 @@ function SessionRow({ session, onPress, chat = false }: { session: RelaySession;
       accessibilityRole="button"
       accessibilityLabel={`${chat ? `${t("relayChat.sectionTitle")}: ${title}` : title}, ${statusLabel}`}
       style={({ pressed }) => ({
-        opacity: pressed ? 0.7 : 1,
+        opacity: disabled ? 0.55 : pressed ? 0.7 : 1,
         flexDirection: "row",
         alignItems: "flex-start",
         gap: 11,
@@ -110,48 +113,73 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
-  const token = useAppStore((s) => s.token);
-
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const current = () => mounted.current && currentScope.current === scope;
-
+  const navigation = useNavigation();
+  const [owner] = useState(getAuthSessionSnapshot);
+  const mounted = useRef(false);
+  const confirmed = useRef<RelaySession[] | null>(null);
   const [sessions, setSessions] = useState<RelaySession[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!token || !current()) return;
-    const owner = getAuthSessionSnapshot();
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const unsubscribe = navigation.addListener("blur", () => {
+      confirmed.current = null;
+      setLoaded(false);
+      setRefreshing(false);
+    });
+    return () => { mounted.current = false; confirmed.current = null; unsubscribe(); };
+  }, [navigation]);
+
+  const current = useCallback(() => mounted.current && navigation.isFocused() &&
+    currentScope.current === scope && isAuthSessionCurrent(owner), [navigation, currentScope, scope, owner]);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const token = getAuthSessionSnapshot().token;
+    if (!token || !current() || signal?.aborted) return;
     try {
-      const res = await api.listRelaySessions(token);
-      if (!current() || !isAuthSessionCurrent(owner)) return;
-      setSessions(res.sessions);
+      const res = await api.listRelaySessions(token, { signal });
+      if (!current() || signal?.aborted) return;
+      const ids = new Set<string>();
+      if (!Array.isArray(res.sessions)) throw new ApiError(502, t("common.serverError"));
+      for (const row of res.sessions) {
+        if (typeof row?.sessionId !== "string" || !/^[a-zA-Z0-9_-]+$/.test(row.sessionId) ||
+            ids.has(row.sessionId) || (row.label != null && typeof row.label !== "string") ||
+            (row.surface !== "cli" && row.surface !== "desktop") ||
+            (row.status !== "active" && row.status !== "ended")) {
+          throw new ApiError(502, t("common.serverError"));
+        }
+        ids.add(row.sessionId);
+      }
+      const rows = res.sessions.slice();
+      confirmed.current = rows;
+      setSessions(rows);
       setLoadError(null);
     } catch (e) {
-      if (!current() || !isAuthSessionCurrent(owner)) return;
-      // Keep the last-good list, but do not present an outage as an empty account.
+      if (!current() || signal?.aborted) return;
+      confirmed.current = null;
+      // Keep transient failures readable, but never retain a denied list.
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setSessions([]);
       setLoadError(errorMessage(e));
+      throw e; // Let the foreground poll apply its bounded retry delay.
     } finally {
-      if (current() && isAuthSessionCurrent(owner)) setLoaded(true);
+      if (current() && !signal?.aborted) setLoaded(true);
     }
-  }, [token]);
+  }, [current, t]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { refresh } = useFocusPoll(load, { intervalMs: 10000 });
 
   const onRefresh = useCallback(async () => {
     if (!current()) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setRefreshing(true);
-    await load();
+    await refresh();
     if (current()) setRefreshing(false);
-  }, [load]);
+  }, [current, refresh]);
 
   const openSession = (s: RelaySession) => {
-    if (!current()) return;
+    if (!current() || confirmed.current !== sessions) return;
     // Labels/cwd are fetched under the detail screen's current owner. Daemon
     // chat sessions open the chat view, which needs the label for its host
     // name; the raw feed stays reachable from its header (Activity).
@@ -178,7 +206,7 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
           }
         >
-          {loadError && sessions.length > 0 ? (
+          {loaded && loadError && sessions.length > 0 ? (
             <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>
               {loadError}
             </Text>
@@ -195,7 +223,7 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
                 title={loadError ? t("common.error") : t("companion.emptyTitle")}
                 description={loadError ?? t("companion.emptyDesc")}
                 actionLabel={loadError ? t("common.retry") : undefined}
-                onAction={loadError ? load : undefined}
+                onAction={loadError ? refresh : undefined}
               />
               {loadError ? null : (
                 <Text
@@ -238,7 +266,7 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
               </View>
               {[...chats, ...others].map((s, i) => (
                 <View key={s.sessionId} style={i === chats.length && chats.length > 0 ? { marginTop: 18 } : undefined}>
-                  <SessionRow session={s} chat={i < chats.length} onPress={() => openSession(s)} />
+                  <SessionRow disabled={!!loadError} session={s} chat={i < chats.length} onPress={() => openSession(s)} />
                 </View>
               ))}
             </>

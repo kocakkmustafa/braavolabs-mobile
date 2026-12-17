@@ -1028,6 +1028,16 @@ describe("MOB-03 focused session list", () => {
     expect(f.push.mock.calls).toEqual([["/companion/new"]]);
   });
 
+  it.each([null, { sessionId: "../bad" }, { sessionId: "x", label: {} }])("survives a malformed recovery page %#", async row => {
+    const f = await list();
+    fetcher.mockResolvedValueOnce(ok({ sessions: [row] }));
+    await f.load();
+    expect(f.row()?.props.disabled).toBe(true);
+    fetcher.mockResolvedValueOnce(page("fixed"));
+    await f.load();
+    expect(f.row()?.props.session.sessionId).toBe("fixed");
+  });
+
   it.each([401, 403])("clears previously readable sessions on %i", async status => {
     const f = await list();
     vi.spyOn(api, "listRelaySessions").mockRejectedValueOnce(new ApiError(status, "denied"));
