@@ -552,6 +552,10 @@ function StaleBanner({ onRetry }: { onRetry: () => void }) {
 
 // ─── MAIN SCREEN ─────────────────────────────────────────────────────────────
 
+function validRunId(id: unknown): id is string {
+  return typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+}
+
 export default function DashboardScreen() {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -569,8 +573,18 @@ export default function DashboardScreen() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [me, setMe] = useState<UserMe | null>(null);
-  const [liveRuns, setLiveRuns] = useState<Run[]>([]);
+  const [runPage, setRunPage] = useState<{ generation: number; rows: Run[] } | null>(null);
+  const liveRuns = runPage?.generation === sessionGeneration ? runPage.rows : [];
+  // Revoke detached links as each response arrives, even before React paints
+  // or slower dashboard requests finish.
+  const runLinks = useRef<Run[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
+  const approvalLinks = useRef<Approval[]>([]);
+  const publishApprovals = useCallback((rows: Approval[]) => {
+    approvalLinks.current = rows;
+    setApprovals(rows);
+  }, []);
+
   // BRA-539 (flag on): ids the server closed with a 409 "Approval expired"; the 15 s poll must not reopen them.
   const closed = useRef({ generation: sessionGeneration, ids: new Set<string>() });
   const [loaded, setLoaded] = useState(false);
@@ -588,7 +602,7 @@ export default function DashboardScreen() {
   const cards = loaded && approvals.length && approvalGeneration === sessionGeneration
     ? homeApprovalCards(approvals, Date.now(), 3) : [];
   const { prepareDecision, reconcile, pendingOnly } = useTabApprovalDecision(cards.map(c => c.approval), {
-    onSettled: (id) => setApprovals((prev) => prev.filter((a) => a.id !== id)),
+    onSettled: (id) => publishApprovals(approvalLinks.current.filter((a) => a.id !== id)),
     onBlocked: (reason) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
@@ -597,7 +611,7 @@ export default function DashboardScreen() {
       if (DECISION_QUEUE_V2 && decideFailureKind(e) === "expired") {
         if (closed.current.generation !== sessionGeneration) closed.current = { generation: sessionGeneration, ids: new Set() };
         closed.current.ids.add(id);
-        setApprovals((prev) => prev.map((a) => (a.id === id ? { ...a, status: "EXPIRED" as const } : a)));
+        publishApprovals(approvalLinks.current.map((a) => (a.id === id ? { ...a, status: "EXPIRED" as const } : a)));
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       // BRA-322 (any flag state): the server's 409 answers become one clear message; anything else keeps its own text.
@@ -627,8 +641,21 @@ export default function DashboardScreen() {
       api.me(token).then(profile => profile?.tenant?.plan?.trim() ? profile : null).catch(() => null),
       api
         .listRuns(token, 10, 0)
-        .then(d => d.runs.filter(r => r.status === "RUNNING").slice(0, 5))
-        .catch(() => null),
+        .then(d => {
+          if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return false;
+          const rows = d.runs.filter(r => r.status === "RUNNING" && validRunId(r.id) &&
+            d.runs.filter(other => other.id === r.id).length === 1).slice(0, 3);
+          runLinks.current = rows;
+          setRunPage({ generation: sessionGeneration, rows });
+          return true;
+        })
+        .catch((error: unknown) => {
+          if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration && approvalAccessDenied(error)) {
+            runLinks.current = [];
+            setRunPage(null);
+          }
+          return false;
+        }),
       api
         .listApprovals(token, "PENDING")
         .then((list) => {
@@ -636,26 +663,25 @@ export default function DashboardScreen() {
           const pending = pendingOnly(list ?? []);
           const rows = DECISION_QUEUE_V2 ? pending.map((a) => (closed.current.generation === sessionGeneration && closed.current.ids.has(a.id) ? { ...a, status: "EXPIRED" as const } : a)) : pending;
           reconcile(homeApprovalCards(rows, Date.now(), 3).map(c => c.approval));
-          setApprovals(rows);
+          publishApprovals(rows);
           setApprovalGeneration(sessionGeneration);
           return true;
         })
         .catch((error: unknown) => {
           if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration && approvalAccessDenied(error)) {
             reconcile([]);
-            setApprovals([]);
+            publishApprovals([]);
           }
           return false;
         }),
     ]);
     if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
-    const [metrics, consumption, costs, rows, activity, profile, runs] = results;
+    const [metrics, consumption, costs, rows, activity, profile] = results;
     if (metrics) setHealth(metrics);
     if (consumption) setUsage(consumption);
     if (costs) setFinance(costs);
     if (activity) setLogs(activity);
     setActivityUnavailable(!activity);
-    if (runs) setLiveRuns(runs);
     // Decide onboarding from the same refresh, never from a previous plan.
     updateLinkContext(rows?.length === 0 && profile ? profile.tenant.plan : null);
     if (rows) setCompanies(rows);
@@ -667,7 +693,7 @@ export default function DashboardScreen() {
     if (okCount === 0) throw new Error("Braavolabs API unreachable");
     // Manual refreshes bypass the poll timer. Stamp only the applied result.
     if (!signal?.aborted) setLastUpdated(new Date());
-  }, [token, sessionGeneration, reconcile, pendingOnly, updateLinkContext]);
+  }, [token, sessionGeneration, reconcile, pendingOnly, updateLinkContext, publishApprovals]);
 
   useFocusPoll(fetchAll, { intervalMs: 15000 });
 
@@ -922,6 +948,7 @@ export default function DashboardScreen() {
                   key={run.id}
                   run={run}
                   onPress={() => {
+                    if (!isCurrentVisit() || runLinks.current !== liveRuns) return;
                     Haptics.selectionAsync();
                     router.push(`/runs/${run.id}`);
                   }}
@@ -946,7 +973,11 @@ export default function DashboardScreen() {
                   expiryKey={homeExpiryKey(flags)}
                   onApprove={kind === "decide" ? handleApprove : undefined}
                   onDeny={kind === "decide" ? handleDeny : undefined}
-                  onOpen={() => router.push(`/runs/${appr.runId}`)}
+                  onOpen={() => {
+                    if (!isCurrentVisit() || approvalLinks.current !== approvals || !validRunId(appr.runId) ||
+                        approvals.filter(row => row.id === appr.id).length !== 1) return;
+                    router.push(`/runs/${appr.runId}`);
+                  }}
                 />
               );
             })}

@@ -63,3 +63,92 @@ it("does not count a superseded poll as fresh or overwrite current metrics", asy
   expect(h.find((n: any) => n.type?.name === "StaleBanner")).toBeDefined();
   h.unmount();
 });
+
+async function details(runId = "live", target = "answer") {
+  const h = dashboard();
+  h.row = { ...h.row, type: "INPUT", runId: target };
+  h.api.listRuns = async () => ({ runs: [{ id: runId, status: "RUNNING" }] });
+  await h.mount();
+  h.run = () => h.find((n: any) => n.props?.run);
+  h.links = () => {
+    const run = h.run().props.onPress;
+    const answer = h.card().props.onOpen;
+    return () => { run(); answer(); };
+  };
+  h.routes = () => h.calls.filter(([op]: string[]) => op === "push").map(([, path]: string[]) => path);
+  return h;
+}
+
+it.each(["blur", "refocus", "account", "unmount"])("retires both dashboard detail links on %s", async reason => {
+  const h = await details();
+  const open = h.links();
+  if (reason === "account") h.session.generation++;
+  if (reason === "unmount") h.unmount();
+  if (reason === "blur" || reason === "refocus") {
+    h.focused = false;
+    h.blur();
+    h.focused = reason === "refocus";
+  }
+  open();
+  expect(h.routes()).toEqual([]);
+  h.render();
+  if (reason === "account") expect(h.run()).toBeUndefined();
+  if (reason === "refocus") {
+    h.links()();
+    expect(h.routes()).toEqual(["/runs/live", "/runs/answer"]);
+  }
+});
+
+it("revokes replaced targets before slow metrics settle and before repaint", async () => {
+  const h = await details();
+  const open = h.links();
+  let finish!: () => void;
+  h.api.health = () => new Promise(resolve => { finish = () => resolve({}); });
+  h.api.listRuns = async () => ({ runs: [{ id: "next", status: "RUNNING" }] });
+  h.row = { ...h.row, runId: "changed" };
+  const poll = h.polls[0]();
+  await Promise.resolve();
+  await Promise.resolve();
+  open();
+  finish();
+  await poll;
+  h.render();
+  open();
+  h.links()();
+  expect(h.routes()).toEqual(["/runs/next", "/runs/changed"]);
+});
+
+it("never routes malformed dashboard path segments", async () => {
+  const h = await details("../settings", "other?x");
+  h.run()?.props.onPress();
+  h.card().props.onOpen();
+  expect(h.routes()).toEqual([]);
+});
+
+it("keeps cached links offline but clears both on access denial", async () => {
+  const h = await details();
+  h.api.listRuns = h.api.listApprovals = offline;
+  await h.polls[0]();
+  h.render();
+  const open = h.links();
+  open();
+  h.api.listRuns = h.api.listApprovals = async () => { throw { status: 403 }; };
+  await h.polls[0]();
+  open();
+  h.render();
+  expect(h.run()).toBeUndefined();
+  expect(h.card()).toBeUndefined();
+  expect(h.routes()).toEqual(["/runs/live", "/runs/answer"]);
+});
+
+it("does not route duplicate run or approval IDs", async () => {
+  const h = await details();
+  const run = { id: "live", status: "RUNNING" };
+  h.api.listRuns = async () => ({ runs: [run, run] });
+  h.api.listApprovals = async () => [h.row, { ...h.row, runId: "other" }];
+  await h.polls[0]();
+  h.render();
+  expect(h.run()).toBeUndefined();
+  h.card()?.props.onOpen();
+  expect(h.routes()).toEqual([]);
+});
