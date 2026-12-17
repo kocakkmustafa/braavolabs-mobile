@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, Text } from "react-native";
+import { useNavigation } from "expo-router";
+import { claimAudio } from "../lib/audioOwner";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
+import { useLayoutEffect, useRef, useState } from "react";
+import { AppState, Platform, Pressable, Text } from "react-native";
 import { Svg, Path, Rect } from "react-native-svg";
 import { useLocale, useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
@@ -11,8 +14,61 @@ import { loadVoiceModules, speakText, startDictation, type DictationError } from
  */
 const voice = loadVoiceModules(Platform.OS);
 
-/** Only one answer is read at a time: the reading card registers how to reset itself. */
-let resetReading: (() => void) | null = null;
+function useAudioSession() {
+  const navigation = useNavigation();
+  const [busy, setBusy] = useState(false);
+  const live = useRef<{ cancel(): void; stop?: () => void; draft?: string } | null>(null);
+  const generation = useAppStore(state => state.sessionGeneration);
+  useLayoutEffect(() => () => live.current?.cancel(), [navigation, generation]);
+
+  function begin() {
+    const owner = getAuthSessionSnapshot();
+    const focused = () => navigation.isFocused() && AppState.currentState === "active";
+    if (!owner.token || owner.generation !== generation || !focused() || live.current) return;
+    const lease = claimAudio();
+    if (!lease) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let draining = false;
+    const session = {
+      draft: undefined as string | undefined,
+      stop: undefined as (() => void) | undefined,
+      cancel: () => finish(true),
+      finish: () => finish(false),
+      signal,
+      current: () => live.current === session && focused() && isAuthSessionCurrent(owner),
+      drain: (stop: () => void | Promise<void>) => {
+        draining = true;
+        try { void Promise.resolve(stop()).then(lease.release).catch(() => {}); } catch { /* fail closed */ }
+      },
+      abortMic: () => {
+        draining = true;
+        try { if (voice.recognition) lease.abortMic(voice.recognition); } catch { /* wait for native end */ }
+      },
+    };
+    live.current = session;
+    setBusy(true);
+    const blur = navigation.addListener("blur", session.cancel);
+    const background = AppState.addEventListener("change", next => {
+      if (next !== "active") session.cancel();
+    });
+    const auth = useAppStore.subscribe(() => {
+      if (!isAuthSessionCurrent(owner)) session.cancel();
+    });
+    function finish(cancel: boolean) {
+      if (live.current !== session) return;
+      live.current = null;
+      blur();
+      background.remove();
+      auth();
+      setBusy(false);
+      if (cancel) controller.abort();
+      if (!draining) lease?.release();
+    }
+    return session;
+  }
+  return { live, busy, begin };
+}
 
 function IconMic({ color }: { color: string }) {
   return (
@@ -33,10 +89,10 @@ export function MicButton({ draft, onDraft, disabled, onError }: {
   const { colors } = useTheme();
   const t = useT();
   const locale = useLocale();
-  const [listening, setListening] = useState(false);
-  const session = useRef<{ stop(): void } | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; session.current?.stop(); }, []);
+  const { live, busy: listening, begin } = useAudioSession();
+  useLayoutEffect(() => {
+    if (live.current && (disabled || draft !== live.current.draft)) live.current.cancel();
+  }, [draft, disabled, live]);
   if (!voice.recognition) return null;
   const recognition = voice.recognition;
 
@@ -44,18 +100,32 @@ export function MicButton({ draft, onDraft, disabled, onError }: {
     kind === "denied" ? t("voice.denied") : kind === "unavailable" ? t("voice.unavailable") : t("voice.failed", { detail });
 
   const toggle = async () => {
-    if (listening) { session.current?.stop(); return; }
-    setListening(true);
-    const s = await startDictation(recognition, locale, draft, {
-      onText: (text) => { if (mounted.current) onDraft(text); },
-      onEnd: (error) => {
-        session.current = null;
-        if (!mounted.current) return;
-        setListening(false);
-        if (error && error.kind !== "no-speech") onError?.(message(error.kind, error.detail));
-      },
-    });
-    if (s.started) session.current = s;
+    if (live.current) {
+      try {
+        if (live.current.stop) live.current.stop();
+        else live.current.cancel();
+      } catch { live.current?.cancel(); }
+      return;
+    }
+    if (disabled) return;
+    const session = begin();
+    if (!session) return;
+    session.draft = draft;
+    try {
+      const result = await startDictation(recognition, locale, draft, {
+        onText: text => {
+          if (!session.current()) return;
+          session.draft = text;
+          onDraft(text);
+        },
+        onEnd: error => {
+          const valid = session.current();
+          session.finish();
+          if (valid && error && error.kind !== "no-speech") onError?.(message(error.kind, error.detail));
+        },
+      }, session.signal, session.abortMic);
+      if (result.started && session.current()) session.stop = result.stop;
+    } catch { session.cancel(); }
   };
 
   return (
@@ -82,22 +152,19 @@ export function SpeakButton({ text }: { text: string }) {
   const { colors } = useTheme();
   const t = useT();
   const locale = useLocale();
-  const [reading, setReading] = useState(false);
-  const mounted = useRef(true);
-  useEffect(() => () => {
-    mounted.current = false;
-    if (resetReading === reset) { resetReading = null; void voice.speech?.stop(); }
-  }, []);
-  // Stable per instance so the cleanup above can compare it.
-  const reset = useRef(() => { if (mounted.current) setReading(false); }).current;
+  const { live, busy: reading, begin } = useAudioSession();
+  useLayoutEffect(() => () => live.current?.cancel(), [text, live]);
   if (!voice.speech || !text.trim()) return null;
   const speech = voice.speech;
 
   const toggle = async () => {
-    if (reading) { await speech.stop(); reset(); resetReading = null; return; }
-    resetReading?.();
-    resetReading = reset;
-    if (await speakText(speech, text, locale, () => { reset(); if (resetReading === reset) resetReading = null; })) setReading(true);
+    if (live.current) { live.current.cancel(); return; }
+    const session = begin();
+    if (!session) return;
+    session.signal.addEventListener("abort", () => session.drain(() => speech.stop()), { once: true });
+    try {
+      if (!await speakText(speech, text, locale, session.finish, session.signal)) session.finish();
+    } catch { session.cancel(); }
   };
 
   return (

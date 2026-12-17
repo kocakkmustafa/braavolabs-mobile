@@ -17,7 +17,7 @@ function fakeRecognition(o: { granted?: boolean; onDevice?: boolean; available?:
     supportsOnDeviceRecognition: () => o.onDevice ?? true,
     start: vi.fn((opts: unknown) => { started.push(opts); }),
     stop: vi.fn(() => emit("end", null)),
-    abort: vi.fn(),
+    abort: vi.fn(() => emit("end", null)),
     addListener: (event: string, cb: Listener) => {
       (listeners[event] ??= []).push(cb);
       return { remove: () => { listeners[event] = listeners[event].filter(l => l !== cb); } };
