@@ -211,9 +211,41 @@ describe("actual Chat and Settings closures keep their original session", () => 
     const before = app.useAppStore.getState();
     screen.openURL.mockRejectedValueOnce(new Error("synthetic no mail handler"));
     await settingsRow(screen.rerender(), "settings.helpSupport")!.onPress();
-    expect(screen.alert).toHaveBeenCalledExactlyOnceWith("common.error", "support@yulalab.com");
+    expect(screen.alert).toHaveBeenCalledExactlyOnceWith("settings.helpSupport", "common.linkFailed\n\nsupport@yulalab.com", [
+      { text: "common.cancel", style: "cancel" },
+      { text: "common.retry", onPress: expect.any(Function) },
+    ]);
+    const retry = screen.alert.mock.calls[0][2][1].onPress;
+    await retry();
+    await retry();
+    expect(screen.openURL.mock.calls).toEqual([["mailto:support@yulalab.com"], ["mailto:support@yulalab.com"]]);
     expect(screen.openExternalUrl).not.toHaveBeenCalled();
     expect(app.useAppStore.getState()).toBe(before);
+  });
+
+  it.each(["blur", "login", "unmount"])("drops delayed mail failures and duplicate taps on %s", async boundary => {
+    const screen = render("SettingsScreen");
+    const gate = deferred<void>();
+    screen.openURL.mockReturnValueOnce(gate.promise);
+    const row = settingsRow(screen.rerender(), "settings.helpSupport")!;
+    const pending = Promise.all([row.onPress(), row.onPress()]);
+    if (boundary === "blur") screen.blur();
+    else if (boundary === "login") signIn("B");
+    else screen.unmount();
+    gate.reject(new Error("synthetic mail error"));
+    await pending;
+    expect(screen.alert).not.toHaveBeenCalled();
+    expect(screen.openURL).toHaveBeenCalledOnce();
+  });
+
+  it("expires the mail retry after leaving Settings", async () => {
+    const screen = render("SettingsScreen");
+    screen.openURL.mockRejectedValueOnce(new Error("synthetic mail error"));
+    await settingsRow(screen.rerender(), "settings.helpSupport")!.onPress();
+    const retry = screen.alert.mock.calls[0][2][1].onPress;
+    screen.blur();
+    await retry();
+    expect(screen.openURL).toHaveBeenCalledOnce();
   });
 
   it.each(["success", "failure"] as const)("drops stale A chat %s without appending to B or clearing B", async outcome => {
