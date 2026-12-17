@@ -487,6 +487,39 @@ describe("workflow refresh recovery", () => {
     expect(f.state[0]).toEqual([]);
   });
 
+  it("retires a pending run before a denied list renders and releases its busy state", async () => {
+    const f = fixture();
+    const pending = deferred<typeof f.fresh>();
+    f.api.getPipeline.mockImplementationOnce(() => pending.promise);
+    const attempt = f.press();
+    expect(f.api.getPipeline).toHaveBeenCalledOnce();
+    f.api.listPipelines.mockRejectedValueOnce(new ApiError(403, "denied"));
+    await f.poll();
+    pending.resolve(f.fresh);
+    await attempt;
+    expect(f.api.triggerRun).not.toHaveBeenCalled();
+    await f.press();
+    expect(f.api.getPipeline).toHaveBeenCalledOnce();
+    await f.poll();
+    expect(f.buttons(f.rerender()).every(button => !button.props.disabled)).toBe(true);
+  });
+
+  it("starts one refresh on repeated retry taps and releases the spinner", async () => {
+    const f = fixture();
+    f.api.finance.mockRejectedValueOnce(new ApiError(500, "private"));
+    await f.poll();
+    const retry = f.rerender().find(n => n.props.action === t("common.retry"))!.props.onAction as () => Promise<void>;
+    const delayed = deferred<typeof f.pipelines>();
+    f.api.listPipelines.mockReturnValueOnce(delayed.promise);
+    const taps = Promise.all([retry(), retry()]);
+    expect(f.api.listPipelines).toHaveBeenCalledTimes(2);
+    expect(f.state[4]).toBe(true);
+    delayed.resolve(f.pipelines);
+    await taps;
+    expect(f.state[4]).toBe(false);
+    expect(f.api.triggerRun).not.toHaveBeenCalled();
+  });
+
   it.each(["superseded", "session"])("ignores a late %s read", async mode => {
     const f = fixture();
     const delayed = deferred<typeof f.pipelines>();
