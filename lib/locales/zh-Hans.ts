@@ -203,6 +203,8 @@ const messages: Record<string, string> = {
   "drawer.settings": "设置",
   "drawer.menuA11y": "打开菜单",
   "drawer.closeA11y": "关闭菜单",
+  "pair.scan": "扫描配对二维码",
+  "pair.scanFailed": "扫描失败。请重试或粘贴链接。",
   "pair.start": "配对此手机",
   "pair.waiting": "请在此粘贴电脑上的完整配对链接。",
   "pair.consent": "发送公钥和设备标识符以供验证吗？仅在你本人发起配对时继续。",

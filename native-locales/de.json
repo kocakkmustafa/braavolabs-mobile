@@ -1,5 +1,6 @@
 {
   "ios": {
+    "NSCameraUsageDescription": "Braavolabs verwendet die Kamera nur, wenn du einen QR-Code zum Koppeln scannen möchtest.",
     "NSMicrophoneUsageDescription": "Braavolabs nutzt das Mikrofon nur, während du eine Nachricht diktierst.",
     "NSSpeechRecognitionUsageDescription": "Braavolabs wandelt dein Diktat mit der Spracherkennung des Telefons in Text um – auf dem Gerät, wenn dein Telefon das unterstützt."
   }

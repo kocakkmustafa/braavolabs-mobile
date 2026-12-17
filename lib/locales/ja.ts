@@ -203,6 +203,8 @@ const ja: Record<string, string> = {
   "drawer.settings": "設定",
   "drawer.menuA11y": "メニューを開く",
   "drawer.closeA11y": "メニューを閉じる",
+  "pair.scan": "ペアリング用QRコードをスキャン",
+  "pair.scanFailed": "スキャンできません。再試行するかリンクを貼り付けてください。",
   "pair.start": "このスマートフォンをペアリング",
   "pair.waiting": "パソコンのペアリングリンク全体をここに貼り付けてください。",
   "pair.consent": "公開鍵とデバイスIDを確認のため送信しますか？自分で開始した場合のみ進んでください。",

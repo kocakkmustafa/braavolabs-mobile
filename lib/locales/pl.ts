@@ -203,6 +203,8 @@ const messages: Record<string, string> = {
   "drawer.settings": "Ustawienia",
   "drawer.menuA11y": "Otwórz menu",
   "drawer.closeA11y": "Zamknij menu",
+  "pair.scan": "Zeskanuj kod QR parowania",
+  "pair.scanFailed": "Nie udało się zeskanować. Spróbuj ponownie lub wklej link.",
   "pair.start": "Sparuj ten telefon",
   "pair.waiting": "Wklej tutaj cały link parowania z komputera.",
   "pair.consent": "Wysłać klucz publiczny i identyfikatory urządzenia do weryfikacji? Kontynuuj tylko po samodzielnym rozpoczęciu parowania.",

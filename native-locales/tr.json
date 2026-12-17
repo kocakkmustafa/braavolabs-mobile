@@ -1,5 +1,6 @@
 {
   "ios": {
+    "NSCameraUsageDescription": "Braavolabs kamerayı yalnızca eşleştirme QR kodunu taramayı seçtiğinde kullanır.",
     "NSMicrophoneUsageDescription": "Braavolabs mikrofonu yalnızca bir mesajı dikte ederken kullanır.",
     "NSSpeechRecognitionUsageDescription": "Braavolabs diktenizi telefonun konuşma tanımasıyla metne çevirir; telefonunuz destekliyorsa cihaz üzerinde."
   }

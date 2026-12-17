@@ -1,5 +1,6 @@
 {
   "ios": {
+    "NSCameraUsageDescription": "仅在您选择扫描配对二维码时，Braavolabs 才会使用相机。",
     "NSMicrophoneUsageDescription": "Braavolabs 仅在你听写消息时使用麦克风。",
     "NSSpeechRecognitionUsageDescription": "Braavolabs 使用手机的语音识别把你的听写转成文字；手机支持时在设备上完成。"
   }
