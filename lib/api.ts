@@ -990,6 +990,7 @@ export interface RunStepDetail {
 export const RUN_LOCATION = false;
 
 export interface RunDetail {
+  costAttribution?: unknown;
   executionHost?: "server" | "unknown";
   id: string;
   status: string;

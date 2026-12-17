@@ -1,3 +1,4 @@
+import { observedSources, RUN_COST_ATTRIBUTION } from "../../lib/costSources";
 import type { ThemeColors } from "../../lib/palette";
 import { announceCommand } from "../../lib/announceCommand";
 import { useTheme } from "../../lib/useTheme";
@@ -462,23 +463,23 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const loadInFlight = useRef(false);
   const stopInFlight = useRef(false);
   const stopRevision = useRef(0);
-  const [serverUntil, setServerUntil] = useState(0);
-  const locationVisit = useRef(0);
+  const [observedUntil, setObservedUntil] = useState(0);
+  const observationVisit = useRef(0);
   const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const invalidateLocation = useCallback(() => {
-    locationVisit.current++;
+  const invalidateObservations = useCallback(() => {
+    observationVisit.current++;
     clearTimeout(expiry.current);
-    setServerUntil(0);
+    setObservedUntil(0);
   }, []);
   const currentRun = useRef<RunDetail | null>(null);
 
   useLayoutEffect(() => {
     mounted.current = true;
-    const background = RUN_LOCATION ? AppState.addEventListener("change", state => {
-      if (state !== "active") invalidateLocation();
+    const background = (RUN_LOCATION || RUN_COST_ATTRIBUTION) ? AppState.addEventListener("change", state => {
+      if (state !== "active") invalidateObservations();
     }) : null;
     const unsubscribe = navigation.addListener("blur", () => {
-      invalidateLocation();
+      invalidateObservations();
       setAnswerVisit(++blurRevision.current);
     });
     const stopListening = decisions.subscribe(approvalId => {
@@ -488,14 +489,14 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       refreshAnswers(value => value + 1);
     });
     return () => { mounted.current = false; clearTimeout(expiry.current); background?.remove(); unsubscribe(); stopListening(); };
-  }, [navigation, decisions, invalidateLocation]);
+  }, [navigation, decisions, invalidateObservations]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!token || !id || loadInFlight.current) return;
     loadInFlight.current = true;
-    const visit = locationVisit.current;
+    const visit = observationVisit.current;
     const started = Date.now();
-    const observing = RUN_LOCATION && navigation.isFocused() && AppState.currentState === "active";
+    const observing = (RUN_LOCATION || RUN_COST_ATTRIBUTION) && navigation.isFocused() && AppState.currentState === "active";
     const owner = getAuthSessionSnapshot();
     const revision = stopRevision.current;
     const valid = () => revision === stopRevision.current && isAuthSessionCurrent(owner) && !signal?.aborted;
@@ -506,18 +507,17 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       const now = Date.now();
       const until = started + 60_000;
       if (observing && mounted.current && navigation.isFocused() && AppState.currentState === "active" &&
-          visit === locationVisit.current && r.id === id && r.status === "RUNNING" &&
-          r.executionHost === "server" && now >= started && now < until) {
+          visit === observationVisit.current && r.id === id && now >= started && now < until) {
         clearTimeout(expiry.current);
-        setServerUntil(until);
-        expiry.current = setTimeout(() => setServerUntil(0), until - now);
-      } else invalidateLocation();
+        setObservedUntil(until);
+        expiry.current = setTimeout(() => setObservedUntil(0), until - now);
+      } else invalidateObservations();
       currentRun.current = r;
       setRun(r);
       setLoadError(null);
     } catch (e) {
       if (!valid()) return;
-      invalidateLocation();
+      invalidateObservations();
       // Keep progress on transient outages. A lost resource or final auth failure
       // retires pending prompts even if a retry later returns the same question.
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
@@ -540,7 +540,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       loadInFlight.current = false;
       if (valid()) setLoaded(true);
     }
-  }, [token, id, navigation, invalidateLocation]);
+  }, [token, id, navigation, invalidateObservations]);
 
   useEffect(() => {
     load();
@@ -555,6 +555,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     setRefreshing(false);
   }, [load]);
 
+  const fresh = observedUntil > Date.now();
+  const sources = RUN_COST_ATTRIBUTION && fresh ? observedSources(run?.costAttribution) : [];
   const isLive = run ? isLiveRunStatus(run.status) : false;
   const canStop = run ? isStoppableRunStatus(run.status) : false;
   const isRunning = run?.status === "RUNNING";
@@ -635,6 +637,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
             if (currentRun.current?.id === runId) {
               currentRun.current = { ...currentRun.current, status: result.status };
             }
+            invalidateObservations();
             setRun((current) => current?.id === runId ? { ...current, status: result.status } : current);
             if (sameVisit()) {
               announceCommand(t(runStatusLabelKey(result.status)));
@@ -874,9 +877,21 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           />
         ) : (
           <>
-            {RUN_LOCATION && run.status === "RUNNING" && serverUntil > Date.now() ? (
+            {RUN_LOCATION && fresh && run.status === "RUNNING" && run.executionHost === "server" ? (
               <Text style={{ color: colors.textPrimary, marginBottom: 12 }}>{t("runDetail.onServer")}</Text>
             ) : null}
+            {sources.length > 0 && (
+              <View style={{ gap: 6, marginBottom: 12 }}>
+                <Text style={{ color: colors.textPrimary }}>{t("runDetail.observed")}</Text>
+                {sources.map(({ model, keySource, payer }, index) => (
+                  <Text key={index} style={{ color: colors.textMuted }}>
+                    {model === "unknown" ? t("status.unknown") : model}
+                    {" · "}{t(keySource === "byok-default" ? "runDetail.defaultKey" : keySource === "byok-fallback" ? "runDetail.fallbackKey" : "status.unknown")}
+                    {" · "}{t(payer === "tenant" ? "runDetail.workspacePayer" : "status.unknown")}
+                  </Text>
+                ))}
+              </View>
+            )}
             {/* Run-level error */}
             {run.error ? (
               <GlassCard
