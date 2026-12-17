@@ -156,3 +156,37 @@ describe("Approval field mapping (description / amountUsd / metadata)", () => {
     expect(() => parseReceipt({})).toThrow(InboxShapeError);
   });
 });
+
+describe("authorized push target", () => {
+  it.each(["PENDING", "EXPIRED"])("finds exact %s card beyond the first page", async status => {
+    const api = await loadApi();
+    const { findApprovalTarget } = await import("./approvalTarget");
+    const fetcher = vi.mocked(fetch);
+    if (status === "EXPIRED") fetcher.mockResolvedValueOnce(jsonRes([]));
+    fetcher.mockResolvedValueOnce(jsonRes([{ ...approvalRow, status, id: "other" }], { "X-Next-Cursor": "a&b" }))
+      .mockResolvedValueOnce(jsonRes([{ ...approvalRow, status }]));
+    expect(await findApprovalTarget("ap1", (s, c) => api.listApprovalsPage("tok", s, c, 100), () => true))
+      .toEqual({ ...approvalRow, status });
+    expect(fetcher.mock.calls.at(-1)![0]).toContain(`/approvals?status=${status}&limit=100&cursor=a%26b`);
+  });
+
+  it.each(["duplicate", "wrong status", "unsafe run", "cycle", "denied"])("rejects %s", async reason => {
+    const { findApprovalTarget } = await import("./approvalTarget");
+    const read = vi.fn(async () => {
+      if (reason === "denied") throw new Error("403");
+      const row = { ...approvalRow, status: reason === "wrong status" ? "APPROVED" : "PENDING",
+        runId: reason === "unsafe run" ? "../x" : "run" };
+      return parseApprovalsFlat(reason === "cycle" ? [] : reason === "duplicate" ? [row, row] : [row], "same");
+    });
+    await expect(findApprovalTarget("ap1", read, () => true)).rejects.toThrow();
+    expect(read).toHaveBeenCalledTimes(reason === "cycle" ? 2 : 1);
+  });
+
+  it("drops a late match and stops paging after session loss", async () => {
+    const { findApprovalTarget } = await import("./approvalTarget");
+    let current = true;
+    const read = vi.fn(async () => { current = false; return parseApprovalsFlat([approvalRow], "more"); });
+    expect(await findApprovalTarget("ap1", read, () => current)).toBeNull();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+});

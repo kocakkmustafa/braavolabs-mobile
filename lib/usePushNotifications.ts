@@ -7,6 +7,7 @@ import { useLocale } from "./i18n";
 import {
   resolvePushTokenForSession,
   resolveNotificationRoute,
+  launchTap,
   syncPushToken,
   refreshAndroidChannelLabels,
   queuePushLocaleSync,
@@ -108,6 +109,10 @@ export function usePushNotifications() {
   // store at tap time (NOT closure-captured), so the latest session
   // state always wins even if the user signed out a moment ago.
   useEffect(() => {
+    let active = true;
+    const owner = getAuthSessionSnapshot();
+    if (owner.generation !== generation) return;
+    launchTap.generation ??= generation;
     function navigateIfAuthed(data: Record<string, unknown> | undefined) {
       // Read live state — closure-captured authToken would let a stale
       // value sneak through right after sign-out.
@@ -125,6 +130,8 @@ export function usePushNotifications() {
 
     const sub = Notifications.addNotificationResponseReceivedListener(
       (response) => {
+        if (!active || !isAuthSessionCurrent(owner)) return;
+        launchTap.handled = true;
         const data = response.notification.request.content.data as
           | Record<string, unknown>
           | undefined;
@@ -135,8 +142,10 @@ export function usePushNotifications() {
     // Handle the case where the app cold-starts from a tap — the
     // listener above doesn't fire for the initial response, we need
     // getLastNotificationResponseAsync.
-    Notifications.getLastNotificationResponseAsync()
+    if (launchTap.generation === generation && !launchTap.handled) void Notifications.getLastNotificationResponseAsync()
       .then((response) => {
+        if (!active || launchTap.handled || !isAuthSessionCurrent(owner)) return;
+        launchTap.handled = true;
         if (!response) return;
         const data = response.notification.request.content.data as
           | Record<string, unknown>
@@ -147,6 +156,6 @@ export function usePushNotifications() {
         /* Soft-fail — a missing cold-start response is the common case. */
       });
 
-    return () => sub.remove();
-  }, [router]);
+    return () => { active = false; sub.remove(); };
+  }, [router, generation]);
 }

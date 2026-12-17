@@ -636,7 +636,7 @@ function ApprovalCard({
       }}
     >
       <View style={{ padding: 16 }}>
-        {showActions ? (
+        {showActions && !expired ? (
           <Text
             accessibilityLabel={t("approvals.awaitingDecision")}
             style={{ fontSize: 12.5, fontFamily: "Inter_600SemiBold", color: colors.approval, marginBottom: 8 }}
@@ -1039,3 +1039,5 @@ function ConnErrorCard({ title, body, onRetry }: { title: string; body: string; 
     </GlassCard>
   );
 }
+
+export { ApprovalCard };
