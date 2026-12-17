@@ -11,6 +11,7 @@ export function createVoiceTurn(
   speaker: SpeechModule,
   current: () => boolean,
   onDraft: (text: string) => void,
+  onStage?: (stage: "reading" | "listening" | "closed") => void,
 ) {
   let phase: "idle" | "permission" | "reading" | "listening" | "closed" = "idle";
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -29,6 +30,7 @@ export function createVoiceTurn(
     const lease = owner;
     owner = null;
     if (!lease) return;
+    onStage?.("closed");
     if (!interrupted) return lease.release();
     if (previous === "reading") {
       try { void Promise.resolve(speaker.stop()).then(lease.release).catch(() => {}); } catch { /* native teardown */ }
@@ -49,6 +51,7 @@ export function createVoiceTurn(
   function listen(lang: string) {
     if (!valid("reading")) return;
     phase = "listening";
+    onStage?.("listening");
     clearTimeout(timer);
     timer = setTimeout(cancel, 30_000);
     try {
@@ -71,9 +74,9 @@ export function createVoiceTurn(
   async function start(answer: string, locale: string, consent: boolean) {
     if (consent !== true || !valid("idle")) return;
     const words = speakable(answer);
-    if (!words) return;
+    if (!words) { onStage?.("closed"); return; }
     owner = claimAudio();
-    if (!owner) return;
+    if (!owner) { onStage?.("closed"); return; }
     phase = "permission";
     timer = setTimeout(cancel, 90_000);
     try {
@@ -82,6 +85,7 @@ export function createVoiceTurn(
       if (!valid("permission") || permission.granted !== true) return cancel();
       const language = speechLang(locale);
       phase = "reading";
+      onStage?.("reading");
       const interrupted = () => { if (phase === "reading") close(false); };
       speaker.speak(words, { language, onDone: () => listen(language), onStopped: interrupted, onError: interrupted });
     } catch { cancel(); }

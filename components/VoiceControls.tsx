@@ -1,3 +1,5 @@
+import { HandsFree } from "./HandsFree";
+import { HANDS_FREE } from "../lib/handsFree";
 import { useNavigation } from "expo-router";
 import { claimAudio } from "../lib/audioOwner";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
@@ -148,7 +150,7 @@ export function MicButton({ draft, onDraft, disabled, onError }: {
   );
 }
 
-export function SpeakButton({ text }: { text: string }) {
+export function SpeakButton({ text, handsFree }: { text: string; handsFree?: { generation: number; onDraft(value: string): void } }) {
   const { colors } = useTheme();
   const t = useT();
   const locale = useLocale();
@@ -168,17 +170,22 @@ export function SpeakButton({ text }: { text: string }) {
   };
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={reading ? t("voice.stopSpeaking") : t("voice.speak")}
-      accessibilityState={{ selected: reading }}
-      onPress={() => void toggle()}
-      hitSlop={8}
-      style={{ alignSelf: "flex-start", paddingVertical: 4 }}
-    >
-      <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: reading ? colors.primary : colors.textFaint }}>
-        {reading ? t("voice.stopSpeaking") : t("voice.speak")}
-      </Text>
-    </Pressable>
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={reading ? t("voice.stopSpeaking") : t("voice.speak")}
+        accessibilityState={{ selected: reading }}
+        onPress={() => void toggle()}
+        hitSlop={8}
+        style={{ alignSelf: "flex-start", paddingVertical: 4 }}
+      >
+        <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: reading ? colors.primary : colors.textFaint }}>
+          {reading ? t("voice.stopSpeaking") : t("voice.speak")}
+        </Text>
+      </Pressable>
+      {HANDS_FREE && handsFree && voice.recognition && (
+        <HandsFree key={handsFree.generation} text={text} mic={voice.recognition} speech={speech} {...handsFree} />
+      )}
+    </>
   );
 }

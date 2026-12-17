@@ -278,3 +278,26 @@ describe("actual Ask model picker and source flows", () => {
     expect(f.pickerProps().selection).toEqual(pairB);
   });
 });
+
+it("SOH-02 offers only the latest reply, preserves edited drafts and never sends on transfer", () => {
+  app.useAppStore.getState().setChatMessages([
+    { id: "a", role: "assistant", text: "older", at: 1 },
+    { id: "b", role: "assistant", text: "latest", at: 2 },
+  ]);
+  const f = fixture();
+  const entries = () => nodes(f.render()).filter(n => n.type === "SpeakButton" && n.props.handsFree);
+  expect(entries()).toHaveLength(1);
+  const latest = entries()[0];
+  expect(latest.props.text).toBe("latest");
+  latest.props.handsFree.onDraft("reviewed");
+  expect(f.input().props.value).toBe("reviewed");
+  expect(entries()).toHaveLength(0);
+  f.setDraft("edited");
+  latest.props.handsFree.onDraft("late");
+  expect(f.input().props.value).toBe("edited");
+  signIn("B");
+  f.render();
+  latest.props.handsFree.onDraft("private");
+  expect(f.input().props.value).toBe("");
+  expect(fetcher).not.toHaveBeenCalled();
+});

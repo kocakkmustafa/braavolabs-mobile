@@ -319,7 +319,13 @@ export default function ChatScreen() {
                   {/* Apple 1.2 / Play AI-GC: a VISIBLE reporting affordance per
                       answer, using the same component + reason enum as run
                       output — a long-press-only path is not discoverable. */}
-                  <SpeakButton text={m.text} />
+                  <SpeakButton text={m.text} handsFree={!busy && !draft && aiConsentAt && m === messages[messages.length - 1]
+                    ? { generation: sessionGeneration, onDraft: value => {
+                        if (!inFlight.current && getAuthSessionSnapshot().generation === sessionGeneration) {
+                          setDraft(current => current || value);
+                        }
+                      } }
+                    : undefined} />
                   <ReportOutputRow target={`chat:${m.id}`} />
                 </View>
               ) : (
