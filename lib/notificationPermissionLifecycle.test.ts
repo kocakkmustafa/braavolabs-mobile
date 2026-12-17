@@ -656,3 +656,50 @@ describe("notification tap ownership", () => {
     expect(hook.router.push.mock.calls).toEqual(reason === "newer tap" ? [["/runs/fresh"]] : []);
   });
 });
+
+describe("MOB-09 notification preference recovery", () => {
+  const prefs = { approvals: false, risks: true, runs: false, drafts: true };
+  it.each(["offline", "partial"])("never enables guessed preferences after a %s read", async failure => {
+    const read = vi.spyOn(client.api, "getNotificationPrefs");
+    if (failure === "offline") read.mockRejectedValueOnce(new Error("offline"));
+    else read.mockResolvedValueOnce({ approvals: false } as typeof prefs);
+    read.mockResolvedValueOnce(prefs);
+    const screen = mount("NotificationsSettings");
+    await flush();
+    const view = screen.view();
+    expect(view.toggles.some(node => !node.props.disabled)).toBe(false);
+    const retry = elements(view.tree).find(node => node.props.accessibilityLabel === "common.retry");
+    expect(retry).toBeDefined();
+    retry!.props.onPress();
+    await flush();
+    expect(screen.view().toggles.map(node => node.props.value)).toEqual(Object.values(prefs));
+  });
+
+  it("coalesces rapid writes and verifies saved values against the server", async () => {
+    const write = deferred<{ success: boolean }>();
+    const save = vi.spyOn(client.api, "updateNotificationPrefs").mockReturnValueOnce(write.promise);
+    const read = vi.spyOn(client.api, "getNotificationPrefs").mockResolvedValue(prefs);
+    const screen = mount("NotificationsSettings"); await flush();
+    const toggle = screen.view().toggles[0].props.onValueChange;
+    toggle(true); toggle(true);
+    expect(save).toHaveBeenCalledTimes(1);
+    write.resolve({ success: true }); await flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.view().toggles[0].props.value).toBe(false);
+    expect(elements(screen.view().tree).some(n => n.props.accessibilityRole === "alert")).toBe(true);
+  });
+
+  it.each(["account", "unmount", "denied"])("ignores detached toggles after %s", async reason => {
+    const save = vi.spyOn(client.api, "updateNotificationPrefs");
+    const screen = mount("NotificationsSettings"); await flush();
+    const toggle = screen.view().toggles[0].props.onValueChange;
+    if (reason === "account") signIn("B");
+    if (reason === "unmount") screen.unmount();
+    if (reason === "denied") {
+      native.getPermissionsAsync.mockResolvedValue({ status: "denied" });
+      screen.appState("active"); await flush();
+    }
+    toggle(false);
+    expect(save).not.toHaveBeenCalled();
+  });
+});
