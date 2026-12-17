@@ -397,7 +397,12 @@ function DaemonChatScreen() {
         setDraft(parsed.wire);
         return;
       }
-      void refresh();
+      if (outcome.result?.success !== true) {
+        setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true } : x)));
+        if (canAct()) setNotice(t("companion.commandUnknown"));
+        return;
+      }
+      if (canAct()) void refresh();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
       setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true } : x)));
@@ -418,7 +423,12 @@ function DaemonChatScreen() {
         if (!canStop()) throw new Error();
         return api.sendRelayCommand(token, sessionId, killCommand(), { ...opts, canReplayAfterRefresh: canStop });
       });
-      if (outcome.ran && canAct()) {
+      if (outcome.ran && canStop()) {
+        if (outcome.result?.success !== true) {
+          setNotice(t("companion.commandUnknown"));
+          return;
+        }
+        setNotice(null);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         void refresh();
       }
