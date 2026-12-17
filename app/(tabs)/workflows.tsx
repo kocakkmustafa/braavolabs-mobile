@@ -109,14 +109,19 @@ function WorkflowsScreen() {
     return () => { invalidate(); unsubscribe(); };
   }, [navigation, aiConsentAt]);
 
-  useLayoutEffect(() => {
-    visibleRows.current = pipelines;
+  // Revoke detached actions when the result arrives, before React paints it.
+  const syncRows = useCallback((rows: Pipeline[]) => {
+    visibleRows.current = rows;
     const pending = triggerInFlight.current;
-    if (pending && !pipelines.some(p => p.id === pending.id && p.companyId === pending.companyId)) {
+    if (pending && !rows.some(p => p.id === pending.id && p.companyId === pending.companyId)) {
       pending.valid = false;
     }
+  }, []);
+
+  useLayoutEffect(() => {
+    syncRows(pipelines);
     return () => { visibleRows.current = null; };
-  }, [pipelines]);
+  }, [pipelines, syncRows]);
 
   const sequence = useRef(0);
   const [pipelineError, setPipelineError] = useState(false);
@@ -130,14 +135,25 @@ function WorkflowsScreen() {
     await Promise.all([
       api.listPipelines(token).then(rows => {
         if (!current()) return;
-        if (Array.isArray(rows)) setPipelines(rows);
-        setPipelineError(!Array.isArray(rows));
+        if (!Array.isArray(rows)) {
+          setPipelineError(true);
+          return;
+        }
+        // A quick-run target must be unambiguous. Never choose one of
+        // two records with the same route ID, even across workspaces.
+        const unique = new Map<string, Pipeline | null>();
+        for (const row of rows) {
+          if (typeof row?.id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(row.id)) continue;
+          unique.set(row.id, unique.has(row.id) ? null : row);
+        }
+        const valid = [...unique.values()].filter((row): row is Pipeline => row !== null);
+        syncRows(valid);
+        setPipelines(valid);
+        setPipelineError(rows.length > 0 && valid.length === 0);
       }).catch(error => {
         if (!current()) return;
         if (denied(error)) {
-          // Retire detached quick-run callbacks before React commits the removal.
-          visibleRows.current = [];
-          if (triggerInFlight.current) triggerInFlight.current.valid = false;
+          syncRows([]);
           setPipelines([]);
         }
         setPipelineError(true);
@@ -155,6 +171,7 @@ function WorkflowsScreen() {
           seen.add(row.id);
           return true;
         });
+        runRows.current = rows;
         setRuns(rows);
         setRunError(data.runs.length > 0 && rows.length === 0);
       }).catch(error => {
@@ -179,7 +196,7 @@ function WorkflowsScreen() {
       }),
     ]);
     if (current()) setLoaded(true);
-  }, [token, owner]);
+  }, [token, owner, syncRows]);
 
   useFocusPoll(load, { intervalMs: 12000 });
 
@@ -197,13 +214,17 @@ function WorkflowsScreen() {
     }
   }, [load, navigation, owner]);
 
+  const currentPipeline = useCallback((row: Pipeline) =>
+    visit === latestVisit.current && navigation.isFocused() &&
+    isAuthSessionCurrent(owner) && visibleRows.current?.includes(row),
+  [visit, navigation, owner]);
+
   // List payloads may omit company state. Revalidate before each dispatch,
   // including a cloud retry after the user has considered the offline prompt.
   const triggerPipelineRun = useCallback(
     async (p: Pipeline) => {
       const { id, companyId } = p;
-      if (!id || !companyId || triggerInFlight.current || !navigation.isFocused() ||
-          !isAuthSessionCurrent(owner) || !visibleRows.current?.includes(p)) return;
+      if (!id || !companyId || triggerInFlight.current || !currentPipeline(p)) return;
       // Apple 5.1.2(i): explicit consent before a run can send workspace
       // data to a third-party AI provider.
       const consent = useAppStore.getState().aiConsentAt;
@@ -265,7 +286,7 @@ function WorkflowsScreen() {
         if (visibleRows.current) setTriggeringId(null);
       }
     },
-    [navigation, owner, router, setConsentSheetVisible, t],
+    [currentPipeline, navigation, owner, router, setConsentSheetVisible, t],
   );
 
   // Was `status === RUNNING|ACTIVE`, which no endpoint ever sends — the
@@ -345,6 +366,7 @@ function WorkflowsScreen() {
                 <WorkflowRow
                   key={p.id}
                   onPress={() => {
+                    if (!currentPipeline(p)) return;
                     Haptics.selectionAsync();
                     router.push(`/workflows/${p.id}`);
                   }}

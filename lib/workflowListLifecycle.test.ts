@@ -636,3 +636,32 @@ describe("workflow row ownership", () => {
     expect(f.push).toHaveBeenCalledExactlyOnceWith("/workflows/q");
   });
 });
+
+it.each(["removed", "duplicate", "moved"])("retires a %s quick-run before the next React commit", async change => {
+  const f = fixture();
+  const pending = deferred<typeof f.fresh>();
+  f.api.getPipeline.mockImplementationOnce(() => pending.promise);
+  const attempt = f.press();
+  const [p, q] = f.pipelines;
+  f.api.listPipelines.mockResolvedValue(change === "removed" ? [q]
+    : change === "duplicate" ? [p, p, q] : [{ ...p, companyId: "other" }, q]);
+  await f.poll();
+  pending.resolve(f.fresh);
+  await attempt;
+  expect(f.api.triggerRun).not.toHaveBeenCalled();
+  const open = f.nodes.find(n => n.type === "WorkflowRow")!.props.onPress as () => void;
+  open();
+  expect(f.push).not.toHaveBeenCalled();
+  await f.press();
+  expect(f.api.getPipeline).toHaveBeenCalledOnce();
+});
+
+it("expires a removed run immediately on the read result", async () => {
+  const f = fixture();
+  f.state[0] = [];
+  f.state[1] = [{ id: "old", status: "COMPLETED" }];
+  const open = f.rerender().find(n => n.type === "WorkflowRow")!.props.onPress as () => void;
+  await f.poll();
+  open();
+  expect(f.push).not.toHaveBeenCalled();
+});
