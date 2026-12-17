@@ -1,10 +1,10 @@
 import { useTheme } from "../../../lib/useTheme";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useNavigation, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { useAppStore } from "../../../lib/store";
-import { api, type SessionEvent } from "../../../lib/api";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../../lib/store";
+import { api, ApiError, type SessionEvent } from "../../../lib/api";
 import {
   mergeSessionEvents,
   nextPollAfter,
@@ -29,7 +29,7 @@ import {
   type StatusMarkTone,
 } from "../../../lib/companyPanel";
 import { buildDaemonChatView, canSendChat, type LocalChatEntry } from "../../../lib/relayChat";
-import { getSent, hydrateSent, subscribeSent, updateSent } from "../../../lib/relayChatStorage";
+import { getSent, hydrateSent, isSentHydrated, subscribeSent, updateSent } from "../../../lib/relayChatStorage";
 import { withOfflineFallback } from "../../../lib/offlineFallback";
 import { useFocusPoll } from "../../../lib/useFocusPoll";
 import { timeAgo, timeUntil } from "../../../lib/timeAgo";
@@ -82,12 +82,20 @@ function SectionTitle({ children }: { children: string }) {
   );
 }
 
-export default function CompanyPanelScreen() {
+export default function CompanyPanelRoute() {
+  const { id } = useLocalSearchParams();
+  const generation = useAppStore(s => s.sessionGeneration);
+  return <CompanyPanelScreen key={JSON.stringify([generation, id])} />;
+}
+
+function CompanyPanelScreen() {
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string; label?: string; from?: string }>();
-  const sessionId = params.id;
+  const sessionId = typeof params.id === "string" && /^[a-zA-Z0-9_-]+$/.test(params.id) ? params.id : "";
+  const navigation = useNavigation();
+  const [owner] = useState(getAuthSessionSnapshot);
   const token = useAppStore((s) => s.token);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
@@ -101,35 +109,80 @@ export default function CompanyPanelScreen() {
   const [sending, setSending] = useState(false);
   const afterRef = useRef(0);
   const pollingRef = useRef(false);
+  const sendingRef = useRef(false);
+  const [hydrated, setHydrated] = useState(() => isSentHydrated(sessionId));
+  const [denied, setDenied] = useState(false);
+  const [confirmed, setConfirmed] = useState<number | null>(null);
+  const revision = useRef(0);
+  const mounted = useRef(false);
+  const closed = useRef(false);
+  const retire = useCallback(() => {
+    revision.current++;
+    setConfirmed(null);
+  }, []);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const off = navigation.addListener("blur", retire);
+    return () => { mounted.current = false; revision.current++; off(); };
+  }, [navigation, retire]);
+  const current = useCallback(() => mounted.current && navigation.isFocused() &&
+    isAuthSessionCurrent(owner), [navigation, owner]);
 
   useEffect(() => {
     if (!sessionId) return;
     const off = subscribeSent((id) => {
-      if (id === sessionId) setLocal(getSent(sessionId));
+      if (id === sessionId) {
+        setLocal(getSent(sessionId));
+        setHydrated(isSentHydrated(sessionId));
+      }
     });
     void hydrateSent(sessionId);
     return off;
   }, [sessionId]);
 
-  const poll = useCallback(async () => {
-    if (!token || !sessionId || pollingRef.current) return;
+  const poll = useCallback(async (signal?: AbortSignal) => {
+    if (!token || !sessionId || denied || ended || pollingRef.current || !current() || signal?.aborted) return;
+    const start = revision.current;
+    const valid = () => current() && revision.current === start && !signal?.aborted;
     pollingRef.current = true;
     try {
-      const result = await api.pollRelayEvents(token, sessionId, afterRef.current, { include: PANEL_INCLUDE });
-      afterRef.current = nextPollAfter(afterRef.current, result);
+      const result = await api.pollRelayEvents(token, sessionId, afterRef.current, { include: PANEL_INCLUDE, signal });
+      if (!valid()) return;
+      if (!Array.isArray(result.events) || !Number.isSafeInteger(result.lastSeq) ||
+          result.lastSeq < afterRef.current || typeof result.ended !== "boolean") throw new Error();
       const known = sanitizeSessionEvents(result.events);
-      if (known.length > 0) setEvents((prev) => mergeSessionEvents(prev, known));
+      // Never let an ambiguous page advance past a panel replacement.
+      const seen = new Set<number>();
+      for (const event of result.events) {
+        if (!Number.isSafeInteger(event?.seq) || event.seq <= afterRef.current ||
+            event.seq > result.lastSeq || seen.has(event.seq) || event.sessionId !== sessionId ||
+            (event.type === "panel-snapshot" && !known.includes(event))) throw new Error();
+        seen.add(event.seq);
+      }
+      afterRef.current = nextPollAfter(afterRef.current, result);
+      if (known.length > 0) setEvents(prev => mergeSessionEvents(prev, known));
       if (shouldStopPolling(result)) setEnded(true);
+      if (result.ended || known.some(e => e.type === "status" && e.state === "ended")) closed.current = true;
+      // Invalidate old controls before the replacement panel is rendered.
+      if (known.some(e => e.type !== "audit")) revision.current++;
+      setConfirmed(closed.current ? null : revision.current);
+      setLoadedOnce(true);
       setPollFailures(0);
-    } catch {
-      setPollFailures((n) => n + 1);
+    } catch (error) {
+      if (!valid()) return;
+      retire();
+      setPollFailures(n => n + 1);
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        setDenied(true);
+        setEvents([]);
+      }
+      throw error;
     } finally {
       pollingRef.current = false;
-      setLoadedOnce(true);
     }
-  }, [token, sessionId]);
+  }, [token, sessionId, denied, ended, current, retire]);
 
-  useFocusPoll(poll, { intervalMs: POLL_MS, enabled: Boolean(sessionId) && !ended });
+  useFocusPoll(poll, { intervalMs: POLL_MS, enabled: Boolean(sessionId) && !ended && !denied });
 
   const snapshot = useMemo(() => latestPanelSnapshot(events), [events]);
   const view = useMemo(() => buildDaemonChatView(events, local, { ended }), [events, local, ended]);
@@ -153,7 +206,9 @@ export default function CompanyPanelScreen() {
   };
 
   const runAction = async (action: CompanyAction) => {
-    if (!token || !sessionId || sending || ended) return;
+    const valid = () => current() && confirmed !== null && confirmed === revision.current && !closed.current;
+    if (!token || !sessionId || !snapshot || sendingRef.current || !hydrated || !valid() ||
+        getSent(sessionId).at(-1)?.id !== local.at(-1)?.id) return;
     const text = companyCommandText(action);
     if (!text) return;
     if (!canSendChat(view, ended, Date.now())) {
@@ -161,10 +216,11 @@ export default function CompanyPanelScreen() {
       return;
     }
     // Apple 5.1.2(i): same consent gate as every relay chat send.
-    if (aiConsentAt === null) {
+    if (aiConsentAt === null || useAppStore.getState().aiConsentAt === null) {
       setConsentSheetVisible(true);
       return;
     }
+    sendingRef.current = true;
     setSending(true);
     setNotice(null);
     const at = Date.now();
@@ -178,24 +234,45 @@ export default function CompanyPanelScreen() {
     updateSent(sessionId, (prev) => [...prev, entry]);
     Haptics.selectionAsync();
     try {
-      const outcome = await withOfflineFallback((opts) =>
-        api.sendRelayCommand(token, sessionId, steerCommand(text), opts),
-      );
+      const canSend = () => valid() && useAppStore.getState().aiConsentAt !== null &&
+        isSentHydrated(sessionId) && getSent(sessionId).at(-1)?.id === entry.id;
+      const outcome = await withOfflineFallback((opts) => {
+        if (!canSend()) throw new Error();
+        return api.sendRelayCommand(token, sessionId, steerCommand(text), { ...opts, canReplayAfterRefresh: canSend });
+      });
+      if (!isAuthSessionCurrent(owner)) return;
       if (!outcome.ran) {
         updateSent(sessionId, (prev) => prev.filter((e) => e.id !== entry.id));
         return;
       }
-      goToChat();
+      if (outcome.result?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
+      if (canSend()) goToChat();
     } catch (e) {
+      if (!isAuthSessionCurrent(owner)) return;
       updateSent(sessionId, (prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true } : x)));
-      setNotice(errorMessage(e, t("relayPanel.actionFailed")));
+      if (mounted.current && e instanceof ApiError && [403, 404].includes(e.status)) {
+        retire();
+        setDenied(true);
+        setEvents([]);
+      }
+      if (!current()) return;
+      setNotice(e instanceof ApiError && e.status === 0
+        ? t("companion.commandUnknown") : errorMessage(e, t("relayPanel.actionFailed")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };
 
-  const actionsDisabled = sending || ended || !snapshot;
+  if (!sessionId || denied) return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <BackHeader title={t("relayPanel.title")} />
+      <Text accessibilityRole="alert" style={{ color: colors.danger, padding: 18 }}>{t("common.linkFailed")}</Text>
+    </View>
+  );
+
+  const actionsDisabled = sending || ended || !snapshot || !hydrated || confirmed === null;
 
   const agentRow = (agent: PanelSnapshotAgent) => {
     const mark = agentStatusMark(agent.status);
@@ -264,13 +341,13 @@ export default function CompanyPanelScreen() {
               style={{
                 fontFamily: "Inter_400Regular",
                 fontSize: 10.5,
-                color: pollFailures >= 2 ? colors.warning : colors.textFaint,
+                color: pollFailures > 0 ? colors.warning : colors.textFaint,
                 marginTop: 2,
               }}
             >
               {ended
                 ? t("companion.status.ended")
-                : pollFailures >= 2
+                : pollFailures > 0
                   ? t("relayChat.reconnecting")
                   : snapshot
                     ? `${t("relayPanel.title")} · ${t("relayPanel.updated", { ago: timeAgo(snapshot.ts) })}`

@@ -23,6 +23,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 import { api, ApiError, OfflineBlockedError, setApiRefreshHook, setAuthSessionAccessor, setOfflineModeAccessor } from "./api";
 import { SUPPORTED_LOCALES, setLocale, t, errorMessage } from "./i18n";
+import * as panel from "./companyPanel";
 import * as protocol from "./companion";
 import * as relayChat from "./relayChat";
 import { companionMotion, companionMotionStatus, runMotion } from "./brandMotion";
@@ -37,6 +38,7 @@ function nodes(value: unknown): Node[] {
   return [node, ...node.children.flatMap(nodes), ...Object.values(node.props).flatMap(nodes)];
 }
 const screens = {
+  panel: ["../app/companion/company/[id].tsx", "CompanyPanelScreen"],
   daemon: ["../app/companion/chat/[id].tsx", "DaemonChatScreen"],
   list: ["../app/companion/index.tsx", "CompanionListBody"],
   companion: ["../app/companion/[id].tsx", "CompanionDetailBody"],
@@ -96,11 +98,11 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
     element: (type: string, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => t,
     useLocalSearchParams: () => ({ id: "fixture-session", surface: "cli", status: "running" }),
-    useRouter: () => ({ push }),
+    useRouter: () => ({ push, replace: push }), URLSearchParams,
     useNavigation: () => navigation,
     useSafeAreaInsets: () => ({ bottom: 0 }), getSent: () => sent, isSentHydrated: () => true,
     updateSent: (_id: string, fn: (rows: relayChat.LocalChatEntry[]) => relayChat.LocalChatEntry[]) => { sent = fn(sent); },
-    latestPanelSnapshot: () => null, PANEL_INCLUDE: ["panel-snapshot"], POLL_IDLE_MS: 2500, POLL_LIVE_MS: 1000, COUNTER_FROM: 3500,
+    ...panel, Pill: "Pill", SectionTitle: "SectionTitle", POLL_MS: 3000, timeAgo: () => "now", timeUntil: () => null, POLL_IDLE_MS: 2500, POLL_LIVE_MS: 1000, COUNTER_FROM: 3500,
     MicButton: "MicButton", Bubble: "Bubble", IconSend: "IconSend", IconStop: "IconStop",
     useAppStore: Object.assign((select: (state: unknown) => unknown) => select(getState()), { getState }),
     getTabDecisions: () => shared, getAuthSessionSnapshot: () => ({ ...session }),
@@ -116,7 +118,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
     useMemo: (fn: () => unknown) => fn(),
     useEffect: vi.fn(),
     useLayoutEffect: (effect: () => () => void) => {
-      if ((screen === "run" || screen === "companion" || screen === "list" || screen === "daemon") && !cleanups.length) cleanups.push(effect());
+      if ((screen === "run" || screen === "companion" || screen === "list" || screen === "daemon" || screen === "panel") && !cleanups.length) cleanups.push(effect());
     },
     useFocusPoll: (fn: () => Promise<void>, opts: { enabled?: boolean }) => {
       load = fn; pollEnabled = opts.enabled ?? true;
@@ -134,7 +136,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
-  return { rerender, store, shared, push, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
+  return { rerender, store, shared, push, sent: () => sent, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -1246,5 +1248,141 @@ describe("MOB-03 desktop account diagnosis", () => {
     f.navigation.blur();
     expect(visible(f)).not.toContain(t("companion.recordCheck", { desktop: 1, cli: 0 }));
     expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("MOB-03 company controls", () => {
+  const page = (seq = 1, id = "routine-a"): protocol.RelayEventsPoll => ({
+    lastSeq: seq, ended: false, events: [{
+      ...event(seq), type: "panel-snapshot", company: { name: "workspace" },
+      agents: [{ id: "agent", name: "Agent", role: "Research", managerId: null, model: null, status: "idle", effort: null, runsThisMonth: 0 }],
+      routines: [{ id, name: "Watch", agentId: "agent", nextFireAt: null, lastOutcome: null }],
+      month: { inputTokens: 0, outputTokens: 0 },
+    }],
+  });
+  const company = async () => {
+    const f = fixture("panel");
+    const read = vi.spyOn(api, "pollRelayEvents").mockResolvedValueOnce(page());
+    const post = vi.spyOn(api, "sendRelayCommand").mockResolvedValue({ success: true });
+    await f.load();
+    const button = (name = "Run") => f.rerender().find(n => n.props.label === t("relayPanel.action" + name))?.props;
+    const run = button()!.onPress, pause = button("Pause")!.onPress;
+    return { ...f, button, run, pause, read, post };
+  };
+
+  it.each(["blur", "owner", "unmount", "replacement", "outage", "consent", "ended"])("retires detached routine and pause after %s", async change => {
+    const f = await company();
+    if (change === "blur") f.navigation.blur();
+    if (change === "owner") f.session.generation++;
+    if (change === "unmount") f.unmount();
+    if (change === "consent") f.store.aiConsentAt = null;
+    if (change === "replacement") { f.read.mockResolvedValueOnce(page(2, "routine-b")); await f.load(); }
+    if (change === "ended") { f.read.mockResolvedValueOnce({ ...page(2), ended: true }); await f.load(); }
+    if (change === "outage") { f.read.mockRejectedValueOnce(new Error("offline")); await f.load(); }
+    f.run(); f.pause();
+    expect(f.post).not.toHaveBeenCalled();
+  });
+
+  it("locks cached actions offline, resumes with the new routine, and coalesces two fast taps", async () => {
+    const f = await company();
+    f.read.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(page(2, "routine-b"));
+    await f.load();
+    expect(f.button()?.disabled).toBe(true);
+    await f.load();
+    const fresh = f.button()!;
+    expect(fresh.disabled).toBe(false);
+    fresh.onPress(); fresh.onPress();
+    expect(f.post).toHaveBeenCalledTimes(1);
+    expect(f.post.mock.calls[0][2]).toEqual({ type: "steer", message: "/run routine-b" });
+    await vi.waitFor(() => expect(f.push).toHaveBeenCalledTimes(1));
+  });
+
+  it("drops the panel on denial and never unlocks from foreign events", async () => {
+    const f = await company();
+    const foreign = page(2);
+    foreign.events[0].sessionId = "elsewhere";
+    f.read.mockResolvedValueOnce(foreign).mockRejectedValueOnce(new ApiError(403, "denied"));
+    await f.load();
+    expect(f.button()?.disabled).toBe(true);
+    await f.load();
+    expect(f.read.mock.calls[2][2]).toBe(1);
+    expect(f.button()).toBeUndefined();
+    expect(f.pollEnabled()).toBe(false);
+  });
+
+  it.each(["replace", "blur", "consent", "account", "unchanged"])("checks the original target after an offline prompt: %s", async change => {
+    const f = await company();
+    f.post.mockRejectedValueOnce(new OfflineBlockedError("/relay/sessions/fixture-session/commands"));
+    f.run();
+    await vi.waitFor(() => expect(f.alert).toHaveBeenCalledOnce());
+    if (change === "replace") { f.read.mockResolvedValueOnce(page(2, "changed")); await f.load(); }
+    if (change === "blur") f.navigation.blur();
+    if (change === "consent") f.store.aiConsentAt = null;
+    if (change === "account") f.session.generation++;
+    f.alert.mock.calls[0][2][1].onPress();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(f.post).toHaveBeenCalledTimes(change === "unchanged" ? 2 : 1);
+    expect(f.push).toHaveBeenCalledTimes(change === "unchanged" ? 1 : 0);
+  });
+
+  it("removes the panel if the command itself loses access", async () => {
+    const f = await company();
+    f.post.mockRejectedValueOnce(new ApiError(403, "denied"));
+    f.run();
+    await vi.waitFor(() => expect(f.button()).toBeUndefined());
+    expect(f.pollEnabled()).toBe(false);
+  });
+
+  it.each([false, undefined])("requires a positive command acknowledgement, received %s", async success => {
+    const f = await company();
+    f.post.mockResolvedValueOnce({ success: success as boolean });
+    f.run();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(f.push).not.toHaveBeenCalled();
+    expect(f.sent().at(-1)?.failed).toBe(true);
+    expect(f.post).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["future", "old", "duplicate", "collision", "fraction"])("rejects a %s snapshot before advancing", async reason => {
+    const f = await company();
+    const bad = page(2);
+    if (reason === "future") bad.events[0].seq = 99;
+    if (reason === "old") bad.events[0].seq = 1;
+    if (reason === "duplicate") bad.events.push(...page(2, "other").events);
+    if (reason === "collision") bad.events.unshift(event(2));
+    if (reason === "fraction") bad.events[0].seq = 1.5;
+    f.read.mockResolvedValueOnce(bad).mockResolvedValueOnce(page(3, "correct"));
+    await f.load();
+    expect(f.button()?.disabled).toBe(true);
+    await f.load();
+    expect(f.read.mock.calls[2][2]).toBe(1);
+    f.button()!.onPress();
+    expect(f.post.mock.calls[0][2]).toEqual({ type: "steer", message: "/run correct" });
+  });
+
+  it("does not skip an invalid panel while reusing a cached target", async () => {
+    const f = await company();
+    const malformed = page(2);
+    Object.assign(malformed.events[0], { routines: null });
+    f.read.mockResolvedValueOnce(malformed).mockResolvedValueOnce(page(2));
+    await f.load();
+    expect(f.button()?.disabled).toBe(true);
+    await f.load();
+    expect(f.read.mock.calls[2][2]).toBe(1);
+    expect(f.button()?.disabled).toBe(false);
+  });
+
+  it("prevents token refresh replay and late navigation after leaving", async () => {
+    const f = await company();
+    let finish!: () => void;
+    f.post.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ success: true }); }));
+    f.pause();
+    const retry = f.post.mock.calls[0][3]?.canReplayAfterRefresh;
+    expect(retry?.()).toBe(true);
+    f.navigation.blur();
+    finish();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(retry?.()).toBe(false);
+    expect(f.push).not.toHaveBeenCalled();
   });
 });
