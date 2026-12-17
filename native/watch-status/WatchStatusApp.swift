@@ -24,18 +24,19 @@ final class WatchReader: NSObject, ObservableObject, WCSessionDelegate {
         guard session.isReachable else { reset(); return }
         revision += 1
         let request = revision
-        let issued = ProcessInfo.processInfo.systemUptime
+        let issued = ContinuousClock.now
         session.sendMessageData(WatchCounts.request, replyHandler: { data in
             DispatchQueue.main.async {
                 guard self.revision == request else { return }
-                guard ProcessInfo.processInfo.systemUptime - issued < 5 else { self.reset(); return }
+                guard issued.duration(to: .now) < .seconds(5) else { self.reset(); return }
                 self.counts = WatchCounts.read(data)
                 self.displayed = request
             }
         }, errorHandler: { _ in
             DispatchQueue.main.async { if self.revision == request { self.reset() } }
         })
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+        Task { @MainActor in
+            try? await Task.sleep(until: issued.advanced(by: .seconds(8)), clock: .continuous)
             if self.displayed == request { self.counts = nil; self.displayed = nil }
         }
     }

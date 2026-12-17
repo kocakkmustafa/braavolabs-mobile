@@ -14,20 +14,20 @@ struct WatchCounts: Codable, Equatable {
 }
 
 struct WatchCache {
-    private var sample: (counts: WatchCounts, time: TimeInterval)?
+    private var sample: (counts: WatchCounts, time: ContinuousClock.Instant)?
 
     mutating func clear() { sample = nil }
 
-    mutating func publish(active: Double, pending: Double, start: Bool, now: TimeInterval) -> Bool {
+    mutating func publish(active: Double, pending: Double, start: Bool, now: ContinuousClock.Instant) -> Bool {
         guard start || sample != nil, let runs = Int(exactly: active), let approvals = Int(exactly: pending),
               runs >= 0, approvals >= 0 else { clear(); return false }
         sample = (WatchCounts(active: runs, pending: approvals), now)
         return true
     }
 
-    func reply(to request: Data, foreground: Bool, now: TimeInterval) -> Data {
+    func reply(to request: Data, foreground: Bool, now: ContinuousClock.Instant) -> Data {
         guard foreground, request == WatchCounts.request, let sample,
-              (0..<25).contains(now - sample.time) else { return Data() }
+              now >= sample.time, sample.time.duration(to: now) < .seconds(25) else { return Data() }
         return (try? JSONEncoder().encode(sample.counts)) ?? Data()
     }
 }

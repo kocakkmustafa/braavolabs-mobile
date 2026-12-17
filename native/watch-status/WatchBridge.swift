@@ -18,7 +18,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     @objc func publishChecked(_ active: Double, pending: Double, activeLabel: String, pendingLabel: String,
                               start: Bool, result: @escaping ([Any]) -> Void) {
         guard WCSession.isSupported(), UIApplication.shared.applicationState == .active,
-              cache.publish(active: active, pending: pending, start: start, now: ProcessInfo.processInfo.systemUptime)
+              cache.publish(active: active, pending: pending, start: start, now: .now)
         else { clear(); result([false]); return }
         let session = WCSession.default
         session.delegate = self
@@ -51,7 +51,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         DispatchQueue.main.async {
             let allowed = self.activation == nil && session.activationState == .activated &&
                 session.isPaired && session.isWatchAppInstalled && UIApplication.shared.applicationState == .active
-            replyHandler(self.cache.reply(to: messageData, foreground: allowed, now: ProcessInfo.processInfo.systemUptime))
+            replyHandler(self.cache.reply(to: messageData, foreground: allowed, now: .now))
         }
     }
 }
