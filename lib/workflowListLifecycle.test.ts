@@ -567,7 +567,19 @@ describe("recent run expansion", () => {
     expect(f.api.triggerRun).not.toHaveBeenCalled();
   });
 
-  it.each(["removed", "session", "blur", "unmount"])("retires a %s run link", boundary => {
+  it("excludes invalid or repeated route IDs from hidden results without losing valid rows", async () => {
+    const f = fixture();
+    const runs = recent(9);
+    f.api.listPipelines.mockResolvedValue([]);
+    f.api.listRuns.mockResolvedValue({ runs: [...runs, runs[8], { ...runs[8], id: "../settings" }, null] });
+    await f.poll();
+    const preview = f.rerender();
+    expect(head(preview).action).toBe(t("inbox.loadMore") + " (1)");
+    (head(preview).onAction as () => void)();
+    expect(rows(f.rerender())).toHaveLength(9);
+  });
+
+  it.each(["removed", "session", "blur", "return", "unmount"])("retires a %s run link", boundary => {
     const f = fixture();
     f.state[0] = [];
     f.state[1] = recent(1);
@@ -575,6 +587,7 @@ describe("recent run expansion", () => {
     if (boundary === "removed") { f.state[1] = []; f.rerender(); }
     if (boundary === "session") f.session.generation++;
     if (boundary === "blur") f.visit.focused = false;
+    if (boundary === "return") { f.visit.blur(); f.rerender(); }
     if (boundary === "unmount") f.unmount();
     open();
     expect(f.push).not.toHaveBeenCalled();
