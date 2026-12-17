@@ -249,14 +249,15 @@ function CompanyPanelScreen() {
       if (canSend()) goToChat();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
-      updateSent(sessionId, (prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true } : x)));
+      const unconfirmed = e instanceof ApiError && e.status === 0;
+      updateSent(sessionId, (prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
       if (mounted.current && e instanceof ApiError && [403, 404].includes(e.status)) {
         retire();
         setDenied(true);
         setEvents([]);
       }
       if (!current()) return;
-      setNotice(e instanceof ApiError && e.status === 0
+      setNotice(unconfirmed
         ? t("companion.commandUnknown") : errorMessage(e, t("relayPanel.actionFailed")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {

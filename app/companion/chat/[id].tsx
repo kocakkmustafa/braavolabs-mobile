@@ -102,6 +102,8 @@ function Bubble({
   const t = useT();
 
   if (bubble.kind === "user") {
+    const retryable = bubble.failed && !bubble.unconfirmed;
+    const warning = bubble.unconfirmed ? t("companion.commandUnknown") : t("relayChat.notSent");
     const label =
       bubble.command === "new"
         ? t("relayChat.cmdNew")
@@ -113,10 +115,10 @@ function Bubble({
     return (
       <View style={{ alignItems: "flex-end", gap: 4 }}>
         <Pressable
-          disabled={!bubble.failed}
-          onPress={() => onRetry(bubble.text)}
-          accessibilityRole={bubble.failed ? "button" : undefined}
-          accessibilityLabel={bubble.failed ? `${bubble.text}. ${t("relayChat.notSent")}` : bubble.text}
+          disabled={!retryable}
+          onPress={retryable ? () => onRetry(bubble.text) : undefined}
+          accessibilityRole={retryable ? "button" : undefined}
+          accessibilityLabel={bubble.failed ? `${bubble.text}. ${warning}` : bubble.text}
           style={{
             maxWidth: "82%",
             backgroundColor: colors.selected,
@@ -137,7 +139,7 @@ function Bubble({
         </Pressable>
         {bubble.failed ? (
           <Text style={{ fontFamily: "Inter_400Regular", fontSize: 11.5, color: colors.danger }}>
-            {t("relayChat.notSent")}
+            {warning}
           </Text>
         ) : null}
       </View>
@@ -398,15 +400,17 @@ function DaemonChatScreen() {
         return;
       }
       if (outcome.result?.success !== true) {
-        setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true } : x)));
+        setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed: true } : x)));
         if (canAct()) setNotice(t("companion.commandUnknown"));
         return;
       }
       if (canAct()) void refresh();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
-      setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true } : x)));
-      setNotice(errorMessage(e, t("relayChat.sendFailed")));
+      const unconfirmed = e instanceof ApiError && e.status === 0;
+      setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
+      if (!canAct()) return;
+      setNotice(unconfirmed ? t("companion.commandUnknown") : errorMessage(e, t("relayChat.sendFailed")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       sendingRef.current = false;

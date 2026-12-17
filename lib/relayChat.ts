@@ -199,6 +199,7 @@ export interface LocalChatEntry {
   afterSeq: number;
   at: number;
   failed?: boolean;
+  unconfirmed?: boolean;
 }
 
 export type AssistantState = "streaming" | "done" | "stopped" | "error";
@@ -210,6 +211,7 @@ export type ChatBubble =
       text: string;
       command: "new" | "model" | "company" | null;
       failed: boolean;
+      unconfirmed?: boolean;
     }
   | {
       kind: "assistant";
@@ -351,6 +353,7 @@ export function buildDaemonChatView(
         text: entry.text,
         command: entry.kind === "message" ? null : entry.kind,
         failed: Boolean(entry.failed),
+        unconfirmed: entry.unconfirmed,
       },
     }),
   );
@@ -420,7 +423,8 @@ function isStoredEntry(v: unknown): v is LocalChatEntry {
     (e.kind === "message" || e.kind === "new" || e.kind === "model" || e.kind === "company") &&
     typeof e.afterSeq === "number" && Number.isFinite(e.afterSeq) &&
     typeof e.at === "number" && Number.isFinite(e.at) &&
-    (e.failed === undefined || typeof e.failed === "boolean")
+    (e.failed === undefined || typeof e.failed === "boolean") &&
+    (e.unconfirmed === undefined || typeof e.unconfirmed === "boolean")
   );
 }
 
