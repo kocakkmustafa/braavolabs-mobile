@@ -578,6 +578,8 @@ export default function DashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [approvalGeneration, setApprovalGeneration] = useState<number | null>(null);
   const [listUnavailable, setListUnavailable] = useState(false);
+  const [activityUnavailable, setActivityUnavailable] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const approvalSeq = useRef(0);
 
   // Approve/Deny spend money (or halt a pipeline), so confirm first —
@@ -604,29 +606,29 @@ export default function DashboardScreen() {
     },
   });
 
-  const fetchAll = useCallback(async () => {
+  const fetchAll = useCallback(async (signal?: AbortSignal) => {
     if (!token) return;
     // Each fetch keeps whatever is already on screen when it fails and
     // reports success/failure so we can surface an honest error state
     // instead of rendering happy empty states off missing data.
     const seq = ++approvalSeq.current;
     const results = await Promise.all([
-      api.health(token).then((d) => { setHealth(d); return true; }).catch(() => false),
-      api.usage(token).then((d) => { setUsage(d); return true; }).catch(() => false),
-      api.finance(token).then((d) => { setFinance(d); return true; }).catch(() => false),
+      api.health(token).catch(() => null),
+      api.usage(token).catch(() => null),
+      api.finance(token).catch(() => null),
       api.listCompanies(token).then(rows => Array.isArray(rows) ? rows : null).catch(() => null),
       api
         // Fetch a wider page than we render: the audit log includes the
         // app's own reads, so filtering a 10-row page left almost nothing.
         // filterActivity drops read-shaped verbs — see lib/activity.ts.
         .activityLog(token, 40, 0)
-        .then((d) => { setLogs(filterActivity(d.logs ?? [], 10)); return true; })
-        .catch(() => false),
+        .then(d => Array.isArray(d.logs) ? filterActivity(d.logs, 10) : null)
+        .catch(() => null),
       api.me(token).then(profile => profile?.tenant?.plan?.trim() ? profile : null).catch(() => null),
       api
         .listRuns(token, 10, 0)
-        .then((d) => { setLiveRuns((d.runs ?? []).filter((r) => r.status === "RUNNING").slice(0, 5)); return true; })
-        .catch(() => false),
+        .then(d => d.runs.filter(r => r.status === "RUNNING").slice(0, 5))
+        .catch(() => null),
       api
         .listApprovals(token, "PENDING")
         .then((list) => {
@@ -647,20 +649,26 @@ export default function DashboardScreen() {
         }),
     ]);
     if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
+    const [metrics, consumption, costs, rows, activity, profile, runs] = results;
+    if (metrics) setHealth(metrics);
+    if (consumption) setUsage(consumption);
+    if (costs) setFinance(costs);
+    if (activity) setLogs(activity);
+    setActivityUnavailable(!activity);
+    if (runs) setLiveRuns(runs);
     // Decide onboarding from the same refresh, never from a previous plan.
-    const [, , , rows, , profile] = results;
     if (rows) setCompanies(rows);
     setListUnavailable(!rows);
     setMe(profile);
     setLoaded(true);
     const okCount = results.filter(Boolean).length;
     setLoadError(okCount < results.length);
-    // Nothing reachable at all — throw so useFocusPoll skips its
-    // `lastUpdated` bump and the header doesn't claim a fresh sync.
     if (okCount === 0) throw new Error("Braavolabs API unreachable");
+    // Manual refreshes bypass the poll timer. Stamp only the applied result.
+    if (!signal?.aborted) setLastUpdated(new Date());
   }, [token, sessionGeneration, reconcile, pendingOnly]);
 
-  const { lastUpdated } = useFocusPoll(fetchAll, { intervalMs: 15000 });
+  useFocusPoll(fetchAll, { intervalMs: 15000 });
 
   const onRefresh = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -850,8 +858,8 @@ export default function DashboardScreen() {
               <KpiTile
                 largeText={largeText}
                 label={t("dashboard.kpiActiveRuns")}
-                value={health?.activeRuns ?? 0}
-                dotStatus="running"
+                value={health?.activeRuns ?? "—"}
+                dotStatus={health?.activeRuns == null ? undefined : "running"}
                 loaded={loaded}
               />
             </View>
@@ -861,7 +869,7 @@ export default function DashboardScreen() {
                 largeText={largeText}
                 label={t("dashboard.kpiSpend")}
                 value={spendDisplay}
-                dotStatus="risk"
+                dotStatus={spendValue == null || spendDisplay === "—" ? undefined : "risk"}
                 warn={spendWarn}
                 loaded={loaded}
               />
@@ -871,8 +879,8 @@ export default function DashboardScreen() {
               <KpiTile
                 largeText={largeText}
                 label={t("dashboard.pendingApprovals")}
-                value={health?.pendingApprovals ?? 0}
-                dotStatus="ok"
+                value={health?.pendingApprovals ?? "—"}
+                dotStatus={health?.pendingApprovals == null ? undefined : "ok"}
                 loaded={loaded}
               />
             </View>
@@ -882,7 +890,7 @@ export default function DashboardScreen() {
                 largeText={largeText}
                 label={t("dashboard.kpiWorkspaces")}
                 value={listUnavailable && !companies.length ? "—" : companies.length}
-                dotStatus="ok"
+                dotStatus={listUnavailable ? undefined : "ok"}
                 loaded={loaded}
               />
             </View>
@@ -1012,6 +1020,8 @@ export default function DashboardScreen() {
                     <Skeleton key={i} height={42} radius={8} />
                   ))}
                 </View>
+              ) : activityUnavailable && !logs.length ? (
+                <ConnErrorCard onRetry={onRefresh} />
               ) : logs.length === 0 ? (
                 <EmptyState
                   icon="bolt"

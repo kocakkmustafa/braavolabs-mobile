@@ -43,14 +43,19 @@ it.each([offline, async () => ({})])("requires an activity list before showing q
 
 it("does not count a superseded poll as fresh or overwrite current metrics", async () => {
   const h = dashboard();
-  await h.mount();
+  h.render();
   let finish!: () => void;
   h.api.health = () => new Promise(resolve => { finish = () => resolve({ activeRuns: 8 }); });
   const old = h.polls[0]();
   h.api.health = async () => ({ activeRuns: 2, pendingApprovals: 1 });
-  await h.polls[0]();
+  await h.find((n: any) => n.props?.refreshControl).props.refreshControl.props.onRefresh();
+  h.render();
+  expect(h.find((n: any) => n.props?.title === "nav.commandCenter").props.subtitle).toBe("dashboard.liveUpdated");
+  const updated = h.states.find((value: any) => value?.toISOString);
+  expect(updated).toBeDefined();
   finish();
-  await expect(old).rejects.toThrow(/superseded/i);
+  await old;
+  expect(h.states).toContain(updated);
   h.api.health = offline;
   await h.polls[0]();
   h.render();
