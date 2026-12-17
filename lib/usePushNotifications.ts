@@ -7,6 +7,7 @@ import { useLocale } from "./i18n";
 import {
   resolvePushTokenForSession,
   resolveNotificationRoute,
+  launchTap,
   syncPushToken,
   refreshAndroidChannelLabels,
   queuePushLocaleSync,
@@ -103,15 +104,15 @@ export function usePushNotifications() {
     };
   }, [Boolean(authToken), generation, userId, tenantId]);
 
-  const startupOwner = useRef(getAuthSessionSnapshot());
-  const tapHandled = useRef(false);
-
   // Tap handler — fires whether the app was foregrounded, backgrounded,
   // or cold-started by the notification. The auth gate is read from the
   // store at tap time (NOT closure-captured), so the latest session
   // state always wins even if the user signed out a moment ago.
   useEffect(() => {
     let active = true;
+    const owner = getAuthSessionSnapshot();
+    if (owner.generation !== generation) return;
+    launchTap.generation ??= generation;
     function navigateIfAuthed(data: Record<string, unknown> | undefined) {
       // Read live state — closure-captured authToken would let a stale
       // value sneak through right after sign-out.
@@ -129,8 +130,8 @@ export function usePushNotifications() {
 
     const sub = Notifications.addNotificationResponseReceivedListener(
       (response) => {
-        if (!active) return;
-        tapHandled.current = true;
+        if (!active || !isAuthSessionCurrent(owner)) return;
+        launchTap.handled = true;
         const data = response.notification.request.content.data as
           | Record<string, unknown>
           | undefined;
@@ -141,10 +142,11 @@ export function usePushNotifications() {
     // Handle the case where the app cold-starts from a tap — the
     // listener above doesn't fire for the initial response, we need
     // getLastNotificationResponseAsync.
-    Notifications.getLastNotificationResponseAsync()
+    if (launchTap.generation === generation && !launchTap.handled) void Notifications.getLastNotificationResponseAsync()
       .then((response) => {
-        if (!active || !response || tapHandled.current || !isAuthSessionCurrent(startupOwner.current)) return;
-        tapHandled.current = true;
+        if (!active || launchTap.handled || !isAuthSessionCurrent(owner)) return;
+        launchTap.handled = true;
+        if (!response) return;
         const data = response.notification.request.content.data as
           | Record<string, unknown>
           | undefined;
@@ -155,5 +157,5 @@ export function usePushNotifications() {
       });
 
     return () => { active = false; sub.remove(); };
-  }, [router]);
+  }, [router, generation]);
 }

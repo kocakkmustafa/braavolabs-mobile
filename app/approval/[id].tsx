@@ -1,12 +1,13 @@
 import { useCallback, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
 import { APPROVAL_PUSH_DETAIL, findApprovalTarget, validTarget } from "../../lib/approvalTarget";
 import { api, type Approval } from "../../lib/api";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { useTheme } from "../../lib/useTheme";
 import { useT } from "../../lib/i18n";
 
@@ -24,6 +25,7 @@ function Target({ id, owner }: { id: string; owner: ReturnType<typeof getAuthSes
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
+  const { isCurrentVisit } = useDisclosureLink(useNavigation());
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<Approval | "loading" | "error" | "missing">("loading");
   const visible = useRef<Approval | null>(null);
@@ -53,11 +55,11 @@ function Target({ id, owner }: { id: string; owner: ReturnType<typeof getAuthSes
           <ApprovalCard approval={result} kind="open" showActions disabled={false}
             expiry={result.status === "EXPIRED" ? { kind: "server-expired" } : undefined}
             onOpen={() => {
-              if (visible.current === result && isAuthSessionCurrent(owner)) router.push(`/runs/${result.runId}`);
+              if (isCurrentVisit() && visible.current === result && isAuthSessionCurrent(owner)) router.push(`/runs/${result.runId}`);
             }} />
         )}
-        {result === "error" && <Button variant="primary" onPress={() => setRetry(n => n + 1)}>{t("common.retry")}</Button>}
-        <Button variant="ghost" onPress={() => router.replace("/(tabs)/approvals")}>{t("tab.approvals")}</Button>
+        {result === "error" && <Button variant="primary" onPress={() => { if (isCurrentVisit()) setRetry(n => n + 1); }}>{t("common.retry")}</Button>}
+        <Button variant="ghost" onPress={() => { if (isCurrentVisit()) router.replace("/(tabs)/approvals"); }}>{t("tab.approvals")}</Button>
       </ScrollView>
     </View>
   );

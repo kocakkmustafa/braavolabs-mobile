@@ -419,3 +419,8 @@ export async function presentFindingNotification(
     return false;
   }
 }
+
+
+// RootStack remounts for every owner. The native last response belongs to
+// one app launch, not to each stack. Never retain credentials or payloads.
+export const launchTap: { generation?: number; handled: boolean } = { handled: false };

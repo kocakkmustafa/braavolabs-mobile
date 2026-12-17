@@ -613,6 +613,37 @@ describe("actual metadata wrapper deadline", () => {
 
 describe("notification tap ownership", () => {
   const response = (id: string) => ({ notification: { request: { content: { data: { kind: "run", id } } } } });
+  it("does not replay the OS response when the keyed root stack remounts for B", async () => {
+    native.getLastNotificationResponseAsync.mockResolvedValue(response("old"));
+    try {
+      const first = mount("usePushNotifications");
+      await flush();
+      expect(first.router.push).toHaveBeenCalledWith("/runs/old");
+      signIn("B");
+      native.addNotificationResponseReceivedListener.mock.calls.at(-1)![0](response("late"));
+      expect(first.router.push).toHaveBeenCalledTimes(1);
+      first.unmount();
+      const next = mount("usePushNotifications");
+      await flush();
+      expect(next.router.push).not.toHaveBeenCalled();
+      native.addNotificationResponseReceivedListener.mock.calls.at(-1)![0](response("fresh"));
+      expect(next.router.push).toHaveBeenCalledWith("/runs/fresh");
+    } finally { native.getLastNotificationResponseAsync.mockResolvedValue(null); }
+  });
+
+  it("does not re-read a pending startup response for a new account", async () => {
+    const pending = deferred<unknown>();
+    native.getLastNotificationResponseAsync.mockReturnValueOnce(pending.promise);
+    const first = mount("usePushNotifications");
+    first.unmount();
+    signIn("B");
+    const next = mount("usePushNotifications");
+    pending.resolve(response("old"));
+    await flush();
+    expect(native.getLastNotificationResponseAsync).toHaveBeenCalledTimes(1);
+    expect(next.router.push).not.toHaveBeenCalled();
+  });
+
   it.each(["account", "unmount", "newer tap"])("discards a delayed startup tap after %s", async reason => {
     const pending = deferred<unknown>();
     native.getLastNotificationResponseAsync.mockReturnValueOnce(pending.promise);
