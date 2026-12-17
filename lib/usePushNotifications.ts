@@ -103,11 +103,15 @@ export function usePushNotifications() {
     };
   }, [Boolean(authToken), generation, userId, tenantId]);
 
+  const startupOwner = useRef(getAuthSessionSnapshot());
+  const tapHandled = useRef(false);
+
   // Tap handler — fires whether the app was foregrounded, backgrounded,
   // or cold-started by the notification. The auth gate is read from the
   // store at tap time (NOT closure-captured), so the latest session
   // state always wins even if the user signed out a moment ago.
   useEffect(() => {
+    let active = true;
     function navigateIfAuthed(data: Record<string, unknown> | undefined) {
       // Read live state — closure-captured authToken would let a stale
       // value sneak through right after sign-out.
@@ -125,6 +129,8 @@ export function usePushNotifications() {
 
     const sub = Notifications.addNotificationResponseReceivedListener(
       (response) => {
+        if (!active) return;
+        tapHandled.current = true;
         const data = response.notification.request.content.data as
           | Record<string, unknown>
           | undefined;
@@ -137,7 +143,8 @@ export function usePushNotifications() {
     // getLastNotificationResponseAsync.
     Notifications.getLastNotificationResponseAsync()
       .then((response) => {
-        if (!response) return;
+        if (!active || !response || tapHandled.current || !isAuthSessionCurrent(startupOwner.current)) return;
+        tapHandled.current = true;
         const data = response.notification.request.content.data as
           | Record<string, unknown>
           | undefined;
@@ -147,6 +154,6 @@ export function usePushNotifications() {
         /* Soft-fail — a missing cold-start response is the common case. */
       });
 
-    return () => sub.remove();
+    return () => { active = false; sub.remove(); };
   }, [router]);
 }
