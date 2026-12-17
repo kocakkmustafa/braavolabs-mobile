@@ -54,7 +54,7 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
-function fixture(screen: keyof typeof screens, opts: { consent?: string | null; timed?: boolean } = {}) {
+function fixture(screen: keyof typeof screens, opts: { consent?: string | null; timed?: boolean; diagnosis?: boolean } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
@@ -122,7 +122,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
       load = fn; pollEnabled = opts.enabled ?? true;
       return { refresh: () => fn().catch(() => {}) };
     },
-    api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat,
+    api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, SESSION_DIAGNOSTICS: opts.diagnosis ?? false,
     companionMotion, companionMotionStatus, runMotion, currency,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
     withOfflineFallback, useApprovalDecision, checkAnswer, ANSWER_MAX_CHARS,
@@ -1203,5 +1203,48 @@ describe("MOB-03 daemon chat recovery", () => {
     expect(f.post.mock.calls[0][3]?.canReplayAfterRefresh?.()).toBe(false);
     stop();
     expect(f.post).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("MOB-03 desktop account diagnosis", () => {
+  const row = (sessionId: string, surface = "desktop", status = "active") =>
+    ({ sessionId, surface, status, label: "private-host", cwd: "/private/folder" });
+  const visible = (f: ReturnType<typeof fixture>) =>
+    f.rerender().filter(n => n.type === "Text").flatMap(n => n.children).join(" ");
+  const page = (...sessions: ReturnType<typeof row>[]) => ok({ sessions });
+
+  it("keeps the new surface off by default", async () => {
+    const f = fixture("list");
+    fetcher.mockResolvedValueOnce(page(row("d"))); await f.load();
+    expect(visible(f)).not.toContain(t("companion.recordCheck", { desktop: 1, cli: 0 }));
+  });
+
+  it.each([[], [row("old", "desktop", "ended")], [row("cli", "cli")]])("guides a missing desktop without inferring an account mismatch %#", async sessions => {
+    const f = fixture("list", { diagnosis: true });
+    fetcher.mockResolvedValueOnce(page(...sessions)); await f.load();
+    expect(visible(f)).toContain(t("companion.checkDesktop"));
+    expect(visible(f)).not.toContain("private");
+  });
+
+  it("uses only current open records and drops the counts on outage, denial or blur", async () => {
+    const f = fixture("list", { diagnosis: true });
+    const numbers = t("companion.recordCheck", { desktop: 1, cli: 2 });
+    fetcher.mockResolvedValueOnce(page(row("old", "desktop", "ended"), row("d"), row("a", "cli"), row("b", "cli")));
+    await f.load();
+    expect(visible(f)).toContain(numbers);
+    expect(visible(f)).not.toContain(t("companion.checkDesktop"));
+    expect(visible(f)).not.toContain("private");
+    fetcher.mockRejectedValueOnce(new TypeError("offline")); await f.load();
+    expect(visible(f)).not.toContain(numbers);
+    expect(visible(f)).not.toContain(t("companion.checkDesktop"));
+    expect(visible(f)).not.toContain(t("companion.summary", { total: "4", running: "3" }));
+    vi.spyOn(api, "listRelaySessions").mockRejectedValueOnce(new ApiError(403, "private"));
+    await f.load();
+    expect(visible(f)).toContain(t("companion.accountDenied"));
+    fetcher.mockResolvedValueOnce(page(row("d"))); await f.load();
+    expect(visible(f)).not.toContain(t("companion.accountDenied"));
+    f.navigation.blur();
+    expect(visible(f)).not.toContain(t("companion.recordCheck", { desktop: 1, cli: 0 }));
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 });
