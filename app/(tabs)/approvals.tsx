@@ -1,7 +1,7 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { useRouter } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
 import { approvalAccessDenied, useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
@@ -94,6 +94,23 @@ export default function ApprovalsScreen() {
   const runsSeq = useRef(0);
   const groupsSeq = useRef(0);
   const historySeq = useRef(0);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const navigation = useNavigation();
+  const historyMounted = useRef(false);
+  const retireHistory = useCallback(() => {
+    setHistoryVersion(++historySeq.current);
+    setHistoryOpen(false);
+    setHistory({ status: "loading" });
+  }, []);
+  useEffect(() => {
+    historyMounted.current = true;
+    const off = navigation.addListener("blur", retireHistory);
+    return () => { historyMounted.current = false; off(); };
+  }, [navigation, retireHistory]);
+  const canLoadHistory = useCallback(() => !!token && tab === "needs_approval" &&
+    historyMounted.current && historyVersion === historySeq.current && navigation.isFocused() &&
+    getAuthSessionSnapshot().generation === sessionGeneration,
+  [token, tab, historyVersion, navigation, sessionGeneration]);
 
   // Pending-approval IDs seen on the previous poll — `null` until the first load
   // so opening the screen doesn't buzz for existing items.
@@ -189,28 +206,37 @@ export default function ApprovalsScreen() {
     } catch (error) {
       if (seq !== groupsSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
       if (approvalAccessDenied(error)) {
+        retireHistory();
         reconcile([]);
         setGroups({ status: "error" });
         return;
       }
       setGroups((p) => (p.status === "ready" && p.generation === sessionGeneration ? (cursor ? { ...p, more: false, moreError: true } : p) : { status: "error" }));
     }
-  }, [token, sessionGeneration, groups, reconcile, pendingOnly]);
+  }, [token, sessionGeneration, groups, reconcile, pendingOnly, retireHistory]);
 
   const loadHistory = useCallback(async (status: HistoryStatus, cursor: HistoryCursor | null) => {
-    if (!token || getAuthSessionSnapshot().generation !== sessionGeneration) return;
+    if (!token || !canLoadHistory() || (cursor && (history.status !== "ready" || history.more))) return;
     const seq = ++historySeq.current;
-    const current = () => seq === historySeq.current && getAuthSessionSnapshot().generation === sessionGeneration;
+    setHistoryVersion(seq);
+    const current = () => historyMounted.current && seq === historySeq.current && getAuthSessionSnapshot().generation === sessionGeneration;
     const previous = cursor && history.status === "ready" ? history.data : [];
     if (cursor) setHistory((p) => (p.status === "ready" ? { ...p, more: true, moreError: false } : p));
     try {
       // Page both authorized streams independently. Never restart an exhausted stream.
       const includeExpiry = APPROVAL_EXPIRY_HISTORY && status === "REJECTED";
-      const [page, expiry] = await Promise.all([
+      const results = await Promise.allSettled([
         !cursor || cursor.regular ? api.listApprovalsPage(token, status, cursor?.regular ?? null) : null,
         includeExpiry && (!cursor || cursor.expired) ? api.listApprovalsPage(token, "EXPIRED", cursor?.expired ?? null) : null,
       ]);
       if (!current()) return;
+      for (const result of results) {
+        if (result.status === "rejected" && approvalAccessDenied(result.reason)) throw result.reason;
+      }
+      const [page, expiry] = results.map(result => {
+        if (result.status === "rejected") throw result.reason;
+        return result.value;
+      });
       const regular = page?.nextCursor ?? null;
       const expired = expiry?.nextCursor ?? null;
       const rows = page?.approvals ?? [];
@@ -220,11 +246,11 @@ export default function ApprovalsScreen() {
         cursor: regular || expired ? { regular, expired } : null,
         more: false, moreError: false,
       });
-    } catch {
+    } catch (error) {
       if (!current()) return;
-      setHistory((p) => (p.status === "ready" && cursor ? { ...p, more: false, moreError: true } : { status: "error" }));
+      setHistory((p) => (p.status === "ready" && cursor && !approvalAccessDenied(error) ? { ...p, more: false, moreError: true } : { status: "error" }));
     }
-  }, [token, sessionGeneration, history]);
+  }, [token, sessionGeneration, history, canLoadHistory]);
 
   const load = useCallback(async (reset: boolean) => {
     await Promise.all([loadRuns(tab, null), loadGroups(null, reset)]);
@@ -239,6 +265,7 @@ export default function ApprovalsScreen() {
 
   const changeTab = (b: InboxBucket) => {
     if (b === tab) return;
+    retireHistory();
     reconcile([]);
     setRuns({ status: "loading" });
     setReceipts({});
@@ -246,16 +273,17 @@ export default function ApprovalsScreen() {
   };
 
   const openHistory = () => {
+    if (!canLoadHistory()) return;
     const next = !historyOpen;
     setHistoryOpen(next);
-    if (!next) historySeq.current++;
+    if (!next) retireHistory();
     if (next) {
       setHistory({ status: "loading" });
       void loadHistory(historyStatus, null);
     }
   };
   const pickHistory = (st: HistoryStatus) => {
-    if (st === historyStatus) return;
+    if (!canLoadHistory() || st === historyStatus) return;
     setHistoryStatus(st);
     setHistory({ status: "loading" });
     void loadHistory(st, null);

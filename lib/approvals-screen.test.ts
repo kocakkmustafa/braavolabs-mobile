@@ -88,6 +88,37 @@ describe("mobile approvals screen (actual source)", () => {
     expect(page.cursor).toBeNull();
   });
 
+  it.each(["filter", "page", "close", "bucket", "blur", "account"])("retires old history pagination on %s", async reason => {
+    const calls: string[] = [];
+    h.api.listApprovalsPage = async (_: string, status: string, cursor: string | null) => {
+      calls.push(status);
+      return { approvals: [hist(cursor ?? "first", status)], nextCursor: cursor ? null : "next" };
+    };
+    await rejected();
+    const more = find(h, (n: any) => n.props?.children === "inbox.loadMore").props.onPress;
+    if (reason === "filter") byTestId(h, "history-filter-APPROVED").props.onPress();
+    if (reason === "page") more();
+    if (reason === "close") byTestId(h, "history-toggle").props.onPress();
+    if (reason === "bucket") find(h, (n: any) => Array.isArray(n.props?.options)).props.onChange("done");
+    if (reason === "blur") h.blur();
+    if (reason === "account") h.session.generation++;
+    await tick(); h.render();
+    const count = calls.length;
+    more(); await tick(); h.render();
+    expect(calls).toHaveLength(count);
+  });
+
+  it.each([401, 403])("clears cached history after paging denial %i", async status => {
+    h.api.listApprovalsPage = async (_: string, kind: string, cursor: string | null) => {
+      if (cursor) throw { status };
+      return { approvals: [hist("first", kind)], nextCursor: "next" };
+    };
+    await rejected();
+    expect(find(h, (n: any) => n.props?.approval?.id === "first")).toBeDefined();
+    h.loadMore(); await tick(); h.render();
+    expect(find(h, (n: any) => n.props?.approval?.id === "first")).toBeUndefined();
+  });
+
   it("does not combine records for different runs", async () => {
     h.history = { REJECTED: [hist("x", "REJECTED")], EXPIRED: [{ ...hist("x", "EXPIRED"), runId: "r2" }] };
     await rejected();
