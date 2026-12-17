@@ -60,7 +60,7 @@ describe("BRA-263 · empty workspace call to action", () => {
       const openExternalUrl = vi.fn();
       const openWithRetry = vi.fn((_label, open) => open());
       const run = runInNewContext(code + "\nrunEmptyAction;", {
-        openExternalUrl, openWithRetry, router: { push }, WEB_DASHBOARD_URL: "https://app.braavolabs.com/dashboard",
+        isCurrentVisit: () => true, openExternalUrl, openWithRetry, router: { push }, WEB_DASHBOARD_URL: "https://app.braavolabs.com/dashboard",
       });
       run("plans");
       expect(push).toHaveBeenCalledExactlyOnceWith("/settings/plans");

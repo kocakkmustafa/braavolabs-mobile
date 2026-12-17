@@ -556,7 +556,7 @@ export default function DashboardScreen() {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   const largeText = fontScale >= 1.5;
-  const { openWithRetry } = useDisclosureLink(useNavigation());
+  const { openWithRetry, isCurrentVisit, updateLinkContext } = useDisclosureLink(useNavigation());
   const router = useRouter();
   const token = useAppStore((s) => s.token);
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
@@ -657,6 +657,7 @@ export default function DashboardScreen() {
     setActivityUnavailable(!activity);
     if (runs) setLiveRuns(runs);
     // Decide onboarding from the same refresh, never from a previous plan.
+    updateLinkContext(rows?.length === 0 && profile ? profile.tenant.plan : null);
     if (rows) setCompanies(rows);
     setListUnavailable(!rows);
     setMe(profile);
@@ -666,7 +667,7 @@ export default function DashboardScreen() {
     if (okCount === 0) throw new Error("Braavolabs API unreachable");
     // Manual refreshes bypass the poll timer. Stamp only the applied result.
     if (!signal?.aborted) setLastUpdated(new Date());
-  }, [token, sessionGeneration, reconcile, pendingOnly]);
+  }, [token, sessionGeneration, reconcile, pendingOnly, updateLinkContext]);
 
   useFocusPoll(fetchAll, { intervalMs: 15000 });
 
@@ -977,6 +978,7 @@ export default function DashboardScreen() {
                   const cta = workspaceEmptyState({ platform: Platform.OS, planActive });
                   const secondary = cta.secondary;
                   const runEmptyAction = (target: "web" | "plans") => {
+                    if (!isCurrentVisit()) return;
                     if (target === "web") return openWithRetry("empty.openWeb", () => openExternalUrl(WEB_DASHBOARD_URL));
                     else router.push("/settings/plans");
                   };
@@ -988,14 +990,14 @@ export default function DashboardScreen() {
                       actionLabel={t(cta.primary.labelKey)}
                       onAction={() => {
                         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                        runEmptyAction(cta.primary.target);
+                        return runEmptyAction(cta.primary.target);
                       }}
                       secondaryActionLabel={secondary ? t(secondary.labelKey) : undefined}
                       onSecondaryAction={
                         secondary
                           ? () => {
                               Haptics.selectionAsync();
-                              runEmptyAction(secondary.target);
+                              return runEmptyAction(secondary.target);
                             }
                           : undefined
                       }
