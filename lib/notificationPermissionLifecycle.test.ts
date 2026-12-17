@@ -747,3 +747,24 @@ describe("MOB-09 staged presets and device checks", () => {
     expect(native.getExpoPushTokenAsync).not.toHaveBeenCalled();
   });
 });
+
+it.each(["focus", "foreground"])("holds writes until fresh OS evidence on %s and retires previous controls", async reason => {
+  const save = vi.spyOn(client.api, "updateNotificationPrefs").mockResolvedValue({ success: true });
+  const screen = mount("NotificationsSettings"); await flush();
+  const old = screen.view().toggles[0].props.onValueChange;
+  const check = deferred<{ status: string }>();
+  native.getPermissionsAsync.mockReturnValueOnce(check.promise);
+  if (reason === "focus") screen.focus();
+  else { screen.appState("background"); screen.appState("active"); }
+  old(false);
+  const waiting = screen.view().toggles[0].props;
+  waiting.onValueChange(false);
+  expect(save).not.toHaveBeenCalled();
+  expect(waiting.disabled).toBe(true);
+  check.resolve({ status: "granted" }); await flush();
+  old(false);
+  waiting.onValueChange(false);
+  expect(save).not.toHaveBeenCalled();
+  screen.view().toggles[0].props.onValueChange(false);
+  expect(save).toHaveBeenCalledTimes(1);
+});

@@ -90,7 +90,7 @@ export default function NotificationsSettings() {
   const [saving, setSaving] = useState(false);
   const confirmed = useRef<Prefs | null>(null);
   const request = useRef(0);
-  const permission = useRef<boolean | null>(null);
+  const [grantQuery, setGrantQuery] = useState(0);
   const focused = useRef(false);
   const mounted = useRef(false);
   const permissionQuery = useRef(0);
@@ -98,17 +98,17 @@ export default function NotificationsSettings() {
 
   const refreshSystemPermission = useCallback(async () => {
     const query = ++permissionQuery.current;
+    setSystemGranted(null);
     try {
       const { status } = await Notifications.getPermissionsAsync();
       if (mounted.current && query === permissionQuery.current) {
         setPermissionError(false);
-        permission.current = status === "granted";
-        setSystemGranted(permission.current);
+        setGrantQuery(query);
+        setSystemGranted(status === "granted");
       }
     } catch {
       if (mounted.current && query === permissionQuery.current) {
         setPermissionError(true);
-        permission.current = null;
         setSystemGranted(null);
       }
     }
@@ -118,6 +118,7 @@ export default function NotificationsSettings() {
     mounted.current = true;
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") void refreshSystemPermission();
+      else { permissionQuery.current++; setSystemGranted(null); }
     });
     return () => {
       mounted.current = false;
@@ -181,7 +182,8 @@ export default function NotificationsSettings() {
   }, [refreshSystemPermission]));
 
   const save = (patch: Partial<Prefs>) => {
-    if (!focused.current || !prefs || prefs !== confirmed.current || permission.current !== true) return;
+    if (!focused.current || !prefs || prefs !== confirmed.current ||
+        systemGranted !== true || grantQuery !== permissionQuery.current) return;
     void sync(patch);
   };
 
