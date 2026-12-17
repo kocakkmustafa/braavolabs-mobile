@@ -126,3 +126,27 @@ test('native Sentry SDK is read from both podspec layouts and a missing pin fail
 test('native SDK pod change invalidates the old privacy draft', () => {
   assert.ok(validate(originalCopy, originalPrivacy, { ...authority, sentryPod: 'Sentry/HybridSDK' }).some(x => x.id === 'privacy.pinnedSdk' && !x.pass));
 });
+
+for (const locale of ['en-US', 'tr-TR']) {
+  const check = (draft, source) => validate(draft, originalPrivacy, source)
+    .find(item => item.id === locale + '.apple.minimumIOS')?.pass;
+  test(locale + ' states the iPhone minimum from the current Expo target', () => {
+    assert.equal(authority.minimumIOS, '17.0');
+    assert.equal(check(originalCopy, authority), true);
+    assert.equal(check(originalCopy, { ...authority, minimumIOS: '17.1' }), false);
+    assert.equal(check(originalCopy, { ...authority, minimumIOS: undefined }), false);
+  });
+  test(locale + ' rejects omitted, stale, partial and conflicting compatibility claims', () => {
+    for (const change of [
+      text => text.replace(/iOS [\d.]+/, ''),
+      text => text.replace('iOS 17.0', 'iOS 16.0'),
+      text => text.replace('iOS 17.0', 'iOS 17.0.1'),
+      text => text + '\nRequires iOS 18.0 or later.',
+    ]) {
+      const copy = structuredClone(originalCopy);
+      const listing = copy.localizations[locale].appStore;
+      listing.description = change(listing.description);
+      assert.equal(check(copy, authority), false);
+    }
+  });
+}
