@@ -212,3 +212,46 @@ describe("SOH-02 isolated hands-free reply", () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+describe("SOH-02 exclusive audio", () => {
+  it("cancels pending permissions and ignores queued callbacks after interruption", async () => {
+    const f = fakeRecognition();
+    const h = { onText: vi.fn(), onEnd: vi.fn() };
+    const pending = new AbortController();
+    const start = startDictation(f.mod, "en", "", h, pending.signal);
+    pending.abort();
+    expect((await start).started).toBe(false);
+    expect(f.raw.start).not.toHaveBeenCalled();
+    const active = new AbortController();
+    await startDictation(f.mod, "en", "", h, active.signal);
+    const late = f.listeners.result[0];
+    active.abort();
+    late({ results: [{ transcript: "private" }] });
+    f.emit("end", null);
+    expect(f.raw.abort).toHaveBeenCalledOnce();
+    expect(h.onText).not.toHaveBeenCalled();
+    expect(h.onEnd).not.toHaveBeenCalled();
+  });
+  it("cannot start playback after cancellation during stop", async () => {
+    const speech = { speak: vi.fn(), stop: vi.fn(async () => {}) };
+    const owner = new AbortController();
+    const reading = speakText(speech, "hello", "en", vi.fn(), owner.signal);
+    owner.abort();
+    expect(await reading).toBe(false);
+    expect(speech.speak).not.toHaveBeenCalled();
+  });
+  it("keeps #175 out of an occupied microphone and ignores obsolete releases", async () => {
+    const { claimAudio } = await import("./audioOwner");
+    const { createVoiceTurn } = await import("./voiceTurn");
+    const f = fakeRecognition();
+    const speaker = { speak: vi.fn(), stop: vi.fn() };
+    const first = claimAudio()!;
+    await createVoiceTurn(f.mod, speaker, () => true, vi.fn()).start("hello", "en", true);
+    expect(f.raw.requestPermissionsAsync).not.toHaveBeenCalled();
+    first.release();
+    const second = claimAudio()!;
+    first.release();
+    expect(claimAudio()).toBeNull();
+    second.release();
+  });
+});
