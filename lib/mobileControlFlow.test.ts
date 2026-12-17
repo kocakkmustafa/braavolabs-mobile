@@ -56,6 +56,7 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, route: ["../app
 function fixture(screen: keyof typeof screens, opts: { consent?: string | null } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
+  const push = vi.fn();
   const navigation = {
     isFocused: () => true,
     blur: () => {},
@@ -87,7 +88,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     element: (type: string, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => t,
     useLocalSearchParams: () => ({ id: "fixture-session", surface: "cli", status: "running" }),
-    useRouter: () => ({ push: vi.fn() }),
+    useRouter: () => ({ push }),
     useNavigation: () => navigation,
     useAppStore: Object.assign((select: (state: unknown) => unknown) => select(getState()), { getState }),
     getTabDecisions: () => shared, getAuthSessionSnapshot: () => ({ ...session }),
@@ -103,9 +104,12 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
     useMemo: (fn: () => unknown) => fn(),
     useEffect: vi.fn(),
     useLayoutEffect: (effect: () => () => void) => {
-      if ((screen === "run" || screen === "companion") && !cleanups.length) cleanups.push(effect());
+      if ((screen === "run" || screen === "companion" || screen === "list") && !cleanups.length) cleanups.push(effect());
     },
-    useFocusPoll: (fn: () => Promise<void>, opts: { enabled: boolean }) => { load = fn; pollEnabled = opts.enabled; },
+    useFocusPoll: (fn: () => Promise<void>, opts: { enabled?: boolean }) => {
+      load = fn; pollEnabled = opts.enabled ?? true;
+      return { refresh: () => fn().catch(() => {}) };
+    },
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat,
     companionMotion, companionMotionStatus, runMotion, currency,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
@@ -118,7 +122,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
-  return { rerender, store, shared, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
+  return { rerender, store, shared, push, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -996,5 +1000,50 @@ describe("retired Companion callbacks", () => {
     expect(f.rerender().find(node => node.type === "CompanionSteerComposer")?.props.feedback).toBe(t("companion.commandRequested"));
     expect(f.pollEnabled()).toBe(true);
     expect(f.rerender().find(node => node.type === "Pressable" && node.props.accessibilityLabel === t("companion.kill"))?.props.disabled).toBe(false);
+  });
+});
+
+describe("MOB-03 focused session list", () => {
+  const page = (sessionId = "session-a") => ok({ sessions: [{ sessionId, surface: "cli", status: "active" }] });
+  const list = async () => {
+    const f = fixture("list");
+    fetcher.mockResolvedValueOnce(page());
+    await f.load();
+    const row = () => f.rerender().find(n => n.type === "SessionRow");
+    return { ...f, row, open: row()!.props.onPress };
+  };
+
+  it("automatically retries a transient outage and only opens confirmed rows", async () => {
+    const f = await list();
+    expect(f.pollEnabled()).toBe(true);
+    fetcher.mockRejectedValueOnce(new TypeError("offline"));
+    await f.load();
+    f.open();
+    f.row()!.props.onPress();
+    expect(f.push).not.toHaveBeenCalled();
+    fetcher.mockResolvedValueOnce(page("new"));
+    await f.load();
+    f.open();
+    f.row()!.props.onPress();
+    expect(f.push.mock.calls).toEqual([["/companion/new"]]);
+  });
+
+  it.each([401, 403])("clears previously readable sessions on %i", async status => {
+    const f = await list();
+    vi.spyOn(api, "listRelaySessions").mockRejectedValueOnce(new ApiError(status, "denied"));
+    await f.load();
+    expect(f.row()).toBeUndefined();
+    f.open();
+    expect(f.push).not.toHaveBeenCalled();
+  });
+
+  it.each(["blur", "switch", "unmount", "replace"])("retires an old session link on %s", async reason => {
+    const f = await list();
+    if (reason === "switch") f.session.generation++;
+    if (reason === "blur") f.navigation.blur();
+    if (reason === "unmount") f.unmount();
+    if (reason === "replace") { fetcher.mockResolvedValueOnce(page("new")); await f.load(); }
+    f.open();
+    expect(f.push).not.toHaveBeenCalled();
   });
 });
