@@ -1102,6 +1102,21 @@ describe("MOB-03 daemon chat recovery", () => {
   const page = { events: [], lastSeq: 3, ended: false };
   const running = { ...page, events: [{ ...event(3), type: "status" as const, state: "running" as const }] };
 
+  for (const action of ["send", "stop"]) {
+    it.each([true, false, undefined])(`checks ${action} acknowledgement %s before refreshing`, async success => {
+      const f = chat();
+      f.read.mockResolvedValue(action === "stop" ? running : page);
+      await f.load();
+      f.post.mockResolvedValueOnce({ success: success as boolean });
+      f.button(action)!.props.onPress();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(f.post).toHaveBeenCalledTimes(1);
+      expect(f.rerender().some(n => n.children.includes(t("companion.commandUnknown")))).toBe(!success);
+      if (action === "send") expect(!!f.sent().at(-1)?.failed).toBe(!success);
+      expect(f.read).toHaveBeenCalledTimes(success ? 2 : 1);
+    });
+  }
+
   it("does not unlock on a failed first poll, keeps the draft and resumes on success", async () => {
     const f = chat();
     f.read.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(page);
