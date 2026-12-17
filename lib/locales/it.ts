@@ -348,6 +348,8 @@ const messages: Record<string, string> = {
   "dashboard.liveSyncing": "In tempo reale · sincronizzazione…",
   "dashboard.lockUnavailable": "Attività in tempo reale non disponibile",
   "dashboard.watchStatus": "Condividi i conteggi con Apple Watch mentre sei qui",
+  "dashboard.shortcutStatus": "Consenti a Siri di leggere il numero di approvazioni in sospeso su questa schermata",
+  "dashboard.shortcutUnavailable": "Comandi rapidi non disponibili",
   "dashboard.watchUnavailable": "Apple Watch non disponibile",
   "dashboard.lockStatus": "Mostra i conteggi nella schermata di blocco mentre sei qui",
   "dashboard.kpiActiveRuns": "Esecuzioni attive",

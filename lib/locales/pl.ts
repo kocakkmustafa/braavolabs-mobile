@@ -348,6 +348,8 @@ const messages: Record<string, string> = {
   "dashboard.liveSyncing": "Na żywo · synchronizacja…",
   "dashboard.lockUnavailable": "Aktywność na żywo jest niedostępna",
   "dashboard.watchStatus": "Udostępniaj liczniki Apple Watch, gdy ten panel jest otwarty",
+  "dashboard.shortcutStatus": "Pozwól Siri odczytać liczbę oczekujących zatwierdzeń na tym ekranie",
+  "dashboard.shortcutUnavailable": "Skróty niedostępne",
   "dashboard.watchUnavailable": "Apple Watch jest niedostępny",
   "dashboard.lockStatus": "Pokazuj liczniki na ekranie blokady, gdy ten panel jest otwarty",
   "dashboard.kpiActiveRuns": "Aktywne uruchomienia",

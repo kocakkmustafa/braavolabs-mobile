@@ -1,0 +1,86 @@
+{
+  "en": {
+    "title": "Pending approvals",
+    "ask": "Read the pending approval count aloud?",
+    "unavailable": "Shortcuts unavailable",
+    "phrase": "Pending approvals in ${applicationName}"
+  },
+  "tr": {
+    "title": "Bekleyen onaylar",
+    "ask": "Bekleyen onay sayısı sesli okunsun mu?",
+    "unavailable": "Kestirmeler kullanılamıyor",
+    "phrase": "${applicationName} içinde bekleyen onaylar"
+  },
+  "es-419": {
+    "title": "Aprobaciones pendientes",
+    "ask": "¿Leer en voz alta el número de aprobaciones pendientes?",
+    "unavailable": "Atajos no disponibles",
+    "phrase": "Aprobaciones pendientes en ${applicationName}"
+  },
+  "de": {
+    "title": "Ausstehende Genehmigungen",
+    "ask": "Anzahl ausstehender Genehmigungen vorlesen?",
+    "unavailable": "Kurzbefehle nicht verfügbar",
+    "phrase": "Ausstehende Genehmigungen in ${applicationName}"
+  },
+  "fr": {
+    "title": "Approbations en attente",
+    "ask": "Lire le nombre d’approbations en attente à voix haute ?",
+    "unavailable": "Raccourcis indisponibles",
+    "phrase": "Approbations en attente dans ${applicationName}"
+  },
+  "ar": {
+    "title": "الموافقات المعلقة",
+    "ask": "قراءة عدد الموافقات المعلقة بصوت عالٍ؟",
+    "unavailable": "الاختصارات غير متاحة",
+    "phrase": "الموافقات المعلقة في ${applicationName}"
+  },
+  "pt-BR": {
+    "title": "Aprovações pendentes",
+    "ask": "Ler o número de aprovações pendentes em voz alta?",
+    "unavailable": "Atalhos indisponíveis",
+    "phrase": "Aprovações pendentes no ${applicationName}"
+  },
+  "ja": {
+    "title": "承認待ち",
+    "ask": "承認待ちの件数を読み上げますか？",
+    "unavailable": "ショートカットを利用できません",
+    "phrase": "${applicationName}の承認待ち"
+  },
+  "it": {
+    "title": "Approvazioni in sospeso",
+    "ask": "Leggere ad alta voce il numero di approvazioni in sospeso?",
+    "unavailable": "Comandi rapidi non disponibili",
+    "phrase": "Approvazioni in sospeso in ${applicationName}"
+  },
+  "ko": {
+    "title": "승인 대기",
+    "ask": "승인 대기 건수를 소리 내어 읽을까요?",
+    "unavailable": "단축어 사용 불가",
+    "phrase": "${applicationName} 승인 대기"
+  },
+  "id": {
+    "title": "Persetujuan tertunda",
+    "ask": "Bacakan jumlah persetujuan tertunda?",
+    "unavailable": "Pintasan tidak tersedia",
+    "phrase": "Persetujuan tertunda di ${applicationName}"
+  },
+  "pl": {
+    "title": "Oczekujące zatwierdzenia",
+    "ask": "Odczytać na głos liczbę oczekujących zatwierdzeń?",
+    "unavailable": "Skróty niedostępne",
+    "phrase": "Oczekujące zatwierdzenia w ${applicationName}"
+  },
+  "hi": {
+    "title": "लंबित स्वीकृतियाँ",
+    "ask": "लंबित स्वीकृतियों की संख्या बोलकर पढ़ें?",
+    "unavailable": "शॉर्टकट उपलब्ध नहीं हैं",
+    "phrase": "${applicationName} में लंबित स्वीकृतियाँ"
+  },
+  "zh-Hans": {
+    "title": "待审批",
+    "ask": "要朗读待审批数量吗？",
+    "unavailable": "快捷指令不可用",
+    "phrase": "${applicationName}中的待审批"
+  }
+}
