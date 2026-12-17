@@ -448,6 +448,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const [steerBusy, setSteerBusy] = useState(false);
   const [steerMsg, setSteerMsg] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ id: string; text: string; cancelled?: boolean } | null>(null);
+  const latestAnswer = useRef(draft);
   const [busyInput, setBusyInput] = useState<string | null>(null);
   const [, refreshAnswers] = useState(0);
   // AI failure explanation (D2)
@@ -466,6 +467,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     const unsubscribe = navigation.addListener("blur", () => { blurRevision.current++; });
     const stopListening = decisions.subscribe(approvalId => {
       if (!currentRun.current?.approvals?.some(a => a.id === approvalId)) return;
+      if (latestAnswer.current?.id === approvalId) latestAnswer.current = null;
       setDraft(d => d?.id === approvalId ? null : d);
       refreshAnswers(value => value + 1);
     });
@@ -494,6 +496,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
         setAccessAtRender(accessRevision.current);
         currentRun.current = null;
         setRun(null);
+        latestAnswer.current = null;
         setDraft(null);
         setBusyInput(null);
         setStopBusy(false);
@@ -687,14 +690,18 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       // Both cloud confirmation and a shared token refresh may outlive this visit.
       const eligible = () => current() && navigation.isFocused() && revision === blurRevision.current &&
         !stopInFlight.current && !!owner.token && isAuthSessionCurrent(owner) &&
-        !!consent && useAppStore.getState().aiConsentAt === consent && currentInput()?.id === approvalId;
+        !!consent && useAppStore.getState().aiConsentAt === consent &&
+        latestAnswer.current === draft && currentInput()?.id === approvalId;
       try {
         const outcome = await withOfflineFallback((opts) => {
           if (!owner.token || !eligible()) throw new Error("Input no longer available");
           return api.decideApproval(owner.token, approvalId, decision, note, { ...opts, canReplayAfterRefresh: eligible });
         });
         if (!outcome.ran && eligible()) {
-          setDraft((d) => d?.id === approvalId ? { ...d, cancelled: true } : d);
+          if (draft?.id === approvalId) {
+            latestAnswer.current = { ...draft, cancelled: true };
+            setDraft(latestAnswer.current);
+          }
         }
         return outcome;
       } catch (error) {
@@ -719,7 +726,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   });
 
   const sendAnswer = () => {
-    if (!current() || stopInFlight.current || !pendingInput || !checked.ok || currentInput()?.id !== pendingInput.id) return;
+    if (!current() || stopInFlight.current || latestAnswer.current !== draft || !pendingInput || !checked.ok || currentInput()?.id !== pendingInput.id) return;
     // ask_user sends user text back to the running model.
     if (!useAppStore.getState().aiConsentAt) {
       setConsentSheetVisible(true);
@@ -1041,7 +1048,11 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                   key={pendingInput.id}
                   value={answer}
                   editable={busyInput !== pendingInput.id}
-                  onChangeText={(text) => setDraft({ id: pendingInput.id, text })}
+                  onChangeText={(text) => {
+                    if (!current() || !navigation.isFocused() || currentInput()?.id !== pendingInput.id) return;
+                    latestAnswer.current = { id: pendingInput.id, text };
+                    setDraft(latestAnswer.current);
+                  }}
                   placeholder={t("runDetail.answerPlaceholder")}
                   placeholderTextColor={colors.textFaint}
                   multiline
