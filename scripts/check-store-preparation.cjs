@@ -21,6 +21,7 @@ function loadAuthority(root) {
   const sentry = parseSentryPod(read('node_modules/@sentry/react-native/RNSentry.podspec'));
   return {
     bundleId: app.ios.bundleIdentifier, version: app.version,
+    minimumIOS: app.plugins.find(plugin => Array.isArray(plugin) && plugin[0] === 'expo-build-properties')?.[1]?.ios?.deploymentTarget,
     newSale: [...newBlock.matchAll(/"(com\.braavolabs\.[^"]+)"/g)].map(x => x[1]),
     restoreOnly: [...legacyBlock.matchAll(/"(com\.braavolabs\.[^"]+)":/g)].map(x => x[1]),
     appCategories: app.ios.privacyManifests.NSPrivacyCollectedDataTypes,
@@ -73,6 +74,13 @@ function validate(copy, privacy, authority) {
       add(`${locale}.${store}.${field}.limit`, length >= minimum && length <= limit, { length, minimum, limit, unit: bytes ? 'UTF8_BYTES' : 'CODE_POINTS' });
     }
     add(`${locale}.keywords.minimumWordLength`, value.appStore.keywords.split(',').every(x => Array.from(x.trim()).length > 2));
+    const minimum = authority.minimumIOS;
+    const requirement = locale === 'tr-TR'
+      ? `iPhone için iOS ${minimum} veya daha yeni bir sürüm gerekir.`
+      : `iPhone requires iOS ${minimum} or later.`;
+    const description = value.appStore.description;
+    add(`${locale}.apple.minimumIOS`, typeof minimum === 'string' && /^\d+\.\d+(?:\.\d+)?$/.test(minimum) &&
+      description.includes(requirement) && description.match(/\biOS\s+\d/gi)?.length === 1);
     add(`${locale}.apple.plainText`, !/<\/?[a-z][^>]*>/i.test(value.appStore.description));
     add(`${locale}.apple.platformNames`, !/Google Play/i.test(JSON.stringify(value.appStore)));
     add(`${locale}.play.platformNames`, !/App Store/i.test(JSON.stringify(value.playStore)));

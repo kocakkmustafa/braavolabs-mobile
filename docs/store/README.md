@@ -6,6 +6,10 @@ fixed prices, live purchase claims or new-sale offers for legacy plans. The only
 new-sale SKU is `com.braavolabs.individual.monthly`; eight historical SKUs remain
 restore-only. This is a local draft, not a portal update or accepted submission.
 
+The English and Turkish iPhone descriptions state the minimum iOS version from
+the Expo build properties in `app.json`. Update both descriptions when the target
+changes. The signed build and published listing still require separate verification.
+
 Validate the drafts with:
 
 ```sh
