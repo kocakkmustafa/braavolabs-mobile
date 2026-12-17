@@ -334,6 +334,8 @@ const messages: Record<string, string> = {
   "dashboard.liveUpdated": "Langsung · diperbarui {time}",
   "dashboard.liveSyncing": "Langsung · menyinkronkan…",
   "dashboard.lockUnavailable": "Aktivitas Langsung tidak tersedia",
+  "dashboard.watchStatus": "Bagikan jumlah dengan Apple Watch selama dasbor terbuka",
+  "dashboard.watchUnavailable": "Apple Watch tidak tersedia",
   "dashboard.lockStatus": "Tampilkan jumlah di layar kunci selama dasbor terbuka",
   "dashboard.kpiActiveRuns": "Proses aktif",
   "dashboard.kpiSpend": "Pengeluaran",

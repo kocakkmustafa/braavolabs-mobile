@@ -334,6 +334,8 @@ const messages: Record<string, string> = {
   "dashboard.liveUpdated": "In tempo reale · aggiornato {time}",
   "dashboard.liveSyncing": "In tempo reale · sincronizzazione…",
   "dashboard.lockUnavailable": "Attività in tempo reale non disponibile",
+  "dashboard.watchStatus": "Condividi i conteggi con Apple Watch mentre sei qui",
+  "dashboard.watchUnavailable": "Apple Watch non disponibile",
   "dashboard.lockStatus": "Mostra i conteggi nella schermata di blocco mentre sei qui",
   "dashboard.kpiActiveRuns": "Esecuzioni attive",
   "dashboard.kpiSpend": "Spesa",

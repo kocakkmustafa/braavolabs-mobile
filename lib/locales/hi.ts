@@ -334,6 +334,8 @@ const messages: Record<string, string> = {
   "dashboard.liveUpdated": "लाइव · {time} पर अपडेट",
   "dashboard.liveSyncing": "लाइव · सिंक हो रहा है…",
   "dashboard.lockUnavailable": "लाइव गतिविधि उपलब्ध नहीं है",
+  "dashboard.watchStatus": "इस डैशबोर्ड पर रहते हुए Apple Watch के साथ गिनती शेयर करें",
+  "dashboard.watchUnavailable": "Apple Watch उपलब्ध नहीं है",
   "dashboard.lockStatus": "इस डैशबोर्ड पर रहते हुए लॉक स्क्रीन पर गिनती दिखाएँ",
   "dashboard.kpiActiveRuns": "सक्रिय रन",
   "dashboard.kpiSpend": "खर्च",
