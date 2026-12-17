@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect } from "expo-router";
 import * as Notifications from "expo-notifications";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, useAppStore } from "../../lib/store";
+import { NOTIFICATION_TOOLS, hasPushSessionAuthority } from "../../lib/notifications";
 import { api } from "../../lib/api";
 
 import { MeshBackground } from "../../components/MeshBackground";
@@ -80,24 +81,36 @@ export default function NotificationsSettings() {
   const token = useAppStore((s) => s.token);
 
   const [systemGranted, setSystemGranted] = useState<boolean | null>(null);
-  const [prefs, setPrefs] = useState<Record<string, boolean>>({
-    approvals: true,
-    risks: true,
-    runs: false,
-    drafts: false,
-  });
+  type Prefs = Awaited<ReturnType<typeof api.getNotificationPrefs>>;
+  const generation = useAppStore(s => s.sessionGeneration);
+  const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState<number | null>(null);
+  const [permissionError, setPermissionError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const confirmed = useRef<Prefs | null>(null);
+  const request = useRef(0);
+  const [grantQuery, setGrantQuery] = useState(0);
+  const focused = useRef(false);
   const mounted = useRef(false);
   const permissionQuery = useRef(0);
   const focusedOnce = useRef(false);
 
   const refreshSystemPermission = useCallback(async () => {
     const query = ++permissionQuery.current;
+    setSystemGranted(null);
     try {
       const { status } = await Notifications.getPermissionsAsync();
-      if (mounted.current && query === permissionQuery.current) setSystemGranted(status === "granted");
+      if (mounted.current && query === permissionQuery.current) {
+        setPermissionError(false);
+        setGrantQuery(query);
+        setSystemGranted(status === "granted");
+      }
     } catch {
-      // A failed readonly query must not crash the screen or request permission.
+      if (mounted.current && query === permissionQuery.current) {
+        setPermissionError(true);
+        setSystemGranted(null);
+      }
     }
   }, []);
 
@@ -105,6 +118,7 @@ export default function NotificationsSettings() {
     mounted.current = true;
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") void refreshSystemPermission();
+      else { permissionQuery.current++; setSystemGranted(null); }
     });
     return () => {
       mounted.current = false;
@@ -113,33 +127,72 @@ export default function NotificationsSettings() {
     };
   }, [refreshSystemPermission]);
 
+  const current = useCallback(() => mounted.current &&
+    generation === getAuthSessionSnapshot().generation, [generation]);
+
+  // Read back even after a failed write: the server may have applied it
+  // before the connection dropped. Never guess the previous value.
+  const sync = useCallback(async (patch?: Partial<Prefs>) => {
+    if (!current()) return;
+    const bearer = getAuthSessionSnapshot().token;
+    if (!bearer) return;
+    const seq = ++request.current;
+    const valid = () => current() && seq === request.current;
+    confirmed.current = null;
+    setFailed(null);
+    setSaving(!!patch);
+    if (!patch) { setPrefs(null); setLoaded(false); }
+    try {
+      if (patch) {
+        try { await api.updateNotificationPrefs(bearer, patch); }
+        catch { /* The authenticated read below resolves ambiguous writes. */ }
+        if (!valid()) return;
+      }
+      const next = await api.getNotificationPrefs(getAuthSessionSnapshot().token!);
+      if (!valid()) return;
+      if (CHANNELS.some(({ key }) => typeof next?.[key] !== "boolean")) throw new Error();
+      confirmed.current = next;
+      setPrefs(next);
+      setLoaded(true);
+      setFailed(!!patch && CHANNELS.some(({ key }) => patch[key] !== undefined && patch[key] !== next[key]) ? seq : null);
+    } catch {
+      if (!valid()) return;
+      setPrefs(null);
+      setLoaded(false);
+      setFailed(seq);
+    } finally {
+      if (valid()) setSaving(false);
+    }
+  }, [current]);
+
   useEffect(() => {
     void refreshSystemPermission();
-    if (!token) return;
-    api
-      .getNotificationPrefs(token)
-      .then((p) => setPrefs(p as unknown as Record<string, boolean>))
-      .catch(() => {})
-      .finally(() => setLoaded(true));
   }, [token, refreshSystemPermission]);
 
+  useEffect(() => {
+    void sync();
+    return () => { request.current++; confirmed.current = null; };
+  }, [sync]);
+
   useFocusEffect(useCallback(() => {
-    // The mount/token effect already performs the first read.
+    focused.current = true;
     if (focusedOnce.current) void refreshSystemPermission();
     focusedOnce.current = true;
-    return () => { permissionQuery.current++; };
+    return () => { focused.current = false; permissionQuery.current++; };
   }, [refreshSystemPermission]));
 
-  const setPref = (key: string, value: boolean) => {
-    setPrefs((p) => ({ ...p, [key]: value }));
-    if (!token) return;
-    api
-      .updateNotificationPrefs(token, { [key]: value } as never)
-      .catch(() => {
-        setPrefs((p) => ({ ...p, [key]: !value }));
-      });
+  const save = (patch: Partial<Prefs>) => {
+    if (!focused.current || !prefs || prefs !== confirmed.current ||
+        systemGranted !== true || grantQuery !== permissionQuery.current) return;
+    void sync(patch);
   };
 
+  const modes = [
+    { label: "notifications.all", values: { approvals: true, risks: true, runs: true, drafts: true } },
+    { label: "notifications.decisionsOnly", values: { approvals: true, risks: false, runs: false, drafts: false } },
+    { label: "notifications.silent", values: { approvals: false, risks: false, runs: false, drafts: false } },
+  ];
+  const disabled = !loaded || !!saving || systemGranted !== true;
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
@@ -201,7 +254,47 @@ export default function NotificationsSettings() {
           </GlassCard>
         )}
 
-        <GlassCard padding={0}>
+        {(failed || permissionError) && (
+          <View style={{ marginBottom: 12 }}>
+            <Text accessibilityRole="alert" style={{ color: colors.danger }}>{t("common.error")}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("common.retry")}
+              style={{ minHeight: 44, justifyContent: "center" }}
+              onPress={() => {
+                if (!focused.current || !current()) return;
+                if (permissionError) void refreshSystemPermission();
+                if (failed === request.current && !saving) void sync();
+              }}>
+              <Text style={{ color: colors.primary }}>{t("common.retry")}</Text>
+            </Pressable>
+          </View>
+        )}
+        {!prefs && !failed && <Text style={{ color: colors.textMuted }}>{t("common.loading")}</Text>}
+        {NOTIFICATION_TOOLS && prefs && (
+          <View style={{ gap: 8, marginBottom: 16 }}>
+            <View style={{ flexDirection: largeText ? "column" : "row", flexWrap: "wrap", gap: 8 }}>
+              {modes.map(({ label, values }) => {
+                const selected = CHANNELS.every(({ key }) => prefs[key] === values[key]);
+                return (
+                  <Pressable key={label} accessibilityRole="button" accessibilityLabel={t(label)}
+                    accessibilityState={{ selected, disabled }} disabled={disabled}
+                    onPress={() => { if (!selected) save(values); }}
+                    style={{ justifyContent: "center", minHeight: 44, paddingHorizontal: 12, borderRadius: 12,
+                      backgroundColor: selected ? colors.selected : colors.surface, opacity: disabled ? 0.55 : 1 }}>
+                    <Text style={{ color: selected ? colors.primary : colors.textPrimary, fontFamily: "Inter_600SemiBold" }}>{t(label)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {systemGranted === true && token && (
+              <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, lineHeight: 19 }}>
+                {hasPushSessionAuthority(token)
+                  ? t("notifications.localCheck", { n: CHANNELS.filter(({ key }) => prefs[key]).length })
+                  : t("notifications.sessionMissing")}
+              </Text>
+            )}
+          </View>
+        )}
+        {prefs && <GlassCard padding={0}>
           {CHANNELS.map((ch, i) => (
             <View
               key={ch.key}
@@ -249,13 +342,13 @@ export default function NotificationsSettings() {
               </View>
               <Toggle
                 value={!!prefs[ch.key]}
-                onValueChange={(v) => setPref(ch.key, v)}
-                disabled={!loaded || systemGranted === false}
+                onValueChange={(v) => save({ [ch.key]: v })}
+                disabled={disabled}
                 accessibilityLabel={t(ch.labelKey)}
               />
             </View>
           ))}
-        </GlassCard>
+        </GlassCard>}
 
         <Text
           style={{

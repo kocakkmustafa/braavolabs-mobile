@@ -60,7 +60,7 @@ function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
   const calls = { push: vi.fn(), replace: vi.fn(), effect: vi.fn(), poll: vi.fn(), openSettings: vi.fn(), permissions: vi.fn(), setState: vi.fn(), updatePrefs: vi.fn(async () => undefined), getPrefs: vi.fn(async () => ({})), api: vi.fn() };
   const api = new Proxy({ getNotificationPrefs: calls.getPrefs, updateNotificationPrefs: calls.updatePrefs }, { get: (target, key) => Reflect.get(target, key) ?? calls.api });
   return { calls, value: {
-    exports: {}, element, Fragment: "Fragment", useTheme: () => ({ colors }), useT: () => t,
+    exports: {}, NOTIFICATION_TOOLS: false, element, Fragment: "Fragment", useTheme: () => ({ colors }), useT: () => t,
     Platform: { OS: platform }, I18nManager: { isRTL: false }, useLocale: () => "tr", setLocale: vi.fn(), LOCALE_OPTIONS, useLocalePersistenceFailed: () => false,
     useWindowDimensions: () => ({ width: 390, height: 844, fontScale, scale: 3 }),
     useSafeAreaInsets: () => ({ top: 20, bottom: 12, left: 0, right: 0 }),
@@ -335,13 +335,13 @@ describe("Notifications actual TSX permission layout", () => {
     expect(toggles.map(node => node.props.disabled)).toEqual([true, true, true, true]);
     expect(toggles.map(node => node.props.accessibilityLabel)).toEqual(["notifications.approvals", "notifications.riskShield", "notifications.pipelineRuns", "notifications.drafts"].map(key => t(key)));
     toggles[2].props.onValueChange(true);
-    expect(result.updatePrefs).toHaveBeenCalledExactlyOnceWith("fixture-token", { runs: true });
+    expect(result.updatePrefs).not.toHaveBeenCalled(); // OS disabled: even a retained callback must be inert.
     expect(textNode(result.tree, t("notifications.footer")).props.style).toMatchObject({ fontSize: 11, lineHeight: 16, textAlign: "center" });
   });
   it.each([true, false, null].flatMap(granted => [true, false].map(loaded => ({ granted, loaded }))))("keeps permission/loading state %j", options => {
     const { tree, getPrefs, permissions } = renderNotifications(3.571, options);
     expect(ofType(tree, "Text").filter(node => label(node) === t("notifications.osOffBanner"))).toHaveLength(options.granted === false ? 1 : 0);
-    expect(ofType(tree, "Toggle").map(node => node.props.disabled)).toEqual(Array(4).fill(!options.loaded || options.granted === false));
+    expect(ofType(tree, "Toggle").map(node => node.props.disabled)).toEqual(Array(4).fill(!options.loaded || options.granted !== true));
     expect(getPrefs).not.toHaveBeenCalled();
     expect(permissions).not.toHaveBeenCalled();
   });
