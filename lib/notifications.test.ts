@@ -133,3 +133,20 @@ describe("daemon chat findings (FK-14)", () => {
     expect(request).not.toHaveBeenCalled();
   });
 });
+
+it("keeps approval detail off by default and requires the exact v1 locator when enabled", async () => {
+  const data = { v: 1, kind: "approval", id: "a_1", runId: "ignore" };
+  expect(resolveNotificationRoute(data)).toBe("/(tabs)/approvals");
+  vi.resetModules();
+  vi.doMock("./approvalTarget", () => ({ APPROVAL_PUSH_DETAIL: true }));
+  try {
+    const route = (await import("./notifications")).resolveNotificationRoute;
+    expect(route(data)).toBe("/approval/a_1");
+    for (const invalid of [{ v: 2 }, { id: "../a" }, { id: ["a"] }, { id: undefined }]) {
+      expect(route({ ...data, ...invalid })).toBe("/(tabs)/approvals");
+    }
+  } finally {
+    vi.doUnmock("./approvalTarget");
+    vi.resetModules();
+  }
+});

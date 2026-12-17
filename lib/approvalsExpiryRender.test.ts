@@ -109,6 +109,13 @@ describe("Approvals card, flag ON", () => {
     expect(texts(drawn)).toContain(t("approvals.expired"));
   });
 
+  it("push preview never labels an expired request as awaiting a decision", () => {
+    const drawn = mountCard({ v2: false }).draw({ ...card(null, "EXPIRED"), kind: "open" });
+    expect(texts(drawn)).toContain(t("approvals.expired"));
+    expect(texts(drawn).join(" ")).not.toContain(t("approvals.awaitingDecision"));
+    expect(labels(drawn)).toEqual(["Open details"]);
+  });
+
   it("a clock-expired question keeps its answer field", () => {
     const a = row({ type: "INPUT", expiresAt: new Date(NOW - 1000).toISOString() });
     const drawn = mountCard({ v2: true }).draw({ approval: a, kind: "answer", expiry: approvalExpiry(a, NOW), ...actions });

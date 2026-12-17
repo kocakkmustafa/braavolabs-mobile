@@ -1309,10 +1309,10 @@ export const api = {
   listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING") =>
     apiFetch<Approval[]>(`/approvals?status=${status}`, { token }),
   /** Düz sayfalı liste: gövde DİZİ, sonraki imleç `X-Next-Cursor` BAŞLIĞINDA. */
-  listApprovalsPage: async (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING", cursor?: string | null): Promise<ApprovalsPage> => {
+  listApprovalsPage: async (token: string, status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" = "PENDING", cursor?: string | null, limit: 25 | 100 = 25): Promise<ApprovalsPage> => {
     let header: string | null = null;
     const raw = await apiFetch<unknown>(
-      `/approvals?status=${status}&limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      `/approvals?status=${status}&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
       { token, onResponseHeaders: (h) => { header = h.get("X-Next-Cursor"); } },
     );
     return parseApprovalsFlat(raw, header);

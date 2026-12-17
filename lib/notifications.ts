@@ -1,3 +1,4 @@
+import { APPROVAL_PUSH_DETAIL } from "./approvalTarget";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
 import { Platform } from "react-native";
@@ -367,8 +368,10 @@ export function resolveNotificationRoute(
   if (!data) return null;
   const kind = typeof data.kind === "string" ? data.kind : "";
   switch (kind) {
-    case "approval":
-      return "/(tabs)/approvals";
+    case "approval": {
+      const id = safeId(data.id);
+      return APPROVAL_PUSH_DETAIL && data.v === 1 && id ? `/approval/${id}` : "/(tabs)/approvals";
+    }
     case "risk":
       return "/risks";
     case "draft":
