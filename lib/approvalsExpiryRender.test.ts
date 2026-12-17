@@ -109,6 +109,12 @@ describe("Approvals card, flag ON", () => {
     expect(texts(drawn)).toContain(t("approvals.expired"));
   });
 
+  it("history distinguishes server expiry without adding controls", () => {
+    const drawn = mountCard({ v2: false }).draw({ ...card(null, "EXPIRED"), showActions: false });
+    expect(texts(drawn)).toContain(t("approvals.expired"));
+    expect(labels(drawn)).toEqual([]);
+  });
+
   it("push preview never labels an expired request as awaiting a decision", () => {
     const drawn = mountCard({ v2: false }).draw({ ...card(null, "EXPIRED"), kind: "open" });
     expect(texts(drawn)).toContain(t("approvals.expired"));
