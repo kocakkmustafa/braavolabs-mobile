@@ -3,14 +3,37 @@ export const LOCK_STATUS = false;
 
 export type LockSample = { active: number; pending: number; started: number };
 export type LockBridge = {
-  publish(active: number, pending: number, activeLabel: string, pendingLabel: string, start: boolean): void;
+  publishChecked(active: number, pending: number, activeLabel: string, pendingLabel: string, start: boolean, result: (ok: boolean) => void): void;
   clear(): void;
 };
 
-export function createLockFeed(bridge: LockBridge, current: () => boolean) {
+export function createLockFeed(bridge: LockBridge, current: () => boolean, notify: (state: "active" | "denied") => void) {
+  let waiting = false;
+  let revision = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function deadline() {
+    const version = ++revision;
+    clearTimeout(timer);
+    timer = setTimeout(() => finish(version, false), 25_000);
+    return version;
+  }
+  function finish(version: number, confirmed: boolean) {
+    if (version !== revision) return;
+    waiting = false;
+    revision++;
+    clearTimeout(timer);
+    if (confirmed === true && current()) notify("active");
+    else {
+      stop();
+      notify("denied");
+    }
+  }
   let enabledAt: number | null = null;
   let started = false;
   function stop() {
+    waiting = false;
+    revision++;
+    clearTimeout(timer);
     enabledAt = null;
     started = false;
     bridge.clear();
@@ -20,6 +43,7 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean) {
     stop,
     enable(now: number) {
       if (!current()) return false;
+      deadline();
       enabledAt = now;
       started = false;
       return true;
@@ -32,8 +56,16 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean) {
       if (!Number.isSafeInteger(at) || at > now || now - at > 15_000 ||
           !Number.isSafeInteger(active) || active < 0 || !Number.isSafeInteger(pending) || pending < 0 ||
           (active === 0 && pending === 0)) return stop();
-      bridge.publish(active, pending, runs, approvals, !started);
+      if (waiting) return true;
+      waiting = true;
+      const version = deadline();
+      const start = !started;
       started = true;
+      try {
+        bridge.publishChecked(active, pending, runs, approvals, start, ok => finish(version, ok));
+      } catch {
+        finish(version, false);
+      }
       return true;
     },
   };

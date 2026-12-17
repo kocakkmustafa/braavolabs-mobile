@@ -333,6 +333,7 @@ const ptBR: Record<string, string> = {
   "dashboard.syncing": "Sincronizando…",
   "dashboard.liveUpdated": "Ao vivo · atualizado {time}",
   "dashboard.liveSyncing": "Ao vivo · sincronizando…",
+  "dashboard.lockUnavailable": "Atividade ao Vivo indisponível",
   "dashboard.lockStatus": "Mostrar contagens na tela bloqueada enquanto estiver neste painel",
   "dashboard.kpiActiveRuns": "Execuções ativas",
   "dashboard.kpiSpend": "Gastos",

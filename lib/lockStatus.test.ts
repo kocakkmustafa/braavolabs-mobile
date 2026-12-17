@@ -19,6 +19,7 @@ describe("MOB-11 lock screen feed", () => {
     expect(bridge.publishChecked).not.toHaveBeenCalled();
     feed.enable(100);
     update();
+    bridge.publishChecked.mock.calls[0][5](true);
     update({ ...sample, active: 1, started: 120 }, 121);
     expect(bridge.publishChecked.mock.calls.map(args => args.slice(0, 5))).toEqual([[2, 3, "runs", "pending", true], [1, 3, "runs", "pending", false]]);
     feed.stop();
@@ -59,7 +60,10 @@ describe("MOB-11 lock screen feed", () => {
       const { feed, update, bridge, notify } = fixture();
       feed.enable(100);
       update();
-      vi.advanceTimersByTime(30_000);
+      vi.advanceTimersByTime(15_000);
+      update();
+      expect(bridge.publishChecked).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(15_000);
       bridge.publishChecked.mock.calls[0][5](true);
       expect(notify).toHaveBeenLastCalledWith("denied");
     } finally { vi.useRealTimers(); }

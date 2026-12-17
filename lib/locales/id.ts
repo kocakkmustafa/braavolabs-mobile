@@ -333,6 +333,7 @@ const messages: Record<string, string> = {
   "dashboard.syncing": "Menyinkronkan…",
   "dashboard.liveUpdated": "Langsung · diperbarui {time}",
   "dashboard.liveSyncing": "Langsung · menyinkronkan…",
+  "dashboard.lockUnavailable": "Aktivitas Langsung tidak tersedia",
   "dashboard.lockStatus": "Tampilkan jumlah di layar kunci selama dasbor terbuka",
   "dashboard.kpiActiveRuns": "Proses aktif",
   "dashboard.kpiSpend": "Pengeluaran",
