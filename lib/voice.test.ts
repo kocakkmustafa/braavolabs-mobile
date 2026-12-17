@@ -132,3 +132,83 @@ describe("native permission texts", () => {
     expect(app.android.blockedPermissions).not.toContain("android.permission.RECORD_AUDIO");
   });
 });
+
+describe("SOH-02 isolated hands-free reply", () => {
+  async function setup(options: { granted?: boolean; onDevice?: boolean; available?: boolean } = {}) {
+    const { createVoiceTurn } = await import("./voiceTurn");
+    const input = fakeRecognition(options);
+    let current = true;
+    const draft = vi.fn();
+    const speech = { stop: vi.fn(), speak: vi.fn<SpeechModule["speak"]>() };
+    const turn = createVoiceTurn(input.mod, speech, () => current, draft);
+    return { ...input, speech, draft, turn, leave: () => { current = false; } };
+  }
+
+  it("requires consent, reads once, then returns only a finalized local draft", async () => {
+    const f = await setup();
+    await f.turn.start("Answer", "tr", false);
+    expect(f.raw.requestPermissionsAsync).not.toHaveBeenCalled();
+    await f.turn.start("Answer", "tr", true);
+    expect(f.raw.start).not.toHaveBeenCalled();
+    const reading = f.speech.speak.mock.calls[0][1];
+    reading.onDone!();
+    reading.onDone!();
+    expect(f.raw.start).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      requiresOnDeviceRecognition: true, continuous: false, lang: "tr-TR",
+    }));
+    f.emit("result", { isFinal: false, results: [{ transcript: "partial" }] });
+    expect(f.draft).not.toHaveBeenCalled();
+    f.emit("result", { isFinal: true, results: [{ transcript: "draft" }] });
+    f.emit("end", null);
+    f.emit("end", null);
+    expect(f.draft).toHaveBeenCalledExactlyOnceWith("draft");
+    expect(f.listeners.result).toHaveLength(0);
+    await f.turn.start("Again", "tr", true);
+    expect(f.speech.speak).toHaveBeenCalledOnce();
+  });
+
+  it.each([{ granted: false }, { onDevice: false }, { available: false }])("fails closed for %j", async options => {
+    const f = await setup(options);
+    await f.turn.start("Answer", "en", true);
+    expect(f.speech.speak).not.toHaveBeenCalled();
+    expect(f.raw.start).not.toHaveBeenCalled();
+  });
+
+  it("retires pending permission on cancellation", async () => {
+    const f = await setup();
+    const pending = f.turn.start("Answer", "en", true);
+    f.turn.cancel();
+    await pending;
+    expect(f.speech.speak).not.toHaveBeenCalled();
+  });
+
+  it.each(["cancel", "error", "stopped", "leave"])("never listens after playback %s", async reason => {
+    const f = await setup();
+    await f.turn.start("Answer", "en", true);
+    const reading = f.speech.speak.mock.calls[0][1];
+    if (reason === "cancel") f.turn.cancel();
+    if (reason === "error") reading.onError!();
+    if (reason === "stopped") reading.onStopped!();
+    if (reason === "leave") f.leave();
+    reading.onDone!();
+    expect(f.raw.start).not.toHaveBeenCalled();
+  });
+
+  it.each(["cancel", "error", "timeout", "leave"])("drops final text on %s before end", async reason => {
+    vi.useFakeTimers();
+    try {
+      const f = await setup();
+      await f.turn.start("Answer", "en", true);
+      f.speech.speak.mock.calls[0][1].onDone!();
+      f.emit("result", { isFinal: true, results: [{ transcript: "private" }] });
+      if (reason === "cancel") f.turn.cancel();
+      if (reason === "error") f.emit("error", { error: "network" });
+      if (reason === "timeout") vi.advanceTimersByTime(30000);
+      if (reason === "leave") f.leave();
+      f.emit("end", null);
+      expect(f.draft).not.toHaveBeenCalled();
+      expect(f.listeners.result).toHaveLength(0);
+      if (reason !== "leave") expect(f.raw.abort).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+});
