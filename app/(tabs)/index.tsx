@@ -630,8 +630,18 @@ export default function DashboardScreen() {
     // instead of rendering happy empty states off missing data.
     const seq = ++approvalSeq.current;
     const started = Date.now();
+    // Access can be revoked while an unrelated dashboard request is pending.
+    // Invalidate before the aggregate await, even on an aborted poll.
+    const invalidateLockSample = () => {
+      if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration) {
+        setLockSample(null);
+      }
+    };
     const results = await Promise.all([
-      api.health(token).catch(() => null),
+      api.health(token).catch(() => {
+        invalidateLockSample();
+        return null;
+      }),
       api.usage(token).catch(() => null),
       api.finance(token).catch(() => null),
       api.listCompanies(token).then(rows => Array.isArray(rows) ? rows : null).catch(() => null),
@@ -654,6 +664,7 @@ export default function DashboardScreen() {
           return true;
         })
         .catch((error: unknown) => {
+          invalidateLockSample();
           if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration && approvalAccessDenied(error)) {
             runLinks.current = [];
             setRunPage(null);
@@ -672,6 +683,7 @@ export default function DashboardScreen() {
           return true;
         })
         .catch((error: unknown) => {
+          invalidateLockSample();
           if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration && approvalAccessDenied(error)) {
             reconcile([]);
             publishApprovals([]);
