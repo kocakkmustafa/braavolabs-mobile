@@ -7,6 +7,7 @@ import Constants from "expo-constants";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
+import { TrustedDevices } from "../../components/TrustedDevices";
 import { EmailVerifyBanner } from "../../components/EmailVerifyBanner";
 import { api, ApiError, isCanonicalPaidPlan, type UserMe } from "../../lib/api";
 import { useTheme } from "../../lib/useTheme";
@@ -364,10 +365,9 @@ export default function SettingsScreen() {
             </View>
           </GlassCard>
 
-          {/* ── Companion (v2) — device prefs for the phone-as-companion.
-              Honest rows only: pairing IS the account (no QR ceremony to
-              configure), redaction is a server guarantee we state, and the
-              two switches drive real behavior (approval buttons + motion). */}
+          {token && <TrustedDevices generation={sessionGeneration} />}
+
+          {/* Account access remains separate from trusted device enrollment. */}
           <GlassCard padding={0} style={{ marginBottom: 20 }}>
             <View style={{ paddingHorizontal: 14, paddingVertical: 14, gap: 2, borderBottomWidth: 1, borderBottomColor: colors.outlineVariant }}>
               <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
