@@ -411,6 +411,51 @@ describe("run INPUT answers", () => {
     expect(f.alert).not.toHaveBeenCalled();
   });
 
+  it("SOH-05 keeps a rejected note editable but cannot resend it after correction", async () => {
+    const f = await draft(" rejected ");
+    const previous = send(f)!.onPress;
+    fetcher.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ error: "invalid" }) });
+    await previous();
+    expect(input(f)!.value).toBe(" rejected ");
+    expect(f.shared.settled.has("a1")).toBe(false);
+    input(f)!.onChangeText("   ");
+    expect(send(f)!.disabled).toBe(true);
+    await previous();
+    expect(fetcher.mock.calls.filter(([, req]) => req.method === "POST")).toHaveLength(1);
+    input(f)!.onChangeText(" corrected ");
+    fetcher.mockResolvedValueOnce(ok({ success: true, decision: "APPROVED" })).mockResolvedValueOnce(ok(run));
+    await send(f)!.onPress();
+    expect(JSON.parse(fetcher.mock.calls[2][1].body)).toEqual({ decision: "APPROVED", note: "corrected" });
+    expect(f.shared.settled.has("a1")).toBe(true);
+  });
+
+  it("SOH-05 follows server INPUTs across three waits and a resumed run without carrying previous edits", async () => {
+    const f = fixture("run");
+    const waiting = (id: string) => ({ ...question(id), status: "WAITING_APPROVAL" });
+    fetcher.mockResolvedValueOnce(ok(waiting("q1")));
+    await f.load();
+    for (let n = 1; n <= 3; n++) {
+      const edit = input(f)!.onChangeText;
+      expect(input(f)!.value).toBe("");
+      edit(" answer " + n);
+      fetcher.mockResolvedValueOnce(ok({ success: true, decision: "APPROVED" }))
+        .mockResolvedValueOnce(ok(n === 3 ? run : waiting("q" + (n + 1))));
+      await send(f)!.onPress();
+      await vi.waitFor(() => expect(f.rerender().some(node => node.type === "TextInput")).toBe(n < 3));
+      if (n < 3) {
+        await vi.waitFor(() => expect(input(f)?.value).toBe(""));
+        input(f)!.onChangeText("new draft");
+        edit("late previous edit");
+        expect(input(f)!.value).toBe("new draft");
+        input(f)!.onChangeText("");
+      }
+    }
+    const posts = fetcher.mock.calls.filter(([, req]) => req.method === "POST");
+    expect(posts.map(([url, req]) => [new URL(url).pathname.split("/").slice(-2).join("/"), JSON.parse(req.body)]))
+      .toEqual([1, 2, 3].map(n => ["q" + n + "/decide", { decision: "APPROVED", note: "answer " + n }]));
+    expect(f.pollEnabled()).toBe(true);
+  });
+
   it("posts a trimmed 4000-character answer once despite double tap and stale poll", async () => {
     const text = "a".repeat(4000);
     const f = await draft(" " + text + " ");
