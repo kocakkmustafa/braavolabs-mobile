@@ -593,3 +593,75 @@ describe("recent run expansion", () => {
     expect(f.push).not.toHaveBeenCalled();
   });
 });
+
+describe("workflow row ownership", () => {
+  const detail = (tree: Node[]) => tree.find(n => n.type === "WorkflowRow")!.props.onPress as () => void;
+
+  it.each(["removed", "session", "blur", "return", "unmount", "denied"])("expires a %s workflow link", async change => {
+    const f = fixture();
+    const open = detail(f.nodes);
+    if (change === "removed") { f.state[0] = []; f.rerender(); }
+    if (change === "session") f.session.generation++;
+    if (change === "blur") f.visit.focused = false;
+    if (change === "return") { f.visit.blur(); f.rerender(); }
+    if (change === "unmount") f.unmount();
+    if (change === "denied") {
+      f.api.listPipelines.mockRejectedValueOnce(new ApiError(403, "denied"));
+      await f.poll();
+    }
+    open();
+    expect(f.push).not.toHaveBeenCalled();
+  });
+
+  it("accepts only current quick-run and detail controls after refocus", async () => {
+    const f = fixture();
+    f.visit.blur();
+    const current = f.rerender();
+    await f.press();
+    expect(f.api.getPipeline).not.toHaveBeenCalled();
+    detail(current)();
+    expect(f.push).toHaveBeenCalledExactlyOnceWith("/workflows/p");
+    await (f.buttons(current)[0].props.onPress as () => Promise<void>)();
+    expect(f.api.triggerRun).toHaveBeenCalledOnce();
+  });
+
+  it("omits ambiguous and malformed pipeline route IDs while keeping valid controls", async () => {
+    const f = fixture();
+    const [p, q] = f.pipelines;
+    f.api.listPipelines.mockResolvedValue([p, { ...p, companyId: "another" }, { ...p, id: "../runs" }, q]);
+    await f.poll();
+    const current = f.rerender();
+    expect(f.buttons(current)).toHaveLength(1);
+    detail(current)();
+    expect(f.push).toHaveBeenCalledExactlyOnceWith("/workflows/q");
+  });
+});
+
+it.each(["removed", "duplicate", "moved"])("retires a %s quick-run before the next React commit", async change => {
+  const f = fixture();
+  const pending = deferred<typeof f.fresh>();
+  f.api.getPipeline.mockImplementationOnce(() => pending.promise);
+  const attempt = f.press();
+  const [p, q] = f.pipelines;
+  f.api.listPipelines.mockResolvedValue(change === "removed" ? [q]
+    : change === "duplicate" ? [p, p, q] : [{ ...p, companyId: "other" }, q]);
+  await f.poll();
+  pending.resolve(f.fresh);
+  await attempt;
+  expect(f.api.triggerRun).not.toHaveBeenCalled();
+  const open = f.nodes.find(n => n.type === "WorkflowRow")!.props.onPress as () => void;
+  open();
+  expect(f.push).not.toHaveBeenCalled();
+  await f.press();
+  expect(f.api.getPipeline).toHaveBeenCalledOnce();
+});
+
+it("expires a removed run immediately on the read result", async () => {
+  const f = fixture();
+  f.state[0] = [];
+  f.state[1] = [{ id: "old", status: "COMPLETED" }];
+  const open = f.rerender().find(n => n.type === "WorkflowRow")!.props.onPress as () => void;
+  await f.poll();
+  open();
+  expect(f.push).not.toHaveBeenCalled();
+});
