@@ -111,12 +111,20 @@ const ERROR_KIND: Record<string, DictationError> = {
  * One utterance into the composer. Resolves once listening started (true) or could not
  * start (false, with `onEnd(error)` already called). `stop()` ends it and keeps the words.
  */
-export async function startDictation(mod: RecognitionModule, locale: string, before: string, h: DictationHandlers): Promise<{ started: boolean; stop(): void }> {
+export async function startDictation(mod: RecognitionModule, locale: string, before: string, h: DictationHandlers, signal?: AbortSignal, abortNative = (alreadyEnding: boolean) => { if (!alreadyEnding) mod.abort(); }): Promise<{ started: boolean; stop(): void }> {
   const subs: Subscription[] = [];
   let heard = "";
   let failure: { kind: DictationError; detail: string } | undefined;
   let ended = false;
+  let ending = false;
+  const interrupt = () => {
+    if (ended) return;
+    ended = true;
+    subs.forEach(s => s.remove());
+    abortNative(ending);
+  };
   const finish = () => {
+    signal?.removeEventListener("abort", interrupt);
     if (ended) return;
     ended = true;
     subs.forEach(s => s.remove());
@@ -124,17 +132,21 @@ export async function startDictation(mod: RecognitionModule, locale: string, bef
     h.onEnd(failure);
   };
   const perm = await mod.requestPermissionsAsync().catch(() => ({ granted: false }));
+  if (signal?.aborted) return { started: false, stop() {} };
   if (!perm.granted) { failure = { kind: "denied", detail: "permission" }; finish(); return { started: false, stop() {} }; }
-  subs.push(mod.addListener("result", e => {
-    heard = e.results[0]?.transcript ?? heard;
-    h.onText(appendSpoken(before, heard));
-  }));
-  subs.push(mod.addListener("error", e => {
-    if (e.error === "aborted") return; // our own stop
-    failure = { kind: ERROR_KIND[e.error] ?? "failed", detail: String(e.error).slice(0, 60) };
-  }));
-  subs.push(mod.addListener("end", finish));
   try {
+    signal?.addEventListener("abort", interrupt, { once: true });
+    subs.push(mod.addListener("result", e => {
+      if (ended) return;
+      heard = e.results[0]?.transcript ?? heard;
+      h.onText(appendSpoken(before, heard));
+    }));
+    subs.push(mod.addListener("error", e => {
+      ending = true;
+      if (e.error === "aborted") return; // our own stop
+      failure = { kind: ERROR_KIND[e.error] ?? "failed", detail: String(e.error).slice(0, 60) };
+    }));
+    subs.push(mod.addListener("end", finish));
     mod.start({
       lang: speechLang(locale), interimResults: true, continuous: false, addsPunctuation: true,
       // Keep audio on the phone when the device can recognise offline.
@@ -151,10 +163,11 @@ export async function startDictation(mod: RecognitionModule, locale: string, bef
 // ── read aloud ───────────────────────────────────────────────────────────────
 
 /** Speak `text` in the app language; any earlier reading stops first. False when there is nothing to say. */
-export async function speakText(mod: SpeechModule, text: string, locale: string, onEnd?: () => void): Promise<boolean> {
+export async function speakText(mod: SpeechModule, text: string, locale: string, onEnd?: () => void, signal?: AbortSignal): Promise<boolean> {
   const words = speakable(text);
   if (!words) return false;
   await mod.stop();
+  if (signal?.aborted) return false;
   mod.speak(words, { language: speechLang(locale), onDone: onEnd, onStopped: onEnd, onError: onEnd });
   return true;
 }

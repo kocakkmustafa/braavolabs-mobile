@@ -1,3 +1,4 @@
+import { claimAudio } from "./audioOwner";
 import { speakable, speechLang, type RecognitionModule, type SpeechModule } from "./voice";
 
 /**
@@ -15,8 +16,9 @@ export function createVoiceTurn(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const subscriptions: { remove(): void }[] = [];
   let final = "";
+  let owner: ReturnType<typeof claimAudio> = null;
 
-  function close(interrupted: boolean) {
+  function close(interrupted: boolean, alreadyEnding = false) {
     const previous = phase;
     phase = "closed";
     clearTimeout(timer);
@@ -24,13 +26,15 @@ export function createVoiceTurn(
     for (const sub of subscriptions.splice(0)) {
       try { sub.remove(); } catch { /* closed callbacks are inert */ }
     }
-    if (!interrupted) return;
+    const lease = owner;
+    owner = null;
+    if (!lease) return;
+    if (!interrupted) return lease.release();
     if (previous === "reading") {
-      try { void Promise.resolve(speaker.stop()).catch(() => {}); } catch { /* native teardown */ }
-    }
-    if (previous === "listening") {
-      try { mic.abort(); } catch { /* native teardown */ }
-    }
+      try { void Promise.resolve(speaker.stop()).then(lease.release).catch(() => {}); } catch { /* native teardown */ }
+    } else if (previous === "listening") {
+      try { lease.drainMic(mic, alreadyEnding); } catch { /* fail closed until native end */ }
+    } else lease.release();
   }
 
   const cancel = () => close(true);
@@ -53,21 +57,23 @@ export function createVoiceTurn(
         const text = event.results[0]?.transcript;
         final = typeof text === "string" ? text.trim() : "";
       }));
-      subscriptions.push(mic.addListener("error", cancel));
+      subscriptions.push(mic.addListener("error", () => close(true, true)));
       subscriptions.push(mic.addListener("end", () => {
-        if (!valid("listening")) return;
-        const text = final;
+        if (phase !== "listening") return;
+        const text = current() ? final : "";
         close(false);
         if (text) onDraft(text);
       }));
       mic.start({ lang, interimResults: false, continuous: false, requiresOnDeviceRecognition: true, addsPunctuation: true });
-    } catch { cancel(); }
+    } catch { close(false); }
   }
 
   async function start(answer: string, locale: string, consent: boolean) {
     if (consent !== true || !valid("idle")) return;
     const words = speakable(answer);
     if (!words) return;
+    owner = claimAudio();
+    if (!owner) return;
     phase = "permission";
     timer = setTimeout(cancel, 90_000);
     try {

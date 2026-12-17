@@ -17,7 +17,7 @@ function fakeRecognition(o: { granted?: boolean; onDevice?: boolean; available?:
     supportsOnDeviceRecognition: () => o.onDevice ?? true,
     start: vi.fn((opts: unknown) => { started.push(opts); }),
     stop: vi.fn(() => emit("end", null)),
-    abort: vi.fn(),
+    abort: vi.fn(() => emit("end", null)),
     addListener: (event: string, cb: Listener) => {
       (listeners[event] ??= []).push(cb);
       return { remove: () => { listeners[event] = listeners[event].filter(l => l !== cb); } };
@@ -194,6 +194,25 @@ describe("SOH-02 isolated hands-free reply", () => {
     expect(f.raw.start).not.toHaveBeenCalled();
   });
 
+  it("waits for the native error end without aborting twice or closing the next turn", async () => {
+    const { claimAudio } = await import("./audioOwner");
+    const { createVoiceTurn } = await import("./voiceTurn");
+    const f = await setup();
+    await f.turn.start("First", "en", true);
+    f.speech.speak.mock.calls[0][1].onDone!();
+    f.emit("error", { error: "network" });
+    f.turn.cancel();
+    expect(f.raw.abort).not.toHaveBeenCalled();
+    expect(claimAudio()).toBeNull();
+    f.emit("end", null);
+    const next = createVoiceTurn(f.mod, f.speech, () => true, f.draft);
+    await next.start("Second", "en", true);
+    f.speech.speak.mock.calls[1][1].onDone!();
+    f.emit("result", { isFinal: true, results: [{ transcript: "second" }] });
+    f.emit("end", null);
+    expect(f.draft).toHaveBeenCalledExactlyOnceWith("second");
+  });
+
   it.each(["cancel", "error", "timeout", "leave"])("drops final text on %s before end", async reason => {
     vi.useFakeTimers();
     try {
@@ -208,7 +227,50 @@ describe("SOH-02 isolated hands-free reply", () => {
       f.emit("end", null);
       expect(f.draft).not.toHaveBeenCalled();
       expect(f.listeners.result).toHaveLength(0);
-      if (reason !== "leave") expect(f.raw.abort).toHaveBeenCalledOnce();
+      expect(f.raw.abort).toHaveBeenCalledTimes(reason === "cancel" || reason === "timeout" ? 1 : 0);
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("SOH-02 exclusive audio", () => {
+  it("cancels pending permissions and ignores queued callbacks after interruption", async () => {
+    const f = fakeRecognition();
+    const h = { onText: vi.fn(), onEnd: vi.fn() };
+    const pending = new AbortController();
+    const start = startDictation(f.mod, "en", "", h, pending.signal);
+    pending.abort();
+    expect((await start).started).toBe(false);
+    expect(f.raw.start).not.toHaveBeenCalled();
+    const active = new AbortController();
+    await startDictation(f.mod, "en", "", h, active.signal);
+    const late = f.listeners.result[0];
+    active.abort();
+    late({ results: [{ transcript: "private" }] });
+    f.emit("end", null);
+    expect(f.raw.abort).toHaveBeenCalledOnce();
+    expect(h.onText).not.toHaveBeenCalled();
+    expect(h.onEnd).not.toHaveBeenCalled();
+  });
+  it("cannot start playback after cancellation during stop", async () => {
+    const speech = { speak: vi.fn(), stop: vi.fn(async () => {}) };
+    const owner = new AbortController();
+    const reading = speakText(speech, "hello", "en", vi.fn(), owner.signal);
+    owner.abort();
+    expect(await reading).toBe(false);
+    expect(speech.speak).not.toHaveBeenCalled();
+  });
+  it("keeps #175 out of an occupied microphone and ignores obsolete releases", async () => {
+    const { claimAudio } = await import("./audioOwner");
+    const { createVoiceTurn } = await import("./voiceTurn");
+    const f = fakeRecognition();
+    const speaker = { speak: vi.fn(), stop: vi.fn() };
+    const first = claimAudio()!;
+    await createVoiceTurn(f.mod, speaker, () => true, vi.fn()).start("hello", "en", true);
+    expect(f.raw.requestPermissionsAsync).not.toHaveBeenCalled();
+    first.release();
+    const second = claimAudio()!;
+    first.release();
+    expect(claimAudio()).toBeNull();
+    second.release();
   });
 });
