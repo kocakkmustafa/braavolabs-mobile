@@ -6,7 +6,7 @@ import * as Haptics from "expo-haptics";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { api, ApiError, type RelaySession } from "../../lib/api";
-import { companionScopeKey, relayStatusTone } from "../../lib/companion";
+import { SESSION_DIAGNOSTICS, companionScopeKey, relayStatusTone } from "../../lib/companion";
 import { daemonChatHost, isDaemonChatSession, splitDaemonChatSessions } from "../../lib/relayChat";
 
 import { timeAgo } from "../../lib/timeAgo";
@@ -120,6 +120,7 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
   const [sessions, setSessions] = useState<RelaySession[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [denied, setDenied] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useLayoutEffect(() => {
@@ -155,13 +156,16 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
       const rows = res.sessions.slice();
       confirmed.current = rows;
       setSessions(rows);
+      setDenied(false);
       setLoadError(null);
     } catch (e) {
       if (!current() || signal?.aborted) return;
       confirmed.current = null;
       // Keep transient failures readable, but never retain a denied list.
-      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setSessions([]);
-      setLoadError(errorMessage(e));
+      const accessDenied = e instanceof ApiError && (e.status === 401 || e.status === 403);
+      if (accessDenied) setSessions([]);
+      setDenied(accessDenied);
+      setLoadError(accessDenied && SESSION_DIAGNOSTICS ? t("common.error") : errorMessage(e));
       throw e; // Let the foreground poll apply its bounded retry delay.
     } finally {
       if (current() && !signal?.aborted) setLoaded(true);
@@ -193,6 +197,7 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
   };
 
   const running = sessions.filter((s) => s.status === "active").length;
+  const desktop = sessions.filter(s => s.status === "active" && s.surface === "desktop").length;
   const { chats, others } = splitDaemonChatSessions(sessions);
 
   return (
@@ -206,6 +211,19 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
           }
         >
+          {SESSION_DIAGNOSTICS && loaded && (denied || !loadError) && (
+            <View style={{ gap: 4, paddingVertical: 12 }}>
+              <Text style={{ fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
+                {t("settings.compPairTitle")}
+              </Text>
+              <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, lineHeight: 19 }}>
+                {denied ? t("companion.accountDenied") : t("companion.recordCheck", { desktop, cli: running - desktop })}
+              </Text>
+              {!denied && desktop === 0 && (
+                <Text style={{ color: colors.textSecondary, lineHeight: 19 }}>{t("companion.checkDesktop")}</Text>
+              )}
+            </View>
+          )}
           {loaded && loadError && sessions.length > 0 ? (
             <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>
               {loadError}
@@ -242,8 +260,7 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
             </>
           ) : (
             <>
-              {/* comp 02: one quiet summary line above the list */}
-              <Text
+              {!SESSION_DIAGNOSTICS && !loadError && <Text
                 style={{
                   fontFamily: "Inter_400Regular",
                   fontSize: 13,
@@ -252,7 +269,7 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
                 }}
               >
                 {t("companion.summary", { total: String(sessions.length), running: String(running) })}
-              </Text>
+              </Text>}
               {/* Chat with your computer (plan 1.4): daemon chat sessions first. */}
               <View style={{ paddingBottom: 12 }}>
                 <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 14.5, color: colors.textPrimary }}>

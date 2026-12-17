@@ -421,3 +421,6 @@ export function base64Decode(b64: string): string {
 export function companionScopeKey(owner: { generation: number; userId: string | null; tenantId: string | null }, resource = "list"): string {
   return JSON.stringify([owner.generation, owner.userId, owner.tenantId, resource]);
 }
+
+// Account diagnostics only. Trusted enrollment requires a separate contract.
+export const SESSION_DIAGNOSTICS = false;

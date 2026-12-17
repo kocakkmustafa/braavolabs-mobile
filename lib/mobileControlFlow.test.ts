@@ -122,7 +122,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
       load = fn; pollEnabled = opts.enabled ?? true;
       return { refresh: () => fn().catch(() => {}) };
     },
-    api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, SESSION_DIAGNOSTICS: opts.diagnosis ?? false,
+    api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
     withOfflineFallback, useApprovalDecision, checkAnswer, ANSWER_MAX_CHARS,
@@ -1219,7 +1219,7 @@ describe("MOB-03 desktop account diagnosis", () => {
     expect(visible(f)).not.toContain(t("companion.recordCheck", { desktop: 1, cli: 0 }));
   });
 
-  it.each([[], [row("old", "desktop", "ended")], [row("cli", "cli")]])("guides a missing desktop without inferring an account mismatch %#", async sessions => {
+  it.each([{ sessions: [] }, { sessions: [row("old", "desktop", "ended")] }, { sessions: [row("cli", "cli")] }])("guides a missing desktop without inferring an account mismatch %#", async ({ sessions }) => {
     const f = fixture("list", { diagnosis: true });
     fetcher.mockResolvedValueOnce(page(...sessions)); await f.load();
     expect(visible(f)).toContain(t("companion.checkDesktop"));
