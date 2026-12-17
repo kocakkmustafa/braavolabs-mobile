@@ -72,7 +72,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       const approvals = (h.history ?? {})[args[1]] ?? [];
       return { approvals, nextCursor: null };
     }, health: async () => ({}), usage: async () => ({}), finance: async () => ({}),
-    listCompanies: async () => [], activityLog: async () => ({ logs: [] }), me: async () => ({ tenant: { plan: "TRIAL" } }), listRuns: async () => ({ runs: [] }),
+    listCompanies: async () => [], listPipelines: async () => [], listScheduledPipelines: async () => [], activityLog: async () => ({ logs: [] }), me: async () => ({ tenant: { plan: "TRIAL" } }), listRuns: async () => ({ runs: [] }),
   };
   const placeholder = new Proxy({ default: () => null }, { get: (obj: any, key: any) => key in obj ? obj[key] : () => null });
   const cache = new Map<string, any>();
@@ -120,6 +120,8 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
     cache.set(path, mod.exports); return mod.exports;
   }
   const Component = load(file).default;
+  h.api = api;
+  h.find = (predicate: (node: any) => boolean) => walk(h.tree, predicate);
   function walk(node: any, fn: (n: any) => boolean): any {
     if (!node) return;
     if (Array.isArray(node)) { for (const child of node) { const found = walk(child, fn); if (found) return found; } return; }
