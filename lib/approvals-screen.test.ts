@@ -45,7 +45,91 @@ describe("mobile approvals screen (actual source)", () => {
     byTestId(h, "history-filter-REJECTED").props.onPress();
     h.render(); await tick(); h.render();
     expect(h.calls).toContainEqual(["history", "REJECTED", null]);
+    expect(h.calls).not.toContainEqual(["history", "EXPIRED", null]);
     expect(h.states.some((s: any) => s?.status === "ready" && s.data?.[0]?.id === "x1")).toBe(true);
+  });
+
+  const rejected = async () => {
+    h.expiryHistory = true;
+    byTestId(h, "history-toggle").props.onPress();
+    h.render(); await tick(); h.render();
+    byTestId(h, "history-filter-REJECTED").props.onPress();
+    h.render(); await tick(); h.render();
+  };
+
+  it("merges explicit expiry once, retains ordinary rejections and drops history on owner change", async () => {
+    h.history = { REJECTED: [hist("r", "REJECTED"), hist("x", "REJECTED")], EXPIRED: [hist("x", "EXPIRED"), hist("x", "EXPIRED")] };
+    await rejected();
+    expect(h.calls).toContainEqual(["history", "EXPIRED", null]);
+    const page = h.states.find((s: any) => s?.data?.[0]?.id === "r");
+    expect(page.data.map((a: any) => a.status)).toEqual(["REJECTED", "EXPIRED"]);
+    expect(find(h, (n: any) => n.props?.approval?.id === "x").props.showActions).toBe(false);
+    h.session.generation++;
+    h.render();
+    expect(find(h, (n: any) => n.props?.approval?.id === "x")).toBeUndefined();
+  });
+
+  it.each(["EXPIRED", "REJECTED"])("continues only the remaining %s cursor and keeps expiry across pages", async remaining => {
+    const requests: string[] = [];
+    h.api.listApprovalsPage = async (_: string, status: string, cursor: string | null) => {
+      requests.push(status + ":" + cursor);
+      if (status === "APPROVED") return { approvals: [], nextCursor: null };
+      return {
+        approvals: [hist("x", status)],
+        nextCursor: status === remaining && !cursor ? "more" : null,
+      };
+    };
+    await rejected();
+    h.loadMore();
+    await tick(); h.render();
+    expect(requests).toEqual(["APPROVED:null", "REJECTED:null", "EXPIRED:null", remaining + ":more"]);
+    const page = h.states.find((s: any) => s?.data?.[0]?.id === "x");
+    expect(page.data).toEqual([hist("x", "EXPIRED")]);
+    expect(page.cursor).toBeNull();
+  });
+
+  it.each(["filter", "page", "close", "bucket", "blur", "account"])("retires old history pagination on %s", async reason => {
+    const calls: string[] = [];
+    h.api.listApprovalsPage = async (_: string, status: string, cursor: string | null) => {
+      calls.push(status);
+      return { approvals: [hist(cursor ?? "first", status)], nextCursor: cursor ? null : "next" };
+    };
+    await rejected();
+    const more = find(h, (n: any) => n.props?.children === "inbox.loadMore").props.onPress;
+    if (reason === "filter") byTestId(h, "history-filter-APPROVED").props.onPress();
+    if (reason === "page") more();
+    if (reason === "close") byTestId(h, "history-toggle").props.onPress();
+    if (reason === "bucket") find(h, (n: any) => Array.isArray(n.props?.options)).props.onChange("done");
+    if (reason === "blur") h.blur();
+    if (reason === "account") h.session.generation++;
+    await tick(); h.render();
+    const count = calls.length;
+    more(); await tick(); h.render();
+    expect(calls).toHaveLength(count);
+  });
+
+  it.each([401, 403])("clears cached history after paging denial %i", async status => {
+    h.api.listApprovalsPage = async (_: string, kind: string, cursor: string | null) => {
+      if (cursor) throw { status };
+      return { approvals: [hist("first", kind)], nextCursor: "next" };
+    };
+    await rejected();
+    expect(find(h, (n: any) => n.props?.approval?.id === "first")).toBeDefined();
+    h.loadMore(); await tick(); h.render();
+    expect(find(h, (n: any) => n.props?.approval?.id === "first")).toBeUndefined();
+  });
+
+  it("does not combine records for different runs", async () => {
+    h.history = { REJECTED: [hist("x", "REJECTED")], EXPIRED: [{ ...hist("x", "EXPIRED"), runId: "r2" }] };
+    await rejected();
+    expect(h.states.some((s: any) => s?.status === "error")).toBe(true);
+  });
+
+  it("does not label a conflicting expiry response as a rejection", async () => {
+    h.history = { REJECTED: [hist("x", "REJECTED")], EXPIRED: [hist("x", "PENDING")] };
+    await rejected();
+    expect(h.states.some((s: any) => s?.status === "error")).toBe(true);
+    expect(find(h, (n: any) => n.props?.approval?.id === "x")).toBeUndefined();
   });
 
   it("history: a failing request shows the error card, never the empty state", async () => {
