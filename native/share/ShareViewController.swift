@@ -49,8 +49,10 @@ final class ShareViewController: UIViewController {
               let type = provider.registeredTypeIdentifiers.first(where: {
                   $0 == UTType.utf8PlainText.identifier || $0 == UTType.plainText.identifier
               }) else { receive(nil); return }
-        progress = provider.loadDataRepresentation(forTypeIdentifier: type) { [weak self] data, error in
-            DispatchQueue.main.async { self?.receive(error == nil ? data : nil) }
+        // Read inside the provider callback while the temporary representation is valid.
+        progress = provider.loadFileRepresentation(forTypeIdentifier: type) { [weak self] url, error in
+            let data = error == nil ? url.flatMap(SharePreview.read) : nil
+            DispatchQueue.main.async { self?.receive(data) }
         }
     }
 

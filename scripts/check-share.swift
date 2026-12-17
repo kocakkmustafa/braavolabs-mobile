@@ -3,6 +3,13 @@ import Foundation
 @main
 struct CheckShare {
     static func main() {
+        let sample = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: sample) }
+        try! Data(repeating: 65, count: 65536).write(to: sample)
+        precondition(SharePreview.read(sample)?.count == 4097)
+        try! Data(repeating: 65, count: 4096).write(to: sample)
+        precondition(SharePreview.read(sample)?.count == 4096)
+        precondition(SharePreview.read(sample.deletingLastPathComponent()) == nil)
         var preview = SharePreview.idle
         let message = Data("hello".utf8)
         preview.receive(message)
