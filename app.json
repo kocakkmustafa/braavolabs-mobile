@@ -204,6 +204,7 @@
       ],
       "./plugins/withPodDeploymentTargetFloor.cjs",
       "./plugins/withSceneLifecycle.cjs",
+      ["./plugins/withLockStatus.cjs", { "enabled": false }],
       [
         "expo-speech-recognition",
         {
