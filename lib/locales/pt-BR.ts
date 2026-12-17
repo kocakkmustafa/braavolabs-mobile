@@ -522,6 +522,7 @@ const ptBR: Record<string, string> = {
   "runDetail.headerFallback": "Execução",
   "runDetail.runningPrefix": "em execução · ",
   "runDetail.runError": "erro na execução",
+  "runDetail.onServer": "Em execução no servidor",
   "runDetail.notFound": "Execução não encontrada",
   "runDetail.noSteps": "Nenhuma etapa ainda",
   "runDetail.stepLabel": "etapa {n}",

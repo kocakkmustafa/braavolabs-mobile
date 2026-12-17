@@ -5,6 +5,7 @@ import { useFocusPoll } from "../../lib/useFocusPoll";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,7 +19,7 @@ import { useLocalSearchParams, useNavigation } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
-import { api, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
+import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer } from "../../lib/decisionQueue";
 import { useApprovalDecision } from "../../lib/useApprovalDecision";
@@ -461,23 +462,40 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const loadInFlight = useRef(false);
   const stopInFlight = useRef(false);
   const stopRevision = useRef(0);
+  const [serverUntil, setServerUntil] = useState(0);
+  const locationVisit = useRef(0);
+  const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const invalidateLocation = useCallback(() => {
+    locationVisit.current++;
+    clearTimeout(expiry.current);
+    setServerUntil(0);
+  }, []);
   const currentRun = useRef<RunDetail | null>(null);
 
   useLayoutEffect(() => {
     mounted.current = true;
-    const unsubscribe = navigation.addListener("blur", () => { setAnswerVisit(++blurRevision.current); });
+    const background = RUN_LOCATION ? AppState.addEventListener("change", state => {
+      if (state !== "active") invalidateLocation();
+    }) : null;
+    const unsubscribe = navigation.addListener("blur", () => {
+      invalidateLocation();
+      setAnswerVisit(++blurRevision.current);
+    });
     const stopListening = decisions.subscribe(approvalId => {
       if (!currentRun.current?.approvals?.some(a => a.id === approvalId)) return;
       if (latestAnswer.current?.id === approvalId) latestAnswer.current = null;
       setDraft(d => d?.id === approvalId ? null : d);
       refreshAnswers(value => value + 1);
     });
-    return () => { mounted.current = false; unsubscribe(); stopListening(); };
-  }, [navigation, decisions]);
+    return () => { mounted.current = false; clearTimeout(expiry.current); background?.remove(); unsubscribe(); stopListening(); };
+  }, [navigation, decisions, invalidateLocation]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!token || !id || loadInFlight.current) return;
     loadInFlight.current = true;
+    const visit = locationVisit.current;
+    const started = Date.now();
+    const observing = RUN_LOCATION && navigation.isFocused() && AppState.currentState === "active";
     const owner = getAuthSessionSnapshot();
     const revision = stopRevision.current;
     const valid = () => revision === stopRevision.current && isAuthSessionCurrent(owner) && !signal?.aborted;
@@ -485,11 +503,21 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       const r = await api.getRun(token, id, { signal });
       // A read started before a successful stop cannot restore live controls.
       if (!valid()) return;
+      const now = Date.now();
+      const until = started + 60_000;
+      if (observing && mounted.current && navigation.isFocused() && AppState.currentState === "active" &&
+          visit === locationVisit.current && r.id === id && r.status === "RUNNING" &&
+          r.executionHost === "server" && now >= started && now < until) {
+        clearTimeout(expiry.current);
+        setServerUntil(until);
+        expiry.current = setTimeout(() => setServerUntil(0), until - now);
+      } else invalidateLocation();
       currentRun.current = r;
       setRun(r);
       setLoadError(null);
     } catch (e) {
       if (!valid()) return;
+      invalidateLocation();
       // Keep progress on transient outages. A lost resource or final auth failure
       // retires pending prompts even if a retry later returns the same question.
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
@@ -512,7 +540,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       loadInFlight.current = false;
       if (valid()) setLoaded(true);
     }
-  }, [token, id]);
+  }, [token, id, navigation, invalidateLocation]);
 
   useEffect(() => {
     load();
@@ -846,6 +874,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           />
         ) : (
           <>
+            {RUN_LOCATION && run.status === "RUNNING" && serverUntil > Date.now() ? (
+              <Text style={{ color: colors.textPrimary, marginBottom: 12 }}>{t("runDetail.onServer")}</Text>
+            ) : null}
             {/* Run-level error */}
             {run.error ? (
               <GlassCard
