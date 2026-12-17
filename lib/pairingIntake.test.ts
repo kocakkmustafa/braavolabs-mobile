@@ -82,3 +82,26 @@ describe("G05 single-use pairing intake", () => {
     expect(g.review).toHaveBeenCalledOnce();
   });
 });
+
+it("cannot arm a disabled receiver or accept an incomplete trusted identity", async () => {
+  const review = vi.fn();
+  const consume = vi.fn();
+  for (const enabled of [false, true]) {
+    const intake = createPairingIntake(enabled);
+    intake.arm(enabled ? { ...owner, keyId: "" } : owner, () => true, review, consume);
+    await intake.receive(link);
+  }
+  expect(review).not.toHaveBeenCalled();
+  expect(consume).not.toHaveBeenCalled();
+});
+
+it("expires a pending review even without interaction", async () => {
+  vi.useFakeTimers();
+  try {
+    const f = setup();
+    await f.intake.receive(qr);
+    vi.advanceTimersByTime(120000);
+    f.review.mock.calls[0][0].confirm();
+    expect(f.consume).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
