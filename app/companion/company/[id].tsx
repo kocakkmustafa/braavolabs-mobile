@@ -1,3 +1,5 @@
+import { BrandMascot } from "../../../components/BrandMascot";
+import { COMPANY_MASCOT } from "../../../lib/brandMotion";
 import { useTheme } from "../../../lib/useTheme";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -396,7 +398,14 @@ function CompanyPanelScreen() {
               </Text>
             ) : null}
 
-            <SectionTitle>{t("relayPanel.org")}</SectionTitle>
+            {COMPANY_MASCOT && groups.length > 0 ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View style={{ flex: 1 }}><SectionTitle>{t("relayPanel.org")}</SectionTitle></View>
+                <BrandMascot state="idle" size={32} />
+              </View>
+            ) : (
+              <SectionTitle>{t("relayPanel.org")}</SectionTitle>
+            )}
             {groups.map((group) => (
               <View key={group.role || "none"} style={{ marginTop: 10 }}>
                 <Text
