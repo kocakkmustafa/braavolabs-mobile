@@ -84,7 +84,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name === "react") return hooks;
       if (name === "react/jsx-runtime") return { jsx: element, jsxs: element, Fragment: "Fragment" };
       if (name === "next-intl") return { useTranslations: () => t };
-      if (name === "react-native") return new Proxy({ Alert: { alert: (...args: any[]) => h.alerts.push(args) }, useWindowDimensions: () => ({ fontScale: 1 }) }, { get: (obj: any, k: any) => k in obj ? obj[k] : String(k) });
+      if (name === "react-native") return new Proxy({ Platform: { get OS() { return h.os ?? "android"; } }, Alert: { alert: (...args: any[]) => h.alerts.push(args) }, useWindowDimensions: () => ({ fontScale: 1 }) }, { get: (obj: any, k: any) => k in obj ? obj[k] : String(k) });
       if (name === "expo-haptics") return { NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" }, notificationAsync: (kind: string) => { h.feedback.push(kind); }, impactAsync() {}, selectionAsync() {} };
       if (name === "expo-router") return { useNavigation: () => navigation, useRouter: () => ({ push: (target: string) => { h.calls.push(["push", target]); }, replace() {} }) };
       if (name.endsWith("/safeOpenUrl")) return { openExternalUrl: (url: string) => h.openUrl(url) };

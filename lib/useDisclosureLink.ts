@@ -16,6 +16,15 @@ export function useDisclosureLink(navigation?: {
   const mounted = useRef(false);
   const active = useRef<{ visit: number; generation: number; pending: boolean } | null>(null);
 
+  // Polling can replace the action without navigating away. Retire both
+  // pending opens and detached callbacks, even if the old action returns.
+  const context = useRef<string | null>(null);
+  const updateLinkContext = useRef((next: string | null) => {
+    const previous = context.current;
+    context.current = next;
+    if (previous !== null && previous !== next) setVisit(++latest.current);
+  }).current;
+
   useEffect(() => {
     mounted.current = true;
     const leave = () => setVisit(++latest.current);
@@ -58,6 +67,7 @@ export function useDisclosureLink(navigation?: {
 
   return {
     openWithRetry,
+    updateLinkContext,
     openPrivacy: () => openWithRetry("consent.privacyLink", () => openExternalUrl("https://braavolabs.com/privacy")),
     openTerms: () => openWithRetry("register.terms", () => openExternalUrl("https://braavolabs.com/terms")),
     isCurrentVisit: current,

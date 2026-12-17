@@ -59,7 +59,20 @@ describe.each(["index", "companies"])("%s workspace reads", tab => {
 describe.each(["index", "companies"])("%s workspace links", tab => {
   const empty = (h: any) => h.find((n: any) => n.props?.title === "empty.workspaceTitle");
   const refresh = async (h: any) => { await h.polls[0](); h.render(); };
-  const settle = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
+
+  it("retires the old iOS plan button after activation", async () => {
+    const h = workspaceTab(tab);
+    h.os = "ios";
+    await h.mount();
+    const choose = empty(h).props.onAction;
+    choose();
+    h.api.me = async () => ({ tenant: { plan: "INDIVIDUAL" } });
+    await refresh(h);
+    choose();
+    expect(h.calls.filter(([kind]: string[]) => kind === "push")).toEqual([["push", "/settings/plans"]]);
+    expect(empty(h).props.actionLabel).toBe("empty.openWeb");
+    h.unmount();
+  });
 
   it.each(["populated", "offline", "plan change", "same"])("scopes retries across a %s refresh", async change => {
     const h = workspaceTab(tab);
@@ -67,8 +80,7 @@ describe.each(["index", "companies"])("%s workspace links", tab => {
     h.openUrl = async (url: string) => { urls.push(url); return false; };
     await h.mount();
     const action = empty(h).props.onAction;
-    action();
-    await settle();
+    await action();
     const retry = h.alerts[0][2][1].onPress;
     const list = h.api.listCompanies;
     if (change === "populated") h.api.listCompanies = async () => [{ id: "one", name: "Synthetic" }];
@@ -79,10 +91,9 @@ describe.each(["index", "companies"])("%s workspace links", tab => {
     await refresh(h);
     await retry();
     if (change !== "same") {
-      action();
-      await settle();
+      await action();
       expect(urls).toHaveLength(1);
-      empty(h).props.onAction();
+      await empty(h).props.onAction();
     }
     expect(urls).toEqual(Array(2).fill("https://app.braavolabs.com/dashboard"));
     h.unmount();
@@ -93,11 +104,11 @@ describe.each(["index", "companies"])("%s workspace links", tab => {
     let finish!: (opened: boolean) => void;
     h.openUrl = () => new Promise(resolve => { finish = resolve; });
     await h.mount();
-    empty(h).props.onAction();
+    const pending = empty(h).props.onAction();
     h.api.listCompanies = async () => [{ id: "one", name: "Synthetic" }];
     await refresh(h);
     finish(false);
-    await settle();
+    await pending;
     expect(h.alerts).toHaveLength(0);
     h.unmount();
   });

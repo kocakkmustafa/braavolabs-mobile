@@ -112,7 +112,7 @@ function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }
 export default function CompaniesScreen() {
   const { colors } = useTheme();
   const token = useAppStore((s) => s.token);
-  const { openWithRetry } = useDisclosureLink(useNavigation());
+  const { openWithRetry, isCurrentVisit, updateLinkContext } = useDisclosureLink(useNavigation());
   const router = useRouter();
   const t = useT();
 
@@ -139,6 +139,7 @@ export default function CompaniesScreen() {
         api.listScheduledPipelines(token).catch(() => null),
       ]);
       if (seq !== loadSeq.current) return;
+      updateLinkContext(Array.isArray(data) && !data.length && profile?.tenant?.plan?.trim() ? profile.tenant.plan : null);
       if (!Array.isArray(data)) {
         setLoadError(true);
         return;
@@ -153,11 +154,14 @@ export default function CompaniesScreen() {
     } catch {
       // Keep whatever is already on screen and flag the failure so we
       // render an honest error state instead of the welcome funnel.
-      if (seq === loadSeq.current) setLoadError(true);
+      if (seq === loadSeq.current) {
+        updateLinkContext(null);
+        setLoadError(true);
+      }
     } finally {
       if (seq === loadSeq.current) setLoaded(true);
     }
-  }, [token]);
+  }, [token, updateLinkContext]);
 
   useFocusPoll(load, { intervalMs: 30000 });
 
@@ -238,6 +242,7 @@ export default function CompaniesScreen() {
               const cta = workspaceEmptyState({ platform: Platform.OS, planActive });
               const secondary = cta.secondary;
               const runEmptyAction = (target: "web" | "plans") => {
+                if (!isCurrentVisit()) return;
                 if (target === "web") return openWithRetry("empty.openWeb", () => openExternalUrl(WEB_DASHBOARD_URL));
                 else router.push("/settings/plans");
               };
@@ -249,14 +254,14 @@ export default function CompaniesScreen() {
                   actionLabel={t(cta.primary.labelKey)}
                   onAction={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    runEmptyAction(cta.primary.target);
+                    return runEmptyAction(cta.primary.target);
                   }}
                   secondaryActionLabel={secondary ? t(secondary.labelKey) : undefined}
                   onSecondaryAction={
                     secondary
                       ? () => {
                           Haptics.selectionAsync();
-                          runEmptyAction(secondary.target);
+                          return runEmptyAction(secondary.target);
                         }
                       : undefined
                   }
