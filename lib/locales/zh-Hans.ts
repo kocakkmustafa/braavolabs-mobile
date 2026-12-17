@@ -334,6 +334,8 @@ const messages: Record<string, string> = {
   "dashboard.liveUpdated": "实时 · 更新于 {time}",
   "dashboard.liveSyncing": "实时 · 正在同步…",
   "dashboard.lockUnavailable": "实时活动不可用",
+  "dashboard.watchStatus": "停留在此面板时与 Apple Watch 共享数量",
+  "dashboard.watchUnavailable": "Apple Watch 不可用",
   "dashboard.lockStatus": "停留在此面板时，在锁定屏幕上显示数量",
   "dashboard.kpiActiveRuns": "活跃运行",
   "dashboard.kpiSpend": "支出",

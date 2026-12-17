@@ -1,0 +1,72 @@
+{
+  "en": [
+    "Active runs",
+    "Pending approvals",
+    "Open the dashboard on iPhone and enable Watch sharing."
+  ],
+  "tr": [
+    "Aktif çalıştırmalar",
+    "Bekleyen onaylar",
+    "iPhone’da ana ekranı açıp Watch paylaşımını etkinleştir."
+  ],
+  "es-419": [
+    "Ejecuciones activas",
+    "Aprobaciones pendientes",
+    "Abre el panel en tu iPhone y activa el uso compartido con el Watch."
+  ],
+  "de": [
+    "Aktive Läufe",
+    "Offene Freigaben",
+    "Öffne das Dashboard auf dem iPhone und aktiviere die Watch-Freigabe."
+  ],
+  "fr": [
+    "Exécutions actives",
+    "Approbations en attente",
+    "Ouvrez le tableau de bord sur iPhone et activez le partage avec la Watch."
+  ],
+  "ar": [
+    "عمليات التشغيل النشطة",
+    "الموافقات المعلقة",
+    "افتح لوحة المعلومات على iPhone وفعّل المشاركة مع الساعة."
+  ],
+  "pt-BR": [
+    "Execuções ativas",
+    "Aprovações pendentes",
+    "Abra o painel no iPhone e ative o compartilhamento com o Watch."
+  ],
+  "ja": [
+    "アクティブな実行",
+    "承認待ち",
+    "iPhoneでダッシュボードを開き、Watchとの共有をオンにしてください。"
+  ],
+  "it": [
+    "Esecuzioni attive",
+    "Approvazioni in attesa",
+    "Apri la dashboard su iPhone e attiva la condivisione con Watch."
+  ],
+  "ko": [
+    "활성 실행",
+    "대기 중인 승인",
+    "iPhone에서 대시보드를 열고 Watch 공유를 켜세요."
+  ],
+  "id": [
+    "Proses aktif",
+    "Persetujuan tertunda",
+    "Buka dasbor di iPhone dan aktifkan berbagi dengan Watch."
+  ],
+  "pl": [
+    "Aktywne uruchomienia",
+    "Oczekujące zatwierdzenia",
+    "Otwórz panel na iPhonie i włącz udostępnianie na zegarku."
+  ],
+  "hi": [
+    "सक्रिय रन",
+    "लंबित मंज़ूरियाँ",
+    "iPhone पर डैशबोर्ड खोलें और Watch के साथ शेयर करना चालू करें।"
+  ],
+  "zh-Hans": [
+    "活跃运行",
+    "待审批",
+    "在 iPhone 上打开仪表盘并启用手表共享。"
+  ]
+}

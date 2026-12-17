@@ -334,6 +334,8 @@ const ptBR: Record<string, string> = {
   "dashboard.liveUpdated": "Ao vivo · atualizado {time}",
   "dashboard.liveSyncing": "Ao vivo · sincronizando…",
   "dashboard.lockUnavailable": "Atividade ao Vivo indisponível",
+  "dashboard.watchStatus": "Compartilhar contagens com o Apple Watch enquanto estiver neste painel",
+  "dashboard.watchUnavailable": "Apple Watch indisponível",
   "dashboard.lockStatus": "Mostrar contagens na tela bloqueada enquanto estiver neste painel",
   "dashboard.kpiActiveRuns": "Execuções ativas",
   "dashboard.kpiSpend": "Gastos",
