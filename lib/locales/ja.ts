@@ -348,6 +348,8 @@ const ja: Record<string, string> = {
   "dashboard.liveSyncing": "ライブ · 同期中…",
   "dashboard.lockUnavailable": "ライブアクティビティを利用できません",
   "dashboard.watchStatus": "この画面を開いている間、Apple Watchと件数を共有",
+  "dashboard.shortcutStatus": "この画面でSiriに承認待ちの件数の読み上げを許可",
+  "dashboard.shortcutUnavailable": "ショートカットを利用できません",
   "dashboard.watchUnavailable": "Apple Watchを利用できません",
   "dashboard.lockStatus": "この画面を開いている間、ロック画面に件数を表示",
   "dashboard.kpiActiveRuns": "アクティブな実行",

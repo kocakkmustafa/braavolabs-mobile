@@ -106,3 +106,18 @@ it("MOB-12 accepts real zero counts on Watch only and isolates consent and revoc
   expect(lock.bridge.publishChecked).toHaveBeenCalledOnce();
   lock.feed.stop();
 });
+
+it("MOB-13 shares only a pending count with the separate opt-in and clears on cancellation", () => {
+  const bridge = { publishChecked: vi.fn(), clear: vi.fn() };
+  const feed = createLockFeed(bridge, () => true, vi.fn(), "shortcut");
+  const sample = { active: 42, pending: 0, started: 11 };
+  feed.update(sample, 12, "private", "private");
+  expect(bridge.publishChecked).not.toHaveBeenCalled();
+  feed.enable(10);
+  feed.update(sample, 12, "private", "private");
+  expect(bridge.publishChecked).toHaveBeenCalledExactlyOnceWith(0, 0, "", "", true, expect.any(Function));
+  feed.stop();
+  feed.update(sample, 12, "private", "private");
+  expect(bridge.clear).toHaveBeenCalledOnce();
+  expect(bridge.publishChecked).toHaveBeenCalledOnce();
+});

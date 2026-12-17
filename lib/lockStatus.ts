@@ -1,5 +1,6 @@
 // Requires a clean native build with the lock status plugin enabled as well.
 export const LOCK_STATUS = false;
+export const SHORTCUT_STATUS = false;
 export const WATCH_STATUS = false;
 
 export type LockSample = { active: number; pending: number; started: number };
@@ -8,7 +9,7 @@ export type LockBridge = {
   clear(): void;
 };
 
-export function createLockFeed(bridge: LockBridge, current: () => boolean, notify: (state: "active" | "denied") => void, destination: "lock" | "watch" = "lock") {
+export function createLockFeed(bridge: LockBridge, current: () => boolean, notify: (state: "active" | "denied") => void, destination: "lock" | "watch" | "shortcut" = "lock") {
   let waiting = false;
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -63,7 +64,9 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
       const start = !started;
       started = true;
       try {
-        bridge.publishChecked(active, pending, runs, approvals, start, ok => finish(version, ok));
+        const done = (ok: boolean) => finish(version, ok);
+        if (destination === "shortcut") bridge.publishChecked(0, pending, "", "", start, done);
+        else bridge.publishChecked(active, pending, runs, approvals, start, done);
       } catch {
         finish(version, false);
       }
