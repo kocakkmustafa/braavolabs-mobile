@@ -1,5 +1,5 @@
 import { useTheme } from "../../../lib/useTheme";
-import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -9,12 +9,12 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useNavigation, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Svg, Path, Rect } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAppStore } from "../../../lib/store";
-import { api, type SessionEvent } from "../../../lib/api";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../../lib/store";
+import { api, ApiError, type SessionEvent } from "../../../lib/api";
 import {
   killCommand,
   mergeSessionEvents,
@@ -187,13 +187,21 @@ function Bubble({
   );
 }
 
-export default function DaemonChatScreen() {
+export default function DaemonChatRoute() {
+  const { id } = useLocalSearchParams();
+  const generation = useAppStore(s => s.sessionGeneration);
+  return <DaemonChatScreen key={JSON.stringify([generation, id])} />;
+}
+
+function DaemonChatScreen() {
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id: string; label?: string; status?: string; surface?: string; cwd?: string }>();
   const sessionId = params.id;
+  const navigation = useNavigation();
+  const [owner] = useState(getAuthSessionSnapshot);
   const token = useAppStore((s) => s.token);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
@@ -212,6 +220,24 @@ export default function DaemonChatScreen() {
   const [now, setNow] = useState(() => Date.now());
   const afterRef = useRef(0);
   const pollingRef = useRef(false);
+  const mounted = useRef(false);
+  const stopping = useRef(false);
+  const [confirmed, setConfirmed] = useState<number | null>(null);
+  const revision = useRef(0);
+  const closed = useRef(false);
+  const [denied, setDenied] = useState(false);
+  const retire = useCallback(() => {
+    revision.current++;
+    setConfirmed(null);
+  }, []);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const off = navigation.addListener("blur", retire);
+    return () => { mounted.current = false; revision.current++; off(); };
+  }, [navigation, retire]);
+  const current = useCallback(() => mounted.current && navigation.isFocused() &&
+    isAuthSessionCurrent(owner), [navigation, owner]);
+  const canAct = () => current() && confirmed !== null && confirmed === revision.current;
   const sendingRef = useRef(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
@@ -236,27 +262,52 @@ export default function DaemonChatScreen() {
 
   const view = useMemo(() => buildDaemonChatView(events, local, { ended }), [events, local, ended]);
 
-  const poll = useCallback(async () => {
-    if (!token || !sessionId || pollingRef.current) return;
+  const poll = useCallback(async (signal?: AbortSignal) => {
+    if (!token || !sessionId || denied || ended || pollingRef.current || !current() || signal?.aborted) return;
+    const start = revision.current;
+    const valid = () => current() && start === revision.current && !signal?.aborted;
     pollingRef.current = true;
     try {
-      // Daemon chat sessions opt into the company panel snapshot (plan 2.7).
-      const result = await api.pollRelayEvents(token, sessionId, afterRef.current, { include: PANEL_INCLUDE });
-      afterRef.current = nextPollAfter(afterRef.current, result);
-      // Unknown or malformed types (a newer relay/daemon) are dropped here.
+      const result = await api.pollRelayEvents(token, sessionId, afterRef.current, { include: PANEL_INCLUDE, signal });
+      if (!valid()) return;
+      if (!Array.isArray(result.events) || !Number.isSafeInteger(result.lastSeq) ||
+          result.lastSeq < afterRef.current || typeof result.ended !== "boolean") throw new Error();
       const known = sanitizeSessionEvents(result.events);
+      if (known.some(e => e.sessionId !== sessionId)) throw new Error();
+      afterRef.current = nextPollAfter(afterRef.current, result);
       if (known.length > 0) setEvents((prev) => mergeSessionEvents(prev, known));
-      if (shouldStopPolling(result)) setEnded(true);
+      // A delayed command must not be replayed against another turn.
+      if (known.some(e => e.type === "status" || e.type === "agent-turn" ||
+          (e.type === "output" && !view.running))) revision.current++;
+      const status = known.slice().reverse().find(e => e.type === "status");
+      if (shouldStopPolling(result)) {
+        closed.current = true;
+        retire();
+        setEnded(true);
+      } else if (status?.state === "ended" || closed.current) {
+        // Keep reading until the server marks the final page, without reopening controls.
+        closed.current = true;
+        retire();
+      } else {
+        setConfirmed(revision.current);
+      }
+      setLoadedOnce(true);
       setPollFailures(0);
-    } catch {
-      // Keep everything rendered; the next tick retries from the same
-      // cursor (it never regresses), so nothing is lost or duplicated.
+    } catch (error) {
+      if (!valid()) return;
+      retire();
       setPollFailures((n) => n + 1);
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+        closed.current = true;
+        setDenied(true);
+        setEvents([]);
+        setLocalState([]);
+        setLoadedOnce(false);
+      }
     } finally {
       pollingRef.current = false;
-      setLoadedOnce(true);
     }
-  }, [token, sessionId]);
+  }, [token, sessionId, current, retire, denied, ended, view.running]);
 
   const snapshot = useMemo(() => latestPanelSnapshot(events), [events]);
   const ready = loadedOnce && sentReady;
@@ -268,9 +319,9 @@ export default function DaemonChatScreen() {
   }, [ended, sessionId]);
 
   const live = view.running || view.awaitingReply;
-  useFocusPoll(poll, {
+  const { refresh } = useFocusPoll(poll, {
     intervalMs: live ? POLL_LIVE_MS : POLL_IDLE_MS,
-    enabled: Boolean(sessionId) && !ended,
+    enabled: Boolean(sessionId) && !ended && !denied,
   });
 
   // Clock for the "your computer may be offline" hint while awaiting.
@@ -293,8 +344,10 @@ export default function DaemonChatScreen() {
   const trimmedLength = draft.trim().length;
   const tooLong = trimmedLength > MAX_CHAT_MESSAGE_CHARS;
 
+  // The company panel can append a turn before the relay echoes any events.
+  const sameTurn = () => getSent(sessionId).at(-1)?.id === local.at(-1)?.id;
   const send = async () => {
-    if (!token || !sessionId || sendingRef.current || !ready) return;
+    if (!token || !sessionId || sendingRef.current || !ready || !canAct() || !sameTurn()) return;
     const parsed = parseChatInput(draft);
     if (parsed.kind === "empty") return;
     if (parsed.kind === "too-long") {
@@ -317,6 +370,7 @@ export default function DaemonChatScreen() {
       return;
     }
 
+    if (useAppStore.getState().aiConsentAt === null) return;
     sendingRef.current = true;
     const at = Date.now();
     const entry: LocalChatEntry = {
@@ -326,21 +380,26 @@ export default function DaemonChatScreen() {
       afterSeq: Math.max(afterRef.current, view.lastSeq),
       at,
     };
+    const canSend = () => canAct() && useAppStore.getState().aiConsentAt !== null &&
+      getSent(sessionId).at(-1)?.id === entry.id;
     setLocal((prev) => [...prev, entry]);
     setDraft("");
     setNotice(null);
     Haptics.selectionAsync();
     try {
-      const outcome = await withOfflineFallback((opts) =>
-        api.sendRelayCommand(token, sessionId, steerCommand(parsed.wire), opts),
-      );
+      const outcome = await withOfflineFallback((opts) => {
+        if (!canSend()) throw new Error();
+        return api.sendRelayCommand(token, sessionId, steerCommand(parsed.wire), { ...opts, canReplayAfterRefresh: canSend });
+      });
+      if (!isAuthSessionCurrent(owner)) return;
       if (!outcome.ran) {
         setLocal((prev) => prev.filter((e) => e.id !== entry.id));
         setDraft(parsed.wire);
         return;
       }
-      void poll();
+      void refresh();
     } catch (e) {
+      if (!isAuthSessionCurrent(owner)) return;
       setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true } : x)));
       setNotice(errorMessage(e, t("relayChat.sendFailed")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -350,26 +409,31 @@ export default function DaemonChatScreen() {
   };
 
   const stop = async () => {
-    if (!token || !sessionId || stopBusy) return;
+    const canStop = () => canAct() && sameTurn() && !isAwaitingStale(view, Date.now());
+    if (!token || !sessionId || stopping.current || !showStop || !canStop()) return;
+    stopping.current = true;
     setStopBusy(true);
     try {
-      const outcome = await withOfflineFallback((opts) =>
-        api.sendRelayCommand(token, sessionId, killCommand(), opts),
-      );
-      if (outcome.ran) {
+      const outcome = await withOfflineFallback((opts) => {
+        if (!canStop()) throw new Error();
+        return api.sendRelayCommand(token, sessionId, killCommand(), { ...opts, canReplayAfterRefresh: canStop });
+      });
+      if (outcome.ran && canAct()) {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        void poll();
+        void refresh();
       }
     } catch (e) {
-      setNotice(errorMessage(e, t("relayChat.stopFailed")));
+      if (!current()) return;
+      setNotice(canStop() ? errorMessage(e, t("relayChat.stopFailed")) : t("relayChat.stopFailed"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
+      stopping.current = false;
       setStopBusy(false);
     }
   };
 
   const openActivity = () => {
-    if (!sessionId) return;
+    if (!sessionId || !current() || denied || closed.current && !ended) return;
     const q = new URLSearchParams();
     q.set("surface", params.surface ?? "cli");
     if (params.label) q.set("label", params.label);
@@ -379,7 +443,7 @@ export default function DaemonChatScreen() {
   };
 
   const openCompany = () => {
-    if (!sessionId) return;
+    if (!sessionId || !current() || denied || closed.current && !ended) return;
     const q = new URLSearchParams();
     if (params.label) q.set("label", params.label);
     q.set("from", "chat");
@@ -389,7 +453,7 @@ export default function DaemonChatScreen() {
   const host = daemonChatHost(params.label);
   const statusLine = ended
     ? t("companion.status.ended")
-    : pollFailures >= 2
+    : pollFailures > 0
       ? t("relayChat.reconnecting")
       : view.running
         ? t("relayChat.thinking")
@@ -402,8 +466,15 @@ export default function DaemonChatScreen() {
   const showCounter = trimmedLength >= COUNTER_FROM;
   // Wait for the first poll so a new message is anchored after the real
   // latest seq (see LocalChatEntry.afterSeq).
-  const sendDisabled = !ready || !sendAllowed || trimmedLength === 0;
-  const showStop = ready && stopAllowed && !(view.awaitingReply && stale);
+  const sendDisabled = confirmed === null || !ready || !sendAllowed || trimmedLength === 0;
+  const showStop = confirmed !== null && ready && stopAllowed && !(view.awaitingReply && stale);
+
+  if (denied) return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <BackHeader title={t("relayChat.title")} />
+      <Text accessibilityRole="alert" style={{ color: colors.danger, padding: 18 }}>{t("common.linkFailed")}</Text>
+    </View>
+  );
 
   return (
     <KeyboardAvoidingView
@@ -426,13 +497,13 @@ export default function DaemonChatScreen() {
               {t("relayChat.title")}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
-              {live && !ended ? <StatusDot status="running" size={6} ping /> : null}
+              {live && confirmed !== null && !ended ? <StatusDot status="running" size={6} ping /> : null}
               <Text
                 numberOfLines={1}
                 style={{
                   fontFamily: "Inter_400Regular",
                   fontSize: 10.5,
-                  color: pollFailures >= 2 || stale ? colors.warning : colors.textFaint,
+                  color: pollFailures > 0 || stale ? colors.warning : colors.textFaint,
                 }}
               >
                 {statusLine}
@@ -525,7 +596,7 @@ export default function DaemonChatScreen() {
           ))
         )}
 
-        {ready && view.awaitingReply ? (
+        {ready && confirmed !== null && view.awaitingReply ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             {!stale ? <StatusDot status="running" size={6} ping /> : null}
             <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: stale ? colors.warning : colors.textFaint }}>

@@ -37,6 +37,7 @@ function nodes(value: unknown): Node[] {
   return [node, ...node.children.flatMap(nodes), ...Object.values(node.props).flatMap(nodes)];
 }
 const screens = {
+  daemon: ["../app/companion/chat/[id].tsx", "DaemonChatScreen"],
   list: ["../app/companion/index.tsx", "CompanionListBody"],
   companion: ["../app/companion/[id].tsx", "CompanionDetailBody"],
   run: ["../app/runs/[id].tsx", "RunDetailScreen"],
@@ -57,6 +58,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
+  let sent: relayChat.LocalChatEntry[] = [];
   const navigation = {
     isFocused: () => true,
     blur: () => {},
@@ -96,6 +98,10 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
     useLocalSearchParams: () => ({ id: "fixture-session", surface: "cli", status: "running" }),
     useRouter: () => ({ push }),
     useNavigation: () => navigation,
+    useSafeAreaInsets: () => ({ bottom: 0 }), getSent: () => sent, isSentHydrated: () => true,
+    updateSent: (_id: string, fn: (rows: relayChat.LocalChatEntry[]) => relayChat.LocalChatEntry[]) => { sent = fn(sent); },
+    latestPanelSnapshot: () => null, PANEL_INCLUDE: ["panel-snapshot"], POLL_IDLE_MS: 2500, POLL_LIVE_MS: 1000, COUNTER_FROM: 3500,
+    MicButton: "MicButton", Bubble: "Bubble", IconSend: "IconSend", IconStop: "IconStop",
     useAppStore: Object.assign((select: (state: unknown) => unknown) => select(getState()), { getState }),
     getTabDecisions: () => shared, getAuthSessionSnapshot: () => ({ ...session }),
     isAuthSessionCurrent: (snapshot: typeof session) => snapshot.generation === session.generation &&
@@ -110,7 +116,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
     useMemo: (fn: () => unknown) => fn(),
     useEffect: vi.fn(),
     useLayoutEffect: (effect: () => () => void) => {
-      if ((screen === "run" || screen === "companion" || screen === "list") && !cleanups.length) cleanups.push(effect());
+      if ((screen === "run" || screen === "companion" || screen === "list" || screen === "daemon") && !cleanups.length) cleanups.push(effect());
     },
     useFocusPoll: (fn: () => Promise<void>, opts: { enabled?: boolean }) => {
       load = fn; pollEnabled = opts.enabled ?? true;
@@ -120,7 +126,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
     companionMotion, companionMotionStatus, runMotion, currency,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
     withOfflineFallback, useApprovalDecision, checkAnswer, ANSWER_MAX_CHARS,
-    Haptics: { notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
+    Haptics: { selectionAsync: vi.fn(), notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
       "KeyboardAvoidingView", "MeshBackground", "Pressable", "Icon", "StatusDot", "BrandMascot", "EventRow", "CompanionSteerComposer",
@@ -128,7 +134,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
-  return { rerender, store, shared, push, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
+  return { rerender, store, shared, push, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -1078,5 +1084,124 @@ describe("MOB-03 focused session list", () => {
     if (reason === "replace") { fetcher.mockResolvedValueOnce(page("new")); await f.load(); }
     f.open();
     expect(f.push).not.toHaveBeenCalled();
+  });
+});
+
+describe("MOB-03 daemon chat recovery", () => {
+  const chat = () => {
+    const f = fixture("daemon");
+    const button = (name = "send") => f.rerender().find(n => n.props.accessibilityLabel === t("relayChat." + name));
+    const input = () => f.rerender().find(n => n.type === "TextInput")!;
+    input().props.onChangeText("unsent");
+    const read = vi.spyOn(api, "pollRelayEvents");
+    const post = vi.spyOn(api, "sendRelayCommand").mockResolvedValue({ success: true });
+    return { ...f, button, input, read, post };
+  };
+  const page = { events: [], lastSeq: 3, ended: false };
+  const running = { ...page, events: [{ ...event(3), type: "status" as const, state: "running" as const }] };
+
+  it("does not unlock on a failed first poll, keeps the draft and resumes on success", async () => {
+    const f = chat();
+    f.read.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(page);
+    await f.load();
+    expect(f.button()?.props.disabled).toBe(true);
+    expect(f.rerender().some(n => n.children.includes(t("relayChat.reconnecting")))).toBe(true);
+    await f.load();
+    expect(f.input().props.value).toBe("unsent");
+    expect(f.button()?.props.disabled).toBe(false);
+    f.button()?.props.onPress();
+    expect(f.post).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["outage", "blur", "account", "unmount", "ended", "running"])("retires a send on %s", async reason => {
+    const f = chat();
+    f.read.mockResolvedValueOnce(page);
+    await f.load();
+    const send = f.button()!.props.onPress;
+    if (reason === "outage") {
+      f.read.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(page);
+      await f.load();
+      expect(f.button()?.props.disabled).toBe(true);
+      await f.load();
+      expect(f.read.mock.calls.map(c => c[2])).toEqual([0, 3, 3]);
+    }
+    if (reason === "blur") f.navigation.blur();
+    if (reason === "account") f.session.generation++;
+    if (reason === "unmount") f.unmount();
+    if (reason === "ended" || reason === "running") {
+      f.read.mockResolvedValueOnce(reason === "ended" ? { ...page, ended: true } : running);
+      await f.load();
+    }
+    send();
+    expect(f.post).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 403, 404])("retires denied chat on %i and stops polling", async status => {
+    const f = chat();
+    f.read.mockResolvedValueOnce(page).mockRejectedValueOnce(new ApiError(status, "private"));
+    await f.load();
+    const send = f.button()!.props.onPress;
+    await f.load();
+    expect(f.input()).toBeUndefined();
+    expect(f.pollEnabled()).toBe(false);
+    send();
+    expect(f.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps a status-ended chat locked while draining its last pages", async () => {
+    const f = chat();
+    f.read.mockResolvedValueOnce({ ...page, events: [{ ...event(3), type: "status", state: "ended" }] })
+      .mockResolvedValueOnce(page);
+    await f.load();
+    await f.load();
+    expect(f.button()?.props.disabled).toBe(true);
+    expect(f.pollEnabled()).toBe(true);
+  });
+
+  it("ignores foreign events without advancing the recovery cursor", async () => {
+    const f = chat();
+    f.read.mockResolvedValueOnce({ ...page, events: [{ ...event(3), sessionId: "other" }] }).mockResolvedValueOnce(page);
+    await f.load();
+    expect(f.button()?.props.disabled).toBe(true);
+    await f.load();
+    expect(f.read.mock.calls[1][2]).toBe(0);
+  });
+
+  it("does not invalidate a pending stop on continuation output, but rejects the next turn", async () => {
+    const f = chat();
+    f.read.mockResolvedValueOnce(running)
+      .mockResolvedValueOnce({ ...page, lastSeq: 4, events: [{ ...event(4), type: "output", textB64: "YQ==" }] })
+      .mockResolvedValueOnce({ ...page, lastSeq: 5, events: [{ ...event(5), type: "status", state: "idle" }] });
+    f.post.mockReturnValueOnce(new Promise(() => {}));
+    await f.load();
+    f.button("stop")!.props.onPress();
+    const retry = f.post.mock.calls[0][3]?.canReplayAfterRefresh;
+    await f.load();
+    expect(retry?.()).toBe(true);
+    await f.load();
+    expect(retry?.()).toBe(false);
+  });
+
+  it("retires pending stop when a newer local message takes ownership", async () => {
+    const f = chat();
+    f.read.mockResolvedValueOnce(running);
+    await f.load();
+    const stop = f.button("stop")!.props.onPress;
+    f.replaceSent([{ id: "next", text: "next", kind: "message", afterSeq: 3, at: Date.now() }]);
+    stop();
+    expect(f.post).not.toHaveBeenCalled();
+  });
+
+  it("blocks stale stop and token-refresh replay across a lost connection", async () => {
+    const f = chat();
+    f.read.mockResolvedValueOnce(running).mockRejectedValueOnce(new Error("offline"));
+    await f.load();
+    const stop = f.button("stop")!.props.onPress;
+    stop();
+    expect(f.post).toHaveBeenCalledTimes(1);
+    await f.load();
+    expect(f.post.mock.calls[0][3]?.canReplayAfterRefresh?.()).toBe(false);
+    stop();
+    expect(f.post).toHaveBeenCalledTimes(1);
   });
 });
