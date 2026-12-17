@@ -1134,6 +1134,37 @@ describe("MOB-03 daemon chat recovery", () => {
     expect(f.post).not.toHaveBeenCalled();
   });
 
+  it.each([401, 403, 404])("retires denied chat on %i and stops polling", async status => {
+    const f = chat();
+    f.read.mockResolvedValueOnce(page).mockRejectedValueOnce(new ApiError(status, "private"));
+    await f.load();
+    const send = f.button()!.props.onPress;
+    await f.load();
+    expect(f.input()).toBeUndefined();
+    expect(f.pollEnabled()).toBe(false);
+    send();
+    expect(f.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps a status-ended chat locked while draining its last pages", async () => {
+    const f = chat();
+    f.read.mockResolvedValueOnce({ ...page, events: [{ ...event(3), type: "status", state: "ended" }] })
+      .mockResolvedValueOnce(page);
+    await f.load();
+    await f.load();
+    expect(f.button()?.props.disabled).toBe(true);
+    expect(f.pollEnabled()).toBe(true);
+  });
+
+  it("ignores foreign events without advancing the recovery cursor", async () => {
+    const f = chat();
+    f.read.mockResolvedValueOnce({ ...page, events: [{ ...event(3), sessionId: "other" }] }).mockResolvedValueOnce(page);
+    await f.load();
+    expect(f.button()?.props.disabled).toBe(true);
+    await f.load();
+    expect(f.read.mock.calls[1][2]).toBe(0);
+  });
+
   it("blocks stale stop and token-refresh replay across a lost connection", async () => {
     const f = chat();
     f.read.mockResolvedValueOnce(running).mockRejectedValueOnce(new Error("offline"));
