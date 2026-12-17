@@ -1,0 +1,100 @@
+{
+  "en": {
+    "Preview": "Preview",
+    "Cancel": "Cancel",
+    "Done": "Done",
+    "Notice": "Local preview only. Nothing will be sent or started.",
+    "Invalid": "Choose one plain text item up to 4 KB."
+  },
+  "tr": {
+    "Preview": "Önizle",
+    "Cancel": "İptal",
+    "Done": "Bitti",
+    "Notice": "Yalnızca yerel önizleme. Hiçbir şey gönderilmez veya başlatılmaz.",
+    "Invalid": "En fazla 4 KB boyutunda tek bir düz metin seçin."
+  },
+  "de": {
+    "Preview": "Vorschau",
+    "Cancel": "Abbrechen",
+    "Done": "Fertig",
+    "Notice": "Nur lokale Vorschau. Nichts wird gesendet oder gestartet.",
+    "Invalid": "Einen Klartext bis 4 KB auswählen."
+  },
+  "fr": {
+    "Preview": "Aperçu",
+    "Cancel": "Annuler",
+    "Done": "Terminé",
+    "Notice": "Aperçu local uniquement. Rien ne sera envoyé ni lancé.",
+    "Invalid": "Choisissez un seul texte brut de 4 Ko maximum."
+  },
+  "es-419": {
+    "Preview": "Vista previa",
+    "Cancel": "Cancelar",
+    "Done": "Listo",
+    "Notice": "Solo vista previa local. No se enviará ni iniciará nada.",
+    "Invalid": "Elige un solo texto sin formato de hasta 4 KB."
+  },
+  "pt-BR": {
+    "Preview": "Prévia",
+    "Cancel": "Cancelar",
+    "Done": "Concluir",
+    "Notice": "Apenas prévia local. Nada será enviado ou iniciado.",
+    "Invalid": "Selecione um único texto simples de até 4 KB."
+  },
+  "it": {
+    "Preview": "Anteprima",
+    "Cancel": "Annulla",
+    "Done": "Fine",
+    "Notice": "Solo anteprima locale. Nulla verrà inviato o avviato.",
+    "Invalid": "Scegli un solo testo semplice fino a 4 KB."
+  },
+  "ar": {
+    "Preview": "معاينة",
+    "Cancel": "إلغاء",
+    "Done": "تم",
+    "Notice": "معاينة محلية فقط. لن يتم إرسال أو تشغيل أي شيء.",
+    "Invalid": "اختر نصًا عاديًا واحدًا حتى 4 كيلوبايت."
+  },
+  "ja": {
+    "Preview": "プレビュー",
+    "Cancel": "キャンセル",
+    "Done": "完了",
+    "Notice": "端末上のプレビューのみ。送信や実行はしません。",
+    "Invalid": "4 KB 以下のプレーンテキストを1つ選んでください。"
+  },
+  "ko": {
+    "Preview": "미리보기",
+    "Cancel": "취소",
+    "Done": "완료",
+    "Notice": "기기에서만 미리 봅니다. 전송하거나 실행하지 않습니다.",
+    "Invalid": "4KB 이하의 일반 텍스트 하나를 선택하세요."
+  },
+  "zh-Hans": {
+    "Preview": "预览",
+    "Cancel": "取消",
+    "Done": "完成",
+    "Notice": "仅在本地预览。不会发送或启动任何内容。",
+    "Invalid": "请选择一条不超过 4 KB 的纯文本。"
+  },
+  "hi": {
+    "Preview": "पूर्वावलोकन",
+    "Cancel": "रद्द करें",
+    "Done": "हो गया",
+    "Notice": "केवल स्थानीय पूर्वावलोकन। कुछ भी भेजा या शुरू नहीं किया जाएगा।",
+    "Invalid": "4 KB तक का एक सादा टेक्स्ट चुनें।"
+  },
+  "id": {
+    "Preview": "Pratinjau",
+    "Cancel": "Batal",
+    "Done": "Selesai",
+    "Notice": "Hanya pratinjau lokal. Tidak ada yang dikirim atau dijalankan.",
+    "Invalid": "Pilih satu teks biasa hingga 4 KB."
+  },
+  "pl": {
+    "Preview": "Podgląd",
+    "Cancel": "Anuluj",
+    "Done": "Gotowe",
+    "Notice": "Tylko lokalny podgląd. Nic nie zostanie wysłane ani uruchomione.",
+    "Invalid": "Wybierz jeden zwykły tekst do 4 KB."
+  }
+}

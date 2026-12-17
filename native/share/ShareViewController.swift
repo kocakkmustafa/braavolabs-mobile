@@ -1,0 +1,89 @@
+import UIKit
+import UniformTypeIdentifiers
+
+final class ShareViewController: UIViewController {
+    private var state = SharePreview.idle
+    private var progress: Progress?
+    private let content = UITextView()
+    private let action = UIButton(type: .system)
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        let cancel = UIButton(type: .system)
+        cancel.setTitle(String(localized: "Cancel"), for: .normal)
+        cancel.addAction(UIAction { [weak self] _ in self?.finish(false) }, for: .touchUpInside)
+        action.setTitle(String(localized: "Preview"), for: .normal)
+        action.addAction(UIAction { [weak self] _ in self?.review() }, for: .touchUpInside)
+        content.isEditable = false
+        content.isSelectable = false
+        content.font = .preferredFont(forTextStyle: .body)
+        content.adjustsFontForContentSizeCategory = true
+        content.text = String(localized: "Notice")
+        let stack = UIStackView(arrangedSubviews: [cancel, content, action])
+        stack.axis = .vertical
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        let guide = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: guide.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -16),
+            cancel.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            action.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        ])
+        NotificationCenter.default.addObserver(self, selector: #selector(cancelPreview),
+            name: .NSExtensionHostWillResignActive, object: nil)
+    }
+
+    private func review() {
+        if case .ready = state { finish(true); return }
+        guard state.begin() else { return }
+        action.isEnabled = false
+        guard let items = extensionContext?.inputItems, items.count == 1,
+              let item = items.first as? NSExtensionItem,
+              let attachments = item.attachments, attachments.count == 1,
+              let provider = attachments.first,
+              !provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
+              let type = provider.registeredTypeIdentifiers.first(where: {
+                  $0 == UTType.utf8PlainText.identifier || $0 == UTType.plainText.identifier
+              }) else { receive(nil); return }
+        // Read inside the provider callback while the temporary representation is valid.
+        progress = provider.loadFileRepresentation(forTypeIdentifier: type) { [weak self] url, error in
+            let data = error == nil ? url.flatMap(SharePreview.read) : nil
+            DispatchQueue.main.async { self?.receive(data) }
+        }
+    }
+
+    private func receive(_ data: Data?) {
+        guard state == .loading else { return }
+        progress = nil
+        state.receive(data)
+        if case .ready(let text) = state {
+            content.text = text
+            action.setTitle(String(localized: "Done"), for: .normal)
+            action.isEnabled = true
+        } else {
+            content.text = String(localized: "Invalid")
+            action.isHidden = true
+        }
+        UIAccessibility.post(notification: .layoutChanged, argument: content)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        cancelPreview()
+    }
+
+    @objc private func cancelPreview() { finish(false) }
+
+    private func finish(_ done: Bool) {
+        guard state.close(done: done) else { return }
+        content.text = nil
+        progress?.cancel()
+        progress = nil
+        if done { extensionContext?.completeRequest(returningItems: []) }
+        else { extensionContext?.cancelRequest(withError: CocoaError(.userCancelled)) }
+    }
+}
