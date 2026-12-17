@@ -141,7 +141,7 @@ function CompanyPanelScreen() {
   }, [sessionId]);
 
   const poll = useCallback(async (signal?: AbortSignal) => {
-    if (!token || !sessionId || pollingRef.current || !current() || signal?.aborted) return;
+    if (!token || !sessionId || denied || ended || pollingRef.current || !current() || signal?.aborted) return;
     const start = revision.current;
     const valid = () => current() && revision.current === start && !signal?.aborted;
     pollingRef.current = true;
@@ -151,8 +151,14 @@ function CompanyPanelScreen() {
       if (!Array.isArray(result.events) || !Number.isSafeInteger(result.lastSeq) ||
           result.lastSeq < afterRef.current || typeof result.ended !== "boolean") throw new Error();
       const known = sanitizeSessionEvents(result.events);
-      if (known.some(e => e.sessionId !== sessionId) ||
-          result.events.some(e => e?.type === "panel-snapshot" && !known.includes(e))) throw new Error();
+      // Never let an ambiguous page advance past a panel replacement.
+      const seen = new Set<number>();
+      for (const event of result.events) {
+        if (!Number.isSafeInteger(event?.seq) || event.seq <= afterRef.current ||
+            event.seq > result.lastSeq || seen.has(event.seq) || event.sessionId !== sessionId ||
+            (event.type === "panel-snapshot" && !known.includes(event))) throw new Error();
+        seen.add(event.seq);
+      }
       afterRef.current = nextPollAfter(afterRef.current, result);
       if (known.length > 0) setEvents(prev => mergeSessionEvents(prev, known));
       if (shouldStopPolling(result)) setEnded(true);
@@ -174,7 +180,7 @@ function CompanyPanelScreen() {
     } finally {
       pollingRef.current = false;
     }
-  }, [token, sessionId, current, retire]);
+  }, [token, sessionId, denied, ended, current, retire]);
 
   useFocusPoll(poll, { intervalMs: POLL_MS, enabled: Boolean(sessionId) && !ended && !denied });
 
@@ -239,12 +245,19 @@ function CompanyPanelScreen() {
         updateSent(sessionId, (prev) => prev.filter((e) => e.id !== entry.id));
         return;
       }
+      if (outcome.result?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
       if (canSend()) goToChat();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
       updateSent(sessionId, (prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true } : x)));
+      if (mounted.current && e instanceof ApiError && [403, 404].includes(e.status)) {
+        retire();
+        setDenied(true);
+        setEvents([]);
+      }
       if (!current()) return;
-      setNotice(errorMessage(e, t("relayPanel.actionFailed")));
+      setNotice(e instanceof ApiError && e.status === 0
+        ? t("companion.commandUnknown") : errorMessage(e, t("relayPanel.actionFailed")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       sendingRef.current = false;

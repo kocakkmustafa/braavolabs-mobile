@@ -136,7 +136,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
-  return { rerender, store, shared, push, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
+  return { rerender, store, shared, push, sent: () => sent, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -1323,6 +1323,41 @@ describe("MOB-03 company controls", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(f.post).toHaveBeenCalledTimes(change === "unchanged" ? 2 : 1);
     expect(f.push).toHaveBeenCalledTimes(change === "unchanged" ? 1 : 0);
+  });
+
+  it("removes the panel if the command itself loses access", async () => {
+    const f = await company();
+    f.post.mockRejectedValueOnce(new ApiError(403, "denied"));
+    f.run();
+    await vi.waitFor(() => expect(f.button()).toBeUndefined());
+    expect(f.pollEnabled()).toBe(false);
+  });
+
+  it.each([false, undefined])("requires a positive command acknowledgement, received %s", async success => {
+    const f = await company();
+    f.post.mockResolvedValueOnce({ success: success as boolean });
+    f.run();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(f.push).not.toHaveBeenCalled();
+    expect(f.sent().at(-1)?.failed).toBe(true);
+    expect(f.post).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["future", "old", "duplicate", "collision", "fraction"])("rejects a %s snapshot before advancing", async reason => {
+    const f = await company();
+    const bad = page(2);
+    if (reason === "future") bad.events[0].seq = 99;
+    if (reason === "old") bad.events[0].seq = 1;
+    if (reason === "duplicate") bad.events.push(...page(2, "other").events);
+    if (reason === "collision") bad.events.unshift(event(2));
+    if (reason === "fraction") bad.events[0].seq = 1.5;
+    f.read.mockResolvedValueOnce(bad).mockResolvedValueOnce(page(3, "correct"));
+    await f.load();
+    expect(f.button()?.disabled).toBe(true);
+    await f.load();
+    expect(f.read.mock.calls[2][2]).toBe(1);
+    f.button()!.onPress();
+    expect(f.post.mock.calls[0][2]).toEqual({ type: "steer", message: "/run correct" });
   });
 
   it("does not skip an invalid panel while reusing a cached target", async () => {
