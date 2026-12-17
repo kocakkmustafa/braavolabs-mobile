@@ -1,3 +1,5 @@
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -48,6 +50,27 @@ describe("BRA-263 · empty workspace call to action", () => {
       });
     }
   });
+
+  it.each([["Dashboard", dashboard], ["Companies", companies]])(
+    "%s routes only web actions through recoverable dashboard opening", (_, source) => {
+      const start = source.indexOf("const runEmptyAction =");
+      const action = source.slice(start, source.indexOf("return (", start));
+      const code = ts.transpileModule(action, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+      const push = vi.fn();
+      const openExternalUrl = vi.fn();
+      const openWithRetry = vi.fn((_label, open) => open());
+      const run = runInNewContext(code + "\nrunEmptyAction;", {
+        openExternalUrl, openWithRetry, router: { push }, WEB_DASHBOARD_URL: "https://app.braavolabs.com/dashboard",
+      });
+      run("plans");
+      expect(push).toHaveBeenCalledExactlyOnceWith("/settings/plans");
+      expect(openWithRetry).not.toHaveBeenCalled();
+      run("web");
+      expect(openWithRetry).toHaveBeenCalledExactlyOnceWith("empty.openWeb", expect.any(Function));
+      expect(openExternalUrl).toHaveBeenCalledExactlyOnceWith("https://app.braavolabs.com/dashboard");
+      expect(push).toHaveBeenCalledOnce();
+    },
+  );
 
   it("both tab screens render from the helper and never hard-wire the plans button", () => {
     for (const source of [dashboard, companies]) {
