@@ -111,16 +111,17 @@ const ERROR_KIND: Record<string, DictationError> = {
  * One utterance into the composer. Resolves once listening started (true) or could not
  * start (false, with `onEnd(error)` already called). `stop()` ends it and keeps the words.
  */
-export async function startDictation(mod: RecognitionModule, locale: string, before: string, h: DictationHandlers, signal?: AbortSignal, abortNative = () => mod.abort()): Promise<{ started: boolean; stop(): void }> {
+export async function startDictation(mod: RecognitionModule, locale: string, before: string, h: DictationHandlers, signal?: AbortSignal, abortNative = (alreadyEnding: boolean) => { if (!alreadyEnding) mod.abort(); }): Promise<{ started: boolean; stop(): void }> {
   const subs: Subscription[] = [];
   let heard = "";
   let failure: { kind: DictationError; detail: string } | undefined;
   let ended = false;
+  let ending = false;
   const interrupt = () => {
     if (ended) return;
     ended = true;
     subs.forEach(s => s.remove());
-    abortNative();
+    abortNative(ending);
   };
   const finish = () => {
     signal?.removeEventListener("abort", interrupt);
@@ -141,6 +142,7 @@ export async function startDictation(mod: RecognitionModule, locale: string, bef
       h.onText(appendSpoken(before, heard));
     }));
     subs.push(mod.addListener("error", e => {
+      ending = true;
       if (e.error === "aborted") return; // our own stop
       failure = { kind: ERROR_KIND[e.error] ?? "failed", detail: String(e.error).slice(0, 60) };
     }));

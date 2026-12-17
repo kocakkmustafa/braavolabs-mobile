@@ -41,9 +41,9 @@ function useAudioSession() {
         draining = true;
         try { void Promise.resolve(stop()).then(lease.release).catch(() => {}); } catch { /* fail closed */ }
       },
-      abortMic: () => {
+      abortMic: (alreadyEnding: boolean) => {
         draining = true;
-        try { if (voice.recognition) lease.abortMic(voice.recognition); } catch { /* wait for native end */ }
+        try { if (voice.recognition) lease.drainMic(voice.recognition, alreadyEnding); } catch { /* wait for native end */ }
       },
     };
     live.current = session;

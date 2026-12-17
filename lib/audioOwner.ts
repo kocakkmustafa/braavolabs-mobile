@@ -9,12 +9,12 @@ export function claimAudio() {
   const id = Symbol();
   active = id;
   const release = () => { if (active === id) active = null; };
-  function abortMic(mic: RecognitionModule) {
+  function drainMic(mic: RecognitionModule, alreadyEnding = false) {
     const end = mic.addListener("end", () => {
       end.remove();
       release();
     });
-    mic.abort();
+    if (!alreadyEnding) mic.abort();
   }
-  return { release, abortMic };
+  return { release, drainMic };
 }

@@ -49,7 +49,7 @@ it.each(["blur", "background", "account", "unmount"] as const)("cancels the actu
 it("reserves the microphone until the interrupted recognizer reports end", () => {
   let end = () => {};
   const lease = claimAudio()!;
-  lease.abortMic({ abort: vi.fn(), addListener: (_: string, cb: typeof end) => {
+  lease.drainMic({ abort: vi.fn(), addListener: (_: string, cb: typeof end) => {
     end = cb;
     return { remove: vi.fn() };
   } } as unknown as RecognitionModule);

@@ -18,7 +18,7 @@ export function createVoiceTurn(
   let final = "";
   let owner: ReturnType<typeof claimAudio> = null;
 
-  function close(interrupted: boolean) {
+  function close(interrupted: boolean, alreadyEnding = false) {
     const previous = phase;
     phase = "closed";
     clearTimeout(timer);
@@ -33,7 +33,7 @@ export function createVoiceTurn(
     if (previous === "reading") {
       try { void Promise.resolve(speaker.stop()).then(lease.release).catch(() => {}); } catch { /* native teardown */ }
     } else if (previous === "listening") {
-      try { lease.abortMic(mic); } catch { /* fail closed until native end */ }
+      try { lease.drainMic(mic, alreadyEnding); } catch { /* fail closed until native end */ }
     } else lease.release();
   }
 
@@ -57,7 +57,7 @@ export function createVoiceTurn(
         const text = event.results[0]?.transcript;
         final = typeof text === "string" ? text.trim() : "";
       }));
-      subscriptions.push(mic.addListener("error", cancel));
+      subscriptions.push(mic.addListener("error", () => close(true, true)));
       subscriptions.push(mic.addListener("end", () => {
         if (phase !== "listening") return;
         const text = current() ? final : "";
@@ -65,7 +65,7 @@ export function createVoiceTurn(
         if (text) onDraft(text);
       }));
       mic.start({ lang, interimResults: false, continuous: false, requiresOnDeviceRecognition: true, addsPunctuation: true });
-    } catch { cancel(); }
+    } catch { close(false); }
   }
 
   async function start(answer: string, locale: string, consent: boolean) {

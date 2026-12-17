@@ -194,6 +194,25 @@ describe("SOH-02 isolated hands-free reply", () => {
     expect(f.raw.start).not.toHaveBeenCalled();
   });
 
+  it("waits for the native error end without aborting twice or closing the next turn", async () => {
+    const { claimAudio } = await import("./audioOwner");
+    const { createVoiceTurn } = await import("./voiceTurn");
+    const f = await setup();
+    await f.turn.start("First", "en", true);
+    f.speech.speak.mock.calls[0][1].onDone!();
+    f.emit("error", { error: "network" });
+    f.turn.cancel();
+    expect(f.raw.abort).not.toHaveBeenCalled();
+    expect(claimAudio()).toBeNull();
+    f.emit("end", null);
+    const next = createVoiceTurn(f.mod, f.speech, () => true, f.draft);
+    await next.start("Second", "en", true);
+    f.speech.speak.mock.calls[1][1].onDone!();
+    f.emit("result", { isFinal: true, results: [{ transcript: "second" }] });
+    f.emit("end", null);
+    expect(f.draft).toHaveBeenCalledExactlyOnceWith("second");
+  });
+
   it.each(["cancel", "error", "timeout", "leave"])("drops final text on %s before end", async reason => {
     vi.useFakeTimers();
     try {
@@ -208,7 +227,7 @@ describe("SOH-02 isolated hands-free reply", () => {
       f.emit("end", null);
       expect(f.draft).not.toHaveBeenCalled();
       expect(f.listeners.result).toHaveLength(0);
-      if (reason !== "leave") expect(f.raw.abort).toHaveBeenCalledOnce();
+      expect(f.raw.abort).toHaveBeenCalledTimes(reason === "cancel" || reason === "timeout" ? 1 : 0);
     } finally { vi.useRealTimers(); }
   });
 });
