@@ -1,3 +1,4 @@
+import { observedSources } from "./costSources";
 import { screenHarness } from "./approval-handler-harness";
 import { createTabDecisions } from "./tabDecisions";
 import { readFileSync } from "node:fs";
@@ -56,7 +57,7 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
-function fixture(screen: keyof typeof screens, opts: { location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; diagnosis?: boolean } = {}) {
+function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; diagnosis?: boolean } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
@@ -124,6 +125,7 @@ function fixture(screen: keyof typeof screens, opts: { location?: boolean; conse
       load = fn; pollEnabled = opts.enabled ?? true;
       return { refresh: () => fn().catch(() => {}) };
     },
+    observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
     RUN_LOCATION: opts.location ?? false,
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency,
@@ -1540,6 +1542,50 @@ describe("MOB-04 server observation", () => {
       fetcher.mockRejectedValueOnce(new Error("offline"));
       await f.load();
       expect(visible(f)).toBe(false);
+      f.unmount();
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("MAL-09 observations", () => {
+  const row = { model: "deepseek-chat", keySource: "byok-default", payer: "tenant" };
+  const evidence = { version: "run-cost-source.v1", status: "observed", sources: [row] };
+  const data = { ...run, costAttribution: evidence };
+  const words = (f: ReturnType<typeof fixture>) => f.rerender().flatMap(n => n.children.filter(c => typeof c === "string")).join(" ");
+  it.each([undefined, null, {}, { ...evidence, version: "old" }, { ...evidence, status: "unknown" },
+    { ...evidence, sources: Array(17).fill(row) },
+    ...[null, { ...row, model: "deepseek-chat-private" }, { ...row, key: "private" },
+      { ...row, keySource: "unknown" }, { ...row, payer: "private" }].map(source => ({ ...evidence, sources: [source] })),
+  ])("rejects absent or invalid evidence %#", value => expect(observedSources(value)).toEqual([]));
+  it("accepts fallback and does not fill in unknown fields", () => {
+    const sources = [{ ...row, keySource: "byok-fallback", payer: "unknown" },
+      { model: "unknown", keySource: "byok-default", payer: "unknown" }];
+    expect(observedSources({ ...evidence, sources })).toEqual(sources);
+  });
+  it("isolates the gate, retires expired, blurred and replaced observations", async () => {
+    vi.useFakeTimers();
+    try {
+      fetcher.mockResolvedValue(ok(data));
+      const off = fixture("run");
+      await off.load();
+      expect(words(off)).not.toContain(row.model);
+      const f = fixture("run", { costs: true });
+      await f.load();
+      expect(words(f)).toContain(row.model);
+      expect(words(f)).toContain("not an invoice");
+      expect(words(f)).toContain("Default BYOK");
+      expect(words(f)).toContain("Workspace");
+      vi.advanceTimersByTime(60000);
+      expect(words(f)).not.toContain(row.model);
+      await f.load();
+      f.navigation.blur();
+      expect(words(f)).not.toContain(row.model);
+      for (const next of [run, { ...data, id: "other" }]) {
+        await f.load();
+        fetcher.mockResolvedValueOnce(ok(next));
+        await f.load();
+        expect(words(f)).not.toContain(row.model);
+      }
       f.unmount();
     } finally { vi.useRealTimers(); }
   });
