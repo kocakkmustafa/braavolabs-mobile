@@ -41,7 +41,7 @@ const screens = {
   companion: ["../app/companion/[id].tsx", "CompanionDetailBody"],
   run: ["../app/runs/[id].tsx", "RunDetailScreen"],
 } as const;
-const compiled = Object.fromEntries(Object.entries({ ...screens, route: ["../app/runs/[id].tsx", "RunDetailRoute"] as const }).map(([key, [path, name]]) => {
+const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFocusPoll.ts", "useFocusPoll"] as const, route: ["../app/runs/[id].tsx", "RunDetailRoute"] as const }).map(([key, [path, name]]) => {
   const file = ts.createSourceFile(path, readFileSync(new URL(path, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const fn = file.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === name);
   if (!fn) throw Error(`Missing screen ${name}`);
@@ -53,7 +53,7 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, route: ["../app
 
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
-function fixture(screen: keyof typeof screens, opts: { consent?: string | null } = {}) {
+function fixture(screen: keyof typeof screens, opts: { consent?: string | null; timed?: boolean } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
@@ -83,7 +83,13 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null }
   const session = { generation: 1, token: "synthetic-token" as string | null, userId: "synthetic-user", tenantId: "synthetic-tenant" };
   const store = { approvalsOnPhone: true, aiConsentAt: opts.consent === undefined ? "synthetic-consent" : opts.consent, setConsentSheetVisible: vi.fn() };
   const getState = () => ({ ...store, token: session.token });
-  const render = runInNewContext(compiled[screen], {
+  let focused = false;
+  const render = runInNewContext((opts.timed ? compiled.poll + "\n" : "") + compiled[screen], {
+    AbortController, setTimeout, clearTimeout,
+    AppState: { currentState: "active", addEventListener: () => ({ remove: vi.fn() }) },
+    useFocusEffect: (setup: () => () => void) => {
+      if (!focused) { focused = true; cleanups.push(setup()); }
+    },
     exports: {}, Fragment: "Fragment", LIVE: ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL"], STOPPABLE: ["RUNNING", "PAUSED", "WAITING_APPROVAL"], POLL_INTERVAL_MS: 2500,
     element: (type: string, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => t,
@@ -1013,7 +1019,24 @@ describe("MOB-03 focused session list", () => {
     return { ...f, row, open: row()!.props.onPress };
   };
 
-  it("automatically retries a transient outage and only opens confirmed rows", async () => {
+  it("runs the real foreground retry without a tap, then stops on unmount", async () => {
+    vi.useFakeTimers();
+    try {
+      fetcher.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce(page());
+      const f = fixture("list", { timed: true });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(f.rerender().find(n => n.type === "EmptyState")?.props.title).toBe(t("common.error"));
+      await vi.advanceTimersByTimeAsync(19998);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2);
+      expect(f.rerender().find(n => n.type === "SessionRow")?.props.disabled).toBe(false);
+      f.unmount();
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("only opens confirmed rows after a transient outage", async () => {
     const f = await list();
     expect(f.pollEnabled()).toBe(true);
     fetcher.mockRejectedValueOnce(new TypeError("offline"));
