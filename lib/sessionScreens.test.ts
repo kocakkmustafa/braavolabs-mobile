@@ -39,7 +39,7 @@ function compile(path: string, name: string) {
   }).outputText;
 }
 const chatCode = compile("../app/chat/index.tsx", "ChatScreen");
-const settingsCode = compile("../app/settings/index.tsx", "SettingsScreen");
+const settingsCode = compile("./useDisclosureLink.ts", "useDisclosureLink") + "\n" + compile("../app/settings/index.tsx", "SettingsScreen");
 
 // Existing source-screen tier: execute the ACTUAL component/event closures.
 // Hooks/RN primitives are inert; all auth, consent and chat mutations use the
@@ -58,7 +58,13 @@ function render(name: "ChatScreen" | "SettingsScreen") {
   const openExternalUrl = vi.fn().mockResolvedValue(undefined);
   let slot = 0;
   let refSlot = 0;
+  let blur = () => {};
+  const navigation = { isFocused: () => true, addListener: (_event: string, listener: () => void) => {
+    blur = listener;
+    return () => { blur = () => {}; };
+  } };
   const context = {
+    useNavigation: () => navigation,
     exports: {} as Record<string, () => unknown>,
     element: (type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }), gradients: { brand: ["a", "b", "c"] } }),
@@ -79,7 +85,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     useRef: (initial: unknown) => refs[refSlot++] ?? (refs[refSlot - 1] = { current: initial }),
     useEffect: (effect: () => void | (() => void), deps: unknown[]) => {
       effects.push(effect);
-      if (deps.length === 0) {
+      if (deps.length === 0 || deps[0] === navigation) {
         const cleanup = effect();
         if (typeof cleanup === "function") cleanups.push(cleanup);
       }
@@ -103,7 +109,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     return context.exports.default();
   };
   rerender();
-  return { callbacks, stateWrites, effects, rerender, replace, alert, revokeLogout, openURL, openExternalUrl,
+  return { blur: () => blur(), callbacks, stateWrites, effects, rerender, replace, alert, revokeLogout, openURL, openExternalUrl,
     unmount: () => cleanups.forEach(cleanup => cleanup()),
   };
 }
@@ -141,6 +147,54 @@ afterEach(() => {
 });
 
 describe("actual Chat and Settings closures keep their original session", () => {
+  it("offers a single explicit dashboard retry without account or routing side effects", async () => {
+    const screen = render("SettingsScreen");
+    const before = app.useAppStore.getState();
+    const row = settingsRow(screen.rerender(), "settings.openWeb")!;
+    screen.openExternalUrl.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await Promise.all([row.onPress(), row.onPress()]);
+    expect(screen.openExternalUrl).toHaveBeenCalledExactlyOnceWith("https://app.braavolabs.com/dashboard");
+    expect(screen.alert).toHaveBeenCalledExactlyOnceWith("settings.openWeb", "common.linkFailed", [
+      { text: "common.cancel", style: "cancel" },
+      { text: "common.retry", onPress: expect.any(Function) },
+    ]);
+    const retry = screen.alert.mock.calls[0][2][1].onPress;
+    await retry();
+    await retry();
+    expect(screen.openExternalUrl).toHaveBeenCalledTimes(2);
+    expect(screen.openExternalUrl.mock.calls[1]).toEqual(screen.openExternalUrl.mock.calls[0]);
+    expect(screen.replace).not.toHaveBeenCalled();
+    expect(app.useAppStore.getState()).toBe(before);
+  });
+
+  it.each(["blur", "login", "unmount"])("expires dashboard failures and callbacks on %s", async boundary => {
+    const screen = render("SettingsScreen");
+    const row = settingsRow(screen.rerender(), "settings.openWeb")!;
+    const gate = deferred<boolean>();
+    screen.openExternalUrl.mockReturnValueOnce(gate.promise);
+    const pending = row.onPress();
+    if (boundary === "blur") screen.blur();
+    else if (boundary === "login") signIn("B");
+    else screen.unmount();
+    gate.resolve(false);
+    await pending;
+    await row.onPress();
+    expect(screen.openExternalUrl).toHaveBeenCalledOnce();
+    expect(screen.alert).not.toHaveBeenCalled();
+  });
+
+  it.each(["blur", "login", "unmount"])("retires a visible dashboard retry on %s", async boundary => {
+    const screen = render("SettingsScreen");
+    screen.openExternalUrl.mockResolvedValueOnce(false);
+    await settingsRow(screen.rerender(), "settings.openWeb")!.onPress();
+    const retry = screen.alert.mock.calls[0][2][1].onPress;
+    if (boundary === "blur") screen.blur();
+    else if (boundary === "login") signIn("B");
+    else screen.unmount();
+    await retry();
+    expect(screen.openExternalUrl).toHaveBeenCalledOnce();
+  });
+
   it("Help opens only the shared support mail draft without attaching account data", async () => {
     const screen = render("SettingsScreen");
     const before = app.useAppStore.getState();

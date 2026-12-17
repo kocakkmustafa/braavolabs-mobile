@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, I18nManager, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import Constants from "expo-constants";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { EmailVerifyBanner } from "../../components/EmailVerifyBanner";
 import { api, ApiError, isCanonicalPaidPlan, type UserMe } from "../../lib/api";
@@ -53,6 +54,7 @@ export default function SettingsScreen() {
   const locale = useLocale();
 
   const [loadedMe, setMe] = useState<UserMe | null>(null);
+  const { openWithRetry } = useDisclosureLink(useNavigation());
   const meGeneration = useRef(sessionGeneration);
   const mounted = useRef(true);
   useEffect(() => {
@@ -520,7 +522,7 @@ export default function SettingsScreen() {
               subtitle="app.braavolabs.com"
               subtitleLtr
               onPress={() =>
-                openExternalUrl("https://app.braavolabs.com/dashboard")
+                openWithRetry("settings.openWeb", () => openExternalUrl("https://app.braavolabs.com/dashboard"))
               }
             />
             <MoreRow

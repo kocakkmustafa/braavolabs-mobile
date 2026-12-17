@@ -19,11 +19,13 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
     aiConsentAt: h.aiConsentAt === undefined ? "2026-01-01T00:00:00Z" : h.aiConsentAt,
     setConsentSheetVisible: (visible: boolean) => { h.calls.push(["consent", visible]); } });
   const same = (a: any[], b: any[]) => a?.length === b?.length && a.every((x, i) => Object.is(x, b[i]));
+  const listeners = new Set<() => void>();
+  h.blur = () => listeners.forEach(listener => listener());
   const navigation = {
     isFocused: () => h.focused !== false,
     addListener: (event: string, fn: () => void) => {
-      if (event === "blur") h.blur = fn;
-      return () => { h.blur = undefined; };
+      if (event === "blur") listeners.add(fn);
+      return () => { listeners.delete(fn); };
     },
   };
   const hooks = {
@@ -107,7 +109,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       // Build constant of BRA-241 (lib/decisionQueueConfig.ts): the test switches it per run with h.decisionQueueV2.
       if (name.endsWith("/decisionQueueConfig")) return { get DECISION_QUEUE_V2() { return h.decisionQueueV2 === true; } };
       // These are production decision modules, deliberately NOT mocked.
-      if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|workspaceEmptyState)$/.test(name)) {
+      if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|workspaceEmptyState|useDisclosureLink)$/.test(name)) {
         const absolute = resolve(dirname(path), name + ".ts");
         if (!existsSync(absolute)) throw new Error("Missing production helper: " + absolute);
         return load(absolute);

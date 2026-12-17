@@ -1,9 +1,10 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useState } from "react";
 import { Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
+import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
 import { api, isCanonicalPaidPlan, type Company, type Pipeline, type UserMe } from "../../lib/api";
@@ -111,6 +112,7 @@ function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }
 export default function CompaniesScreen() {
   const { colors } = useTheme();
   const token = useAppStore((s) => s.token);
+  const { openWithRetry } = useDisclosureLink(useNavigation());
   const router = useRouter();
   const t = useT();
 
@@ -229,7 +231,7 @@ export default function CompaniesScreen() {
               const cta = workspaceEmptyState({ platform: Platform.OS, planActive });
               const secondary = cta.secondary;
               const runEmptyAction = (target: "web" | "plans") => {
-                if (target === "web") openExternalUrl(WEB_DASHBOARD_URL);
+                if (target === "web") return openWithRetry("empty.openWeb", () => openExternalUrl(WEB_DASHBOARD_URL));
                 else router.push("/settings/plans");
               };
               return (

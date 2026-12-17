@@ -92,6 +92,8 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     Fragment: "Fragment", useTheme: () => ({ colors, gradients: { brand: ["a", "b", "c"] } }),
     useT: () => t, useLocale: () => mode.locale, setLocale: calls.setLocale,
     useLocalePersistenceFailed: () => false, LOCALE_OPTIONS,
+    useNavigation: () => ({}),
+    useDisclosureLink: () => ({ openWithRetry: (_label: string, open: () => Promise<boolean>) => open() }),
     useRouter: () => ({ back: calls.back, push: calls.push, replace: calls.replace }),
     usePathname: () => options.pathname ?? "/settings",
     useAppStore: (select: (value: typeof store) => unknown) => select(store),
