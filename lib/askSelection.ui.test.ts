@@ -301,3 +301,66 @@ it("SOH-02 offers only the latest reply, preserves edited drafts and never sends
   expect(f.input().props.value).toBe("");
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+describe("SOH-02 manual car screen", () => {
+  async function car() {
+    const { createHandsFree } = await import("./handsFree");
+    const nav = { isFocused: () => true, addListener: () => () => {} };
+    const code = compile("../components/HandsFree.tsx", "HandsFree").replaceAll("useLayoutEffect(", "useEffect(");
+    const ui = component(code, {
+      React: { Fragment: "Fragment" }, Text: "Text", View: "View", Modal: "Modal", Pressable: "Pressable", ScrollView: "ScrollView",
+      useTheme: () => ({ colors: {} }), useT: () => (key: string) => key, useLocale: () => "en",
+      useSafeAreaInsets: () => ({ top: 0, bottom: 0 }), useNavigation: () => nav,
+      AppState: { currentState: "active", addEventListener: () => ({ remove: vi.fn() }) },
+      getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
+      useAppStore: app.useAppStore, createHandsFree,
+    });
+    const events: Record<string, (event?: unknown) => void> = {};
+    const mic = {
+      requestPermissionsAsync: vi.fn(async () => ({ granted: true })),
+      isRecognitionAvailable: () => true, supportsOnDeviceRecognition: () => true,
+      addListener: (key: string, fn: () => void) => { events[key] = fn; return { remove: () => { delete events[key]; } }; },
+      start: vi.fn(), abort: vi.fn(() => events.end?.()),
+    };
+    const speech = { speak: vi.fn(), stop: vi.fn() };
+    const props = { generation: app.getAuthSessionSnapshot().generation, onDraft: vi.fn(), text: "Private answer", speech, mic };
+    const render = () => { const tree = ui.render(props); ui.flush(); return nodes(tree); };
+    const press = (key: string) => render().find(n => n.type === "Pressable" &&
+      nodes(n).some(c => c.children.includes(key)))!.props.onPress();
+    const visible = () => render().filter(n => n.type === "Modal").flatMap(nodes).flatMap(n => n.children).filter(c => typeof c === "string");
+    press("voice.car");
+    return { ...props, press, visible, events, ui };
+  }
+  it("keeps both texts hidden until parked review, and transfers only on demand", async () => {
+    const c = await car();
+    expect(c.mic.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(c.visible()).not.toContain(c.text);
+    c.press("voice.beginTurn"); await nextTurn();
+    expect(c.visible()).not.toContain(c.text);
+    c.speech.speak.mock.calls[0][1].onDone();
+    expect(c.visible()).toContain("voice.stopTurn");
+    c.events.result({ isFinal: true, results: [{ transcript: "Private draft" }] });
+    c.events.end();
+    expect(c.visible()).not.toContain("Private draft");
+    expect(c.visible()).not.toContain("voice.applyDraft");
+    c.press("voice.parkReview");
+    expect(c.visible()).toContain("Private draft");
+    expect(c.onDraft).not.toHaveBeenCalled();
+    c.press("voice.applyDraft");
+    expect(c.onDraft).toHaveBeenCalledExactlyOnceWith("Private draft");
+    expect(fetcher).not.toHaveBeenCalled();
+    c.ui.unmount();
+  });
+
+  it("stops playback and never listens after cancellation", async () => {
+    const c = await car();
+    c.press("voice.beginTurn"); await nextTurn();
+    c.press("voice.stopTurn");
+    c.speech.speak.mock.calls[0][1].onDone();
+    expect(c.speech.stop).toHaveBeenCalledOnce();
+    expect(c.mic.start).not.toHaveBeenCalled();
+    expect(c.onDraft).not.toHaveBeenCalled();
+    expect(c.visible()).toEqual([]);
+    c.ui.unmount();
+  });
+});

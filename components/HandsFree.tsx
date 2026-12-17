@@ -16,6 +16,7 @@ export function HandsFree({ text, mic, speech, onDraft, generation }: {
   const navigation = useNavigation();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const [car, setCar] = useState(false);
   const [screen, setScreen] = useState<VoiceScreen | null>(null);
   const [flow, setFlow] = useState<ReturnType<typeof createHandsFree> | null>(null);
   const active = useRef<ReturnType<typeof createHandsFree> | null>(null);
@@ -47,7 +48,7 @@ export function HandsFree({ text, mic, speech, onDraft, generation }: {
     };
   }, [navigation, generation, text, locale]);
 
-  function open() {
+  function open(carMode: boolean) {
     const owner = getAuthSessionSnapshot();
     const valid = () => mounted.current && !!owner.token && owner.generation === generation &&
       isAuthSessionCurrent(owner) && !!useAppStore.getState().aiConsentAt &&
@@ -55,6 +56,7 @@ export function HandsFree({ text, mic, speech, onDraft, generation }: {
     if (!valid() || active.current) return;
     active.current = createHandsFree(mic, speech, valid, setScreen, onDraft);
     setFlow(active.current);
+    setCar(carMode);
     setScreen({ stage: "ready" });
   }
 
@@ -62,33 +64,44 @@ export function HandsFree({ text, mic, speech, onDraft, generation }: {
   const running = stage === "permission" || stage === "reading" || stage === "listening";
   return (
     <>
-      <Pressable accessibilityRole="button" onPress={open} style={{ minHeight: 44, justifyContent: "center" }}>
+      <Pressable accessibilityRole="button" onPress={() => open(false)} style={{ minHeight: 44, justifyContent: "center" }}>
         <Text style={{ color: colors.primary }}>{t("voice.handsFree")}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => open(true)} style={{ minHeight: 52, justifyContent: "center" }}>
+        <Text style={{ color: colors.primary, fontSize: 18 }}>{t("voice.car")}</Text>
       </Pressable>
       {screen && flow && <Modal visible onRequestClose={close} presentationStyle="fullScreen">
         <View style={{ flex: 1, backgroundColor: colors.surface, paddingHorizontal: 24,
           paddingTop: insets.top + 24, paddingBottom: insets.bottom + 20, gap: 16 }}>
-          <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontSize: 24, fontWeight: "700" }}>{t("voice.handsFree")}</Text>
-          <ScrollView style={{ flex: 1 }}>
-            <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, fontSize: 18 }}>
+          <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontSize: 24, fontWeight: "700" }}>{t(car ? "voice.car" : "voice.handsFree")}</Text>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={car ? { flexGrow: 1, justifyContent: "center" } : undefined}>
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary, fontSize: car ? 26 : 18,
+              textAlign: car ? "center" : "auto" }}>
               {stage === "permission" ? t("common.loading") : stage === "reading" ? t("voice.speak") :
-                stage === "listening" ? t("voice.dictate") : stage === "failed" ? t("voice.turnEnded") : t("voice.turnNotice")}
+                stage === "listening" ? t("voice.dictate") : stage === "failed" ? t("voice.turnEnded") :
+                  car ? t("voice.parkNotice") : t("voice.turnNotice")}
             </Text>
-            <Text style={{ marginTop: 24, fontSize: 20, color: colors.textPrimary }}>
-              {screen.stage === "review" ? screen.text : text}
-            </Text>
+            {car && stage === "ready" && (
+              <Text style={{ marginTop: 16, fontSize: 18, color: colors.textSecondary, textAlign: "center" }}>{t("voice.turnNotice")}</Text>
+            )}
+            {!car && (
+              <Text style={{ marginTop: 24, fontSize: 20, color: colors.textPrimary }}>
+                {screen.stage === "review" ? screen.text : text}
+              </Text>
+            )}
           </ScrollView>
           {(stage === "ready" || stage === "review") &&
             <Pressable accessibilityRole="button" onPress={() => {
               if (active.current !== flow) return;
               if (stage === "ready") void flow.start(text, locale);
+              else if (car) setCar(false);
               else { flow.apply(); close(); }
-            }} style={{ minHeight: 60, alignItems: "center", justifyContent: "center", borderRadius: 16, backgroundColor: colors.surfaceVariant }}>
-              <Text style={{ color: colors.textPrimary, fontSize: 18 }}>{stage === "ready" ? t("voice.beginTurn") : t("voice.applyDraft")}</Text>
+            }} style={{ minHeight: car ? 76 : 60, alignItems: "center", justifyContent: "center", borderRadius: 16, backgroundColor: colors.surfaceVariant }}>
+              <Text style={{ color: colors.textPrimary, fontSize: 18 }}>{stage === "ready" ? t("voice.beginTurn") : car ? t("voice.parkReview") : t("voice.applyDraft")}</Text>
             </Pressable>}
-          <Pressable accessibilityRole="button" onPress={close} style={{ minHeight: 64, alignItems: "center",
+          <Pressable accessibilityRole="button" onPress={close} style={{ minHeight: car && running ? 108 : 64, alignItems: "center",
             justifyContent: "center", borderRadius: 16, borderColor: colors.danger, borderWidth: 2 }}>
-            <Text style={{ color: colors.danger, fontSize: 20, fontWeight: "700" }}>
+            <Text style={{ color: colors.danger, fontSize: car ? 26 : 20, fontWeight: "700" }}>
               {running ? t("voice.stopTurn") : t("common.cancel")}
             </Text>
           </Pressable>
