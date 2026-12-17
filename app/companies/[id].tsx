@@ -1,3 +1,5 @@
+import { BrandMascot } from "../../components/BrandMascot";
+import { COMPANY_MASCOT } from "../../lib/brandMotion";
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
@@ -219,7 +221,14 @@ export default function CompanyDetail() {
             {/* Agents — 2-column steel cards (mock: agent name + current activity) */}
             {agentCount > 0 && (
               <>
-                <SectionHead title={t("companyDetail.agents")} />
+                {COMPANY_MASCOT ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <View style={{ flex: 1 }}><SectionHead title={t("companyDetail.agents")} /></View>
+                    <BrandMascot state="idle" size={32} />
+                  </View>
+                ) : (
+                  <SectionHead title={t("companyDetail.agents")} />
+                )}
                 <View
                   style={{
                     flexDirection: "row",

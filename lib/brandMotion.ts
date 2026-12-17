@@ -2,6 +2,8 @@ import approved from "../assets/brand/approved-motion.json";
 import type { ChatMessage } from "./chat";
 import type { SessionEvent } from "./companion";
 
+export const COMPANY_MASCOT = false;
+
 export type BrandMotionState = "idle" | "thinking" | "success" | "attention" | "error";
 
 /** Visual state only: no requests, controls or invented progress. */

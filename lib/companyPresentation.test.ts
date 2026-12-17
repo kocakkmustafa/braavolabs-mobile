@@ -3,6 +3,7 @@ import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import ts from "typescript";
+import { COMPANY_MASCOT } from "./brandMotion";
 import * as presentation from "./presentationLabels";
 import { describeAction } from "./theme";
 import { getPalette } from "./palette";
@@ -112,7 +113,7 @@ function elements(tree: unknown): Node[] {
   return [node, ...node.children.flatMap(elements)];
 }
 
-function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOCALES)[number]; agents?: number; absent?: boolean; loaded?: boolean; acting?: boolean; fontScale?: number; primitives?: string[] } = {}) {
+function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOCALES)[number]; agents?: number; mascot?: boolean; absent?: boolean; loaded?: boolean; acting?: boolean; fontScale?: number; primitives?: string[] } = {}) {
   setLocale(options.locale ?? "en", { persist: false });
   const company = options.absent ? null : {
     id: "company-id", name: "Fixture company", status, description: options.primitives ? "Customer description unchanged" : null,
@@ -135,7 +136,7 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
   const render = runInNewContext(`${compiled}\nCompanyDetail;`, {
     exports: {},
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
-    Fragment: "Fragment",
+    Fragment: "Fragment", BrandMascot: "BrandMascot", COMPANY_MASCOT: options.mascot ?? COMPANY_MASCOT,
     useTheme: () => ({ colors }), useT: () => t, useLocale: () => getLocale(),
     useWindowDimensions: () => ({ fontScale: options.fontScale ?? 1 }),
     useState: () => {
@@ -160,6 +161,18 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
   const rerender = () => { stateIndex = 0; return elements(render()); };
   return { nodes, header: header!, title, titleTexts, api, alert, back, company, state, rerender };
 }
+
+it("shows one idle company mascot only for enabled populated teams", () => {
+  for (const mascot of [undefined, true]) {
+    for (const agents of [0, 3]) {
+      const { nodes } = renderDetail("ACTIVE", { agents, mascot });
+      const marks = nodes.filter(n => n.type === "BrandMascot");
+      expect(marks).toHaveLength(mascot && agents ? 1 : 0);
+      if (marks.length) expect(marks[0]?.props).toMatchObject({ state: "idle", size: 32 });
+      expect(nodes.filter(n => n.type === "AgentCard")).toHaveLength(agents);
+    }
+  }
+});
 
 describe("company status presentation", () => {
   it.each(states)("%s has its own existing label and semantic dot", (status, labelKey, dotStatus) => {
