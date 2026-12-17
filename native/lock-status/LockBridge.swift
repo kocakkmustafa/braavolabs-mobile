@@ -8,20 +8,20 @@ final class LockBridge: NSObject {
     @objc var methodQueue: DispatchQueue { .main }
     private static var tail: Task<Void, Never>?
 
-    @objc func publish(_ active: Double, pending: Double, activeLabel: String, pendingLabel: String) {
+    @objc func publish(_ active: Double, pending: Double, activeLabel: String, pendingLabel: String, start: Bool) {
         guard let runs = Int(exactly: active), let approvals = Int(exactly: pending),
               runs >= 0, approvals >= 0, runs > 0 || approvals > 0 else {
             clear()
             return
         }
-        enqueue(.init(active: runs, pending: approvals, activeLabel: activeLabel, pendingLabel: pendingLabel))
+        enqueue(.init(active: runs, pending: approvals, activeLabel: activeLabel, pendingLabel: pendingLabel), start: start)
     }
 
     @objc func clear() { enqueue(nil) }
 
     // React dispatches this module on the main queue. Serialize ActivityKit awaits
     // so a delayed update cannot overtake a later logout or account switch.
-    private func enqueue(_ state: LockStatus.ContentState?) {
+    private func enqueue(_ state: LockStatus.ContentState?, start: Bool = false) {
         let previous = Self.tail
         let deadline = Date().addingTimeInterval(45)
         Self.tail = Task { @MainActor in
@@ -36,7 +36,7 @@ final class LockBridge: NSObject {
             if let first = activities.first {
                 await first.update(content)
                 for extra in activities.dropFirst() { await extra.end(nil, dismissalPolicy: .immediate) }
-            } else {
+            } else if start {
                 _ = try? Activity.request(attributes: LockStatus(), content: content, pushType: nil)
             }
         }

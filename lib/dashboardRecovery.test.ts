@@ -152,3 +152,25 @@ it("does not route duplicate run or approval IDs", async () => {
   h.card()?.props.onOpen();
   expect(h.routes()).toEqual([]);
 });
+
+it.each(["health", "listRuns", "listApprovals"])("retires the lock screen sample immediately on %s denial even if a different read hangs", async method => {
+  const h = dashboard();
+  const sample = () => h.find((n: any) => n.props && "sample" in n.props).props.sample;
+  h.api.health = async () => ({ activeRuns: 1, pendingApprovals: 2, private: "omitted" });
+  await h.mount();
+  expect(sample()).toEqual({ active: 1, pending: 2, generation: 1, started: expect.any(Number) });
+  let finish!: () => void;
+  h.api.usage = () => new Promise(resolve => { finish = () => resolve({}); });
+  h.api[method] = async () => { throw { status: 403 }; };
+  const controller = new AbortController();
+  const pending = h.polls[0](controller.signal);
+  controller.abort();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  h.render();
+  expect(sample()).toBeNull();
+  finish();
+  await pending;
+  h.render();
+  expect(sample()).toBeNull();
+  h.unmount();
+});
