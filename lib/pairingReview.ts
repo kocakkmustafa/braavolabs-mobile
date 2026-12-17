@@ -8,6 +8,7 @@ export type ReviewState = {
   cancel(): void;
   confirm?: () => void;
   paste?: (text: string) => void;
+  resumeWaiting?: () => boolean;
 };
 
 // A future provisioned adapter owns the key. It must check eligible before
@@ -84,7 +85,15 @@ export function reviewPairing(
     waiting = false;
     if (valid()) show({ phase: "consent", cancel, confirm: card.confirm });
   }, qrText => { void begin(qrText); });
-  show({ phase: "waiting", cancel, paste(text) {
+  show({ phase: "waiting", cancel, resumeWaiting() {
+    // A system scanner can outlive the review timer while the app is
+    // inactive. Its old cancel/paste closures must never be reused.
+    if (!waiting || !current()) return false;
+    if (valid()) return true;
+    close();
+    show(null);
+    return false;
+  }, paste(text) {
     if (waiting && valid()) void intake.receive(text).catch(fail);
   } });
   return close;

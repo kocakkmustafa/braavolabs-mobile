@@ -27,7 +27,7 @@ function setup() {
   const changed = vi.fn();
   const leave = reviewPairing(intake, identity, { begin, prove }, () => active, changed, () => now);
   const view = (): ReviewState => changed.mock.calls.at(-1)![0];
-  return { view, intake, begin, prove, changed, leave, switchOwner: () => { active = false; }, expire: () => { now = expiresAtMs; } };
+  return { view, intake, begin, prove, changed, leave, switchOwner: () => { active = false; }, resume: () => { active = true; }, expire: () => { now = expiresAtMs; } };
 }
 
 describe("G05 phone delegation review", () => {
@@ -164,6 +164,56 @@ describe("EK2-01 explicit QR intake", () => {
     expect(JSON.stringify(f.update.mock.calls)).not.toContain(qrText);
     f.leave();
   });
+  it.each(["camera", "permission", "android", "resume", "rollback"])("enforces elapsed time without running timers on %s", async path => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+    try {
+      const android = path === "android" || path === "resume";
+      const f = await scanner(android);
+      const start = f.scan.start();
+      if (path === "permission") clock.mockReturnValue(61000);
+      if (android) {
+        f.focus(false);
+        if (path === "android") clock.mockReturnValue(61000);
+        f.event({ type: 256, raw: qrText });
+        f.dismiss();
+      }
+      await start;
+      clock.mockReturnValue(path === "rollback" ? 999 : 61000);
+      f.focus(true);
+      if (android) f.scan.resume();
+      else f.scan.frame(qrText);
+      expect(f.paste).not.toHaveBeenCalled();
+      expect(f.update).toHaveBeenLastCalledWith("closed");
+      f.leave();
+    } finally { clock.mockRestore(); }
+  });
+
+  it.each([true, false])("resets expired waiting visits on return even if the background timer fired: %s", async fired => {
+    vi.useFakeTimers();
+    try {
+      const f = await scanner(true);
+      vi.advanceTimersByTime(90_000);
+      const waiting = f.view();
+      expect(waiting.resumeWaiting?.()).toBe(true);
+      const pending = f.scan.start();
+      f.switchOwner(); // review current() is false while the scanner covers it
+      f.focus(false);
+      f.expire();
+      if (fired) vi.advanceTimersByTime(30_000);
+      f.event({ type: 256, raw: qrText });
+      f.dismiss();
+      await pending;
+      f.focus(true);
+      f.resume();
+      if (waiting.resumeWaiting?.()) f.scan.resume();
+      else f.scan.cancel();
+      expect(f.changed).toHaveBeenLastCalledWith(null);
+      expect(f.paste).not.toHaveBeenCalled();
+      expect(f.begin).not.toHaveBeenCalled();
+      f.leave();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("drains Android events after cancellation before allowing another owner", async () => {
     const first = await scanner(true);
     const pending = first.scan.start();

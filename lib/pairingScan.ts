@@ -18,6 +18,11 @@ export function createPairingScan(port: Port, owner: () => boolean, foreground: 
   const id = Symbol();
   let received = false;
   let started = false, closed = false, granted = false, returned = false;
+  let opened = 0;
+  const fresh = () => {
+    const age = Date.now() - opened;
+    return age >= 0 && age < 60_000;
+  };
   let pending: string | null = null;
   let subscription: { remove(): void } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -46,7 +51,7 @@ export function createPairingScan(port: Port, owner: () => boolean, foreground: 
 
   function resume() {
     if (!started || closed) return;
-    if (!owner()) return finish("closed");
+    if (!owner() || !fresh()) return finish("closed");
     if (!foreground()) return;
     if (port.android && returned && pending) {
       const value = pending;
@@ -57,7 +62,7 @@ export function createPairingScan(port: Port, owner: () => boolean, foreground: 
 
   function frame(raw: unknown) {
     if (closed || !granted || port.android || !foreground()) return;
-    if (!owner()) return finish("closed");
+    if (!owner() || !fresh()) return finish("closed");
     const value = decodePairing(raw);
     finish(value ? "closed" : "failed");
     if (value) paste(value);
@@ -67,6 +72,7 @@ export function createPairingScan(port: Port, owner: () => boolean, foreground: 
     if (started || closed) return;
     if (!owner() || !foreground()) return finish("closed");
     started = true;
+    opened = Date.now();
     timer = setTimeout(() => finish("failed"), 60_000);
     show("prompt");
     try {
@@ -81,7 +87,7 @@ export function createPairingScan(port: Port, owner: () => boolean, foreground: 
             if (received || systemOwner !== id) return;
             received = true;
             drain();
-            if (closed || !owner()) return finish("closed");
+            if (closed || !owner() || !fresh()) return finish("closed");
             // Expo SDK 58 Android sends the numeric ML Kit QR format (256).
             const result = event as { type?: unknown; raw?: unknown } | null;
             if (result?.type !== 256 && result?.type !== "qr") return finish("failed");

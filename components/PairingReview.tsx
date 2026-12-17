@@ -79,7 +79,10 @@ export function PairingReview({ phone }: { phone: ProvisionedPhone }) {
       // Android hands off to a system activity. iOS permission prompts
       // can transiently make the app inactive. Never retain an open preview.
       if (scanner.current && waiting.current) {
-        if (state === "active") { scanner.current.resume(); return; }
+        if (state === "active") {
+          if (waiting.current.resumeWaiting?.()) scanner.current?.resume();
+          return;
+        }
         if (Platform.OS === "android" || (state === "inactive" && scanner.current.prompting())) return;
       }
       if (state === "active") ready();
@@ -90,6 +93,7 @@ export function PairingReview({ phone }: { phone: ProvisionedPhone }) {
 
   function launch(target: ReviewState) {
     if (!camera || !CameraView || !PAIRING_SCAN || !target.paste || waiting.current !== target || scanner.current) return;
+    if (!target.resumeWaiting?.()) return;
     const owner = getAuthSessionSnapshot();
     const android = Platform.OS === "android";
     const ticket = createPairingScan({
