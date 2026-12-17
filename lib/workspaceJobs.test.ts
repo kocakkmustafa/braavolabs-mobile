@@ -62,3 +62,19 @@ it.each(["listPipelines", "listScheduledPipelines"])("marks unavailable %s and r
   expect(h.text("time.inDays")).toBeDefined();
   h.unmount();
 });
+
+it.each(["offline", "malformed"])("does not advertise a cached next fire after a %s workspace read", async mode => {
+  const h = jobs();
+  h.api.listScheduledPipelines = async () => [{ ...job, nextRunAt: "2099-01-01T00:00:00Z" }];
+  await h.mount();
+  expect(h.text("time.inDays")).toBeDefined();
+  h.api.listCompanies = async () => {
+    if (mode === "offline") throw new Error("offline");
+    return null;
+  };
+  await h.refresh();
+  expect(h.warning()).toBeDefined();
+  expect(h.text(job.name)).toBeDefined();
+  expect(h.text("time.inDays")).toBeUndefined();
+  h.unmount();
+});

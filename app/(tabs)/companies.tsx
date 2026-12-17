@@ -139,23 +139,32 @@ export default function CompaniesScreen() {
         api.listScheduledPipelines(token).catch(() => null),
       ]);
       if (seq !== loadSeq.current) return;
-      updateLinkContext(Array.isArray(data) && !data.length && profile?.tenant?.plan?.trim() ? profile.tenant.plan : null);
-      if (!Array.isArray(data)) {
-        setLoadError(true);
-        return;
-      }
+      if (!Array.isArray(data)) throw new Error("Invalid workspace list");
+      updateLinkContext(!data.length && profile?.tenant?.plan?.trim() ? profile.tenant.plan : null);
       setCompanies(data);
       setMe(profile);
-      if (pipes) {
-        const nextById = new Map((scheduled ?? []).map((p) => [p.id, p.nextRunAt ?? null]));
-        setPipelines(pipes.map((p) => (nextById.has(p.id) ? { ...p, nextRunAt: nextById.get(p.id) } : p)));
+      const workspaceIds = new Set(data.map(c => c.id));
+      const jobs = Array.isArray(pipes) ? pipes.filter(p => workspaceIds.has(p.companyId)) : null;
+      const schedule = Array.isArray(scheduled) ? scheduled : null;
+      if (jobs) {
+        const nextById = new Map(schedule?.map(p => [p.id, p]));
+        setPipelines(jobs.map(p => {
+          const entry = nextById.get(p.id);
+          return { ...p, nextRunAt: entry?.companyId === p.companyId ? entry.nextRunAt : null };
+        }));
+      } else {
+        // Keep only still-relevant cached jobs. A previous next run is no longer confirmed.
+        setPipelines(previous => previous.filter(p => workspaceIds.has(p.companyId))
+          .map(p => ({ ...p, nextRunAt: null })));
       }
-      setLoadError(!data.length && !profile?.tenant?.plan?.trim());
+      const missingSchedule = !schedule && jobs?.some(p => p.enabled !== false && p.trigger?.toUpperCase() === "SCHEDULED");
+      setLoadError(data.length ? !jobs || !!missingSchedule : !profile?.tenant?.plan?.trim());
     } catch {
       // Keep whatever is already on screen and flag the failure so we
       // render an honest error state instead of the welcome funnel.
       if (seq === loadSeq.current) {
         updateLinkContext(null);
+        setPipelines(previous => previous.map(p => ({ ...p, nextRunAt: null })));
         setLoadError(true);
       }
     } finally {
@@ -177,6 +186,9 @@ export default function CompaniesScreen() {
     if (search && !c.name.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   });
+
+  const visibleIds = new Set(visible.map(c => c.id));
+  const visibleJobs = pipelines.filter(p => visibleIds.has(p.companyId));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -289,7 +301,7 @@ export default function CompaniesScreen() {
                 derived in lib/pipelines.ts from fields the API actually
                 sends (enabled / trigger / lastRunAt); see that file for why
                 `status` and `lastRun` must never be read here again. */}
-            {pipelines.length > 0 && (
+            {visibleJobs.length > 0 && (
               <>
                 <Text
                   style={{
@@ -302,20 +314,12 @@ export default function CompaniesScreen() {
                 >
                   {t("companies.jobsTitle")}
                 </Text>
-                {pipelines.map((pl) => {
-                  const caption = describeJob(pl);
-                  // dueAt first: on a monitoring surface "in 4h" is the
-                  // answer; timeUntil() returns null for a past due time
-                  // (scheduler behind) so we fall back rather than print a
-                  // reassuring "in 0m".
-                  const due = caption.dueAt ? timeUntil(caption.dueAt) : null;
-                  const right =
-                    due ??
-                    (caption.agoFrom
-                      ? timeAgo(caption.agoFrom)
-                      : caption.labelKey
-                        ? t(caption.labelKey)
-                        : timeAgo(pl.lastRunAt ?? new Date().toISOString()));
+                {visibleJobs.map((pl) => {
+                  // An overdue or malformed next fire is not a previous run.
+                  const due = pl.nextRunAt ? timeUntil(pl.nextRunAt) : null;
+                  const caption = describeJob(due ? pl : { ...pl, nextRunAt: null });
+                  const right = caption.labelKey ? t(caption.labelKey)
+                    : caption.agoFrom ? timeAgo(caption.agoFrom) : due ?? "—";
                   const rightColor =
                     caption.tone === "warning"
                       ? colors.warning
