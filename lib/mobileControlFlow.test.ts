@@ -56,7 +56,7 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
-function fixture(screen: keyof typeof screens, opts: { consent?: string | null; timed?: boolean; mascot?: boolean; diagnosis?: boolean } = {}) {
+function fixture(screen: keyof typeof screens, opts: { location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; diagnosis?: boolean } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
@@ -124,6 +124,7 @@ function fixture(screen: keyof typeof screens, opts: { consent?: string | null; 
       load = fn; pollEnabled = opts.enabled ?? true;
       return { refresh: () => fn().catch(() => {}) };
     },
+    RUN_LOCATION: opts.location ?? false,
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
@@ -1501,5 +1502,45 @@ describe("MOB-03 company controls", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(retry?.()).toBe(false);
     expect(f.push).not.toHaveBeenCalled();
+  });
+});
+
+describe("MOB-04 server observation", () => {
+  const visible = (f: ReturnType<typeof fixture>) => f.rerender().some(n => n.children.includes("Running on the server"));
+  const live = { ...run, executionHost: "server" };
+  it.each([{}, { executionHost: "computer" }, { executionHost: "unknown" },
+    { executionHost: "server " }, { ...live, status: "PAUSED" }, { ...live, id: "other" }])("retires prior evidence on %j", async row => {
+    const f = fixture("run", { location: true });
+    fetcher.mockResolvedValueOnce(ok(live));
+    await f.load();
+    expect(visible(f)).toBe(true);
+    expect(fetcher.mock.calls[0][1].cache).toBe("no-store");
+    fetcher.mockResolvedValueOnce(ok({ ...run, ...row }));
+    await f.load();
+    expect(visible(f)).toBe(false);
+    f.unmount();
+  });
+  it("hides by default and drops on failed refresh, blur and timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      fetcher.mockResolvedValue(ok(live));
+      const off = fixture("run");
+      await off.load();
+      expect(visible(off)).toBe(false);
+      const f = fixture("run", { location: true });
+      await f.load();
+      expect(visible(f)).toBe(true);
+      vi.advanceTimersByTime(60000);
+      expect(visible(f)).toBe(false);
+      await f.load();
+      expect(visible(f)).toBe(true);
+      f.navigation.blur();
+      expect(visible(f)).toBe(false);
+      await f.load();
+      fetcher.mockRejectedValueOnce(new Error("offline"));
+      await f.load();
+      expect(visible(f)).toBe(false);
+      f.unmount();
+    } finally { vi.useRealTimers(); }
   });
 });
