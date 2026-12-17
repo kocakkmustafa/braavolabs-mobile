@@ -274,3 +274,47 @@ describe("SOH-02 exclusive audio", () => {
     second.release();
   });
 });
+
+describe("SOH-02 hands-free screen", () => {
+  async function screen() {
+    const { createHandsFree, HANDS_FREE } = await import("./handsFree");
+    expect(HANDS_FREE).toBe(false);
+    const f = fakeRecognition();
+    let valid = true;
+    const speaker = { speak: vi.fn<SpeechModule["speak"]>(), stop: vi.fn() };
+    const draft = vi.fn(), update = vi.fn();
+    const flow = createHandsFree(f.mod, speaker, () => valid, update, draft);
+    return { f, speaker, draft, update, flow, leave: () => { valid = false; } };
+  }
+  it("requires a separate press after listening to transfer the draft once", async () => {
+    const { f, speaker, draft, update, flow } = await screen();
+    expect(f.raw.requestPermissionsAsync).not.toHaveBeenCalled();
+    await flow.start("Answer", "tr");
+    expect(update).toHaveBeenLastCalledWith({ stage: "reading" });
+    speaker.speak.mock.calls[0][1].onDone!();
+    expect(update).toHaveBeenLastCalledWith({ stage: "listening" });
+    f.emit("result", { isFinal: true, results: [{ transcript: "local" }] });
+    f.emit("end", null);
+    expect(update).toHaveBeenLastCalledWith({ stage: "review", text: "local" });
+    expect(draft).not.toHaveBeenCalled();
+    flow.apply(); flow.apply();
+    expect(draft).toHaveBeenCalledExactlyOnceWith("local");
+  });
+  it.each(["permission", "reading", "listening", "review", "owner"])("stops safely at %s", async stage => {
+    const { f, speaker, draft, flow, leave } = await screen();
+    const pending = flow.start("Answer", "en");
+    if (stage === "permission") flow.stop();
+    await pending;
+    if (stage === "reading") flow.stop();
+    speaker.speak.mock.calls[0]?.[1].onDone!();
+    if (stage === "listening") flow.stop();
+    f.emit("result", { isFinal: true, results: [{ transcript: "private" }] });
+    f.emit("end", null);
+    if (stage === "owner") leave(); else flow.stop();
+    flow.apply();
+    expect(draft).not.toHaveBeenCalled();
+    if (stage === "permission") expect(speaker.speak).not.toHaveBeenCalled();
+    if (stage === "reading") expect(speaker.stop).toHaveBeenCalledOnce();
+    if (stage === "listening") expect(f.raw.abort).toHaveBeenCalledOnce();
+  });
+});
