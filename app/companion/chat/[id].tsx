@@ -277,7 +277,8 @@ function DaemonChatScreen() {
       afterRef.current = nextPollAfter(afterRef.current, result);
       if (known.length > 0) setEvents((prev) => mergeSessionEvents(prev, known));
       // A delayed command must not be replayed against another turn.
-      if (known.some(e => e.type === "status" || e.type === "agent-turn" || e.type === "output")) revision.current++;
+      if (known.some(e => e.type === "status" || e.type === "agent-turn" ||
+          (e.type === "output" && !view.running))) revision.current++;
       const status = known.slice().reverse().find(e => e.type === "status");
       if (shouldStopPolling(result)) {
         closed.current = true;
@@ -306,7 +307,7 @@ function DaemonChatScreen() {
     } finally {
       pollingRef.current = false;
     }
-  }, [token, sessionId, current, retire, denied, ended]);
+  }, [token, sessionId, current, retire, denied, ended, view.running]);
 
   const snapshot = useMemo(() => latestPanelSnapshot(events), [events]);
   const ready = loadedOnce && sentReady;
@@ -343,8 +344,10 @@ function DaemonChatScreen() {
   const trimmedLength = draft.trim().length;
   const tooLong = trimmedLength > MAX_CHAT_MESSAGE_CHARS;
 
+  // The company panel can append a turn before the relay echoes any events.
+  const sameTurn = () => getSent(sessionId).at(-1)?.id === local.at(-1)?.id;
   const send = async () => {
-    if (!token || !sessionId || sendingRef.current || !ready || !canAct()) return;
+    if (!token || !sessionId || sendingRef.current || !ready || !canAct() || !sameTurn()) return;
     const parsed = parseChatInput(draft);
     if (parsed.kind === "empty") return;
     if (parsed.kind === "too-long") {
@@ -367,8 +370,7 @@ function DaemonChatScreen() {
       return;
     }
 
-    const canSend = () => canAct() && useAppStore.getState().aiConsentAt !== null;
-    if (!canSend()) return;
+    if (useAppStore.getState().aiConsentAt === null) return;
     sendingRef.current = true;
     const at = Date.now();
     const entry: LocalChatEntry = {
@@ -378,6 +380,8 @@ function DaemonChatScreen() {
       afterSeq: Math.max(afterRef.current, view.lastSeq),
       at,
     };
+    const canSend = () => canAct() && useAppStore.getState().aiConsentAt !== null &&
+      getSent(sessionId).at(-1)?.id === entry.id;
     setLocal((prev) => [...prev, entry]);
     setDraft("");
     setNotice(null);
@@ -405,21 +409,22 @@ function DaemonChatScreen() {
   };
 
   const stop = async () => {
-    if (!token || !sessionId || stopping.current || !showStop || !canAct()) return;
+    const canStop = () => canAct() && sameTurn() && !isAwaitingStale(view, Date.now());
+    if (!token || !sessionId || stopping.current || !showStop || !canStop()) return;
     stopping.current = true;
     setStopBusy(true);
     try {
       const outcome = await withOfflineFallback((opts) => {
-        if (!canAct()) throw new Error();
-        return api.sendRelayCommand(token, sessionId, killCommand(), { ...opts, canReplayAfterRefresh: canAct });
+        if (!canStop()) throw new Error();
+        return api.sendRelayCommand(token, sessionId, killCommand(), { ...opts, canReplayAfterRefresh: canStop });
       });
       if (outcome.ran && canAct()) {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         void refresh();
       }
     } catch (e) {
-      if (!canAct()) return;
-      setNotice(errorMessage(e, t("relayChat.stopFailed")));
+      if (!current()) return;
+      setNotice(canStop() ? errorMessage(e, t("relayChat.stopFailed")) : t("relayChat.stopFailed"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       stopping.current = false;
