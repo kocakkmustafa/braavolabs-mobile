@@ -183,6 +183,18 @@ describe("actual Chat and Settings closures keep their original session", () => 
     expect(screen.alert).not.toHaveBeenCalled();
   });
 
+  it.each(["blur", "login", "unmount"])("retires a visible dashboard retry on %s", async boundary => {
+    const screen = render("SettingsScreen");
+    screen.openExternalUrl.mockResolvedValueOnce(false);
+    await settingsRow(screen.rerender(), "settings.openWeb")!.onPress();
+    const retry = screen.alert.mock.calls[0][2][1].onPress;
+    if (boundary === "blur") screen.blur();
+    else if (boundary === "login") signIn("B");
+    else screen.unmount();
+    await retry();
+    expect(screen.openExternalUrl).toHaveBeenCalledOnce();
+  });
+
   it("Help opens only the shared support mail draft without attaching account data", async () => {
     const screen = render("SettingsScreen");
     const before = app.useAppStore.getState();

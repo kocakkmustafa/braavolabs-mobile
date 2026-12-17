@@ -31,18 +31,18 @@ export function useDisclosureLink(navigation?: {
     getAuthSessionSnapshot().generation === generation &&
     (navigation ? navigation.isFocused() : useAppStore.getState().consentSheetVisible);
 
-  async function openPolicy(page: "privacy" | "terms"): Promise<void> {
+  async function openWithRetry(label: string, open: () => Promise<boolean>): Promise<void> {
     const previous = active.current;
     if (!current() || (previous?.pending && previous.visit === visit && previous.generation === generation)) return;
     const request = { visit, generation, pending: true };
     active.current = request;
     try {
-      const opened = await openExternalUrl(page === "terms" ? "https://braavolabs.com/terms" : "https://braavolabs.com/privacy");
+      const opened = await open();
       if (opened || !current()) return;
-      Alert.alert(t(page === "terms" ? "register.terms" : "consent.privacyLink"), t("common.linkFailed"), [
+      Alert.alert(t(label), t("common.linkFailed"), [
         { text: t("common.cancel"), style: "cancel" },
         { text: t("common.retry"), onPress: () => {
-          if (active.current === request) return openPolicy(page);
+          if (active.current === request) return openWithRetry(label, open);
         } },
       ]);
     } finally {
@@ -51,8 +51,9 @@ export function useDisclosureLink(navigation?: {
   }
 
   return {
-    openPrivacy: () => openPolicy("privacy"),
-    openTerms: () => openPolicy("terms"),
+    openWithRetry,
+    openPrivacy: () => openWithRetry("consent.privacyLink", () => openExternalUrl("https://braavolabs.com/privacy")),
+    openTerms: () => openWithRetry("register.terms", () => openExternalUrl("https://braavolabs.com/terms")),
     isCurrentVisit: current,
   };
 }

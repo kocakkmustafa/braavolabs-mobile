@@ -10,10 +10,11 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
 import { approvalAccessDenied, useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
+import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
 import {
@@ -555,6 +556,7 @@ export default function DashboardScreen() {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   const largeText = fontScale >= 1.5;
+  const { openWithRetry } = useDisclosureLink(useNavigation());
   const router = useRouter();
   const token = useAppStore((s) => s.token);
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
@@ -958,7 +960,7 @@ export default function DashboardScreen() {
                   const cta = workspaceEmptyState({ platform: Platform.OS, planActive });
                   const secondary = cta.secondary;
                   const runEmptyAction = (target: "web" | "plans") => {
-                    if (target === "web") openExternalUrl(WEB_DASHBOARD_URL);
+                    if (target === "web") return openWithRetry("empty.openWeb", () => openExternalUrl(WEB_DASHBOARD_URL));
                     else router.push("/settings/plans");
                   };
                   return (

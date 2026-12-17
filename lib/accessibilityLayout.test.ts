@@ -64,6 +64,8 @@ function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
     Platform: { OS: platform }, I18nManager: { isRTL: false }, useLocale: () => "tr", setLocale: vi.fn(), LOCALE_OPTIONS, useLocalePersistenceFailed: () => false,
     useWindowDimensions: () => ({ width: 390, height: 844, fontScale, scale: 3 }),
     useSafeAreaInsets: () => ({ top: 20, bottom: 12, left: 0, right: 0 }),
+    useNavigation: () => ({}),
+    useDisclosureLink: () => ({ openWithRetry: (_label: string, open: () => Promise<boolean>) => open() }),
     useRouter: () => ({ push: calls.push, replace: calls.replace }),
     useState: () => [state[cursor++], calls.setState], useCallback: (fn: unknown) => fn, useEffect: calls.effect,
     useRef: (value: unknown) => ({ current: value }), useFocusEffect: calls.effect,
