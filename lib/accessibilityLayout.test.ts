@@ -90,7 +90,8 @@ function renderHeader(props: Props, code = headerCode, platform = "ios") {
 function renderDashboard(fontScale: number, options: Props = {}, code = dashboardCode) {
   const noData = options.noData ?? false;
   const state = [noData ? null : (options.health ?? { activeRuns: 7, pendingApprovals: 3 }), null, noData ? null : { totalCostUsd: 1200 },
-    noData ? [] : [{ id: "company" }], [], null, [], [], options.loaded ?? true, options.error ?? false, false];
+    noData ? [] : [{ id: "company" }], [], null, [], [], options.loaded ?? true, options.error ?? false, false,
+    null, false, false, new Date("2026-09-08T10:00:00Z")];
   const ctx = context(fontScale, state, options.platform ?? "ios");
   const tree = (runInNewContext(`${headerCode}\n${code}\nDashboardScreen;`, ctx.value) as () => Node)();
   return { tree, ...ctx.calls };
