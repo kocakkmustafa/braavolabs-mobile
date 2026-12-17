@@ -28,7 +28,7 @@ import {
   type ApprovalExpiry,
 } from "../../lib/decisionQueue";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
-import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
+import { DECISION_QUEUE_V2, INBOX_OBSERVATIONS } from "../../lib/decisionQueueConfig";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { currency } from "../../lib/format";
@@ -76,11 +76,16 @@ export default function ApprovalsScreen() {
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
 
   const [tab, setTab] = useState<InboxBucket>("needs_approval");
-  const [runs, setRuns] = useState<Load<InboxRun[]>>({ status: "loading" });
+  const [runPage, setRuns] = useState<Load<InboxRun[]> & { generation?: number; bucket?: InboxBucket }>({ status: "loading" });
+  const runs = runPage.status === "ready" && (runPage.generation !== sessionGeneration || runPage.bucket !== tab)
+    ? { status: "loading" as const } : runPage;
+  const [stuck, setStuck] = useState<{ generation: number; count: number } | null>(null);
+  const stuckSeq = useRef(0);
   const [groupState, setGroups] = useState<Load<InboxApprovalGroup[]> & { generation?: number }>({ status: "loading" });
   const groups = groupState.status === "ready" && groupState.generation !== sessionGeneration
     ? { status: "loading" as const } : groupState;
   const [receipts, setReceipts] = useState<Record<string, ReceiptState>>({});
+  useEffect(() => { setReceipts({}); }, [sessionGeneration]);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<{ generation: number; id: string } | null>(null);
   // BRA-539: approvals the server closed with a 409 "Approval expired" in this session (flag on only).
@@ -104,7 +109,12 @@ export default function ApprovalsScreen() {
   }, []);
   useEffect(() => {
     historyMounted.current = true;
-    const off = navigation.addListener("blur", retireHistory);
+    const off = navigation.addListener("blur", () => {
+      retireHistory();
+      setReceipts({});
+      stuckSeq.current++;
+      setStuck(null);
+    });
     return () => { historyMounted.current = false; off(); };
   }, [navigation, retireHistory]);
   const canLoadHistory = useCallback(() => !!token && tab === "needs_approval" &&
@@ -117,25 +127,47 @@ export default function ApprovalsScreen() {
   const knownPendingIdsRef = useRef<Set<string> | null>(null);
 
   const loadRuns = useCallback(async (bucket: InboxBucket, cursor: string | null) => {
-    if (!token) return;
+    if (!token || getAuthSessionSnapshot().generation !== sessionGeneration) return;
     const seq = ++runsSeq.current;
     if (cursor) setRuns((p) => (p.status === "ready" ? { ...p, more: true, moreError: false } : p));
     try {
       const page = await api.inboxRuns(token, bucket, cursor);
-      if (seq !== runsSeq.current) return;
+      if (seq !== runsSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
       setRuns((p) => ({
         status: "ready",
-        data: cursor && p.status === "ready" ? mergeById(p.data, page.runs) : page.runs,
+        generation: sessionGeneration, bucket,
+        data: cursor && p.status === "ready" && p.generation === sessionGeneration && p.bucket === bucket ? mergeById(p.data, page.runs) : page.runs,
         cursor: page.nextCursor,
         more: false,
         moreError: false,
       }));
-    } catch {
-      if (seq !== runsSeq.current) return;
+    } catch (error) {
+      if (seq !== runsSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
+      if (approvalAccessDenied(error) || (INBOX_OBSERVATIONS && !cursor)) {
+        setRuns({ status: "error" });
+        setReceipts({});
+        return;
+      }
       // Honest error: never collapse a failure into an empty list.
       setRuns((p) => (p.status === "ready" ? (cursor ? { ...p, more: false, moreError: true } : p) : { status: "error" }));
     }
-  }, [token]);
+  }, [token, sessionGeneration]);
+
+  const observeStuck = useCallback(async () => {
+    if (!INBOX_OBSERVATIONS || !token || tab !== "needs_approval" || !navigation.isFocused() ||
+        getAuthSessionSnapshot().generation !== sessionGeneration) return;
+    const seq = ++stuckSeq.current;
+    let count = 0;
+    try {
+      const page = await api.inboxRuns(token, "stuck", null);
+      if (!page.missingCursor && page.nextCursor === null &&
+          page.runs.every(row => row.bucket === "stuck" && row.id.trim()) &&
+          new Set(page.runs.map(row => row.id)).size === page.runs.length) count = page.runs.length;
+    } catch { /* a failed read provides no total */ }
+    if (seq === stuckSeq.current && navigation.isFocused() && getAuthSessionSnapshot().generation === sessionGeneration) {
+      setStuck(count ? { generation: sessionGeneration, count } : null);
+    }
+  }, [token, sessionGeneration, tab, navigation]);
 
   // Flag on: a server-expired card is not waiting for anyone, so it is not in the tab count.
   const isClosed = (a: Approval) => a.status === "EXPIRED" || closedIds.includes(a.id);
@@ -253,8 +285,8 @@ export default function ApprovalsScreen() {
   }, [token, sessionGeneration, history, canLoadHistory]);
 
   const load = useCallback(async (reset: boolean) => {
-    await Promise.all([loadRuns(tab, null), loadGroups(null, reset)]);
-  }, [loadRuns, loadGroups, tab]);
+    await Promise.all([loadRuns(tab, null), loadGroups(null, reset), observeStuck()]);
+  }, [loadRuns, loadGroups, tab, observeStuck]);
   const poll = useCallback(() => load(false), [load]);
 
   // Switching bucket loads that bucket right away (not on the next poll tick). Each load takes a new
@@ -267,6 +299,8 @@ export default function ApprovalsScreen() {
     if (b === tab) return;
     retireHistory();
     reconcile([]);
+    stuckSeq.current++;
+    setStuck(null);
     setRuns({ status: "loading" });
     setReceipts({});
     setTab(b);
@@ -299,17 +333,21 @@ export default function ApprovalsScreen() {
   }, [load]);
 
   const toggleReceipt = async (runId: string) => {
-    if (!token) return;
+    const owner = getAuthSessionSnapshot();
+    if (!token || sessionGeneration !== owner.generation || !navigation.isFocused()) return;
     if (receipts[runId]) {
       setReceipts(({ [runId]: _drop, ...rest }) => rest);
       return;
     }
-    setReceipts((r) => ({ ...r, [runId]: { status: "loading" } }));
+    const request = { status: "loading" } as const;
+    setReceipts((r) => ({ ...r, [runId]: request }));
     try {
       const receipt = await api.runReceipt(token, runId);
-      setReceipts((s) => (s[runId] ? { ...s, [runId]: { status: "ready", receipt } } : s));
+      if (receipt.runId !== runId || !owner.tenantId || receipt.tenantId !== owner.tenantId ||
+          getAuthSessionSnapshot().generation !== owner.generation) throw new Error("Receipt mismatch");
+      setReceipts((s) => (s[runId] === request ? { ...s, [runId]: { status: "ready", receipt } } : s));
     } catch (e) {
-      setReceipts((s) => (s[runId] ? { ...s, [runId]: { status: receiptFailureKind(e) } } : s));
+      setReceipts((s) => (s[runId] === request ? { ...s, [runId]: { status: receiptFailureKind(e) } } : s));
     }
   };
 
@@ -385,6 +423,16 @@ export default function ApprovalsScreen() {
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text2} />}
       >
+        {INBOX_OBSERVATIONS && tab === "needs_approval" && stuck?.generation === sessionGeneration && (
+          <Pressable cssInterop={false} testID="observed-stuck" accessibilityRole="button"
+            accessibilityLabel={`${t("inbox.jobsTitle")} · ${t("inbox.bucket.stuck")} · ${stuck.count}`}
+            onPress={() => changeTab("stuck")}
+            style={{ minHeight: 44, justifyContent: "center", marginBottom: 12 }}>
+            <Text style={{ color: colors.textPrimary }}>
+              {`${t("inbox.jobsTitle")} · ${t("inbox.bucket.stuck")} · ${stuck.count}`}
+            </Text>
+          </Pressable>
+        )}
         {tab === "needs_approval" && (
           <View style={{ marginBottom: 20 }}>
             <SectionTitle>{t("inbox.approvalsTitle")}</SectionTitle>
@@ -445,7 +493,11 @@ export default function ApprovalsScreen() {
         ) : (
           <View style={{ gap: 12 }}>
             {runs.data.map((r) => (
-              <RunCard key={r.id} run={r} receipt={receipts[r.id] ?? null} onReceipt={() => void toggleReceipt(r.id)} />
+              <RunCard key={r.id} run={r}
+                outcome={INBOX_OBSERVATIONS && r.bucket === tab && r.state === r.status &&
+                  ((tab === "stuck" && r.state === "FAILED") || (tab === "done" && (r.state === "COMPLETED" || r.state === "CANCELLED")))
+                  ? t(`inbox.state.${r.state}`) : undefined}
+                receipt={receipts[r.id] ?? null} onReceipt={() => void toggleReceipt(r.id)} />
             ))}
             {runs.cursor ? moreButton(runs.more, runs.moreError, () => void loadRuns(tab, runs.cursor)) : null}
           </View>
@@ -531,12 +583,13 @@ function SectionTitle({ children }: { children: string }) {
 }
 
 /** Koşu satırı: yalnız OKU (başlat/duraklat/durdur yok) + makbuz. */
-function RunCard({ run, receipt, onReceipt }: { run: InboxRun; receipt: ReceiptState | null; onReceipt: () => void }) {
+function RunCard({ run, receipt, onReceipt, outcome }: { run: InboxRun; outcome?: string; receipt: ReceiptState | null; onReceipt: () => void }) {
   const { colors } = useTheme();
   const t = useT();
   const cost = run.costUsd === null || run.costUsd === undefined || run.costUsd === "" || !Number.isFinite(Number(run.costUsd)) ? null : Number(run.costUsd);
   const meta = [
     run.pipeline?.company?.name,
+    outcome ? t("inbox.receipt.outcome", { value: outcome }) : null,
     cost !== null ? t("inbox.cost", { value: currency(cost, 2) }) : null,
     run.updatedAt ? t("inbox.updated", { value: timeAgo(run.updatedAt) }) : null,
   ].filter(Boolean).join(" · ");
@@ -575,7 +628,7 @@ function ReceiptPanel({ state }: { state: ReceiptState }) {
   else {
     const r = state.receipt;
     const v = receiptVerified(r);
-    const outcome = r.outcome === "COMPLETED" || r.outcome === "FAILED" || r.outcome === "CANCELLED" ? t(`inbox.state.${r.outcome}`) : r.outcome;
+    const outcome = r.outcome === "COMPLETED" || r.outcome === "FAILED" || r.outcome === "CANCELLED" ? t(`inbox.state.${r.outcome}`) : t("status.unknown");
     const line = [
       t("inbox.receipt.outcome", { value: outcome }),
       r.costUsd !== null && r.costUsd !== undefined ? t("inbox.cost", { value: currency(r.costUsd, 2) }) : null,
