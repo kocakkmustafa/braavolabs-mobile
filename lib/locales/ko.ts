@@ -203,6 +203,8 @@ const messages: Record<string, string> = {
   "drawer.settings": "설정",
   "drawer.menuA11y": "메뉴 열기",
   "drawer.closeA11y": "메뉴 닫기",
+  "pair.scan": "페어링 QR 코드 스캔",
+  "pair.scanFailed": "스캔할 수 없습니다. 다시 시도하거나 링크를 붙여넣으세요.",
   "pair.start": "이 휴대폰 연결",
   "pair.waiting": "컴퓨터의 전체 연결 링크를 여기에 붙여 넣으세요.",
   "pair.consent": "확인을 위해 공개 키와 기기 ID를 보낼까요? 직접 연결을 시작한 경우에만 계속하세요.",

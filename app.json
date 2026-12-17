@@ -17,6 +17,7 @@
       },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "Braavolabs uses the camera only when you choose to scan a pairing QR code.",
         "NSPhotoLibraryUsageDescription": "Braavolabs does not read your photos. This message is required by a system library that is linked into the app; no photo access is requested.",
         "CFBundleURLTypes": [
           {

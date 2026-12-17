@@ -164,6 +164,25 @@ describe("EK2-01 explicit QR intake", () => {
     expect(JSON.stringify(f.update.mock.calls)).not.toContain(qrText);
     f.leave();
   });
+  it("drains Android events after cancellation before allowing another owner", async () => {
+    const first = await scanner(true);
+    const pending = first.scan.start();
+    first.scan.cancel();
+    first.dismiss();
+    await pending;
+    const blocked = await scanner(true);
+    await blocked.scan.start();
+    expect(blocked.launch).not.toHaveBeenCalled();
+    first.event({ type: 256, raw: qrText });
+    expect(first.paste).not.toHaveBeenCalled();
+    const next = await scanner(true);
+    next.launch.mockRejectedValueOnce(new Error("cancelled"));
+    await next.scan.start();
+    expect(next.launch).toHaveBeenCalledOnce();
+    expect(next.paste).not.toHaveBeenCalled();
+    first.leave(); blocked.leave(); next.leave();
+  });
+
   it.each(["return", "cancel", "owner"])("uses the Android system scanner without app camera access on %s", async reason => {
     const f = await scanner(true);
     const pending = f.scan.start();
@@ -183,4 +202,17 @@ describe("EK2-01 explicit QR intake", () => {
     expect(f.begin).not.toHaveBeenCalled();
     f.leave();
   });
+});
+
+it("keeps Android camera blocked and explains iOS scanning in every app locale", async () => {
+  const { SUPPORTED_LOCALES } = await import("./localeRegistry");
+  const { readFileSync } = await import("node:fs");
+  const app = JSON.parse(readFileSync("app.json", "utf8")).expo;
+  expect(app.android.blockedPermissions).toContain("android.permission.CAMERA");
+  expect(app.android.permissions).not.toContain("android.permission.CAMERA");
+  for (const locale of SUPPORTED_LOCALES) {
+    const text = JSON.parse(readFileSync(app.locales[locale], "utf8")).ios.NSCameraUsageDescription;
+    expect(text).toContain("Braavolabs");
+    if (locale === "en") expect(text).toBe(app.ios.infoPlist.NSCameraUsageDescription);
+  }
 });

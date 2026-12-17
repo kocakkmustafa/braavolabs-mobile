@@ -1,5 +1,6 @@
 {
   "ios": {
+    "NSCameraUsageDescription": "Braavolabs कैमरे का उपयोग तभी करता है जब आप पेयरिंग का QR कोड स्कैन करना चुनते हैं।",
     "NSMicrophoneUsageDescription": "Braavolabs माइक्रोफ़ोन का उपयोग सिर्फ़ तब करता है जब आप संदेश बोलकर लिखते हैं।",
     "NSSpeechRecognitionUsageDescription": "Braavolabs फ़ोन की वाक् पहचान से आपकी बोली को टेक्स्ट में बदलता है; फ़ोन समर्थन करे तो डिवाइस पर ही।"
   }

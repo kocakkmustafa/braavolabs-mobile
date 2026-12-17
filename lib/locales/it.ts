@@ -203,6 +203,8 @@ const messages: Record<string, string> = {
   "drawer.settings": "Impostazioni",
   "drawer.menuA11y": "Apri menu",
   "drawer.closeA11y": "Chiudi menu",
+  "pair.scan": "Scansiona il codice QR di abbinamento",
+  "pair.scanFailed": "Scansione non riuscita. Riprova o incolla il link.",
   "pair.start": "Abbina questo telefono",
   "pair.waiting": "Incolla qui il link di abbinamento completo dal computer.",
   "pair.consent": "Inviare la chiave pubblica e gli identificativi per la verifica? Continua solo se hai avviato tu la procedura.",

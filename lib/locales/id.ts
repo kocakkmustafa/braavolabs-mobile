@@ -203,6 +203,8 @@ const messages: Record<string, string> = {
   "drawer.settings": "Pengaturan",
   "drawer.menuA11y": "Buka menu",
   "drawer.closeA11y": "Tutup menu",
+  "pair.scan": "Pindai kode QR pemasangan",
+  "pair.scanFailed": "Pemindaian gagal. Coba lagi atau tempel tautan.",
   "pair.start": "Pasangkan ponsel ini",
   "pair.waiting": "Tempel tautan pemasangan lengkap dari komputer di sini.",
   "pair.consent": "Kirim kunci publik dan ID perangkat untuk verifikasi? Lanjutkan hanya jika Anda memulai pemasangan.",

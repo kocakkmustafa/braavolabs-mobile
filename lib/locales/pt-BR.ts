@@ -203,6 +203,8 @@ const ptBR: Record<string, string> = {
   "drawer.settings": "Configurações",
   "drawer.menuA11y": "Abrir menu",
   "drawer.closeA11y": "Fechar menu",
+  "pair.scan": "Escanear código QR de pareamento",
+  "pair.scanFailed": "Falha ao escanear. Tente novamente ou cole o link.",
   "pair.start": "Parear este telefone",
   "pair.waiting": "Cole aqui o link de pareamento completo do computador.",
   "pair.consent": "Enviar a chave pública e os identificadores para verificação? Continue apenas se iniciou o pareamento.",

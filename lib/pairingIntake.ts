@@ -17,7 +17,7 @@ type Visit = {
   input?: string;
 };
 
-function decode(raw: unknown): string | null {
+export function decodePairing(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const match = /^(?:braavolabs:\/\/pair\/v1#|BRAAVO-PAIR\|1\|)([0-9a-f]{64})$/.exec(raw);
   return match ? "BRAAVO-PAIR|1|" + match[1] : null;
@@ -72,7 +72,7 @@ export function createPairingIntake(enabled: boolean, now = Date.now) {
     async receive(raw: unknown) {
       const candidate = visit;
       if (!candidate || candidate.pending || !valid(candidate)) return;
-      const qrText = decode(raw);
+      const qrText = decodePairing(raw);
       if (!qrText) return;
       candidate.pending = true;
       try {
