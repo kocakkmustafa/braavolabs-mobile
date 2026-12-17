@@ -124,3 +124,31 @@ it("never routes malformed dashboard path segments", async () => {
   h.card().props.onOpen();
   expect(h.routes()).toEqual([]);
 });
+
+it("keeps cached links offline but clears both on access denial", async () => {
+  const h = await details();
+  h.api.listRuns = h.api.listApprovals = offline;
+  await h.polls[0]();
+  h.render();
+  const open = h.links();
+  open();
+  h.api.listRuns = h.api.listApprovals = async () => { throw { status: 403 }; };
+  await h.polls[0]();
+  open();
+  h.render();
+  expect(h.run()).toBeUndefined();
+  expect(h.card()).toBeUndefined();
+  expect(h.routes()).toEqual(["/runs/live", "/runs/answer"]);
+});
+
+it("does not route duplicate run or approval IDs", async () => {
+  const h = await details();
+  const run = { id: "live", status: "RUNNING" };
+  h.api.listRuns = async () => ({ runs: [run, run] });
+  h.api.listApprovals = async () => [h.row, { ...h.row, runId: "other" }];
+  await h.polls[0]();
+  h.render();
+  expect(h.run()).toBeUndefined();
+  h.card()?.props.onOpen();
+  expect(h.routes()).toEqual([]);
+});
