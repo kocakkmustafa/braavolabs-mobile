@@ -104,18 +104,45 @@ function WorkflowsScreen() {
     return () => { visibleRows.current = null; };
   }, [pipelines]);
 
+  const sequence = useRef(0);
+  const [pipelineError, setPipelineError] = useState(false);
+  const [runError, setRunError] = useState(false);
+  const [statsError, setStatsError] = useState(false);
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!token || !isAuthSessionCurrent(owner)) return;
+    const request = ++sequence.current;
+    const current = () => request === sequence.current && visibleRows.current !== null && isAuthSessionCurrent(owner);
+    const denied = (error: unknown) => error instanceof ApiError && (error.status === 401 || error.status === 403);
     await Promise.all([
-      api.listPipelines(token).then(setPipelines).catch(() => {}),
-      api
-        .listRuns(token, 25, 0)
-        .then((d) => setRuns(d.runs ?? []))
-        .catch(() => {}),
+      api.listPipelines(token).then(rows => {
+        if (!current()) return;
+        if (Array.isArray(rows)) setPipelines(rows);
+        setPipelineError(!Array.isArray(rows));
+      }).catch(error => {
+        if (!current()) return;
+        if (denied(error)) {
+          // Retire detached quick-run callbacks before React commits the removal.
+          visibleRows.current = [];
+          if (triggerInFlight.current) triggerInFlight.current.valid = false;
+          setPipelines([]);
+        }
+        setPipelineError(true);
+      }),
+      api.listRuns(token, 25, 0).then(data => {
+        if (!current()) return;
+        if (Array.isArray(data?.runs)) setRuns(data.runs);
+        setRunError(!Array.isArray(data?.runs));
+      }).catch(error => {
+        if (!current()) return;
+        if (denied(error)) setRuns([]);
+        setRunError(true);
+      }),
       Promise.all([
         api.usage(token).catch(() => null),
         api.finance(token).catch(() => null),
       ]).then(([usage, finance]) => {
+        if (!current()) return;
+        setStatsError(!usage || !finance);
         setStats({
           totalRuns: usage?.totalRuns ?? null,
           successRate: usage?.successRate ?? null,
@@ -123,17 +150,24 @@ function WorkflowsScreen() {
         });
       }),
     ]);
-    setLoaded(true);
-  }, [token]);
+    if (current()) setLoaded(true);
+  }, [token, owner]);
 
   useFocusPoll(load, { intervalMs: 12000 });
 
+  const refreshingNow = useRef(false);
   const onRefresh = useCallback(async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (refreshingNow.current || !navigation.isFocused() || !visibleRows.current || !isAuthSessionCurrent(owner)) return;
+    refreshingNow.current = true;
     setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }, [load]);
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      await load();
+    } finally {
+      refreshingNow.current = false;
+      if (visibleRows.current && isAuthSessionCurrent(owner)) setRefreshing(false);
+    }
+  }, [load, navigation, owner]);
 
   // List payloads may omit company state. Revalidate before each dispatch,
   // including a cloud retry after the user has considered the offline prompt.
@@ -211,7 +245,8 @@ function WorkflowsScreen() {
   // running right now" is a property of RUNS, not of pipeline records, and
   // nothing here carries it. Count what the payload can actually prove:
   // jobs that are enabled AND on a schedule.
-  const scheduledCount = pipelines.filter((p) => jobState(p) === "scheduled").length;
+  const stale = (pipelineError && pipelines.length > 0) || (runError && runs.length > 0);
+  const scheduledCount = !loaded || (pipelineError && !pipelines.length) ? "—" : pipelines.filter((p) => jobState(p) === "scheduled").length;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -232,6 +267,13 @@ function WorkflowsScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
+        {loaded && (pipelineError || runError || statsError) && (
+          <SectionHead
+            title={t(stale ? "common.staleData" : "common.error")}
+            action={t("common.retry")}
+            onAction={onRefresh}
+          />
+        )}
         {/* ── 3-up KPI row ── */}
         <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
           <KpiTile value={compactNumber(stats.totalRuns)} label={t("workflows.runs")} />
@@ -256,7 +298,7 @@ function WorkflowsScreen() {
           </GlassCard>
         ) : pipelines.length === 0 ? (
           <GlassCard style={{ marginBottom: 14 }} padding={0}>
-            <EmptyState icon="account_tree" title={t("workflows.noPipelines")} />
+            <EmptyState icon="account_tree" title={t(pipelineError ? "common.error" : "workflows.noPipelines")} />
           </GlassCard>
         ) : (
           <View style={{ gap: 10, marginBottom: 14 }}>
@@ -372,7 +414,7 @@ function WorkflowsScreen() {
           </GlassCard>
         ) : runs.length === 0 ? (
           <GlassCard padding={0}>
-            <EmptyState icon="bolt" title={t("workflows.noRuns")} />
+            <EmptyState icon="bolt" title={t(runError ? "common.error" : "workflows.noRuns")} />
           </GlassCard>
         ) : (
           <View style={{ gap: 10 }}>

@@ -66,7 +66,12 @@ function fixture(status: unknown = "ACTIVE", opts: {
   };
   let effectIndex = 0;
   const effects: { deps: unknown[]; cleanup?: () => void }[] = [];
+  let poll!: () => Promise<void>;
   const api = {
+    listPipelines: vi.fn(async () => pipelines),
+    listRuns: vi.fn(async () => ({ runs: [] as unknown[] })),
+    usage: vi.fn(async () => ({ totalRuns: 4, successRate: 1 })),
+    finance: vi.fn(async () => ({ totalCostUsd: 2 })),
     getPipeline: vi.fn(async (_token: string, id: string) => ({ ...fresh, id })),
     triggerRun: vi.fn(async (..._args: Parameters<typeof realApi.triggerRun>) => ({ id: "r" })),
   };
@@ -95,7 +100,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
       state[slot] = typeof value === "function" ? value(state[slot]) : value;
     }]; },
     useRef: (initial: unknown) => { const slot = refIndex++; return refs[slot] ??= { current: initial }; },
-    useCallback: (callback: unknown) => callback, useFocusPoll: vi.fn(),
+    useCallback: (callback: unknown) => callback, useFocusPoll: (fn: typeof poll) => { poll = fn; },
     api, withOfflineFallback: fallback, errorMessage, Alert: { alert: native.alert },
     Haptics: {
       impactAsync: vi.fn(), selectionAsync: vi.fn(), notificationAsync: notification,
@@ -113,7 +118,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
   const buttons = (tree: Node[]) => tree.filter(n => n.type === "Pressable" && n.props.accessibilityRole === "button");
   const initialButtons = buttons(nodes);
   return {
-    store, session, visit, pipelines, unmount: () => effects.forEach(effect => effect.cleanup?.()),
+    poll: () => poll(), store, session, visit, pipelines, unmount: () => effects.forEach(effect => effect.cleanup?.()),
     fresh, state, refs, api, consent, push, notification, fallback, nodes, buttons, rerender,
     press: (row = 0) => (initialButtons[row].props.onPress as () => Promise<void>)(),
   };
@@ -444,5 +449,86 @@ describe("workflow list quick-run lifecycle", () => {
     expect(f.state[5]).toBeNull();
     await f.press();
     expect(f.api.getPipeline).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("workflow refresh recovery", () => {
+  it.each(["listPipelines", "listRuns"] as const)("shows retry instead of false empty after %s failure", async field => {
+    const f = fixture();
+    f.state[0] = [];
+    f.api.listPipelines.mockResolvedValue([]);
+    f.api[field].mockRejectedValueOnce(new ApiError(503, "private"));
+    await f.poll();
+    const nodes = f.rerender();
+    const missing = t(field === "listPipelines" ? "workflows.noPipelines" : "workflows.noRuns");
+    expect(nodes.some(n => n.props.title === missing)).toBe(false);
+    if (field === "listPipelines") {
+      expect(nodes.find(n => n.type === "Header")?.props.subtitle).toBe(t("workflows.subtitle", { scheduled: "—", total: 4 }));
+    }
+    const retry = nodes.find(n => n.props.action === t("common.retry"))!;
+    await (retry.props.onAction as () => Promise<void>)();
+    const recovered = f.rerender();
+    expect(recovered.some(n => n.props.title === missing)).toBe(true);
+    expect(recovered.some(n => n.props.action === t("common.retry"))).toBe(false);
+    expect(f.api.triggerRun).not.toHaveBeenCalled();
+  });
+
+  it("marks transient cached data and retires rows on access denial", async () => {
+    const f = fixture();
+    f.api.listPipelines.mockRejectedValueOnce(new ApiError(503, "temporary"));
+    await f.poll();
+    expect(f.rerender().some(n => n.props.title === t("common.staleData"))).toBe(true);
+    expect(f.state[0]).toBe(f.pipelines);
+    f.api.listPipelines.mockRejectedValueOnce(new ApiError(403, "forbidden"));
+    await f.poll();
+    f.rerender();
+    await f.press();
+    expect(f.api.getPipeline).not.toHaveBeenCalled();
+    expect(f.state[0]).toEqual([]);
+  });
+
+  it("retires a pending run before a denied list renders and releases its busy state", async () => {
+    const f = fixture();
+    const pending = deferred<typeof f.fresh>();
+    f.api.getPipeline.mockImplementationOnce(() => pending.promise);
+    const attempt = f.press();
+    expect(f.api.getPipeline).toHaveBeenCalledOnce();
+    f.api.listPipelines.mockRejectedValueOnce(new ApiError(403, "denied"));
+    await f.poll();
+    pending.resolve(f.fresh);
+    await attempt;
+    expect(f.api.triggerRun).not.toHaveBeenCalled();
+    await f.press();
+    expect(f.api.getPipeline).toHaveBeenCalledOnce();
+    await f.poll();
+    expect(f.buttons(f.rerender()).every(button => !button.props.disabled)).toBe(true);
+  });
+
+  it("starts one refresh on repeated retry taps and releases the spinner", async () => {
+    const f = fixture();
+    f.api.finance.mockRejectedValueOnce(new ApiError(500, "private"));
+    await f.poll();
+    const retry = f.rerender().find(n => n.props.action === t("common.retry"))!.props.onAction as () => Promise<void>;
+    const delayed = deferred<typeof f.pipelines>();
+    f.api.listPipelines.mockReturnValueOnce(delayed.promise);
+    const taps = Promise.all([retry(), retry()]);
+    expect(f.api.listPipelines).toHaveBeenCalledTimes(2);
+    expect(f.state[4]).toBe(true);
+    delayed.resolve(f.pipelines);
+    await taps;
+    expect(f.state[4]).toBe(false);
+    expect(f.api.triggerRun).not.toHaveBeenCalled();
+  });
+
+  it.each(["superseded", "session"])("ignores a late %s read", async mode => {
+    const f = fixture();
+    const delayed = deferred<typeof f.pipelines>();
+    f.api.listPipelines.mockReturnValueOnce(delayed.promise);
+    const earlier = f.poll();
+    if (mode === "session") f.session.generation++;
+    else await f.poll();
+    delayed.resolve([]);
+    await earlier;
+    expect(f.state[0]).toEqual(f.pipelines);
   });
 });
