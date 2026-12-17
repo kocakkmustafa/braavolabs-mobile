@@ -1,5 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -125,8 +125,10 @@ export default function CompaniesScreen() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
 
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
     if (!token) return;
+    const seq = ++loadSeq.current;
     try {
       const [data, profile, pipes, scheduled] = await Promise.all([
         api.listCompanies(token),
@@ -136,19 +138,24 @@ export default function CompaniesScreen() {
         // below so the jobs list can say "in 4h" instead of only "6d ago".
         api.listScheduledPipelines(token).catch(() => null),
       ]);
+      if (seq !== loadSeq.current) return;
+      if (!Array.isArray(data)) {
+        setLoadError(true);
+        return;
+      }
       setCompanies(data);
-      if (profile) setMe(profile);
+      setMe(profile);
       if (pipes) {
         const nextById = new Map((scheduled ?? []).map((p) => [p.id, p.nextRunAt ?? null]));
         setPipelines(pipes.map((p) => (nextById.has(p.id) ? { ...p, nextRunAt: nextById.get(p.id) } : p)));
       }
-      setLoadError(false);
+      setLoadError(!data.length && !profile?.tenant?.plan?.trim());
     } catch {
       // Keep whatever is already on screen and flag the failure so we
       // render an honest error state instead of the welcome funnel.
-      setLoadError(true);
+      if (seq === loadSeq.current) setLoadError(true);
     } finally {
-      setLoaded(true);
+      if (seq === loadSeq.current) setLoaded(true);
     }
   }, [token]);
 
@@ -172,7 +179,7 @@ export default function CompaniesScreen() {
       {/* Page header — "Workspaces" + count subtitle (mhead pattern) */}
       <Header
         title={t("nav.companiesTitle")}
-        subtitle={t("companies.count", { n: companies.length })}
+        subtitle={loaded && (!loadError || companies.length > 0) ? t("companies.count", { n: companies.length }) : undefined}
       />
 
       {/* Search bar */}

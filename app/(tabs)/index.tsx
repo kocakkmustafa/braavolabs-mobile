@@ -577,6 +577,7 @@ export default function DashboardScreen() {
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [approvalGeneration, setApprovalGeneration] = useState<number | null>(null);
+  const [listUnavailable, setListUnavailable] = useState(false);
   const approvalSeq = useRef(0);
 
   // Approve/Deny spend money (or halt a pipeline), so confirm first —
@@ -613,7 +614,7 @@ export default function DashboardScreen() {
       api.health(token).then((d) => { setHealth(d); return true; }).catch(() => false),
       api.usage(token).then((d) => { setUsage(d); return true; }).catch(() => false),
       api.finance(token).then((d) => { setFinance(d); return true; }).catch(() => false),
-      api.listCompanies(token).then((d) => { setCompanies(d); return true; }).catch(() => false),
+      api.listCompanies(token).then(rows => Array.isArray(rows) ? rows : null).catch(() => null),
       api
         // Fetch a wider page than we render: the audit log includes the
         // app's own reads, so filtering a 10-row page left almost nothing.
@@ -621,7 +622,7 @@ export default function DashboardScreen() {
         .activityLog(token, 40, 0)
         .then((d) => { setLogs(filterActivity(d.logs ?? [], 10)); return true; })
         .catch(() => false),
-      api.me(token).then((d) => { setMe(d); return true; }).catch(() => false),
+      api.me(token).then(profile => profile?.tenant?.plan?.trim() ? profile : null).catch(() => null),
       api
         .listRuns(token, 10, 0)
         .then((d) => { setLiveRuns((d.runs ?? []).filter((r) => r.status === "RUNNING").slice(0, 5)); return true; })
@@ -645,6 +646,12 @@ export default function DashboardScreen() {
           return false;
         }),
     ]);
+    if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
+    // Decide onboarding from the same refresh, never from a previous plan.
+    const [, , , rows, , profile] = results;
+    if (rows) setCompanies(rows);
+    setListUnavailable(!rows);
+    setMe(profile);
     setLoaded(true);
     const okCount = results.filter(Boolean).length;
     setLoadError(okCount < results.length);
@@ -874,7 +881,7 @@ export default function DashboardScreen() {
               <KpiTile
                 largeText={largeText}
                 label={t("dashboard.kpiWorkspaces")}
-                value={companies.length}
+                value={listUnavailable && !companies.length ? "—" : companies.length}
                 dotStatus="ok"
                 loaded={loaded}
               />
@@ -954,6 +961,8 @@ export default function DashboardScreen() {
                     <Skeleton key={i} height={56} radius={radii.sm} />
                   ))}
                 </View>
+              ) : !companies.length && (listUnavailable || !me) ? (
+                <ConnErrorCard onRetry={onRefresh} />
               ) : companies.length === 0 ? (
                 (() => {
                   const planActive = !!me && isCanonicalPaidPlan(me.tenant.plan);
