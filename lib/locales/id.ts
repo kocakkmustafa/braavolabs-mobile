@@ -522,6 +522,7 @@ const messages: Record<string, string> = {
   "runDetail.headerFallback": "Proses",
   "runDetail.runningPrefix": "berjalan · ",
   "runDetail.runError": "kesalahan proses",
+  "runDetail.onServer": "Berjalan di server",
   "runDetail.notFound": "Proses tidak ditemukan",
   "runDetail.noSteps": "Belum ada langkah",
   "runDetail.stepLabel": "langkah {n}",

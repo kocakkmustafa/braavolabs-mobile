@@ -522,6 +522,7 @@ const messages: Record<string, string> = {
   "runDetail.headerFallback": "실행",
   "runDetail.runningPrefix": "실행 중 · ",
   "runDetail.runError": "실행 오류",
+  "runDetail.onServer": "서버에서 실행 중",
   "runDetail.notFound": "실행을 찾을 수 없습니다",
   "runDetail.noSteps": "아직 단계가 없습니다",
   "runDetail.stepLabel": "{n}단계",

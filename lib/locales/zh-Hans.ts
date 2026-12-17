@@ -522,6 +522,7 @@ const messages: Record<string, string> = {
   "runDetail.headerFallback": "运行",
   "runDetail.runningPrefix": "运行中 · ",
   "runDetail.runError": "运行错误",
+  "runDetail.onServer": "正在服务器上运行",
   "runDetail.notFound": "未找到运行",
   "runDetail.noSteps": "暂无步骤",
   "runDetail.stepLabel": "步骤 {n}",

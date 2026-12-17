@@ -522,6 +522,7 @@ const messages: Record<string, string> = {
   "runDetail.headerFallback": "Uruchomienie",
   "runDetail.runningPrefix": "w toku · ",
   "runDetail.runError": "błąd uruchomienia",
+  "runDetail.onServer": "Działa na serwerze",
   "runDetail.notFound": "Nie znaleziono uruchomienia",
   "runDetail.noSteps": "Brak kroków",
   "runDetail.stepLabel": "krok {n}",

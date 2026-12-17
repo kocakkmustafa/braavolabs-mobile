@@ -522,6 +522,7 @@ const messages: Record<string, string> = {
   "runDetail.headerFallback": "रन",
   "runDetail.runningPrefix": "चल रहा है · ",
   "runDetail.runError": "रन की गड़बड़ी",
+  "runDetail.onServer": "सर्वर पर चल रहा है",
   "runDetail.notFound": "रन नहीं मिला",
   "runDetail.noSteps": "अभी कोई चरण नहीं है",
   "runDetail.stepLabel": "चरण {n}",

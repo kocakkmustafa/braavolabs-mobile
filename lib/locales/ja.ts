@@ -522,6 +522,7 @@ const ja: Record<string, string> = {
   "runDetail.headerFallback": "実行",
   "runDetail.runningPrefix": "実行中 · ",
   "runDetail.runError": "実行エラー",
+  "runDetail.onServer": "サーバーで実行中",
   "runDetail.notFound": "実行が見つかりません",
   "runDetail.noSteps": "ステップはまだありません",
   "runDetail.stepLabel": "ステップ{n}",

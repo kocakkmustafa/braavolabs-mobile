@@ -522,6 +522,7 @@ const messages: Record<string, string> = {
   "runDetail.headerFallback": "Esecuzione",
   "runDetail.runningPrefix": "in esecuzione · ",
   "runDetail.runError": "errore di esecuzione",
+  "runDetail.onServer": "In esecuzione sul server",
   "runDetail.notFound": "Esecuzione non trovata",
   "runDetail.noSteps": "Nessun passaggio per ora",
   "runDetail.stepLabel": "passaggio {n}",

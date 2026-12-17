@@ -987,7 +987,10 @@ export interface RunStepDetail {
   costUsd?: number | string | null;
   toolCalls?: Array<{ id: string; toolName: string; status: string; durationMs?: number; error?: string | null }>;
 }
+export const RUN_LOCATION = false;
+
 export interface RunDetail {
+  executionHost?: "server" | "unknown";
   id: string;
   status: string;
   costUsd?: number | string | null;
@@ -1255,7 +1258,7 @@ export const api = {
       forceCloud: opts?.forceCloud,
       canReplayAfterRefresh: opts?.canReplayAfterRefresh,
     }),
-  getRun: (token: string, id: string, opts?: { signal?: AbortSignal }) => apiFetch<RunDetail>(`/runs/${id}`, { token, signal: opts?.signal }),
+  getRun: (token: string, id: string, opts?: { signal?: AbortSignal }) => apiFetch<RunDetail>(`/runs/${id}`, { cache: "no-store", token, signal: opts?.signal }),
   // Existing server control operation: records cancellation, not a guarantee
   // that an already-dispatched provider call has been interrupted or refunded.
   stopRun: async (token: string, runId: string, opts?: { canReplayAfterRefresh?: () => boolean }) => {
