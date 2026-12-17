@@ -411,6 +411,22 @@ describe("run INPUT answers", () => {
     expect(f.alert).not.toHaveBeenCalled();
   });
 
+  it("SOH-05 preserves the draft on return but retires old input and send callbacks", async () => {
+    const f = await draft();
+    const staleEdit = input(f)!.onChangeText;
+    const staleSend = send(f)!.onPress;
+    f.navigation.blur();
+    expect(input(f)!.value).toBe(" synthetic answer ");
+    await staleSend();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    input(f)!.onChangeText("fresh");
+    staleEdit("stale");
+    expect(input(f)!.value).toBe("fresh");
+    fetcher.mockResolvedValueOnce(ok({ success: true, decision: "APPROVED" })).mockResolvedValueOnce(ok(run));
+    await send(f)!.onPress();
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ decision: "APPROVED", note: "fresh" });
+  });
+
   it("SOH-05 keeps a rejected note editable but cannot resend it after correction", async () => {
     const f = await draft(" rejected ");
     const previous = send(f)!.onPress;
