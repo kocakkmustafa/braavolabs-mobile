@@ -85,13 +85,27 @@ function WorkflowsScreen() {
   const [owner] = useState(getAuthSessionSnapshot);
   const visibleRows = useRef<Pipeline[] | null>(null);
 
+  const [expandedRuns, setExpandedRuns] = useState(false);
+  const [visit, setVisit] = useState(0);
+  const latestVisit = useRef(0);
+  const runRows = useRef<Run[] | null>(null);
+  useLayoutEffect(() => {
+    runRows.current = runs;
+    return () => { runRows.current = null; };
+  }, [runs]);
+  const currentRuns = () => runRows.current === runs && visit === latestVisit.current &&
+    navigation.isFocused() && isAuthSessionCurrent(owner);
+
   // Retire the prompt even if the user returns before confirming. Keep the
   // synchronous lock until the pending operation has actually settled.
   useLayoutEffect(() => {
     const invalidate = () => {
       if (triggerInFlight.current) triggerInFlight.current.valid = false;
     };
-    const unsubscribe = navigation.addListener("blur", invalidate);
+    const unsubscribe = navigation.addListener("blur", () => {
+      invalidate();
+      setVisit(++latestVisit.current);
+    });
     return () => { invalidate(); unsubscribe(); };
   }, [navigation, aiConsentAt]);
 
@@ -130,11 +144,25 @@ function WorkflowsScreen() {
       }),
       api.listRuns(token, 25, 0).then(data => {
         if (!current()) return;
-        if (Array.isArray(data?.runs)) setRuns(data.runs);
-        setRunError(!Array.isArray(data?.runs));
+        if (!Array.isArray(data?.runs)) {
+          setRunError(true);
+          return;
+        }
+        // Each fetched row becomes both a route segment and a React key.
+        const seen = new Set<string>();
+        const rows = data.runs.filter(row => {
+          if (typeof row?.id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(row.id) || seen.has(row.id)) return false;
+          seen.add(row.id);
+          return true;
+        });
+        setRuns(rows);
+        setRunError(data.runs.length > 0 && rows.length === 0);
       }).catch(error => {
         if (!current()) return;
-        if (denied(error)) setRuns([]);
+        if (denied(error)) {
+          runRows.current = null;
+          setRuns([]);
+        }
         setRunError(true);
       }),
       Promise.all([
@@ -245,6 +273,8 @@ function WorkflowsScreen() {
   // running right now" is a property of RUNS, not of pipeline records, and
   // nothing here carries it. Count what the payload can actually prove:
   // jobs that are enabled AND on a schedule.
+  const previewSize = 8;
+  const remaining = loaded && !expandedRuns ? runs.length - previewSize : 0;
   const stale = (pipelineError && pipelines.length > 0) || (runError && runs.length > 0);
   const scheduledCount = !loaded || (pipelineError && !pipelines.length) ? "—" : pipelines.filter((p) => jobState(p) === "scheduled").length;
 
@@ -402,7 +432,13 @@ function WorkflowsScreen() {
         )}
 
         {/* ── Recent runs section ── */}
-        <SectionHead title={t("workflows.recentRuns")} action={t("workflows.seeAll")} />
+        <SectionHead
+          title={t("workflows.recentRuns")}
+          action={remaining > 0 ? `${t("inbox.loadMore")} (${remaining})` : undefined}
+          onAction={remaining > 0 ? () => {
+            if (currentRuns()) setExpandedRuns(true);
+          } : undefined}
+        />
 
         {!loaded ? (
           <GlassCard padding={16}>
@@ -418,7 +454,7 @@ function WorkflowsScreen() {
           </GlassCard>
         ) : (
           <View style={{ gap: 10 }}>
-            {runs.slice(0, 8).map((r) => {
+            {(expandedRuns ? runs : runs.slice(0, previewSize)).map((r) => {
               const statusUp = r.status as string;
               const dotStatus = RUN_DOT[statusUp] ?? "paused";
               const dotColor = RUN_DOT_COLOR[statusUp] ?? colors.textFaint;
@@ -428,6 +464,7 @@ function WorkflowsScreen() {
                 <WorkflowRow
                   key={r.id}
                   onPress={() => {
+                    if (!currentRuns()) return;
                     Haptics.selectionAsync();
                     router.push(`/runs/${r.id}`);
                   }}

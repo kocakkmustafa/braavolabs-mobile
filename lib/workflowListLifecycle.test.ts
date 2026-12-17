@@ -532,3 +532,64 @@ describe("workflow refresh recovery", () => {
     expect(f.state[0]).toEqual(f.pipelines);
   });
 });
+
+describe("recent run expansion", () => {
+  const recent = (n: number) => Array.from({ length: n }, (_, i) => ({
+    id: "run-" + i, pipelineId: "p", status: "COMPLETED", startedAt: "2026-01-01T00:00:00Z",
+  }));
+  const head = (nodes: Node[]) => nodes.find(n => n.props.title === t("workflows.recentRuns"))!.props;
+  const rows = (nodes: Node[]) => nodes.filter(n => n.type === "WorkflowRow");
+
+  it.each([0, 1, 8])("omits an inert action for %i recent runs", count => {
+    const f = fixture();
+    f.state[1] = recent(count);
+    expect(head(f.rerender()).action).toBeUndefined();
+  });
+
+  it("reveals fetched rows without another request and stays expanded on refresh", async () => {
+    const f = fixture();
+    f.state[0] = [];
+    f.state[1] = recent(25);
+    const before = f.rerender();
+    expect(rows(before)).toHaveLength(8);
+    expect(head(before).action).toContain(t("inbox.loadMore"));
+    (head(before).onAction as () => void)();
+    const after = f.rerender();
+    expect(rows(after)).toHaveLength(25);
+    expect(head(after).action).toBeUndefined();
+    expect(f.api.listRuns).not.toHaveBeenCalled();
+    (rows(after)[24].props.onPress as () => void)();
+    expect(f.push).toHaveBeenCalledExactlyOnceWith("/runs/run-24");
+    f.api.listPipelines.mockResolvedValue([]);
+    f.api.listRuns.mockResolvedValue({ runs: recent(25) });
+    await f.poll();
+    expect(rows(f.rerender())).toHaveLength(25);
+    expect(f.api.triggerRun).not.toHaveBeenCalled();
+  });
+
+  it("excludes invalid or repeated route IDs from hidden results without losing valid rows", async () => {
+    const f = fixture();
+    const runs = recent(9);
+    f.api.listPipelines.mockResolvedValue([]);
+    f.api.listRuns.mockResolvedValue({ runs: [...runs, runs[8], { ...runs[8], id: "../settings" }, null] });
+    await f.poll();
+    const preview = f.rerender();
+    expect(head(preview).action).toBe(t("inbox.loadMore") + " (1)");
+    (head(preview).onAction as () => void)();
+    expect(rows(f.rerender())).toHaveLength(9);
+  });
+
+  it.each(["removed", "session", "blur", "return", "unmount"])("retires a %s run link", boundary => {
+    const f = fixture();
+    f.state[0] = [];
+    f.state[1] = recent(1);
+    const open = rows(f.rerender())[0].props.onPress as () => void;
+    if (boundary === "removed") { f.state[1] = []; f.rerender(); }
+    if (boundary === "session") f.session.generation++;
+    if (boundary === "blur") f.visit.focused = false;
+    if (boundary === "return") { f.visit.blur(); f.rerender(); }
+    if (boundary === "unmount") f.unmount();
+    open();
+    expect(f.push).not.toHaveBeenCalled();
+  });
+});
