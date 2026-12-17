@@ -30,7 +30,7 @@ export interface InboxRun {
   bucket: InboxBucket | null;
   pipeline?: { id: string; name: string; company?: { id: string; name: string } | null } | null;
 }
-export interface InboxRunsPage { runs: InboxRun[]; nextCursor: string | null }
+export interface InboxRunsPage { missingCursor?: true; runs: InboxRun[]; nextCursor: string | null }
 
 export interface InboxArtifact {
   kind: "email" | "social_post" | "message" | "content";
@@ -140,7 +140,7 @@ export function parseRunsPage(raw: unknown): InboxRunsPage {
   for (const r of raw.runs) {
     if (!isObj(r) || typeof r.id !== "string" || typeof r.status !== "string") throw new InboxShapeError("runs");
   }
-  return { runs: raw.runs as InboxRun[], nextCursor: cursorOf(raw.nextCursor, "runs") };
+  return { ...(raw.nextCursor === undefined ? { missingCursor: true as const } : {}), runs: raw.runs as InboxRun[], nextCursor: cursorOf(raw.nextCursor, "runs") };
 }
 
 /** GET /approvals?groupBy=run → `{ groups, nextCursor }` GÖVDEDE. */
