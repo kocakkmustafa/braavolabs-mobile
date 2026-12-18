@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { setApiRefreshHook } from "./api";
-import { devicePost, deviceList, trustedDevices, TRUSTED_DEVICES, type DeviceView } from "./trustedDevices";
+import { manageDevices, deviceList, trustedDevices, TRUSTED_DEVICES, type DeviceView } from "./trustedDevices";
 
 vi.mock("./i18n", () => ({ getLocale: () => "en", t: (key: string) => key }));
 
@@ -80,28 +80,125 @@ describe("MOB-10 trusted device management", () => {
   });
 });
 
-it("uses authenticated v1 POST and does not replay revocation after refresh", async () => {
-  const fetcher = vi.fn().mockResolvedValueOnce(Response.json(list)).mockResolvedValueOnce(Response.json({}, { status: 401 }));
-  vi.stubGlobal("fetch", fetcher);
-  setApiRefreshHook(async () => "refreshed");
+const owner = { token: "fixture", tenantId: "tenant", userId: "user", generation: 1 };
+const handle = "f".repeat(64);
+const send = vi.fn<typeof fetch>();
+const reply = (data: unknown, status = 200) => send.mockResolvedValueOnce(Response.json(data, { status }));
+
+async function visit(run: (f: { read(): DeviceView; leave(): void; change(): void }) => Promise<void>) {
+  send.mockReset().mockRejectedValue(new Error("unexpected network"));
+  vi.stubGlobal("fetch", send);
+  const refresh = vi.fn(async () => "refreshed");
+  setApiRefreshHook(refresh);
+  let state!: DeviceView;
+  let current = true;
+  const leave = manageDevices(owner, () => current, next => { state = next; });
   try {
-    let state!: DeviceView;
-    const leave = trustedDevices(devicePost(() => "fixture"), () => true, next => { state = next; });
-    await state.reload!();
-    state.rows![0]!.select();
-    await state.confirm!();
-    expect(state.phase).toBe("unknown");
-    expect(fetcher.mock.calls).toHaveLength(2);
-    for (const [index, action] of ["list", "revoke"].entries()) {
-      const [url, opts] = fetcher.mock.calls[index]!;
-      expect(url.endsWith("/device-pairing/v1/" + action)).toBe(true);
-      expect(opts.method).toBe("POST");
-      expect(opts.headers.Authorization).toBe("Bearer fixture");
-      expect(JSON.parse(opts.body)).toEqual(index === 0 ? {} : { ...phone, confirmed: true });
-    }
-    leave();
+    await run({ read: () => state, leave, change() { current = false; } });
+    expect(refresh).not.toHaveBeenCalled();
   } finally {
+    leave();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
     setApiRefreshHook(null);
     vi.unstubAllGlobals();
   }
-});
+}
+
+it("uses a separate explicit owner session and the same protected header for list, revoke and readback", () =>
+  visit(async ({ read }) => {
+    expect(TRUSTED_DEVICES).toBe(false);
+    const start = read().authorize!;
+    await start("");
+    expect(send).not.toHaveBeenCalled();
+    reply({ handle }, 201); reply(list); reply(phone); reply(empty);
+    await Promise.all([start("password"), start("password")]);
+    read().rows![0].select();
+    const confirm = read().confirm!;
+    await Promise.all([confirm(), confirm()]);
+    expect(read().phase).toBe("removed");
+    expect(JSON.stringify(read())).not.toContain(handle);
+    expect(send.mock.calls).toHaveLength(4);
+    expect(String(send.mock.calls[0][0])).toMatch(/\/auth\/pairing-session$/);
+    const bodies = [{ side: "owner", password: "password" }, {}, { ...phone, confirmed: true }, {}];
+    for (const [i, [url, opts]] of send.mock.calls.entries()) {
+      expect(opts).toMatchObject({ method: "POST", cache: "no-store", redirect: "error" });
+      const headers = new Headers(opts!.headers);
+      expect(headers.get("authorization")).toBe("Bearer fixture");
+      expect(headers.get("X-Braavo-Pairing-Handle")).toBe(i ? handle : null);
+      if (i) expect(String(url).endsWith("/device-pairing/v1/" + (i === 2 ? "revoke" : "list"))).toBe(true);
+      expect(String(url)).not.toContain(handle);
+      expect(JSON.parse(String(opts!.body))).toEqual(bodies[i]);
+    }
+    const reload = read().reload!;
+    read().close!();
+    await reload();
+    expect(send).toHaveBeenCalledTimes(4);
+  }));
+
+it.each([{}, { handle: "short" }, { handle: handle.toUpperCase() }, { handle, extra: 1 }])(
+  "denies malformed owner issuance %#", data => visit(async ({ read }) => {
+    reply(data, 201);
+    await read().authorize!("password");
+    expect(read().phase).toBe("error");
+    expect(send).toHaveBeenCalledTimes(1);
+  }));
+
+it.each(["status", "extra", "denied", "mismatch", "readback", "expired"])(
+  "does not retry or claim removal on %s", why => visit(async ({ read }) => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    reply({ handle }, 201);
+    reply(why === "extra" ? { ...list, extra: true } : list, why === "status" ? 201 : 200);
+    await read().authorize!("password");
+    if (why === "extra" || why === "status") {
+      expect(read().phase).toBe("error");
+      expect(send).toHaveBeenCalledTimes(2);
+      return;
+    }
+    read().rows![0].select();
+    send.mockImplementationOnce(async () => {
+      if (why === "expired") now = 300000;
+      return Response.json(why === "mismatch" ? { ...phone, keyId: "wrong" } : phone, { status: why === "denied" ? 401 : 200 });
+    });
+    if (why === "readback") reply(list);
+    const confirm = read().confirm!;
+    await confirm();
+    expect(read().phase).toBe("unknown");
+    expect(read().rows).toBeUndefined();
+    expect(send).toHaveBeenCalledTimes(why === "readback" ? 4 : 3);
+    await confirm();
+    expect(read().authorize).toBeDefined();
+    expect(send).toHaveBeenCalledTimes(why === "readback" ? 4 : 3);
+  }));
+
+it.each(["switch", "blur", "cancel", "expire"])("retires delayed owner issuance on %s", why =>
+  visit(async ({ read, change, leave }) => {
+    vi.useFakeTimers();
+    let resolve!: (value: Response) => void;
+    send.mockImplementationOnce(() => new Promise(r => { resolve = r; }));
+    const done = read().authorize!("password");
+    if (why === "switch") change();
+    if (why === "blur") leave();
+    if (why === "cancel") read().close!();
+    if (why === "expire") vi.advanceTimersByTime(300000);
+    if (why !== "switch") expect(send.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    resolve(Response.json({ handle }, { status: 201 }));
+    await done;
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(read().rows).toBeUndefined();
+  }));
+
+it("owner cancellation aborts an in-flight revoke and leaves its result unknown", () =>
+  visit(async ({ read }) => {
+    reply({ handle }, 201); reply(list);
+    await read().authorize!("password");
+    read().rows![0].select();
+    send.mockImplementationOnce(() => new Promise(() => {}));
+    const done = read().confirm!();
+    read().close!();
+    await done;
+    expect(send.mock.calls[2][1]?.signal?.aborted).toBe(true);
+    expect(read().phase).toBe("unknown");
+    expect(send).toHaveBeenCalledTimes(3);
+  }));
