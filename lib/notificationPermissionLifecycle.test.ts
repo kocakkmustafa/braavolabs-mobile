@@ -784,3 +784,37 @@ it("pins an approval detail tap to its authenticated owner before routing", asyn
   expect(target.matchesApprovalTap("a1", app.getAuthSessionSnapshot(), tap)).toBe(false);
   hook.unmount();
 });
+
+it("reads back desktop suppression and sends only a deliberate single session test", async () => {
+  const values = { approvals: true, risks: true, runs: true, drafts: false, suppressWhenDesktopActive: false };
+  vi.spyOn(client.api, "getNotificationPrefs").mockResolvedValueOnce(values).mockResolvedValue({ ...values, suppressWhenDesktopActive: true });
+  const save = vi.spyOn(client.api, "updateNotificationPrefs").mockResolvedValue({ success: true });
+  const send = vi.spyOn(client.api, "testNotification").mockResolvedValue({ result: "accepted" });
+  const screen = mount("NotificationsSettings", true); await flush();
+  screen.view().toggles[0].props.onValueChange(true); await flush();
+  expect(save).toHaveBeenCalledWith(app.useAppStore.getState().token, { suppressWhenDesktopActive: true });
+  expect(screen.view().toggles[0].props.value).toBe(true);
+  const press = elements(screen.view().tree).find(n => n.props.accessibilityLabel === "notifications.testHere")!.props.onPress;
+  press(); press(); await flush();
+  expect(send).toHaveBeenCalledExactlyOnceWith(app.useAppStore.getState().token);
+  expect(elements(screen.view().tree).some(n => n.children.includes("notifications.accepted"))).toBe(true);
+  signIn("B");
+  press();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("reenables diagnostics after refocus without showing an old ticket", async () => {
+  const reply = deferred<{ result: "accepted" }>();
+  vi.spyOn(client.api, "getNotificationPrefs").mockResolvedValue({
+    approvals: true, risks: true, runs: true, drafts: false, suppressWhenDesktopActive: false,
+  });
+  vi.spyOn(client.api, "testNotification").mockReturnValue(reply.promise);
+  const screen = mount("NotificationsSettings", true); await flush();
+  const control = () => elements(screen.view().tree).find(n => n.props.accessibilityLabel === "notifications.testHere")!;
+  control().props.onPress();
+  screen.focus(); await flush();
+  expect(control().props.disabled).toBe(true);
+  reply.resolve({ result: "accepted" }); await flush();
+  expect(control().props.disabled).toBe(false);
+  expect(elements(screen.view().tree).some(n => n.children.includes("notifications.accepted"))).toBe(false);
+});

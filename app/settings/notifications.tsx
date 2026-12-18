@@ -88,6 +88,9 @@ export default function NotificationsSettings() {
   const [failed, setFailed] = useState<number | null>(null);
   const [permissionError, setPermissionError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const testing = useRef(false);
+  const [pendingTest, setPendingTest] = useState(false);
+  const [test, setTest] = useState<{ generation: number; query: number; label: string } | null>(null);
   const confirmed = useRef<Prefs | null>(null);
   const request = useRef(0);
   const [grantQuery, setGrantQuery] = useState(0);
@@ -154,7 +157,7 @@ export default function NotificationsSettings() {
       confirmed.current = next;
       setPrefs(next);
       setLoaded(true);
-      setFailed(!!patch && CHANNELS.some(({ key }) => patch[key] !== undefined && patch[key] !== next[key]) ? seq : null);
+      setFailed(!!patch && (Object.keys(patch) as (keyof Prefs)[]).some(key => patch[key] !== next[key]) ? seq : null);
     } catch {
       if (!valid()) return;
       setPrefs(null);
@@ -185,6 +188,30 @@ export default function NotificationsSettings() {
     if (!focused.current || !prefs || prefs !== confirmed.current ||
         systemGranted !== true || grantQuery !== permissionQuery.current) return;
     void sync(patch);
+  };
+
+  const diagnose = async () => {
+    if (!current() || !focused.current || !prefs || confirmed.current !== prefs || testing.current ||
+        systemGranted !== true || grantQuery !== permissionQuery.current || !token ||
+        token !== getAuthSessionSnapshot().token || !hasPushSessionAuthority(token)) return;
+    testing.current = true;
+    setPendingTest(true);
+    const show = (label: string) => {
+      if (current() && focused.current && grantQuery === permissionQuery.current) {
+        setTest({ generation, query: grantQuery, label });
+      }
+    };
+    show("common.loading");
+    try {
+      const { result } = await api.testNotification(token);
+      show(result === "accepted" ? "notifications.accepted" : result === "limited"
+        ? "notifications.limited" : "notifications.unconfirmed");
+    } catch {
+      show("notifications.unconfirmed");
+    } finally {
+      testing.current = false;
+      if (mounted.current) setPendingTest(false);
+    }
   };
 
   const modes = [
@@ -293,6 +320,25 @@ export default function NotificationsSettings() {
               </Text>
             )}
           </View>
+        )}
+        {NOTIFICATION_TOOLS && prefs && typeof prefs.suppressWhenDesktopActive === "boolean" && (
+          <GlassCard padding={16}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <Text style={{ flex: 1, color: colors.textPrimary }}>{t("notifications.desktopQuiet")}</Text>
+              <Toggle value={prefs.suppressWhenDesktopActive} disabled={disabled}
+                accessibilityLabel={t("notifications.desktopQuiet")}
+                onValueChange={v => save({ suppressWhenDesktopActive: v })} />
+            </View>
+            {systemGranted && token && hasPushSessionAuthority(token) && (
+              <Pressable accessibilityRole="button" accessibilityLabel={t("notifications.testHere")}
+                disabled={disabled || pendingTest} onPress={diagnose} style={{ paddingVertical: 14 }}>
+                <Text style={{ color: colors.primary }}>{t("notifications.testHere")}</Text>
+              </Pressable>
+            )}
+            {test && test.generation === generation && test.query === grantQuery && systemGranted && (
+              <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>{t(test.label)}</Text>
+            )}
+          </GlassCard>
         )}
         {prefs && <GlassCard padding={0}>
           {CHANNELS.map((ch, i) => (

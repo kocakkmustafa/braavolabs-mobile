@@ -1425,14 +1425,18 @@ export const api = {
       token,
       skipAuthRefresh: true,
     }),
+  testNotification: (token: string) =>
+    apiFetch<{ result: "accepted" | "limited" | "unavailable" | "unconfirmed" }>("/devices/notification-test", {
+      method: "POST", token, body: "{}", skipAuthRefresh: true,
+    }),
   getNotificationPrefs: (token: string) =>
-    apiFetch<{ approvals: boolean; risks: boolean; runs: boolean; drafts: boolean }>(
+    apiFetch<{ approvals: boolean; risks: boolean; runs: boolean; drafts: boolean; suppressWhenDesktopActive?: boolean }>(
       "/devices/notification-prefs",
       { token },
     ),
   updateNotificationPrefs: (
     token: string,
-    prefs: { approvals?: boolean; risks?: boolean; runs?: boolean; drafts?: boolean },
+    prefs: { approvals?: boolean; risks?: boolean; runs?: boolean; drafts?: boolean; suppressWhenDesktopActive?: boolean },
   ) =>
     apiFetch<{ success: boolean }>("/devices/notification-prefs", {
       method: "PATCH",

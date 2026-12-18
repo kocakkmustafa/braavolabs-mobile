@@ -121,7 +121,7 @@ describe("apiFetch offline routing (E8 choke-point)", () => {
       ["POST", "/auth/verify-email/resend"], ["POST", "/auth/apple/mobile"],
       ["POST", "/auth/google/mobile"], ["POST", "/auth/github/mobile"], ["POST", "/auth/refresh"],
       ["POST", "/auth/logout"], ["POST", "/devices/push-token"], ["DELETE", "/devices/push-token"], ["DELETE", "/devices/push-session"], ["PATCH", "/devices/push-token/locale"],
-      ["PATCH", "/devices/notification-prefs"], ["POST", "/users/me/ai-consent"],
+      ["PATCH", "/devices/notification-prefs"], ["POST", "/devices/notification-test"], ["POST", "/users/me/ai-consent"],
       ["POST", "/users/me/report-content"], ["DELETE", "/users/me"],
       ["PATCH", "/companies/c1"], ["DELETE", "/companies/c1"], ["POST", "/billing/iap/verify"],
     ];
