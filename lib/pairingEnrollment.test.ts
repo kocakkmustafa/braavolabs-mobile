@@ -110,6 +110,8 @@ it.each(["extra", "expired", "fingerprint", "signature", "intent", "denied", "ke
       f.view().enroll!();
     }
     await vi.waitFor(() => expect(f.registry.read()).toBeNull());
+    expect(f.registry.pairingFailed(1)).toBe(true);
+    expect(f.registry.pairingFailed(2)).toBe(false);
     expect(f.session.handle()).toBeNull();
     expect(await f.recipient()).toBeNull();
     if (["signature", "extra", "expired"].includes(why)) expect(send).toHaveBeenCalledTimes(2);
@@ -130,6 +132,7 @@ it.each(["cancel", "change", "expiry", "abort", "blur"])("discards late signing 
   resolve(signature);
   await vi.waitFor(() => expect(f.session.handle()).toBeNull());
   card.enroll!();
+  expect(f.registry.pairingFailed(1)).toBe(why === "expiry");
   expect(send).toHaveBeenCalledTimes(3);
   f.leave();
 });

@@ -7,6 +7,7 @@ const MAX_AGE = 300_000;
 
 export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscribe: (change: () => void) => () => void) {
   let session: PhoneSession | null = null;
+  let failedGeneration: number | undefined;
   let pairing = false;
   let enrolled = false;
   let stop: (() => void) | null = null;
@@ -18,6 +19,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
     const { userId, tenantId, token, generation } = owner;
     if (stop || lifetime.aborted || !password || !token || !userId || !tenantId ||
         !Number.isSafeInteger(generation) || process.env.EXPO_PUBLIC_MOCK === "1") return false;
+    failedGeneration = undefined;
     const controller = new AbortController();
     const { signal } = controller;
     let secret: string | null = null;
@@ -79,8 +81,13 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
       pairing = true;
       return enrollmentPort(expected, getOwner(), key, () => {
         if (session === expected && expected.active()) { enrolled = true; notify(); }
-      }, () => { if (session === expected) stop?.(); });
+      }, failed => {
+        if (session !== expected) return;
+        if (failed && expected.active()) failedGeneration = expected.generation;
+        stop?.();
+      });
     },
+    pairingFailed: (generation: number) => failedGeneration === generation,
     start, end: () => stop?.(), read: () => session,
     subscribe(fn: () => void) {
       listeners.add(fn);

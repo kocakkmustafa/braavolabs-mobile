@@ -21,7 +21,7 @@ vi.mock("./store", () => ({ getAuthSessionSnapshot: () => ({ generation: ui.gene
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
 vi.mock("./i18n", () => ({ useT: () => (k: string) => k }));
 vi.mock("../components/ApprovalPhone", () => ({
-  useApprovalPhone: () => ui.session, approvalPhone: { start: ui.start, end: ui.end, read: () => ui.session },
+  useApprovalPhone: () => ui.session, approvalPhone: { pairingFailed: () => false, start: ui.start, end: ui.end, read: () => ui.session },
 }));
 vi.mock("../components/Button", () => ({ Button: "Button" }));
 vi.mock("../components/Input", () => ({ Input: "Input" }));

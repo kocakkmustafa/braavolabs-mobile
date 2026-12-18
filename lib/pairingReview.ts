@@ -15,7 +15,7 @@ export type ReviewState = {
 // The provisioned adapter owns the key. It must check eligible before
 // invoking the key and again before sending. A proof is not enrollment.
 export type Delegation = {
-  dispose?(): void;
+  dispose?(failed: boolean): void;
   enroll?(qrText: string, input: string, eligible: () => boolean): Promise<void>;
   begin(request: Phone & { qrText: string }): Promise<{ intentId: string; expiresAtMs: number }>;
   prove(intentId: string, input: string, eligible: () => boolean): Promise<{ intentId: string; fingerprint: string }>;
@@ -38,11 +38,11 @@ export function reviewPairing(
   let leave = () => {};
   let timer: ReturnType<typeof setTimeout>;
   const valid = () => active && current() && now() >= opened && now() < until && performance.now() - started < until - opened;
-  function close() {
+  function close(failed = false) {
     if (!active) return;
     active = false;
     pending = undefined;
-    port.dispose?.();
+    port.dispose?.(failed);
     clearTimeout(timer);
     leave();
   }
@@ -53,7 +53,7 @@ export function reviewPairing(
   }
   function fail() {
     if (!active) return;
-    close();
+    close(current());
     if (current()) show({ phase: "error", cancel: () => { if (current()) show(null); } });
   }
 

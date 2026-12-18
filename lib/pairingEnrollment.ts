@@ -13,7 +13,7 @@ export type ProvisionedPhone = Readonly<Phone & {
 }>;
 
 export function enrollmentPort(session: PhoneSession, owner: AuthSessionSnapshot, key: ProvisionedPhone,
-  accept: () => void, retire: () => void): Delegation {
+  accept: () => void, retire: (failed: boolean) => void): Delegation {
   const { userId, tenantId, generation, token } = owner;
   const { deviceId, keyId, publicKey, signal: lifetime } = key;
   const controller = new AbortController();
@@ -26,11 +26,12 @@ export function enrollmentPort(session: PhoneSession, owner: AuthSessionSnapshot
         key.deviceId !== deviceId || key.keyId !== keyId || key.publicKey !== publicKey || key.signal !== lifetime)
       throw new Error("Inactive pairing");
   }
+  const revoke = () => retire(false);
   const abort = () => {
-    lifetime.removeEventListener("abort", retire);
+    lifetime.removeEventListener("abort", revoke);
     controller.abort();
   };
-  lifetime.addEventListener("abort", retire);
+  lifetime.addEventListener("abort", revoke);
   session.signal.addEventListener("abort", abort, { once: true });
 
   async function post<T>(path: string, body: object, fields: string[]): Promise<T> {
@@ -69,15 +70,15 @@ export function enrollmentPort(session: PhoneSession, owner: AuthSessionSnapshot
     async enroll(qrText, input, eligible) {
       const signature = await sign(input, eligible);
       if (!eligible()) throw new Error("Expired");
-      const result = await post<Phone>("enroll", { confirmed: true, qrText, deviceId, keyId, signature }, ["deviceId", "keyId"]);
+      const result = await post<Pick<Phone, "deviceId" | "keyId">>("enroll", { confirmed: true, qrText, deviceId, keyId, signature }, ["deviceId", "keyId"]);
       check();
       if (!eligible() || result.deviceId !== deviceId || result.keyId !== keyId) throw new Error("Enrollment rejected");
       enrolled = true;
       accept();
     },
-    dispose() {
+    dispose(failed) {
       controller.abort();
-      if (!enrolled) retire();
+      if (!enrolled) retire(failed);
     },
   };
 }
