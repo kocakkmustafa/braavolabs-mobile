@@ -207,3 +207,17 @@ it("reads both authenticated feeds without caching and never sends a policy upda
     vi.unstubAllGlobals();
   }
 });
+
+it("accepts the scheduled list contract without an optional trigger on either record", async () => {
+  const h = pauses();
+  const sample = { id: "p1", companyId: "c1", enabled: false,
+    scheduleRevision: "c28c4554-1ccf-4d3a-8f04-e53cd84eeec6", pauseReason: "consecutive_failures", failureThreshold: 4 };
+  h.api.listCompanies = async () => [{ ...alpha, id: "c1" }];
+  h.api.listPipelines = h.api.listScheduledPipelines = async () => [{ ...sample }];
+  await h.mount();
+  expect(h.text(reason)).toBeDefined();
+  h.api.listPipelines = async () => [{ ...sample, trigger: "WEBHOOK" }];
+  await h.refresh();
+  expect(h.text(reason)).toBeUndefined();
+  h.unmount();
+});

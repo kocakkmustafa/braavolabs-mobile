@@ -137,7 +137,9 @@ export function confirmedFailurePauses(jobs: Pipeline[], scheduled: Pipeline[]) 
     const entry = entries.get(id);
     if (!job || !entry || typeof id !== "string" || !id.trim() ||
         typeof job.companyId !== "string" || !job.companyId.trim() || entry.companyId !== job.companyId ||
-        job.trigger !== "SCHEDULED" || (entry.trigger !== undefined && entry.trigger !== "SCHEDULED") ||
+        // Membership in /pipelines/scheduled is authoritative when trigger is omitted.
+        (job.trigger !== undefined && job.trigger !== "SCHEDULED") ||
+        (entry.trigger !== undefined && entry.trigger !== "SCHEDULED") ||
         job.enabled !== false || entry.enabled !== false ||
         typeof job.scheduleRevision !== "string" || !revisionFormat.test(job.scheduleRevision) ||
         job.scheduleRevision !== entry.scheduleRevision ||
