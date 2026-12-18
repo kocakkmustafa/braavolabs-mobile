@@ -2,8 +2,8 @@ import { expect, it, vi } from "vitest";
 import { MemoryEdit } from "../components/MemoryEdit";
 import type { EditView } from "./memoryEdit";
 
-const ui = vi.hoisted(() => ({ value: "Original" }));
-vi.mock("react", () => ({ useState: () => [ui.value, (value: string) => { ui.value = value; }] }));
+const ui = vi.hoisted(() => ({ value: "Original", latest: { current: "Original" } }));
+vi.mock("react", () => ({ useRef: () => ui.latest, useState: () => [ui.value, (value: string) => { ui.value = value; }] }));
 vi.mock("react-native", () => ({ Text: "Text", View: "View", TextInput: "TextInput" }));
 vi.mock("../components/Button", () => ({ Button: "Button" }));
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
@@ -54,8 +54,19 @@ it("separates withdrawal, review, explicit decision and cancellation", () => {
 
 it("opens history separately and offers a proposal instead of immediate replacement", () => {
   const previous = vi.fn(), confirm = vi.fn(), cancel = vi.fn(), withdraw = vi.fn();
-  const draft = buttons({ stage: "draft", propose: vi.fn(), previous });
-  draft.find(b => b.children === "memory.previous").onPress();
+  ui.latest.current = ui.value = "Original";
+  const draft: EditView = { stage: "draft", propose: vi.fn(), previous };
+  const history = () => buttons(draft).find(b => b.children === "memory.previous");
+  const edit = render(draft).find(n => n.type === "TextInput").props.onChangeText;
+  const detached = history().onPress;
+  edit("Unsaved text");
+  detached();
+  expect(history().disabled).toBe(true);
+  expect(previous).not.toHaveBeenCalled();
+  expect(render(draft).find(n => n.type === "TextInput").props.value).toBe("Unsaved text");
+  edit("Original");
+  expect(history().disabled).toBe(false);
+  history().onPress();
   expect(previous).toHaveBeenCalledOnce();
   const state = { stage: "confirm", content: "Earlier text", action: "RESTORE", confirm, cancel } as const;
   expect(render(state).some(n => n.props.children === "Earlier text")).toBe(true);

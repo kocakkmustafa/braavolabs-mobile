@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { changed, type EditView } from "../lib/memoryEdit";
 import { useT } from "../lib/i18n";
@@ -7,17 +7,23 @@ import { Button } from "./Button";
 
 function Draft({ original, editor }: { original: string; editor: Extract<EditView, { stage: "draft" }> }) {
   const [text, setText] = useState(original);
+  const latest = useRef(original);
   const { colors } = useTheme();
   const t = useT();
   return (
     <View style={{ gap: 8 }}>
       <Text style={{ color: colors.textSecondary }}>{t("memory.editNote")}</Text>
-      <TextInput multiline value={text} onChangeText={setText} accessibilityLabel={t("memory.propose")}
+      <TextInput multiline value={text} onChangeText={value => { latest.current = value; setText(value); }} accessibilityLabel={t("memory.propose")}
         autoCorrect={false} spellCheck={false} autoComplete="off" importantForAutofill="no"
         style={{ color: colors.textPrimary, padding: 12, minHeight: 96, borderWidth: 1, borderColor: colors.textMuted, borderRadius: 10 }} />
       <Text style={{ color: colors.textSecondary }}>{text.length} / 8000</Text>
       <Button disabled={!changed(original, text)} onPress={() => editor.propose(text)}>{t("memory.propose")}</Button>
-      {editor.previous && <Button variant="ghost" onPress={editor.previous}>{t("memory.previous")}</Button>}
+      {editor.previous && (
+        <Button variant="ghost" disabled={text !== original}
+          onPress={() => { if (latest.current === original) editor.previous?.(); }}>
+          {t("memory.previous")}
+        </Button>
+      )}
     </View>
   );
 }
