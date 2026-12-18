@@ -672,6 +672,7 @@ const ja: Record<string, string> = {
   "memory.next": "次のページ",
   "memory.previous": "前の保存済みバージョン",
   "memory.restore": "このバージョンへの復元を提案",
+  "memory.candidates": "確認待ちのメモリ候補",
   "memory.saved": "保存済みのメモリ",
   "memory.empty": "保存済みのメモリはありません",
   "memory.scope": "会社のメモリ · 今後の回答",

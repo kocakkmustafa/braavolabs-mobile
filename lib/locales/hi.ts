@@ -669,6 +669,7 @@ const messages: Record<string, string> = {
   "memory.next": "अगला पृष्ठ",
   "memory.previous": "पिछला सहेजा गया संस्करण",
   "memory.restore": "इस संस्करण को पुनर्स्थापित करने का प्रस्ताव दें",
+  "memory.candidates": "समीक्षा के लिए यादें",
   "memory.saved": "सहेजी गई यादें",
   "memory.empty": "कोई याद सहेजी नहीं गई",
   "memory.scope": "कंपनी की मेमोरी · भविष्य के उत्तर",

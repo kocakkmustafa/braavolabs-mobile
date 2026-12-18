@@ -7,10 +7,13 @@ import { useTheme } from "../lib/useTheme";
 import type { MemoryChoice, MemoryCompany, MemoryReview } from "../lib/memoryConsent";
 import { Button } from "./Button";
 
-// Intentionally unprovided pending an authorized preview source.
 export const MemoryReviewContext = createContext<MemoryReview | null>(null);
 
-export function MemoryConsent({ company }: { company: MemoryCompany }) {
+export function MemoryConsent({ company, confirm, onDismiss }: {
+  company: MemoryCompany;
+  confirm?: (choice: MemoryChoice) => void;
+  onDismiss?: () => void;
+}) {
   const review = useContext(MemoryReviewContext);
   const navigation = useNavigation();
   const { colors } = useTheme();
@@ -18,7 +21,7 @@ export function MemoryConsent({ company }: { company: MemoryCompany }) {
   const generation = useAppStore(s => s.sessionGeneration);
   const [selection, setSelection] = useState<{ key: symbol; choice: MemoryChoice } | null>(null);
   const [dismissed, dismiss] = useState<symbol | null>(null);
-  const live = useRef<MemoryReview | null>(null);
+  const live = useRef<{ review: MemoryReview; choice: MemoryChoice | null } | null>(null);
   useLayoutEffect(() => {
     setSelection(null);
     if (!review) return;
@@ -27,13 +30,14 @@ export function MemoryConsent({ company }: { company: MemoryCompany }) {
       live.current = null;
       setSelection(null);
       dismiss(review.key);
+      onDismiss?.();
     };
     const state = review.read(getAuthSessionSnapshot(), company);
     if (!state || !navigation.isFocused() || AppState.currentState !== "active") {
       close();
       return;
     }
-    live.current = review;
+    live.current = { review, choice: null };
     const off = navigation.addListener("blur", close);
     const background = AppState.addEventListener("change", status => { if (status !== "active") close(); });
     const timer = setTimeout(close, state.remaining);
@@ -45,20 +49,22 @@ export function MemoryConsent({ company }: { company: MemoryCompany }) {
       background.remove();
       review.signal.removeEventListener("abort", close);
     };
-  }, [review, company, generation, navigation]);
+  }, [review, company, generation, navigation, onDismiss]);
 
   const current = review?.read(getAuthSessionSnapshot(), company);
   if (!review || !current || dismissed === review.key) return null;
   const { candidate } = current;
   const selected = selection?.key === review.key ? selection.choice : null;
   const choose = (choice: MemoryChoice | null) => {
-    if (live.current !== review || !navigation.isFocused() || AppState.currentState !== "active" ||
+    if (live.current?.review !== review || !navigation.isFocused() || AppState.currentState !== "active" ||
         !review.read(getAuthSessionSnapshot(), company)) return;
     if (choice === null) {
       review.cancel();
       setSelection(null);
       dismiss(review.key);
+      onDismiss?.();
     } else {
+      live.current.choice = choice;
       setSelection({ key: review.key, choice });
     }
   };
@@ -67,7 +73,7 @@ export function MemoryConsent({ company }: { company: MemoryCompany }) {
       <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontWeight: "600" }}>{t("memory.scope")}</Text>
       <Text style={{ color: colors.textSecondary }}>{candidate.companyName} · {candidate.companyId}</Text>
       <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{candidate.content}</Text>
-      <Text style={{ color: colors.textSecondary }}>{t("memory.localOnly")}</Text>
+      {!confirm && <Text style={{ color: colors.textSecondary }}>{t("memory.localOnly")}</Text>}
       <View accessibilityRole="radiogroup">
         {(["APPROVE", "REJECT"] as const).map(choice => (
           <Pressable key={choice} accessibilityRole="radio" accessibilityState={{ checked: selected === choice }}
@@ -79,6 +85,13 @@ export function MemoryConsent({ company }: { company: MemoryCompany }) {
         ))}
       </View>
       <Button variant="ghost" onPress={() => choose(null)}>{t("common.cancel")}</Button>
+      {confirm && selected && <Button onPress={() => {
+        if (live.current?.review !== review || live.current.choice !== selected ||
+            !navigation.isFocused() || AppState.currentState !== "active" ||
+            !review.read(getAuthSessionSnapshot(), company)) return;
+        live.current = null;
+        confirm(selected);
+      }}>{t("memory.confirmEdit")} · {t(selected === "APPROVE" ? "memory.allow" : "memory.decline")}</Button>}
     </View>
   );
 }

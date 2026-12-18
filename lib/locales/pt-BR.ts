@@ -672,6 +672,7 @@ const ptBR: Record<string, string> = {
   "memory.next": "Próxima página",
   "memory.previous": "Versão anterior salva",
   "memory.restore": "Propor restauração desta versão",
+  "memory.candidates": "Memórias para análise",
   "memory.saved": "Memórias salvas",
   "memory.empty": "Nenhuma memória salva",
   "memory.scope": "Memória da empresa · respostas futuras",

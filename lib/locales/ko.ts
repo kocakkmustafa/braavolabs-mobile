@@ -669,6 +669,7 @@ const messages: Record<string, string> = {
   "memory.next": "다음 페이지",
   "memory.previous": "이전 저장 버전",
   "memory.restore": "이 버전으로 복원 제안",
+  "memory.candidates": "검토 대기 중인 메모리 후보",
   "memory.saved": "저장된 메모리",
   "memory.empty": "저장된 메모리가 없습니다",
   "memory.scope": "회사 메모리 · 향후 답변",

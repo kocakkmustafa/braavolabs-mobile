@@ -153,3 +153,26 @@ it.each(["cancel", "account", "background", "blur", "expiry", "abort", "replacem
     expect(vi.getTimerCount()).toBe(0);
   },
 );
+
+it("requires a second press for the current selection and ignores stale or repeated confirmations", () => {
+  vi.useFakeTimers();
+  const confirm = vi.fn();
+  ui.source = memoryReview(response, scope());
+  const draw = () => {
+    ui.index = 0;
+    return MemoryConsent({ company, confirm })!.props.children;
+  };
+  const first = draw();
+  const cleanup = ui.effect();
+  expect(first[6]).toBeFalsy();
+  first[4].props.children[0].props.onPress();
+  const obsolete = draw()[6].props.onPress;
+  first[4].props.children[1].props.onPress();
+  obsolete();
+  expect(confirm).not.toHaveBeenCalled();
+  const press = draw()[6].props.onPress;
+  press();
+  press();
+  expect(confirm.mock.calls).toEqual([["REJECT"]]);
+  cleanup?.();
+});
