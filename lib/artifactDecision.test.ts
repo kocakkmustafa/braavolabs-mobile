@@ -1,0 +1,118 @@
+import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
+import { expect, it, vi } from "vitest";
+import { openArtifact, type ArtifactGrant } from "./artifactDecision";
+import fixture from "./artifact-review-v1.fixture.json";
+import receipts from "./auditReceipt.fixture.json";
+import type { Card } from "./artifactPreview";
+
+vi.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digestStringAsync: async (_: string, text: string) => createHash("sha256").update(text).digest("hex"),
+}));
+
+function setup(kind: "PLAN" | "SPEC" = "PLAN") {
+  const { preview, nowMs } = structuredClone(fixture);
+  preview.kind = kind;
+  const s = preview.signing;
+  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const view = new AbortController();
+  const origin = new AbortController();
+  const phone = new AbortController();
+  const session = { userId: s.userId, tenantId: s.tenantId, generation: 4, token: "synthetic" };
+  const owner = () => session;
+  const card: Card = { id: s.approvalId, runId: s.runId, type: kind, status: "PENDING" };
+  const receipt = { ...structuredClone(receipts.approved), decidedAtMs: nowMs + 1 };
+  const { actorRef, sessionRef, phoneSessionRef, deviceRef, scope } = receipt;
+  const post = vi.fn(async (path: string, _body: unknown, _signal: AbortSignal) =>
+    path === "/artifact-review/v1/preview" ? preview : receipt);
+  const confirmES256 = vi.fn(async (input: string) =>
+    sign("sha256", Buffer.from(input), { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url"));
+  const grant: ArtifactGrant = {
+    phone: { ...session, signal: phone.signal, credential: () => ({ deviceId: s.deviceId, keyId: s.keyId }),
+      enrolled: () => true, active: () => true, handle: () => null },
+    expected: { ...s, generation: 4, kind, revision: preview.revision, digest: preview.digest },
+    serverNowMs: nowMs, requestStarted: performance.now(), signal: origin.signal, post, confirmES256,
+    references: { actorRef, sessionRef, phoneSessionRef, deviceRef, ...scope },
+  };
+  return { publicKey, open: () => openArtifact(grant, card, owner, view.signal), post, confirmES256, receipt,
+    preview, session, view, origin, phone, card, grant };
+}
+
+it.each(["APPROVED", "REJECTED"] as const)("signs exact #638 %s bytes once and checks commit", async decision => {
+  const f = setup(decision === "APPROVED" ? "PLAN" : "SPEC");
+  f.receipt.decision = decision;
+  const review = await f.open();
+  const { signing: s, digest, revision, text } = f.preview;
+  expect(review?.preview.text).toBe(text);
+  expect(f.post.mock.calls[0].slice(0, 2)).toEqual(["/artifact-review/v1/preview", { approvalId: s.approvalId }]);
+  const first = review!.decide(decision);
+  expect(await review!.decide("REJECTED")).toBeNull();
+  expect(await first).toEqual({ decision, decidedAtMs: f.receipt.decidedAtMs });
+  const signature = await f.confirmES256.mock.results[0].value;
+  const protocol = "braavo.signed-approval";
+  const bytes = Buffer.from(JSON.stringify([protocol, 1, "ES256", s.tenantId, s.userId, s.deviceId, s.keyId,
+    s.sessionId, s.runId, s.approvalId, revision, s.actionHash, s.nonce, s.expiresAtMs, decision]));
+  expect(verify("sha256", bytes, { key: f.publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(signature, "base64url"))).toBe(true);
+  expect(f.post.mock.calls[1].slice(0, 2)).toEqual(["/artifact-review/v1/decide", {
+    approvalId: s.approvalId, confirmation: { version: "artifact-review.v1", complete: true, revision, digest,
+      decision, envelope: { protocol, version: 1, algorithm: "ES256", payload: { ...s, decision }, signature } },
+  }]);
+  expect(await f.open()).toBeNull();
+  expect(f.post).toHaveBeenCalledTimes(2);
+});
+
+it.each(["view", "origin", "phone", "session", "card", "signature"])("blocks stale signing on %s", async event => {
+  const f = setup();
+  const review = await f.open();
+  if (event === "signature") f.confirmES256.mockResolvedValueOnce("invalid");
+  const result = review!.decide("APPROVED");
+  if (event === "session") f.session.generation++;
+  if (event === "card") f.card.status = "REJECTED";
+  if (event === "origin" || event === "phone" || event === "view") f[event].abort();
+  expect(await result).toBeNull();
+  expect(f.post).toHaveBeenCalledTimes(1);
+});
+
+it.each(["reference", "time", "decision", "transport", "abort"])("never reports success on %s mismatch", async event => {
+  const f = setup();
+  const review = await f.open();
+  if (event === "reference") f.receipt.scope.actionRef = "a".repeat(32);
+  if (event === "time") f.receipt.decidedAtMs = fixture.nowMs - 1;
+  if (event === "decision") f.receipt.decision = "REJECTED";
+  if (event === "transport") f.post.mockRejectedValueOnce(new Error());
+  if (event === "abort") f.post.mockImplementationOnce(async () => { f.origin.abort(); return f.receipt; });
+  expect(await review!.decide("APPROVED")).toBeNull();
+  expect(await review!.decide("APPROVED")).toBeNull();
+  expect(f.post).toHaveBeenCalledTimes(2);
+});
+
+it("rejects substituted preview before signing", async () => {
+  const f = setup();
+  f.preview.text += "!";
+  expect(await f.open()).toBeNull();
+  expect(f.confirmES256).not.toHaveBeenCalled();
+});
+
+it("refuses timestamps outside the platform Date range", async () => {
+  const f = setup();
+  const expiresAtMs = 8_640_000_000_000_001;
+  Object.assign(f.grant, { serverNowMs: expiresAtMs - 10000 });
+  Object.assign(f.grant.expected, { expiresAtMs });
+  f.preview.signing.expiresAtMs = expiresAtMs;
+  expect(await f.open()).toBeNull();
+  expect(f.post).not.toHaveBeenCalled();
+});
+
+it("synchronously disables retained press callbacks during signing and after blur", async () => {
+  const f = setup();
+  const review = (await f.open())!;
+  const press = () => review.canSubmit() ? review.decide("APPROVED") : undefined;
+  const result = press();
+  expect(press()).toBeUndefined();
+  expect(await result).toBeTruthy();
+  expect(press()).toBeUndefined();
+  const g = setup();
+  const next = (await g.open())!;
+  g.view.abort();
+  expect(next.canSubmit()).toBe(false);
+});
