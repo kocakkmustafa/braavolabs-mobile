@@ -32,13 +32,15 @@ final class ShareViewController: UIViewController {
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
         let guide = view.safeAreaLayoutGuide
+        let transferHeight = transfer.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        transferHeight.priority = UILayoutPriority(999) // A hidden arranged view collapses to zero.
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: guide.topAnchor),
             stack.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
             stack.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 16),
             stack.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -16),
             cancel.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            transfer.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            transferHeight,
             action.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(cancelPreview),
