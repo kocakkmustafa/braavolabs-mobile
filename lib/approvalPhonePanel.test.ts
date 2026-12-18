@@ -66,9 +66,9 @@ it("aborts pending issuance on cancellation and never ends a replacement session
   expect(ui.start.mock.calls[0][1].aborted).toBe(true);
   await pending;
   expect(ui.stage).toBe("idle");
-  ui.session = {};
+  ui.session = { enrolled: () => false };
   const end = render()[1].props.onPress;
-  ui.session = {};
+  ui.session = { enrolled: () => false };
   end();
   expect(ui.end).not.toHaveBeenCalled();
   render()[1].props.onPress();

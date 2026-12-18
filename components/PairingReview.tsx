@@ -4,9 +4,11 @@ import { useFocusEffect, useNavigation } from "expo-router";
 import { createPairingScan, PAIRING_SCAN, type ScanStage } from "../lib/pairingScan";
 import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { PAIRING_INTAKE, pairingIntake } from "../lib/pairingIntake";
-import { reviewPairing, type Phone, type Delegation, type ReviewState } from "../lib/pairingReview";
+import { reviewPairing, type ReviewState } from "../lib/pairingReview";
 import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
+import { approvalPhone, useApprovalPhone } from "./ApprovalPhone";
+import type { ProvisionedPhone } from "../lib/pairingEnrollment";
 import { Button } from "./Button";
 
 // Older native builds have no ExpoCamera. Even importing its JS entry
@@ -22,9 +24,10 @@ const camera = loadScanner();
 const CameraView = camera?.CameraView;
 
 // Supplied only by the future authenticated key provider, never route params.
-export type ProvisionedPhone = Phone & { generation: number; delegation: Delegation };
+export type { ProvisionedPhone };
 
 export function PairingReview({ phone }: { phone: ProvisionedPhone }) {
+  const session = useApprovalPhone();
   const t = useT();
   const { colors } = useTheme();
   const navigation = useNavigation();
@@ -42,7 +45,7 @@ export function PairingReview({ phone }: { phone: ProvisionedPhone }) {
   }, []);
 
   useFocusEffect(useCallback(() => {
-    if (!PAIRING_INTAKE) return;
+    if (!PAIRING_INTAKE || !session || session.enrolled() || phone.signal.aborted) return;
     const owner = getAuthSessionSnapshot();
     const { userId, tenantId } = owner;
     if (!owner.token || !userId || !tenantId || owner.generation !== phone.generation) return;
@@ -59,10 +62,13 @@ export function PairingReview({ phone }: { phone: ProvisionedPhone }) {
       reset();
       const ticket = revision.current;
       const current = () => ticket === revision.current && navigation.isFocused() &&
-        AppState.currentState === "active" && isAuthSessionCurrent(owner);
+        AppState.currentState === "active" && isAuthSessionCurrent(owner) && session.active() && !phone.signal.aborted;
       setStart(() => () => {
         if (!current() || leave) return;
-        leave = reviewPairing(pairingIntake, { ...phone, userId, tenantId }, phone.delegation, current, state => {
+        const port = approvalPhone.pairing(session, phone);
+        if (!port) return;
+        const { deviceId, keyId, publicKey } = phone;
+        leave = reviewPairing(pairingIntake, { deviceId, keyId, publicKey, userId, tenantId }, port, current, state => {
           if (!current()) return;
           stopScan();
           waiting.current = state?.paste ? state : null;
@@ -89,7 +95,7 @@ export function PairingReview({ phone }: { phone: ProvisionedPhone }) {
       else { reset(); setStart(null); }
     });
     return () => { unsubscribe(); sub.remove(); reset(); setStart(null); };
-  }, [phone, navigation, stopScan]));
+  }, [phone, navigation, stopScan, session]));
 
   function launch(target: ReviewState) {
     if (!camera || !CameraView || !PAIRING_SCAN || !target.paste || waiting.current !== target || scanner.current) return;
@@ -112,7 +118,7 @@ export function PairingReview({ phone }: { phone: ProvisionedPhone }) {
     void ticket.start();
   }
 
-  if (!start) return null;
+  if (!start || !session?.active() || session.enrolled() || phone.signal.aborted) return null;
   if (!view) return <Button variant="ghost" onPress={start}>{t("pair.start")}</Button>;
   const message = view.phase === "waiting" ? t("pair.waiting") : view.phase === "checking" ? t("common.loading")
     : view.phase === "error" ? t("common.error") : view.phase === "consent" ? t("pair.consent") : t("pair.compare");
@@ -157,6 +163,7 @@ export function PairingReview({ phone }: { phone: ProvisionedPhone }) {
         </Text>
       )}
       <Button variant="ghost" onPress={view.cancel}>{view.phase === "compare" || view.phase === "checking" ? t("pair.close") : t("common.cancel")}</Button>
+      {view.enroll && <Button variant="primary" onPress={view.enroll}>{t("pair.enroll")}</Button>}
       {view.confirm && <Button variant="primary" onPress={view.confirm}>{t("pair.send")}</Button>}
     </View>
   );

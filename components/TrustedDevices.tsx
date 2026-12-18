@@ -17,7 +17,7 @@ export function TrustedDevices({ generation, phone }: { generation: number; phon
     <>
       {PHONE_APPROVAL_SESSIONS && APPROVAL_PUSH_DETAIL &&
         <ApprovalPhonePanel key={`approval-phone-${generation}`} generation={generation} />}
-      {phone?.generation === generation && <PairingReview key={generation} phone={phone} />}
+      {PHONE_APPROVAL_SESSIONS && APPROVAL_PUSH_DETAIL && phone?.generation === generation && <PairingReview key={generation} phone={phone} />}
       <Panel key={`devices-${generation}`} generation={generation} />
     </>
   );

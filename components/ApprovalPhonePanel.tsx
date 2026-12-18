@@ -44,7 +44,7 @@ export function ApprovalPhonePanel({ generation }: { generation: number }) {
   }
   if (session) return (
     <View style={{ gap: 10 }}>
-      <Text style={{ color: colors.textPrimary }}>{t("pair.phoneActive")}</Text>
+      <Text style={{ color: colors.textPrimary }}>{session.enrolled() ? t("pair.enrolled") : t("pair.phoneActive")}</Text>
       <Button variant="ghost" onPress={() => { if (approvalPhone.read() === session) approvalPhone.end(); }}>
         {t("pair.close")}
       </Button>

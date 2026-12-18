@@ -59,7 +59,7 @@ beforeEach(() => {
   ui.push.mockReset();
   ui.owner = { userId: "u", tenantId: "t", generation: 1, token: "synthetic" };
   ui.lifetime = new AbortController();
-  ui.phone = { userId: "u", tenantId: "t", generation: 1, active: () => true, signal: ui.lifetime.signal, handle: () => null };
+  ui.phone = { userId: "u", tenantId: "t", generation: 1, active: () => true, enrolled: () => true, signal: ui.lifetime.signal, handle: () => null };
   ui.verify.mockReset().mockResolvedValue({ approvalId: "a", runId: "r", companyId: "c", pipelineId: "p" });
   ui.tap = bindApprovalTap("a", ui.owner);
 });

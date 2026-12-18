@@ -212,6 +212,8 @@ const messages: Record<string, string> = {
   "pair.compare": "在电脑上逐组对比。仅当全部一致时才在电脑上批准。手机尚未注册。",
   "pair.phoneVerify": "验证密码以接收审批通知",
   "pair.phoneActive": "手机会话最长有效 5 分钟。仍需配对。",
+  "pair.enroll": "已在电脑上批准。注册手机",
+  "pair.enrolled": "手机已在本次会话中注册",
   "pair.close": "在手机上关闭",
   "devices.list": "查看受信任的设备",
   "devices.identity": "设备 {device} · 密钥 {key}",
