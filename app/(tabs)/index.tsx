@@ -53,7 +53,6 @@ import { initials } from "../../lib/format";
 import { approvalAmount } from "../../lib/inboxModel";
 import {
   approvalActionLabel,
-  decideFailureKind,
   homeExpiryKey,
   homeApprovalCards,
   homeCardMode,
@@ -581,14 +580,13 @@ export default function DashboardScreen() {
   // or slower dashboard requests finish.
   const runLinks = useRef<Run[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [approvalStale, setApprovalStale] = useState(false);
   const approvalLinks = useRef<Approval[]>([]);
   const publishApprovals = useCallback((rows: Approval[]) => {
     approvalLinks.current = rows;
     setApprovals(rows);
   }, []);
 
-  // BRA-539 (flag on): ids the server closed with a 409 "Approval expired"; the 15 s poll must not reopen them.
-  const closed = useRef({ generation: sessionGeneration, ids: new Set<string>() });
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -604,18 +602,22 @@ export default function DashboardScreen() {
   // dashboard card must not debit a spend or stop a run silently.
   const cards = loaded && approvals.length && approvalGeneration === sessionGeneration
     ? homeApprovalCards(approvals, Date.now(), 3) : [];
-  const { prepareDecision, reconcile, pendingOnly } = useTabApprovalDecision(cards.map(c => c.approval), {
-    onSettled: (id) => publishApprovals(approvalLinks.current.filter((a) => a.id !== id)),
+  const onBackground = useCallback(() => {
+    approvalSeq.current++;
+    publishApprovals([]);
+    setLockSample(null);
+  }, [publishApprovals]);
+  const { prepareDecision, reconcile, pendingOnly } = useTabApprovalDecision(approvalStale ? [] : cards.map(c => c.approval), {
+    onBackground,
+    onSettled: (id, expired) => publishApprovals(expired
+      ? approvalLinks.current.map(a => a.id === id ? { ...a, status: "EXPIRED" as const } : a)
+      : approvalLinks.current.filter(a => a.id !== id)),
     onBlocked: (reason) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
     },
-    onError: (e, id) => {
-      if (DECISION_QUEUE_V2 && decideFailureKind(e) === "expired") {
-        if (closed.current.generation !== sessionGeneration) closed.current = { generation: sessionGeneration, ids: new Set() };
-        closed.current.ids.add(id);
-        publishApprovals(approvalLinks.current.map((a) => (a.id === id ? { ...a, status: "EXPIRED" as const } : a)));
-      }
+    onError: (e) => {
+      void fetchAll().catch(() => { /* retain the dashboard error state */ });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       // BRA-322 (any flag state): the server's 409 answers become one clear message; anything else keeps its own text.
       const failureKey = homeDecideErrorKey(e);
@@ -675,18 +677,19 @@ export default function DashboardScreen() {
         .listApprovals(token, "PENDING")
         .then((list) => {
           if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return false;
-          const pending = pendingOnly(list ?? []);
-          const rows = DECISION_QUEUE_V2 ? pending.map((a) => (closed.current.generation === sessionGeneration && closed.current.ids.has(a.id) ? { ...a, status: "EXPIRED" as const } : a)) : pending;
+          const rows = pendingOnly(list ?? []);
           reconcile(homeApprovalCards(rows, Date.now(), 3).map(c => c.approval));
+          setApprovalStale(false);
           publishApprovals(rows);
           setApprovalGeneration(sessionGeneration);
           return true;
         })
         .catch((error: unknown) => {
           invalidateLockSample();
-          if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration && approvalAccessDenied(error)) {
+          if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration) {
             reconcile([]);
-            publishApprovals([]);
+            setApprovalStale(true);
+            if (approvalAccessDenied(error)) publishApprovals([]);
           }
           return false;
         }),
@@ -989,7 +992,7 @@ export default function DashboardScreen() {
             <SectLabel dotStatus="running">{t("dashboard.awaitingYou")}</SectLabel>
             {cards.map(({ approval: appr, kind: rawKind, serverExpired, clockExpired }) => {
               const flags = { serverExpired, clockExpired, v2: DECISION_QUEUE_V2 };
-              const kind = homeCardMode(rawKind, flags);
+              const kind = approvalStale ? "open" : homeCardMode(rawKind, flags);
               return (
                 <ApprovalCard
                   key={appr.id}

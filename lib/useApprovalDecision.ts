@@ -1,3 +1,4 @@
+import { decideFailureKind } from "./decisionQueue";
 import { useCallback, useEffect, useMemo } from "react";
 import type { createTabDecisions } from "./tabDecisions";
 import { parseApprovalDecision, type ApprovalDecision } from "./approvalDecision";
@@ -13,7 +14,7 @@ interface Options<Session> extends DecisionFeedback {
 export interface DecisionFeedback {
   onBusy?: (id: string, busy: boolean) => void;
   /** Retire pending rows for the same owner, even after leaving the tab. */
-  onSettled?: (id: string) => void;
+  onSettled?: (id: string, expired: boolean) => void;
   onCommit?: (id: string) => void;
   onSuccess?: (decision: ApprovalDecision) => void;
   onBlocked: (reason?: string) => void;
@@ -54,7 +55,14 @@ export function useApprovalDecision<Session>(options: Options<Session>) {
       if (outcome.claimFailed) callbacks.onBlocked(outcome.error);
       else callbacks.onSuccess?.(decision);
     } catch (error) {
-      if (eligible()) callbacks.onError(error, id);
+      // #635 may reject the pending row before the hourly sweep updates lists.
+      const failure = decideFailureKind(error);
+      const notify = eligible();
+      if (failure !== "other" && callbacks.isSessionCurrent(scope.owner)) {
+        if (callbacks.shared) callbacks.shared.commit(id, failure === "expired");
+        else scope.settled.add(id);
+      }
+      if (notify) callbacks.onError(error, id);
     } finally {
       scope.inFlight.delete(id);
       if (current()) callbacks.onBusy?.(id, false);

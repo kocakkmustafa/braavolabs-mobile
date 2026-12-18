@@ -88,9 +88,6 @@ export default function ApprovalsScreen() {
   useEffect(() => { setReceipts({}); }, [sessionGeneration]);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<{ generation: number; id: string } | null>(null);
-  // BRA-539: approvals the server closed with a 409 "Approval expired" in this session (flag on only).
-  const [closed, setClosed] = useState<{ generation: number; ids: string[] } | null>(null);
-  const closedIds = closed?.generation === sessionGeneration ? closed.ids : [];
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>("APPROVED");
   const [historyState, setHistory] = useState<Load<Approval[], HistoryCursor> & { generation?: number }>({ status: "loading" });
@@ -170,16 +167,23 @@ export default function ApprovalsScreen() {
   }, [token, sessionGeneration, tab, navigation]);
 
   // Flag on: a server-expired card is not waiting for anyone, so it is not in the tab count.
-  const isClosed = (a: Approval) => a.status === "EXPIRED" || closedIds.includes(a.id);
+  const isClosed = (a: Approval) => a.status === "EXPIRED";
   // One predicate feeds the tab count and the header total; flag off keeps every row as before.
   const skip = DECISION_QUEUE_V2 ? isClosed : undefined;
   const pendingCount = groups.status === "ready" ? countApprovals(groups.data, skip) : undefined;
   const allPending = groups.status === "ready" ? groups.data.flatMap((g) => g.approvals).filter((a) => !skip?.(a)) : [];
 
+  const onBackground = useCallback(() => {
+    groupsSeq.current++;
+    setGroups({ status: "loading" });
+  }, []);
   const { prepareDecision, reconcile, pendingOnly } = useTabApprovalDecision(tab === "needs_approval" ? allPending : [], {
     onBusy: (id, active) => setBusy(previous => active ? { id, generation: sessionGeneration } : previous?.id === id ? null : previous),
-    onSettled: (id) => {
-      setGroups((p) => (p.status === "ready" ? { ...p, data: removeApproval(p.data, id) } : p));
+    onBackground,
+    onSettled: (id, expired) => {
+      setGroups((p) => (p.status === "ready" ? { ...p, data: expired
+        ? p.data.map(g => ({ ...g, approvals: g.approvals.map(a => a.id === id ? { ...a, status: "EXPIRED" as const } : a) }))
+        : removeApproval(p.data, id) } : p));
     },
     onCommit: () => { void loadRuns(tab, null); },
     onSuccess: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); },
@@ -187,10 +191,7 @@ export default function ApprovalsScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
     },
-    onError: (e, id) => {
-      if (DECISION_QUEUE_V2 && decideFailureKind(e) === "expired") {
-        setClosed(previous => ({ generation: sessionGeneration, ids: [...(previous?.generation === sessionGeneration ? previous.ids : []), id] }));
-      }
+    onError: (e) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       // BRA-241 PR-2 (flag on): the server's 409 answers become one clear message; anything else keeps its own text.
       const failureKey = DECISION_QUEUE_V2 ? decideFailureKey(decideFailureKind(e)) : null;
@@ -237,7 +238,7 @@ export default function ApprovalsScreen() {
       });
     } catch (error) {
       if (seq !== groupsSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
-      if (approvalAccessDenied(error)) {
+      if (!cursor || approvalAccessDenied(error)) {
         retireHistory();
         reconcile([]);
         setGroups({ status: "error" });
@@ -455,7 +456,7 @@ export default function ApprovalsScreen() {
                     {g.approvals.map((a) => {
                       // BRA-241 PR-2: flag off = the PR-1 card; on = remaining time, and no decision once it expired.
                       // Only the server (status EXPIRED, or a 409 on a decision) closes it; the phone clock only warns.
-                      const expiry: ApprovalExpiry = DECISION_QUEUE_V2 ? (closedIds.includes(a.id) ? { kind: "server-expired" } : approvalExpiry(a, Date.now())) : NO_EXPIRY;
+                      const expiry: ApprovalExpiry = DECISION_QUEUE_V2 ? approvalExpiry(a, Date.now()) : NO_EXPIRY;
                       const decidable = expiry.kind !== "server-expired";
                       return (
                         <ApprovalCard
