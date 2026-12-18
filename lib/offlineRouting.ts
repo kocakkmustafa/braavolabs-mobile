@@ -55,6 +55,7 @@ const INFRA_MUTATIONS = new Set([
   "DELETE /devices/push-session",
   "PATCH /devices/push-token/locale",
   "PATCH /devices/notification-prefs",
+  "POST /devices/notification-test",
   "POST /users/me/ai-consent",
   "POST /users/me/report-content",
   "POST /users/me/export/page", // Read only. Keep the cursor out of the URL.
