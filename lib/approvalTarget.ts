@@ -87,14 +87,15 @@ function matchesRun(row: Approval, run: RunEvidence, tenantId: string) {
 
 type TargetReads = Pick<typeof import("./api").api, "me" | "listApprovalsPage" | "getRun">;
 
-export async function readApprovalTarget(id: string, owner: AuthSessionSnapshot, api: TargetReads, current: () => boolean) {
+export async function readApprovalTarget(id: string, owner: AuthSessionSnapshot, api: TargetReads, current: () => boolean,
+  accepts?: (row: Approval) => boolean) {
   const { token, tenantId, userId } = owner;
   if (!token || !tenantId || !userId || !validTarget(id) || !current()) return null;
   const me = await api.me(token);
   if (!current() || me?.id !== userId || me.tenant?.id !== tenantId) return null;
   const row = await findApprovalTarget(id, (status, cursor) =>
     api.listApprovalsPage(token, status, cursor, 100), current);
-  if (!row || !current()) return null;
+  if (!row || !current() || (accepts && !accepts(row))) return null;
   const run = await api.getRun(token, row.runId);
   return current() && matchesRun(row, run, tenantId) ? row : null;
 }

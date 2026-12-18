@@ -1,0 +1,65 @@
+import type { AuthSessionSnapshot } from "./api";
+import type { Approval } from "./inboxModel";
+import { readApprovalTarget, validTarget } from "./approvalTarget";
+
+// Supplied only by the pairing session owner. Its lifetime ends on revocation,
+// expiry or replacement. Never derive a phone credential from the push or JWT.
+export type PhoneSession = Readonly<{
+  userId: string;
+  tenantId: string;
+  generation: number;
+  signal: AbortSignal;
+  handle: () => string | null;
+}>;
+
+export function phoneMatches(phone: PhoneSession | null, owner: AuthSessionSnapshot): phone is PhoneSession {
+  return !!phone && phone.signal.aborted === false && !!owner.token && !!owner.userId && !!owner.tenantId &&
+    phone.userId === owner.userId && phone.tenantId === owner.tenantId && phone.generation === owner.generation;
+}
+
+type Recipient = { approvalId: string; runId: string; pipelineId: string; companyId: string };
+
+function exactRecipient(raw: unknown, id: string): raw is Recipient {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).length !== 4) return false;
+  const data = raw as Record<string, unknown>;
+  return data.approvalId === id && ["approvalId", "runId", "pipelineId", "companyId"].every(key =>
+    Object.prototype.hasOwnProperty.call(data, key) && validTarget(data[key]));
+}
+
+function agrees(scope: Recipient, row: Approval) {
+  return row.status === "PENDING" && row.id === scope.approvalId && row.runId === scope.runId &&
+    row.run?.id === scope.runId && row.run.pipeline?.id === scope.pipelineId &&
+    row.run.pipeline.company?.id === scope.companyId;
+}
+
+type Reads = Parameters<typeof readApprovalTarget>[2] & {
+  approvalRecipient: (token: string, id: string, handle: string, signal: AbortSignal) => Promise<unknown>;
+};
+
+// The server alone proves the original recipient. Recheck after pagination
+// and on explicit open, since the grant can expire during either interval.
+export async function verifyRecipient(id: string, owner: AuthSessionSnapshot, api: Reads,
+  phone: PhoneSession | null, current: () => boolean, row?: Approval) {
+  if (!validTarget(id) || !owner.token || !phoneMatches(phone, owner) || !current()) return null;
+  try {
+    const handle = phone.handle();
+    if (typeof handle !== "string" || !/^[a-f0-9]{64}$/.test(handle) || handle === owner.token ||
+        !current() || phone.signal.aborted) return null;
+    const proof = await api.approvalRecipient(owner.token, id, handle, phone.signal);
+    return current() && phoneMatches(phone, owner) && exactRecipient(proof, id) &&
+      (!row || agrees(proof, row)) ? proof : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function readRecipientTarget(id: string, owner: AuthSessionSnapshot, api: Reads,
+  phone: PhoneSession | null, current: () => boolean) {
+  const active = () => current() && phoneMatches(phone, owner);
+  const scope = await verifyRecipient(id, owner, api, phone, active);
+  if (!scope || !active()) return null;
+  const row = await readApprovalTarget(id, owner, api, active, target => agrees(scope, target));
+  if (!row || !agrees(scope, row) || !active()) return null;
+  const confirmed = await verifyRecipient(id, owner, api, phone, active, row);
+  return confirmed && active() ? row : null;
+}

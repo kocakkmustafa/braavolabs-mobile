@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { api, setApiRefreshHook, setAuthSessionAccessor } from "./api";
+import { readRecipientTarget, type PhoneSession } from "./approvalRecipient";
+import { APPROVAL_PUSH_DETAIL } from "./approvalTarget";
+
+vi.mock("./i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
+const owner = { userId: "u1", tenantId: "t1", token: "synthetic", generation: 3 };
+const proof = { approvalId: "a1", runId: "r1", pipelineId: "p1", companyId: "c1" };
+const row = { id: "a1", type: "SPEND", runId: "r1", status: "PENDING",
+  run: { id: "r1", pipeline: { id: "p1", company: { id: "c1" } } },
+  description: "Projected only", metadata: {}, amountUsd: "3", createdAt: "2026-01-01T00:00:00Z" };
+const run = { id: "r1", pipelineId: "p1", pipeline: { id: "p1", companyId: "c1", company: { id: "c1", tenantId: "t1" } },
+  approvals: [{ id: "a1", type: "SPEND", runId: "r1", status: "PENDING", tenantId: "t1" }] };
+const send = vi.fn<typeof fetch>();
+const reply = (data: unknown, status = 200) => send.mockResolvedValueOnce(Response.json(data, { status }));
+function scope() {
+  reply({ id: "u1", tenant: { id: "t1" } });
+  reply([row]);
+  reply(run);
+}
+const handle = "b".repeat(64);
+let phone: PhoneSession;
+let controller: AbortController;
+let account = { ...owner };
+const current = () => owner.userId === account.userId && owner.tenantId === account.tenantId &&
+  owner.generation === account.generation && owner.token === account.token;
+const load = () => readRecipientTarget("a1", owner, api, phone, current);
+
+beforeEach(() => {
+  account = { ...owner };
+  controller = new AbortController();
+  phone = { userId: "u1", tenantId: "t1", generation: 3, signal: controller.signal, handle: () => handle };
+  send.mockReset().mockRejectedValue(new Error("Unexpected request"));
+  vi.stubGlobal("fetch", send);
+  setAuthSessionAccessor(() => account);
+});
+afterEach(() => {
+  setApiRefreshHook(null);
+  setAuthSessionAccessor(null);
+  vi.unstubAllGlobals();
+});
+
+it("reads a pending card only between two exact recipient proofs", async () => {
+  expect(APPROVAL_PUSH_DETAIL).toBe(false);
+  reply(proof); scope(); reply(proof);
+  expect(await load()).toEqual(row);
+  const path = "/approvals/a1/recipient";
+  expect(send.mock.calls.map(([url]) => String(url).split("/api/v1")[1])).toEqual([
+    path, "/users/me", "/approvals?status=PENDING&limit=100", "/runs/r1", path,
+  ]);
+  for (const [url, options] of send.mock.calls) {
+    expect(String(url)).not.toContain(handle);
+    expect(options?.body).toBeUndefined();
+    expect(options?.cache).toBe("no-store");
+    expect(options?.method ?? "GET").toBe("GET");
+    const headers = new Headers(options?.headers);
+    expect(headers.get("authorization")).toBe("Bearer synthetic");
+    const recipient = String(url).endsWith(path);
+    expect(headers.get("X-Braavo-Pairing-Handle")).toBe(recipient ? handle : null);
+    if (recipient) expect(options?.redirect).toBe("error");
+  }
+});
+
+it.each([{ tenantId: "other" }, { userId: "other" }, { generation: 2 }, { handle: () => null },
+  { handle: () => owner.token }, { handle: () => " " }, { handle: () => { throw new Error("expired"); } }])(
+  "never dispatches with missing or foreign phone authority %#", async change => {
+    phone = { ...phone, ...change };
+    expect(await load()).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+it.each([null, [], {}, { ...proof, approvalId: "other" }, { ...proof, companyId: "../x" },
+  { ...proof, runId: null }, { ...proof, pipelineId: ["p1"] }, { ...proof, extra: true }])(
+  "rejects malformed proof before listing approvals %#", async data => {
+    reply(data);
+    expect(await load()).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+it.each(["companyId", "pipelineId", "runId"])("does not fetch a run on %s mismatch", async key => {
+  reply({ ...proof, [key]: "other" }); scope();
+  expect(await load()).toBeNull();
+  expect(send).toHaveBeenCalledTimes(3);
+});
+
+it.each(["companyId", "pipelineId", "runId", "approvalId"])("rejects changed %s on final read", async key => {
+  reply(proof); scope(); reply({ ...proof, [key]: "other" });
+  expect(await load()).toBeNull();
+  expect(send).toHaveBeenCalledTimes(5);
+});
+
+it.each([201, 302, 401, 403, 404, 500, 0])("never retries or falls back after recipient failure %i", async status => {
+  const refresh = vi.fn(async () => "rotated");
+  setApiRefreshHook(refresh);
+  if (status) reply({}, status);
+  else send.mockRejectedValueOnce(new Error("offline"));
+  expect(await load()).toBeNull();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each(["revoked", "generation", "token", "user", "tenant", "404"])("suppresses late proof after %s", async cause => {
+  reply(proof); scope();
+  send.mockImplementationOnce(async () => {
+    if (cause === "revoked") controller.abort();
+    if (cause === "generation") account.generation++;
+    if (cause === "token") account.token = "rotated";
+    if (cause === "tenant") account.tenantId = "other";
+    if (cause === "user") account.userId = "other";
+    return Response.json(proof, { status: cause === "404" ? 404 : 200 });
+  });
+  expect(await load()).toBeNull();
+  expect(send).toHaveBeenCalledTimes(5);
+});
+
+it("does not open an expired record under a pending-only binding", async () => {
+  reply(proof); reply({ id: "u1", tenant: { id: "t1" } }); reply([]); reply([{ ...row, status: "EXPIRED" }]);
+  expect(await load()).toBeNull();
+  expect(send).toHaveBeenCalledTimes(4);
+});
+
+it("never submits a request for a retired phone session", async () => {
+  controller.abort();
+  expect(await load()).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("cannot substitute the access token even when it looks like a phone handle", async () => {
+  expect(await readRecipientTarget("a1", { ...owner, token: handle }, api, phone, () => true)).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("does not read the profile when the account changes during the first proof", async () => {
+  send.mockImplementationOnce(async () => {
+    account.userId = "other";
+    return Response.json(proof);
+  });
+  expect(await load()).toBeNull();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each(["1", "true"])("rejects the redirect-unsafe RN fallback %s", async value => {
+  vi.stubEnv("EXPO_PUBLIC_USE_RN_FETCH", value);
+  try {
+    expect(await load()).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

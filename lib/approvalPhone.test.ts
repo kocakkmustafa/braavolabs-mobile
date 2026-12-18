@@ -1,0 +1,98 @@
+import { beforeEach, afterEach, expect, it, vi } from "vitest";
+import { createApprovalPhone, PHONE_APPROVAL_SESSIONS } from "./approvalPhone";
+import { setApiRefreshHook } from "./api";
+
+vi.mock("./i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
+const send = vi.fn<typeof fetch>();
+const handle = "a".repeat(64);
+const form = () => new AbortController();
+function setup() {
+  const owner = { token: "test-only", generation: 1, tenantId: "t", userId: "u" };
+  let changed = () => {};
+  const phone = createApprovalPhone(() => ({ ...owner }), fn => { changed = fn; return () => { changed = () => {}; }; });
+  return { phone, owner, change: () => changed() };
+}
+beforeEach(() => {
+  vi.useFakeTimers();
+  send.mockReset().mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", send);
+});
+afterEach(() => {
+  vi.unstubAllGlobals(); vi.useRealTimers(); setApiRefreshHook(null);
+});
+
+it("requires deliberate phone issuance and charges network time against the five minutes", async () => {
+  expect(PHONE_APPROVAL_SESSIONS).toBe(false);
+  const { phone } = setup();
+  const screen = form();
+  expect(phone.read()).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+  send.mockImplementationOnce(async () => {
+    vi.advanceTimersByTime(1000);
+    return Response.json({ handle }, { status: 201 });
+  });
+  expect(await phone.start("synthetic", screen.signal)).toBe(true);
+  screen.abort();
+  const session = phone.read()!;
+  expect(session.handle()).toBe(handle);
+  expect(JSON.stringify(session)).not.toContain(handle);
+  const [url, options] = send.mock.calls[0];
+  expect(String(url)).toMatch(/\/auth\/pairing-session$/);
+  expect(options).toMatchObject({ method: "POST", cache: "no-store", redirect: "error" });
+  expect(JSON.parse(String(options?.body))).toEqual({ side: "phone", password: "synthetic" });
+  expect(new Headers(options?.headers).get("authorization")).toBe("Bearer test-only");
+  vi.advanceTimersByTime(298999);
+  expect(phone.read()).toBe(session);
+  vi.advanceTimersByTime(1);
+  expect(session.handle()).toBeNull();
+  expect(session.signal.aborted).toBe(true);
+  expect(phone.read()).toBeNull();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each([200, 400, 401, 403, 404, 429, 503])("does not retry or retain credentials after status %i", async status => {
+  const { phone } = setup();
+  const refresh = vi.fn();
+  setApiRefreshHook(refresh);
+  send.mockResolvedValueOnce(Response.json({ handle }, { status }));
+  expect(await phone.start("synthetic", form().signal)).toBe(false);
+  expect(refresh).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(phone.read()).toBeNull();
+});
+
+it.each([{}, { handle: "short" }, { handle, extra: true }, { handle: handle.toUpperCase() }])(
+  "rejects an unexpected issuance body %#", async data => {
+    const { phone } = setup();
+    send.mockResolvedValueOnce(Response.json(data, { status: 201 }));
+    expect(await phone.start("synthetic", form().signal)).toBe(false);
+    expect(phone.read()).toBeNull();
+  });
+
+it.each(["userId", "tenantId", "token", "generation", "end"])("retires an issued handle on %s", async field => {
+  const { phone, owner, change } = setup();
+  send.mockResolvedValueOnce(Response.json({ handle }, { status: 201 }));
+  await phone.start("synthetic", form().signal);
+  const session = phone.read()!;
+  if (field === "end") phone.end();
+  else Object.assign(owner, { [field]: field === "generation" ? 2 : "new" });
+  change();
+  expect(phone.read()).toBeNull();
+  expect(session.handle()).toBeNull();
+  expect(session.signal.aborted).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("prevents duplicate submits and ignores delayed success after cancellation", async () => {
+  const { phone } = setup();
+  const screen = form();
+  let finish!: (response: Response) => void;
+  send.mockImplementationOnce(() => new Promise(done => { finish = done; }));
+  const pending = phone.start("synthetic", screen.signal);
+  expect(await phone.start("synthetic", screen.signal)).toBe(false);
+  screen.abort();
+  finish(Response.json({ handle }, { status: 201 }));
+  expect(await pending).toBe(false);
+  expect(phone.read()).toBeNull();
+  expect(send).toHaveBeenCalledTimes(1);
+});

@@ -1,0 +1,75 @@
+import { apiFetch, type AuthSessionSnapshot } from "./api";
+import type { PhoneSession } from "./approvalRecipient";
+
+export const PHONE_APPROVAL_SESSIONS = false;
+const MAX_AGE = 300_000;
+
+export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscribe: (change: () => void) => () => void) {
+  let session: PhoneSession | null = null;
+  let stop: (() => void) | null = null;
+  const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach(fn => fn());
+
+  async function start(password: string, lifetime: AbortSignal) {
+    const owner = getOwner();
+    const { userId, tenantId, token, generation } = owner;
+    if (stop || lifetime.aborted || !password || !token || !userId || !tenantId ||
+        !Number.isSafeInteger(generation) || process.env.EXPO_PUBLIC_MOCK === "1") return false;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let secret: string | null = null;
+    const started = performance.now();
+    const elapsed = () => Math.ceil(performance.now() - started);
+    const valid = () => {
+      const live = getOwner();
+      const age = elapsed();
+      return !signal.aborted && live.userId === userId && live.tenantId === tenantId &&
+        live.token === token && live.generation === generation && age >= 0 && age < MAX_AGE;
+    };
+    function close() {
+      if (signal.aborted) return;
+      secret = null;
+      stop = null;
+      session = null;
+      clearTimeout(timer);
+      unsubscribe();
+      lifetime.removeEventListener("abort", close);
+      controller.abort();
+      notify();
+    }
+    stop = close;
+    const timer = setTimeout(close, MAX_AGE);
+    const unsubscribe = subscribe(() => { if (!valid()) close(); });
+    lifetime.addEventListener("abort", close);
+    try {
+      const response = await apiFetch<unknown>("/auth/pairing-session", {
+        token, method: "POST", body: JSON.stringify({ side: "phone", password }), signal,
+        expectedStatus: 201, cache: "no-store", redirect: "error", skipAuthRefresh: true,
+      });
+      const handle = (response as { handle?: unknown } | null)?.handle;
+      if (!valid() || !response || typeof response !== "object" || Object.keys(response).length !== 1 ||
+          typeof handle !== "string" || !/^[a-f0-9]{64}$/.test(handle) || handle === token) {
+        close();
+        return false;
+      }
+      // The form lifetime covers issuance only. The session must predate
+      // enrollment and the push. Never issue another session from a tap.
+      lifetime.removeEventListener("abort", close);
+      secret = handle;
+      session = Object.freeze({ userId, tenantId, generation, signal, handle: () => valid() ? secret : null });
+      notify();
+      return true;
+    } catch {
+      close();
+      return false;
+    }
+  }
+
+  return {
+    start, end: () => stop?.(), read: () => session,
+    subscribe(fn: () => void) {
+      listeners.add(fn);
+      return () => { listeners.delete(fn); };
+    },
+  };
+}

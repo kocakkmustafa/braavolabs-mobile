@@ -130,6 +130,8 @@ assertApiBaseTrusted(API_BASE, {
 const REQUEST_TIMEOUT_MS = 12_000;
 
 export interface FetchOptions extends RequestInit {
+  /** Credential exchanges require the exact success status and no redirects. */
+  expectedStatus?: number;
   token?: string | null;
   /** Override the global timeout for this call. */
   timeoutMs?: number;
@@ -307,6 +309,16 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   const session = owner ? { ...owner, token: options.token ?? owner.token } : null;
   const assertOwner = () => assertSession(session);
 
+  if (options.expectedStatus !== undefined) {
+    // Expo's optional XHR fallback ignores redirect:error. Never hand it
+    // a pairing credential or allow a cleartext development origin.
+    if (MOCK_MODE || process.env.EXPO_PUBLIC_USE_RN_FETCH === "1" ||
+        process.env.EXPO_PUBLIC_USE_RN_FETCH === "true" || options.redirect !== "error") {
+      throw new Error("Pairing transport unavailable");
+    }
+    assertApiBaseTrusted(API_BASE, { dev: false, mock: false });
+  }
+
   if (MOCK_MODE) {
     const result = await mockFetch<T>(path, options);
     assertOwner();
@@ -322,6 +334,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     canReplayAfterRefresh,
     forceCloud: _forceCloud,
     onResponseHeaders,
+    expectedStatus,
     ...rest
   } = options;
   const requestLocale = getRequestLocale();
@@ -365,6 +378,9 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
           res = await doFetch(fresh);
           assertOwner();
         }
+      }
+      if (expectedStatus !== undefined && (res.status !== expectedStatus || res.redirected)) {
+        throw new ApiError(res.status, "Unexpected credential response");
       }
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -1317,6 +1333,15 @@ export const api = {
   listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING") =>
     apiFetch<Approval[]>(`/approvals?status=${status}`, { token }),
   /** Düz sayfalı liste: gövde DİZİ, sonraki imleç `X-Next-Cursor` BAŞLIĞINDA. */
+  approvalRecipient: async (token: string, id: string, handle: string, signal: AbortSignal) => {
+    if (!token || !/^[A-Za-z0-9_-]{1,64}$/.test(id) || !/^[a-f0-9]{64}$/.test(handle) || handle === token) {
+      throw new Error("Invalid recipient request");
+    }
+    return apiFetch<unknown>(`/approvals/${id}/recipient`, {
+      token, signal, method: "GET", cache: "no-store", redirect: "error", expectedStatus: 200,
+      skipAuthRefresh: true, headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
+    });
+  },
   listApprovalsPage: async (token: string, status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" = "PENDING", cursor?: string | null, limit: 25 | 100 = 25): Promise<ApprovalsPage> => {
     let header: string | null = null;
     const raw = await apiFetch<unknown>(
