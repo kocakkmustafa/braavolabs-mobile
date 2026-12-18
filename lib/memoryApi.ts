@@ -48,7 +48,9 @@ export async function openMemoryApi({ companyId, session, lifetime, previewTime 
     scope.signal.addEventListener("abort", stop);
     try {
       const result = await apiFetch<unknown>(path, {
-        token: token(), cache: "no-store", signal: call.signal, canReplayAfterRefresh: () => false,
+        // A 401 must retire this scope without rotating its bearer. Otherwise
+        // the provider would reopen the same denied scope on every refresh.
+        token: token(), cache: "no-store", signal: call.signal, skipAuthRefresh: true,
         method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined, onResponseHeaders,
       });
       token();

@@ -145,7 +145,7 @@ it("recovers a proposal after a lost response without repeating the POST", async
   expect(posts().map(([, body]) => body.action)).toEqual(["PROPOSE", "PREVIEW"]);
 });
 
-it.each([401, 403, 404])("retires all visible data on HTTP %i, including when refresh succeeds", async status => {
+it.each([401, 403, 404])("retires all visible data on HTTP %i, even with a working refresh hook", async status => {
   const h = await setup();
   setApiRefreshHook(async () => { account.token = "new"; return account.token; });
   reply({ error: "revoked" }, status);
@@ -295,4 +295,14 @@ it("rejects a late read after same-account rotation while the bearer remains val
   await expect(late).rejects.toThrow();
   expect(h.api.source.signal.aborted).toBe(true);
   expect(h.view()).toEqual({ state: "closed" });
+});
+
+it.each(["profile", "members"])("does not trigger a refresh loop on persistent %s denial", async endpoint => {
+  const refresh = vi.fn(async () => { account.token = "rotated"; return account.token; });
+  setApiRefreshHook(refresh);
+  if (endpoint === "members") reply(me);
+  send.mockImplementation(async () => response({ error: "denied" }, 401));
+  await expect(openMemoryApi(options())).rejects.toThrow();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledTimes(endpoint === "members" ? 2 : 1);
 });
