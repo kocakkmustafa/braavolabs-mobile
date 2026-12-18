@@ -12,20 +12,20 @@ import { useTheme } from "../../lib/useTheme";
 import { useT } from "../../lib/i18n";
 
 export default function ApprovalRoute() {
-  const { id } = useLocalSearchParams();
+  const { id, tap } = useLocalSearchParams();
   const [owner] = useState(getAuthSessionSnapshot);
   const generation = useAppStore(s => s.sessionGeneration);
   const token = useAppStore(s => s.token);
   const tenant = useAppStore(s => s.tenantId);
   const user = useAppStore(s => s.user?.id);
-  if (!APPROVAL_PUSH_DETAIL || !validTarget(id) || !matchesApprovalTap(id, owner) ||
+  if (!APPROVAL_PUSH_DETAIL || !validTarget(id) || typeof tap !== "string" || !matchesApprovalTap(id, owner, tap) ||
       token !== owner.token || generation !== owner.generation || tenant !== owner.tenantId || user !== owner.userId) {
     return <Redirect href="/(tabs)/approvals" />;
   }
-  return <Target key={id} id={id} owner={owner} />;
+  return <Target key={tap} id={id} tap={tap} owner={owner} />;
 }
 
-function Target({ id, owner }: { id: string; owner: ReturnType<typeof getAuthSessionSnapshot> }) {
+function Target({ id, owner, tap }: { id: string; tap: string; owner: ReturnType<typeof getAuthSessionSnapshot> }) {
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
@@ -43,13 +43,13 @@ function Target({ id, owner }: { id: string; owner: ReturnType<typeof getAuthSes
     };
     function load() {
       clear();
-      if (!matchesApprovalTap(id, owner)) {
+      if (!matchesApprovalTap(id, owner, tap)) {
         setResult("missing");
         return;
       }
       const ticket = visit;
       const current = () => ticket === visit && AppState.currentState === "active" &&
-        matchesApprovalTap(id, owner) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token;
+        matchesApprovalTap(id, owner, tap) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token;
       void readApprovalTarget(id, owner, api, current).then(row => {
         if (!current()) return;
         if (row?.status === "PENDING" && decisions.settled.has(id)) {
@@ -68,7 +68,7 @@ function Target({ id, owner }: { id: string; owner: ReturnType<typeof getAuthSes
     const sub = AppState.addEventListener("change", state => state === "active" ? load() : clear());
     if (AppState.currentState === "active") load();
     return () => { off(); sub.remove(); clear(); };
-  }, [id, owner, retry]));
+  }, [id, owner, tap, retry]));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -83,7 +83,7 @@ function Target({ id, owner }: { id: string; owner: ReturnType<typeof getAuthSes
             expiry={result.status === "EXPIRED" ? { kind: "server-expired" } : undefined}
             onOpen={() => {
               if (isCurrentVisit() && visible.current === result && AppState.currentState === "active" &&
-                  matchesApprovalTap(id, owner) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token &&
+                  matchesApprovalTap(id, owner, tap) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token &&
                   (result.status !== "PENDING" || !getTabDecisions().settled.has(id))) router.push(`/runs/${result.runId}`);
             }} />
         )}

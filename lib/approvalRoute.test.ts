@@ -4,6 +4,7 @@ import { bindApprovalTap } from "./approvalTarget";
 import ApprovalRoute from "../app/approval/[id]";
 
 const ui = vi.hoisted(() => ({
+  tap: null as string | null,
   owner: { userId: "u", tenantId: "t", generation: 1, token: "synthetic" },
   decisions: null as unknown as ReturnType<typeof createTabDecisions>,
   read: vi.fn(), push: vi.fn(), state: [] as unknown[], index: 0,
@@ -25,7 +26,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("expo-router", () => ({
   Redirect: "Redirect", useNavigation: () => ({}), useRouter: () => ({ push: ui.push }),
-  useFocusEffect: (fn: typeof ui.focus) => { ui.focus = fn; }, useLocalSearchParams: () => ({ id: "a" }),
+  useFocusEffect: (fn: typeof ui.focus) => { ui.focus = fn; }, useLocalSearchParams: () => ({ id: "a", tap: ui.tap }),
 }));
 vi.mock("./store", () => ({
   getTabDecisions: () => ui.decisions, getAuthSessionSnapshot: () => ({ ...ui.owner }),
@@ -52,7 +53,7 @@ beforeEach(() => {
   ui.read.mockReset().mockResolvedValue(row);
   ui.push.mockReset();
   ui.owner = { userId: "u", tenantId: "t", generation: 1, token: "synthetic" };
-  bindApprovalTap("a", ui.owner);
+  ui.tap = bindApprovalTap("a", ui.owner);
 });
 
 function render() {
@@ -83,7 +84,10 @@ it.each(["blur", "background", "settled", "rotation", "other tap"])("invalidates
   if (cause === "background") ui.change("background");
   if (cause === "settled") ui.decisions.commit("a");
   if (cause === "rotation") ui.owner.token = "rotated";
-  if (cause === "other tap") bindApprovalTap("b", ui.owner);
+  if (cause === "other tap") {
+    bindApprovalTap("b", ui.owner);
+    bindApprovalTap("a", ui.owner);
+  }
   card.props.onOpen();
   expect(ui.push).toHaveBeenCalledTimes(1);
   expect(render()?.props.approval).toBeUndefined();

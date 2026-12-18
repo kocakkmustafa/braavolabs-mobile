@@ -13,13 +13,14 @@ const pipeline = { id: "p1", companyId: "c1", company: { id: "c1", tenantId: "t1
 const run = { id: "r1", pipelineId: "p1", pipeline, approvals: [item], input: "never render" };
 const send = vi.fn<typeof fetch>();
 const reply = (data: unknown, status = 200) => send.mockResolvedValueOnce(Response.json(data, { status }));
-const load = () => readApprovalTarget("a1", owner, api, () => matchesApprovalTap("a1", owner));
+let tap: string | null;
+const load = () => readApprovalTarget("a1", owner, api, () => matchesApprovalTap("a1", owner, tap));
 
 beforeEach(() => {
   vi.stubGlobal("fetch", send);
   send.mockReset().mockRejectedValue(new Error("Unexpected request"));
   setAuthSessionAccessor(() => owner);
-  bindApprovalTap("a1", owner);
+  tap = bindApprovalTap("a1", owner);
 });
 afterEach(() => {
   bindApprovalTap("", owner);
@@ -81,10 +82,11 @@ it.each(["EXPIRED", "system:expiry", "manual"])("distinguishes expiry from ordin
   expect(await load()).toEqual(mode === "manual" ? null : expired);
 });
 
-it("discards a delayed run if another tap supersedes it", async () => {
+it.each([true, false])("discards delayed runs on superseding taps, including a return to A (%s)", async revisit => {
   reply(me); reply([row]);
   send.mockImplementationOnce(async () => {
     bindApprovalTap("a2", owner);
+    if (revisit) bindApprovalTap("a1", owner);
     return Response.json(run);
   });
   expect(await load()).toBeNull();

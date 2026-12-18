@@ -124,8 +124,10 @@ export function usePushNotifications() {
         // push stacks identical copies (three approval taps → three back
         // presses on the same screen). Shell routes replace; detail routes
         // (runs/…, drafts/…) still push so their back arrow returns here.
-        if (route.startsWith("/approval/") && !bindApprovalTap(route.slice("/approval/".length), owner)) {
-          router.replace("/(tabs)/approvals");
+        if (route.startsWith("/approval/")) {
+          const tap = bindApprovalTap(route.slice("/approval/".length), owner);
+          if (tap) router.push(`${route}?tap=${tap}` as never);
+          else router.replace("/(tabs)/approvals");
           return;
         }
         if (route.startsWith("/(tabs)")) router.replace(route as never);

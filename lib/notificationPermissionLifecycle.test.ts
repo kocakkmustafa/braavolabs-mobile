@@ -776,9 +776,11 @@ it("pins an approval detail tap to its authenticated owner before routing", asyn
   native.addNotificationResponseReceivedListener.mock.calls.at(-1)![0]({
     notification: { request: { content: { data: { v: 1, kind: "approval", id: "a1" } } } },
   });
-  expect(hook.router.push).toHaveBeenCalledWith("/approval/a1");
-  expect(target.matchesApprovalTap("a1", app.getAuthSessionSnapshot())).toBe(true);
+  const route = String(hook.router.push.mock.calls.at(-1)?.[0]);
+  expect(route).toMatch(/^\/approval\/a1\?tap=\d+$/);
+  const tap = route.split("=")[1];
+  expect(target.matchesApprovalTap("a1", app.getAuthSessionSnapshot(), tap)).toBe(true);
   signIn("B");
-  expect(target.matchesApprovalTap("a1", app.getAuthSessionSnapshot())).toBe(false);
+  expect(target.matchesApprovalTap("a1", app.getAuthSessionSnapshot(), tap)).toBe(false);
   hook.unmount();
 });

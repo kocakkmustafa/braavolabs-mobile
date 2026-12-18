@@ -1,4 +1,3 @@
-export { bindApprovalTap } from "./approvalTarget";
 import { APPROVAL_PUSH_DETAIL } from "./approvalTarget";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
@@ -10,6 +9,8 @@ import { t } from "./i18n";
 import type { Locale } from "./localeRegistry";
 import { createPushLocaleSynchronizer } from "./pushLocaleSync";
 import { capturedPushRefreshToken, pushSessionId, retirePushOwner } from "./pushOwnership";
+
+export { bindApprovalTap } from "./approvalTarget";
 
 const pushLocaleSync = createPushLocaleSynchronizer(async (authToken, pushToken, locale) => {
   const result = await api.updatePushLocale(authToken, pushToken, locale);

@@ -43,17 +43,18 @@ export async function findApprovalTarget(id: string, read: ReadPage, current: ()
 
 // A route may mount after an account switch. Bind it to the tap in memory
 // without putting user IDs, tokens or approval content into navigation.
-type Tap = Pick<AuthSessionSnapshot, "generation" | "tenantId" | "userId"> & { id: string };
+type Tap = Pick<AuthSessionSnapshot, "generation" | "tenantId" | "userId"> & { id: string; tap: string };
+let sequence = 0;
 let latest: Tap | null = null;
 export function bindApprovalTap(id: string, owner: AuthSessionSnapshot) {
   const { userId, tenantId, generation } = owner;
   latest = validTarget(id) && owner.token && userId && tenantId && Number.isSafeInteger(generation)
-    ? { id, userId, tenantId, generation } : null;
-  return latest !== null;
+    ? { id, userId, tenantId, generation, tap: String(++sequence) } : null;
+  return latest?.tap ?? null;
 }
 
-export function matchesApprovalTap(id: string, owner: AuthSessionSnapshot) {
-  return !!owner.token && latest?.id === id && latest.userId === owner.userId &&
+export function matchesApprovalTap(id: string, owner: AuthSessionSnapshot, tap: unknown) {
+  return !!owner.token && latest?.id === id && latest.tap === tap && latest.userId === owner.userId &&
     latest.tenantId === owner.tenantId && latest.generation === owner.generation;
 }
 
