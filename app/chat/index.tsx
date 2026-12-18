@@ -1,3 +1,4 @@
+import { ShareDraftControl } from "../../components/ShareDraftControl";
 import { useTheme } from "../../lib/useTheme";
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -230,6 +231,10 @@ export default function ChatScreen() {
   );
 
   const selectionBlocked = models.selection !== null && (models.status !== "ready" || !isAskSelectionAvailable(models.selection, models.options));
+  const importDraft = useCallback((text: string) => {
+    if (inFlight.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
+    setDraft(current => current || text);
+  }, [sessionGeneration]);
   const sendDisabled = busy || selectionBlocked || !draft.trim() || draft.trim().length > 4000;
 
   return (
@@ -348,6 +353,7 @@ export default function ChatScreen() {
 
         {/* Composer — pill row (comp 01) */}
         <View style={{ paddingHorizontal: 14, paddingBottom: Math.max(insets.bottom, 14), paddingTop: 4 }}>
+          {token && !draft && !busy && <ShareDraftControl key={sessionGeneration} generation={sessionGeneration} apply={importDraft} />}
           {draft.trim().length > 4000 ? <Text accessibilityRole="alert" style={{ color: colors.warning, paddingBottom: 8 }}>{t("chat.promptTooLong")}</Text> : null}
           <View
             style={{

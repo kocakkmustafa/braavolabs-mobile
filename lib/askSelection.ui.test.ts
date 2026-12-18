@@ -77,7 +77,7 @@ beforeEach(async () => {
 afterEach(() => { client.setApiRefreshHook(null); client.setAuthSessionAccessor(null); client.setOfflineModeAccessor(null); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function fixture() {
-  const nativeNames = ["View", "Text", "Pressable", "ScrollView", "TextInput", "KeyboardAvoidingView", "DrawerHost", "BackHeader", "BrandMascot", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "ReportOutputRow", "IconSend", "AskModelPicker", "Modal", "ActivityIndicator", "Button", "MicButton", "SpeakButton"];
+  const nativeNames = ["View", "Text", "Pressable", "ScrollView", "TextInput", "KeyboardAvoidingView", "DrawerHost", "BackHeader", "BrandMascot", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "ReportOutputRow", "IconSend", "AskModelPicker", "Modal", "ActivityIndicator", "Button", "ShareDraftControl", "MicButton", "SpeakButton"];
   const context = {
     ...Object.fromEntries(nativeNames.map(name => [name, name])), ...selection, AbortController,
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => (key: string) => key, useAuthGuard: () => ({ hydrated: true, token: "t" }),
@@ -363,4 +363,21 @@ describe("SOH-02 manual car screen", () => {
     expect(c.visible()).toEqual([]);
     c.ui.unmount();
   });
+});
+
+it("MOB-13 imports only into an empty chat draft and never posts or overwrites", () => {
+  const f = fixture();
+  const control = () => nodes(f.render()).find(n => n.type === "ShareDraftControl");
+  const receive = control()!.props.apply;
+  receive("reviewed");
+  expect(f.input().props.value).toBe("reviewed");
+  expect(control()).toBeUndefined();
+  f.setDraft("  ");
+  receive("late");
+  expect(f.input().props.value).toBe("  ");
+  signIn("B");
+  f.render();
+  receive("other account");
+  expect(f.input().props.value).toBe("");
+  expect(fetcher).not.toHaveBeenCalled();
 });

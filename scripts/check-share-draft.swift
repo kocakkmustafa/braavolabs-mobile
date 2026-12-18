@@ -35,6 +35,13 @@ struct CheckDraft {
         precondition(box.take(d.id, now) == nil)
         precondition(DraftBox.put(text, e, dir, now))
         precondition(box.take(e.id, now) == text)
+        let f = try box.arm(now)
+        precondition(DraftBox.put(text, f, dir, now))
+        var packet = try Data(contentsOf: f.response(dir))
+        packet[packet.count - 1] ^= 1
+        try packet.write(to: f.response(dir))
+        precondition(box.take(f.id, now) == nil)
+        precondition(!FileManager.default.fileExists(atPath: f.response(dir).path))
         print("Share draft checks passed")
     }
 }

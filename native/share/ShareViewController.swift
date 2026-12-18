@@ -5,10 +5,14 @@ final class ShareViewController: UIViewController {
     private var state = SharePreview.idle
     private var progress: Progress?
     private let content = UITextView()
+    private let transfer = UIButton(type: .system)
+    private var invite: DraftBox.Offer?
     private let action = UIButton(type: .system)
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // Bind before the preview is shown. Never adopt a later account's offer.
+        invite = DraftBox.directory().flatMap { DraftBox.offer($0, Date()) }
         view.backgroundColor = .systemBackground
         let cancel = UIButton(type: .system)
         cancel.setTitle(String(localized: "Cancel"), for: .normal)
@@ -20,7 +24,10 @@ final class ShareViewController: UIViewController {
         content.font = .preferredFont(forTextStyle: .body)
         content.adjustsFontForContentSizeCategory = true
         content.text = String(localized: "Notice")
-        let stack = UIStackView(arrangedSubviews: [cancel, content, action])
+        transfer.isHidden = true
+        transfer.setTitle(String(localized: "Transfer"), for: .normal)
+        transfer.addAction(UIAction { [weak self] _ in self?.moveToDraft() }, for: .touchUpInside)
+        let stack = UIStackView(arrangedSubviews: [cancel, content, transfer, action])
         stack.axis = .vertical
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
@@ -31,6 +38,7 @@ final class ShareViewController: UIViewController {
             stack.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 16),
             stack.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -16),
             cancel.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            transfer.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             action.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(cancelPreview),
@@ -62,6 +70,7 @@ final class ShareViewController: UIViewController {
         state.receive(data)
         if case .ready(let text) = state {
             content.text = text
+            transfer.isHidden = invite == nil || text.utf16.count > 4000
             action.setTitle(String(localized: "Done"), for: .normal)
             action.isEnabled = true
         } else {
@@ -69,6 +78,17 @@ final class ShareViewController: UIViewController {
             action.isHidden = true
         }
         UIAccessibility.post(notification: .layoutChanged, argument: content)
+    }
+
+    private func moveToDraft() {
+        guard let invite, case .ready(let text) = state else { return }
+        self.invite = nil
+        transfer.isHidden = true
+        guard let dir = DraftBox.directory(), DraftBox.put(text, invite, dir, Date()) else {
+            content.text = String(localized: "Unavailable")
+            return
+        }
+        finish(true)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -80,6 +100,7 @@ final class ShareViewController: UIViewController {
 
     private func finish(_ done: Bool) {
         guard state.close(done: done) else { return }
+        invite = nil
         content.text = nil
         progress?.cancel()
         progress = nil
