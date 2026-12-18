@@ -86,6 +86,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name === "react/jsx-runtime") return { jsx: element, jsxs: element, Fragment: "Fragment" };
       if (name === "next-intl") return { useTranslations: () => t };
       if (name === "react-native") return new Proxy({ AppState: {
+        get currentState() { return h.foreground ?? "active"; },
         addEventListener: (_: string, fn: (state: string) => void) => {
           h.appState = fn;
           return { remove: () => { h.appState = undefined; } };
@@ -120,7 +121,11 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|pipelines|timeAgo|workspaceEmptyState|useDisclosureLink)$/.test(name)) {
         const absolute = resolve(dirname(path), name + ".ts");
         if (!existsSync(absolute)) throw new Error("Missing production helper: " + absolute);
-        return load(absolute);
+        const production = load(absolute);
+        if (name.endsWith("/pipelines")) return {
+          ...production, get SHOW_SCHEDULE_FAILURE_PAUSE() { return h.failurePause ?? production.SHOW_SCHEDULE_FAILURE_PAUSE; },
+        };
+        return production;
       }
       return placeholder;
     };

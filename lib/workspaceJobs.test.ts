@@ -1,6 +1,9 @@
 import { resolve } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { screenHarness } from "./approval-handler-harness";
+
+import { api, setAuthSessionAccessor } from "./api";
+vi.mock("./i18n", () => ({ t: (key: string) => key }));
 
 const alpha = { id: "a", name: "Alpha", status: "ACTIVE" };
 const beta = { id: "b", name: "Beta", status: "PAUSED" };
@@ -77,4 +80,130 @@ it.each(["offline", "malformed"])("does not advertise a cached next fire after a
   expect(h.text(job.name)).toBeDefined();
   expect(h.text("time.inDays")).toBeUndefined();
   h.unmount();
+});
+
+const paused = { ...job, enabled: false, scheduleRevision: "c28c4554-1ccf-4d3a-8f04-e53cd84eeec6",
+  failureThreshold: 4, pauseReason: "consecutive_failures" };
+const scheduled = { ...paused, trigger: undefined };
+const reason = "job.failurePause";
+
+function pauses() {
+  const h = jobs();
+  h.failurePause = true;
+  h.api.listPipelines = async () => [paused];
+  h.api.listScheduledPipelines = async () => [scheduled];
+  return h;
+}
+
+it("keeps verified failure pauses off by default", async () => {
+  const h = pauses();
+  delete h.failurePause;
+  await h.mount();
+  expect(h.text(reason)).toBeUndefined();
+  expect(h.text("job.paused")).toBeDefined();
+  h.unmount();
+});
+
+it.each([
+  { scheduleRevision: null }, { scheduleRevision: undefined }, { scheduleRevision: "old" },
+  { scheduleRevision: "649ed7dd-3f60-4d08-b42a-9199a6aa8f55" }, { companyId: "b" }, { id: "two" },
+  { enabled: true }, { enabled: undefined }, { enabled: 0 }, { trigger: "MANUAL" },
+  { pauseReason: null }, { pauseReason: undefined }, { pauseReason: "manual" }, { pauseReason: "UNKNOWN" },
+  { failureThreshold: 3 }, { failureThreshold: null }, { failureThreshold: undefined },
+])("retires the reason when either list changes %#", async change => {
+  const h = pauses();
+  await h.mount();
+  expect(h.text(reason)).toBeDefined();
+  h.api.listScheduledPipelines = async () => [{ ...scheduled, ...change }];
+  await h.refresh();
+  expect(h.text(reason)).toBeUndefined();
+  expect(h.text("job.paused")).toBeDefined();
+  h.api.listScheduledPipelines = async () => [scheduled];
+  h.api.listPipelines = async () => [{ ...paused, ...change }];
+  await h.refresh();
+  expect(h.text(reason)).toBeUndefined();
+  h.unmount();
+});
+
+it.each([{ scheduleRevision: "bad" }, { failureThreshold: -1 }, { failureThreshold: 1.1 },
+  { failureThreshold: "4" }, { pauseReason: "unknown" }, { enabled: true }, { trigger: "MANUAL" }])(
+  "rejects agreement on unsupported fields %#", async change => {
+    const h = pauses();
+    h.api.listScheduledPipelines = h.api.listPipelines = async () => [{ ...paused, ...change }];
+    await h.mount();
+    expect(h.text(reason)).toBeUndefined();
+    h.unmount();
+  });
+
+it.each(["listPipelines", "listScheduledPipelines", "listCompanies"])("discards the reason on failed %s", async field => {
+  const h = pauses();
+  await h.mount();
+  expect(h.text(reason)).toBeDefined();
+  h.api[field] = async () => { throw new Error("offline"); };
+  await h.refresh();
+  expect(h.text(reason)).toBeUndefined();
+  expect(h.text("job.paused")).toBeDefined();
+  h.unmount();
+});
+
+it.each(["listPipelines", "listScheduledPipelines"])("rejects duplicate IDs from %s", async field => {
+  const h = pauses();
+  h.api[field] = async () => [paused, { ...paused, companyId: "b" }];
+  await h.mount();
+  expect(h.text(reason)).toBeUndefined();
+  h.unmount();
+});
+
+it.each(["generation", "tenant", "user", "token", "refresh", "blur", "background"])(
+  "drops an in-flight result across %s", async change => {
+    const h = pauses();
+    await h.mount();
+    expect(h.text(reason)).toBeDefined();
+    let finish!: (rows: unknown[]) => void;
+    h.api.listScheduledPipelines = () => new Promise(resolve => { finish = resolve; });
+    const pending = h.refresh();
+    h.render();
+    expect(h.text(reason)).toBeUndefined();
+    if (change === "refresh") {
+      h.api.listScheduledPipelines = async () => [{ ...scheduled, pauseReason: null }];
+      await h.refresh();
+    } else if (change === "blur") h.blur();
+    else if (change === "background") h.appState("background");
+    else if (change === "generation") h.session.generation++;
+    else if (change === "tenant") h.session.tenantId = "new";
+    else if (change === "user") h.session.userId = "new";
+    else h.session.token = "new";
+    finish([scheduled]);
+    await pending;
+    expect(h.text(reason)).toBeUndefined();
+    h.unmount();
+  });
+
+it("reads both authenticated feeds without caching and never sends a policy update", async () => {
+  const h = pauses();
+  const send = vi.fn<typeof fetch>();
+  h.api.listPipelines = api.listPipelines;
+  h.api.listScheduledPipelines = api.listScheduledPipelines;
+  setAuthSessionAccessor(() => h.session);
+  vi.stubGlobal("fetch", send);
+  try {
+    send.mockResolvedValueOnce(Response.json([paused])).mockResolvedValueOnce(Response.json([scheduled]));
+    await h.mount();
+    expect(h.text(reason)).toBeDefined();
+    send.mockResolvedValueOnce(Response.json([paused])).mockResolvedValueOnce(Response.json([], { status: 403 }));
+    await h.refresh();
+    expect(h.text(reason)).toBeUndefined();
+    expect(h.text("job.paused")).toBeDefined();
+    const feeds = ["/api/v1/pipelines", "/api/v1/pipelines/scheduled"];
+    expect(send.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([...feeds, ...feeds]);
+    for (const [, init] of send.mock.calls) {
+      expect(init?.method ?? "GET").toBe("GET");
+      expect(init?.cache).toBe("no-store");
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer synthetic-token");
+    }
+  } finally {
+    h.unmount();
+    setAuthSessionAccessor(null);
+    vi.unstubAllGlobals();
+  }
 });

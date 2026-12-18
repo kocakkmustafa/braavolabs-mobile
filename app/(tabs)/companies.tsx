@@ -1,16 +1,16 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useRef, useState } from "react";
-import { Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { AppState, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
 import { api, isCanonicalPaidPlan, type Company, type Pipeline, type UserMe } from "../../lib/api";
 import { radii } from "../../lib/theme";
 import { timeAgo, timeUntil } from "../../lib/timeAgo";
-import { describeJob } from "../../lib/pipelines";
+import { confirmedFailurePauses, describeJob, SHOW_SCHEDULE_FAILURE_PAUSE } from "../../lib/pipelines";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { useT } from "../../lib/i18n";
 import { Header } from "../../components/Header";
@@ -112,12 +112,18 @@ function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }
 export default function CompaniesScreen() {
   const { colors } = useTheme();
   const token = useAppStore((s) => s.token);
-  const { openWithRetry, isCurrentVisit, updateLinkContext } = useDisclosureLink(useNavigation());
+  const navigation = useNavigation();
+  const { openWithRetry, isCurrentVisit, updateLinkContext } = useDisclosureLink(navigation);
+  const generation = useAppStore(s => s.sessionGeneration);
+  const tenantId = useAppStore(s => s.tenantId);
+  const userId = useAppStore(s => s.user?.id);
   const router = useRouter();
   const t = useT();
 
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [pipelines, setPipelines] = useState<Pipeline[]>([]);
+  type Job = Pick<Pipeline, "id" | "companyId" | "name" | "enabled" | "trigger" | "lastRunAt" | "nextRunAt">;
+  const [pipelines, setPipelines] = useState<Job[]>([]);
+  const [failurePauses, setFailurePauses] = useState<Set<Job> | null>(null);
   const [me, setMe] = useState<UserMe | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -126,9 +132,22 @@ export default function CompaniesScreen() {
   const [filter, setFilter] = useState<Filter>("ALL");
 
   const loadSeq = useRef(0);
-  const load = useCallback(async () => {
+  useLayoutEffect(() => {
+    if (!SHOW_SCHEDULE_FAILURE_PAUSE) return;
+    const invalidate = () => {
+      loadSeq.current++;
+      setFailurePauses(null);
+    };
+    const off = navigation.addListener("blur", invalidate);
+    const sub = AppState.addEventListener("change", state => { if (state !== "active") invalidate(); });
+    return () => { off(); sub.remove(); invalidate(); };
+  }, [navigation, token, generation, tenantId, userId]);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
     if (!token) return;
     const seq = ++loadSeq.current;
+    const owner = getAuthSessionSnapshot();
+    if (SHOW_SCHEDULE_FAILURE_PAUSE) setFailurePauses(null);
     try {
       const [data, profile, pipes, scheduled] = await Promise.all([
         api.listCompanies(token),
@@ -148,10 +167,20 @@ export default function CompaniesScreen() {
       const schedule = Array.isArray(scheduled) ? scheduled : null;
       if (jobs) {
         const nextById = new Map(schedule?.map(p => [p.id, p]));
-        setPipelines(jobs.map(p => {
+        const rows = jobs.map(p => {
           const entry = nextById.get(p.id);
-          return { ...p, nextRunAt: entry?.companyId === p.companyId ? entry.nextRunAt : null };
-        }));
+          const { id, companyId, name, enabled, trigger, lastRunAt } = p;
+          return { id, companyId, name, enabled, trigger, lastRunAt,
+            nextRunAt: entry && entry.companyId === companyId ? entry.nextRunAt : null };
+        });
+        setPipelines(rows);
+        if (SHOW_SCHEDULE_FAILURE_PAUSE && schedule && !signal?.aborted && navigation.isFocused() &&
+            AppState.currentState === "active" && owner.token === token && owner.userId && owner.tenantId &&
+            isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === token) {
+          const confirmed = confirmedFailurePauses(pipes!, schedule);
+          // Tie the reason to this exact rendering, never to a cached pipeline ID.
+          setFailurePauses(new Set(rows.filter(row => confirmed.has(row.id))));
+        }
       } else {
         // Keep only still-relevant cached jobs. A previous next run is no longer confirmed.
         setPipelines(previous => previous.filter(p => workspaceIds.has(p.companyId))
@@ -170,7 +199,7 @@ export default function CompaniesScreen() {
     } finally {
       if (seq === loadSeq.current) setLoaded(true);
     }
-  }, [token, updateLinkContext]);
+  }, [token, updateLinkContext, navigation]);
 
   useFocusPoll(load, { intervalMs: 30000 });
 
@@ -318,7 +347,8 @@ export default function CompaniesScreen() {
                   // An overdue or malformed next fire is not a previous run.
                   const due = pl.nextRunAt ? timeUntil(pl.nextRunAt) : null;
                   const caption = describeJob(due ? pl : { ...pl, nextRunAt: null });
-                  const right = caption.labelKey ? t(caption.labelKey)
+                  const failed = SHOW_SCHEDULE_FAILURE_PAUSE && failurePauses?.has(pl);
+                  const right = failed ? t("job.failurePause") : caption.labelKey ? t(caption.labelKey)
                     : caption.agoFrom ? timeAgo(caption.agoFrom) : due ?? "—";
                   const rightColor =
                     caption.tone === "warning"
@@ -346,7 +376,8 @@ export default function CompaniesScreen() {
                         style={{
                           fontSize: 11,
                           fontFamily: "Inter_400Regular",
-                          color: rightColor,
+                          color: failed ? colors.warning : rightColor,
+                          ...(failed ? { flexShrink: 1, maxWidth: "55%" } : {}),
                         }}
                       >
                         {right}

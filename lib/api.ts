@@ -954,6 +954,10 @@ export interface Pipeline {
   pipelineType?: string | null;
   /** ISO timestamp of the last run, or null if it has never run. */
   lastRunAt?: string | null;
+  /** Optional schedule policy fields. Only compare fresh responses from both lists. */
+  scheduleRevision?: string | null;
+  pauseReason?: string | null;
+  failureThreshold?: number | null;
   /** Only on `GET /pipelines/scheduled` — real next fire time. */
   nextRunAt?: string | null;
   /**
@@ -1232,7 +1236,7 @@ export const api = {
   listPipelines: (token: string, companyId?: string) =>
     apiFetch<Pipeline[]>(
       `/pipelines${companyId ? `?companyId=${companyId}` : ""}`,
-      { token },
+      { token, cache: "no-store" },
     ),
   getPipeline: (token: string, id: string) =>
     apiFetch<Pipeline>(`/pipelines/${id}`, { token }),
@@ -1245,7 +1249,7 @@ export const api = {
    * question a monitoring app exists for: "what is about to happen?".
    */
   listScheduledPipelines: (token: string) =>
-    apiFetch<Pipeline[]>("/pipelines/scheduled", { token }),
+    apiFetch<Pipeline[]>("/pipelines/scheduled", { token, cache: "no-store" }),
   triggerRun: (
     token: string,
     pipelineId: string,
