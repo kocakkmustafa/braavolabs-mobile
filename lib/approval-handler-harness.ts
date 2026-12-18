@@ -115,7 +115,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name.endsWith("/theme")) return { radii: {} };
       if (name.endsWith("/approvalTarget")) return { get APPROVAL_EXPIRY_HISTORY() { return h.expiryHistory === true; } };
       // Build constant of BRA-241 (lib/decisionQueueConfig.ts): the test switches it per run with h.decisionQueueV2.
-      if (name.endsWith("/decisionQueueConfig")) return { get INBOX_OBSERVATIONS() { return h.observations === true; }, get DECISION_QUEUE_V2() { return h.decisionQueueV2 === true; } };
+      if (name.endsWith("/decisionQueueConfig")) return { get ARTIFACT_PREVIEW() { return h.artifactPreview === true; }, get INBOX_OBSERVATIONS() { return h.observations === true; }, get DECISION_QUEUE_V2() { return h.decisionQueueV2 === true; } };
       // These are production decision modules, deliberately NOT mocked.
       if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|pipelines|timeAgo|workspaceEmptyState|useDisclosureLink)$/.test(name)) {
         const absolute = resolve(dirname(path), name + ".ts");

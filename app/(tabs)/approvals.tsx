@@ -28,7 +28,8 @@ import {
   type ApprovalExpiry,
 } from "../../lib/decisionQueue";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
-import { DECISION_QUEUE_V2, INBOX_OBSERVATIONS } from "../../lib/decisionQueueConfig";
+import { ArtifactPreview } from "../../components/ArtifactPreview";
+import { ARTIFACT_PREVIEW, DECISION_QUEUE_V2, INBOX_OBSERVATIONS } from "../../lib/decisionQueueConfig";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { currency } from "../../lib/format";
@@ -707,6 +708,15 @@ function ApprovalCard({
     lastStage.current = stage;
     if (spoken) AccessibilityInfo.announceForAccessibility(spoken);
   }, [stage]);
+  // Never substitute generic approval text or an artifact body for a cleared review.
+  if (ARTIFACT_PREVIEW && showActions && (approval.type === "PLAN" || approval.type === "SPEC")) {
+    return (
+      <View style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 16, gap: 12 }}>
+        {approval.status === "PENDING" && !expired && <ArtifactPreview card={approval} />}
+        <Button variant="ghost" onPress={onOpen}>{t("approvals.openDetails")}</Button>
+      </View>
+    );
+  }
   // Pick a contextual icon by reason keyword.
   const reason = approval.description ?? t("approvals.reasonFallback");
   const icon =

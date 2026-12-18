@@ -656,6 +656,7 @@ const messages: Record<string, string> = {
   "verifyBanner.error": "Gagal — coba lagi",
   "companies.filterAll": "Semua",
   "drafts.channelUnspecified": "Kanal tidak ditentukan",
+  "approvals.previewOnly": "Hanya pratinjau",
   "drafts.previewUnavailable": "Pratinjau teks tidak tersedia",
   "drafts.actionsUnavailable": "Tindakan peninjauan tidak tersedia untuk ruang kerja ini.",
   "common.networkError": "Tidak dapat terhubung ke server — periksa koneksi dan coba lagi.",

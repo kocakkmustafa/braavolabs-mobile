@@ -10,3 +10,6 @@ export const DECISION_QUEUE_V2 = false;
 
 // Independent read-only inbox observations. Does not enable decision controls.
 export const INBOX_OBSERVATIONS = false;
+
+// #638 has no mounted transport. Read-only, independent of decision controls.
+export const ARTIFACT_PREVIEW = false;

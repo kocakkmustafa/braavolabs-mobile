@@ -656,6 +656,7 @@ const messages: Record<string, string> = {
   "verifyBanner.error": "Niepowodzenie — ponów",
   "companies.filterAll": "Wszystkie",
   "drafts.channelUnspecified": "Nieokreślony kanał",
+  "approvals.previewOnly": "Tylko podgląd",
   "drafts.previewUnavailable": "Podgląd tekstu jest niedostępny",
   "drafts.actionsUnavailable": "Działania przeglądu są niedostępne dla tego obszaru roboczego.",
   "common.networkError": "Nie można połączyć się z serwerem — sprawdź połączenie i spróbuj ponownie.",

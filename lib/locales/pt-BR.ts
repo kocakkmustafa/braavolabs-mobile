@@ -659,6 +659,7 @@ const ptBR: Record<string, string> = {
   "verifyBanner.error": "Falhou — tente novamente",
   "companies.filterAll": "Todos",
   "drafts.channelUnspecified": "Canal não especificado",
+  "approvals.previewOnly": "Somente visualização",
   "drafts.previewUnavailable": "Nenhuma prévia de texto disponível",
   "drafts.actionsUnavailable": "As ações de revisão estão indisponíveis para este espaço de trabalho.",
   "common.networkError": "Não foi possível acessar o servidor — verifique sua conexão e tente novamente.",

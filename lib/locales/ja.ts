@@ -659,6 +659,7 @@ const ja: Record<string, string> = {
   "verifyBanner.error": "失敗しました。もう一度お試しください",
   "companies.filterAll": "すべて",
   "drafts.channelUnspecified": "チャネル未指定",
+  "approvals.previewOnly": "プレビューのみ",
   "drafts.previewUnavailable": "テキストプレビューはありません",
   "drafts.actionsUnavailable": "このワークスペースでは確認操作を利用できません。",
   "common.networkError": "サーバーに接続できませんでした。接続を確認して、もう一度お試しください。",
