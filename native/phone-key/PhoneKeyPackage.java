@@ -8,6 +8,7 @@ import android.os.CancellationSignal;
 import android.security.keystore.*;
 import android.util.Base64;
 import com.facebook.react.ReactPackage;
+import com.facebook.react.common.LifecycleState;
 import com.facebook.react.bridge.*;
 import com.facebook.react.uimanager.ViewManager;
 import java.nio.charset.StandardCharsets;
@@ -24,16 +25,35 @@ public final class PhoneKeyPackage implements ReactPackage {
         return Collections.emptyList();
     }
 
-    public static final class PhoneKey extends ReactContextBaseJavaModule {
+    public static final class PhoneKey extends ReactContextBaseJavaModule implements LifecycleEventListener {
         private static final String SLOT = "braavo.g16.session.v1";
         private static final String STORE = "AndroidKeyStore";
         private String id, scope, challenge, fingerprint;
         private KeyStore store;
         private PrivateKey key;
         private CancellationSignal prompt;
+        private Callback pending;
         private boolean finished;
 
-        PhoneKey(ReactApplicationContext context) { super(context); }
+        PhoneKey(ReactApplicationContext context) {
+            super(context);
+            context.addLifecycleEventListener(this);
+        }
+
+        private boolean resumed(Activity activity) {
+            ReactApplicationContext context = getReactApplicationContext();
+            return activity != null && !activity.isFinishing() && !activity.isDestroyed() &&
+                context.getCurrentActivity() == activity && context.getLifecycleState() == LifecycleState.RESUMED;
+        }
+
+        @Override public void onHostResume() {}
+        @Override public synchronized void onHostPause() {
+            // Scanner handoff can pause the host before proof. Only an
+            // in-flight authentication must be retired here.
+            if (prompt != null) close(id);
+        }
+        @Override public synchronized void onHostDestroy() { close(id); }
+
         public String getName() { return "BraavoPhoneKey"; }
 
         private static String hex(byte[] bytes) {
@@ -96,7 +116,7 @@ public final class PhoneKeyPackage implements ReactPackage {
         @ReactMethod public synchronized void sign(String ticket, String input, String title, String cancel, Callback result) {
             Activity activity = getReactApplicationContext().getCurrentActivity();
             if (Build.VERSION.SDK_INT < 31 || !ticket.equals(id) || finished || prompt != null ||
-                activity == null || !activity.hasWindowFocus() || input.length() > 768 || !consume(input)) {
+                !resumed(activity) || !activity.hasWindowFocus() || input.length() > 768 || !consume(input)) {
                 result.invoke((Object)null);
                 return;
             }
@@ -105,6 +125,7 @@ public final class PhoneKeyPackage implements ReactPackage {
                 signer.initSign(key);
                 CancellationSignal request = new CancellationSignal();
                 prompt = request;
+                pending = result;
                 BiometricPrompt dialog = new BiometricPrompt.Builder(activity).setTitle(title)
                     .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                     .setNegativeButton(cancel, activity.getMainExecutor(), (d, which) -> finish(request, result, null))
@@ -119,7 +140,7 @@ public final class PhoneKeyPackage implements ReactPackage {
                                 if (prompt != request) return;
                                 String proof = null;
                                 try {
-                                    if (auth.getCryptoObject().getSignature() == signer && !request.isCanceled()) {
+                                    if (resumed(activity) && auth.getCryptoObject().getSignature() == signer && !request.isCanceled()) {
                                         signer.update(input.getBytes(StandardCharsets.UTF_8));
                                         proof = Base64.encodeToString(Es256.raw(signer.sign()),
                                             Base64.NO_WRAP | Base64.NO_PADDING | Base64.URL_SAFE);
@@ -129,11 +150,15 @@ public final class PhoneKeyPackage implements ReactPackage {
                             }
                         }
                     });
-            } catch (Exception denied) { close(ticket); result.invoke((Object)null); }
+            } catch (Exception denied) {
+                if (pending == null) result.invoke((Object)null);
+                close(ticket);
+            }
         }
 
         private synchronized void finish(CancellationSignal request, Callback result, String value) {
             if (prompt != request) return;
+            pending = null;
             prompt = null;
             if (value == null) close(id);
             result.invoke(value);
@@ -141,6 +166,8 @@ public final class PhoneKeyPackage implements ReactPackage {
 
         @ReactMethod public synchronized void close(String ticket) {
             if (id == null || !id.equals(ticket)) return;
+            Callback cancelled = pending;
+            pending = null;
             CancellationSignal active = prompt;
             prompt = null;
             id = scope = challenge = fingerprint = null;
@@ -149,8 +176,14 @@ public final class PhoneKeyPackage implements ReactPackage {
             if (active != null) active.cancel();
             try { if (store != null) store.deleteEntry(SLOT); } catch (Exception ignored) { /* purge before next open */ }
             store = null;
+            if (cancelled != null) cancelled.invoke((Object)null);
         }
 
-        @Override public synchronized void invalidate() { close(id); super.invalidate(); }
+        @Override public synchronized void invalidate() {
+            getReactApplicationContext().removeLifecycleEventListener(this);
+            pending = null;
+            close(id);
+            super.invalidate();
+        }
     }
 }

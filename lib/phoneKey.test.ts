@@ -81,3 +81,19 @@ it("drops a signature if the session ends while waiting for foreground", async (
   f.foreground.mockImplementationOnce(async () => f.session.abort());
   await expect((await f.open()).signES256(proof, f.action.signal)).rejects.toThrow();
 });
+
+it("holds an inactive Face ID refusal until the app resumes", async () => {
+  const f = setup();
+  let resume!: () => void;
+  f.foreground.mockImplementationOnce(() => new Promise<void>(resolve => { resume = resolve; }));
+  f.native.sign.mockImplementationOnce((_id, _input, _title, _cancel, done) => done(null));
+  const key = await f.open();
+  const pending = key.signES256(proof, f.action.signal);
+  await vi.waitFor(() => expect(f.foreground).toHaveBeenCalledTimes(1));
+  expect(key.authenticating()).toBe(true);
+  expect(f.native.close).not.toHaveBeenCalled();
+  resume();
+  await expect(pending).rejects.toThrow();
+  expect(key.authenticating()).toBe(false);
+  expect(f.native.close).toHaveBeenCalledWith(ticket);
+});

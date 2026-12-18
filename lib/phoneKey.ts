@@ -71,9 +71,13 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
         const title = step++ === 0 ? labels.proof : labels.enroll;
         busy = true;
         try {
-          const signature = await request(signal, cb => bridge.sign(ticket, input, title, labels.cancel, cb));
+          // Face ID can report denial before iOS resumes. Keep both outcomes
+          // pending until foreground so the current session sees its error.
+          const signature = await request(signal, cb => bridge.sign(ticket, input, title, labels.cancel, cb))
+            .catch(() => null);
+          if (!live() || signal.aborted) throw denied();
           await foreground(signal);
-          if (!live() || signal.aborted || !/^[A-Za-z0-9_-]{85}[AQgw]$/.test(signature)) throw denied();
+          if (!live() || signal.aborted || !signature || !/^[A-Za-z0-9_-]{85}[AQgw]$/.test(signature)) throw denied();
           return signature;
         } catch {
           step = 2;

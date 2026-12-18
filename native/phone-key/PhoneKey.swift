@@ -2,6 +2,7 @@ import Foundation
 import CryptoKit
 import LocalAuthentication
 import Security
+import UIKit
 
 // One volatile Secure Enclave reference for this phone session only.
 @objc(BraavoPhoneKey)
@@ -14,6 +15,16 @@ final class PhoneKey: NSObject {
     private var scope = ""
     private var challenge: String?
     private var finished = false
+
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(background),
+            name: UIApplication.didEnterBackgroundNotification, object: nil)
+    }
+
+    @objc private func background() {
+        if context != nil { close(id) }
+    }
 
     @objc func open(_ ticket: String, tenant: String, user: String, result: @escaping ([Any]) -> Void) {
         guard key == nil, SecureEnclave.isAvailable,
@@ -32,7 +43,7 @@ final class PhoneKey: NSObject {
     }
 
     @objc func sign(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
-        guard ticket == id, let key, !finished, context == nil, input.utf8.count <= 768 else {
+        guard UIApplication.shared.applicationState == .active, ticket == id, let key, !finished, context == nil, input.utf8.count <= 768 else {
             result([NSNull()]); return
         }
         let binding = "\"phone:\(id)\",\"key:\(id)\""
