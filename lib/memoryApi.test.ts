@@ -391,3 +391,21 @@ it.each(["list", "preview", "decision"])("revokes all memory on membership loss 
   expect(h.view()).toEqual({ state: "closed" });
   expect(h.api.source.signal.aborted).toBe(true);
 });
+
+it("discards delayed candidate discovery after a new page or a bearer rotation", async () => {
+  const h = await setup();
+  for (const rotate of [false, true]) {
+    let finish!: (v: Response) => void;
+    send.mockImplementationOnce(() => new Promise(done => { finish = done; }));
+    const late = h.api.candidates!(company);
+    if (rotate) account.token = "rotated";
+    else {
+      reply({ ...page, items: [] });
+      expect((await h.api.candidates!(company)).items).toEqual([]);
+    }
+    finish(response(page));
+    await expect(late).rejects.toThrow();
+  }
+  expect(h.api.source.signal.aborted).toBe(true);
+  expect(posts()).toEqual([]);
+});

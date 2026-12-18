@@ -53,7 +53,7 @@ export function MemoryApiPanel({ companyId, companyName }: { companyId: string; 
   return (
     <SavedSourceContext.Provider key={bound.key} value={source}>
       {MEMORY_CONSENT_PREVIEW && bound.api.candidates &&
-        <MemoryCandidates company={company} load={bound.api.candidates} />}
+        <MemoryCandidates key={JSON.stringify([companyId, companyName])} company={company} load={bound.api.candidates} />}
       <SavedMemory companyId={companyId} />
     </SavedSourceContext.Provider>
   );

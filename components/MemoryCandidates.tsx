@@ -16,34 +16,32 @@ export function MemoryCandidates({ company, load }: { company: MemoryCompany; lo
   const t = useT();
   const { colors } = useTheme();
   const [state, set] = useState<State>("idle");
-  const active = useRef<State | null>(null);
-  const sequence = useRef(0);
+  // Parent remounts on authority, company ID or display name change.
+  const active = useRef<State | symbol | null>(null);
   const dismiss = useCallback(() => {
-    sequence.current++;
     active.current = "idle";
     set("idle");
   }, []);
   useLayoutEffect(() => {
-    dismiss();
+    active.current = "idle";
     return () => {
       const previous = active.current;
-      sequence.current++;
       active.current = null;
       if (previous && typeof previous === "object" && "review" in previous) previous.review.cancel();
     };
-  }, [company, load, dismiss]);
+  }, []);
 
   async function run(operation: () => Promise<Page | Preview | void>) {
     if (active.current !== state) return;
-    const ticket = ++sequence.current;
-    active.current = "busy";
+    const ticket = Symbol();
+    active.current = ticket;
     set("busy");
     try {
       const result = await operation();
-      if (ticket !== sequence.current) return;
+      if (ticket !== active.current) return;
       set(active.current = result ?? "idle");
     } catch {
-      if (ticket === sequence.current) set(active.current = "failed");
+      if (ticket === active.current) set(active.current = "failed");
     }
   }
 
