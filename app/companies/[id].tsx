@@ -1,3 +1,5 @@
+import { MemoryConsent } from "../../components/MemoryConsent";
+import { MEMORY_CONSENT_PREVIEW } from "../../lib/memoryConsent";
 import { BrandMascot } from "../../components/BrandMascot";
 import { COMPANY_MASCOT } from "../../lib/brandMotion";
 import { useTheme } from "../../lib/useTheme";
@@ -186,6 +188,9 @@ export default function CompanyDetail() {
           <EmptyState icon="workspaces" title={t("companies.notFound")} />
         ) : (
           <>
+            {MEMORY_CONSENT_PREVIEW && company.id === id && company.status === "ACTIVE" && (
+              <MemoryConsent company={company} />
+            )}
             {/* Description + primitives card */}
             {company.description && (
               <GlassCard style={{ marginBottom: 16 }}>
