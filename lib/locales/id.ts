@@ -656,6 +656,8 @@ const messages: Record<string, string> = {
   "verifyBanner.error": "Gagal — coba lagi",
   "companies.filterAll": "Semua",
   "drafts.channelUnspecified": "Kanal tidak ditentukan",
+  "memory.saved": "Memori tersimpan",
+  "memory.empty": "Belum ada memori tersimpan",
   "memory.scope": "Memori perusahaan · balasan mendatang",
   "memory.localOnly": "Hanya pratinjau. Pilihan tetap di layar ini. Tidak ada yang dikirim atau disimpan.",
   "memory.allow": "Izinkan penggunaan dalam balasan",

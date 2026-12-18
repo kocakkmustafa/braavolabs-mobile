@@ -1,0 +1,94 @@
+import type { AuthSessionSnapshot } from "./api";
+
+export const SAVED_MEMORY_READ = false;
+
+// The future authenticated adapter must replace this immutable source and abort
+// its signal on membership loss. Never infer membership from the tenant role.
+export type SavedSource = Readonly<{
+  tenantId: string; userId: string; generation: number; companyId: string;
+  membership: "MEMBER" | "OWNER"; signal: AbortSignal;
+  list(query: { companyId: string; status: "APPROVED" }, signal: AbortSignal): Promise<unknown>;
+  detail(id: string, query: { companyId: string }, signal: AbortSignal): Promise<unknown>;
+}>;
+type Entry = Readonly<{
+  id: string; type: "EPISODIC" | "SEMANTIC" | "PROCEDURAL"; content: string; updatedAt: string;
+}>;
+export type SavedView =
+  | { state: "closed" | "loading" | "error" }
+  | { state: "list"; rows: Entry[] }
+  | { state: "detail"; entry: Entry };
+
+function entry(raw: unknown): Entry {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) ||
+      Object.keys(raw).sort().join(",") !== "content,id,type,updatedAt") throw new Error("Invalid projection");
+  const { id, type, content, updatedAt } = raw as Record<string, unknown>;
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(id) ||
+      (type !== "EPISODIC" && type !== "SEMANTIC" && type !== "PROCEDURAL") ||
+      typeof content !== "string" || !content.trim() || /[\u0000\ud800-\udfff\u202a-\u202e\u2066-\u2069]/u.test(content) ||
+      typeof updatedAt !== "string" || !Number.isFinite(Date.parse(updatedAt)) ||
+      new Date(updatedAt).toISOString() !== updatedAt) throw new Error("Invalid saved item");
+  return { id, type, content, updatedAt };
+}
+
+export function member(source: SavedSource, owner: AuthSessionSnapshot, companyId: string) {
+  return !!owner.token && !!owner.tenantId && !!owner.userId && !!companyId &&
+    source.signal.aborted === false && (source.membership === "OWNER" || source.membership === "MEMBER") &&
+    source.tenantId === owner.tenantId && source.userId === owner.userId &&
+    source.generation === owner.generation && source.companyId === companyId;
+}
+
+// A single visible view, never persisted. All transitions discard the previous
+// contents. A detached row cannot initiate a read on a subsequent visit.
+export function savedReader(source: SavedSource, companyId: string, owner: () => AuthSessionSnapshot,
+  focused: () => boolean, publish: (view: SavedView) => void) {
+  let request: AbortController | null = null;
+  let disposed = false;
+  let view: SavedView = { state: "closed" };
+  const valid = () => !disposed && focused() && member(source, owner(), companyId);
+  function close() {
+    request?.abort();
+    request = null;
+    view = { state: "closed" };
+    if (!disposed) publish(view);
+  }
+  source.signal.addEventListener("abort", close);
+  async function read(from: SavedView, id?: string) {
+    if (disposed || from !== view || view.state === "loading") return;
+    if (!valid()) return close();
+    if (id !== undefined && (view.state !== "list" || !view.rows.some(row => row.id === id))) return;
+    const current = new AbortController();
+    request = current;
+    publish(view = { state: "loading" });
+    try {
+      const result = id === undefined
+        ? await source.list({ companyId, status: "APPROVED" }, current.signal)
+        : await source.detail(id, { companyId }, current.signal);
+      if (request !== current) return;
+      if (!valid()) return close();
+      if (id !== undefined) {
+        const detail = entry(result);
+        if (detail.id !== id) throw new Error("Wrong item");
+        view = { state: "detail", entry: detail };
+      } else {
+        if (!Array.isArray(result) || result.length > 50) throw new Error("Invalid list");
+        const rows = Array.from(result, entry);
+        if (new Set(rows.map(row => row.id)).size !== rows.length) throw new Error("Duplicate item");
+        view = { state: "list", rows };
+      }
+    } catch {
+      if (request !== current) return;
+      if (!valid()) return close();
+      view = { state: "error" };
+    }
+    request = null;
+    publish(view);
+  }
+  return {
+    initial: view, read, close,
+    dispose() {
+      disposed = true;
+      source.signal.removeEventListener("abort", close);
+      close();
+    },
+  };
+}

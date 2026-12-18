@@ -656,6 +656,8 @@ const messages: Record<string, string> = {
   "verifyBanner.error": "विफल — फिर कोशिश करें",
   "companies.filterAll": "सभी",
   "drafts.channelUnspecified": "चैनल तय नहीं",
+  "memory.saved": "सहेजी गई यादें",
+  "memory.empty": "कोई याद सहेजी नहीं गई",
   "memory.scope": "कंपनी की मेमोरी · भविष्य के उत्तर",
   "memory.localOnly": "केवल पूर्वावलोकन। आपका चयन इसी स्क्रीन पर रहेगा। कुछ भी भेजा या सहेजा नहीं जाएगा।",
   "memory.allow": "उत्तरों में उपयोग की अनुमति दें",

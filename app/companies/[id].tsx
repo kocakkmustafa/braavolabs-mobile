@@ -1,3 +1,5 @@
+import { SAVED_MEMORY_READ } from "../../lib/savedMemory";
+import { SavedMemory } from "../../components/SavedMemory";
 import { MemoryConsent, MemoryReviewContext } from "../../components/MemoryConsent";
 import { MEMORY_CONSENT_PREVIEW } from "../../lib/memoryConsent";
 import { BrandMascot } from "../../components/BrandMascot";
@@ -59,14 +61,14 @@ export default function CompanyDetail() {
     if (!token || !id) return;
     await Promise.all([
       api.getCompany(token, id).then(next => {
-        if (MEMORY_CONSENT_PREVIEW) {
+        if (MEMORY_CONSENT_PREVIEW || SAVED_MEMORY_READ) {
           if (next?.id !== id || next.status !== "ACTIVE") previousReview.current?.cancel();
           setMemoryUnavailable(false);
         }
         setCompany(next);
       }).catch(() => {
         // Cached company details are not evidence of current review access.
-        if (MEMORY_CONSENT_PREVIEW) {
+        if (MEMORY_CONSENT_PREVIEW || SAVED_MEMORY_READ) {
           previousReview.current?.cancel();
           setMemoryUnavailable(true);
         }
@@ -212,6 +214,8 @@ export default function CompanyDetail() {
           <EmptyState icon="workspaces" title={t("companies.notFound")} />
         ) : (
           <>
+            {SAVED_MEMORY_READ && token && !memoryUnavailable && !refreshing && !acting &&
+              company.id === id && company.status === "ACTIVE" && <SavedMemory companyId={id} />}
             {activeReview && (
               <MemoryConsent company={company} />
             )}

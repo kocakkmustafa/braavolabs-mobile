@@ -656,6 +656,8 @@ const messages: Record<string, string> = {
   "verifyBanner.error": "失败，请重试",
   "companies.filterAll": "全部",
   "drafts.channelUnspecified": "未指定渠道",
+  "memory.saved": "已保存的记忆",
+  "memory.empty": "暂无已保存的记忆",
   "memory.scope": "公司记忆 · 未来的回复",
   "memory.localOnly": "仅供预览。选择只在此屏幕上生效，不会发送或保存任何内容。",
   "memory.allow": "允许在回复中使用",

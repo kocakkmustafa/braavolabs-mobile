@@ -656,6 +656,8 @@ const messages: Record<string, string> = {
   "verifyBanner.error": "실패 — 다시 시도",
   "companies.filterAll": "전체",
   "drafts.channelUnspecified": "채널 미지정",
+  "memory.saved": "저장된 메모리",
+  "memory.empty": "저장된 메모리가 없습니다",
   "memory.scope": "회사 메모리 · 향후 답변",
   "memory.localOnly": "미리보기 전용입니다. 선택은 이 화면에만 적용되며 전송되거나 저장되지 않습니다.",
   "memory.allow": "답변에 사용 허용",

@@ -656,6 +656,8 @@ const messages: Record<string, string> = {
   "verifyBanner.error": "Niepowodzenie — ponów",
   "companies.filterAll": "Wszystkie",
   "drafts.channelUnspecified": "Nieokreślony kanał",
+  "memory.saved": "Zapisane wspomnienia",
+  "memory.empty": "Brak zapisanych wspomnień",
   "memory.scope": "Pamięć firmy · przyszłe odpowiedzi",
   "memory.localOnly": "Tylko podgląd. Wybór pozostaje na tym ekranie. Nic nie zostanie wysłane ani zapisane.",
   "memory.allow": "Zezwól na użycie w odpowiedziach",
