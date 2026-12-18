@@ -4,7 +4,7 @@ import { bindApprovalTap } from "./approvalTarget";
 import ApprovalRoute from "../app/approval/[id]";
 
 const ui = vi.hoisted(() => ({
-  tap: null as string | null,
+  id: "a", tap: null as string | null,
   owner: { userId: "u", tenantId: "t", generation: 1, token: "synthetic" },
   decisions: null as unknown as ReturnType<typeof createTabDecisions>,
   phone: null as import("./approvalRecipient").PhoneSession | null,
@@ -27,7 +27,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("expo-router", () => ({
   Redirect: "Redirect", useNavigation: () => ({}), useRouter: () => ({ push: ui.push }),
-  useFocusEffect: (fn: typeof ui.focus) => { ui.focus = fn; }, useLocalSearchParams: () => ({ id: "a", tap: ui.tap }),
+  useFocusEffect: (fn: typeof ui.focus) => { ui.focus = fn; }, useLocalSearchParams: () => ({ id: ui.id, tap: ui.tap }),
 }));
 vi.mock("./store", () => ({
   getTabDecisions: () => ui.decisions, getAuthSessionSnapshot: () => ({ ...ui.owner }),
@@ -145,3 +145,26 @@ it.each(["allowed", "denied", "replaced", "revoked", "settled", "blur", "account
     expect(render()?.props.approval).toBeUndefined();
     leave();
   });
+
+vi.mock("./pairedReview", () => ({ readPairedChange: async () => ({
+  text: "verified change", expiresAtMs: Date.now() + 60000, scope: { runId: "r", pipelineId: "p", companyId: "c" },
+}) }));
+it("shows paired data without legacy actions and clears it if renewal stalls", async () => {
+  vi.useFakeTimers();
+  try {
+    ui.id = "p16_" + "a".repeat(36);
+    ui.tap = bindApprovalTap(ui.id, ui.owner);
+    ui.verify.mockReturnValue(new Promise(() => {}));
+    render();
+    const leave = ui.focus();
+    await Promise.resolve();
+    expect(render().props.children).toBe("verified change");
+    expect(ui.read).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(render().props.children).toBe("common.linkFailed");
+    leave();
+  } finally {
+    ui.id = "a";
+    vi.useRealTimers();
+  }
+});

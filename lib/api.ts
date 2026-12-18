@@ -1342,6 +1342,15 @@ export const api = {
       skipAuthRefresh: true, headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
     });
   },
+  pairedReview: async (token: string, id: string, handle: string, signal: AbortSignal) => {
+    if (!token || !/^p16_[a-f0-9-]{36}$/.test(id) || !/^[a-f0-9]{64}$/.test(handle) || handle === token) {
+      throw new Error("Invalid recipient request");
+    }
+    return apiFetch<unknown>(`/approvals/${id}/paired/review`, {
+      token, signal, method: "POST", body: "{}", cache: "no-store", redirect: "error", expectedStatus: 200,
+      skipAuthRefresh: true, headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
+    });
+  },
   listApprovalsPage: async (token: string, status: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" = "PENDING", cursor?: string | null, limit: 25 | 100 = 25): Promise<ApprovalsPage> => {
     let header: string | null = null;
     const raw = await apiFetch<unknown>(

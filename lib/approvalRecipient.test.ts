@@ -29,7 +29,7 @@ const load = () => readRecipientTarget("a1", owner, api, phone, current);
 beforeEach(() => {
   account = { ...owner };
   controller = new AbortController();
-  phone = { userId: "u1", tenantId: "t1", generation: 3, active: () => true, enrolled: () => true, signal: controller.signal, handle: () => handle };
+  phone = { credential: () => ({ deviceId: "d", keyId: "k" }), userId: "u1", tenantId: "t1", generation: 3, active: () => true, enrolled: () => true, signal: controller.signal, handle: () => handle };
   send.mockReset().mockRejectedValue(new Error("Unexpected request"));
   vi.stubGlobal("fetch", send);
   setAuthSessionAccessor(() => account);
@@ -176,4 +176,48 @@ it.each([299999, 300000])("pins the original issued session even if the expiry t
     sessions.end();
     clock.mockRestore();
   }
+});
+
+import { createHash } from "node:crypto";
+import { readPairedChange } from "./pairedReview";
+
+const pairedId = "p16_" + "a".repeat(36);
+const recipient = { ...proof, approvalId: pairedId };
+const digest = async (text: string) => createHash("sha256").update(text).digest("hex");
+async function review() {
+  const body = '{"amountUsd":null,"input":{"a":true,"z":[1,"two"]},"runId":"r1","tenantId":"t1","toolName":"example","type":"SPEND","v":1}';
+  return { companyId: "c1", pipelineId: "p1", surface: "desktop",
+    fields: { userId: "u1", tenantId: "t1", sessionId: "s", deviceId: "d", keyId: "k", approvalId: pairedId,
+      runId: "r1", actionId: "a", actionHash: "v1:" + await digest(body), expiresAtMs: Date.now() + 60000, nonce: "a".repeat(32) },
+    action: { toolName: "example", amountUsd: null, input: { z: [1, "two"], a: true } } };
+}
+const change = () => readPairedChange(pairedId, owner, api, phone, current, digest);
+it("reads the exact change with a private authenticated POST and no legacy lookup", async () => {
+  const value = await review();
+  reply(recipient);
+  reply(value);
+  reply(recipient);
+  const result = await change();
+  expect(JSON.parse(result!.text)).toEqual({ ...value.action, surface: "desktop" });
+  expect(send).toHaveBeenCalledTimes(3);
+  const [url, options] = send.mock.calls[1];
+  expect(String(url)).toMatch(new RegExp("/approvals/" + pairedId + "/paired/review$"));
+  expect(options).toMatchObject({ method: "POST", body: "{}", cache: "no-store", redirect: "error",
+    headers: { "X-Braavo-Pairing-Handle": handle } });
+});
+
+it.each(["device", "key", "hash", "input", "user", "expiry", "surface", "recheck", "revoked"])("hides paired changes on %s mismatch", async fault => {
+  const value = await review();
+  if (fault === "device") value.fields.deviceId = "other";
+  if (fault === "key") value.fields.keyId = "other";
+  if (fault === "input") value.action.input.a = false;
+  if (fault === "hash") value.fields.actionHash = "v1:" + "0".repeat(64);
+  if (fault === "user") value.fields.userId = "other";
+  if (fault === "expiry") value.fields.expiresAtMs = Date.now();
+  if (fault === "surface") value.surface = "remote";
+  reply(recipient);
+  reply(value);
+  reply(fault === "recheck" ? { ...recipient, companyId: "changed" } : recipient);
+  if (fault === "revoked") controller.abort();
+  expect(await change()).toBeNull();
 });
