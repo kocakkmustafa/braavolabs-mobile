@@ -94,6 +94,23 @@ function render() {
   const children = tree?.props.children;
   return { tree, options: children?.[4].props.children.map((n: any) => n.props), cancel: children?.[5].props.onPress };
 }
+it.each(["empty", "other"])("requires a new choice on return through %s", via => {
+  const first = memoryReview(response, scope());
+  ui.source = first;
+  const initial = render();
+  const leave = ui.effect();
+  initial.options[0].onPress();
+  leave?.();
+  ui.source = via === "empty" ? null : memoryReview(response, scope());
+  render();
+  ui.effect()?.();
+  ui.source = first;
+  render();
+  const cleanup = ui.effect();
+  expect(render().options.map((p: any) => p.accessibilityState.checked)).toEqual([false, false]);
+  cleanup?.();
+});
+
 it.each(["cancel", "account", "background", "blur", "expiry", "abort", "replacement"])(
   "never sends and retires a local choice after %s", cause => {
     vi.useFakeTimers();

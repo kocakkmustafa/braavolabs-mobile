@@ -124,7 +124,9 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
     // Deliberately different from agents.length: preserve the existing count source.
     agentCount: 99,
   };
-  const state = [company, [], options.loaded ?? true, false, options.acting ?? false];
+  const state = [company, [], options.loaded ?? true, false, options.acting ?? false, false];
+  const review = { cancel: vi.fn() };
+  const previous = { current: null };
   let stateIndex = 0;
   const alert = vi.fn<(title: string, body: string, buttons: AlertButton[]) => void>();
   const api = {
@@ -137,6 +139,8 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
   const render = runInNewContext(`${compiled}\nCompanyDetail;`, {
     exports: {},
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
+    MemoryReviewContext: {}, useContext: () => review, useRef: () => previous,
+    useLayoutEffect: (fn: () => void) => fn(),
     MEMORY_CONSENT_PREVIEW: options.memory ?? MEMORY_CONSENT_PREVIEW, MemoryConsent: "MemoryConsent",
     Fragment: "Fragment", BrandMascot: "BrandMascot", COMPANY_MASCOT: options.mascot ?? COMPANY_MASCOT,
     useTheme: () => ({ colors }), useT: () => t, useLocale: () => getLocale(),
@@ -161,7 +165,7 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
   const title = elements(header!.props.title);
   const titleTexts = title.filter(node => node.type === "Text");
   const rerender = () => { stateIndex = 0; return elements(render()); };
-  return { nodes, header: header!, title, titleTexts, api, alert, back, company, state, rerender };
+  return { nodes, review, header: header!, title, titleTexts, api, alert, back, company, state, rerender };
 }
 
 it("only hosts local memory review on the active company when enabled", () => {
@@ -169,6 +173,23 @@ it("only hosts local memory review on the active company when enabled", () => {
   expect(cards("ACTIVE")).toHaveLength(0);
   expect(cards("ARCHIVED", true)).toHaveLength(0);
   expect(cards("ACTIVE", true)[0].props.company).toMatchObject({ id: "company-id" });
+});
+
+it.each([403, 404, 0])("revokes memory after company read failure %i", async status => {
+  const f = renderDetail("ACTIVE", { memory: true });
+  f.api.getCompany.mockRejectedValueOnce({ status });
+  f.api.companyActivity.mockResolvedValueOnce({ items: [] });
+  const refresh = f.nodes.find(n => n.type === "ScrollView")!.props.refreshControl as Node;
+  await (refresh.props.onRefresh as () => Promise<void>)();
+  expect(f.review.cancel).toHaveBeenCalled();
+  expect(f.rerender().some(n => n.type === "MemoryConsent")).toBe(false);
+});
+
+it("retires the review when the company pauses", async () => {
+  const f = renderDetail("ACTIVE", { memory: true });
+  await (f.nodes.find(n => n.type === "Button")!.props.onPress as () => Promise<void>)();
+  expect(f.review.cancel).toHaveBeenCalled();
+  expect(f.rerender().some(n => n.type === "MemoryConsent")).toBe(false);
 });
 
 it("shows one idle company mascot only for enabled populated teams", () => {

@@ -20,6 +20,7 @@ export function MemoryConsent({ company }: { company: MemoryCompany }) {
   const [dismissed, dismiss] = useState<symbol | null>(null);
   const live = useRef<MemoryReview | null>(null);
   useLayoutEffect(() => {
+    setSelection(null);
     if (!review) return;
     const close = () => {
       review.cancel();
