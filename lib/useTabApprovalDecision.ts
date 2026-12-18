@@ -23,14 +23,18 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
   useLayoutEffect(() => {
     const retire = () => { visit.current++; };
     const unsubscribe = navigation.addListener("blur", retire);
+    return () => { retire(); unsubscribe(); };
+  }, [navigation, generation]);
+
+  useLayoutEffect(() => {
     const background = AppState.addEventListener("change", state => {
       if (state !== "background") return;
-      retire();
+      visit.current++;
       visible.current.clear();
       onBackground();
     });
-    return () => { retire(); unsubscribe(); background.remove(); };
-  }, [navigation, generation, onBackground]);
+    return () => background.remove();
+  }, [onBackground]);
 
   useLayoutEffect(() => {
     // An unchanged poll keeps its identity. Removal and reappearance start a new one.
