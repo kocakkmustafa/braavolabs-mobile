@@ -19,7 +19,10 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
     const { signal } = controller;
     let secret: string | null = null;
     const started = performance.now();
-    const elapsed = () => Math.ceil(performance.now() - started);
+    // Monotonic time covers a clock rollback. Wall time can only shorten
+    // the lifetime if the phone sleeps while native timers are suspended.
+    const wall = Date.now();
+    const elapsed = () => Math.max(Math.ceil(performance.now() - started), Date.now() - wall);
     const valid = () => {
       const live = getOwner();
       const age = elapsed();
@@ -56,7 +59,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
       // enrollment and the push. Never issue another session from a tap.
       lifetime.removeEventListener("abort", close);
       secret = handle;
-      session = Object.freeze({ userId, tenantId, generation, signal, handle: () => valid() ? secret : null });
+      session = Object.freeze({ userId, tenantId, generation, signal, active: valid, handle: () => valid() ? secret : null });
       notify();
       return true;
     } catch {

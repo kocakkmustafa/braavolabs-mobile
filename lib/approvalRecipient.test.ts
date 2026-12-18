@@ -29,7 +29,7 @@ const load = () => readRecipientTarget("a1", owner, api, phone, current);
 beforeEach(() => {
   account = { ...owner };
   controller = new AbortController();
-  phone = { userId: "u1", tenantId: "t1", generation: 3, signal: controller.signal, handle: () => handle };
+  phone = { userId: "u1", tenantId: "t1", generation: 3, active: () => true, signal: controller.signal, handle: () => handle };
   send.mockReset().mockRejectedValue(new Error("Unexpected request"));
   vi.stubGlobal("fetch", send);
   setAuthSessionAccessor(() => account);
@@ -146,5 +146,31 @@ it.each(["1", "true"])("rejects the redirect-unsafe RN fallback %s", async value
     expect(send).not.toHaveBeenCalled();
   } finally {
     vi.unstubAllEnvs();
+  }
+});
+
+it.each([299999, 300000])("pins the original issued session even if the expiry timer is delayed at %i ms", async age => {
+  const { createApprovalPhone } = await import("./approvalPhone");
+  const sessions = createApprovalPhone(() => account, () => () => {});
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  try {
+    reply({ handle }, 201);
+    expect(await sessions.start("synthetic-password", controller.signal)).toBe(true);
+    phone = sessions.read()!;
+    reply(proof); scope();
+    send.mockImplementationOnce(async () => {
+      now = age;
+      return Response.json(proof);
+    });
+    expect(await load()).toEqual(age === 300000 ? null : row);
+    expect(send).toHaveBeenCalledTimes(6);
+    expect(phone.signal.aborted).toBe(false);
+    const issuance = send.mock.calls[0][1];
+    expect(new Headers(issuance?.headers).has("X-Braavo-Pairing-Handle")).toBe(false);
+    expect(new Headers(send.mock.calls[5][1]?.headers).get("X-Braavo-Pairing-Handle")).toBe(handle);
+  } finally {
+    sessions.end();
+    clock.mockRestore();
   }
 });

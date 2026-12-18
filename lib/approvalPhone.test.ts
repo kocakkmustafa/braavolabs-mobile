@@ -96,3 +96,14 @@ it("prevents duplicate submits and ignores delayed success after cancellation", 
   expect(phone.read()).toBeNull();
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+it("does not extend a phone grant while the app timer is suspended", async () => {
+  const { phone } = setup();
+  send.mockResolvedValueOnce(Response.json({ handle }, { status: 201 }));
+  await phone.start("synthetic", form().signal);
+  const session = phone.read()!;
+  vi.setSystemTime(Date.now() + 300000);
+  expect(session.active()).toBe(false);
+  expect(session.handle()).toBeNull();
+  phone.end();
+});

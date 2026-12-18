@@ -9,11 +9,12 @@ export type PhoneSession = Readonly<{
   tenantId: string;
   generation: number;
   signal: AbortSignal;
+  active: () => boolean;
   handle: () => string | null;
 }>;
 
 export function phoneMatches(phone: PhoneSession | null, owner: AuthSessionSnapshot): phone is PhoneSession {
-  return !!phone && phone.signal.aborted === false && !!owner.token && !!owner.userId && !!owner.tenantId &&
+  return !!phone && phone.signal.aborted === false && phone.active() && !!owner.token && !!owner.userId && !!owner.tenantId &&
     phone.userId === owner.userId && phone.tenantId === owner.tenantId && phone.generation === owner.generation;
 }
 
@@ -46,7 +47,7 @@ export async function verifyRecipient(id: string, owner: AuthSessionSnapshot, ap
     if (typeof handle !== "string" || !/^[a-f0-9]{64}$/.test(handle) || handle === owner.token ||
         !current() || phone.signal.aborted) return null;
     const proof = await api.approvalRecipient(owner.token, id, handle, phone.signal);
-    return current() && phoneMatches(phone, owner) && exactRecipient(proof, id) &&
+    return current() && phoneMatches(phone, owner) && phone.handle() === handle && exactRecipient(proof, id) &&
       (!row || agrees(proof, row)) ? proof : null;
   } catch {
     return null;
