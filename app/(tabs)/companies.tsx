@@ -1,16 +1,16 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useRef, useState } from "react";
-import { Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { AppState, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { useAppStore } from "../../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
 import { api, isCanonicalPaidPlan, type Company, type Pipeline, type UserMe } from "../../lib/api";
 import { radii } from "../../lib/theme";
 import { timeAgo, timeUntil } from "../../lib/timeAgo";
-import { describeJob } from "../../lib/pipelines";
+import { confirmedFailurePauses, describeJob, SHOW_SCHEDULE_FAILURE_PAUSE } from "../../lib/pipelines";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { useT } from "../../lib/i18n";
 import { Header } from "../../components/Header";
@@ -109,15 +109,42 @@ function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }
   );
 }
 
+// The legacy unfiltered pipeline route only returns one tenant company.
+// Bound concurrency and reject an entire company response on a scope mismatch.
+async function workspacePipelines(token: string, companies: Company[], current: () => boolean) {
+  const ids = [...new Set(companies.map(c => c.id))];
+  const rows: Pipeline[] = [];
+  let partial = false;
+  for (let start = 0; start < ids.length; start += 4) {
+    if (!current()) return null;
+    const batch = await Promise.all(ids.slice(start, start + 4).map(async id => {
+      if (typeof id !== "string" || !id.trim() || id.trim() !== id) return null;
+      const items = await api.listPipelines(token, id).catch(() => null);
+      return Array.isArray(items) && items.every(item => item?.companyId === id) ? items : null;
+    }));
+    for (const items of batch) {
+      if (items) rows.push(...items);
+      else partial = true;
+    }
+  }
+  return { rows, partial };
+}
+
 export default function CompaniesScreen() {
   const { colors } = useTheme();
   const token = useAppStore((s) => s.token);
-  const { openWithRetry, isCurrentVisit, updateLinkContext } = useDisclosureLink(useNavigation());
+  const navigation = useNavigation();
+  const { openWithRetry, isCurrentVisit, updateLinkContext } = useDisclosureLink(navigation);
+  const generation = useAppStore(s => s.sessionGeneration);
+  const tenantId = useAppStore(s => s.tenantId);
+  const userId = useAppStore(s => s.user?.id);
   const router = useRouter();
   const t = useT();
 
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [pipelines, setPipelines] = useState<Pipeline[]>([]);
+  type Job = Pick<Pipeline, "id" | "companyId" | "name" | "enabled" | "trigger" | "lastRunAt" | "nextRunAt">;
+  const [pipelines, setPipelines] = useState<Job[]>([]);
+  const [failurePauses, setFailurePauses] = useState<Set<Job> | null>(null);
   const [me, setMe] = useState<UserMe | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -126,20 +153,39 @@ export default function CompaniesScreen() {
   const [filter, setFilter] = useState<Filter>("ALL");
 
   const loadSeq = useRef(0);
-  const load = useCallback(async () => {
+  useLayoutEffect(() => {
+    if (!SHOW_SCHEDULE_FAILURE_PAUSE) return;
+    const invalidate = () => {
+      loadSeq.current++;
+      setFailurePauses(null);
+    };
+    const off = navigation.addListener("blur", invalidate);
+    const sub = AppState.addEventListener("change", state => { if (state !== "active") invalidate(); });
+    return () => { off(); sub.remove(); invalidate(); setPipelines([]); };
+  }, [navigation, token, generation, tenantId, userId]);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
     if (!token) return;
     const seq = ++loadSeq.current;
+    const owner = getAuthSessionSnapshot();
+    if (SHOW_SCHEDULE_FAILURE_PAUSE) setFailurePauses(null);
     try {
-      const [data, profile, pipes, scheduled] = await Promise.all([
+      const [data, profile, legacy, scheduled] = await Promise.all([
         api.listCompanies(token),
         api.me(token).catch(() => null),
-        api.listPipelines(token).catch(() => null),
+        SHOW_SCHEDULE_FAILURE_PAUSE ? null : api.listPipelines(token).catch(() => null),
         // Scheduled jobs carry the live scheduler's real nextRunAt; merged
         // below so the jobs list can say "in 4h" instead of only "6d ago".
         api.listScheduledPipelines(token).catch(() => null),
       ]);
       if (seq !== loadSeq.current) return;
       if (!Array.isArray(data)) throw new Error("Invalid workspace list");
+      const current = () => seq === loadSeq.current && !signal?.aborted && navigation.isFocused() &&
+        AppState.currentState === "active" && owner.token === token && isAuthSessionCurrent(owner) &&
+        getAuthSessionSnapshot().token === token;
+      const scoped = SHOW_SCHEDULE_FAILURE_PAUSE ? await workspacePipelines(token, data, current) : null;
+      if (seq !== loadSeq.current || (SHOW_SCHEDULE_FAILURE_PAUSE && !current())) return;
+      const pipes = scoped ? scoped.rows : legacy;
       updateLinkContext(!data.length && profile?.tenant?.plan?.trim() ? profile.tenant.plan : null);
       setCompanies(data);
       setMe(profile);
@@ -148,29 +194,42 @@ export default function CompaniesScreen() {
       const schedule = Array.isArray(scheduled) ? scheduled : null;
       if (jobs) {
         const nextById = new Map(schedule?.map(p => [p.id, p]));
-        setPipelines(jobs.map(p => {
+        const rows = jobs.map(p => {
           const entry = nextById.get(p.id);
-          return { ...p, nextRunAt: entry?.companyId === p.companyId ? entry.nextRunAt : null };
-        }));
+          const { id, companyId, name, enabled, trigger, lastRunAt } = p;
+          return { id, companyId, name, enabled, trigger, lastRunAt,
+            nextRunAt: entry && entry.companyId === companyId ? entry.nextRunAt : null };
+        });
+        setPipelines(rows);
+        if (SHOW_SCHEDULE_FAILURE_PAUSE && schedule && owner.userId && owner.tenantId) {
+          const confirmed = confirmedFailurePauses(jobs, schedule);
+          // Tie the reason to this exact rendering, never to a cached pipeline ID.
+          setFailurePauses(new Set(rows.filter(row => confirmed.has(row.id))));
+        }
       } else {
         // Keep only still-relevant cached jobs. A previous next run is no longer confirmed.
         setPipelines(previous => previous.filter(p => workspaceIds.has(p.companyId))
           .map(p => ({ ...p, nextRunAt: null })));
       }
       const missingSchedule = !schedule && jobs?.some(p => p.enabled !== false && p.trigger?.toUpperCase() === "SCHEDULED");
-      setLoadError(data.length ? !jobs || !!missingSchedule : !profile?.tenant?.plan?.trim());
-    } catch {
-      // Keep whatever is already on screen and flag the failure so we
-      // render an honest error state instead of the welcome funnel.
+      setLoadError(data.length ? !jobs || !!scoped?.partial || !!missingSchedule : !profile?.tenant?.plan?.trim());
+    } catch (error) {
+      // A denied workspace list cannot authorize display of earlier job rows.
       if (seq === loadSeq.current) {
         updateLinkContext(null);
-        setPipelines(previous => previous.map(p => ({ ...p, nextRunAt: null })));
+        const status = (error as { status?: number } | null)?.status;
+        if (SHOW_SCHEDULE_FAILURE_PAUSE && (status === 401 || status === 403 || status === 404)) {
+          setCompanies([]);
+          setPipelines([]);
+        } else {
+          setPipelines(previous => previous.map(p => ({ ...p, nextRunAt: null })));
+        }
         setLoadError(true);
       }
     } finally {
       if (seq === loadSeq.current) setLoaded(true);
     }
-  }, [token, updateLinkContext]);
+  }, [token, updateLinkContext, navigation]);
 
   useFocusPoll(load, { intervalMs: 30000 });
 
@@ -318,7 +377,8 @@ export default function CompaniesScreen() {
                   // An overdue or malformed next fire is not a previous run.
                   const due = pl.nextRunAt ? timeUntil(pl.nextRunAt) : null;
                   const caption = describeJob(due ? pl : { ...pl, nextRunAt: null });
-                  const right = caption.labelKey ? t(caption.labelKey)
+                  const failed = SHOW_SCHEDULE_FAILURE_PAUSE && failurePauses?.has(pl);
+                  const right = failed ? t("job.failurePause") : caption.labelKey ? t(caption.labelKey)
                     : caption.agoFrom ? timeAgo(caption.agoFrom) : due ?? "—";
                   const rightColor =
                     caption.tone === "warning"
@@ -346,7 +406,8 @@ export default function CompaniesScreen() {
                         style={{
                           fontSize: 11,
                           fontFamily: "Inter_400Regular",
-                          color: rightColor,
+                          color: failed ? colors.warning : rightColor,
+                          ...(failed ? { flexShrink: 1, maxWidth: "55%" } : {}),
                         }}
                       >
                         {right}

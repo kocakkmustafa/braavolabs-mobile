@@ -232,6 +232,7 @@ const messages: Record<string, string> = {
   "companion.checkDesktop": "컴퓨터에서 같은 계정으로 로그인하고 데스크톱 세션을 시작하세요.",
   "companion.accountDenied": "세션 접근이 거부되었습니다. 로그인한 계정을 확인하세요.",
   "companies.jobsTitle": "상시 작업",
+  "job.failurePause": "연속 실패로 일시 중지됨",
   "job.paused": "일시 중지됨",
   "job.neverRun": "실행한 적 없음",
   "job.manual": "수동",

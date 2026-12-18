@@ -38,3 +38,12 @@ it("preserves paused versus stopped, session authentication, severity and explic
   setLocale("tr",{persist:false});expect(t("drafts.approveConfirmBody")).toBe("Taslağı göndermeden veya yayımlamadan onaylar.");expect(t("notifications.riskShieldDesc")).toContain("ciddiyet");
   setLocale("id",{persist:false});expect(t("notifications.riskShieldDesc")).toContain("keparahan");
 });
+
+it.each(SUPPORTED_LOCALES)("distinguishes consecutive failures from a generic pause in %s", locale => {
+  setLocale(locale, { persist: false });
+  const label = t("job.failurePause");
+  expect(label.trim()).not.toBe("");
+  expect(label).not.toBe("job.failurePause");
+  expect(label).not.toBe(t("job.paused"));
+  if (locale !== "en") expect(label).not.toBe("Paused after consecutive failures");
+});

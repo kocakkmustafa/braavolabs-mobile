@@ -232,6 +232,7 @@ const messages: Record<string, string> = {
   "companion.checkDesktop": "Zaloguj się na komputerze na to samo konto i uruchom sesję w aplikacji komputerowej.",
   "companion.accountDenied": "Odmowa dostępu do sesji. Sprawdź użyte konto.",
   "companies.jobsTitle": "Zadania ciągłe",
+  "job.failurePause": "Wstrzymano po kolejnych niepowodzeniach",
   "job.paused": "Wstrzymane",
   "job.neverRun": "nigdy nie uruchomiono",
   "job.manual": "ręczne",

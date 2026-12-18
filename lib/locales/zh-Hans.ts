@@ -232,6 +232,7 @@ const messages: Record<string, string> = {
   "companion.checkDesktop": "在电脑上使用同一账号登录并启动桌面会话。",
   "companion.accountDenied": "无权访问会话。请检查登录的账号。",
   "companies.jobsTitle": "常驻任务",
+  "job.failurePause": "因连续失败已暂停",
   "job.paused": "已暂停",
   "job.neverRun": "从未运行",
   "job.manual": "手动",

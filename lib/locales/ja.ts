@@ -232,6 +232,7 @@ const ja: Record<string, string> = {
   "companion.checkDesktop": "パソコンで同じアカウントにログインし、デスクトップセッションを開始してください。",
   "companion.accountDenied": "セッションへのアクセスが拒否されました。ログイン中のアカウントを確認してください。",
   "companies.jobsTitle": "常時稼働ジョブ",
+  "job.failurePause": "連続して失敗したため一時停止中",
   "job.paused": "一時停止中",
   "job.neverRun": "未実行",
   "job.manual": "手動",

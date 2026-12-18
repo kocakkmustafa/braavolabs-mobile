@@ -1,3 +1,5 @@
+import type { Pipeline } from "./api";
+
 /**
  * Always-on job (pipeline) presentation — pure core.
  *
@@ -117,3 +119,34 @@ export const JOB_STATE_LABEL_KEY: Record<JobState, string> = {
   paused: "job.statePaused",
   stalled: "job.stateStalled",
 };
+
+export const SHOW_SCHEDULE_FAILURE_PAUSE = false;
+const revisionFormat = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// Join snapshots from one refresh only. Neither list nor a previous failure
+// count is evidence on its own. Reject ambiguous pipeline IDs on either side.
+export function confirmedFailurePauses(jobs: Pipeline[], scheduled: Pipeline[]) {
+  const unique = (rows: Pipeline[]) => {
+    const index = new Map<string, Pipeline | null>();
+    for (const row of rows) index.set(row.id, index.has(row.id) ? null : row);
+    return index;
+  };
+  const entries = unique(scheduled);
+  const confirmed = new Set<string>();
+  for (const [id, job] of unique(jobs)) {
+    const entry = entries.get(id);
+    if (!job || !entry || typeof id !== "string" || !id.trim() ||
+        typeof job.companyId !== "string" || !job.companyId.trim() || entry.companyId !== job.companyId ||
+        // Membership in /pipelines/scheduled is authoritative when trigger is omitted.
+        (job.trigger !== undefined && job.trigger !== "SCHEDULED") ||
+        (entry.trigger !== undefined && entry.trigger !== "SCHEDULED") ||
+        job.enabled !== false || entry.enabled !== false ||
+        typeof job.scheduleRevision !== "string" || !revisionFormat.test(job.scheduleRevision) ||
+        job.scheduleRevision !== entry.scheduleRevision ||
+        job.pauseReason !== "consecutive_failures" || entry.pauseReason !== job.pauseReason ||
+        typeof job.failureThreshold !== "number" || !Number.isSafeInteger(job.failureThreshold) ||
+        job.failureThreshold <= 0 || entry.failureThreshold !== job.failureThreshold) continue;
+    confirmed.add(id);
+  }
+  return confirmed;
+}

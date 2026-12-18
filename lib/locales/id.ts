@@ -232,6 +232,7 @@ const messages: Record<string, string> = {
   "companion.checkDesktop": "Masuk dengan akun yang sama di komputer dan mulai sesi desktop.",
   "companion.accountDenied": "Akses sesi ditolak. Periksa akun yang digunakan.",
   "companies.jobsTitle": "Pekerjaan selalu aktif",
+  "job.failurePause": "Dijeda karena kegagalan berturut-turut",
   "job.paused": "Dijeda",
   "job.neverRun": "belum pernah dijalankan",
   "job.manual": "manual",

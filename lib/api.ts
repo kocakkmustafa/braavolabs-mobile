@@ -954,6 +954,10 @@ export interface Pipeline {
   pipelineType?: string | null;
   /** ISO timestamp of the last run, or null if it has never run. */
   lastRunAt?: string | null;
+  /** Optional schedule policy fields. Only compare fresh responses from both lists. */
+  scheduleRevision?: string | null;
+  pauseReason?: string | null;
+  failureThreshold?: number | null;
   /** Only on `GET /pipelines/scheduled` — real next fire time. */
   nextRunAt?: string | null;
   /**
@@ -1198,7 +1202,7 @@ export const api = {
     }>("/dashboard/agent-performance", { token }),
 
   // Companies
-  listCompanies: (token: string) => apiFetch<Company[]>("/companies", { token }),
+  listCompanies: (token: string) => apiFetch<Company[]>("/companies", { token, cache: "no-store" }),
   getCompany: (token: string, id: string) =>
     apiFetch<Company & { agents: any[]; pipelines: Pipeline[] }>(
       `/companies/${id}`,
@@ -1231,8 +1235,8 @@ export const api = {
   // Pipelines
   listPipelines: (token: string, companyId?: string) =>
     apiFetch<Pipeline[]>(
-      `/pipelines${companyId ? `?companyId=${companyId}` : ""}`,
-      { token },
+      `/pipelines${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ""}`,
+      { token, cache: "no-store" },
     ),
   getPipeline: (token: string, id: string) =>
     apiFetch<Pipeline>(`/pipelines/${id}`, { token }),
@@ -1245,7 +1249,7 @@ export const api = {
    * question a monitoring app exists for: "what is about to happen?".
    */
   listScheduledPipelines: (token: string) =>
-    apiFetch<Pipeline[]>("/pipelines/scheduled", { token }),
+    apiFetch<Pipeline[]>("/pipelines/scheduled", { token, cache: "no-store" }),
   triggerRun: (
     token: string,
     pipelineId: string,
