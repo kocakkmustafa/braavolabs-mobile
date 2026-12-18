@@ -266,3 +266,33 @@ it("aborts the HTTP request and suppresses its late result on company exit", asy
   await expect(loading).rejects.toThrow();
   expect(api.source.signal.aborted).toBe(true);
 });
+
+it("never posts a previous confirmation under a rotated bearer with the same generation", async () => {
+  const h = await setup();
+  h.stage("draft").propose("Changed");
+  const old = h.stage("confirm");
+  account.token = "rotated";
+  old.confirm();
+  await tick();
+  expect(posts()).toEqual([]);
+  expect(h.api.source.signal.aborted).toBe(true);
+  expect(h.view()).toEqual({ state: "closed" });
+
+  reply({ ...me, role: "MEMBER" });
+  reply(members);
+  const fresh = await openMemoryApi(options());
+  expect(fresh.source.edits).toBeUndefined();
+  expect(new Headers(send.mock.calls.at(-1)?.[1]?.headers).get("authorization")).toBe("Bearer rotated");
+});
+
+it("rejects a late read after same-account rotation while the bearer remains valid to the app", async () => {
+  const h = await setup();
+  let finish!: (v: Response) => void;
+  send.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const late = h.api.source.detail(row.id, { companyId }, new AbortController().signal);
+  account.token = "rotated";
+  finish(response(row));
+  await expect(late).rejects.toThrow();
+  expect(h.api.source.signal.aborted).toBe(true);
+  expect(h.view()).toEqual({ state: "closed" });
+});

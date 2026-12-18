@@ -19,6 +19,8 @@ export function MemoryApiPanel({ companyId }: { companyId: string }) {
     }
     function start() {
       stop();
+      const owner = getAuthSessionSnapshot();
+      if (!owner.token || owner.generation !== generation) return;
       const current = visit = new AbortController();
       void openMemoryApi({ companyId, session: getAuthSessionSnapshot, lifetime: current.signal })
         .then(api => {
@@ -31,9 +33,17 @@ export function MemoryApiPanel({ companyId }: { companyId: string }) {
         })
         .catch(() => { if (current === visit) stop(); });
     }
+    // A token rotation can reflect a demotion without a generation change.
+    // Retire synchronously, including while the membership read is pending.
+    const unsubscribe = useAppStore.subscribe((next, previous) => {
+      if (next.token === previous.token && next.sessionGeneration === previous.sessionGeneration &&
+          next.user?.id === previous.user?.id && next.tenantId === previous.tenantId) return;
+      if (AppState.currentState === "active") start();
+      else stop();
+    });
     if (AppState.currentState === "active") start();
     const sub = AppState.addEventListener("change", state => state === "active" ? start() : stop());
-    return () => { sub.remove(); stop(); };
+    return () => { unsubscribe(); sub.remove(); stop(); };
   }, [companyId, generation]));
   if (!source || source.signal.aborted || source.companyId !== companyId || source.generation !== generation) return null;
   return (

@@ -25,8 +25,8 @@ function segment(id: string) {
 // Only the existing app transport handles authentication, offline routing,
 // timeout and cancellation. The adapter never retries a memory operation.
 export async function openMemoryApi({ companyId, session, lifetime, previewTime }: Options) {
-  const { userId, tenantId, generation } = session();
-  requireValue(userId && tenantId && Number.isSafeInteger(generation));
+  const { userId, tenantId, generation, token: bearer } = session();
+  requireValue(userId && tenantId && bearer && Number.isSafeInteger(generation));
   const query = "?companyId=" + segment(companyId);
   const scope = new AbortController();
   const retire = () => scope.abort();
@@ -35,7 +35,7 @@ export async function openMemoryApi({ companyId, session, lifetime, previewTime 
   scope.signal.addEventListener("abort", () => lifetime.removeEventListener("abort", retire));
   function token() {
     const current = session();
-    if (!current.token || current.generation !== generation || current.userId !== userId ||
+    if (current.token !== bearer || current.generation !== generation || current.userId !== userId ||
         current.tenantId !== tenantId) retire();
     requireValue(!scope.signal.aborted && current.token);
     return current.token;
