@@ -1,0 +1,168 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { advanceBuilder } from "./companyBuilder";
+import { apiFetch } from "./api";
+
+vi.mock("./api", () => ({ apiFetch: vi.fn() }));
+const send = vi.mocked(apiFetch);
+const sessionId = "build_11111111-2222-4333-a444-555555555555";
+const path = "/companies/build/" + sessionId;
+const current = () => true;
+const preview = {
+  pattern: "30 3 * * *", timeZone: "Europe/Istanbul",
+  nextFireAt: "2099-01-02T00:30:00.000Z", nextFireLocal: "2099-01-02 03:30:00",
+};
+const job = { name: "News", trigger: "SCHEDULED", schedule: preview.pattern, schedulePreview: preview };
+const spec = { name: "Paper", description: "News", agents: [], pipelines: [job] };
+const ready = { sessionId, turn: 2, status: "ready" as const, companySpec: spec };
+const confirm = () => advanceBuilder("token", "", current, ready);
+beforeEach(() => { send.mockReset(); });
+
+it("separates description, clarification, reviewed readback and explicit creation", async () => {
+  send.mockResolvedValueOnce({ sessionId, turn: 1, status: "clarifying", message: "When?" })
+    .mockResolvedValueOnce(ready).mockResolvedValueOnce(ready)
+    .mockResolvedValueOnce({ sessionId, status: "created", companyId: "ok" });
+  const question = await advanceBuilder("token", "Daily news", current);
+  const review = await advanceBuilder("token", "03:30", current, question!);
+  expect(review).toEqual(ready);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(await advanceBuilder("token", "", current, review!)).toBeNull();
+  expect(send.mock.calls.map(([url, opts]) => [url, opts?.method ?? "GET", opts?.body])).toEqual([
+    ["/companies/build", "POST", '{"description":"Daily news"}'],
+    [path + "/answer", "POST", '{"answer":"03:30"}'],
+    [path, "GET", undefined], [path + "/confirm", "POST", undefined],
+  ]);
+});
+
+it.each([undefined, {}, { ...preview, pattern: "0 2 * * *" }, { ...preview, timeZone: "Bad/Zone" },
+  { ...preview, nextFireLocal: "2099-01-02 00:30:00" }, { ...preview, nextFireAt: "bad" },
+  { ...preview, nextFireAt: "2000-01-02T00:30:00.000Z" }])("blocks any invalid schedule %j", async schedulePreview => {
+  send.mockResolvedValueOnce({ ...ready, companySpec: { ...spec, pipelines: [job, { ...job, schedulePreview }] } });
+  await expect(advanceBuilder("token", "Daily news", current)).rejects.toThrow();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each([{ ...ready, turn: 3 }, { ...ready, sessionId: sessionId.replace("1", "2") },
+  { ...ready, companySpec: { ...spec, name: "Changed" } }, { ...ready, status: "created" }])(
+  "refuses replaced or spent previews", async changed => {
+    send.mockResolvedValueOnce(changed);
+    await expect(confirm()).rejects.toThrow();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+it("does not post after leaving the visit", async () => {
+  send.mockResolvedValueOnce(ready);
+  await expect(advanceBuilder("token", "", vi.fn().mockReturnValueOnce(true).mockReturnValue(false), ready)).rejects.toThrow();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each([400, 404, 409])("never retries a rejected confirmation (%i)", async status => {
+  send.mockResolvedValueOnce(ready).mockRejectedValueOnce({ status });
+  await expect(confirm()).rejects.toEqual({ status });
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+it("rejects an expired preview before network access", async () => {
+  vi.spyOn(Date, "now").mockReturnValueOnce(Date.parse(preview.nextFireAt));
+  await expect(confirm()).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
+});
+
+// Execute the real screen component with synthetic hooks and transport.
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { builderCopy } from "./companyBuilderCopy";
+
+function screen() {
+  const code = ts.transpileModule(readFileSync("components/CompanyBuilder.tsx", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const state: any[] = [];
+  let index = 0;
+  let focus: () => () => void;
+  let ownerCurrent = true;
+  const onCreated = vi.fn();
+  const jsx = (type: string, props: any) => ({ type, props });
+  const modules: Record<string, unknown> = {
+    react: {
+      useRef(value: unknown) { return state[index++] ??= { current: value }; },
+      useState(value: unknown) {
+        const i = index++;
+        if (!(i in state)) state[i] = value;
+        return [state[i], (next: unknown) => { state[i] = next; }];
+      },
+      useCallback: (fn: unknown) => fn,
+    },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "expo-router": { useFocusEffect: (fn: typeof focus) => { focus = fn; } },
+    "react-native": { AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) } },
+    "../lib/companyBuilder": { advanceBuilder },
+    "../lib/companyBuilderCopy": { builderCopy },
+    "../lib/i18n": { useLocale: () => "tr", useT: () => (key: string) => key },
+    "../lib/store": { getAuthSessionSnapshot: () => ({ token: "token" }), isAuthSessionCurrent: () => ownerCurrent },
+    "../lib/useTheme": { useTheme: () => ({ colors: {} }) },
+    "./Input": {},
+  };
+  const exports: any = {};
+  runInNewContext(code, { exports, require: (key: string) => modules[key], process: { env: {} } });
+  function render() {
+    index = 0;
+    const nodes: any[] = [];
+    function visit(node: any) {
+      if (Array.isArray(node)) return node.forEach(visit);
+      if (!node?.props) return;
+      nodes.push(node.props);
+      visit(node.props.children);
+    }
+    visit(exports.CompanyBuilder({ owner: { token: "token" }, onCreated }));
+    return nodes;
+  }
+  const button = (title: string) => render().find(n => n.title === title);
+  render();
+  const blur = focus!();
+  button("Yeni çalışma alanı").onPress();
+  render().find(n => n.onChangeText).onChangeText("Daily news");
+  return { button, render, onCreated, leave: () => { blur(); focus(); }, switchUser: () => { ownerCurrent = false; } };
+}
+
+it("renders every server time above confirmation and consumes a stale approval", async () => {
+  const ui = screen();
+  send.mockResolvedValueOnce(ready).mockResolvedValueOnce(ready).mockRejectedValueOnce({ status: 409 });
+  expect(ui.button("Onayla ve oluştur")).toBeUndefined();
+  await ui.button("Önizle").onPress();
+  const nodes = ui.render();
+  const times = nodes.findIndex(n => n.selectable);
+  expect(times).toBeGreaterThan(-1);
+  expect(times).toBeLessThan(nodes.findIndex(n => n.title === "Onayla ve oluştur"));
+  for (const value of Object.values(preview)) expect(nodes[times].children).toContain(value);
+  const press = ui.button("Onayla ve oluştur").onPress;
+  await Promise.all([press(), press()]);
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(ui.button("Onayla ve oluştur")).toBeUndefined();
+  expect(ui.onCreated).not.toHaveBeenCalled();
+});
+
+it("binds the form to the rendered account", async () => {
+  const ui = screen();
+  ui.switchUser();
+  await ui.button("Önizle").onPress();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("abandons a pending confirmation across blur and refocus", async () => {
+  const ui = screen();
+  send.mockResolvedValueOnce(ready).mockResolvedValueOnce(ready);
+  await ui.button("Önizle").onPress();
+  const pending = ui.button("Onayla ve oluştur").onPress();
+  ui.leave();
+  await pending;
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(ui.button("Onayla ve oluştur")).toBeUndefined();
+});
+
+it.each(["99 25 * * *", "bad bad bad bad bad", "* * * * */0"])("rejects malformed patterns even when echoed (%s)", async pattern => {
+  const invalid = { ...job, schedule: pattern, schedulePreview: { ...preview, pattern } };
+  send.mockResolvedValueOnce({ ...ready, companySpec: { ...spec, pipelines: [invalid] } });
+  await expect(advanceBuilder("token", "Daily news", current)).rejects.toThrow();
+});

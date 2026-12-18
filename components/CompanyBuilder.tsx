@@ -1,0 +1,86 @@
+import { useCallback, useRef, useState } from "react";
+import { AppState, Button, Text, View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import type { AuthSessionSnapshot } from "../lib/api";
+import { advanceBuilder, type Draft } from "../lib/companyBuilder";
+import { builderCopy } from "../lib/companyBuilderCopy";
+import { useLocale, useT } from "../lib/i18n";
+import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
+import { useTheme } from "../lib/useTheme";
+import { Input } from "./Input";
+
+export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapshot; onCreated: () => void }) {
+  const [start, prompt, preview, answer, next, confirm, retry, created] = builderCopy[useLocale()];
+  const t = useT();
+  const { colors } = useTheme();
+  const style = { color: colors.textPrimary };
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Draft>();
+  const [text, setText] = useState("");
+  const [notice, setNotice] = useState<"retry" | "created">();
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const visit = useRef<object | null>(null);
+  useFocusEffect(useCallback(() => {
+    visit.current = {};
+    const listener = AppState.addEventListener("change", state => {
+      visit.current = state === "active" ? {} : null;
+    });
+    return () => { visit.current = null; listener.remove(); };
+  }, []));
+
+  if (process.env.EXPO_PUBLIC_MOCK === "1") return null;
+  const ready = draft?.status === "ready";
+  const disabled = busy || (!ready && text.trim().length < (draft ? 1 : 10));
+  async function submit() {
+    const key = visit.current;
+    const current = () => key !== null && visit.current === key && AppState.currentState === "active" &&
+      isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token;
+    if (pending.current || disabled || !owner.token || !current()) return;
+    pending.current = true;
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      const result = await advanceBuilder(owner.token, text, current, draft);
+      if (!current()) throw new Error("Inactive");
+      setDraft(result ?? undefined);
+      setText("");
+      if (!result) {
+        setOpen(false);
+        setNotice("created");
+        onCreated();
+      }
+    } catch {
+      setDraft(undefined);
+      if (draft) setText("");
+      setNotice("retry");
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <View style={{ gap: 10, marginBottom: 12 }}>
+    {notice && <Text accessibilityRole="alert" style={style}>{notice === "retry" ? retry : created}</Text>}
+    {!open ? <Button title={start} onPress={() => { setOpen(true); setNotice(undefined); }} /> : <>
+      {ready ? <>
+        <Text style={style}>{draft.companySpec.name}</Text>
+        <Text style={style}>{draft.companySpec.description}</Text>
+        {draft.companySpec.agents.map((agent, i) =>
+          <Text key={i} style={style}>{[agent.name, ...agent.tools].join(" · ")}</Text>)}
+        {draft.companySpec.pipelines.map(({ name, trigger, schedulePreview: p }, i) =>
+          <View key={i}>
+            <Text style={style}>{name} · {trigger}</Text>
+            {p && <Text selectable style={style}>{[p.pattern, next, p.timeZone, p.nextFireLocal, "UTC", p.nextFireAt].join("\n")}</Text>}
+          </View>)}
+      </> : <>
+        <Text style={style}>{draft?.message ?? prompt}</Text>
+        <Input accessibilityLabel={draft ? answer : prompt} value={text} onChangeText={setText} editable={!busy} />
+      </>}
+      <Button title={busy ? "…" : ready ? confirm : draft ? answer : preview} disabled={disabled} onPress={submit} />
+      <Button title={t("common.cancel")} disabled={busy} onPress={() => {
+        setOpen(false); setDraft(undefined); setNotice(undefined); setText("");
+      }} />
+    </>}
+  </View>;
+}
