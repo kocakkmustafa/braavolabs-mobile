@@ -210,6 +210,8 @@ const messages: Record<string, string> = {
   "pair.consent": "Kirim kunci publik dan ID perangkat untuk verifikasi? Lanjutkan hanya jika Anda memulai pemasangan.",
   "pair.send": "Kirim untuk ditinjau",
   "pair.compare": "Bandingkan setiap grup di komputer. Setujui di sana hanya jika semuanya cocok. Ponsel belum terdaftar.",
+  "pair.phoneVerify": "Verifikasi kata sandi untuk notifikasi persetujuan",
+  "pair.phoneActive": "Sesi ponsel aktif hingga 5 menit. Pemasangan masih diperlukan.",
   "pair.close": "Tutup di ponsel",
   "devices.list": "Lihat perangkat tepercaya",
   "devices.identity": "Perangkat {device} · Kunci {key}",
