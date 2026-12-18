@@ -217,8 +217,8 @@ export default function CompanyDetail() {
         ) : (
           <>
             {SAVED_MEMORY_READ && token && !memoryUnavailable && !refreshing && !acting &&
-              company.id === id && company.status === "ACTIVE" && (MEMORY_API ? <MemoryApiPanel companyId={id} /> : <SavedMemory companyId={id} />)}
-            {activeReview && (
+              company.id === id && company.status === "ACTIVE" && (MEMORY_API ? <MemoryApiPanel companyId={id} companyName={company.name} /> : <SavedMemory companyId={id} />)}
+            {activeReview && !MEMORY_API && (
               <MemoryConsent company={company} />
             )}
             {/* Description + primitives card */}

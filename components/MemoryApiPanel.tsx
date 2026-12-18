@@ -1,21 +1,24 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, useMemo, useRef } from "react";
 import { AppState } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { getAuthSessionSnapshot, useAppStore } from "../lib/store";
-import { openMemoryApi } from "../lib/memoryApi";
-import type { SavedSource } from "../lib/savedMemory";
+import { openMemoryApi, type MemoryApi } from "../lib/memoryApi";
+import { MEMORY_CONSENT_PREVIEW } from "../lib/memoryConsent";
+import { MemoryCandidates } from "./MemoryCandidates";
 import { SavedMemory, SavedSourceContext } from "./SavedMemory";
 
-// Reacquire authority on every visit. No production preview clock is wired.
-export function MemoryApiPanel({ companyId }: { companyId: string }) {
+// Reacquire authority on every visit.
+export function MemoryApiPanel({ companyId, companyName }: { companyId: string; companyName: string }) {
   const generation = useAppStore(s => s.sessionGeneration);
-  const [source, setSource] = useState<SavedSource | null>(null);
+  const company = useMemo(() => ({ id: companyId, name: companyName }), [companyId, companyName]);
+  const serial = useRef(0);
+  const [bound, bind] = useState<{ api: MemoryApi; key: number } | null>(null);
   useFocusEffect(useCallback(() => {
     let visit: AbortController | undefined;
     function stop() {
       visit?.abort();
       visit = undefined;
-      setSource(null);
+      bind(null);
     }
     function start() {
       stop();
@@ -28,8 +31,8 @@ export function MemoryApiPanel({ companyId }: { companyId: string }) {
             api.retire();
             return;
           }
-          api.source.signal.addEventListener("abort", () => { if (current === visit) setSource(null); });
-          setSource(api.source);
+          api.source.signal.addEventListener("abort", () => { if (current === visit) bind(null); });
+          bind({ api, key: ++serial.current });
         })
         .catch(() => { if (current === visit) stop(); });
     }
@@ -45,9 +48,12 @@ export function MemoryApiPanel({ companyId }: { companyId: string }) {
     const sub = AppState.addEventListener("change", state => state === "active" ? start() : stop());
     return () => { unsubscribe(); sub.remove(); stop(); };
   }, [companyId, generation]));
-  if (!source || source.signal.aborted || source.companyId !== companyId || source.generation !== generation) return null;
+  const source = bound?.api.source;
+  if (!bound || !source || source.signal.aborted || source.companyId !== companyId || source.generation !== generation) return null;
   return (
-    <SavedSourceContext.Provider value={source}>
+    <SavedSourceContext.Provider key={bound.key} value={source}>
+      {MEMORY_CONSENT_PREVIEW && bound.api.candidates &&
+        <MemoryCandidates key={JSON.stringify([companyId, companyName])} company={company} load={bound.api.candidates} />}
       <SavedMemory companyId={companyId} />
     </SavedSourceContext.Provider>
   );

@@ -18,19 +18,18 @@ const version = "memory-edit.v1";
 const proposal = { version, id: row.id, candidateId: "p_demo", status: "CANDIDATE" };
 const stamp = Date.parse(row.updatedAt) + 10000;
 const preview = {
-  version: "memory-replacement.v1", review: "a".repeat(64), expiresAtMs: stamp + 5000,
+  version: "memory-replacement.v1", review: "a".repeat(64), serverNowMs: stamp, expiresAtMs: stamp + 300000,
   replaces: { id: row.id, updatedAt: row.updatedAt },
   item: { companyId, id: proposal.candidateId, content: previous.content, confidence: 0.5,
     updatedAt: new Date(stamp).toISOString(), type: row.type },
 };
-const clockHeader = "x-synthetic-review-sample";
-const response = (data: unknown, status = 200, time = true) => new Response(JSON.stringify(data), {
-  status, headers: time ? { [clockHeader]: String(stamp) } : {},
-});
+const ordinary = { version: "memory-consent.v1", review: preview.review, serverNowMs: stamp,
+  expiresAtMs: preview.expiresAtMs, item: preview.item };
+const page = { version: "memory-candidates.v1", items: [{ id: "p_demo" }], nextCursor: null };
+const response = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
 const send = vi.fn<typeof fetch>();
 const reply = (data: unknown, status = 200) => send.mockResolvedValueOnce(response(data, status));
-const options = () => ({ companyId, session, lifetime: new AbortController().signal,
-  previewTime: (headers: Pick<Headers, "get">) => Number(headers.get(clockHeader)) });
+const options = () => ({ companyId, session, lifetime: new AbortController().signal });
 const posts = () => send.mock.calls.filter(([, init]) => init?.method === "POST").map(([url, init]) =>
   [new URL(String(url)).pathname, JSON.parse(String(init?.body))]);
 const tick = () => vi.advanceTimersByTimeAsync(0);
@@ -166,28 +165,31 @@ it.each(["nonmember", "ambiguous", "tenant", "user"])("denies an unbound scope: 
   expect(posts()).toEqual([]);
 });
 
-it.each(["member", "tenant member", "no clock"])("does not issue edit capability for %s", async reason => {
+it.each(["member", "tenant member"])("does not issue edit capability for %s", async reason => {
   reply({ ...me, role: reason === "tenant member" ? "MEMBER" : "OWNER" });
   reply({ members: [{ userId: "user", role: reason === "member" ? "MEMBER" : "OWNER" }] });
-  const config = options();
-  const api = await openMemoryApi(reason === "no clock" ? { ...config, previewTime: undefined } : config);
+  const api = await openMemoryApi(options());
+  expect(Boolean(api.candidates)).toBe(reason === "member");
   expect(api.source.edits).toBeUndefined();
 });
 
 it("rejects a missing trusted sample, never substitutes local time", async () => {
   const h = await setup();
-  send.mockResolvedValueOnce(response(preview, 200, false));
+  reply({ ...preview, serverNowMs: undefined });
   await expect(h.api.source.edits!.preview("p_demo", { companyId, action: "PREVIEW" }, new AbortController().signal)).rejects.toThrow();
   expect(posts()).toHaveLength(1);
 });
 
 it("keeps ordinary review isolated, exact and one-shot", async () => {
   const h = await setup();
-  reply(preview);
-  await expect(h.api.candidate!(company, "p_demo", preview.item.updatedAt)).rejects.toThrow();
-  const ordinary = { version: "memory-consent.v1", review: preview.review, expiresAtMs: preview.expiresAtMs, item: preview.item };
-  reply(ordinary);
-  const candidate = await h.api.candidate!(company, "p_demo", preview.item.updatedAt);
+  const open = async (data: unknown) => {
+    reply(page);
+    const list = await h.api.candidates!(company);
+    reply(data);
+    return list.items[0].open();
+  };
+  await expect(open(preview)).rejects.toThrow();
+  const candidate = await open(ordinary);
   expect(candidate.review.read(account, company)?.candidate.content).toBe(previous.content);
   reply({ version: ordinary.version, id: "p_demo", status: "DEPRECATED" });
   await candidate.confirm("REJECT");
@@ -235,15 +237,16 @@ it("on 409 clears the edit, reads approved items again and never resubmits", asy
 
 it("invalidates an earlier ordinary preview on replacement, expiry and scope cancellation", async () => {
   const h = await setup();
-  const ordinary = { version: "memory-consent.v1", review: preview.review, expiresAtMs: preview.expiresAtMs, item: preview.item };
-  const open = () => {
+  const open = async () => {
+    reply(page);
+    const list = await h.api.candidates!(company);
     reply(ordinary);
-    return h.api.candidate!(company, "p_demo", preview.item.updatedAt);
+    return list.items[0].open();
   };
   const first = await open();
   const second = await open();
   await expect(first.confirm("APPROVE")).rejects.toThrow();
-  vi.advanceTimersByTime(5000);
+  vi.advanceTimersByTime(300000);
   await expect(second.confirm("APPROVE")).rejects.toThrow();
   const third = await open();
   h.api.retire();
@@ -305,4 +308,104 @@ it.each(["profile", "members"])("does not trigger a refresh loop on persistent %
   await expect(openMemoryApi(options())).rejects.toThrow();
   expect(refresh).not.toHaveBeenCalled();
   expect(send).toHaveBeenCalledTimes(endpoint === "members" ? 2 : 1);
+});
+
+const full = Array.from({ length: 50 }, (_, i) => ({ id: "m_" + (100 + i) }));
+it("paginates only via the current authorized ID page and binds approval to a fresh preview", async () => {
+  const h = await setup();
+  reply({ ...page, items: full, nextCursor: "m_149" });
+  const first = await h.api.candidates!(company);
+  expect(String(send.mock.calls.at(-1)?.[0])).toMatch(/memory\/candidates\/pending\?companyId=c_demo$/);
+  reply(page);
+  const second = await first.next!();
+  await expect(first.next!()).rejects.toThrow();
+  await expect(first.items[0].open()).rejects.toThrow();
+  expect(String(send.mock.calls.at(-1)?.[0])).toMatch(/pending\?companyId=c_demo&cursor=m_149$/);
+  expect(second.next).toBeNull();
+  expect(posts()).toEqual([]);
+  reply(ordinary);
+  const opened = await second.items[0].open();
+  await expect(second.items[0].open()).rejects.toThrow();
+  expect(posts()).toEqual([["/api/v1/memory/p_demo/consent", { companyId, action: "PREVIEW" }]]);
+  reply({ version: ordinary.version, id: "p_demo", status: "APPROVED" });
+  await opened.confirm("APPROVE");
+  expect(posts()[1][1]).toEqual({ version: ordinary.version, companyId, action: "APPROVE",
+    confirmed: true, review: ordinary.review, expiresAtMs: ordinary.expiresAtMs });
+});
+
+it.each([{ version: "other" }, { items: [...full, ...page.items] }, { items: [{ id: ".." }] },
+  { items: [{ id: "p_demo", content: "unexpected" }] }, { items: [...page.items, ...page.items] },
+  { nextCursor: "p_demo" }, { items: full, nextCursor: "m_148" }, { extra: true }])(
+  "refuses malformed candidate pages %#", async bad => {
+    const h = await setup();
+    reply({ ...page, ...bad });
+    await expect(h.api.candidates!(company)).rejects.toThrow();
+    expect(posts()).toEqual([]);
+  });
+
+it.each([undefined, null, "123", stamp - 1, stamp + 1, 0, 1.5])("fails closed on sample %s", async serverNowMs => {
+  const h = await setup();
+  reply(page);
+  const list = await h.api.candidates!(company);
+  reply({ ...ordinary, serverNowMs });
+  await expect(list.items[0].open()).rejects.toThrow();
+  expect(posts()).toHaveLength(1);
+});
+
+it("charges HTTP latency against the server window", async () => {
+  const h = await setup();
+  reply(page);
+  const list = await h.api.candidates!(company);
+  send.mockImplementationOnce(async () => {
+    vi.advanceTimersByTime(1500);
+    return response(ordinary);
+  });
+  const opened = await list.items[0].open();
+  expect(opened.review.read(account, company)?.remaining).toBe(298500);
+  vi.advanceTimersByTime(298500);
+  await expect(opened.confirm("APPROVE")).rejects.toThrow();
+  expect(posts()).toHaveLength(1);
+});
+
+it.each(["list", "preview", "decision"])("revokes all memory on membership loss during %s", async when => {
+  const h = await setup();
+  const deny = () => reply({}, 404);
+  if (when === "list") {
+    deny();
+    await expect(h.api.candidates!(company)).rejects.toThrow();
+  } else {
+    reply(page);
+    const list = await h.api.candidates!(company);
+    if (when === "preview") {
+      deny();
+      await expect(list.items[0].open()).rejects.toThrow();
+    } else {
+      reply(ordinary);
+      const opened = await list.items[0].open();
+      deny();
+      await expect(opened.confirm("REJECT")).rejects.toThrow();
+      await expect(opened.confirm("REJECT")).rejects.toThrow();
+      expect(posts()).toHaveLength(2);
+    }
+  }
+  expect(h.view()).toEqual({ state: "closed" });
+  expect(h.api.source.signal.aborted).toBe(true);
+});
+
+it("discards delayed candidate discovery after a new page or a bearer rotation", async () => {
+  const h = await setup();
+  for (const rotate of [false, true]) {
+    let finish!: (v: Response) => void;
+    send.mockImplementationOnce(() => new Promise(done => { finish = done; }));
+    const late = h.api.candidates!(company);
+    if (rotate) account.token = "rotated";
+    else {
+      reply({ ...page, items: [] });
+      expect((await h.api.candidates!(company)).items).toEqual([]);
+    }
+    finish(response(page));
+    await expect(late).rejects.toThrow();
+  }
+  expect(h.api.source.signal.aborted).toBe(true);
+  expect(posts()).toEqual([]);
 });

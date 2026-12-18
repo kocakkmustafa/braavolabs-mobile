@@ -669,6 +669,7 @@ const messages: Record<string, string> = {
   "memory.next": "下一页",
   "memory.previous": "上一个已保存版本",
   "memory.restore": "提议恢复此版本",
+  "memory.candidates": "待审核的记忆候选项",
   "memory.saved": "已保存的记忆",
   "memory.empty": "暂无已保存的记忆",
   "memory.scope": "公司记忆 · 未来的回复",

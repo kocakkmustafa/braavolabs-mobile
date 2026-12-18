@@ -669,6 +669,7 @@ const messages: Record<string, string> = {
   "memory.next": "Halaman berikutnya",
   "memory.previous": "Versi tersimpan sebelumnya",
   "memory.restore": "Usulkan pemulihan versi ini",
+  "memory.candidates": "Kandidat memori tertunda",
   "memory.saved": "Memori tersimpan",
   "memory.empty": "Belum ada memori tersimpan",
   "memory.scope": "Memori perusahaan · balasan mendatang",

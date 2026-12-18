@@ -669,6 +669,7 @@ const messages: Record<string, string> = {
   "memory.next": "Następna strona",
   "memory.previous": "Poprzednia zapisana wersja",
   "memory.restore": "Zaproponuj przywrócenie tej wersji",
+  "memory.candidates": "Wpisy pamięci do sprawdzenia",
   "memory.saved": "Zapisane wspomnienia",
   "memory.empty": "Brak zapisanych wspomnień",
   "memory.scope": "Pamięć firmy · przyszłe odpowiedzi",

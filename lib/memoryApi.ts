@@ -1,17 +1,13 @@
-import { apiFetch, ApiError, type AuthSessionSnapshot, type FetchOptions } from "./api";
+import { apiFetch, ApiError, type AuthSessionSnapshot } from "./api";
 import { memoryReview, type MemoryChoice, type MemoryCompany } from "./memoryConsent";
 import type { EditPort } from "./memoryEdit";
 import type { SavedSource } from "./savedMemory";
 
 export const MEMORY_API = false;
-type HeadersReader = NonNullable<FetchOptions["onResponseHeaders"]>;
 type Options = {
   companyId: string;
   session: () => AuthSessionSnapshot;
   lifetime: AbortSignal;
-  // Must decode an authoritative DB sample for this exact response. No
-  // production decoder until the server defines it. Never use the phone clock.
-  previewTime?: (headers: Parameters<HeadersReader>[0]) => number | null;
 };
 
 function requireValue(ok: unknown): asserts ok {
@@ -24,7 +20,7 @@ function segment(id: string) {
 
 // Only the existing app transport handles authentication, offline routing,
 // timeout and cancellation. The adapter never retries a memory operation.
-export async function openMemoryApi({ companyId, session, lifetime, previewTime }: Options) {
+export async function openMemoryApi({ companyId, session, lifetime }: Options) {
   const { userId, tenantId, generation, token: bearer } = session();
   requireValue(userId && tenantId && bearer && Number.isSafeInteger(generation));
   const query = "?companyId=" + segment(companyId);
@@ -40,7 +36,7 @@ export async function openMemoryApi({ companyId, session, lifetime, previewTime 
     requireValue(!scope.signal.aborted && current.token);
     return current.token;
   }
-  async function request(path: string, signal: AbortSignal, body?: object, onResponseHeaders?: HeadersReader) {
+  async function request(path: string, signal: AbortSignal, body?: object) {
     requireValue(!signal.aborted);
     const call = new AbortController();
     const stop = () => call.abort();
@@ -51,7 +47,7 @@ export async function openMemoryApi({ companyId, session, lifetime, previewTime 
         // A 401 must retire this scope without rotating its bearer. Otherwise
         // the provider would reopen the same denied scope on every refresh.
         token: token(), cache: "no-store", signal: call.signal, skipAuthRefresh: true,
-        method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined, onResponseHeaders,
+        method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined,
       });
       token();
       requireValue(!call.signal.aborted);
@@ -86,16 +82,18 @@ export async function openMemoryApi({ companyId, session, lifetime, previewTime 
   const check = (company: string) => requireValue(company === companyId);
   const path = (id: string) => "/memory/" + segment(id);
   async function inspect(id: string, signal: AbortSignal) {
-    requireValue(admin && previewTime);
-    let stamp: number | null = null;
-    const response = await request(path(id) + "/consent", signal, { companyId, action: "PREVIEW" },
-      headers => { stamp = previewTime(headers); });
-    const serverNowMs = Number(stamp);
-    requireValue(Number.isSafeInteger(serverNowMs) && serverNowMs > 0);
+    requireValue(admin);
+    const raw = await request(path(id) + "/consent", signal, { companyId, action: "PREVIEW" });
+    requireValue(raw && typeof raw === "object" && !Array.isArray(raw));
+    // Strip the response-only sample before the two strict v1 decoders.
+    const { serverNowMs, ...response } = raw as Record<string, unknown>;
+    const { expiresAtMs } = response;
+    requireValue(typeof serverNowMs === "number" && Number.isSafeInteger(serverNowMs) && serverNowMs > 0 &&
+      typeof expiresAtMs === "number" && Number.isSafeInteger(expiresAtMs) && expiresAtMs - serverNowMs === 300_000);
     return { response, serverNowMs };
   }
 
-  const edits: EditPort | undefined = membership === "OWNER" && admin && previewTime ? {
+  const edits: EditPort | undefined = membership === "OWNER" && admin ? {
     tenantRole: role,
     recovery: {
       pending(input, signal) {
@@ -152,22 +150,51 @@ export async function openMemoryApi({ companyId, session, lifetime, previewTime 
     },
   } satisfies SavedSource);
 
-  // #186 is deliberately separate. Never infer a candidate from saved rows.
-  // Only an authorized discovery source may supply the item and its revision.
+  // Only the current page can open a preview or advance the cursor.
   let revision = 0;
   let cancelPrevious: (() => void) | undefined;
-  async function candidate(company: MemoryCompany, itemId: string, updatedAt: string) {
-    check(company.id);
-    requireValue(role === "ADMIN" || role === "OWNER");
-    const current = ++revision;
+  function advance(expected: number) {
+    token();
+    requireValue(expected === revision);
     cancelPrevious?.();
+    cancelPrevious = undefined;
+    return ++revision;
+  }
+  type Page = {
+    items: { id: string; open: () => ReturnType<typeof candidate> }[];
+    next: (() => Promise<Page>) | null;
+  };
+  async function page(company: MemoryCompany, expected: number, cursor?: string): Promise<Page> {
+    check(company.id);
+    requireValue(admin);
+    const current = advance(expected);
+    const data = await request("/memory/candidates/pending" + query + (cursor ? "&cursor=" + cursor : ""),
+      scope.signal) as { version: string; items: { id: string }[]; nextCursor: string | null };
+    requireValue(current === revision && data?.version === "memory-candidates.v1" && Object.keys(data).length === 3 &&
+      Array.isArray(data.items) && data.items.length <= 50);
+    let last = cursor ?? "";
+    const items = data.items.map(row => {
+      const id = segment(row?.id);
+      requireValue(Object.keys(row).length === 1 && id > last);
+      last = id;
+      return { id, open: () => candidate(company, id, current) };
+    });
+    requireValue(data.nextCursor === null || (items.length === 50 && data.nextCursor === last));
+    return { items, next: data.nextCursor === null ? null : () => page(company, current, last) };
+  }
+  async function candidate(company: MemoryCompany, itemId: string, expected: number) {
+    check(company.id);
+    requireValue(admin);
+    const current = advance(expected);
     const requestStarted = performance.now();
     const { response, serverNowMs } = await inspect(itemId, scope.signal);
+    const updatedAt = (response.item as { updatedAt?: unknown } | null)?.updatedAt;
+    requireValue(typeof updatedAt === "string");
     const review = memoryReview(response, { companyId, companyName: company.name, itemId, updatedAt,
       role, userId: source.userId, tenantId: source.tenantId, generation, signal: scope.signal, serverNowMs, requestStarted });
     requireValue(current === revision && review && review.read(session(), company));
     cancelPrevious = review.cancel;
-    const { version, expiresAtMs, review: proof } = response as Record<string, unknown>;
+    const { version, expiresAtMs, review: proof } = response;
     return { review, async confirm(action: MemoryChoice) {
       requireValue(review.read(session(), company) && (action === "APPROVE" || action === "REJECT"));
       review.cancel();
@@ -178,5 +205,7 @@ export async function openMemoryApi({ companyId, session, lifetime, previewTime 
         result.status === (action === "APPROVE" ? "APPROVED" : "DEPRECATED"));
     } };
   }
-  return { source, candidate: admin && previewTime ? candidate : undefined, retire };
+  return { source, candidates: admin ? (company: MemoryCompany) =>
+    page({ id: company.id, name: company.name }, revision) : undefined, retire };
 }
+export type MemoryApi = Awaited<ReturnType<typeof openMemoryApi>>;

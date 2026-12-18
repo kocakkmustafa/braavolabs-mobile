@@ -1,5 +1,5 @@
 // No transport or writes. Only an authenticated PREVIEW may supply the response.
-// The future adapter must abort the previous source on replacement, loss of
+// The adapter must abort the previous source on replacement, loss of
 // authority or disconnect. The review MAC is opaque and only the server checks it.
 export const MEMORY_CONSENT_PREVIEW = false;
 type Owner = {
