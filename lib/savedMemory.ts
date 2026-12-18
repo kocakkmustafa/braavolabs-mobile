@@ -1,3 +1,4 @@
+import { memoryEditor, type EditPort, type EditView } from "./memoryEdit";
 import type { AuthSessionSnapshot } from "./api";
 
 export const SAVED_MEMORY_READ = false;
@@ -7,16 +8,17 @@ export const SAVED_MEMORY_READ = false;
 export type SavedSource = Readonly<{
   tenantId: string; userId: string; generation: number; companyId: string;
   membership: "MEMBER" | "OWNER"; signal: AbortSignal;
+  edits?: EditPort;
   list(query: { companyId: string; status: "APPROVED" }, signal: AbortSignal): Promise<unknown>;
   detail(id: string, query: { companyId: string }, signal: AbortSignal): Promise<unknown>;
 }>;
-type Entry = Readonly<{
+export type Entry = Readonly<{
   id: string; type: "EPISODIC" | "SEMANTIC" | "PROCEDURAL"; content: string; updatedAt: string;
 }>;
 export type SavedView =
   | { state: "closed" | "loading" | "error" }
-  | { state: "list"; rows: Entry[] }
-  | { state: "detail"; entry: Entry };
+  | { state: "list"; rows: Entry[]; editFailed?: boolean }
+  | { state: "detail"; entry: Entry; editor?: EditView };
 
 function entry(raw: unknown): Entry {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) ||
@@ -40,22 +42,27 @@ export function member(source: SavedSource, owner: AuthSessionSnapshot, companyI
 // A single visible view, never persisted. All transitions discard the previous
 // contents. A detached row cannot initiate a read on a subsequent visit.
 export function savedReader(source: SavedSource, companyId: string, owner: () => AuthSessionSnapshot,
-  focused: () => boolean, publish: (view: SavedView) => void) {
+  focused: () => boolean, publish: (view: SavedView) => void, editing = false) {
+  let editor: ReturnType<typeof memoryEditor>;
   let request: AbortController | null = null;
   let disposed = false;
   let view: SavedView = { state: "closed" };
   const valid = () => !disposed && focused() && member(source, owner(), companyId);
   function close() {
+    editor?.dispose();
+    editor = undefined;
     request?.abort();
     request = null;
     view = { state: "closed" };
     if (!disposed) publish(view);
   }
   source.signal.addEventListener("abort", close);
-  async function read(from: SavedView, id?: string) {
+  async function read(from: SavedView, id?: string, failed = false) {
     if (disposed || from !== view || view.state === "loading") return;
     if (!valid()) return close();
     if (id !== undefined && (view.state !== "list" || !view.rows.some(row => row.id === id))) return;
+    editor?.dispose();
+    editor = undefined;
     const current = new AbortController();
     request = current;
     publish(view = { state: "loading" });
@@ -68,12 +75,17 @@ export function savedReader(source: SavedSource, companyId: string, owner: () =>
       if (id !== undefined) {
         const detail = entry(result);
         if (detail.id !== id) throw new Error("Wrong item");
-        view = { state: "detail", entry: detail };
+        if (editing) {
+          editor = memoryEditor(source, detail, valid,
+            next => publish(view = { state: "detail", entry: detail, editor: next }),
+            error => { void read(view, undefined, error); });
+        }
+        view = { state: "detail", entry: detail, editor: editor?.initial };
       } else {
         if (!Array.isArray(result) || result.length > 50) throw new Error("Invalid list");
         const rows = Array.from(result, entry);
         if (new Set(rows.map(row => row.id)).size !== rows.length) throw new Error("Duplicate item");
-        view = { state: "list", rows };
+        view = failed ? { state: "list", rows, editFailed: true } : { state: "list", rows };
       }
     } catch {
       if (request !== current) return;
