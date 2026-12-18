@@ -210,7 +210,7 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
   // Only the original server-confirmed enrollment. Relay records cannot
   // prove device presence, and delegation/status requires the owner handle.
   const enrolled = SESSION_DIAGNOSTICS && checkedPhone === phone && phoneMatches(phone, owner) &&
-    current() && AppState.currentState === "active";
+    isAuthSessionCurrent(owner) && AppState.currentState === "active";
   const running = sessions.filter((s) => s.status === "active").length;
   const desktop = sessions.filter(s => s.status === "active" && s.surface === "desktop").length;
   const { chats, others } = splitDaemonChatSessions(sessions);
