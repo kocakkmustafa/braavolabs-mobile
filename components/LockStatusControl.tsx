@@ -3,6 +3,7 @@ import { AppState, NativeModules, Platform, Switch, Text, View } from "react-nat
 import { useNavigation } from "expo-router";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
+import { apiFetch, type HealthData } from "../lib/api";
 import { getAuthSessionSnapshot } from "../lib/store";
 import { createLockFeed, LOCK_STATUS, SHORTCUT_STATUS, WATCH_STATUS, type LockBridge, type LockSample } from "../lib/lockStatus";
 
@@ -43,7 +44,33 @@ function Control({ generation, sample, refresh, bridge, destination }: Props & {
       instance.stop();
       setState("off");
     });
-    return () => { off(); feed.current = null; instance.stop(); };
+    let inBackground = false;
+    const subscription = destination === "lock" && AppState.addEventListener("change", phase => {
+      if (phase !== "background") {
+        inBackground = false;
+        return instance.cancelRefresh();
+      }
+      if (inBackground) return;
+      inBackground = true;
+      const { token } = getAuthSessionSnapshot();
+      if (!token) return;
+      instance.background(() => {
+        const owner = getAuthSessionSnapshot();
+        return owner.token === token && owner.generation === generation && navigation.isFocused() &&
+          AppState.currentState === "background";
+      }, async signal => {
+        const options = { token, signal, cache: "no-store", redirect: "error", expectedStatus: 200,
+          skipAuthRefresh: true, headers: { "Cache-Control": "no-store" } } as const;
+        const [metrics, runs, approvals] = await Promise.all([
+          apiFetch<HealthData>("/dashboard/health", options),
+          apiFetch<{ runs: unknown[] }>("/dashboard/runs?limit=1&offset=0", options),
+          apiFetch<unknown[]>("/approvals?status=PENDING", options),
+        ]);
+        if (!Array.isArray(runs?.runs) || !Array.isArray(approvals)) throw new Error("Status unavailable");
+        return { active: metrics.activeRuns, pending: metrics.pendingApprovals };
+      });
+    });
+    return () => { if (subscription) subscription.remove(); off(); feed.current = null; instance.stop(); };
   }, [generation, bridge, navigation, destination]);
 
   useEffect(() => {

@@ -11,7 +11,8 @@ function configure(project, config, ios) {
   for (const file of files) {
     fs.copyFileSync(path.join(__dirname, "../native/lock-status", file), path.join(dir, file));
   }
-  if (Object.values(objects.PBXNativeTarget).some(t => t.name?.replaceAll('"', "") === name)) return;
+  const existing = Object.values(objects.PBXNativeTarget).find(t => t.name?.replaceAll('"', "") === name);
+  if (existing) return syncVersions(objects, existing, config);
   const host = project.getFirstTarget().uuid;
   const group = project.getFirstProject().firstProject.mainGroup;
   for (const file of ["LockStatus.swift", "LockBridge.swift", "LockBridge.m"]) {
@@ -22,7 +23,11 @@ function configure(project, config, ios) {
   objects.PBXTargetDependency ??= {};
   const target = project.addTarget(name, "app_extension", name, config.ios.bundleIdentifier + ".status");
   project.addBuildPhase([name + "/LockStatus.swift", name + "/LockWidget.swift"], "PBXSourcesBuildPhase", "Sources", target.uuid);
-  const list = objects.XCConfigurationList[target.pbxNativeTarget.buildConfigurationList];
+  syncVersions(objects, target.pbxNativeTarget, config);
+}
+
+function syncVersions(objects, target, config) {
+  const list = objects.XCConfigurationList[target.buildConfigurationList];
   for (const { value } of list.buildConfigurations) {
     Object.assign(objects.XCBuildConfiguration[value].buildSettings, {
       APPLICATION_EXTENSION_API_ONLY: "YES",

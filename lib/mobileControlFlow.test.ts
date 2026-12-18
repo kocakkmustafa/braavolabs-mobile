@@ -1,3 +1,4 @@
+import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import { observedSources } from "./costSources";
 import { screenHarness } from "./approval-handler-harness";
 import { createTabDecisions } from "./tabDecisions";
@@ -57,7 +58,7 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
-function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; diagnosis?: boolean } = {}) {
+function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; diagnosis?: boolean } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
@@ -89,9 +90,14 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
   const store = { approvalsOnPhone: true, aiConsentAt: opts.consent === undefined ? "synthetic-consent" : opts.consent, setConsentSheetVisible: vi.fn() };
   const getState = () => ({ ...store, token: session.token });
   let focused = false;
+  const changes = new Set<(state: string) => void>();
+  const appState = { currentState: "active", addEventListener: (_: string, fn: (state: string) => void) => {
+    changes.add(fn);
+    return { remove: () => changes.delete(fn) };
+  } };
   const render = runInNewContext((opts.timed ? compiled.poll + "\n" : "") + compiled[screen], {
     AbortController, setTimeout, clearTimeout,
-    AppState: { currentState: "active", addEventListener: () => ({ remove: vi.fn() }) },
+    AppState: appState,
     useFocusEffect: (setup: () => () => void) => {
       if (!focused) { focused = true; cleanups.push(setup()); }
     },
@@ -127,6 +133,7 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
     },
     observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
     RUN_LOCATION: opts.location ?? false,
+    phoneMatches, useApprovalPhone: () => opts.phone ?? null,
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
@@ -139,7 +146,10 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
-  return { rerender, store, shared, push, sent: () => sent, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
+  return { changeAppState: (state: string) => {
+    appState.currentState = state;
+    changes.forEach(fn => fn(state));
+  }, rerender, store, shared, push, sent: () => sent, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -1336,6 +1346,66 @@ describe("MOB-03 desktop account diagnosis", () => {
   const visible = (f: ReturnType<typeof fixture>) =>
     f.rerender().filter(n => n.type === "Text").flatMap(n => n.children).join(" ");
   const page = (...sessions: ReturnType<typeof row>[]) => ok({ sessions });
+
+  function paired() {
+    const abort = new AbortController();
+    const phone = { userId: "synthetic-user", tenantId: "synthetic-tenant", generation: 1,
+      signal: abort.signal, active: vi.fn(() => true), enrolled: vi.fn(() => true), handle: vi.fn(() => null) };
+    const opts = { diagnosis: true, phone };
+    const f = fixture("list", opts);
+    const refresh = async () => { fetcher.mockResolvedValueOnce(page()); await f.load(); };
+    return { f, opts, abort, refresh, phone };
+  }
+
+  it("waits for fresh records on foreground and ignores an enrollment replaced during a read", async () => {
+    const { f, refresh, phone, opts } = paired();
+    await refresh();
+    expect(visible(f)).toContain(t("pair.enrolled"));
+    f.changeAppState("background");
+    f.changeAppState("active");
+    expect(visible(f)).not.toContain(t("pair.enrolled"));
+    const pending = refresh();
+    opts.phone = { ...phone };
+    f.rerender();
+    await pending;
+    expect(visible(f)).not.toContain(t("pair.enrolled"));
+    await refresh();
+    expect(visible(f)).toContain(t("pair.enrolled"));
+  });
+
+  it.each(["cancel", "expiry", "generation", "tenant", "account", "replacement", "blur"])(
+    "retires enrollment on %s without waiting for another poll", async reason => {
+      const { f, opts, abort, refresh, phone } = paired();
+      await refresh();
+      expect(visible(f)).toContain(t("pair.enrolled"));
+      expect(visible(f)).not.toContain(t("companion.unverified"));
+      if (reason === "cancel") abort.abort();
+      if (reason === "expiry") phone.active.mockReturnValue(false);
+      if (reason === "generation") f.session.generation++;
+      if (reason === "tenant") f.session.tenantId = "other";
+      if (reason === "account") f.session.userId = "other";
+      if (reason === "replacement") opts.phone = { ...phone };
+      if (reason === "blur") f.navigation.blur();
+      expect(visible(f)).not.toContain(t("pair.enrolled"));
+      expect(phone.handle).not.toHaveBeenCalled();
+    });
+
+  it.each([new TypeError("offline"), new ApiError(408, "timeout"), new ApiError(403, "denied")])(
+    "requires enrollment and a successful list recovery %#", async error => {
+      const { f, refresh, phone } = paired();
+      phone.enrolled.mockReturnValue(false);
+      await refresh();
+      expect(visible(f)).toContain(t("companion.unverified"));
+      phone.enrolled.mockReturnValue(true);
+      expect(visible(f)).not.toContain(t("pair.enrolled"));
+      await refresh();
+      expect(visible(f)).toContain(t("pair.enrolled"));
+      vi.spyOn(api, "listRelaySessions").mockRejectedValueOnce(error);
+      await f.load();
+      expect(visible(f)).not.toContain(t("pair.enrolled"));
+      await refresh();
+      expect(visible(f)).toContain(t("pair.enrolled"));
+    });
 
   it("keeps the new surface off by default", async () => {
     const f = fixture("list");

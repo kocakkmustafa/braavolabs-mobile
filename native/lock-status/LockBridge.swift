@@ -17,7 +17,79 @@ final class LockBridge: NSObject {
         enqueue(.init(active: runs, pending: approvals, activeLabel: activeLabel, pendingLabel: pendingLabel), start: start, result: result)
     }
 
-    @objc func clear() { enqueue(nil) }
+    private var refresh: (ticket: String, id: String, started: Date)?
+    private var tasks: [String: UIBackgroundTaskIdentifier] = [:]
+
+    private func releaseTask(_ ticket: String) {
+        if let task = tasks.removeValue(forKey: ticket) {
+            UIApplication.shared.endBackgroundTask(task)
+        }
+    }
+
+    @objc func cancelRefreshV1() {
+        guard let current = refresh else { return }
+        refresh = nil
+        releaseTask(current.ticket)
+    }
+
+    @objc func beginRefreshV1(_ result: @escaping ([Any]) -> Void) {
+        guard UIApplication.shared.applicationState == .background else { result([NSNull()]); return }
+        guard refresh == nil,
+              ActivityAuthorizationInfo().areActivitiesEnabled,
+              let activity = Activity<LockStatus>.activities.first, activity.activityState == .active else {
+            result([""])
+            return
+        }
+        let ticket = UUID().uuidString
+        let task = UIApplication.shared.beginBackgroundTask(withName: "LockStatus") { [weak self] in
+            if self?.refresh?.ticket == ticket { self?.clear() }
+            self?.releaseTask(ticket)
+        }
+        guard task != .invalid else { result([""]); return }
+        tasks[ticket] = task
+        refresh = (ticket, activity.id, Date())
+        result([ticket])
+    }
+
+    @objc func refreshV1(_ ticket: String, active: Double, pending: Double, result: @escaping ([Any]) -> Void) {
+        let previous = Self.tail
+        Self.tail = Task { @MainActor in
+            await previous?.value
+            if self.refresh?.ticket == ticket && UIApplication.shared.applicationState != .background {
+                self.cancelRefreshV1()
+                result([NSNull()])
+                return
+            }
+            var confirmed = false
+            defer {
+                if self.refresh?.ticket == ticket {
+                    if confirmed { self.cancelRefreshV1() } else { self.clear() }
+                }
+                result([confirmed])
+            }
+            guard let current = self.refresh, current.ticket == ticket,
+                  (0..<15).contains(Date().timeIntervalSince(current.started)),
+                  UIApplication.shared.applicationState == .background,
+                  ActivityAuthorizationInfo().areActivitiesEnabled,
+                  let activity = Activity<LockStatus>.activities.first(where: { $0.id == current.id }),
+                  activity.activityState == .active,
+                  let runs = Int(exactly: active), let approvals = Int(exactly: pending),
+                  runs >= 0, approvals >= 0, runs > 0 || approvals > 0 else { return }
+            let old = activity.content.state
+            let state = LockStatus.ContentState(active: runs, pending: approvals,
+                activeLabel: old.activeLabel, pendingLabel: old.pendingLabel)
+            await activity.update(ActivityContent(state: state, staleDate: current.started.addingTimeInterval(45)))
+            confirmed = self.refresh?.ticket == ticket && activity.activityState == .active
+        }
+    }
+
+    @objc func clear() {
+        let ticket = refresh?.ticket
+        refresh = nil
+        enqueue(nil) { _ in
+            if let ticket { self.releaseTask(ticket) }
+        }
+    }
 
     // React dispatches this module on the main queue. Serialize ActivityKit awaits
     // so a delayed update cannot overtake a later logout or account switch.
