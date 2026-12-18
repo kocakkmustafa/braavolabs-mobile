@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { changed, type EditView } from "../lib/memoryEdit";
 import { useT } from "../lib/i18n";
@@ -7,16 +7,23 @@ import { Button } from "./Button";
 
 function Draft({ original, editor }: { original: string; editor: Extract<EditView, { stage: "draft" }> }) {
   const [text, setText] = useState(original);
+  const latest = useRef(original);
   const { colors } = useTheme();
   const t = useT();
   return (
     <View style={{ gap: 8 }}>
       <Text style={{ color: colors.textSecondary }}>{t("memory.editNote")}</Text>
-      <TextInput multiline value={text} onChangeText={setText} accessibilityLabel={t("memory.propose")}
+      <TextInput multiline value={text} onChangeText={value => { latest.current = value; setText(value); }} accessibilityLabel={t("memory.propose")}
         autoCorrect={false} spellCheck={false} autoComplete="off" importantForAutofill="no"
         style={{ color: colors.textPrimary, padding: 12, minHeight: 96, borderWidth: 1, borderColor: colors.textMuted, borderRadius: 10 }} />
       <Text style={{ color: colors.textSecondary }}>{text.length} / 8000</Text>
       <Button disabled={!changed(original, text)} onPress={() => editor.propose(text)}>{t("memory.propose")}</Button>
+      {editor.previous && (
+        <Button variant="ghost" disabled={text !== original}
+          onPress={() => { if (latest.current === original) editor.previous?.(); }}>
+          {t("memory.previous")}
+        </Button>
+      )}
     </View>
   );
 }
@@ -27,18 +34,19 @@ export function MemoryEdit({ original, editor }: { original: string; editor: Edi
   if (editor.stage === "draft") return <Draft original={original} editor={editor} />;
   if (editor.stage === "busy") return <Text style={{ color: colors.textSecondary }}>{t("common.loading")}</Text>;
   const labels = {
-    PROPOSE: t("memory.propose"), UNDO: t("memory.withdraw"),
+    RESTORE: t("memory.restore"), PROPOSE: t("memory.propose"), UNDO: t("memory.withdraw"),
     APPROVE: t("memory.replace"), REJECT: t("memory.rejectEdit"),
   };
   return (
     <View style={{ gap: 10 }}>
-      <Text accessibilityRole="header" style={{ color: colors.textSecondary }}>{t("memory.proposed")}</Text>
+      <Text accessibilityRole="header" style={{ color: colors.textSecondary }}>{t(editor.stage === "confirm" && editor.action === "RESTORE" ? "memory.previous" : "memory.proposed")}</Text>
       <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{editor.content}</Text>
       {editor.stage === "pending" && <>
         <Button onPress={editor.preview}>{t("memory.reviewEdit")}</Button>
         <Button variant="ghost" onPress={editor.withdraw}>{labels.UNDO}</Button>
       </>}
       {editor.stage === "review" && <>
+        {editor.withdraw && <Button variant="ghost" onPress={editor.withdraw}>{labels.UNDO}</Button>}
         <Button onPress={() => editor.choose("APPROVE")}>{labels.APPROVE}</Button>
         <Button variant="ghost" onPress={() => editor.choose("REJECT")}>{labels.REJECT}</Button>
       </>}

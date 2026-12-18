@@ -1,3 +1,4 @@
+import { pendingPage, recoveryPort, type PendingPage } from "./memoryRecovery";
 import { memoryEditor, type EditPort, type EditView } from "./memoryEdit";
 import type { AuthSessionSnapshot } from "./api";
 
@@ -17,6 +18,7 @@ export type Entry = Readonly<{
 }>;
 export type SavedView =
   | { state: "closed" | "loading" | "error" }
+  | ({ state: "pending" } & PendingPage)
   | { state: "list"; rows: Entry[]; editFailed?: boolean }
   | { state: "detail"; entry: Entry; editor?: EditView };
 
@@ -42,7 +44,9 @@ export function member(source: SavedSource, owner: AuthSessionSnapshot, companyI
 // A single visible view, never persisted. All transitions discard the previous
 // contents. A detached row cannot initiate a read on a subsequent visit.
 export function savedReader(source: SavedSource, companyId: string, owner: () => AuthSessionSnapshot,
-  focused: () => boolean, publish: (view: SavedView) => void, editing = false) {
+  focused: () => boolean, publish: (view: SavedView) => void, editing = false, recovery = false) {
+  const history = editing && recovery ? recoveryPort(source) : undefined;
+  const page = Symbol();
   let editor: ReturnType<typeof memoryEditor>;
   let request: AbortController | null = null;
   let disposed = false;
@@ -57,16 +61,32 @@ export function savedReader(source: SavedSource, companyId: string, owner: () =>
     if (!disposed) publish(view);
   }
   source.signal.addEventListener("abort", close);
-  async function read(from: SavedView, id?: string, failed = false) {
+  async function read(from: SavedView, id?: string | typeof page, failed = false) {
     if (disposed || from !== view || view.state === "loading") return;
     if (!valid()) return close();
-    if (id !== undefined && (view.state !== "list" || !view.rows.some(row => row.id === id))) return;
+    const candidate = from.state === "pending" ? from.items.find(item => item.id === id) : undefined;
+    if (id === page || candidate) {
+      if (!history || history !== recoveryPort(source)) return close();
+      if (from.state !== "list" && from.state !== "pending") return;
+      if (id === page && from.state === "pending" && !from.nextCursor) return;
+    } else if (id !== undefined && (view.state !== "list" || !view.rows.some(row => row.id === id))) return;
     editor?.dispose();
     editor = undefined;
     const current = new AbortController();
     request = current;
     publish(view = { state: "loading" });
     try {
+      if (id === page && history) {
+        const cursor = from.state === "pending" ? from.nextCursor ?? undefined : undefined;
+        const raw = await history.pending(cursor ? { companyId, cursor } : { companyId }, current.signal);
+        if (request !== current) return;
+        if (!valid() || history !== recoveryPort(source)) return close();
+        view = { state: "pending", ...pendingPage(raw, cursor) };
+        request = null;
+        publish(view);
+        return;
+      }
+      if (id === page) return close();
       const result = id === undefined
         ? await source.list({ companyId, status: "APPROVED" }, current.signal)
         : await source.detail(id, { companyId }, current.signal);
@@ -78,7 +98,13 @@ export function savedReader(source: SavedSource, companyId: string, owner: () =>
         if (editing) {
           editor = memoryEditor(source, detail, valid,
             next => publish(view = { state: "detail", entry: detail, editor: next }),
-            error => { void read(view, undefined, error); });
+            error => { void read(view, undefined, error); }, !!history);
+        }
+        if (candidate) {
+          if (!editor?.recover || recoveryPort(source) !== history) return close();
+          request = null;
+          await editor.recover(candidate.candidateId);
+          return;
         }
         view = { state: "detail", entry: detail, editor: editor?.initial };
       } else {
@@ -96,7 +122,7 @@ export function savedReader(source: SavedSource, companyId: string, owner: () =>
     publish(view);
   }
   return {
-    initial: view, read, close,
+    initial: view, read, close, pending: history && ((from: SavedView) => read(from, page)),
     dispose() {
       disposed = true;
       source.signal.removeEventListener("abort", close);
