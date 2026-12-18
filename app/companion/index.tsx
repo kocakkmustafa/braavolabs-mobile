@@ -1,6 +1,8 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { useApprovalPhone } from "../../components/ApprovalPhone";
+import { phoneMatches } from "../../lib/approvalRecipient";
+import { AppState, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { Redirect, useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
@@ -115,6 +117,8 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
   const router = useRouter();
   const navigation = useNavigation();
   const [owner] = useState(getAuthSessionSnapshot);
+  const phone = useApprovalPhone();
+  const [checkedPhone, setCheckedPhone] = useState<typeof phone>(null);
   const mounted = useRef(false);
   const confirmed = useRef<RelaySession[] | null>(null);
   const [sessions, setSessions] = useState<RelaySession[]>([]);
@@ -125,12 +129,16 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
 
   useLayoutEffect(() => {
     mounted.current = true;
+    const app = AppState.addEventListener("change", state => {
+      if (state !== "active") setCheckedPhone(null);
+    });
     const unsubscribe = navigation.addListener("blur", () => {
       confirmed.current = null;
+      setCheckedPhone(null);
       setLoaded(false);
       setRefreshing(false);
     });
-    return () => { mounted.current = false; confirmed.current = null; unsubscribe(); };
+    return () => { mounted.current = false; confirmed.current = null; app.remove(); unsubscribe(); };
   }, [navigation]);
 
   const current = useCallback(() => mounted.current && navigation.isFocused() &&
@@ -140,6 +148,7 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
     const token = getAuthSessionSnapshot().token;
     if (!token || !current() || signal?.aborted) return;
     try {
+      const candidate = SESSION_DIAGNOSTICS && phoneMatches(phone, owner) ? phone : null;
       const res = await api.listRelaySessions(token, { signal });
       if (!current() || signal?.aborted) return;
       const ids = new Set<string>();
@@ -155,12 +164,14 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
       }
       const rows = res.sessions.slice();
       confirmed.current = rows;
+      setCheckedPhone(candidate);
       setSessions(rows);
       setDenied(false);
       setLoadError(null);
     } catch (e) {
       if (!current() || signal?.aborted) return;
       confirmed.current = null;
+      setCheckedPhone(null);
       // Keep transient failures readable, but never retain a denied list.
       const accessDenied = e instanceof ApiError && (e.status === 401 || e.status === 403);
       if (accessDenied) setSessions([]);
@@ -170,7 +181,7 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
     } finally {
       if (current() && !signal?.aborted) setLoaded(true);
     }
-  }, [current, t]);
+  }, [current, t, phone, owner]);
 
   const { refresh } = useFocusPoll(load, { intervalMs: 10000 });
 
@@ -196,6 +207,10 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
     router.push(`/companion/${s.sessionId}` as never);
   };
 
+  // Only the original server-confirmed enrollment. Relay records cannot
+  // prove device presence, and delegation/status requires the owner handle.
+  const enrolled = SESSION_DIAGNOSTICS && checkedPhone === phone && phoneMatches(phone, owner) &&
+    current() && AppState.currentState === "active";
   const running = sessions.filter((s) => s.status === "active").length;
   const desktop = sessions.filter(s => s.status === "active" && s.surface === "desktop").length;
   const { chats, others } = splitDaemonChatSessions(sessions);
@@ -219,6 +234,11 @@ export function CompanionListBody({ scope, currentScope }: { scope: string; curr
               <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, lineHeight: 19 }}>
                 {denied ? t("companion.accountDenied") : t("companion.recordCheck", { desktop, cli: running - desktop })}
               </Text>
+              {!denied && (
+                <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, lineHeight: 19 }}>
+                  {enrolled ? t("pair.enrolled") : t("companion.unverified")}
+                </Text>
+              )}
               {!denied && desktop === 0 && (
                 <Text style={{ color: colors.textSecondary, lineHeight: 19 }}>{t("companion.checkDesktop")}</Text>
               )}
