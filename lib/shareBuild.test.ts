@@ -45,14 +45,16 @@ describe("MOB-13 native target", () => {
       expect(paths(widget).sort()).toEqual(["LockStatus.swift", "LockWidget.swift"]);
       expect(files(host, "PBXCopyFilesBuildPhase")).toEqual([widget.productReference, share.productReference]);
       expect(host.dependencies).toHaveLength(2);
-      expect(paths(share).sort()).toEqual(["SharePreview.swift", "ShareViewController.swift"]);
+      expect(paths(share).sort()).toEqual(["DraftBox.swift", "SharePreview.swift", "ShareViewController.swift"]);
+      expect(paths(host)).toEqual(expect.arrayContaining(["DraftBox.swift", "ShareBridge.swift", "ShareBridge.m"]));
+      expect(readFileSync(join(dir, "BraavoShare/BraavoShare.entitlements"), "utf8")).toContain("group." + app.ios.bundleIdentifier + ".share");
       expect(paths(host)).not.toContain("SharePreview.swift");
       const plist = readFileSync(join(dir, "BraavoShare/BraavoShare-Info.plist"), "utf8");
       expect(plist).toContain("com.apple.share-services");
       expect(plist).toContain("NSExtensionActivationSupportsText");
       expect(plist).not.toContain("TRUEPREDICATE");
       const catalog = JSON.parse(readFileSync(join(dir, "BraavoShare/Localizable.xcstrings"), "utf8"));
-      for (const key of ["Preview", "Cancel", "Done", "Notice", "Invalid"]) {
+      for (const key of ["Preview", "Cancel", "Done", "Notice", "Invalid", "Transfer", "Unavailable"]) {
         for (const locale of SUPPORTED_LOCALES) expect(catalog.strings[key].localizations[locale].stringUnit.value).toBeTruthy();
       }
     } finally {
