@@ -1,12 +1,12 @@
 import { useCallback, useRef, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { AppState, ScrollView, Text, View } from "react-native";
 import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
-import { APPROVAL_PUSH_DETAIL, findApprovalTarget, validTarget } from "../../lib/approvalTarget";
+import { APPROVAL_PUSH_DETAIL, matchesApprovalTap, readApprovalTarget, validTarget } from "../../lib/approvalTarget";
 import { api, type Approval } from "../../lib/api";
-import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { useTheme } from "../../lib/useTheme";
 import { useT } from "../../lib/i18n";
@@ -15,7 +15,11 @@ export default function ApprovalRoute() {
   const { id } = useLocalSearchParams();
   const [owner] = useState(getAuthSessionSnapshot);
   const generation = useAppStore(s => s.sessionGeneration);
-  if (!APPROVAL_PUSH_DETAIL || !validTarget(id) || !owner.token || generation !== owner.generation) {
+  const token = useAppStore(s => s.token);
+  const tenant = useAppStore(s => s.tenantId);
+  const user = useAppStore(s => s.user?.id);
+  if (!APPROVAL_PUSH_DETAIL || !validTarget(id) || !matchesApprovalTap(id, owner) ||
+      token !== owner.token || generation !== owner.generation || tenant !== owner.tenantId || user !== owner.userId) {
     return <Redirect href="/(tabs)/approvals" />;
   }
   return <Target key={id} id={id} owner={owner} />;
@@ -30,17 +34,40 @@ function Target({ id, owner }: { id: string; owner: ReturnType<typeof getAuthSes
   const [result, setResult] = useState<Approval | "loading" | "error" | "missing">("loading");
   const visible = useRef<Approval | null>(null);
   useFocusEffect(useCallback(() => {
-    let active = true;
-    const current = () => active && isAuthSessionCurrent(owner);
-    setResult("loading");
-    void findApprovalTarget(id, (status, cursor) =>
-      api.listApprovalsPage(getAuthSessionSnapshot().token!, status, cursor, 100), current)
-      .then(row => {
+    let visit = 0;
+    const decisions = getTabDecisions();
+    const clear = () => {
+      visit++;
+      visible.current = null;
+      setResult("loading");
+    };
+    function load() {
+      clear();
+      if (!matchesApprovalTap(id, owner)) {
+        setResult("missing");
+        return;
+      }
+      const ticket = visit;
+      const current = () => ticket === visit && AppState.currentState === "active" &&
+        matchesApprovalTap(id, owner) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token;
+      void readApprovalTarget(id, owner, api, current).then(row => {
         if (!current()) return;
+        if (row?.status === "PENDING" && decisions.settled.has(id)) {
+          setResult("missing");
+          return;
+        }
         visible.current = row;
         setResult(row ?? "missing");
       }).catch(() => { if (current()) setResult("error"); });
-    return () => { active = false; visible.current = null; setResult("loading"); };
+    }
+    const off = decisions.subscribe(changed => {
+      if (changed !== id) return;
+      clear();
+      setResult("missing");
+    });
+    const sub = AppState.addEventListener("change", state => state === "active" ? load() : clear());
+    if (AppState.currentState === "active") load();
+    return () => { off(); sub.remove(); clear(); };
   }, [id, owner, retry]));
 
   return (
@@ -55,7 +82,9 @@ function Target({ id, owner }: { id: string; owner: ReturnType<typeof getAuthSes
           <ApprovalCard approval={result} kind="open" showActions disabled={false}
             expiry={result.status === "EXPIRED" ? { kind: "server-expired" } : undefined}
             onOpen={() => {
-              if (isCurrentVisit() && visible.current === result && isAuthSessionCurrent(owner)) router.push(`/runs/${result.runId}`);
+              if (isCurrentVisit() && visible.current === result && AppState.currentState === "active" &&
+                  matchesApprovalTap(id, owner) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token &&
+                  (result.status !== "PENDING" || !getTabDecisions().settled.has(id))) router.push(`/runs/${result.runId}`);
             }} />
         )}
         {result === "error" && <Button variant="primary" onPress={() => { if (isCurrentVisit()) setRetry(n => n + 1); }}>{t("common.retry")}</Button>}

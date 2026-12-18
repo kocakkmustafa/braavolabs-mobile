@@ -7,6 +7,7 @@ import {
 vi.mock("./i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
 
 const approvalRow = {
+  run: { id: "r1", pipeline: { id: "pipe", company: { id: "company" } } },
   id: "ap1", runId: "r1", type: "SPEND", status: "PENDING", description: "Buy ads", amountUsd: "12.50",
   createdAt: "2026-11-10T00:00:00Z", expiresAt: null, metadata: { toolName: "ads.buy" }, artifact: null,
 };

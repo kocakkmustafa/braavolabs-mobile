@@ -1,3 +1,4 @@
+export { bindApprovalTap } from "./approvalTarget";
 import { APPROVAL_PUSH_DETAIL } from "./approvalTarget";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";

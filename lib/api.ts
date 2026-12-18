@@ -1150,7 +1150,7 @@ export const api = {
     ),
 
   // User
-  me: (token: string) => apiFetch<UserMe>("/users/me", { token }),
+  me: (token: string) => apiFetch<UserMe>("/users/me", { token, cache: "no-store" }),
   // Apple 5.1.2(i): explicit, revocable third-party AI data-sharing consent.
   setAiConsent: (token: string, granted: boolean) =>
     apiFetch<{ aiConsentAt: string | null }>("/users/me/ai-consent", {
@@ -1321,7 +1321,7 @@ export const api = {
     let header: string | null = null;
     const raw = await apiFetch<unknown>(
       `/approvals?status=${status}&limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-      { token, onResponseHeaders: (h) => { header = h.get("X-Next-Cursor"); } },
+      { token, cache: "no-store", onResponseHeaders: (h) => { header = h.get("X-Next-Cursor"); } },
     );
     return parseApprovalsFlat(raw, header);
   },
