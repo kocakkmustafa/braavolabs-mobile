@@ -1,7 +1,9 @@
+import { MemoryConsent, MemoryReviewContext } from "../../components/MemoryConsent";
+import { MEMORY_CONSENT_PREVIEW } from "../../lib/memoryConsent";
 import { BrandMascot } from "../../components/BrandMascot";
 import { COMPANY_MASCOT } from "../../lib/brandMotion";
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Alert, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -43,10 +45,32 @@ export default function CompanyDetail() {
   const [refreshing, setRefreshing] = useState(false);
   const [acting, setActing] = useState(false);
 
+  const source = useContext(MemoryReviewContext);
+  const [memoryUnavailable, setMemoryUnavailable] = useState(false);
+  const activeReview = MEMORY_CONSENT_PREVIEW && !memoryUnavailable && token && company?.id === id &&
+    company.status === "ACTIVE" ? source : null;
+  const previousReview = useRef<typeof source>(null);
+  useLayoutEffect(() => {
+    if (previousReview.current !== activeReview) previousReview.current?.cancel();
+    previousReview.current = activeReview;
+  }, [activeReview]);
+
   const load = useCallback(async () => {
     if (!token || !id) return;
     await Promise.all([
-      api.getCompany(token, id).then(setCompany).catch(() => {}),
+      api.getCompany(token, id).then(next => {
+        if (MEMORY_CONSENT_PREVIEW) {
+          if (next?.id !== id || next.status !== "ACTIVE") previousReview.current?.cancel();
+          setMemoryUnavailable(false);
+        }
+        setCompany(next);
+      }).catch(() => {
+        // Cached company details are not evidence of current review access.
+        if (MEMORY_CONSENT_PREVIEW) {
+          previousReview.current?.cancel();
+          setMemoryUnavailable(true);
+        }
+      }),
       api
         // nextCursor is ignored on purpose: only the first N items are shown.
         .companyActivity(token, id, 10)
@@ -77,6 +101,7 @@ export default function CompanyDetail() {
         throw new Error("COMPANY_STATUS_RESPONSE");
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (updated.status !== "ACTIVE") previousReview.current?.cancel();
       setCompany((prev) => (prev ? { ...prev, status: updated.status } : prev));
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -100,6 +125,7 @@ export default function CompanyDetail() {
             setActing(true);
             try {
               await api.archiveCompany(token, id);
+              previousReview.current?.cancel();
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
               router.back();
             } catch (e) {
@@ -186,6 +212,9 @@ export default function CompanyDetail() {
           <EmptyState icon="workspaces" title={t("companies.notFound")} />
         ) : (
           <>
+            {activeReview && (
+              <MemoryConsent company={company} />
+            )}
             {/* Description + primitives card */}
             {company.description && (
               <GlassCard style={{ marginBottom: 16 }}>
