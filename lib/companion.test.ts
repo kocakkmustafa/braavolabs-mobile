@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  commandReview,
+  sanitizeSessionEvents,
   approveCommand,
   base64Decode,
   base64Encode,
@@ -211,5 +213,23 @@ describe("mergeSessionEvents de-duplicates within one page", () => {
     const merged = mergeSessionEvents([], [a, b]);
     expect(merged).toHaveLength(1);
     expect(summarizeEvent(merged[0]!)).toBe("first");
+  });
+});
+
+describe("read-only command review", () => {
+  const event = { type: "approval-request" as const, sessionId: "s", seq: 1, ts: "",
+    actionId: "review_ap_12345678", kind: "command-review.v1",
+    dialogText: "Review on computer only: ap_12345678", commandRisks: ["secret", "destructive"] };
+  it("retains both warnings through the poll boundary", () => {
+    const [card] = sanitizeSessionEvents([event]);
+    if (card.type !== "approval-request") throw new Error("missing card");
+    expect(commandReview(card, true)).toEqual({ ref: "ap_12345678", destructive: true, secret: true, unknown: false });
+    expect(commandReview(card, false)?.unknown).toBe(true);
+    expect(commandReview({ ...card, actionId: "review_123", kind: "fetch", commandRisks: undefined }, true)).toBeNull();
+  });
+  it.each([{ kind: "command-review.v2" }, { commandRisks: ["safe"] }, { commandRisks: [] },
+    { commandRisks: undefined }, { dialogText: "private toy" }, { actionId: "ap_12345678" }])("fails closed %j", patch => {
+    expect(commandReview({ ...event, ...patch }, true)).toEqual({ ref: "", destructive: false, secret: false, unknown: true });
+    expect(summarizeEvent({ ...event, ...patch })).not.toContain("toy");
   });
 });

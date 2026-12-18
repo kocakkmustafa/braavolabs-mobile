@@ -19,6 +19,7 @@ import { api, ApiError, type RelaySession, type SessionEvent } from "../../lib/a
 import {
   type ControlCommand,
   companionScopeKey,
+  commandReview,
   approveCommand,
   base64Decode,
   isBaseSessionEvent,
@@ -33,7 +34,7 @@ import {
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { radii } from "../../lib/theme";
-import { useT, errorMessage } from "../../lib/i18n";
+import { useLocale, useT, errorMessage } from "../../lib/i18n";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { StatusDot } from "../../components/StatusDot";
@@ -58,7 +59,9 @@ function EventRow({
   decidedActionIds,
   onDecide,
   approvalsEnabled,
+  cliSession,
 }: {
+  cliSession: boolean;
   event: SessionEvent;
   decidedActionIds: Set<string>;
   onDecide: (actionId: string, approve: boolean) => void;
@@ -67,6 +70,7 @@ function EventRow({
 }) {
   const { colors } = useTheme();
   const t = useT();
+  const tr = useLocale() === "tr";
 
   if (event.type === "output") {
     return (
@@ -96,6 +100,25 @@ function EventRow({
   }
 
   if (event.type === "approval-request") {
+    const review = commandReview(event, cliSession);
+    if (review) {
+      const warnings = [
+        review.destructive && (tr ? "Veri kaybı riski" : "Potentially destructive"),
+        review.secret && (tr ? "Gizli bilgi açığa çıkabilir" : "Possible secret exposure"),
+        review.unknown && (tr ? "Risk bilinmiyor" : "Risk unknown"),
+      ].filter(Boolean);
+      return (
+        <View accessible style={{ marginBottom: 12, padding: 12, backgroundColor: colors.surface, borderRadius: radii.sm }}>
+          <Text style={{ color: colors.textPrimary }}>
+            {tr ? "Komutu bilgisayarda incele" : "Review command on computer"} {review.ref}
+          </Text>
+          <Text style={{ color: colors.warning, marginTop: 6 }}>{warnings.join(" · ")}</Text>
+          <Text style={{ color: colors.textFaint, marginTop: 6 }}>
+            {tr ? "Bu uyarılar izin vermez." : "These warnings grant no permission."}
+          </Text>
+        </View>
+      );
+    }
     const decided = decidedActionIds.has(event.actionId);
     return (
       <View
@@ -679,6 +702,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
             <EventRow
               key={e.seq}
               event={e}
+              cliSession={metadata?.surface === "cli" && metadata.sessionId === sessionId && e.sessionId === sessionId}
               approvalsEnabled={approvalsOnPhone && controlsFresh}
               decidedActionIds={decidedActionIds}
               onDecide={decide}
