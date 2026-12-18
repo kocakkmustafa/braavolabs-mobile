@@ -51,3 +51,18 @@ it("separates withdrawal, review, explicit decision and cancellation", () => {
   expect(confirm).not.toHaveBeenCalled();
   expect(buttons({ stage: "busy" })).toEqual([]);
 });
+
+it("opens history separately and offers a proposal instead of immediate replacement", () => {
+  const previous = vi.fn(), confirm = vi.fn(), cancel = vi.fn(), withdraw = vi.fn();
+  const draft = buttons({ stage: "draft", propose: vi.fn(), previous });
+  draft.find(b => b.children === "memory.previous").onPress();
+  expect(previous).toHaveBeenCalledOnce();
+  const state = { stage: "confirm", content: "Earlier text", action: "RESTORE", confirm, cancel } as const;
+  expect(render(state).some(n => n.props.children === "Earlier text")).toBe(true);
+  expect(buttons(state).map(b => b.children)).toEqual(["memory.restore", "common.cancel"]);
+  buttons(state)[1].onPress();
+  expect(confirm).not.toHaveBeenCalled();
+  const recovered = buttons({ stage: "review", content: "Recovered text", choose: vi.fn(), withdraw });
+  recovered.find(b => b.children === "memory.withdraw").onPress();
+  expect(withdraw).toHaveBeenCalledOnce();
+});
