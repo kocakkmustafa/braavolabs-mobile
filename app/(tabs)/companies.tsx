@@ -13,6 +13,7 @@ import { timeAgo, timeUntil } from "../../lib/timeAgo";
 import { confirmedFailurePauses, describeJob, SHOW_SCHEDULE_FAILURE_PAUSE } from "../../lib/pipelines";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { useT } from "../../lib/i18n";
+import { CompanyBuilder } from "../../components/CompanyBuilder";
 import { Header } from "../../components/Header";
 import { Input } from "../../components/Input";
 import { FilterPills } from "../../components/FilterPills";
@@ -290,6 +291,14 @@ export default function CompaniesScreen() {
           <StaleBanner onRetry={onRefresh} />
         )}
 
+        {loaded && !loadError && token && (
+          <CompanyBuilder
+            key={JSON.stringify([generation, tenantId, userId])}
+            owner={{ generation, token, tenantId, userId: userId ?? null }}
+            onCreated={() => void load()}
+          />
+        )}
+
         {/* List body */}
         {!loaded ? (
           <View style={{ gap: 10 }}>
@@ -304,7 +313,6 @@ export default function CompaniesScreen() {
         ) : visible.length === 0 ? (
           companies.length === 0 ? (
             (() => {
-              // Mobile is read+approve, authoring lives on the web.
               // Funnel: subscribed → "open web dashboard"; not yet →
               // "choose a plan" (in-app IAP) then web. Plan check
               // covers both the Stripe-side plan field on the
