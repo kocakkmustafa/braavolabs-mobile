@@ -40,6 +40,7 @@ export interface ApprovalRequestEvent extends SessionEventBase {
   actionId: string;
   kind: string;
   dialogText: string;
+  commandRisks?: unknown;
 }
 export interface AgentTurnEvent extends SessionEventBase {
   type: "agent-turn";
@@ -143,6 +144,23 @@ function isPanelRoutine(v: unknown): v is PanelSnapshotRoutine {
     isRec(v) && (v.id === undefined || isStr(v.id)) && isStr(v.name) && isStr(v.agentId) &&
     isStrOrNull(v.nextFireAt) && isStrOrNull(v.lastOutcome)
   );
+}
+
+// A malformed or future review stays read-only. Never render its free text.
+export function commandReview(event: ApprovalRequestEvent, cliSession: boolean) {
+  const reserved = typeof event.kind === "string" && event.kind.startsWith("command-review.");
+  if (!reserved && event.commandRisks === undefined) return null;
+  const risks = event.commandRisks;
+  if (!cliSession || event.kind !== "command-review.v1" ||
+      !/^review_ap_[0-9a-f]{8}$/.test(event.actionId) ||
+      event.dialogText !== "Review on computer only: " + event.actionId.slice(7) ||
+      !Array.isArray(risks) || !risks.length || risks.length > 3 ||
+      new Set(risks).size !== risks.length ||
+      !risks.every(r => r === "destructive" || r === "secret" || r === "unknown")) {
+    return { ref: "", destructive: false, secret: false, unknown: true };
+  }
+  return { ref: event.actionId.slice(7), destructive: risks.includes("destructive"),
+    secret: risks.includes("secret"), unknown: risks.includes("unknown") };
 }
 
 /** True when `v` is an event this app knows, with the fields it needs. */
@@ -258,7 +276,7 @@ export function mergeSessionEvents(
 export function summarizeEvent(event: SessionEvent): string {
   switch (event.type) {
     case "approval-request":
-      return event.dialogText;
+      return commandReview(event, false) ? "Review on computer only" : event.dialogText;
     case "agent-turn":
       return event.summary;
     case "audit":
