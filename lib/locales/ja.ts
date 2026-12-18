@@ -210,6 +210,8 @@ const ja: Record<string, string> = {
   "pair.consent": "公開鍵とデバイスIDを確認のため送信しますか？自分で開始した場合のみ進んでください。",
   "pair.send": "確認用に送信",
   "pair.compare": "パソコン上ですべての組を照合し、すべて一致した場合のみパソコンで承認してください。スマートフォンはまだ登録されていません。",
+  "pair.phoneVerify": "承認通知用のパスワードを確認",
+  "pair.phoneActive": "スマートフォンのセッションは最長5分間有効です。別途ペアリングが必要です。",
   "pair.close": "スマートフォンで閉じる",
   "devices.list": "信頼済みデバイスを表示",
   "devices.identity": "デバイス {device} · キー {key}",

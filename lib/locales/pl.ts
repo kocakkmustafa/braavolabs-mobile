@@ -210,6 +210,8 @@ const messages: Record<string, string> = {
   "pair.consent": "Wysłać klucz publiczny i identyfikatory urządzenia do weryfikacji? Kontynuuj tylko po samodzielnym rozpoczęciu parowania.",
   "pair.send": "Wyślij do weryfikacji",
   "pair.compare": "Porównaj wszystkie grupy na komputerze. Zatwierdź tam tylko wtedy, gdy wszystkie są zgodne. Telefon nie jest jeszcze zarejestrowany.",
+  "pair.phoneVerify": "Potwierdź hasło dla powiadomień o zatwierdzeniu",
+  "pair.phoneActive": "Sesja telefonu aktywna przez maksymalnie 5 minut. Nadal wymagane jest parowanie.",
   "pair.close": "Zamknij na telefonie",
   "devices.list": "Pokaż zaufane urządzenia",
   "devices.identity": "Urządzenie {device} · Klucz {key}",

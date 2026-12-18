@@ -7,7 +7,8 @@ const ui = vi.hoisted(() => ({
   tap: null as string | null,
   owner: { userId: "u", tenantId: "t", generation: 1, token: "synthetic" },
   decisions: null as unknown as ReturnType<typeof createTabDecisions>,
-  read: vi.fn(), push: vi.fn(), state: [] as unknown[], index: 0,
+  phone: null as import("./approvalRecipient").PhoneSession | null,
+  lifetime: new AbortController(), verify: vi.fn(), read: vi.fn(), push: vi.fn(), state: [] as unknown[], index: 0,
   visible: { current: null }, focus: () => () => {}, change: (_: string) => {},
 }));
 vi.mock("react", () => ({
@@ -34,7 +35,11 @@ vi.mock("./store", () => ({
   useAppStore: (select: Function) => select({ ...ui.owner, sessionGeneration: ui.owner.generation, user: { id: ui.owner.userId } }),
 }));
 vi.mock("./approvalTarget", async importOriginal => ({
-  ...await importOriginal<typeof import("./approvalTarget")>(), APPROVAL_PUSH_DETAIL: true, readApprovalTarget: ui.read,
+  ...await importOriginal<typeof import("./approvalTarget")>(), APPROVAL_PUSH_DETAIL: true,
+}));
+vi.mock("../components/ApprovalPhone", () => ({ useApprovalPhone: () => ui.phone }));
+vi.mock("./approvalRecipient", async importOriginal => ({
+  ...await importOriginal<typeof import("./approvalRecipient")>(), readRecipientTarget: ui.read, verifyRecipient: ui.verify,
 }));
 vi.mock("./api", () => ({ api: {} }));
 vi.mock("./useDisclosureLink", () => ({ useDisclosureLink: () => ({ isCurrentVisit: () => true }) }));
@@ -53,6 +58,9 @@ beforeEach(() => {
   ui.read.mockReset().mockResolvedValue(row);
   ui.push.mockReset();
   ui.owner = { userId: "u", tenantId: "t", generation: 1, token: "synthetic" };
+  ui.lifetime = new AbortController();
+  ui.phone = { userId: "u", tenantId: "t", generation: 1, signal: ui.lifetime.signal, handle: () => null };
+  ui.verify.mockReset().mockResolvedValue({ approvalId: "a", runId: "r", companyId: "c", pipelineId: "p" });
   ui.tap = bindApprovalTap("a", ui.owner);
 });
 
@@ -71,15 +79,14 @@ it.each([{ userId: "other" }, { tenantId: "other" }, { generation: 2 }, { token:
     expect(ui.read).not.toHaveBeenCalled();
   });
 
-it.each(["blur", "background", "settled", "rotation", "other tap"])("invalidates a visible card on %s", async cause => {
+it.each(["blur", "background", "settled", "rotation", "other tap", "phone revoked"])("invalidates a visible card on %s", async cause => {
   render();
   const leave = ui.focus();
   await Promise.resolve();
   const card = render();
   expect(card.props.approval).toEqual(row);
   expect(card.props.kind).toBe("open");
-  card.props.onOpen();
-  expect(ui.push).toHaveBeenCalledWith("/runs/r");
+  if (cause === "phone revoked") ui.lifetime.abort();
   if (cause === "blur") leave();
   if (cause === "background") ui.change("background");
   if (cause === "settled") ui.decisions.commit("a");
@@ -88,8 +95,8 @@ it.each(["blur", "background", "settled", "rotation", "other tap"])("invalidates
     bindApprovalTap("b", ui.owner);
     bindApprovalTap("a", ui.owner);
   }
-  card.props.onOpen();
-  expect(ui.push).toHaveBeenCalledTimes(1);
+  await card.props.onOpen();
+  expect(ui.push).not.toHaveBeenCalled();
   expect(render()?.props.approval).toBeUndefined();
   leave();
 });
@@ -107,6 +114,34 @@ it("hides a late pending read after server expiry and rechecks on return", async
   ui.read.mockResolvedValue({ ...row, status: "EXPIRED" });
   ui.change("active");
   await Promise.resolve();
-  expect(render().props.expiry).toEqual({ kind: "server-expired" });
+  // #660 does not authorize expired paired targets. History remains separate.
+  expect(render().props.approval).toBeUndefined();
   leave();
 });
+
+it("refuses an ordinary session without separate phone authority", () => {
+  ui.phone = null;
+  expect(render()).toBeNull();
+  expect(ui.read).not.toHaveBeenCalled();
+});
+
+it.each(["allowed", "denied", "replaced", "revoked", "settled", "blur", "account"])(
+  "rechecks proof on open and ignores late or repeated presses %s", async cause => {
+    render();
+    const leave = ui.focus();
+    await Promise.resolve();
+    const card = render();
+    if (cause === "denied") ui.verify.mockResolvedValueOnce(null);
+    const pending = card.props.onOpen();
+    void card.props.onOpen();
+    if (cause === "revoked") ui.lifetime.abort();
+    if (cause === "replaced") bindApprovalTap("a", ui.owner);
+    if (cause === "settled") ui.decisions.commit("a");
+    if (cause === "blur") leave();
+    if (cause === "account") ui.owner.generation++;
+    await pending;
+    expect(ui.verify).toHaveBeenCalledTimes(1);
+    expect(ui.push.mock.calls).toEqual(cause === "allowed" ? [["/runs/r"]] : []);
+    expect(render()?.props.approval).toBeUndefined();
+    leave();
+  });

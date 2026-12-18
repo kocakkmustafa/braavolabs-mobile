@@ -4,7 +4,9 @@ import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRoute
 import { ApprovalCard } from "../(tabs)/approvals";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
-import { APPROVAL_PUSH_DETAIL, matchesApprovalTap, readApprovalTarget, validTarget } from "../../lib/approvalTarget";
+import { APPROVAL_PUSH_DETAIL, matchesApprovalTap, validTarget } from "../../lib/approvalTarget";
+import { useApprovalPhone } from "../../components/ApprovalPhone";
+import { phoneMatches, readRecipientTarget, verifyRecipient, type PhoneSession } from "../../lib/approvalRecipient";
 import { api, type Approval } from "../../lib/api";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useDisclosureLink } from "../../lib/useDisclosureLink";
@@ -14,25 +16,28 @@ import { useT } from "../../lib/i18n";
 export default function ApprovalRoute() {
   const { id, tap } = useLocalSearchParams();
   const [owner] = useState(getAuthSessionSnapshot);
+  const phone = useApprovalPhone();
+  const [initialPhone] = useState(phone);
   const generation = useAppStore(s => s.sessionGeneration);
   const token = useAppStore(s => s.token);
   const tenant = useAppStore(s => s.tenantId);
   const user = useAppStore(s => s.user?.id);
-  if (!APPROVAL_PUSH_DETAIL || !validTarget(id) || typeof tap !== "string" || !matchesApprovalTap(id, owner, tap) ||
+  if (!APPROVAL_PUSH_DETAIL || initialPhone !== phone || !phoneMatches(phone, owner) ||
+      !validTarget(id) || typeof tap !== "string" || !matchesApprovalTap(id, owner, tap) ||
       token !== owner.token || generation !== owner.generation || tenant !== owner.tenantId || user !== owner.userId) {
     return <Redirect href="/(tabs)/approvals" />;
   }
-  return <Target key={tap} id={id} tap={tap} owner={owner} />;
+  return <Target phone={phone} key={tap} id={id} tap={tap} owner={owner} />;
 }
 
-function Target({ id, owner, tap }: { id: string; tap: string; owner: ReturnType<typeof getAuthSessionSnapshot> }) {
+function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; tap: string; owner: ReturnType<typeof getAuthSessionSnapshot> }) {
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
   const { isCurrentVisit } = useDisclosureLink(useNavigation());
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<Approval | "loading" | "error" | "missing">("loading");
-  const visible = useRef<Approval | null>(null);
+  const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
   useFocusEffect(useCallback(() => {
     let visit = 0;
     const decisions = getTabDecisions();
@@ -43,21 +48,21 @@ function Target({ id, owner, tap }: { id: string; tap: string; owner: ReturnType
     };
     function load() {
       clear();
-      if (!matchesApprovalTap(id, owner, tap)) {
+      if (!phoneMatches(phone, owner) || !matchesApprovalTap(id, owner, tap)) {
         setResult("missing");
         return;
       }
       const ticket = visit;
-      const current = () => ticket === visit && AppState.currentState === "active" &&
+      const current = () => ticket === visit && phoneMatches(phone, owner) && AppState.currentState === "active" &&
         matchesApprovalTap(id, owner, tap) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token;
-      void readApprovalTarget(id, owner, api, current).then(row => {
+      void readRecipientTarget(id, owner, api, phone, current).then(row => {
         if (!current()) return;
-        if (row?.status === "PENDING" && decisions.settled.has(id)) {
+        if (row?.status !== "PENDING" || decisions.settled.has(id)) {
           setResult("missing");
           return;
         }
-        visible.current = row;
-        setResult(row ?? "missing");
+        visible.current = { row, current };
+        setResult(row);
       }).catch(() => { if (current()) setResult("error"); });
     }
     const off = decisions.subscribe(changed => {
@@ -65,10 +70,12 @@ function Target({ id, owner, tap }: { id: string; tap: string; owner: ReturnType
       clear();
       setResult("missing");
     });
+    const revoke = () => { clear(); setResult("missing"); };
+    phone.signal.addEventListener("abort", revoke);
     const sub = AppState.addEventListener("change", state => state === "active" ? load() : clear());
     if (AppState.currentState === "active") load();
-    return () => { off(); sub.remove(); clear(); };
-  }, [id, owner, tap, retry]));
+    return () => { phone.signal.removeEventListener("abort", revoke); off(); sub.remove(); clear(); };
+  }, [id, owner, tap, phone, retry]));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -80,11 +87,16 @@ function Target({ id, owner, tap }: { id: string; tap: string; owner: ReturnType
           </Text>
         ) : (
           <ApprovalCard approval={result} kind="open" showActions disabled={false}
-            expiry={result.status === "EXPIRED" ? { kind: "server-expired" } : undefined}
-            onOpen={() => {
-              if (isCurrentVisit() && visible.current === result && AppState.currentState === "active" &&
-                  matchesApprovalTap(id, owner, tap) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token &&
-                  (result.status !== "PENDING" || !getTabDecisions().settled.has(id))) router.push(`/runs/${result.runId}`);
+            onOpen={async () => {
+              const card = visible.current;
+              const current = () => !!card && card.current() && isCurrentVisit() && !getTabDecisions().settled.has(id);
+              if (card?.row !== result || !current()) return;
+              visible.current = null;
+              setResult("loading");
+              const verified = await verifyRecipient(id, owner, api, phone, current, result);
+              if (!current()) return;
+              if (!verified) setResult("missing");
+              else router.push(`/runs/${result.runId}`);
             }} />
         )}
         {result === "error" && <Button variant="primary" onPress={() => { if (isCurrentVisit()) setRetry(n => n + 1); }}>{t("common.retry")}</Button>}

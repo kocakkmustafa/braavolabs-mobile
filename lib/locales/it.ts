@@ -210,6 +210,8 @@ const messages: Record<string, string> = {
   "pair.consent": "Inviare la chiave pubblica e gli identificativi per la verifica? Continua solo se hai avviato tu la procedura.",
   "pair.send": "Invia per verifica",
   "pair.compare": "Confronta ogni gruppo sul computer. Approva lì solo se coincidono tutti. Il telefono non è ancora registrato.",
+  "pair.phoneVerify": "Verifica la password per le notifiche di approvazione",
+  "pair.phoneActive": "Sessione del telefono attiva per massimo 5 minuti. È ancora necessario l’abbinamento.",
   "pair.close": "Chiudi sul telefono",
   "devices.list": "Mostra dispositivi attendibili",
   "devices.identity": "Dispositivo {device} · Chiave {key}",

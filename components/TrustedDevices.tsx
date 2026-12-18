@@ -6,12 +6,17 @@ import { devicePost, trustedDevices, TRUSTED_DEVICES, type DeviceView } from "..
 import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
 import { PairingReview, type ProvisionedPhone } from "./PairingReview";
+import { PHONE_APPROVAL_SESSIONS } from "../lib/approvalPhone";
+import { APPROVAL_PUSH_DETAIL } from "../lib/approvalTarget";
+import { ApprovalPhonePanel } from "./ApprovalPhonePanel";
 import { Button } from "./Button";
 
 export function TrustedDevices({ generation, phone }: { generation: number; phone?: ProvisionedPhone }) {
   if (!TRUSTED_DEVICES || process.env.EXPO_PUBLIC_MOCK === "1") return null;
   return (
     <>
+      {PHONE_APPROVAL_SESSIONS && APPROVAL_PUSH_DETAIL &&
+        <ApprovalPhonePanel key={`approval-phone-${generation}`} generation={generation} />}
       {phone?.generation === generation && <PairingReview key={generation} phone={phone} />}
       <Panel key={`devices-${generation}`} generation={generation} />
     </>

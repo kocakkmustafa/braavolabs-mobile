@@ -210,6 +210,8 @@ const messages: Record<string, string> = {
   "pair.consent": "发送公钥和设备标识符以供验证吗？仅在你本人发起配对时继续。",
   "pair.send": "发送以供审核",
   "pair.compare": "在电脑上逐组对比。仅当全部一致时才在电脑上批准。手机尚未注册。",
+  "pair.phoneVerify": "验证密码以接收审批通知",
+  "pair.phoneActive": "手机会话最长有效 5 分钟。仍需配对。",
   "pair.close": "在手机上关闭",
   "devices.list": "查看受信任的设备",
   "devices.identity": "设备 {device} · 密钥 {key}",
