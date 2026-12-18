@@ -29,7 +29,7 @@ const load = () => readRecipientTarget("a1", owner, api, phone, current);
 beforeEach(() => {
   account = { ...owner };
   controller = new AbortController();
-  phone = { userId: "u1", tenantId: "t1", generation: 3, active: () => true, signal: controller.signal, handle: () => handle };
+  phone = { userId: "u1", tenantId: "t1", generation: 3, active: () => true, enrolled: () => true, signal: controller.signal, handle: () => handle };
   send.mockReset().mockRejectedValue(new Error("Unexpected request"));
   vi.stubGlobal("fetch", send);
   setAuthSessionAccessor(() => account);
@@ -158,6 +158,9 @@ it.each([299999, 300000])("pins the original issued session even if the expiry t
     reply({ handle }, 201);
     expect(await sessions.start("synthetic-password", controller.signal)).toBe(true);
     phone = sessions.read()!;
+    expect(await load()).toBeNull();
+    // Isolate the original session timer. Enrollment HTTP is exercised in pairingEnrollment.test.
+    phone = { ...phone, enrolled: () => true };
     reply(proof); scope();
     send.mockImplementationOnce(async () => {
       now = age;

@@ -212,6 +212,8 @@ const ja: Record<string, string> = {
   "pair.compare": "パソコン上ですべての組を照合し、すべて一致した場合のみパソコンで承認してください。スマートフォンはまだ登録されていません。",
   "pair.phoneVerify": "承認通知用のパスワードを確認",
   "pair.phoneActive": "スマートフォンのセッションは最長5分間有効です。別途ペアリングが必要です。",
+  "pair.enroll": "パソコンで承認済み。このスマホを登録",
+  "pair.enrolled": "このセッションにスマホを登録しました",
   "pair.close": "スマートフォンで閉じる",
   "devices.list": "信頼済みデバイスを表示",
   "devices.identity": "デバイス {device} · キー {key}",

@@ -212,6 +212,8 @@ const messages: Record<string, string> = {
   "pair.compare": "컴퓨터에서 모든 그룹을 비교하세요. 모두 일치할 때만 컴퓨터에서 승인하세요. 아직 휴대폰이 등록되지 않았습니다.",
   "pair.phoneVerify": "승인 알림을 위한 비밀번호 확인",
   "pair.phoneActive": "휴대전화 세션은 최대 5분 동안 유효합니다. 별도로 페어링해야 합니다.",
+  "pair.enroll": "컴퓨터에서 승인했습니다. 휴대폰 등록",
+  "pair.enrolled": "이 세션에 휴대폰이 등록되었습니다",
   "pair.close": "휴대폰에서 닫기",
   "devices.list": "신뢰하는 기기 보기",
   "devices.identity": "기기 {device} · 키 {key}",

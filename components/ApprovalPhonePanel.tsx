@@ -44,7 +44,7 @@ export function ApprovalPhonePanel({ generation }: { generation: number }) {
   }
   if (session) return (
     <View style={{ gap: 10 }}>
-      <Text style={{ color: colors.textPrimary }}>{t("pair.phoneActive")}</Text>
+      <Text style={{ color: colors.textPrimary }}>{session.enrolled() ? t("pair.enrolled") : t("pair.phoneActive")}</Text>
       <Button variant="ghost" onPress={() => { if (approvalPhone.read() === session) approvalPhone.end(); }}>
         {t("pair.close")}
       </Button>
@@ -53,7 +53,7 @@ export function ApprovalPhonePanel({ generation }: { generation: number }) {
   const input = stage === "input";
   return (
     <View style={{ gap: 10 }}>
-      {stage === "error" && <Text role="alert" style={{ color: colors.textPrimary }}>{t("common.error")}</Text>}
+      {(stage === "error" || (stage === "idle" && approvalPhone.pairingFailed(generation))) && <Text role="alert" style={{ color: colors.textPrimary }}>{t("common.error")}</Text>}
       {input && <Input secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off"
         accessibilityLabel={t("login.passwordPlaceholder")} placeholder={t("login.passwordPlaceholder")}
         onChangeText={text => { password.current = text; }} />}

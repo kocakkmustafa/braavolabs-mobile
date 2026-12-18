@@ -1,3 +1,4 @@
+import { enrollmentPort, type ProvisionedPhone } from "./pairingEnrollment";
 import { apiFetch, type AuthSessionSnapshot } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
 
@@ -6,6 +7,9 @@ const MAX_AGE = 300_000;
 
 export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscribe: (change: () => void) => () => void) {
   let session: PhoneSession | null = null;
+  let failedGeneration: number | undefined;
+  let pairing = false;
+  let enrolled = false;
   let stop: (() => void) | null = null;
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach(fn => fn());
@@ -15,6 +19,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
     const { userId, tenantId, token, generation } = owner;
     if (stop || lifetime.aborted || !password || !token || !userId || !tenantId ||
         !Number.isSafeInteger(generation) || process.env.EXPO_PUBLIC_MOCK === "1") return false;
+    failedGeneration = undefined;
     const controller = new AbortController();
     const { signal } = controller;
     let secret: string | null = null;
@@ -32,6 +37,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
     function close() {
       if (signal.aborted) return;
       secret = null;
+      pairing = enrolled = false;
       stop = null;
       session = null;
       clearTimeout(timer);
@@ -59,7 +65,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
       // enrollment and the push. Never issue another session from a tap.
       lifetime.removeEventListener("abort", close);
       secret = handle;
-      session = Object.freeze({ userId, tenantId, generation, signal, active: valid, handle: () => valid() ? secret : null });
+      session = Object.freeze({ userId, tenantId, generation, signal, enrolled: () => enrolled && valid(), active: valid, handle: () => valid() ? secret : null });
       notify();
       return true;
     } catch {
@@ -69,6 +75,19 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
   }
 
   return {
+    pairing(expected: PhoneSession, key: ProvisionedPhone) {
+      if (session !== expected || !expected.active() || pairing || enrolled || key.signal.aborted ||
+          expected.generation !== key.generation || expected.userId !== key.userId || expected.tenantId !== key.tenantId) return null;
+      pairing = true;
+      return enrollmentPort(expected, getOwner(), key, () => {
+        if (session === expected && expected.active()) { enrolled = true; notify(); }
+      }, failed => {
+        if (session !== expected) return;
+        if (failed && expected.active()) failedGeneration = expected.generation;
+        stop?.();
+      });
+    },
+    pairingFailed: (generation: number) => failedGeneration === generation,
     start, end: () => stop?.(), read: () => session,
     subscribe(fn: () => void) {
       listeners.add(fn);

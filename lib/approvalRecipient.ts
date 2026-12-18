@@ -9,12 +9,13 @@ export type PhoneSession = Readonly<{
   tenantId: string;
   generation: number;
   signal: AbortSignal;
+  enrolled: () => boolean;
   active: () => boolean;
   handle: () => string | null;
 }>;
 
 export function phoneMatches(phone: PhoneSession | null, owner: AuthSessionSnapshot): phone is PhoneSession {
-  return !!phone && phone.signal.aborted === false && phone.active() && !!owner.token && !!owner.userId && !!owner.tenantId &&
+  return !!phone && phone.signal.aborted === false && phone.active() && phone.enrolled() === true && !!owner.token && !!owner.userId && !!owner.tenantId &&
     phone.userId === owner.userId && phone.tenantId === owner.tenantId && phone.generation === owner.generation;
 }
 

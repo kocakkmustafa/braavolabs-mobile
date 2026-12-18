@@ -212,6 +212,8 @@ const messages: Record<string, string> = {
   "pair.compare": "Porównaj wszystkie grupy na komputerze. Zatwierdź tam tylko wtedy, gdy wszystkie są zgodne. Telefon nie jest jeszcze zarejestrowany.",
   "pair.phoneVerify": "Potwierdź hasło dla powiadomień o zatwierdzeniu",
   "pair.phoneActive": "Sesja telefonu aktywna przez maksymalnie 5 minut. Nadal wymagane jest parowanie.",
+  "pair.enroll": "Zatwierdzono na komputerze. Zarejestruj telefon",
+  "pair.enrolled": "Telefon zarejestrowany na tę sesję",
   "pair.close": "Zamknij na telefonie",
   "devices.list": "Pokaż zaufane urządzenia",
   "devices.identity": "Urządzenie {device} · Klucz {key}",
