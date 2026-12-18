@@ -115,7 +115,7 @@ function elements(tree: unknown): Node[] {
   return [node, ...node.children.flatMap(elements)];
 }
 
-function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOCALES)[number]; agents?: number; mascot?: boolean; memory?: boolean; saved?: boolean; absent?: boolean; loaded?: boolean; acting?: boolean; fontScale?: number; primitives?: string[] } = {}) {
+function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOCALES)[number]; agents?: number; mascot?: boolean; memory?: boolean; saved?: boolean; memoryApi?: boolean; absent?: boolean; loaded?: boolean; acting?: boolean; fontScale?: number; primitives?: string[] } = {}) {
   setLocale(options.locale ?? "en", { persist: false });
   const company = options.absent ? null : {
     id: "company-id", name: "Fixture company", status, description: options.primitives ? "Customer description unchanged" : null,
@@ -140,6 +140,7 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
   const render = runInNewContext(`${compiled}\nCompanyDetail;`, {
     exports: {},
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
+    MEMORY_API: options.memoryApi ?? false, MemoryApiPanel: "MemoryApiPanel",
     SAVED_MEMORY_READ: options.saved ?? SAVED_MEMORY_READ, SavedMemory: "SavedMemory",
     MemoryReviewContext: {}, useContext: () => review, useRef: () => previous,
     useLayoutEffect: (fn: () => void) => fn(),
@@ -172,6 +173,8 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
 
 it("keeps saved memory independent of consent and removes it on company denial", async () => {
   expect(renderDetail("ACTIVE").nodes.some(n => n.type === "SavedMemory")).toBe(false);
+  expect(renderDetail("ACTIVE", { memoryApi: true }).nodes.some(n => n.type === "MemoryApiPanel")).toBe(false);
+  expect(renderDetail("ACTIVE", { saved: true, memoryApi: true }).nodes.find(n => n.type === "MemoryApiPanel")?.props.companyId).toBe("company-id");
   const f = renderDetail("ACTIVE", { saved: true });
   expect(f.nodes.find(n => n.type === "SavedMemory")?.props.companyId).toBe("company-id");
   expect(f.nodes.some(n => n.type === "MemoryConsent")).toBe(false);

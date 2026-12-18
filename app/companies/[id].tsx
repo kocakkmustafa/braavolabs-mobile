@@ -1,3 +1,5 @@
+import { MEMORY_API } from "../../lib/memoryApi";
+import { MemoryApiPanel } from "../../components/MemoryApiPanel";
 import { SAVED_MEMORY_READ } from "../../lib/savedMemory";
 import { SavedMemory } from "../../components/SavedMemory";
 import { MemoryConsent, MemoryReviewContext } from "../../components/MemoryConsent";
@@ -215,7 +217,7 @@ export default function CompanyDetail() {
         ) : (
           <>
             {SAVED_MEMORY_READ && token && !memoryUnavailable && !refreshing && !acting &&
-              company.id === id && company.status === "ACTIVE" && <SavedMemory companyId={id} />}
+              company.id === id && company.status === "ACTIVE" && (MEMORY_API ? <MemoryApiPanel companyId={id} /> : <SavedMemory companyId={id} />)}
             {activeReview && (
               <MemoryConsent company={company} />
             )}
