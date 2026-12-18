@@ -232,6 +232,7 @@ const messages: Record<string, string> = {
   "companion.checkDesktop": "Accedi al computer con lo stesso account e avvia una sessione desktop.",
   "companion.accountDenied": "Accesso alle sessioni negato. Verifica l’account usato.",
   "companies.jobsTitle": "Attività sempre attive",
+  "job.failurePause": "In pausa per errori consecutivi",
   "job.paused": "In pausa",
   "job.neverRun": "mai eseguito",
   "job.manual": "manuale",

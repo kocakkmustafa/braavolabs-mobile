@@ -232,6 +232,7 @@ const ptBR: Record<string, string> = {
   "companion.checkDesktop": "Entre com a mesma conta no computador e inicie uma sessão no aplicativo para desktop.",
   "companion.accountDenied": "Acesso às sessões negado. Confira a conta usada.",
   "companies.jobsTitle": "Tarefas contínuas",
+  "job.failurePause": "Pausada após falhas consecutivas",
   "job.paused": "Pausada",
   "job.neverRun": "nunca executada",
   "job.manual": "manual",

@@ -232,6 +232,7 @@ const messages: Record<string, string> = {
   "companion.checkDesktop": "कंप्यूटर पर उसी खाते से साइन इन करें और डेस्कटॉप सत्र शुरू करें।",
   "companion.accountDenied": "सत्रों की ऐक्सेस अस्वीकृत हुई। साइन इन किए गए खाते की जाँच करें।",
   "companies.jobsTitle": "हमेशा चालू काम",
+  "job.failurePause": "लगातार विफलताओं के कारण रोका गया",
   "job.paused": "विराम दिया गया",
   "job.neverRun": "कभी नहीं चला",
   "job.manual": "मैन्युअल",
