@@ -11,6 +11,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
   let failedGeneration: number | undefined;
   let pairing = false;
   let enrolled = false;
+  let credential: Readonly<{ deviceId: string; keyId: string }> | null = null;
   let stop: (() => void) | null = null;
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach(fn => fn());
@@ -38,6 +39,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
     function close() {
       if (signal.aborted) return;
       secret = null;
+      credential = null;
       pairing = enrolled = false;
       stop = null;
       session = null;
@@ -66,7 +68,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
       // enrollment and the push. Never issue another session from a tap.
       lifetime.removeEventListener("abort", close);
       secret = handle;
-      session = Object.freeze({ userId, tenantId, generation, signal, enrolled: () => enrolled && valid(), active: valid, handle: () => valid() ? secret : null });
+      session = Object.freeze({ userId, tenantId, generation, signal, credential: () => valid() ? credential : null, enrolled: () => enrolled && valid(), active: valid, handle: () => valid() ? secret : null });
       notify();
       return true;
     } catch {
@@ -80,8 +82,9 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
       if (session !== expected || !expected.active() || pairing || enrolled || key.signal.aborted ||
           expected.generation !== key.generation || expected.userId !== key.userId || expected.tenantId !== key.tenantId) return null;
       pairing = true;
+      const binding = Object.freeze({ deviceId: key.deviceId, keyId: key.keyId });
       return enrollmentPort(expected, getOwner(), key, () => {
-        if (session === expected && expected.active()) { enrolled = true; notify(); }
+        if (session === expected && expected.active()) { credential = binding; enrolled = true; notify(); }
       }, failed => {
         if (session !== expected) return;
         if (failed && expected.active()) failedGeneration = expected.generation;

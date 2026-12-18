@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { AppState, ScrollView, Text, View } from "react-native";
 import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { readPairedChange } from "../../lib/pairedReview";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
@@ -37,12 +38,18 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const { isCurrentVisit } = useDisclosureLink(useNavigation());
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<Approval | "loading" | "error" | "missing">("loading");
+  const [change, setChange] = useState<string | null>(null);
   const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
   useFocusEffect(useCallback(() => {
     let visit = 0;
+    let renewal: ReturnType<typeof setTimeout> | undefined;
+    let expiry: ReturnType<typeof setTimeout> | undefined;
     const decisions = getTabDecisions();
     const clear = () => {
       visit++;
+      clearTimeout(expiry);
+      clearTimeout(renewal);
+      setChange(null);
       visible.current = null;
       setResult("loading");
     };
@@ -55,6 +62,31 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       const ticket = visit;
       const current = () => ticket === visit && phoneMatches(phone, owner) && AppState.currentState === "active" &&
         matchesApprovalTap(id, owner, tap) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token;
+      if (id.startsWith("p16_")) {
+        void readPairedChange(id, owner, api, phone, current, async body => {
+          const crypto = await import("expo-crypto");
+          return crypto.digestStringAsync(crypto.CryptoDigestAlgorithm.SHA256, body);
+        }).then(review => {
+          if (!current()) return;
+          if (!review || decisions.settled.has(id) || review.expiresAtMs <= Date.now()) return setResult("missing");
+          setChange(review.text);
+          const renew = () => {
+            if (ticket !== visit) return;
+            if (!current() || Date.now() >= review.expiresAtMs) return revoke();
+            clearTimeout(expiry);
+            expiry = setTimeout(revoke, Math.min(10000, review.expiresAtMs - Date.now()));
+            renewal = setTimeout(async () => {
+              const next = await verifyRecipient(id, owner, api, phone, current);
+              if (ticket !== visit) return;
+              if (!next || next.runId !== review.scope.runId || next.pipelineId !== review.scope.pipelineId ||
+                  next.companyId !== review.scope.companyId) return revoke();
+              renew();
+            }, 5000);
+          };
+          renew();
+        }).catch(() => { if (current()) setResult("error"); });
+        return;
+      }
       void readRecipientTarget(id, owner, api, phone, current).then(row => {
         if (!current()) return;
         if (row?.status !== "PENDING" || decisions.settled.has(id)) {
@@ -81,7 +113,9 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <BackHeader title={t("tab.approvals")} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-        {typeof result === "string" ? (
+        {change !== null ? (
+          <Text style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{change}</Text>
+        ) : typeof result === "string" ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
             {t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
           </Text>
