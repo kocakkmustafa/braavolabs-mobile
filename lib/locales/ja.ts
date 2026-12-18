@@ -214,6 +214,7 @@ const ja: Record<string, string> = {
   "pair.phoneActive": "スマートフォンのセッションは最長5分間有効です。別途ペアリングが必要です。",
   "pair.enroll": "パソコンで承認済み。このスマホを登録",
   "pair.enrolled": "このセッションにスマホを登録しました",
+  "pair.prepare": "スマホの安全な鍵を準備",
   "pair.close": "スマートフォンで閉じる",
   "devices.list": "信頼済みデバイスを表示",
   "devices.identity": "デバイス {device} · キー {key}",

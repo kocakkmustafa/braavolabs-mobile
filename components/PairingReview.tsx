@@ -8,7 +8,7 @@ import { reviewPairing, type ReviewState } from "../lib/pairingReview";
 import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
 import { approvalPhone, useApprovalPhone } from "./ApprovalPhone";
-import type { ProvisionedPhone } from "../lib/pairingEnrollment";
+import type { NativePhone } from "../lib/phoneKey";
 import { Button } from "./Button";
 
 // Older native builds have no ExpoCamera. Even importing its JS entry
@@ -23,10 +23,7 @@ function loadScanner(): typeof import("expo-camera") | null {
 const camera = loadScanner();
 const CameraView = camera?.CameraView;
 
-// Supplied only by the future authenticated key provider, never route params.
-export type { ProvisionedPhone };
-
-export function PairingReview({ phone }: { phone: ProvisionedPhone }) {
+export function PairingReview({ phone }: { phone: NativePhone }) {
   const session = useApprovalPhone();
   const t = useT();
   const { colors } = useTheme();
@@ -81,7 +78,16 @@ export function PairingReview({ phone }: { phone: ProvisionedPhone }) {
     const unsubscribe = useAppStore.subscribe(() => {
       if (!isAuthSessionCurrent(owner)) { reset(); setStart(null); }
     });
+    let authenticating = false;
     const sub = AppState.addEventListener("change", state => {
+      // Face ID may temporarily deactivate the app. A real background
+      // transition always cancels, and the signer waits for active state.
+      if (Platform.OS === "ios" && state === "inactive" && phone.authenticating()) {
+        authenticating = true;
+        return;
+      }
+      if (state === "active" && authenticating) { authenticating = false; return; }
+      authenticating = false;
       // Android hands off to a system activity. iOS permission prompts
       // can transiently make the app inactive. Never retain an open preview.
       if (scanner.current && waiting.current) {
