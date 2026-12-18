@@ -90,7 +90,7 @@ export interface Approval {
   expiresAt?: string | null;
   metadata: { toolName?: string };
   /** YALNIZ düz liste modunda gelir (list-select.ts: `run.pipeline.company.name`); `?groupBy=run` gövdesinde `run` ayıklanır (approval/router.ts), orada koşu adı `group.runTitle`dır. */
-  run?: { id?: string; pipeline?: { id?: string; name?: string; company?: { name?: string } | null } | null } | null;
+  run?: { id?: string; pipeline?: { id?: string; name?: string; company?: { id?: string; name?: string } | null } | null } | null;
   artifact?: InboxArtifact | null;
   /** Opsiyonel (eski sunucuda yok); okurken `normalizeApprovalDetails(a.details)` kullan. */
   details?: unknown;

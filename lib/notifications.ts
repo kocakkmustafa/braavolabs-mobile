@@ -10,6 +10,8 @@ import type { Locale } from "./localeRegistry";
 import { createPushLocaleSynchronizer } from "./pushLocaleSync";
 import { capturedPushRefreshToken, pushSessionId, retirePushOwner } from "./pushOwnership";
 
+export { bindApprovalTap } from "./approvalTarget";
+
 const pushLocaleSync = createPushLocaleSynchronizer(async (authToken, pushToken, locale) => {
   const result = await api.updatePushLocale(authToken, pushToken, locale);
   return result.success === true;

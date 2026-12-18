@@ -1,3 +1,4 @@
+import type { AuthSessionSnapshot, RunDetail } from "./api";
 import type { Approval, ApprovalsPage } from "./inboxModel";
 
 // Separate from the decision queue rollout. Enable only after device review.
@@ -26,7 +27,8 @@ export async function findApprovalTarget(id: string, read: ReadPage, current: ()
       if (matches.length) {
         const row = matches[0];
         if (matches.length !== 1 || row.status !== status || !validTarget(row.runId) ||
-            (row.run?.id != null && row.run.id !== row.runId)) throw new Error("Invalid approval target");
+            row.run?.id !== row.runId || !validTarget(row.run.pipeline?.id) ||
+            !validTarget(row.run.pipeline.company?.id)) throw new Error("Invalid approval target");
         return row;
       }
       cursor = page.nextCursor;
@@ -37,4 +39,62 @@ export async function findApprovalTarget(id: string, read: ReadPage, current: ()
     } while (cursor);
   }
   return null;
+}
+
+// A route may mount after an account switch. Bind it to the tap in memory
+// without putting user IDs, tokens or approval content into navigation.
+type Tap = Pick<AuthSessionSnapshot, "generation" | "tenantId" | "userId"> & { id: string; tap: string };
+let sequence = 0;
+let latest: Tap | null = null;
+export function bindApprovalTap(id: string, owner: AuthSessionSnapshot) {
+  const { userId, tenantId, generation } = owner;
+  latest = validTarget(id) && owner.token && userId && tenantId && Number.isSafeInteger(generation)
+    ? { id, userId, tenantId, generation, tap: String(++sequence) } : null;
+  return latest?.tap ?? null;
+}
+
+export function matchesApprovalTap(id: string, owner: AuthSessionSnapshot, tap: unknown) {
+  return !!owner.token && latest?.id === id && latest.tap === tap && latest.userId === owner.userId &&
+    latest.tenantId === owner.tenantId && latest.generation === owner.generation;
+}
+
+// GET /runs/:id contains additional identifiers beyond the generic mobile DTO.
+// Never render the raw run or use its metadata as the change preview.
+type RunEvidence = RunDetail & {
+  pipelineId?: string;
+  pipeline?: { companyId?: string; company?: { id?: string; tenantId?: string } };
+};
+type DecisionEvidence = NonNullable<RunDetail["approvals"]>[number] & {
+  runId?: string; tenantId?: string | null; decidedBy?: string | null; decidedAt?: string | null;
+  metadata?: { closedBy?: string };
+};
+
+function matchesRun(row: Approval, run: RunEvidence, tenantId: string) {
+  const pipeline = row.run?.pipeline;
+  if (!pipeline || run?.id !== row.runId || run.pipelineId !== pipeline.id ||
+      run.pipeline?.id !== pipeline.id || run.pipeline?.companyId !== pipeline.company?.id ||
+      run.pipeline?.company?.id !== pipeline.company?.id || run.pipeline?.company?.tenantId !== tenantId ||
+      !Array.isArray(run.approvals)) return false;
+  const matches = run.approvals.filter(item => item?.id === row.id);
+  const item: DecisionEvidence = matches[0];
+  if (matches.length !== 1 || item.runId !== row.runId || typeof row.type !== "string" || !row.type || item.type !== row.type ||
+      (item.tenantId != null && item.tenantId !== tenantId)) return false;
+  // #614 projects swept system rejections as EXPIRED only in the approval feed.
+  return item.status === row.status || (row.status === "EXPIRED" && item.status === "REJECTED" &&
+    item.decidedBy === null && typeof item.decidedAt === "string" && Number.isFinite(Date.parse(item.decidedAt)) &&
+    item.metadata?.closedBy === "system:expiry");
+}
+
+type TargetReads = Pick<typeof import("./api").api, "me" | "listApprovalsPage" | "getRun">;
+
+export async function readApprovalTarget(id: string, owner: AuthSessionSnapshot, api: TargetReads, current: () => boolean) {
+  const { token, tenantId, userId } = owner;
+  if (!token || !tenantId || !userId || !validTarget(id) || !current()) return null;
+  const me = await api.me(token);
+  if (!current() || me?.id !== userId || me.tenant?.id !== tenantId) return null;
+  const row = await findApprovalTarget(id, (status, cursor) =>
+    api.listApprovalsPage(token, status, cursor, 100), current);
+  if (!row || !current()) return null;
+  const run = await api.getRun(token, row.runId);
+  return current() && matchesRun(row, run, tenantId) ? row : null;
 }
