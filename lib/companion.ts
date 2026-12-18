@@ -422,5 +422,5 @@ export function companionScopeKey(owner: { generation: number; userId: string | 
   return JSON.stringify([owner.generation, owner.userId, owner.tenantId, resource]);
 }
 
-// Account diagnostics only. Trusted enrollment requires a separate contract.
+// Account records and session-bound phone enrollment only. No presence inference.
 export const SESSION_DIAGNOSTICS = false;
