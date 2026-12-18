@@ -1,17 +1,22 @@
 import { createContext, useContext, useLayoutEffect, useState } from "react";
-import { AppState, Text, View } from "react-native";
+import { AppState, Button, Text, View } from "react-native";
 import { useNavigation } from "expo-router";
 import { getAuthSessionSnapshot } from "../lib/store";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import { remaining, verifyPreview, type Card, type ReviewSource } from "../lib/artifactPreview";
 
+import { openArtifact, type ArtifactGrant } from "../lib/artifactDecision";
+import type { ApprovalDecision } from "../lib/approvalDecision";
+
 // No provider until the server can supply an authenticated current review.
-export const ArtifactSource = createContext<ReviewSource | null>(null);
+export const ArtifactSource = createContext<ReviewSource | ArtifactGrant | null>(null);
 type Verified = NonNullable<Awaited<ReturnType<typeof verifyPreview>>>;
 
 export function ArtifactPreview({ card }: { card: Card }) {
-  const source = useContext(ArtifactSource);
+  const context = useContext(ArtifactSource);
+  const grant = context && "phone" in context ? context : null;
+  const source = context && "response" in context ? context : null;
   const navigation = useNavigation();
   const { colors } = useTheme();
   const t = useT();
@@ -45,6 +50,7 @@ export function ArtifactPreview({ card }: { card: Card }) {
     };
   }, [source, navigation, card]);
 
+  if (grant) return <SignedReview grant={grant} card={card} />;
   const preview = source && result?.source === source && remaining(source, card, getAuthSessionSnapshot())
     ? result.preview : null;
   if (!preview) return <Text style={{ color: colors.textSecondary }}>{t("drafts.previewUnavailable")}</Text>;
@@ -56,6 +62,70 @@ export function ArtifactPreview({ card }: { card: Card }) {
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{preview.revision}</Text>
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>SHA-256 {preview.digest}</Text>
       <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{preview.text}</Text>
+    </View>
+  );
+}
+
+type Review = NonNullable<Awaited<ReturnType<typeof openArtifact>>>;
+type Phase = "ready" | "sending" | "unknown" | ApprovalDecision;
+
+function SignedReview({ grant, card }: { grant: ArtifactGrant; card: Card }) {
+  const navigation = useNavigation();
+  const { colors } = useTheme();
+  const t = useT();
+  const [state, set] = useState<{ grant: ArtifactGrant; card: Card; review: Review; phase: Phase } | null>(null);
+  useLayoutEffect(() => {
+    if (!navigation.isFocused() || AppState.currentState !== "active") return;
+    const view = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const clear = () => {
+      clearTimeout(timer);
+      if (view.signal.aborted) return;
+      view.abort();
+      set(null);
+    };
+    const off = navigation.addListener("blur", clear);
+    const background = AppState.addEventListener("change", status => { if (status !== "active") clear(); });
+    const ms = remaining({ ...grant, response: null }, card, getAuthSessionSnapshot());
+    timer = setTimeout(clear, ms);
+    void openArtifact(grant, card, getAuthSessionSnapshot, view.signal).then(review => {
+      if (!review?.live() || !navigation.isFocused() || AppState.currentState !== "active") return;
+      review.signal.addEventListener("abort", clear);
+      set({ grant, card, review, phase: "ready" });
+    });
+    return () => {
+      clearTimeout(timer);
+      view.abort();
+      off();
+      background.remove();
+    };
+  }, [grant, card, navigation]);
+
+  if (!state || state.grant !== grant || state.card !== card || !state.review.live())
+    return <Text style={{ color: colors.textSecondary }}>{t("drafts.previewUnavailable")}</Text>;
+  const { review, phase } = state;
+  const { preview } = review;
+  const submit = async (choice: ApprovalDecision) => {
+    if (phase !== "ready" || !review.canSubmit() || !navigation.isFocused() || AppState.currentState !== "active") return;
+    // decide consumes the grant synchronously before another press can run.
+    const pending = review.decide(choice);
+    set(prev => prev?.review === review ? { ...prev, phase: "sending" } : prev);
+    const receipt = await pending;
+    if (review.live()) set(prev => prev?.review === review ? { ...prev, phase: receipt?.decision ?? "unknown" } : prev);
+  };
+  return (
+    <View style={{ gap: 8, marginTop: 12 }}>
+      <Text accessibilityRole="header" style={{ color: colors.textPrimary }}>{preview.kind}</Text>
+      <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{preview.revision}</Text>
+      <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>SHA-256 {preview.digest}</Text>
+      <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{preview.text}</Text>
+      {phase === "ready" ? <>
+        <Button title={t("approvals.approve")} onPress={() => void submit("APPROVED")} />
+        <Button title={t("approvals.reject")} onPress={() => void submit("REJECTED")} />
+      </> : <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
+        {t(phase === "APPROVED" ? "approvals.approved" : phase === "REJECTED" ? "approvals.rejected" :
+          phase === "sending" ? "common.loading" : "inbox.receipt.unverifiedHint")}
+      </Text>}
     </View>
   );
 }
