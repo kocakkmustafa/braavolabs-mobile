@@ -1,3 +1,5 @@
+import { MemoryEdit } from "./MemoryEdit";
+import { SAVED_MEMORY_EDIT } from "../lib/memoryEdit";
 import { createContext, useContext, useLayoutEffect, useState } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
 import { useNavigation } from "expo-router";
@@ -26,7 +28,7 @@ export function SavedMemory({ companyId }: { companyId: string }) {
     }
     const reader = savedReader(source, companyId, getAuthSessionSnapshot,
       () => navigation.isFocused() && AppState.currentState === "active",
-      view => show({ source, reader, view }));
+      view => show({ source, reader, view }), SAVED_MEMORY_EDIT);
     const off = navigation.addListener("blur", reader.close);
     const background = AppState.addEventListener("change", state => { if (state !== "active") reader.close(); });
     show({ source, reader, view: reader.initial });
@@ -58,9 +60,11 @@ export function SavedMemory({ companyId }: { companyId: string }) {
             <Text style={secondary}>{new Date(row.updatedAt).toLocaleString(locale)}</Text>
           </Pressable>
         )))}
+      {view.state === "list" && view.editFailed && <Text accessibilityRole="alert" style={secondary}>{t("common.error")}</Text>}
       {view.state === "detail" && <>
         <Text style={secondary}>{new Date(view.entry.updatedAt).toLocaleString(locale)}</Text>
         <Text style={primary}>{view.entry.content}</Text>
+        {view.editor && <MemoryEdit editor={view.editor} original={view.entry.content} />}
         <Button variant="ghost" onPress={list}>{t("common.back")}</Button>
       </>}
       <Button variant="ghost" onPress={reader.close}>{t("common.cancel")}</Button>

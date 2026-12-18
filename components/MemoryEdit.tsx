@@ -1,0 +1,52 @@
+import { useState } from "react";
+import { Text, TextInput, View } from "react-native";
+import { changed, type EditView } from "../lib/memoryEdit";
+import { useT } from "../lib/i18n";
+import { useTheme } from "../lib/useTheme";
+import { Button } from "./Button";
+
+function Draft({ original, editor }: { original: string; editor: Extract<EditView, { stage: "draft" }> }) {
+  const [text, setText] = useState(original);
+  const { colors } = useTheme();
+  const t = useT();
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={{ color: colors.textSecondary }}>{t("memory.editNote")}</Text>
+      <TextInput multiline value={text} onChangeText={setText} accessibilityLabel={t("memory.propose")}
+        autoCorrect={false} spellCheck={false} autoComplete="off" importantForAutofill="no"
+        style={{ color: colors.textPrimary, padding: 12, minHeight: 96, borderWidth: 1, borderColor: colors.textMuted, borderRadius: 10 }} />
+      <Text style={{ color: colors.textSecondary }}>{text.length} / 8000</Text>
+      <Button disabled={!changed(original, text)} onPress={() => editor.propose(text)}>{t("memory.propose")}</Button>
+    </View>
+  );
+}
+
+export function MemoryEdit({ original, editor }: { original: string; editor: EditView }) {
+  const { colors } = useTheme();
+  const t = useT();
+  if (editor.stage === "draft") return <Draft original={original} editor={editor} />;
+  if (editor.stage === "busy") return <Text style={{ color: colors.textSecondary }}>{t("common.loading")}</Text>;
+  const labels = {
+    PROPOSE: t("memory.propose"), UNDO: t("memory.withdraw"),
+    APPROVE: t("memory.replace"), REJECT: t("memory.rejectEdit"),
+  };
+  return (
+    <View style={{ gap: 10 }}>
+      <Text accessibilityRole="header" style={{ color: colors.textSecondary }}>{t("memory.proposed")}</Text>
+      <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{editor.content}</Text>
+      {editor.stage === "pending" && <>
+        <Button onPress={editor.preview}>{t("memory.reviewEdit")}</Button>
+        <Button variant="ghost" onPress={editor.withdraw}>{labels.UNDO}</Button>
+      </>}
+      {editor.stage === "review" && <>
+        <Button onPress={() => editor.choose("APPROVE")}>{labels.APPROVE}</Button>
+        <Button variant="ghost" onPress={() => editor.choose("REJECT")}>{labels.REJECT}</Button>
+      </>}
+      {editor.stage === "confirm" && <>
+        <Text style={{ color: colors.textSecondary }}>{t("memory.confirmEdit")}</Text>
+        <Button onPress={editor.confirm}>{labels[editor.action]}</Button>
+        <Button variant="ghost" onPress={editor.cancel}>{t("common.cancel")}</Button>
+      </>}
+    </View>
+  );
+}
