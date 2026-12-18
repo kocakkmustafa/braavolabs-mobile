@@ -16,6 +16,7 @@ export type ReviewState = {
 // invoking the key and again before sending. A proof is not enrollment.
 export type Delegation = {
   dispose?(failed: boolean): void;
+  destination?(intentId: string, eligible: () => boolean): Promise<void>;
   enroll?(qrText: string, input: string, eligible: () => boolean): Promise<void>;
   begin(request: Phone & { qrText: string }): Promise<{ intentId: string; expiresAtMs: number }>;
   prove(intentId: string, input: string, eligible: () => boolean): Promise<{ intentId: string; fingerprint: string }>;
@@ -91,6 +92,8 @@ export function reviewPairing(
       const input = JSON.stringify(["braavo.device-possession", 1, "ES256", intentId, challenge, deviceId, keyId, local]);
       const proof = await port.prove(intentId, input, valid);
       if (!valid() || proof.intentId !== intentId || proof.fingerprint !== local) return fail();
+      if (port.destination) await port.destination(intentId, valid);
+      if (!valid()) return fail();
       if (port.enroll) pending = { qrText, input: enrollmentInput };
       show({ phase: "compare", fingerprint: local, cancel, enroll: port.enroll ? enroll : undefined });
     } catch {

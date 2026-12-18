@@ -5,7 +5,8 @@ import type { PhoneSession } from "./approvalRecipient";
 export const PHONE_APPROVAL_SESSIONS = false;
 const MAX_AGE = 300_000;
 
-export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscribe: (change: () => void) => () => void) {
+export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscribe: (change: () => void) => () => void,
+  push?: import("./pushChallenge").PushChallenge) {
   let session: PhoneSession | null = null;
   let failedGeneration: number | undefined;
   let pairing = false;
@@ -85,8 +86,14 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
         if (session !== expected) return;
         if (failed && expected.active()) failedGeneration = expected.generation;
         stop?.();
+      }, push, () => {
+        if (!session && getOwner().generation === expected.generation) {
+          failedGeneration = expected.generation;
+          notify();
+        }
       });
     },
+    failure: () => failedGeneration,
     pairingFailed: (generation: number) => failedGeneration === generation,
     start, end: () => stop?.(), read: () => session,
     subscribe(fn: () => void) {

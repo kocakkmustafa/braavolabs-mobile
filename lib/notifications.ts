@@ -8,7 +8,7 @@ import { captureException } from "./observability";
 import { t } from "./i18n";
 import type { Locale } from "./localeRegistry";
 import { createPushLocaleSynchronizer } from "./pushLocaleSync";
-import { capturedPushRefreshToken, pushSessionId, retirePushOwner } from "./pushOwnership";
+import { acceptedPushRevision, capturedPushRefreshToken, pushSessionId, retirePushOwner } from "./pushOwnership";
 
 export { bindApprovalTap } from "./approvalTarget";
 
@@ -36,7 +36,9 @@ export const hasPushSessionAuthority = (authToken: string): boolean => pushSessi
  * flag.
  */
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
+  handleNotification: async notification => notification?.request.content.data?.kind === "pairing-challenge" ? {
+    shouldShowAlert: false, shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false,
+  } : ({
     shouldShowAlert: true,
     shouldShowBanner: true,
     shouldShowList: true,
@@ -164,6 +166,17 @@ export async function registerForPushNotifications(
 
 let cachedPushToken: string | null = null;
 let cachedPushTokenVersion = 0;
+
+export const pairingPush: import("./pushChallenge").PushChallenge = {
+  revision: token => cachedPushToken ? acceptedPushRevision(token, cachedPushToken) : null,
+  listen(receive) {
+    const subscription = Notifications.addNotificationReceivedListener(notification => {
+      const trigger = notification.request.trigger;
+      if (trigger && "type" in trigger && trigger.type === "push") receive(notification.request.content.data);
+    });
+    return () => subscription.remove();
+  },
+};
 let inFlightPushToken: Promise<string | null> | null = null;
 let inFlightAllowsRequest = true;
 let inFlightShouldContinue: (() => boolean) | null = null;

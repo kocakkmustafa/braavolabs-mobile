@@ -50,15 +50,23 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
     const publicKey = await request(lifetime, cb => bridge.open(ticket, tenantId, userId, cb));
     if (!live() || !/^04[0-9a-f]{128}$/.test(publicKey)) throw denied();
     let busy = false;
-    let step = 0;
+    let step: "proof" | "optional" | "enroll" | "done" = "proof";
+    let intent = "";
     let challenge = "";
     const deviceId = "phone:" + ticket;
     const keyId = "key:" + ticket;
     function expected(input: string) {
-      if (step === 1) return input === JSON.stringify(["braavo.device-pairing", 1, "ES256",
+      const fields = input.split('"');
+      if (step === "optional" && fields.length === 15 &&
+          [fields[11], fields[13]].every(s => /^[a-f0-9]{64}$/.test(s)) &&
+          input === JSON.stringify(["braavo.push-destination", 1, "ES256", intent, deviceId, keyId, fields[11], fields[13]])) {
+        return true;
+      }
+      if (step !== "proof") return input === JSON.stringify(["braavo.device-pairing", 1, "ES256",
         tenantId, userId, challenge, deviceId, keyId, true]);
-      const parts = input.split('"');
+      const parts = fields;
       if (parts.length !== 15 || ![parts[5], parts[7], parts[13]].every(s => /^[a-f0-9]{64}$/.test(s))) return false;
+      intent = parts[5];
       challenge = parts[7];
       return input === JSON.stringify(["braavo.device-possession", 1, "ES256",
         parts[5], challenge, deviceId, keyId, parts[13]]);
@@ -67,8 +75,10 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
       userId, tenantId, generation, deviceId, keyId, publicKey,
       signal: session.signal, authenticating: () => busy,
       async signES256(input: string, signal: AbortSignal) {
-        if (!live() || busy || step >= 2 || signal.aborted || input.length > 768 || !expected(input)) throw denied();
-        const title = step++ === 0 ? labels.proof : labels.enroll;
+        if (!live() || busy || step === "done" || signal.aborted || input.length > 768 || !expected(input)) throw denied();
+        const destination = step === "optional" && input.startsWith('["braavo.push-destination"');
+        const title = step === "proof" || destination ? labels.proof : labels.enroll;
+        step = step === "proof" ? "optional" : destination ? "enroll" : "done";
         busy = true;
         try {
           // Face ID can report denial before iOS resumes. Keep both outcomes
@@ -80,7 +90,7 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
           if (!live() || signal.aborted || !signature || !/^[A-Za-z0-9_-]{85}[AQgw]$/.test(signature)) throw denied();
           return signature;
         } catch {
-          step = 2;
+          step = "done";
           release();
           throw denied();
         } finally { busy = false; }
