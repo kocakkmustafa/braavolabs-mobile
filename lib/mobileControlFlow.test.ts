@@ -279,6 +279,22 @@ describe("run INPUT answers", () => {
     return { f, h };
   }
 
+  it.each(["blur", "unmount"])("shares a terminal conflict after %s without stale feedback", async change => {
+    const { f, h } = await withQueue();
+    let finish!: (response: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = send(f)!.onPress();
+    if (change === "blur") f.navigation.blur();
+    else f.unmount();
+    finish({ ok: false, status: 409, json: async () => ({ error: "Approval already decided" }) });
+    await pending;
+    await h.polls[0]();
+    h.render();
+    expect(h.card()).toBeUndefined();
+    expect(f.notification).not.toHaveBeenCalled();
+    expect(f.alert).not.toHaveBeenCalled();
+  });
+
   it("a queue answer retires the run prompt even after a stale run poll", async () => {
     const { f, h } = await withQueue();
     const stale = send(f)!.onPress;

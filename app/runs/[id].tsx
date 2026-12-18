@@ -22,7 +22,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
-import { ANSWER_MAX_CHARS, checkAnswer } from "../../lib/decisionQueue";
+import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
 import { useApprovalDecision } from "../../lib/useApprovalDecision";
 import { radii } from "../../lib/theme";
 import { useT, errorMessage } from "../../lib/i18n";
@@ -737,6 +737,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
         }
         return outcome;
       } catch (error) {
+        // Share definitive server closures even after leaving this visit.
+        if (decideFailureKind(error) !== "other") throw error;
         // A vetoed replay surfaces the original 401. Keep it off the next visit.
         if (!eligible()) return { ran: false };
         throw error;
@@ -752,6 +754,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: t("approvals.handoffNeedsAttention") }));
     },
     onError: (e) => {
+      if (decideFailureKind(e) !== "other") void load();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert(t("common.error"), errorMessage(e, t("approvals.decideFailed")));
     },
