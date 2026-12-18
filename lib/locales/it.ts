@@ -656,6 +656,8 @@ const messages: Record<string, string> = {
   "verifyBanner.error": "Non riuscito: riprova",
   "companies.filterAll": "Tutti",
   "drafts.channelUnspecified": "Canale non specificato",
+  "memory.saved": "Memorie salvate",
+  "memory.empty": "Nessuna memoria salvata",
   "memory.scope": "Memoria aziendale · risposte future",
   "memory.localOnly": "Solo anteprima. La scelta rimane su questa schermata. Nulla viene inviato o salvato.",
   "memory.allow": "Consenti l’uso nelle risposte",

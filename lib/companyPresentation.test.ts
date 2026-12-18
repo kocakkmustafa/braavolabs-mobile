@@ -1,3 +1,4 @@
+import { SAVED_MEMORY_READ } from "./savedMemory";
 import { MEMORY_CONSENT_PREVIEW } from "./memoryConsent";
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
@@ -114,7 +115,7 @@ function elements(tree: unknown): Node[] {
   return [node, ...node.children.flatMap(elements)];
 }
 
-function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOCALES)[number]; agents?: number; mascot?: boolean; memory?: boolean; absent?: boolean; loaded?: boolean; acting?: boolean; fontScale?: number; primitives?: string[] } = {}) {
+function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOCALES)[number]; agents?: number; mascot?: boolean; memory?: boolean; saved?: boolean; absent?: boolean; loaded?: boolean; acting?: boolean; fontScale?: number; primitives?: string[] } = {}) {
   setLocale(options.locale ?? "en", { persist: false });
   const company = options.absent ? null : {
     id: "company-id", name: "Fixture company", status, description: options.primitives ? "Customer description unchanged" : null,
@@ -139,6 +140,7 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
   const render = runInNewContext(`${compiled}\nCompanyDetail;`, {
     exports: {},
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
+    SAVED_MEMORY_READ: options.saved ?? SAVED_MEMORY_READ, SavedMemory: "SavedMemory",
     MemoryReviewContext: {}, useContext: () => review, useRef: () => previous,
     useLayoutEffect: (fn: () => void) => fn(),
     MEMORY_CONSENT_PREVIEW: options.memory ?? MEMORY_CONSENT_PREVIEW, MemoryConsent: "MemoryConsent",
@@ -167,6 +169,18 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
   const rerender = () => { stateIndex = 0; return elements(render()); };
   return { nodes, review, header: header!, title, titleTexts, api, alert, back, company, state, rerender };
 }
+
+it("keeps saved memory independent of consent and removes it on company denial", async () => {
+  expect(renderDetail("ACTIVE").nodes.some(n => n.type === "SavedMemory")).toBe(false);
+  const f = renderDetail("ACTIVE", { saved: true });
+  expect(f.nodes.find(n => n.type === "SavedMemory")?.props.companyId).toBe("company-id");
+  expect(f.nodes.some(n => n.type === "MemoryConsent")).toBe(false);
+  f.api.getCompany.mockRejectedValueOnce({ status: 404 });
+  f.api.companyActivity.mockResolvedValueOnce({ items: [] });
+  const refresh = f.nodes.find(n => n.type === "ScrollView")!.props.refreshControl as Node;
+  await (refresh.props.onRefresh as () => Promise<void>)();
+  expect(f.rerender().some(n => n.type === "SavedMemory")).toBe(false);
+});
 
 it("only hosts local memory review on the active company when enabled", () => {
   const cards = (status: string, memory?: boolean) => renderDetail(status, { memory }).nodes.filter(n => n.type === "MemoryConsent");

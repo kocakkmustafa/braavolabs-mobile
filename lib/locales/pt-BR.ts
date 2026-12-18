@@ -659,6 +659,8 @@ const ptBR: Record<string, string> = {
   "verifyBanner.error": "Falhou — tente novamente",
   "companies.filterAll": "Todos",
   "drafts.channelUnspecified": "Canal não especificado",
+  "memory.saved": "Memórias salvas",
+  "memory.empty": "Nenhuma memória salva",
   "memory.scope": "Memória da empresa · respostas futuras",
   "memory.localOnly": "Somente visualização. A escolha fica nesta tela. Nada é enviado ou salvo.",
   "memory.allow": "Permitir o uso nas respostas",
