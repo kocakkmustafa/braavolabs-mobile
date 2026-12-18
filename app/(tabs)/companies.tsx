@@ -114,7 +114,7 @@ function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }
 async function workspacePipelines(token: string, companies: Company[], current: () => boolean) {
   const ids = [...new Set(companies.map(c => c.id))];
   const rows: Pipeline[] = [];
-  let failures = 0;
+  let partial = false;
   for (let start = 0; start < ids.length; start += 4) {
     if (!current()) return null;
     const batch = await Promise.all(ids.slice(start, start + 4).map(async id => {
@@ -124,10 +124,10 @@ async function workspacePipelines(token: string, companies: Company[], current: 
     }));
     for (const items of batch) {
       if (items) rows.push(...items);
-      else failures++;
+      else partial = true;
     }
   }
-  return { rows: failures && failures === ids.length ? null : rows, partial: failures > 0 };
+  return { rows, partial };
 }
 
 export default function CompaniesScreen() {
@@ -161,7 +161,7 @@ export default function CompaniesScreen() {
     };
     const off = navigation.addListener("blur", invalidate);
     const sub = AppState.addEventListener("change", state => { if (state !== "active") invalidate(); });
-    return () => { off(); sub.remove(); invalidate(); };
+    return () => { off(); sub.remove(); invalidate(); setPipelines([]); };
   }, [navigation, token, generation, tenantId, userId]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -213,12 +213,17 @@ export default function CompaniesScreen() {
       }
       const missingSchedule = !schedule && jobs?.some(p => p.enabled !== false && p.trigger?.toUpperCase() === "SCHEDULED");
       setLoadError(data.length ? !jobs || !!scoped?.partial || !!missingSchedule : !profile?.tenant?.plan?.trim());
-    } catch {
-      // Keep whatever is already on screen and flag the failure so we
-      // render an honest error state instead of the welcome funnel.
+    } catch (error) {
+      // A denied workspace list cannot authorize display of earlier job rows.
       if (seq === loadSeq.current) {
         updateLinkContext(null);
-        setPipelines(previous => previous.map(p => ({ ...p, nextRunAt: null })));
+        const status = (error as { status?: number } | null)?.status;
+        if (SHOW_SCHEDULE_FAILURE_PAUSE && (status === 401 || status === 403 || status === 404)) {
+          setCompanies([]);
+          setPipelines([]);
+        } else {
+          setPipelines(previous => previous.map(p => ({ ...p, nextRunAt: null })));
+        }
         setLoadError(true);
       }
     } finally {

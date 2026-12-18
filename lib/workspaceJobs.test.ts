@@ -143,7 +143,8 @@ it.each(["listPipelines", "listScheduledPipelines", "listCompanies"])("discards 
   h.api[field] = async () => { throw new Error("offline"); };
   await h.refresh();
   expect(h.text(reason)).toBeUndefined();
-  expect(h.text("job.paused")).toBeDefined();
+  if (field === "listPipelines") expect(h.text(job.name)).toBeUndefined();
+  else expect(h.text("job.paused")).toBeDefined();
   h.unmount();
 });
 
@@ -243,5 +244,22 @@ it("uses the second company feed, isolates a failed sibling and rejects a moved 
   await h.refresh();
   expect(h.text(reason)).toBeUndefined();
   expect(h.text(second.name)).toBeUndefined();
+  h.unmount();
+});
+
+it.each(["company list", "all pipeline lists"])("drops earlier names after a 403 on %s", async source => {
+  const h = pauses();
+  h.api.listCompanies = async () => [alpha, beta];
+  h.api.listPipelines = async (_token: string, id: string) => id === "a" ? [paused] : [other];
+  await h.mount();
+  expect(h.text(reason)).toBeDefined();
+  expect(h.text(other.name)).toBeDefined();
+  const deny = async () => { throw Object.assign(new Error("denied"), { status: 403 }); };
+  if (source === "company list") h.api.listCompanies = deny;
+  else h.api.listPipelines = deny;
+  await h.refresh();
+  expect(h.text(reason)).toBeUndefined();
+  expect(h.text(job.name)).toBeUndefined();
+  expect(h.text(other.name)).toBeUndefined();
   h.unmount();
 });
