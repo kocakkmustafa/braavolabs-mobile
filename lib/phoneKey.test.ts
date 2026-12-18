@@ -1,0 +1,83 @@
+import { expect, it, vi } from "vitest";
+import { openPhoneKey, type PhoneBridge } from "./phoneKey";
+
+const ticket = "c".repeat(32);
+const pub = "04" + "ab".repeat(64);
+const digest = "a".repeat(64);
+const raw = "A".repeat(86);
+const binding = ["phone:" + ticket, "key:" + ticket];
+const proof = JSON.stringify(["braavo.device-possession", 1, "ES256", digest, digest, ...binding, digest]);
+const enroll = JSON.stringify(["braavo.device-pairing", 1, "ES256", "tenant", "user", digest, ...binding, true]);
+
+function setup() {
+  const session = new AbortController(), life = new AbortController(), action = new AbortController();
+  const native = {
+    open: vi.fn<PhoneBridge["open"]>((_id, _t, _u, done) => done(pub)),
+    sign: vi.fn<PhoneBridge["sign"]>((_id, _input, _title, _cancel, done) => done(raw)),
+    close: vi.fn(),
+  };
+  const foreground = vi.fn(async () => {});
+  const open = () => openPhoneKey(native, {
+    userId: "user", tenantId: "tenant", generation: 1, active: () => !session.signal.aborted,
+    enrolled: () => false, handle: () => { throw Error("must never access"); }, signal: session.signal,
+  }, ticket, life.signal, { proof: "proof", enroll: "enroll", cancel: "cancel" }, foreground);
+  return { session, life, action, native, open, foreground };
+}
+
+it("binds exactly two ordered, independently prompted transcripts", async () => {
+  const f = setup();
+  const phone = await f.open();
+  expect(f.native.open).toHaveBeenCalledWith(ticket, "tenant", "user", expect.any(Function));
+  const sign = (input: string) => phone.signES256(input, f.action.signal);
+  for (const invalid of [enroll, "arbitrary", proof.replace(ticket, "dead"), proof + " "])
+    await expect(sign(invalid)).rejects.toThrow();
+  expect(f.native.sign).not.toHaveBeenCalled();
+  const pending = sign(proof);
+  expect(phone.authenticating()).toBe(true);
+  await expect(sign(enroll)).rejects.toThrow();
+  expect(await pending).toBe(raw);
+  for (const invalid of [proof, enroll.replace("user", "other"), enroll.replace(digest, "b".repeat(64)), enroll.replace("true", "false")])
+    await expect(sign(invalid)).rejects.toThrow();
+  expect(await sign(enroll)).toBe(raw);
+  await expect(sign(enroll)).rejects.toThrow();
+  expect(f.native.sign.mock.calls.map(call => call.slice(0, 4))).toEqual([
+    [ticket, proof, "proof", "cancel"], [ticket, enroll, "enroll", "cancel"],
+  ]);
+  f.session.abort();
+  expect(f.native.close).toHaveBeenCalledWith(ticket);
+});
+
+it.each(["session", "life", "action"] as const)("drops late authenticated callback on %s cancellation", async which => {
+  const f = setup();
+  const phone = await f.open();
+  f.native.sign.mockImplementationOnce(() => {});
+  const pending = phone.signES256(proof, f.action.signal);
+  f[which].abort();
+  f.native.sign.mock.calls[0][4](raw);
+  await expect(pending).rejects.toThrow();
+  expect(f.native.close).toHaveBeenCalledWith(ticket);
+  expect(phone.authenticating()).toBe(false);
+});
+
+it.each([null, {}, "", "04", pub.toUpperCase()])("rejects unavailable or malformed native key %j", async value => {
+  const f = setup();
+  f.native.open.mockImplementationOnce((_id, _t, _u, done) => done(value));
+  await expect(f.open()).rejects.toThrow();
+  expect(f.native.sign).not.toHaveBeenCalled();
+  expect(f.native.close).toHaveBeenCalled();
+});
+
+it.each([null, {}, "bad", raw + "="])("retires after authentication denial or malformed proof %j", async value => {
+  const f = setup();
+  const phone = await f.open();
+  f.native.sign.mockImplementationOnce((_id, _input, _title, _cancel, done) => done(value));
+  await expect(phone.signES256(proof, f.action.signal)).rejects.toThrow();
+  await expect(phone.signES256(enroll, f.action.signal)).rejects.toThrow();
+  expect(f.native.sign).toHaveBeenCalledTimes(1);
+});
+
+it("drops a signature if the session ends while waiting for foreground", async () => {
+  const f = setup();
+  f.foreground.mockImplementationOnce(async () => f.session.abort());
+  await expect((await f.open()).signES256(proof, f.action.signal)).rejects.toThrow();
+});

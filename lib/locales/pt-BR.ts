@@ -214,6 +214,7 @@ const ptBR: Record<string, string> = {
   "pair.phoneActive": "Sessão do telefone ativa por até 5 minutos. Ainda é necessário parear.",
   "pair.enroll": "Aprovei no computador. Registrar telefone",
   "pair.enrolled": "Telefone registrado para esta sessão",
+  "pair.prepare": "Preparar chave segura do telefone",
   "pair.close": "Fechar no telefone",
   "devices.list": "Listar dispositivos confiáveis",
   "devices.identity": "Dispositivo {device} · Chave {key}",

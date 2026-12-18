@@ -214,6 +214,7 @@ const messages: Record<string, string> = {
   "pair.phoneActive": "फ़ोन सत्र अधिकतम 5 मिनट सक्रिय है। पेयरिंग अभी भी ज़रूरी है।",
   "pair.enroll": "कंप्यूटर पर मंज़ूरी दी। फ़ोन रजिस्टर करें",
   "pair.enrolled": "इस सत्र के लिए फ़ोन रजिस्टर हो गया",
+  "pair.prepare": "सुरक्षित फ़ोन कुंजी तैयार करें",
   "pair.close": "फ़ोन पर बंद करें",
   "devices.list": "भरोसेमंद डिवाइस देखें",
   "devices.identity": "डिवाइस {device} · कुंजी {key}",

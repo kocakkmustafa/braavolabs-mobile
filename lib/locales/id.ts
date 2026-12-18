@@ -214,6 +214,7 @@ const messages: Record<string, string> = {
   "pair.phoneActive": "Sesi ponsel aktif hingga 5 menit. Pemasangan masih diperlukan.",
   "pair.enroll": "Saya sudah menyetujui di komputer. Daftarkan ponsel",
   "pair.enrolled": "Ponsel terdaftar untuk sesi ini",
+  "pair.prepare": "Siapkan kunci ponsel aman",
   "pair.close": "Tutup di ponsel",
   "devices.list": "Lihat perangkat tepercaya",
   "devices.identity": "Perangkat {device} · Kunci {key}",

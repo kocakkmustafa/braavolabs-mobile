@@ -214,6 +214,7 @@ const messages: Record<string, string> = {
   "pair.phoneActive": "Sesja telefonu aktywna przez maksymalnie 5 minut. Nadal wymagane jest parowanie.",
   "pair.enroll": "Zatwierdzono na komputerze. Zarejestruj telefon",
   "pair.enrolled": "Telefon zarejestrowany na tę sesję",
+  "pair.prepare": "Przygotuj bezpieczny klucz telefonu",
   "pair.close": "Zamknij na telefonie",
   "devices.list": "Pokaż zaufane urządzenia",
   "devices.identity": "Urządzenie {device} · Klucz {key}",
