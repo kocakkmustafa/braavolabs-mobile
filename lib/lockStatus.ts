@@ -6,10 +6,13 @@ export const WATCH_STATUS = false;
 export type LockSample = { active: number; pending: number; started: number };
 export type LockBridge = {
   publishChecked(active: number, pending: number, activeLabel: string, pendingLabel: string, start: boolean, result: (ok: boolean) => void): void;
+  beginRefreshV1?(result: (ticket: string | null) => void): void;
+  refreshV1?(ticket: string, active: number, pending: number, result: (ok: boolean | null) => void): void;
+  cancelRefreshV1?(): void;
   clear(): void;
 };
 
-export function createLockFeed(bridge: LockBridge, current: () => boolean, notify: (state: "active" | "denied") => void, destination: "lock" | "watch" | "shortcut" = "lock") {
+export function createLockFeed(bridge: LockBridge, current: () => boolean, notify: (state: "active" | "denied" | "off") => void, destination: "lock" | "watch" | "shortcut" = "lock") {
   let waiting = false;
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -32,7 +35,18 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
   }
   let enabledAt: number | null = null;
   let started = false;
+  let request: AbortController | undefined;
+  function cancelRefresh() {
+    if (!request) return;
+    request.abort();
+    request = undefined;
+    revision++;
+    clearTimeout(timer);
+    bridge.cancelRefreshV1?.();
+  }
   function stop() {
+    request?.abort();
+    request = undefined;
     waiting = false;
     revision++;
     clearTimeout(timer);
@@ -43,6 +57,36 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
   }
   return {
     stop,
+    cancelRefresh,
+    // Only a confirmed foreground activity can receive a single transition refresh.
+    background(eligible: () => boolean, read: (signal: AbortSignal) => Promise<Pick<LockSample, "active" | "pending">>) {
+      if (destination !== "lock" || !started || waiting || request || !eligible() ||
+          !bridge.beginRefreshV1 || !bridge.refreshV1 || !bridge.cancelRefreshV1) return;
+      const controller = new AbortController();
+      request = controller;
+      const version = ++revision;
+      const start = Date.now();
+      const valid = () => version === revision && eligible() && Date.now() >= start && Date.now() - start < 15_000;
+      function complete(ok: boolean | null) {
+        if (version !== revision) return;
+        if (ok === null || (ok === true && valid())) cancelRefresh();
+        else { stop(); notify("denied"); }
+      }
+      timer = setTimeout(() => complete(false), 15_000);
+      try {
+        bridge.beginRefreshV1(async ticket => {
+          try {
+            if (ticket === null) return complete(null);
+            if (!ticket || !valid()) return complete(false);
+            const { active, pending } = await read(controller.signal);
+            if (!valid() || !Number.isSafeInteger(active) || active < 0 ||
+                !Number.isSafeInteger(pending) || pending < 0) return complete(false);
+            if (!active && !pending) { stop(); notify("off"); return; }
+            bridge.refreshV1!(ticket, active, pending, complete);
+          } catch { complete(false); }
+        });
+      } catch { complete(false); }
+    },
     enable(now: number) {
       if (!current()) return false;
       deadline();
@@ -59,6 +103,7 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
           !Number.isSafeInteger(active) || active < 0 || !Number.isSafeInteger(pending) || pending < 0 ||
           (destination === "lock" && active === 0 && pending === 0)) return stop();
       if (waiting) return true;
+      cancelRefresh();
       waiting = true;
       const version = deadline();
       const start = !started;

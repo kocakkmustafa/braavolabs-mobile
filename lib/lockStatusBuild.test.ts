@@ -27,13 +27,18 @@ describe("MOB-11 native target", () => {
       writeFileSync(file, execFileSync("tar", ["xOf", "node_modules/expo/template.tgz", "package/ios/HelloWorld.xcodeproj/project.pbxproj"]));
       const project = xcode.project(file).parseSync();
       configure(project, app, dir);
-      configure(project, app, dir);
+      configure(project, { ...app, version: "2.1.0", ios: { ...app.ios, buildNumber: "42" } }, dir);
       writeFileSync(file, project.writeSync());
       const parsed = xcode.project(file).parseSync();
       const objects = parsed.hash.project.objects;
       const targets = Object.values<any>(objects.PBXNativeTarget).filter(t => t.isa);
       expect(targets).toHaveLength(2);
       const [host, widget] = targets;
+      for (const { value } of objects.XCConfigurationList[widget.buildConfigurationList].buildConfigurations) {
+        expect(objects.XCBuildConfiguration[value].buildSettings).toMatchObject({
+          MARKETING_VERSION: "2.1.0", CURRENT_PROJECT_VERSION: 42,
+        });
+      }
       const files = (target: any, phase: string) => target.buildPhases.flatMap(({ value }: any) =>
         (objects[phase]?.[value]?.files ?? []).map((f: any) => objects.PBXBuildFile[f.value].fileRef));
       const paths = (target: any) => files(target, "PBXSourcesBuildPhase").map((id: string) =>

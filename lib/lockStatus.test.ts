@@ -121,3 +121,54 @@ it("MOB-13 shares only a pending count with the separate opt-in and clears on ca
   expect(bridge.clear).toHaveBeenCalledOnce();
   expect(bridge.publishChecked).toHaveBeenCalledOnce();
 });
+
+describe("MOB-11 transition refresh", () => {
+  function setup(ticket: string | null = "activity") {
+    const bridge = {
+      publishChecked: vi.fn(), clear: vi.fn(), cancelRefreshV1: vi.fn(),
+      beginRefreshV1: vi.fn(cb => cb(ticket)), refreshV1: vi.fn(),
+    };
+    const notify = vi.fn();
+    const feed = createLockFeed(bridge, () => true, notify);
+    feed.enable(10);
+    feed.update({ active: 2, pending: 3, started: 11 }, 12, "runs", "pending");
+    const read = vi.fn(async (_signal: AbortSignal) => ({ active: 1, pending: 4, title: "private" }));
+    feed.background(() => true, read);
+    expect(read).not.toHaveBeenCalled();
+    bridge.publishChecked.mock.calls[0][5](true);
+    return { bridge, feed, read, notify };
+  }
+
+  it("updates once with counts only and handles native resume without denial", async () => {
+    const { feed, bridge, read, notify } = setup();
+    feed.background(() => true, read);
+    feed.background(() => true, read);
+    await Promise.resolve();
+    expect(bridge.refreshV1).toHaveBeenCalledExactlyOnceWith("activity", 1, 4, expect.any(Function));
+    bridge.refreshV1.mock.calls[0][3](null);
+    expect(notify).toHaveBeenLastCalledWith("active");
+    expect(bridge.clear).not.toHaveBeenCalled();
+  });
+
+  it.each(["stop", "resume", "owner", "empty", "expired", "offline", "rejected", "denied"])("handles %s", async reason => {
+    vi.useFakeTimers();
+    try {
+      const { feed, bridge, read, notify } = setup(reason === "denied" ? "" : "activity");
+      let eligible = true;
+      if (reason === "offline") read.mockRejectedValueOnce(new Error());
+      if (reason === "empty") read.mockResolvedValueOnce({ active: 0, pending: 0, title: "" });
+      feed.background(() => eligible, read);
+      if (reason === "owner") eligible = false;
+      if (reason === "stop") feed.stop();
+      if (reason === "resume") feed.cancelRefresh();
+      if (reason === "expired") vi.advanceTimersByTime(15000);
+      await Promise.resolve();
+      if (reason === "rejected") bridge.refreshV1.mock.calls[0][3](false);
+      else expect(bridge.refreshV1).not.toHaveBeenCalled();
+      if (reason === "denied") expect(read).not.toHaveBeenCalled();
+      else expect(read.mock.calls[0][0].aborted).toBe(true);
+      expect(bridge.clear).toHaveBeenCalledTimes(reason === "resume" ? 0 : 1);
+      expect(notify).toHaveBeenLastCalledWith(["resume", "stop"].includes(reason) ? "active" : reason === "empty" ? "off" : "denied");
+    } finally { vi.useRealTimers(); }
+  });
+});
