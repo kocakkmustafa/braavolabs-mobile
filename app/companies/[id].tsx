@@ -1,3 +1,4 @@
+import { TEAM_ROOMS, TeamRoom } from "../../components/TeamRoom";
 import { MEMORY_API } from "../../lib/memoryApi";
 import { MemoryApiPanel } from "../../components/MemoryApiPanel";
 import { SAVED_MEMORY_READ } from "../../lib/savedMemory";
@@ -216,6 +217,7 @@ export default function CompanyDetail() {
           <EmptyState icon="workspaces" title={t("companies.notFound")} />
         ) : (
           <>
+            {TEAM_ROOMS && token && company.id === id && company.status === "ACTIVE" && <TeamRoom company={id} />}
             {SAVED_MEMORY_READ && token && !memoryUnavailable && !refreshing && !acting &&
               company.id === id && company.status === "ACTIVE" && (MEMORY_API ? <MemoryApiPanel companyId={id} companyName={company.name} /> : <SavedMemory companyId={id} />)}
             {activeReview && !MEMORY_API && (

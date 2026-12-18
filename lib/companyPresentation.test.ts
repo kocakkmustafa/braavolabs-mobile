@@ -115,7 +115,7 @@ function elements(tree: unknown): Node[] {
   return [node, ...node.children.flatMap(elements)];
 }
 
-function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOCALES)[number]; agents?: number; mascot?: boolean; memory?: boolean; saved?: boolean; memoryApi?: boolean; absent?: boolean; loaded?: boolean; acting?: boolean; fontScale?: number; primitives?: string[] } = {}) {
+function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOCALES)[number]; agents?: number; mascot?: boolean; memory?: boolean; saved?: boolean; memoryApi?: boolean; rooms?: boolean; absent?: boolean; loaded?: boolean; acting?: boolean; fontScale?: number; primitives?: string[] } = {}) {
   setLocale(options.locale ?? "en", { persist: false });
   const company = options.absent ? null : {
     id: "company-id", name: "Fixture company", status, description: options.primitives ? "Customer description unchanged" : null,
@@ -140,6 +140,7 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
   const render = runInNewContext(`${compiled}\nCompanyDetail;`, {
     exports: {},
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
+    TEAM_ROOMS: options.rooms ?? false, TeamRoom: "TeamRoom",
     MEMORY_API: options.memoryApi ?? false, MemoryApiPanel: "MemoryApiPanel",
     SAVED_MEMORY_READ: options.saved ?? SAVED_MEMORY_READ, SavedMemory: "SavedMemory",
     MemoryReviewContext: {}, useContext: () => review, useRef: () => previous,
@@ -493,4 +494,12 @@ describe("actual historical ActivityNode never implies present running state", (
       }
     }
   });
+});
+
+it("gates the team room on an active workspace and the release flag", () => {
+  const room = (status: string, rooms = false) =>
+    renderDetail(status, { rooms }).nodes.find(n => n.type === "TeamRoom");
+  expect(room("ACTIVE")).toBeUndefined();
+  expect(room("PAUSED", true)).toBeUndefined();
+  expect(room("ACTIVE", true)?.props.company).toBe("company-id");
 });
