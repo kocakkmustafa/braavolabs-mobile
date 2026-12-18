@@ -656,6 +656,7 @@ const messages: Record<string, string> = {
   "verifyBanner.error": "विफल — फिर कोशिश करें",
   "companies.filterAll": "सभी",
   "drafts.channelUnspecified": "चैनल तय नहीं",
+  "approvals.previewOnly": "केवल पूर्वावलोकन",
   "drafts.previewUnavailable": "टेक्स्ट प्रीव्यू उपलब्ध नहीं है",
   "drafts.actionsUnavailable": "इस वर्कस्पेस के लिए समीक्षा की कार्रवाइयाँ उपलब्ध नहीं हैं।",
   "common.networkError": "सर्वर तक नहीं पहुँच सके — कनेक्शन जाँचें और फिर कोशिश करें।",

@@ -1,0 +1,27 @@
+{
+  "nowMs": 1797589985000,
+  "previewRequest": {
+    "approvalId": "403e6e5c-9ad6-46e2-b643-6f244f89bb32"
+  },
+  "preview": {
+    "version": "artifact-review.v1",
+    "complete": true,
+    "kind": "PLAN",
+    "revision": "f15ab62e-61a3-4c12-bb98-fabe76766feb",
+    "digest": "6d7324abe67817d9cf79257daabc5822acace5b5491d7dc7246a224eb118e747",
+    "text": "Review the local release plan. No dispatch.",
+    "signing": {
+      "tenantId": "synthetic-tenant",
+      "userId": "synthetic-user",
+      "deviceId": "synthetic-device",
+      "keyId": "synthetic-key",
+      "sessionId": "synthetic-origin",
+      "runId": "synthetic-run",
+      "approvalId": "403e6e5c-9ad6-46e2-b643-6f244f89bb32",
+      "actionId": "f15ab62e-61a3-4c12-bb98-fabe76766feb",
+      "actionHash": "v1:c5ef5fd3323354b6c58767edeba4ff03e3a50f4ccefb90a0b459959e6ea126a3",
+      "nonce": "YXsPidRCcS2R0EA0kvA5Aq3tzJsXENP1",
+      "expiresAtMs": 1797590000000
+    }
+  }
+}

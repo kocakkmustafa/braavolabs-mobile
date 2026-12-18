@@ -656,6 +656,7 @@ const messages: Record<string, string> = {
   "verifyBanner.error": "실패 — 다시 시도",
   "companies.filterAll": "전체",
   "drafts.channelUnspecified": "채널 미지정",
+  "approvals.previewOnly": "미리보기 전용",
   "drafts.previewUnavailable": "텍스트 미리보기를 사용할 수 없습니다",
   "drafts.actionsUnavailable": "이 워크스페이스에서는 검토 작업을 사용할 수 없습니다.",
   "common.networkError": "서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.",

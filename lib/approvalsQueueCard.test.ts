@@ -63,6 +63,18 @@ describe("ApprovalCard draws the right controls per kind", () => {
     expect(input(drawn)).toBeUndefined();
   });
 
+  it.each(["PLAN", "SPEC"])("%s preview is off by default and has no decision fallback", async type => {
+    const h = await mountWith(type);
+    h.row.artifact = { body: "unverified fallback", kind: "message" };
+    expect(labels(drawCard(h))).toEqual(["approvals.openDetails"]);
+    h.artifactPreview = true;
+    const drawn = drawCard(h);
+    expect(drawn.some(n => n.props?.card?.id === h.row.id)).toBe(true);
+    expect(labels(drawn)).toEqual(["approvals.openDetails"]);
+    expect(drawn.map(text)).not.toContain("unverified fallback");
+    expect(h.postCount()).toBe(0);
+  });
+
   it("history cards (no actions) draw no control at all", async () => {
     const h = await mountWith("SPEND");
     // the history list renders the same card with showActions={false}; call it directly

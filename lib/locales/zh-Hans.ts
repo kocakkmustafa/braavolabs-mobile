@@ -656,6 +656,7 @@ const messages: Record<string, string> = {
   "verifyBanner.error": "失败，请重试",
   "companies.filterAll": "全部",
   "drafts.channelUnspecified": "未指定渠道",
+  "approvals.previewOnly": "仅预览",
   "drafts.previewUnavailable": "无可用文本预览",
   "drafts.actionsUnavailable": "此工作区无法执行审核操作。",
   "common.networkError": "无法连接服务器，请检查网络后重试。",

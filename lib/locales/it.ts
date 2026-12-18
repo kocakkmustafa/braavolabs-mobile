@@ -656,6 +656,7 @@ const messages: Record<string, string> = {
   "verifyBanner.error": "Non riuscito: riprova",
   "companies.filterAll": "Tutti",
   "drafts.channelUnspecified": "Canale non specificato",
+  "approvals.previewOnly": "Solo anteprima",
   "drafts.previewUnavailable": "Anteprima testuale non disponibile",
   "drafts.actionsUnavailable": "Le azioni di revisione non sono disponibili per questo spazio di lavoro.",
   "common.networkError": "Impossibile raggiungere il server: controlla la connessione e riprova.",
