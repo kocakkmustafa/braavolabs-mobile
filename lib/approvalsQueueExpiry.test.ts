@@ -50,13 +50,12 @@ describe("flag OFF (shipped build): the screen is the PR-1 screen", () => {
     expect(tabCount(h)).toBe(1);
   });
 
-  it("a 409 'Approval expired' does not close the card with the flag off", async () => {
+  it("a 409 'Approval expired' retires the card with the flag off", async () => {
     const h = await mountWith("SPEND", future, { reject: conflict("Approval expired") });
     await h.decide("APPROVED");
     await tick();
     h.render();
-    expect(card(h).props.expiry).toEqual({ kind: "none" });
-    expect(typeof card(h).props.onDecide).toBe("function");
+    expect(card(h)).toBeUndefined();
   });
 
   it("a 409 still shows the server text as before", async () => {
@@ -120,8 +119,8 @@ describe("flag ON", () => {
     expect(card(h).props.onDecide).toBeUndefined();
   });
 
-  it("any other 409 does not close the card", async () => {
-    const h = await mountWith("SPEND", past, { decisionQueueV2: true, reject: conflict("Approval already decided") });
+  it("an unknown 409 does not close the card", async () => {
+    const h = await mountWith("SPEND", past, { decisionQueueV2: true, reject: conflict("Unknown conflict") });
     await h.decide("APPROVED");
     await tick();
     h.render();
@@ -166,12 +165,12 @@ describe("flag ON", () => {
     expect(tabCount(h)).toBe(0);
   });
 
-  it("tab count: the same 409 flow leaves the tab count unchanged with the flag off", async () => {
+  it("tab count: the same 409 flow reduces the tab count with the flag off", async () => {
     const h = await mountWith("SPEND", past, { reject: conflict("Approval expired") });
     expect(tabCount(h)).toBe(1);
     await h.decide("APPROVED");
     await tick();
-    expect(tabCount(h)).toBe(1);
+    expect(tabCount(h)).toBe(0);
   });
 
   it("tab count: a clock-expired approval is still counted (the phone clock closes nothing)", async () => {

@@ -152,7 +152,7 @@ describe("home waiting card: expired approval (BRA-322)", () => {
     expect(h.row.status).toBe("PENDING");
   });
 
-  it("flag off: a 409 'Approval expired' leaves the card as it was", async () => {
+  it("flag off: a 409 'Approval expired' retires the stale card", async () => {
     const h = await mountExpired(false, { expiresAt: "2099-01-01T00:00:00Z" });
     h.reject = { status: 409, message: "Approval expired" };
     h.realErrorMessage = true;
@@ -160,7 +160,7 @@ describe("home waiting card: expired approval (BRA-322)", () => {
     await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
     await tick();
     h.render();
-    expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
+    expect(h.card()).toBeUndefined();
   });
 
   it("clock-expired, flag off: Approve / Deny stay (the server has the last word)", async () => {

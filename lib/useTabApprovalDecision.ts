@@ -1,3 +1,5 @@
+import { AppState } from "react-native";
+import { DECISION_QUEUE_V2 } from "./decisionQueueConfig";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { useNavigation } from "expo-router";
 import { api, type Approval } from "./api";
@@ -12,16 +14,27 @@ export function approvalAccessDenied(error: unknown): boolean {
 }
 
 /** Bind the native confirmation to the exact pending card the operator saw. */
-export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeedback) {
+export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeedback & { onBackground: () => void }) {
   const navigation = useNavigation();
   const generation = useAppStore(s => s.sessionGeneration);
   const visit = useRef(0);
   const visible = useRef(new Map<string, { content: string }>());
+  const { onBackground } = feedback;
   useLayoutEffect(() => {
     const retire = () => { visit.current++; };
     const unsubscribe = navigation.addListener("blur", retire);
     return () => { retire(); unsubscribe(); };
   }, [navigation, generation]);
+
+  useLayoutEffect(() => {
+    const background = AppState.addEventListener("change", state => {
+      if (state !== "background") return;
+      visit.current++;
+      visible.current.clear();
+      onBackground();
+    });
+    return () => background.remove();
+  }, [onBackground]);
 
   useLayoutEffect(() => {
     // An unchanged poll keeps its identity. Removal and reappearance start a new one.
@@ -52,10 +65,13 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
     const remove = feedback.onSettled;
     if (!remove) return;
     return shared.subscribe(id => {
-      if (getAuthSessionSnapshot().generation === generation) remove(id);
+      if (getAuthSessionSnapshot().generation === generation) remove(id, DECISION_QUEUE_V2 && shared.expired.has(id));
     });
   }, [shared, generation, feedback.onSettled]);
-  const pendingOnly = useCallback((rows: Approval[]) => rows.filter(row => !settledIds.has(row.id)), [settledIds]);
+  const pendingOnly = useCallback((rows: Approval[]) => rows.flatMap(row => {
+    if (!settledIds.has(row.id)) return [row];
+    return DECISION_QUEUE_V2 && shared.expired.has(row.id) ? [{ ...row, status: "EXPIRED" as const }] : [];
+  }), [settledIds, shared]);
   const submit = useApprovalDecision({
     shared,
     ...feedback,

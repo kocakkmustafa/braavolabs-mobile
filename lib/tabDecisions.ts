@@ -2,10 +2,13 @@
 export function createTabDecisions() {
   const listeners = new Set<(id: string) => void>();
   const settled = new Set<string>();
+  const expired = new Set<string>();
   return {
+    expired,
     inFlight: new Set<string>(),
     settled,
-    commit(id: string) {
+    commit(id: string, serverExpired = false) {
+      if (serverExpired) expired.add(id);
       settled.add(id);
       for (const listener of listeners) listener(id);
     },

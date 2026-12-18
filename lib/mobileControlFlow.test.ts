@@ -9,7 +9,7 @@ import ts from "typescript";
 import { announceCommand } from "./announceCommand";
 import { withOfflineFallback } from "./offlineFallback";
 import { useApprovalDecision } from "./useApprovalDecision";
-import { ANSWER_MAX_CHARS, checkAnswer } from "./decisionQueue";
+import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "./decisionQueue";
 
 const native = vi.hoisted(() => ({ announce: vi.fn(), alert: vi.fn(), ref: vi.fn(), memo: vi.fn(), effect: vi.fn() }));
 vi.mock("react", () => ({
@@ -130,7 +130,7 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
-    withOfflineFallback, useApprovalDecision, checkAnswer, ANSWER_MAX_CHARS,
+    withOfflineFallback, useApprovalDecision, checkAnswer, decideFailureKind, ANSWER_MAX_CHARS,
     Haptics: { selectionAsync: vi.fn(), notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
@@ -278,6 +278,22 @@ describe("run INPUT answers", () => {
     await h.mount();
     return { f, h };
   }
+
+  it.each(["blur", "unmount"])("shares a terminal conflict after %s without stale feedback", async change => {
+    const { f, h } = await withQueue();
+    let finish!: (response: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = send(f)!.onPress();
+    if (change === "blur") f.navigation.blur();
+    else f.unmount();
+    finish({ ok: false, status: 409, json: async () => ({ error: "Approval already decided" }) });
+    await pending;
+    await h.polls[0]();
+    h.render();
+    expect(h.card()).toBeUndefined();
+    expect(f.notification).not.toHaveBeenCalled();
+    expect(f.alert).not.toHaveBeenCalled();
+  });
 
   it("a queue answer retires the run prompt even after a stale run poll", async () => {
     const { f, h } = await withQueue();

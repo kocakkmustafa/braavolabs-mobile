@@ -40,6 +40,33 @@ for (const [name, relative, surface, screen] of targets) {
       expect(h.card()).toBeDefined();
     });
 
+    it("requires a fresh card after background and rejects the old confirmation", async () => {
+      const confirm = h.decide("APPROVED", true);
+      h.appState("background");
+      h.appState("active");
+      h.render();
+      expect(h.card()).toBeUndefined();
+      await h.polls[0]();
+      h.render();
+      await confirm();
+      expect(h.postCount()).toBe(0);
+      await h.decide();
+      expect(h.postCount()).toBe(1);
+    });
+
+    it("reads again after conflict and never revives a closed card on reconnect", async () => {
+      const before = h.reads;
+      h.approvalError = { status: 0 };
+      h.reject = { status: 409, message: "Approval already decided" };
+      await h.decide();
+      expect(h.reads).toBeGreaterThan(before);
+      h.approvalError = null;
+      await h.polls[0]();
+      h.render();
+      expect(h.card()).toBeUndefined();
+      expect(h.feedback).not.toContain("success");
+    });
+
     it("retires a delivered decision after blur without stale feedback", async () => {
       let finish!: (value: unknown) => void;
       h.pending = new Promise(resolve => { finish = resolve; });
@@ -123,6 +150,24 @@ describe("one approval across both mobile screens", () => {
     expect(queue.card()).toBeUndefined();
     expect(queue.feedback).toEqual([]);
   });
+
+  it.each(["Approval already decided", "Approval was just decided by another admin", "Approval expired"])(
+    "retires both cards even after blur and stale readback: %s", async message => {
+      const { home, queue } = await pair();
+      const confirm = queue.decide("REJECTED", true);
+      home.reject = { status: 409, message };
+      const pending = home.decide();
+      home.blur();
+      await pending;
+      await confirm();
+      expect(queue.postCount()).toBe(0);
+      for (const h of [home, queue]) {
+        await h.polls[0]();
+        h.render();
+        expect(h.card()).toBeUndefined();
+      }
+    },
+  );
 
   it("holds a single request across screens, releasing the other screen on failure", async () => {
     const { home, queue } = await pair();

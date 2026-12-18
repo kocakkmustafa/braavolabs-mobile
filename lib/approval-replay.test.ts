@@ -86,21 +86,22 @@ for (const screen of ["queue", "dashboard"] as const) {
       else expect(h.feedback).toEqual([]);
     });
 
-    it.each([401, 403, 503])("handles a list %s while a cloud prompt is open", async status => {
+    it.each([0, 401, 403, 503])("handles a list %s while a cloud prompt is open", async status => {
       setOfflineModeAccessor(() => true);
       const pending = h.decide();
       await vi.waitFor(() => expect(cloud).toHaveBeenCalledOnce());
       h.approvalError = { status };
       await h.polls[0]();
       h.render();
-      const available = !!h.card();
+      const available = !!(h.card()?.props.onDecide ?? h.card()?.props.onApprove);
       h.approvalError = null;
       await poll([h.row]);
       send.mockResolvedValue(ok("APPROVED"));
       cloud.mock.calls[0][2][1].onPress();
       await pending;
-      expect(send).toHaveBeenCalledTimes(status === 503 ? 1 : 0);
-      expect(available).toBe(status === 503);
+      expect(send).toHaveBeenCalledTimes(0);
+      expect(available).toBe(false);
+      expect(h.card()).toBeDefined();
     });
 
     it("does not carry a reported expiry into another account", async () => {
