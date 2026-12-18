@@ -30,13 +30,13 @@ const send = vi.fn<typeof fetch>();
 const reply = (data: unknown, status = 200) => send.mockResolvedValueOnce(Response.json(data, { status }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-async function setup() {
+async function setup(push?: import("./pushChallenge").PushChallenge) {
   const owner = { userId: identity.userId, tenantId: identity.tenantId, token: "test-only", generation: 1 };
   const key = new AbortController();
   const signES256 = vi.fn(async (_input: string, _signal: AbortSignal) => signature);
   const phone = { ...identity, generation: 1, signal: key.signal, signES256 };
   let change = () => {};
-  const registry = createApprovalPhone(() => ({ ...owner }), fn => { change = fn; return () => {}; });
+  const registry = createApprovalPhone(() => ({ ...owner }), fn => { change = fn; return () => {}; }, push);
   send.mockReset().mockRejectedValue(new Error("Unexpected"));
   vi.stubGlobal("fetch", send);
   reply({ handle }, 201);
@@ -60,7 +60,7 @@ async function setup() {
     confirm();
     await vi.waitFor(() => expect(view().fingerprint).toBe(fingerprint));
   }
-  return { key, session, registry, signES256, view, confirm, recipient, compare, leave, expiresAtMs,
+  return { phone, owner, key, session, registry, signES256, view, confirm, recipient, compare, leave, expiresAtMs,
     switchAccount() { owner.generation++; change(); }, expire() { now = expiresAtMs; } };
 }
 
@@ -152,4 +152,110 @@ it("never enrolls a replacement session from a late HTTP response", async () => 
   expect(f.registry.read()?.enrolled()).toBe(false);
   expect(f.session.enrolled()).toBe(false);
   f.registry.end();
+});
+
+const challengeId = "d".repeat(64);
+const nonce = "e".repeat(64);
+const payload = { kind: "pairing-challenge", challengeId, nonce };
+async function destination(early = false, expiry = Date.now() + 30000) {
+  let receive!: (data: unknown) => void;
+  const remove = vi.fn();
+  const revision = vi.fn((): number | null => 4);
+  const f = await setup({ revision, listen(fn) { receive = fn; return remove; } });
+  reply({ intentId, expiresAtMs: f.expiresAtMs });
+  reply({ intentId, fingerprint });
+  send.mockImplementationOnce(async () => {
+    if (early) receive(payload);
+    return Response.json({ challengeId, expiresAtMs: expiry }, { status: 202 });
+  });
+  if (early) reply(receipt);
+  f.confirm();
+  await vi.waitFor(() => expect(send.mock.calls[3]?.[0]).toContain("destination/begin"));
+  return { ...f, receive, remove, revision };
+}
+
+it("correlates one push on the same phone before enrollment and revokes after key release", async () => {
+  const f = await destination();
+  f.receive({ ...payload, url: "extra" });
+  f.receive({ ...payload, nonce: nonce.toUpperCase() });
+  f.receive({ ...payload, challengeId: intentId });
+  await Promise.resolve();
+  expect(f.signES256).toHaveBeenCalledTimes(1);
+  reply(receipt);
+  f.receive(payload);
+  f.receive(payload);
+  await vi.waitFor(() => expect(f.view().phase).toBe("compare"));
+  expect(f.remove).toHaveBeenCalledOnce();
+  expect(f.signES256.mock.calls[1][0]).toBe(JSON.stringify(["braavo.push-destination", 1, "ES256",
+    intentId, identity.deviceId, identity.keyId, challengeId, nonce]));
+  reply(receipt);
+  f.view().enroll!();
+  await vi.waitFor(() => expect(f.session.enrolled()).toBe(true));
+  reply({ revoked: true });
+  f.registry.end();
+  f.registry.end();
+  expect(send).toHaveBeenCalledTimes(7);
+  for (const [index, path, body] of [
+    [3, "begin", { intentId }], [4, "prove", { challengeId, nonce, signature }],
+    [6, "revoke", { intentId, confirmed: true }],
+  ] as const) {
+    const [url, options] = send.mock.calls[index];
+    expect(url).toContain("/destination/" + path);
+    expect(JSON.parse(String(options?.body))).toEqual(body);
+    expect(new Headers(options?.headers).get("X-Braavo-Pairing-Handle")).toBe(handle);
+  }
+});
+
+it.each(["account", "device", "session", "revision", "retired", "cancel", "expiry", "key"] as const)(
+  "blocks destination signing on %s change", async reason => {
+    const f = await destination();
+    reply({ revoked: true });
+    if (reason === "account") f.owner.userId = "other";
+    if (reason === "device") f.phone.deviceId = "other";
+    if (reason === "session") f.switchAccount();
+    if (reason === "revision") f.revision.mockReturnValue(5);
+    if (reason === "retired") f.revision.mockReturnValue(null);
+    if (reason === "cancel") f.view().cancel();
+    if (reason === "expiry") f.expire();
+    if (reason === "key") f.key.abort();
+    f.receive(payload);
+    await vi.waitFor(() => expect(f.remove).toHaveBeenCalledOnce());
+    expect(f.signES256).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls.some(([url]) => String(url).endsWith("destination/prove"))).toBe(false);
+    expect(f.registry.read()).toBeNull();
+  });
+
+it("rejects an expired challenge even with early delivery", async () => {
+  const f = await destination(true, Date.now() - 1);
+  expect(f.registry.read()).toBeNull();
+  expect(f.signES256).toHaveBeenCalledTimes(1);
+});
+
+it("rejects mismatched target receipt", async () => {
+  const f = await destination();
+  reply({ ...receipt, keyId: "other" });
+  reply({ revoked: true });
+  f.receive(payload);
+  await vi.waitFor(() => expect(f.registry.read()).toBeNull());
+  expect(f.session.enrolled()).toBe(false);
+});
+
+it("accepts delivery before 202, then refuses enrollment on registration replacement", async () => {
+  const f = await destination(true);
+  await vi.waitFor(() => expect(f.view().phase).toBe("compare"));
+  f.revision.mockReturnValue(7);
+  reply({ revoked: true });
+  f.view().enroll!();
+  await vi.waitFor(() => expect(f.registry.read()).toBeNull());
+  expect(f.signES256).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls.at(-1)?.[0]).toContain("destination/revoke");
+});
+
+it("reports unconfirmed revocation without replaying the request", async () => {
+  const f = await destination(true);
+  await vi.waitFor(() => expect(f.view().phase).toBe("compare"));
+  reply({ error: "in_flight" }, 409);
+  f.view().cancel();
+  await vi.waitFor(() => expect(f.registry.pairingFailed(1)).toBe(true));
+  expect(send.mock.calls.filter(([url]) => String(url).endsWith("destination/revoke"))).toHaveLength(1);
 });

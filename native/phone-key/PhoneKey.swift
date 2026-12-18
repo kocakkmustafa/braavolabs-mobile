@@ -14,6 +14,7 @@ final class PhoneKey: NSObject {
     private var id = ""
     private var scope = ""
     private var challenge: String?
+    private var intent: String?
     private var finished = false
 
     override init() {
@@ -39,6 +40,7 @@ final class PhoneKey: NSObject {
         scope = "\"\(tenant)\",\"\(user)\""
         finished = false
         challenge = nil
+        intent = nil
         result([generated.publicKey.x963Representation.map { String(format: "%02x", $0) }.joined()])
     }
 
@@ -47,7 +49,12 @@ final class PhoneKey: NSObject {
             result([NSNull()]); return
         }
         let binding = "\"phone:\(id)\",\"key:\(id)\""
-        if let challenge {
+        let fields = input.components(separatedBy: "\"")
+        if let intent, fields.count == 15,
+           [fields[11], fields[13]].allSatisfy({ $0.wholeMatch(of: #/[a-f0-9]{64}/#) != nil }),
+           input == "[\"braavo.push-destination\",1,\"ES256\",\"\(intent)\",\(binding),\"\(fields[11])\",\"\(fields[13])\"]" {
+            self.intent = nil
+        } else if let challenge {
             guard input == "[\"braavo.device-pairing\",1,\"ES256\",\(scope),\"\(challenge)\",\(binding),true]" else {
                 result([NSNull()]); return
             }
@@ -59,6 +66,7 @@ final class PhoneKey: NSObject {
                   input == "[\"braavo.device-possession\",1,\"ES256\",\"\(parts[5])\",\"\(parts[7])\",\(binding),\"\(hash)\"]"
             else { result([NSNull()]); return }
             challenge = parts[7]
+            intent = parts[5]
         }
         let auth = LAContext()
         auth.localizedReason = title
@@ -93,5 +101,6 @@ final class PhoneKey: NSObject {
         id = ""
         scope = ""
         challenge = nil
+        intent = nil
     }
 }

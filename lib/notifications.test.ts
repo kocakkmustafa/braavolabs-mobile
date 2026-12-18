@@ -24,7 +24,7 @@ vi.mock("./api", () => ({ apiFetch: vi.fn() }));
 vi.mock("./observability", () => ({ captureException: vi.fn() }));
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
 
-import { presentFindingNotification, resolveNotificationRoute } from "./notifications";
+import { pairingPush, presentFindingNotification, resolveNotificationRoute } from "./notifications";
 import * as Notifications from "expo-notifications";
 
 /**
@@ -149,4 +149,22 @@ it("keeps approval detail off by default and requires the exact v1 locator when 
     vi.doUnmock("./approvalTarget");
     vi.resetModules();
   }
+});
+
+it("takes pairing data only from remote receipt and never routes or presents it", async () => {
+  const data = { kind: "pairing-challenge" };
+  const remove = vi.fn();
+  const listen = vi.mocked(Notifications.addNotificationReceivedListener).mockReturnValue({ remove });
+  const receive = vi.fn();
+  const stop = pairingPush.listen(receive);
+  const emit = listen.mock.calls.at(-1)![0];
+  const notification = (type: string) => ({ request: { trigger: { type }, content: { data } } }) as unknown as Notifications.Notification;
+  emit(notification("calendar"));
+  emit(notification("push"));
+  stop();
+  expect(receive).toHaveBeenCalledExactlyOnceWith(data);
+  expect(remove).toHaveBeenCalledOnce();
+  expect(resolveNotificationRoute(data)).toBeNull();
+  const handler = vi.mocked(Notifications.setNotificationHandler).mock.calls[0][0]!;
+  expect(Object.values(await handler.handleNotification(notification("push"))).every(value => value === false)).toBe(true);
 });

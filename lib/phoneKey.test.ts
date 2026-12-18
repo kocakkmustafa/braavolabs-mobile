@@ -97,3 +97,19 @@ it("holds an inactive Face ID refusal until the app resumes", async () => {
   expect(key.authenticating()).toBe(false);
   expect(f.native.close).toHaveBeenCalledWith(ticket);
 });
+
+it("permits only one optional destination proof for the original intent before enrollment", async () => {
+  const f = setup();
+  const phone = await f.open();
+  const sign = (input: string) => phone.signES256(input, f.action.signal);
+  const destination = JSON.stringify(["braavo.push-destination", 1, "ES256", digest, ...binding, digest, digest]);
+  await expect(sign(destination)).rejects.toThrow();
+  await sign(proof);
+  for (const value of [destination.replace(digest, "b".repeat(64)), destination.replace(ticket, "other"), destination + " "])
+    await expect(sign(value)).rejects.toThrow();
+  expect(await sign(destination)).toBe(raw);
+  await expect(sign(destination)).rejects.toThrow();
+  expect(await sign(enroll)).toBe(raw);
+  await expect(sign(destination)).rejects.toThrow();
+  expect(f.native.sign).toHaveBeenCalledTimes(3);
+});

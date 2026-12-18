@@ -28,7 +28,7 @@ public final class PhoneKeyPackage implements ReactPackage {
     public static final class PhoneKey extends ReactContextBaseJavaModule implements LifecycleEventListener {
         private static final String SLOT = "braavo.g16.session.v1";
         private static final String STORE = "AndroidKeyStore";
-        private String id, scope, challenge, fingerprint;
+        private String id, scope, intent, challenge, fingerprint;
         private KeyStore store;
         private PrivateKey key;
         private CancellationSignal prompt;
@@ -101,6 +101,12 @@ public final class PhoneKeyPackage implements ReactPackage {
 
         private boolean consume(String input) {
             String binding = "\"phone:" + id + "\",\"key:" + id + "\"";
+            String[] fields = input.split("\"", -1);
+            if (intent != null && fields.length == 15 && fields[11].matches("[a-f0-9]{64}") && fields[13].matches("[a-f0-9]{64}") &&
+                input.equals("[\"braavo.push-destination\",1,\"ES256\",\"" + intent + "\"," + binding + ",\"" + fields[11] + "\",\"" + fields[13] + "\"]")) {
+                intent = null;
+                return true;
+            }
             if (challenge != null) {
                 finished = true;
                 return input.equals("[\"braavo.device-pairing\",1,\"ES256\"," + scope + ",\"" + challenge + "\"," + binding + ",true]");
@@ -109,6 +115,7 @@ public final class PhoneKeyPackage implements ReactPackage {
             if (parts.length != 15 || !parts[5].matches("[a-f0-9]{64}") || !parts[7].matches("[a-f0-9]{64}")) return false;
             if (!input.equals("[\"braavo.device-possession\",1,\"ES256\",\"" + parts[5] + "\",\"" + parts[7] + "\"," +
                               binding + ",\"" + fingerprint + "\"]")) return false;
+            intent = parts[5];
             challenge = parts[7];
             return true;
         }
@@ -170,7 +177,7 @@ public final class PhoneKeyPackage implements ReactPackage {
             pending = null;
             CancellationSignal active = prompt;
             prompt = null;
-            id = scope = challenge = fingerprint = null;
+            id = scope = intent = challenge = fingerprint = null;
             key = null;
             finished = false;
             if (active != null) active.cancel();
