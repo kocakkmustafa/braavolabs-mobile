@@ -1202,7 +1202,7 @@ export const api = {
     }>("/dashboard/agent-performance", { token }),
 
   // Companies
-  listCompanies: (token: string) => apiFetch<Company[]>("/companies", { token }),
+  listCompanies: (token: string) => apiFetch<Company[]>("/companies", { token, cache: "no-store" }),
   getCompany: (token: string, id: string) =>
     apiFetch<Company & { agents: any[]; pipelines: Pipeline[] }>(
       `/companies/${id}`,
@@ -1235,7 +1235,7 @@ export const api = {
   // Pipelines
   listPipelines: (token: string, companyId?: string) =>
     apiFetch<Pipeline[]>(
-      `/pipelines${companyId ? `?companyId=${companyId}` : ""}`,
+      `/pipelines${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ""}`,
       { token, cache: "no-store" },
     ),
   getPipeline: (token: string, id: string) =>

@@ -90,6 +90,7 @@ const reason = "job.failurePause";
 function pauses() {
   const h = jobs();
   h.failurePause = true;
+  h.api.listCompanies = async () => [alpha];
   h.api.listPipelines = async () => [paused];
   h.api.listScheduledPipelines = async () => [scheduled];
   return h;
@@ -187,15 +188,15 @@ it("reads both authenticated feeds without caching and never sends a policy upda
   setAuthSessionAccessor(() => h.session);
   vi.stubGlobal("fetch", send);
   try {
-    send.mockResolvedValueOnce(Response.json([paused])).mockResolvedValueOnce(Response.json([scheduled]));
+    send.mockResolvedValueOnce(Response.json([scheduled])).mockResolvedValueOnce(Response.json([paused]));
     await h.mount();
     expect(h.text(reason)).toBeDefined();
-    send.mockResolvedValueOnce(Response.json([paused])).mockResolvedValueOnce(Response.json([], { status: 403 }));
+    send.mockResolvedValueOnce(Response.json([], { status: 403 })).mockResolvedValueOnce(Response.json([paused]));
     await h.refresh();
     expect(h.text(reason)).toBeUndefined();
     expect(h.text("job.paused")).toBeDefined();
-    const feeds = ["/api/v1/pipelines", "/api/v1/pipelines/scheduled"];
-    expect(send.mock.calls.map(([url]) => new URL(String(url)).pathname)).toEqual([...feeds, ...feeds]);
+    const feeds = ["/api/v1/pipelines/scheduled", "/api/v1/pipelines?companyId=a"];
+    expect(send.mock.calls.map(([url]) => new URL(String(url)).pathname + new URL(String(url)).search)).toEqual([...feeds, ...feeds]);
     for (const [, init] of send.mock.calls) {
       expect(init?.method ?? "GET").toBe("GET");
       expect(init?.cache).toBe("no-store");
@@ -219,5 +220,28 @@ it("accepts the scheduled list contract without an optional trigger on either re
   h.api.listPipelines = async () => [{ ...sample, trigger: "WEBHOOK" }];
   await h.refresh();
   expect(h.text(reason)).toBeUndefined();
+  h.unmount();
+});
+
+it("uses the second company feed, isolates a failed sibling and rejects a moved row", async () => {
+  const h = pauses();
+  const second = { ...paused, companyId: "b", id: "second", name: "Second company" };
+  const reads: string[] = [];
+  h.api.listCompanies = async () => [alpha, beta];
+  h.api.listScheduledPipelines = async () => [second];
+  h.api.listPipelines = async (_token: string, id: string) => {
+    reads.push(id);
+    if (id === "a") throw new Error("denied");
+    return [second];
+  };
+  await h.mount();
+  expect(reads).toEqual(["a", "b"]);
+  expect(h.warning()).toBeDefined();
+  expect(h.text(second.name)).toBeDefined();
+  expect(h.text(reason)).toBeDefined();
+  h.api.listPipelines = async (_token: string, id: string) => id === "a" ? [second] : [];
+  await h.refresh();
+  expect(h.text(reason)).toBeUndefined();
+  expect(h.text(second.name)).toBeUndefined();
   h.unmount();
 });

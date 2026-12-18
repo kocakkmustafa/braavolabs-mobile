@@ -109,6 +109,27 @@ function WorkspaceRow({ company, isLast }: { company: Company; isLast: boolean }
   );
 }
 
+// The legacy unfiltered pipeline route only returns one tenant company.
+// Bound concurrency and reject an entire company response on a scope mismatch.
+async function workspacePipelines(token: string, companies: Company[], current: () => boolean) {
+  const ids = [...new Set(companies.map(c => c.id))];
+  const rows: Pipeline[] = [];
+  let failures = 0;
+  for (let start = 0; start < ids.length; start += 4) {
+    if (!current()) return null;
+    const batch = await Promise.all(ids.slice(start, start + 4).map(async id => {
+      if (typeof id !== "string" || !id.trim() || id.trim() !== id) return null;
+      const items = await api.listPipelines(token, id).catch(() => null);
+      return Array.isArray(items) && items.every(item => item?.companyId === id) ? items : null;
+    }));
+    for (const items of batch) {
+      if (items) rows.push(...items);
+      else failures++;
+    }
+  }
+  return { rows: failures && failures === ids.length ? null : rows, partial: failures > 0 };
+}
+
 export default function CompaniesScreen() {
   const { colors } = useTheme();
   const token = useAppStore((s) => s.token);
@@ -149,16 +170,22 @@ export default function CompaniesScreen() {
     const owner = getAuthSessionSnapshot();
     if (SHOW_SCHEDULE_FAILURE_PAUSE) setFailurePauses(null);
     try {
-      const [data, profile, pipes, scheduled] = await Promise.all([
+      const [data, profile, legacy, scheduled] = await Promise.all([
         api.listCompanies(token),
         api.me(token).catch(() => null),
-        api.listPipelines(token).catch(() => null),
+        SHOW_SCHEDULE_FAILURE_PAUSE ? null : api.listPipelines(token).catch(() => null),
         // Scheduled jobs carry the live scheduler's real nextRunAt; merged
         // below so the jobs list can say "in 4h" instead of only "6d ago".
         api.listScheduledPipelines(token).catch(() => null),
       ]);
       if (seq !== loadSeq.current) return;
       if (!Array.isArray(data)) throw new Error("Invalid workspace list");
+      const current = () => seq === loadSeq.current && !signal?.aborted && navigation.isFocused() &&
+        AppState.currentState === "active" && owner.token === token && isAuthSessionCurrent(owner) &&
+        getAuthSessionSnapshot().token === token;
+      const scoped = SHOW_SCHEDULE_FAILURE_PAUSE ? await workspacePipelines(token, data, current) : null;
+      if (seq !== loadSeq.current || (SHOW_SCHEDULE_FAILURE_PAUSE && !current())) return;
+      const pipes = scoped ? scoped.rows : legacy;
       updateLinkContext(!data.length && profile?.tenant?.plan?.trim() ? profile.tenant.plan : null);
       setCompanies(data);
       setMe(profile);
@@ -174,10 +201,8 @@ export default function CompaniesScreen() {
             nextRunAt: entry && entry.companyId === companyId ? entry.nextRunAt : null };
         });
         setPipelines(rows);
-        if (SHOW_SCHEDULE_FAILURE_PAUSE && schedule && !signal?.aborted && navigation.isFocused() &&
-            AppState.currentState === "active" && owner.token === token && owner.userId && owner.tenantId &&
-            isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === token) {
-          const confirmed = confirmedFailurePauses(pipes!, schedule);
+        if (SHOW_SCHEDULE_FAILURE_PAUSE && schedule && owner.userId && owner.tenantId) {
+          const confirmed = confirmedFailurePauses(jobs, schedule);
           // Tie the reason to this exact rendering, never to a cached pipeline ID.
           setFailurePauses(new Set(rows.filter(row => confirmed.has(row.id))));
         }
@@ -187,7 +212,7 @@ export default function CompaniesScreen() {
           .map(p => ({ ...p, nextRunAt: null })));
       }
       const missingSchedule = !schedule && jobs?.some(p => p.enabled !== false && p.trigger?.toUpperCase() === "SCHEDULED");
-      setLoadError(data.length ? !jobs || !!missingSchedule : !profile?.tenant?.plan?.trim());
+      setLoadError(data.length ? !jobs || !!scoped?.partial || !!missingSchedule : !profile?.tenant?.plan?.trim());
     } catch {
       // Keep whatever is already on screen and flag the failure so we
       // render an honest error state instead of the welcome funnel.
