@@ -1,3 +1,4 @@
+import { MEMORY_EDIT_RECOVERY } from "../lib/memoryRecovery";
 import { MemoryEdit } from "./MemoryEdit";
 import { SAVED_MEMORY_EDIT } from "../lib/memoryEdit";
 import { createContext, useContext, useLayoutEffect, useState } from "react";
@@ -28,7 +29,7 @@ export function SavedMemory({ companyId }: { companyId: string }) {
     }
     const reader = savedReader(source, companyId, getAuthSessionSnapshot,
       () => navigation.isFocused() && AppState.currentState === "active",
-      view => show({ source, reader, view }), SAVED_MEMORY_EDIT);
+      view => show({ source, reader, view }), SAVED_MEMORY_EDIT, MEMORY_EDIT_RECOVERY);
     const off = navigation.addListener("blur", reader.close);
     const background = AppState.addEventListener("change", state => { if (state !== "active") reader.close(); });
     show({ source, reader, view: reader.initial });
@@ -61,6 +62,22 @@ export function SavedMemory({ companyId }: { companyId: string }) {
           </Pressable>
         )))}
       {view.state === "list" && view.editFailed && <Text accessibilityRole="alert" style={secondary}>{t("common.error")}</Text>}
+      {view.state === "list" && reader.pending && (
+        <Button variant="ghost" onPress={() => void reader.pending?.(view)}>{t("memory.pending")}</Button>
+      )}
+      {view.state === "pending" && <>
+        <Text accessibilityRole="header" style={primary}>{t("memory.pending")}</Text>
+        {view.items.length === 0 && <Text style={secondary}>{t("memory.noPending")}</Text>}
+        {view.items.map(item => (
+          <Pressable key={item.candidateId} accessibilityRole="button" style={{ minHeight: 48 }}
+            onPress={() => void reader.read(view, item.id)}>
+            <Text style={primary}>{t("memory.reviewEdit")}</Text>
+            <Text style={secondary}>{item.candidateId}</Text>
+          </Pressable>
+        ))}
+        {view.nextCursor && <Button onPress={() => void reader.pending?.(view)}>{t("memory.next")}</Button>}
+        <Button variant="ghost" onPress={list}>{t("common.back")}</Button>
+      </>}
       {view.state === "detail" && <>
         <Text style={secondary}>{new Date(view.entry.updatedAt).toLocaleString(locale)}</Text>
         <Text style={primary}>{view.entry.content}</Text>
