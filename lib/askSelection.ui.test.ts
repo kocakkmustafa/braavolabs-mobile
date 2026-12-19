@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chatErrorText, toAssistantMessage } from "./chat";
+import { chatUsageLine, replyPrice, chatErrorText, toAssistantMessage } from "./chat";
 import { chatMotion } from "./brandMotion";
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) } }));
@@ -80,13 +80,13 @@ function fixture() {
   const nativeNames = ["View", "Text", "Pressable", "ScrollView", "TextInput", "KeyboardAvoidingView", "DrawerHost", "BackHeader", "BrandMascot", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "ReportOutputRow", "IconSend", "AskModelPicker", "Modal", "ActivityIndicator", "Button", "ShareDraftControl", "MicButton", "SpeakButton"];
   const context = {
     ...Object.fromEntries(nativeNames.map(name => [name, name])), ...selection, AbortController,
-    useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => (key: string) => key, useAuthGuard: () => ({ hydrated: true, token: "t" }),
+    useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => (key: string) => key, useLocale: () => "en", useAuthGuard: () => ({ hydrated: true, token: "t" }),
     useReducedMotion: () => true,
     useSafeAreaInsets: () => ({ bottom: 0 }), Platform: { OS: "ios" },
     useAppStore: Object.assign((select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()), { getState: app.useAppStore.getState }),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
     api: client.api, ApiError: client.ApiError, OfflineBlockedError: client.OfflineBlockedError, SessionChangedError: client.SessionChangedError,
-    chatErrorText, toAssistantMessage, chatMotion, requestAnimationFrame: vi.fn(), Haptics: { selectionAsync: vi.fn() },
+    chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, requestAnimationFrame: vi.fn(), Haptics: { selectionAsync: vi.fn() },
   };
   const screen = component(chatCode, context);
   const render = () => { screen.render(); screen.flush(); return screen.render(); };

@@ -16,11 +16,11 @@ import { Svg, Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, OfflineBlockedError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
-import { chatErrorText, toAssistantMessage, type ChatMessage } from "../../lib/chat";
+import { replyPrice, chatUsageLine, chatErrorText, toAssistantMessage, type ChatMessage } from "../../lib/chat";
 import { chatMotion } from "../../lib/brandMotion";
 import { AskSelectionProtocolError, AskSelectionUnsupportedError, isAskSelectionAvailable, type AskChoiceState, type AskOptionsStatus, type AskSelection } from "../../lib/askSelection";
 
-import { useT } from "../../lib/i18n";
+import { useLocale, useT } from "../../lib/i18n";
 import { useAuthGuard } from "../../lib/useAuthGuard";
 import { NowButton } from "../../components/NowSheet";
 import { ValarHeader, ValarStatusLine, ValarEmpty } from "../../components/ValarChat";
@@ -54,6 +54,8 @@ function IconSend({ disabled }: { disabled: boolean }) {
 export default function ChatScreen() {
   const { colors } = useTheme();
   const t = useT();
+  const locale = useLocale();
+  const [receipt, setReceipt] = useState<{ owner: number; message: ChatMessage; price: string | null } | null>(null);
   const insets = useSafeAreaInsets();
   useAuthGuard();
   const token = useAppStore((s) => s.token);
@@ -100,6 +102,7 @@ export default function ChatScreen() {
     setDraft("");
     setBusy(false);
     setMotionResult(null);
+    setReceipt(null);
     const reset: AskChoiceState = { owner: sessionGeneration, selection: null, options: [], status: "idle" };
     modelsRef.current = reset;
     setModels(reset);
@@ -165,6 +168,7 @@ export default function ChatScreen() {
         return;
       }
 
+      setReceipt(null);
       inFlight.current = session;
       Haptics.selectionAsync();
       const now = Date.now();
@@ -186,6 +190,7 @@ export default function ChatScreen() {
           response,
         ]);
         if (mounted.current) {
+          setReceipt({ owner: session.generation, message: response, price: replyPrice(raw) });
           setMotionResult(response);
           if (choice && response.role === "error") setDraft(current => current.trim() ? current : prompt);
         }
@@ -346,6 +351,7 @@ export default function ChatScreen() {
 
           {messages.length > 0 && (
             <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint, lineHeight: 18 }}>
+              {chatUsageLine(locale, sessionGeneration, messages[messages.length - 1], busy || offlineMode || !token ? null : receipt)}{"\n"}
               {t("chat.desktopNudge")}
             </Text>
           )}
