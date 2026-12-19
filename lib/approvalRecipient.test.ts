@@ -254,3 +254,48 @@ it("rejects an enrollment change during the authenticated read", async () => {
     return digest(body);
   })).toBeNull();
 });
+
+import { submitReview } from "./pairedDecision";
+import { generateKeyPairSync, sign, verify } from "node:crypto";
+
+it.each(["REJECTED", "APPROVED"] as const)("signs the owner session for %s and authenticates the phone separately", async decision => {
+  const { fields } = await review();
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const confirmDecision = vi.fn(async (text: string) =>
+    sign("sha256", Buffer.from(text), { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url"));
+  const session = { ...phone, confirmDecision };
+  const reread = vi.fn(async () => fields);
+  reply({ success: true, approvalId: pairedId, decision, actionHash: fields.actionHash });
+  const submit = () => submitReview(pairedId, decision, owner, session, current, reread);
+  expect(await Promise.all([submit(), submit()])).toEqual([true, false]);
+  expect(reread).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenCalledTimes(1);
+  const [url, options] = send.mock.calls[0];
+  expect(String(url)).toMatch(/\/paired\/decide$/);
+  expect(options).toMatchObject({ method: "POST", cache: "no-store", redirect: "error",
+    headers: { "X-Braavo-Pairing-Handle": handle } });
+  const body = JSON.parse(String(options!.body));
+  expect(body).toEqual({ confirmed: true, decision, envelope: { protocol: "braavo.signed-approval",
+    version: 1, algorithm: "ES256", payload: { ...fields, decision }, signature: expect.any(String) } });
+  const text = JSON.stringify(["braavo.signed-approval", 1, "ES256", "t1", "u1", "d", "k", "s",
+    recipient.runId, pairedId, uuid, fields.actionHash, fields.nonce, fields.expiresAtMs, decision]);
+  expect(verify("sha256", Buffer.from(text), { key: publicKey, dsaEncoding: "ieee-p1363" },
+    Buffer.from(body.envelope.signature, "base64url"))).toBe(true);
+});
+
+it.each(["cancel", "revoked", "expired", "sessionId", "nonce", "deviceId", "lost", "wrong reply"])("blocks or retires %s", async fault => {
+  const { fields } = await review();
+  const session = { ...phone, confirmDecision: async () => {
+    if (fault === "cancel") throw Error();
+    if (fault === "revoked") controller.abort();
+    return "A".repeat(86);
+  } };
+  if (fault === "expired") fields.expiresAtMs = Date.now();
+  const sent = ["lost", "wrong reply"].includes(fault);
+  if (fault === "wrong reply") reply({ success: true, approvalId: pairedId, decision: "REJECTED", actionHash: fields.actionHash });
+  const reread = vi.fn().mockResolvedValueOnce(fields).mockResolvedValue(sent ? fields : { ...fields, [fault]: "changed" });
+  const submit = () => submitReview(pairedId, "APPROVED", owner, session, current, reread);
+  expect(await submit()).toBe(false);
+  expect(await submit()).toBe(false);
+  expect(send).toHaveBeenCalledTimes(sent ? 1 : 0);
+});
