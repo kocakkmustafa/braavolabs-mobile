@@ -849,7 +849,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           />
         }
       >
-        {token && run && run.id === id && <RunChat id={run.id} />}
+        {token && run && run.id === id && <RunChat id={run.id} eligible={answerHere} />}
         {canStop ? (
           <Button
             onPress={confirmStop}

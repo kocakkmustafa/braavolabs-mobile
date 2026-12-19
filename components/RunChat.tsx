@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { Button, Text, TextInput, View } from "react-native";
 import { mobileRunChat } from "../lib/run-chat-api";
 import { useLocale } from "../lib/i18n";
@@ -6,31 +6,39 @@ import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../li
 import { ChatEditor, chatLabels } from "../lib/run-chat";
 import { useTheme } from "../lib/useTheme";
 
-export function RunChat({ id }: { id: string }) {
+type Props = { id: string; eligible: () => boolean };
+
+export function RunChat({ id, eligible }: Props) {
   const generation = useAppStore(s => s.sessionGeneration);
   const tenant = useAppStore(s => s.tenantId);
   const user = useAppStore(s => s.user?.id);
-  return <Panel key={JSON.stringify([id, generation, tenant, user])} id={id} />;
+  return <Panel key={JSON.stringify([id, generation, tenant, user])} id={id} eligible={eligible} />;
 }
 
-function Panel({ id }: { id: string }) {
+function Panel({ id, eligible }: Props) {
   const { colors } = useTheme();
   const labels = chatLabels(useLocale());
   const [session, setSession] = useState<{ editor: ChatEditor; controller: AbortController }>();
+  const visit = useRef(eligible);
   const [, render] = useReducer(x => x + 1, 0);
   useEffect(() => () => session?.controller.abort(), [session]);
   function open() {
+    if (!eligible()) return;
     const owner = getAuthSessionSnapshot();
     const controller = new AbortController();
+    visit.current = eligible;
     const editor = new ChatEditor(mobileRunChat(id, controller.signal, () =>
-      isAuthSessionCurrent(owner) ? getAuthSessionSnapshot().token : null), labels);
+      isAuthSessionCurrent(owner) ? getAuthSessionSnapshot().token : null, () => visit.current), labels);
     setSession({ editor, controller });
     void editor.act("page").then(render);
   }
   if (!session) return <Button title={labels.open} onPress={open} />;
   const { editor, controller } = session;
+  const shown = editor.conflict;
   function act(action: Parameters<ChatEditor["act"]>[0]) {
-    void editor.act(action).then(render);
+    if (!session || !eligible() || editor.busy) return;
+    visit.current = eligible;
+    void editor.act(action, shown).then(render);
     render();
   }
   const style = { color: colors.textPrimary };
