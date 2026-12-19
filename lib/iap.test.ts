@@ -791,6 +791,37 @@ describe("additive legacy restore", () => {
     expect(legacyRestorePlanForProduct("unknown.sku")).toBeNull();
   });
 
+  it("keeps historical Team yearly restore-only and rejects malformed keys", async () => {
+    expect(legacyRestorePlanForProduct("com.braavolabs.team.yearly")).toBe("TEAM");
+    expect(() => tierFromProduct("com.braavolabs.team.yearly")).toThrow();
+    for (const id of ["constructor", "__proto__", "toString", ["com.braavolabs.creator.monthly"]]) {
+      expect(legacyRestorePlanForProduct(id as string)).toBeNull();
+    }
+    const tx = purchase("com.braavolabs.creator.monthly", "tx", 10);
+    iapMock.getAvailablePurchases.mockResolvedValueOnce([{ ...tx, productId: undefined }, { ...tx, productId: [] }]);
+    getIapEntitlement.mockResolvedValueOnce({ effectiveTier: null });
+    await expect(restorePurchases("token", "ios")).resolves.toMatchObject({ retryRequired: true });
+    expect(verifyIap).not.toHaveBeenCalled();
+    expect(iapMock.finishTransaction).not.toHaveBeenCalled();
+  });
+
+  it.each(["enumeration", "verification"])("stops a detached restore after %s", async phase => {
+    let current = true;
+    const check = () => { if (!current) throw new Error("account changed"); };
+    iapMock.getAvailablePurchases.mockImplementationOnce(async () => {
+      if (phase === "enumeration") current = false;
+      return ["a", "b"].map(id => purchase("com.braavolabs.creator.monthly", id, 10));
+    });
+    if (phase === "verification") verifyIap.mockImplementationOnce(async () => {
+      current = false;
+      return granted({ receiptTier: "INDIVIDUAL", effectiveTier: "INDIVIDUAL" });
+    });
+    await expect(restorePurchases("old", "ios", check)).rejects.toThrow("account changed");
+    expect(verifyIap).toHaveBeenCalledTimes(phase === "enumeration" ? 0 : 1);
+    expect(iapMock.finishTransaction).not.toHaveBeenCalled();
+    expect(getIapEntitlement).not.toHaveBeenCalled();
+  });
+
   it("sorts receipt replay deterministically independent of store order", () => {
     const input = [
       purchase("com.braavolabs.pro.monthly", "tx-b", 20),

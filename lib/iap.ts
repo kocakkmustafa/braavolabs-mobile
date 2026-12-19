@@ -531,7 +531,8 @@ export function legacyRestorePlanForProduct(
   productId: string,
 ): "INDIVIDUAL" | "TEAM" | "MANUAL_REVIEW" | null {
   if (productId === "com.braavolabs.individual.monthly") return "INDIVIDUAL";
-  if (productId === "com.braavolabs.team.monthly") return "TEAM";
+  if (productId === "com.braavolabs.team.monthly" || productId === "com.braavolabs.team.yearly") return "TEAM";
+  if (typeof productId !== "string" || !Object.prototype.hasOwnProperty.call(LEGACY_SUBSCRIPTION_SKU_MAP, productId)) return null;
   return LEGACY_SUBSCRIPTION_SKU_MAP[productId] ?? null;
 }
 
@@ -725,10 +726,7 @@ async function recheckActiveChains(currentToken: () => string | null, signal: Ab
         purchase.revocationDateIOS != null || purchase.isUpgradedIOS) continue;
     const { originalTransactionIdentifierIOS: originalId, productId } = purchase;
     if (typeof originalId !== "string" || !/^[0-9]{1,64}$/.test(originalId) || seen.has(originalId)) continue;
-    // The server also maps historical Team yearly. Keep it out of new sales
-    // and leave the existing manual restore mapping unchanged.
-    if (typeof productId !== "string" ||
-        (productId !== "com.braavolabs.team.yearly" && !isCanonicalPaidTier(legacyRestorePlanForProduct(productId)))) continue;
+    if (!isCanonicalPaidTier(legacyRestorePlanForProduct(productId))) continue;
     seen.add(originalId);
     const response = await api.restoreOwnedIap(token, originalId, productId, signal);
     if (signal.aborted || !currentToken() || (response?.outcome !== "restored" && response?.outcome !== "skipped")) return;
@@ -803,7 +801,10 @@ async function restorePurchasesLocked(
 
   if (IAP) {
     const seen = new Set<string>();
-    for (const purchase of sortPurchasesForRestore(purchases)) {
+    // Keep unknown string SKUs eligible for server resolution on older clients.
+    const valid = purchases.filter(p => typeof p?.productId === "string" && p.productId.trim() !== "");
+    if (valid.length !== purchases.length) retryRequired = true;
+    for (const purchase of sortPurchasesForRestore(valid)) {
       const receipt = receiptForVerify(purchase, platform);
       const productId = purchase.productId;
       if (!receipt || !productId) {
@@ -816,30 +817,14 @@ async function restorePurchasesLocked(
       if (seen.has(replayKey)) continue;
       seen.add(replayKey);
 
+      checkDispatch?.();
+      let verification: IapVerifyResponse;
       try {
-        const verification = await api.verifyIap(authToken, {
+        verification = await api.verifyIap(authToken, {
           provider: platform === "ios" ? "apple" : "google",
           receipt,
           productId,
         });
-        if (!isIapVerifyResponse(verification)) {
-          retryRequired = true;
-          console.warn("[iap] restore_verification_contract_invalid");
-          continue;
-        }
-
-        if (verification.outcome === "manual_review") {
-          manualReviewCases.add(verification.reviewCaseId);
-        }
-
-        if (verification.outcome === "granted") {
-          try {
-            await IAP.finishTransaction({ purchase, isConsumable: false });
-          } catch {
-            finishPending = true;
-            console.warn("[iap] restore_transaction_acknowledgement_failed");
-          }
-        }
       } catch (error) {
         if (isRetryableRestoreError(error)) {
           retryRequired = true;
@@ -847,10 +832,29 @@ async function restorePurchasesLocked(
           attentionRequired = true;
         }
         console.warn("[iap] restore_receipt_verification_failed");
+        continue;
+      }
+      checkDispatch?.();
+      if (!isIapVerifyResponse(verification)) {
+        retryRequired = true;
+        console.warn("[iap] restore_verification_contract_invalid");
+        continue;
+      }
+      if (verification.outcome === "manual_review") {
+        manualReviewCases.add(verification.reviewCaseId);
+      }
+      if (verification.outcome === "granted") {
+        try {
+          await IAP.finishTransaction({ purchase, isConsumable: false });
+        } catch {
+          finishPending = true;
+          console.warn("[iap] restore_transaction_acknowledgement_failed");
+        }
       }
     }
   }
 
+  checkDispatch?.();
   let effectiveTier: CanonicalPaidPlan | null = null;
   try {
     const entitlement = await api.getIapEntitlement(authToken);
