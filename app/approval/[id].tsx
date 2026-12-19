@@ -67,13 +67,15 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       const current = () => ticket === visit && phoneMatches(phone, owner) && AppState.currentState === "active" &&
         matchesApprovalTap(id, owner, tap) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token;
       if (id.startsWith("p16_")) {
+        if (pin?.tap === tap && pin.rejected) return revoke();
+        expiry = setTimeout(revoke, 10000);
         const read = () => readPairedChange(id, owner, api, phone, current, async body => {
           const crypto = await import("expo-crypto");
           return crypto.digestStringAsync(crypto.CryptoDigestAlgorithm.SHA256, body);
         });
         void read().then(review => {
-          if (!current()) return;
-          if (!review || decisions.settled.has(id) || review.expiresAtMs <= Date.now()) return revoke();
+          if (ticket !== visit) return;
+          if (!current() || !review || decisions.settled.has(id) || review.expiresAtMs <= Date.now()) return revoke();
           if (pin?.tap !== tap) pin = { tap, binding: review.binding, rejected: false };
           if (pin.rejected || pin.binding !== review.binding) {
             pin.rejected = true;
@@ -96,7 +98,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             }, 5000);
           };
           renew();
-        }).catch(() => { if (current()) setResult("error"); });
+        }).catch(() => { if (ticket === visit) revoke(); });
         return;
       }
       void readRecipientTarget(id, owner, api, phone, current).then(row => {
@@ -115,7 +117,9 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setResult("missing");
     });
     const revoke = () => {
-      if (pin?.tap === tap) pin.rejected = true;
+      if (id.startsWith("p16_") && matchesApprovalTap(id, owner, tap)) {
+        pin = { tap, binding: "", rejected: true };
+      }
       clear();
       setResult("missing");
     };

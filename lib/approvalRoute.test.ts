@@ -173,3 +173,22 @@ it.each(["stalled", "changed"])("clears paired data on %s renewal", async fault 
     vi.useRealTimers();
   }
 });
+
+it("does not reopen an initially unverified attempt on foreground", async () => {
+  try {
+    ui.id = "p16_" + "b".repeat(36);
+    ui.tap = bindApprovalTap(ui.id, ui.owner);
+    ui.paired.mockReset().mockResolvedValueOnce(null);
+    render();
+    const leave = ui.focus();
+    await Promise.resolve();
+    ui.change("background");
+    ui.change("active");
+    await Promise.resolve();
+    expect(ui.paired).toHaveBeenCalledTimes(1);
+    expect(render().props.children).toBe("common.linkFailed");
+    leave();
+  } finally {
+    ui.id = "a";
+  }
+});
