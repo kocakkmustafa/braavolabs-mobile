@@ -54,3 +54,5 @@ AuthKey_*.p8
 certs/*private*
 *.key
 keys/
+
+google-services*.json
