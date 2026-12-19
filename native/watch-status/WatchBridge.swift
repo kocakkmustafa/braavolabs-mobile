@@ -8,6 +8,14 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     private var cache = WatchCache()
     private var activation: (([Any]) -> Void)?
 
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(resign(_:)),
+            name: UIApplication.willResignActiveNotification, object: nil)
+    }
+
+    @objc private func resign(_ event: Notification) { clear() }
+
     @objc func clear() {
         cache.clear()
         let callback = activation
@@ -31,7 +39,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     }
 
     private func confirm(_ session: WCSession, _ callback: ([Any]) -> Void) {
-        let ready = session.activationState == .activated && session.isPaired && session.isWatchAppInstalled
+        let ready = UIApplication.shared.applicationState == .active && session.activationState == .activated && session.isPaired && session.isWatchAppInstalled
         if !ready { cache.clear() }
         callback([ready])
     }
@@ -44,13 +52,19 @@ final class WatchBridge: NSObject, WCSessionDelegate {
         }
     }
 
+    func sessionReachabilityDidChange(_ session: WCSession) {
+        guard !session.isReachable else { return }
+        DispatchQueue.main.async { self.cache.disconnected() }
+    }
+
     func sessionDidBecomeInactive(_ session: WCSession) { DispatchQueue.main.async { self.clear() } }
     func sessionDidDeactivate(_ session: WCSession) { DispatchQueue.main.async { self.clear() } }
 
     func session(_ session: WCSession, didReceiveMessageData messageData: Data, replyHandler: @escaping (Data) -> Void) {
         DispatchQueue.main.async {
-            let allowed = self.activation == nil && session.activationState == .activated &&
-                session.isPaired && session.isWatchAppInstalled && UIApplication.shared.applicationState == .active
+            guard self.activation == nil else { replyHandler(Data()); return }
+            let allowed = session.activationState == .activated &&
+                session.isReachable && session.isPaired && session.isWatchAppInstalled && UIApplication.shared.applicationState == .active
             replyHandler(self.cache.reply(to: messageData, foreground: allowed, now: .now))
         }
     }
