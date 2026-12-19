@@ -19,7 +19,10 @@ vi.mock("expo-notifications", () => ({
 }));
 vi.mock("expo-device", () => ({ isDevice: true }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: {} } }));
+const ios = vi.hoisted(() => vi.fn());
+vi.mock("./iosPairing", () => ({ listenIOSPairing: ios }));
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+import { Platform } from "react-native";
 vi.mock("./api", () => ({ apiFetch: vi.fn() }));
 vi.mock("./observability", () => ({ captureException: vi.fn() }));
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
@@ -151,12 +154,25 @@ it("keeps approval detail off by default and requires the exact v1 locator when 
   }
 });
 
-it("takes pairing data only from remote receipt and never routes or presents it", async () => {
+it("uses only the silent remote bridge for iOS pairing and fails closed if unavailable", () => {
+  const receive = vi.fn();
+  const remove = vi.fn();
+  ios.mockReturnValueOnce(remove);
+  expect(pairingPush.listen(receive)).toBe(remove);
+  expect(ios).toHaveBeenCalledExactlyOnceWith(receive);
+  ios.mockImplementationOnce(() => { throw Error("missing"); });
+  expect(() => pairingPush.listen(receive)).toThrow("missing");
+  expect(Notifications.addNotificationReceivedListener).not.toHaveBeenCalled();
+});
+
+it("takes Android pairing data only from remote receipt and never routes or presents it", async () => {
   const data = { kind: "pairing-challenge" };
   const remove = vi.fn();
   const listen = vi.mocked(Notifications.addNotificationReceivedListener).mockReturnValue({ remove });
   const receive = vi.fn();
+  Object.assign(Platform, { OS: "android" });
   const stop = pairingPush.listen(receive);
+  Object.assign(Platform, { OS: "ios" });
   const emit = listen.mock.calls.at(-1)![0];
   const notification = (type: string) => ({ request: { trigger: { type }, content: { data } } }) as unknown as Notifications.Notification;
   emit(notification("calendar"));

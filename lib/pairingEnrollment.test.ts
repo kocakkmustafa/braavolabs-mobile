@@ -231,9 +231,9 @@ it("rejects an expired challenge even with early delivery", async () => {
   expect(f.signES256).toHaveBeenCalledTimes(1);
 });
 
-it("rejects mismatched target receipt", async () => {
+it.each(["deviceId", "keyId"])("rejects mismatched destination %s", async field => {
   const f = await destination();
-  reply({ ...receipt, keyId: "other" });
+  reply({ ...receipt, [field]: "other" });
   reply({ revoked: true });
   f.receive(payload);
   await vi.waitFor(() => expect(f.registry.read()).toBeNull());
