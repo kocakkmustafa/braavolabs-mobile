@@ -1010,6 +1010,7 @@ export interface RunStepDetail {
 export const RUN_LOCATION = false;
 
 export interface RunDetail {
+  receiptUsage?: unknown;
   costAttribution?: unknown;
   executionHost?: "server" | "unknown" | "computer";
   executionAssignment?: unknown;
