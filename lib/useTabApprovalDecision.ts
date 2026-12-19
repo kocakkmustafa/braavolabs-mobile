@@ -1,4 +1,6 @@
-import { AppState } from "react-native";
+import { normalizeApprovalDetails } from "./inboxModel";
+import { t } from "./i18n";
+import { AppState, Platform } from "react-native";
 import { DECISION_QUEUE_V2 } from "./decisionQueueConfig";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { useNavigation } from "expo-router";
@@ -11,6 +13,45 @@ import { useApprovalDecision, type DecisionFeedback } from "./useApprovalDecisio
 
 export function approvalAccessDenied(error: unknown): boolean {
   return !!error && typeof error === "object" && "status" in error && (error.status === 401 || error.status === 403);
+}
+
+// Only a clearly low-risk card can skip owner verification. INPUT is a
+// separate answer flow. Paired reviews always require their own ES256 signer.
+function needsVerification(card: Approval) {
+  const details = normalizeApprovalDetails(card.details);
+  return details.risk !== "low" || details.reversible === false ||
+    (card.amountUsd != null && !/^0+(\.0+)?$/.test(String(card.amountUsd))) ||
+    card.type === "SANDBOX_ESCAPE" || card.type === "EXTERNAL_CONTROL";
+}
+
+let prompting = false;
+async function verifyOwner() {
+  if (prompting || AppState.currentState !== "active" ||
+      (Platform.OS !== "ios" && Platform.OS !== "android")) return false;
+  // AndroidX cannot combine strong biometrics with device credentials
+  // on API 28–29. Never downgrade to a weaker biometric class.
+  if (Platform.OS === "android" && (!Number.isInteger(Platform.Version) || Platform.Version < 30)) return false;
+  prompting = true;
+  try {
+    const auth = require("expo-local-authentication") as typeof import("expo-local-authentication");
+    const result = await auth.authenticateAsync({
+      promptMessage: t("approvals.approveTitle"),
+      biometricsSecurityLevel: "strong",
+      disableDeviceFallback: false,
+      requireConfirmation: true,
+    });
+    if (result.success !== true) return false;
+    // Face ID can return just before iOS becomes active again.
+    if (Platform.OS === "ios" && (AppState.currentState as string) === "inactive") {
+      await new Promise<void>(resolve => {
+        const finish = () => { clearTimeout(timer); sub.remove(); resolve(); };
+        const timer = setTimeout(finish, 1500);
+        const sub = AppState.addEventListener("change", finish);
+      });
+    }
+    return AppState.currentState === "active";
+  } catch { return false; }
+  finally { prompting = false; }
 }
 
 /** Bind the native confirmation to the exact pending card the operator saw. */
@@ -78,10 +119,16 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
     scopeKey: generation,
     captureSession: getAuthSessionSnapshot,
     isSessionCurrent: owner => !!owner.token && isAuthSessionCurrent(owner),
-    request: (id, decision, note, eligible) => withOfflineFallback(opts => {
+    request: (id, decision, note, eligible) => withOfflineFallback(async opts => {
+      const card = cards.find(row => row.id === id);
+      if (!card || !eligible()) throw new Error("Approval no longer available");
+      const gated = decision === "APPROVED" && note === undefined && needsVerification(card);
+      if (gated && (!await verifyOwner() || AppState.currentState !== "active")) {
+        throw new Error(t("approvals.decideFailed"));
+      }
       const { token } = getAuthSessionSnapshot();
       if (!token || !eligible()) throw new Error("Approval no longer available");
-      return api.decideApproval(token, id, decision, note, { ...opts, canReplayAfterRefresh: eligible });
+      return api.decideApproval(token, id, decision, note, { ...opts, canReplayAfterRefresh: () => !gated && eligible() });
     }),
   });
 
@@ -93,7 +140,7 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
     const valid = card && original && original.content === JSON.stringify(card) &&
       approvalCardKind(card) === (note === undefined ? "decide" : "answer") && navigation.isFocused();
     const eligible = () => !!valid && visit.current === revision && navigation.isFocused() &&
-      visible.current.get(id) === original &&
+      visible.current.get(id) === original && JSON.stringify(card) === original?.content &&
       (note === undefined || (!!consent && useAppStore.getState().aiConsentAt === consent));
     return () => submit(id, decision, note, eligible);
   };

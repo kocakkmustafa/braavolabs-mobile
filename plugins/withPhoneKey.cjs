@@ -30,7 +30,7 @@ module.exports = (config, options) => {
   if (options?.enabled !== true) return config;
   config = AndroidConfig.Permissions.withPermissions(config, ["android.permission.USE_BIOMETRIC"]);
   config = withInfoPlist(config, mod => {
-    mod.modResults.NSFaceIDUsageDescription = "Use Face ID to verify each phone pairing signature.";
+    mod.modResults.NSFaceIDUsageDescription = "Use Face ID to verify approvals and phone pairing signatures.";
     return mod;
   });
   config = withXcodeProject(config, mod => {
