@@ -1,7 +1,8 @@
 import { apiFetch } from "./api";
 
 type Preview = { pattern: string; timeZone: string; nextFireAt: string; nextFireLocal: string };
-type Pipeline = { name: string; trigger: string; schedule?: string; schedulePreview?: Preview };
+type Step = { name: string; agentRole: string; order: number };
+type Pipeline = { steps: Step[]; name: string; trigger: string; schedule?: string; schedulePreview?: Preview };
 type Spec = {
   name: string;
   description: string;
@@ -40,7 +41,8 @@ function validPattern(pattern: string) {
 }
 
 function validPipeline(p: Pipeline) {
-  if (!label(p.name)) return false;
+  if (!label(p.name) || !Array.isArray(p.steps) || !p.steps.length ||
+      !p.steps.every(step => label(step?.name) && label(step.agentRole) && Number.isSafeInteger(step.order))) return false;
   const preview = p.schedulePreview;
   if (p.trigger !== "SCHEDULED") {
     return ["MANUAL", "EVENT", "WEBHOOK"].includes(p.trigger) &&
