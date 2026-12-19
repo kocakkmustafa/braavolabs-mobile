@@ -465,12 +465,16 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const loadInFlight = useRef(false);
   const stopInFlight = useRef(false);
   const stopRevision = useRef(0);
+  const [computerUntil, setComputerUntil] = useState(0);
+  const computerExpiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [observedUntil, setObservedUntil] = useState(0);
   const observationVisit = useRef(0);
   const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const invalidateObservations = useCallback(() => {
     observationVisit.current++;
     clearTimeout(expiry.current);
+    clearTimeout(computerExpiry.current);
+    setComputerUntil(0);
     setObservedUntil(0);
   }, []);
   const currentRun = useRef<RunDetail | null>(null);
@@ -490,7 +494,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       setDraft(d => d?.id === approvalId ? null : d);
       refreshAnswers(value => value + 1);
     });
-    return () => { mounted.current = false; clearTimeout(expiry.current); background?.remove(); unsubscribe(); stopListening(); };
+    return () => { mounted.current = false; clearTimeout(expiry.current); clearTimeout(computerExpiry.current); background?.remove(); unsubscribe(); stopListening(); };
   }, [navigation, decisions, invalidateObservations]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -508,10 +512,14 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       if (!valid()) return;
       const now = Date.now();
       // Charge network time against the server lease, including slow responses.
-      const until = started + ((RUN_LOCATION && computerLocation(r)?.ttlMs) || 60_000);
+      const until = started + 60_000;
       if (observing && mounted.current && navigation.isFocused() && AppState.currentState === "active" &&
           visit === observationVisit.current && r.id === id && now >= started && now < until) {
         clearTimeout(expiry.current);
+        clearTimeout(computerExpiry.current);
+        const deadline = started + (RUN_LOCATION ? computerLocation(r)?.ttlMs ?? 0 : 0);
+        setComputerUntil(deadline > now ? deadline : 0);
+        if (deadline > now) computerExpiry.current = setTimeout(() => setComputerUntil(0), deadline - now);
         setObservedUntil(until);
         expiry.current = setTimeout(() => setObservedUntil(0), until - now);
       } else invalidateObservations();
@@ -559,7 +567,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   }, [load]);
 
   const fresh = observedUntil > Date.now();
-  const location = RUN_LOCATION && fresh && run ? computerLocation(run) : null;
+  const location = RUN_LOCATION && fresh && computerUntil > Date.now() && run ? computerLocation(run) : null;
   const sources = RUN_COST_ATTRIBUTION && fresh ? observedSources(run?.costAttribution) : [];
   const isLive = run ? isLiveRunStatus(run.status) : false;
   const canStop = run ? isStoppableRunStatus(run.status) : false;
