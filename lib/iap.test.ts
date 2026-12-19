@@ -791,8 +791,8 @@ describe("additive legacy restore", () => {
     expect(legacyRestorePlanForProduct("unknown.sku")).toBeNull();
   });
 
-  it("keeps historical Team yearly restore-only and rejects malformed keys", async () => {
-    expect(legacyRestorePlanForProduct("com.braavolabs.team.yearly")).toBe("TEAM");
+  it("preserves the silent-only historical Team yearly lookup and rejects malformed keys", async () => {
+    expect(legacyRestorePlanForProduct("com.braavolabs.team.yearly")).toBeNull();
     expect(() => tierFromProduct("com.braavolabs.team.yearly")).toThrow();
     for (const id of ["constructor", "__proto__", "toString", ["com.braavolabs.creator.monthly"]]) {
       expect(legacyRestorePlanForProduct(id as string)).toBeNull();
