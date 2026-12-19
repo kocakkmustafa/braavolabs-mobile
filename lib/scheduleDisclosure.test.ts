@@ -7,8 +7,11 @@ vi.mock("./i18n", () => ({ t: (key: string) => key }));
 
 it("shows server limits only for a matching, fresh schedule in Companies", async () => {
   const h = screenHarness(resolve("app/(tabs)/companies.tsx"), "mobile", "dashboard");
-  h.failurePause = true;
-  h.api.listCompanies = async () => [{ id: "a", name: "Alpha", status: "ACTIVE" }];
+
+  h.api.listCompanies = async () => [
+    { id: "a", name: "Alpha", status: "ACTIVE" },
+    { id: "b", name: "Beta", status: "ACTIVE" },
+  ];
   h.api.listPipelines = api.listPipelines;
   h.api.listScheduledPipelines = api.listScheduledPipelines;
   setAuthSessionAccessor(() => h.session);
@@ -25,6 +28,11 @@ it("shows server limits only for a matching, fresh schedule in Companies", async
   const note = () => h.find((n: any) => n.props?.children === scheduleDisclosure("en"));
   try {
     await h.mount();
+    expect(note()).toBeDefined();
+    current = { ...row, id: "second", companyId: "b", name: "Second schedule" };
+    await h.polls[0]();
+    h.render();
+    expect(h.find((n: any) => n.props?.children === "Second schedule")).toBeDefined();
     expect(note()).toBeDefined();
     for (current of [null, { ...row, companyId: "b" }, job, { ...row, enabled: false },
       { ...row, scheduleExecution: { ...row.scheduleExecution, assignedComputer: "unknown" } }]) {

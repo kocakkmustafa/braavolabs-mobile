@@ -195,12 +195,26 @@ export default function CompaniesScreen() {
       const jobs = Array.isArray(pipes) ? pipes.filter(p => workspaceIds.has(p.companyId)) : null;
       const schedule = Array.isArray(scheduled) ? scheduled : null;
       if (jobs) {
-        const nextById = new Map(schedule?.map(p => [p.id, p]));
+        const nextById = new Map<string, Pipeline | null>();
+        for (const entry of schedule ?? []) {
+          nextById.set(entry.id, nextById.has(entry.id) ? null : entry);
+        }
+        // The legacy list covers only the first workspace. The scheduled feed
+        // covers all of them. Never fill in a failed scoped policy read.
+        if (!SHOW_SCHEDULE_FAILURE_PAUSE) {
+          const known = new Set(jobs.map(job => job.id));
+          for (const entry of nextById.values()) {
+            if (entry && workspaceIds.has(entry.companyId) && !known.has(entry.id)) {
+              jobs.push({ ...entry, trigger: "SCHEDULED" });
+            }
+          }
+        }
+        const active = new Set(data.filter(c => c.status === "ACTIVE").map(c => c.id));
         const rows = jobs.map(p => {
           const entry = nextById.get(p.id);
           const { id, companyId, name, enabled, trigger, lastRunAt } = p;
           return { id, companyId, name, enabled, trigger, lastRunAt,
-            serverDispatch: enabled === true && (!trigger || trigger.toUpperCase() === "SCHEDULED") &&
+            serverDispatch: active.has(companyId) && enabled === true && (!trigger || trigger.toUpperCase() === "SCHEDULED") &&
               entry?.companyId === companyId && serverSchedule(entry),
             nextRunAt: entry && entry.companyId === companyId ? entry.nextRunAt : null };
         });
