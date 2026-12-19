@@ -1,0 +1,65 @@
+import { useEffect, useReducer, useRef, useState } from "react";
+import { Button, Text, TextInput, View } from "react-native";
+import { mobileRunChat } from "../lib/run-chat-api";
+import { useLocale } from "../lib/i18n";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
+import { ChatEditor, chatLabels } from "../lib/run-chat";
+import { useTheme } from "../lib/useTheme";
+
+type Props = { id: string; eligible: () => boolean };
+
+export function RunChat({ id, eligible }: Props) {
+  const generation = useAppStore(s => s.sessionGeneration);
+  const tenant = useAppStore(s => s.tenantId);
+  const user = useAppStore(s => s.user?.id);
+  return <Panel key={JSON.stringify([id, generation, tenant, user])} id={id} eligible={eligible} />;
+}
+
+function Panel({ id, eligible }: Props) {
+  const { colors } = useTheme();
+  const labels = chatLabels(useLocale());
+  const [session, setSession] = useState<{ editor: ChatEditor; controller: AbortController }>();
+  const visit = useRef(eligible);
+  const [, render] = useReducer(x => x + 1, 0);
+  useEffect(() => () => session?.controller.abort(), [session]);
+  function open() {
+    if (!eligible()) return;
+    const owner = getAuthSessionSnapshot();
+    const controller = new AbortController();
+    visit.current = eligible;
+    const editor = new ChatEditor(mobileRunChat(id, controller.signal, () =>
+      isAuthSessionCurrent(owner) ? getAuthSessionSnapshot().token : null, () => visit.current), labels);
+    setSession({ editor, controller });
+    void editor.act("page").then(render);
+  }
+  if (!session) return <Button title={labels.open} onPress={open} />;
+  const { editor, controller } = session;
+  const shown = editor.conflict;
+  function act(action: Parameters<ChatEditor["act"]>[0]) {
+    if (!session || !eligible() || editor.busy) return;
+    visit.current = eligible;
+    void editor.act(action, shown).then(render);
+    render();
+  }
+  const style = { color: colors.textPrimary };
+  const action = editor.conflict === null ? "reload" : editor.conflict ? "replace" : "save";
+  return <View style={{ gap: 8, paddingVertical: 12 }}>
+    <Button title={labels.close} onPress={() => { controller.abort(); setSession(undefined); }} />
+    <Text style={style}>{labels.note}</Text>
+    <Text accessibilityLiveRegion="polite" style={style}>{editor.busy ? "…" : editor.status}</Text>
+    {editor.original ? <>
+      {editor.conflict !== undefined && <Text style={style}>{labels.conflict}</Text>}
+      {editor.conflict && <Text style={style}>v{editor.conflict.revision} · {editor.conflict.content}</Text>}
+      <TextInput multiline autoCorrect={false} spellCheck={false} autoComplete="off" accessibilityLabel={labels.draft}
+        style={{ ...style, borderWidth: 1, borderColor: colors.text2, padding: 10, minHeight: 80 }}
+        editable={!editor.busy} value={editor.draft} onChangeText={value => { if (!editor.busy) { editor.setDraft(value); render(); } }} />
+      <Button disabled={editor.busy} title={labels[action]} onPress={() => act(action)} />
+      <Button disabled={editor.busy} title={labels.cancel} onPress={() => { editor.select(); render(); }} />
+    </> : !editor.busy && <>
+      {!editor.rows.length && <Text style={style}>{labels.empty}</Text>}
+      {editor.rows.map(row => <Text accessibilityRole="button" style={{ ...style, padding: 12 }} key={row.id}
+        onPress={() => { editor.select(row); render(); }}>v{row.revision} · {row.content}</Text>)}
+      {(!!editor.next || editor.status === labels.failed) && <Button title={labels.next} onPress={() => act("page")} />}
+    </>}
+  </View>;
+}
