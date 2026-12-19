@@ -45,12 +45,17 @@ final class PhoneKey: NSObject {
     }
 
     @objc func sign(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
-        guard UIApplication.shared.applicationState == .active, ticket == id, let key, !finished, context == nil, input.utf8.count <= 768 else {
+        guard UIApplication.shared.applicationState == .active, ticket == id, let key, context == nil, input.utf8.count <= 1152 else {
             result([NSNull()]); return
         }
         let binding = "\"phone:\(id)\",\"key:\(id)\""
         let fields = input.components(separatedBy: "\"")
-        if let intent, fields.count == 15,
+        if finished {
+            let prefix = "[\"braavo.signed-approval\",1,\"ES256\",\(scope),\(binding),"
+            guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/"[A-Za-z0-9_:-]{1,200}","pr16_[0-9a-f-]{36}","p16_[0-9a-f-]{36}","[0-9a-f-]{36}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]/#) != nil else {
+                result([NSNull()]); return
+            }
+        } else if let intent, fields.count == 15,
            [fields[11], fields[13]].allSatisfy({ $0.wholeMatch(of: #/[a-f0-9]{64}/#) != nil }),
            input == "[\"braavo.push-destination\",1,\"ES256\",\"\(intent)\",\(binding),\"\(fields[11])\",\"\(fields[13])\"]" {
             self.intent = nil

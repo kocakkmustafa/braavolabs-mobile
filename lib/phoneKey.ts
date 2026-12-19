@@ -16,17 +16,22 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
   lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string },
   foreground: (signal: AbortSignal) => Promise<void>): Promise<NativePhone> {
   const { userId, tenantId, generation } = session;
-  const live = () => !lifetime.aborted && !session.signal.aborted && session.active() && !session.enrolled();
+  let released = false;
+  const live = () => !released && !session.signal.aborted && session.active() &&
+    (!lifetime.aborted || session.enrolled());
   const denied = () => new Error("Phone verification unavailable");
-  if (!live() || !/^[a-f0-9]{32}$/.test(ticket) ||
+  if (session.enrolled() || !live() || !/^[a-f0-9]{32}$/.test(ticket) ||
       ![userId, tenantId].every(id => /^[A-Za-z0-9_:-]{1,200}$/.test(id))) throw denied();
   const release = () => {
+    released = true;
     session.signal.removeEventListener("abort", release);
-    lifetime.removeEventListener("abort", release);
+    lifetime.removeEventListener("abort", leave);
     try { bridge.close(ticket); } catch { /* no fallback */ }
   };
   session.signal.addEventListener("abort", release);
-  lifetime.addEventListener("abort", release);
+  // Transfer cleanup to the phone session only after server enrollment.
+  function leave() { if (!session.enrolled()) release(); }
+  lifetime.addEventListener("abort", leave);
 
   function request(signal: AbortSignal, send: (result: Result) => void) {
     return new Promise<string>((resolve, reject) => {
@@ -74,8 +79,21 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
     return Object.freeze({
       userId, tenantId, generation, deviceId, keyId, publicKey,
       signal: session.signal, authenticating: () => busy,
+      async confirmDecision(input: string, signal: AbortSignal) {
+        const prefix = JSON.stringify(["braavo.signed-approval", 1, "ES256", tenantId, userId, deviceId, keyId]).slice(0, -1) + ",";
+        if (step !== "done" || !session.enrolled() || !live() || busy || signal.aborted ||
+            !input.startsWith(prefix) || !/^"[A-Za-z0-9_:-]{1,200}","pr16_[0-9a-f-]{36}","p16_[0-9a-f-]{36}","[0-9a-f-]{36}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]$/.test(input.slice(prefix.length))) throw denied();
+        busy = true;
+        try {
+          const title = input.endsWith('"APPROVED"]') ? "Approve review only" : "Reject review";
+          const signature = await request(signal, cb => bridge.sign(ticket, input, title, labels.cancel, cb));
+          await foreground(signal);
+          if (!live() || !session.enrolled() || signal.aborted || !/^[A-Za-z0-9_-]{85}[AQgw]$/.test(signature)) throw denied();
+          return signature;
+        } finally { busy = false; }
+      },
       async signES256(input: string, signal: AbortSignal) {
-        if (!live() || busy || step === "done" || signal.aborted || input.length > 768 || !expected(input)) throw denied();
+        if (session.enrolled() || !live() || busy || step === "done" || signal.aborted || input.length > 768 || !expected(input)) throw denied();
         const destination = step === "optional" && input.startsWith('["braavo.push-destination"');
         const title = step === "proof" || destination ? labels.proof : labels.enroll;
         step = step === "proof" ? "optional" : destination ? "enroll" : "done";

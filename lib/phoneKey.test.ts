@@ -9,7 +9,7 @@ const binding = ["phone:" + ticket, "key:" + ticket];
 const proof = JSON.stringify(["braavo.device-possession", 1, "ES256", digest, digest, ...binding, digest]);
 const enroll = JSON.stringify(["braavo.device-pairing", 1, "ES256", "tenant", "user", digest, ...binding, true]);
 
-function setup() {
+function setup(enrolled = () => false) {
   const session = new AbortController(), life = new AbortController(), action = new AbortController();
   const native = {
     open: vi.fn<PhoneBridge["open"]>((_id, _t, _u, done) => done(pub)),
@@ -19,7 +19,7 @@ function setup() {
   const foreground = vi.fn(async () => {});
   const open = () => openPhoneKey(native, {
     userId: "user", tenantId: "tenant", generation: 1, active: () => !session.signal.aborted,
-    enrolled: () => false, handle: () => { throw Error("must never access"); }, signal: session.signal,
+    enrolled, handle: () => { throw Error("must never access"); }, signal: session.signal,
   }, ticket, life.signal, { proof: "proof", enroll: "enroll", cancel: "cancel" }, foreground);
   return { session, life, action, native, open, foreground };
 }
@@ -112,4 +112,25 @@ it("permits only one optional destination proof for the original intent before e
   expect(await sign(enroll)).toBe(raw);
   await expect(sign(destination)).rejects.toThrow();
   expect(f.native.sign).toHaveBeenCalledTimes(3);
+});
+
+it("retains only the scoped decision operation until session abort", async () => {
+  let enrolled = false;
+  const f = setup(() => enrolled);
+  const key = await f.open();
+  const id = "a".repeat(36);
+  const input = JSON.stringify(["braavo.signed-approval", 1, "ES256", "tenant", "user", ...binding,
+    "owner", "pr16_" + id, "p16_" + id, id, "v1:" + digest, ticket, Date.now() + 10000, "REJECTED"]);
+  const sign = (text: string) => key.confirmDecision!(text, f.action.signal);
+  await key.signES256(proof, f.action.signal);
+  await key.signES256(enroll, f.action.signal);
+  await expect(sign(input)).rejects.toThrow();
+  enrolled = true;
+  f.life.abort();
+  for (const bad of [input.replace("user", "other"), input.replace(ticket, "foreign"), enroll, input + " "])
+    await expect(sign(bad)).rejects.toThrow();
+  expect(await sign(input)).toBe(raw);
+  f.session.abort();
+  await expect(sign(input)).rejects.toThrow();
+  expect(f.native.close).toHaveBeenCalledWith(ticket);
 });
