@@ -545,6 +545,7 @@ const messages: Record<string, string> = {
   "runDetail.fallbackKey": "वैकल्पिक BYOK",
   "runDetail.workspacePayer": "कार्यस्थान",
   "runDetail.onServer": "सर्वर पर चल रहा है",
+  "runDetail.onComputer": "कंप्यूटर {computer} पर चल रहा है। इसे चालू रखें और स्लीप मोड में न जाने दें।",
   "runDetail.notFound": "रन नहीं मिला",
   "runDetail.noSteps": "अभी कोई चरण नहीं है",
   "runDetail.stepLabel": "चरण {n}",

@@ -545,6 +545,7 @@ const messages: Record<string, string> = {
   "runDetail.fallbackKey": "备用 BYOK",
   "runDetail.workspacePayer": "工作区",
   "runDetail.onServer": "正在服务器上运行",
+  "runDetail.onComputer": "正在电脑 {computer} 上运行。请保持开机并防止电脑休眠。",
   "runDetail.notFound": "未找到运行",
   "runDetail.noSteps": "暂无步骤",
   "runDetail.stepLabel": "步骤 {n}",

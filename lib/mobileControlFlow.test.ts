@@ -1,3 +1,4 @@
+import { computerLocation } from "./computerLocation";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import { observedSources } from "./costSources";
 import { screenHarness } from "./approval-handler-harness";
@@ -132,7 +133,7 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
       return { refresh: () => fn().catch(() => {}) };
     },
     observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
-    RUN_LOCATION: opts.location ?? false,
+    computerLocation, RUN_LOCATION: opts.location ?? false,
     phoneMatches, useApprovalPhone: () => opts.phone ?? null,
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency,
@@ -1674,5 +1675,40 @@ describe("MAL-09 observations", () => {
       }
       f.unmount();
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("MOB-04 computer assignment", () => {
+  it("renders only the current attempt and open membership until lease expiry", async () => {
+    vi.useFakeTimers();
+    const f = fixture("run", { location: true });
+    const sessionId = "ae51ca13-f9cb-4230-b31c-2f52db9a8035";
+    const step = { id: "s", name: "Step", stepIndex: 0, status: "RUNNING", startedAt: new Date().toISOString() };
+    const assignment = { sessionId, revision: 3, runId: run.id, stepId: step.id, startedAt: step.startedAt,
+      computer: "123456abcdef", ttlMs: 2500 };
+    const session = { operation: "replace", version: "work-session-usage.v1", sessionId, revision: 3,
+      closed: false, jobs: [{ runId: run.id }] };
+    const show = async (changes: object) => {
+      fetcher.mockResolvedValueOnce(ok({ ...run, steps: [step], executionHost: "computer",
+        executionAssignment: assignment, workSessionUsage: session, ...changes }));
+      await f.load();
+      return visible();
+    };
+    const visible = () => f.rerender().some(n => n.children.includes("Running on computer 123456abcdef. Keep it on and awake."));
+    try {
+      expect(await show({})).toBe(true);
+      vi.advanceTimersByTime(2500);
+      expect(visible()).toBe(false);
+      for (const changes of [{ startedAt: "stale" }, { stepId: "other" }, { runId: "other" },
+        { sessionId: "other" }, { revision: 2 }, { ttlMs: 0 }, { ttlMs: 15001 }, { computer: "spoof" }]) {
+        expect(await show({ executionAssignment: { ...assignment, ...changes } })).toBe(false);
+      }
+      expect(await show({ steps: [step, step] })).toBe(false);
+      expect(await show({ workSessionUsage: { ...session, closed: true } })).toBe(false);
+      expect(await show({ executionAssignment: undefined, reviewOnly: true })).toBe(false);
+      expect(await show({})).toBe(true);
+      f.navigation.blur();
+      expect(visible()).toBe(false);
+    } finally { f.unmount(); vi.useRealTimers(); }
   });
 });

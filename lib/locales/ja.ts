@@ -545,6 +545,7 @@ const ja: Record<string, string> = {
   "runDetail.fallbackKey": "予備のBYOK",
   "runDetail.workspacePayer": "ワークスペース",
   "runDetail.onServer": "サーバーで実行中",
+  "runDetail.onComputer": "コンピューター {computer} で実行中です。電源を切ったりスリープさせたりしないでください。",
   "runDetail.notFound": "実行が見つかりません",
   "runDetail.noSteps": "ステップはまだありません",
   "runDetail.stepLabel": "ステップ{n}",

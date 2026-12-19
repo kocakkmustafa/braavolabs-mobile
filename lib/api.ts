@@ -1011,7 +1011,9 @@ export const RUN_LOCATION = false;
 
 export interface RunDetail {
   costAttribution?: unknown;
-  executionHost?: "server" | "unknown";
+  executionHost?: "server" | "unknown" | "computer";
+  executionAssignment?: unknown;
+  workSessionUsage?: unknown;
   id: string;
   status: string;
   costUsd?: number | string | null;
