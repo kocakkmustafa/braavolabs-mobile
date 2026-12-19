@@ -545,6 +545,7 @@ const messages: Record<string, string> = {
   "runDetail.fallbackKey": "Zapasowy BYOK",
   "runDetail.workspacePayer": "Obszar roboczy",
   "runDetail.onServer": "Działa na serwerze",
+  "runDetail.onComputer": "Uruchomiono na komputerze {computer}. Nie wyłączaj go ani nie usypiaj.",
   "runDetail.notFound": "Nie znaleziono uruchomienia",
   "runDetail.noSteps": "Brak kroków",
   "runDetail.stepLabel": "krok {n}",

@@ -545,6 +545,7 @@ const ptBR: Record<string, string> = {
   "runDetail.fallbackKey": "BYOK de reserva",
   "runDetail.workspacePayer": "Espaço de trabalho",
   "runDetail.onServer": "Em execução no servidor",
+  "runDetail.onComputer": "Em execução no computador {computer}. Mantenha-o ligado e sem entrar em suspensão.",
   "runDetail.notFound": "Execução não encontrada",
   "runDetail.noSteps": "Nenhuma etapa ainda",
   "runDetail.stepLabel": "etapa {n}",

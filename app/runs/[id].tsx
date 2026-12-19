@@ -21,6 +21,7 @@ import { useLocalSearchParams, useNavigation } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { computerLocation } from "../../lib/computerLocation";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
@@ -506,7 +507,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       // A read started before a successful stop cannot restore live controls.
       if (!valid()) return;
       const now = Date.now();
-      const until = started + 60_000;
+      // Charge network time against the server lease, including slow responses.
+      const until = started + ((RUN_LOCATION && computerLocation(r)?.ttlMs) || 60_000);
       if (observing && mounted.current && navigation.isFocused() && AppState.currentState === "active" &&
           visit === observationVisit.current && r.id === id && now >= started && now < until) {
         clearTimeout(expiry.current);
@@ -557,6 +559,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   }, [load]);
 
   const fresh = observedUntil > Date.now();
+  const location = RUN_LOCATION && fresh && run ? computerLocation(run) : null;
   const sources = RUN_COST_ATTRIBUTION && fresh ? observedSources(run?.costAttribution) : [];
   const isLive = run ? isLiveRunStatus(run.status) : false;
   const canStop = run ? isStoppableRunStatus(run.status) : false;
@@ -884,6 +887,11 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           <>
             {RUN_LOCATION && fresh && run.status === "RUNNING" && run.executionHost === "server" ? (
               <Text style={{ color: colors.textPrimary, marginBottom: 12 }}>{t("runDetail.onServer")}</Text>
+            ) : null}
+            {location ? (
+              <Text style={{ color: colors.textPrimary, marginBottom: 12 }}>
+                {t("runDetail.onComputer", { computer: location.computer })}
+              </Text>
             ) : null}
             {sources.length > 0 && (
               <View style={{ gap: 6, marginBottom: 12 }}>
