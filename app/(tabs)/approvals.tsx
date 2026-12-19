@@ -708,6 +708,17 @@ function ApprovalCard({
     lastStage.current = stage;
     if (spoken) AccessibilityInfo.announceForAccessibility(spoken);
   }, [stage]);
+  // Computer clicks never fall through to generic text or decision controls.
+  if (approval.id.startsWith("p16_") || approval.metadata?.toolName === "computer.click.v1") {
+    const { ComputerPreview } = require("../../components/ComputerPreview") as typeof import("../../components/ComputerPreview");
+    return (
+      <View style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 16 }}>
+        {showActions && !disabled && !expired && approval.status === "PENDING"
+          ? <ComputerPreview card={approval} />
+          : <Text style={{ color: colors.textSecondary }}>{t("drafts.previewUnavailable")}</Text>}
+      </View>
+    );
+  }
   // Never substitute generic approval text or an artifact body for a cleared review.
   if (ARTIFACT_PREVIEW && showActions && (approval.type === "PLAN" || approval.type === "SPEC")) {
     return (
