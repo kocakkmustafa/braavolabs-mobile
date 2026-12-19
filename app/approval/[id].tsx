@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { AppState, ScrollView, Text, View } from "react-native";
+import { AppState, Platform, ScrollView, Text, View } from "react-native";
 import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { readPairedChange } from "../../lib/pairedReview";
 import { ApprovalCard } from "../(tabs)/approvals";
@@ -39,18 +39,25 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
-  const { isCurrentVisit } = useDisclosureLink(useNavigation());
+  const navigation = useNavigation();
+  const { isCurrentVisit } = useDisclosureLink(navigation);
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<Approval | "loading" | "error" | "missing">("loading");
   const [change, setChange] = useState<string | null>(null);
+  const [action, setAction] = useState<{ submit(choice: "APPROVED" | "REJECTED"): void } | null>(null);
+  const [outcome, setOutcome] = useState<"APPROVED" | "REJECTED" | null>(null);
   const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
   useFocusEffect(useCallback(() => {
+    let sending = false;
     let visit = 0;
     let renewal: ReturnType<typeof setTimeout> | undefined;
     let expiry: ReturnType<typeof setTimeout> | undefined;
     const decisions = getTabDecisions();
     const clear = () => {
       visit++;
+      sending = false;
+      setAction(null);
+      setOutcome(null);
       clearTimeout(expiry);
       clearTimeout(renewal);
       setChange(null);
@@ -82,6 +89,24 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             return revoke();
           }
           setChange(review.text);
+          if (phone.confirmDecision && review.decide) setAction({
+            async submit(choice) {
+              const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
+                pin?.tap === tap && pin.binding === review.binding && Date.now() < review.expiresAtMs;
+              if (sending || !eligible() || !pin || pin.rejected) return;
+              sending = true;
+              pin.rejected = true;
+              clearTimeout(renewal);
+              clearTimeout(expiry);
+              setChange(null);
+              setAction(null);
+              const ok = await review.decide(choice, eligible).catch(() => false);
+              if (ticket !== visit) return;
+              const show = ok && eligible();
+              revoke();
+              if (show) setOutcome(choice);
+            },
+          });
           const renew = () => {
             if (ticket !== visit) return;
             if (!current() || Date.now() >= review.expiresAtMs) return revoke();
@@ -89,7 +114,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             expiry = setTimeout(revoke, Math.min(10000, review.expiresAtMs - Date.now()));
             renewal = setTimeout(async () => {
               const next = await read().catch(() => null);
-              if (ticket !== visit) return;
+              if (sending || ticket !== visit) return;
               if (!current() || !next || next.binding !== review.binding || pin?.tap !== tap || pin.rejected) {
                 if (pin?.tap === tap) pin.rejected = true;
                 return revoke();
@@ -124,16 +149,25 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setResult("missing");
     };
     phone.signal.addEventListener("abort", revoke);
-    const sub = AppState.addEventListener("change", state => state === "active" ? load() : clear());
+    const sub = AppState.addEventListener("change", state => {
+      // iOS authentication briefly goes inactive. The snapshot is already hidden.
+      if (sending && (state === "active" || (state === "inactive" && Platform.OS === "ios"))) return;
+      if (state === "active") load();
+      else clear();
+    });
     if (AppState.currentState === "active") load();
     return () => { phone.signal.removeEventListener("abort", revoke); off(); sub.remove(); clear(); };
-  }, [id, owner, tap, phone, retry]));
+  }, [id, owner, tap, phone, retry, navigation]));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <BackHeader title={t("tab.approvals")} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-        {change !== null ? (
+        {outcome ? (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
+            {t(outcome === "APPROVED" ? "approvals.approved" : "approvals.rejected")}
+          </Text>
+        ) : change !== null ? (
           <Text style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{change}</Text>
         ) : typeof result === "string" ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
@@ -153,6 +187,11 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               else router.push(`/runs/${result.runId}`);
             }} />
         )}
+        {change !== null && action && <>
+          <Text style={{ color: colors.textPrimary }}>{t("pair.reviewOnly")}</Text>
+          <Button variant="primary" onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
+          <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
+        </>}
         {result === "error" && <Button variant="primary" onPress={() => { if (isCurrentVisit()) setRetry(n => n + 1); }}>{t("common.retry")}</Button>}
         <Button variant="ghost" onPress={() => { if (isCurrentVisit()) router.replace("/(tabs)/approvals"); }}>{t("tab.approvals")}</Button>
       </ScrollView>

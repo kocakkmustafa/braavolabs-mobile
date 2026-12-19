@@ -107,3 +107,21 @@ it("does not extend a phone grant while the app timer is suspended", async () =>
   expect(session.handle()).toBeNull();
   phone.end();
 });
+
+it("retires the enrolled session when the native decision key closes", async () => {
+  const { phone, owner } = setup();
+  send.mockResolvedValueOnce(Response.json({ handle }, { status: 201 }));
+  expect(await phone.start("synthetic", form().signal)).toBe(true);
+  const session = phone.read()!;
+  const binding = { deviceId: "device", keyId: "key" };
+  const port = phone.pairing(session, {
+    ...owner, ...binding, signal: session.signal, publicKey: "04" + "a".repeat(128),
+    signES256: async () => "A".repeat(86), confirmDecision: async () => { throw Error("cancelled"); },
+  })!;
+  send.mockResolvedValueOnce(Response.json(binding));
+  await port.enroll!("qr", "input", () => true);
+  expect(session.enrolled()).toBe(true);
+  await expect(session.confirmDecision!("decision", session.signal)).rejects.toThrow();
+  expect(session.signal.aborted).toBe(true);
+  expect(phone.read()).toBeNull();
+});

@@ -217,6 +217,7 @@ const ptBR: Record<string, string> = {
   "pair.compare": "Compare cada grupo no computador. Aprove lá somente se todos coincidirem. O telefone ainda não foi registrado.",
   "pair.phoneVerify": "Verificar senha para notificações de aprovação",
   "pair.phoneActive": "Sessão do telefone ativa por até 5 minutos. Ainda é necessário parear.",
+  "pair.reviewOnly": "Apenas sua decisão será registrada. Nenhuma ação será executada.",
   "pair.enroll": "Aprovei no computador. Registrar telefone",
   "pair.enrolled": "Telefone registrado para esta sessão",
   "pair.prepare": "Preparar chave segura do telefone",

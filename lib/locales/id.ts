@@ -217,6 +217,7 @@ const messages: Record<string, string> = {
   "pair.compare": "Bandingkan setiap grup di komputer. Setujui di sana hanya jika semuanya cocok. Ponsel belum terdaftar.",
   "pair.phoneVerify": "Verifikasi kata sandi untuk notifikasi persetujuan",
   "pair.phoneActive": "Sesi ponsel aktif hingga 5 menit. Pemasangan masih diperlukan.",
+  "pair.reviewOnly": "Hanya keputusan Anda yang dicatat. Tidak ada tindakan yang dijalankan.",
   "pair.enroll": "Saya sudah menyetujui di komputer. Daftarkan ponsel",
   "pair.enrolled": "Ponsel terdaftar untuk sesi ini",
   "pair.prepare": "Siapkan kunci ponsel aman",

@@ -3,6 +3,11 @@ import { api, setApiRefreshHook, setAuthSessionAccessor } from "./api";
 import { readRecipientTarget, type PhoneSession } from "./approvalRecipient";
 import { APPROVAL_PUSH_DETAIL } from "./approvalTarget";
 
+import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
+import { readPairedChange } from "./pairedReview";
+
+import { submitReview } from "./pairedDecision";
+
 vi.mock("./i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
 const owner = { userId: "u1", tenantId: "t1", token: "synthetic", generation: 3 };
 const proof = { approvalId: "a1", runId: "r1", pipelineId: "p1", companyId: "c1" };
@@ -178,9 +183,6 @@ it.each([299999, 300000])("pins the original issued session even if the expiry t
   }
 });
 
-import { createHash } from "node:crypto";
-import { readPairedChange } from "./pairedReview";
-
 const uuid = "e189dfc2-da00-4475-ba9f-34776bcc77e4";
 const pairedId = "p16_" + uuid;
 const recipient = { ...proof, runId: "pr16_" + uuid, approvalId: pairedId };
@@ -254,9 +256,6 @@ it("rejects an enrollment change during the authenticated read", async () => {
     return digest(body);
   })).toBeNull();
 });
-
-import { submitReview } from "./pairedDecision";
-import { generateKeyPairSync, sign, verify } from "node:crypto";
 
 it.each(["REJECTED", "APPROVED"] as const)("signs the owner session for %s and authenticates the phone separately", async decision => {
   const { fields } = await review();

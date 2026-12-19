@@ -74,7 +74,11 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
       session = Object.freeze({ userId, tenantId, generation, signal,
         async confirmDecision(input: string, request: AbortSignal) {
           if (!valid() || !enrolled || !signer) throw Error("Unavailable");
-          return signer(input, request);
+          try { return await signer(input, request); }
+          catch {
+            if (session?.signal === signal) close();
+            throw Error("Unavailable");
+          }
         }, credential: () => valid() ? credential : null, enrolled: () => enrolled && valid(), active: valid, handle: () => valid() ? secret : null });
       notify();
       return true;

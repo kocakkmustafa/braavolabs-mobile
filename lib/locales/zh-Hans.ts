@@ -217,6 +217,7 @@ const messages: Record<string, string> = {
   "pair.compare": "在电脑上逐组对比。仅当全部一致时才在电脑上批准。手机尚未注册。",
   "pair.phoneVerify": "验证密码以接收审批通知",
   "pair.phoneActive": "手机会话最长有效 5 分钟。仍需配对。",
+  "pair.reviewOnly": "仅记录审核决定，不会执行任何操作。",
   "pair.enroll": "已在电脑上批准。注册手机",
   "pair.enrolled": "手机已在本次会话中注册",
   "pair.prepare": "准备手机安全密钥",
