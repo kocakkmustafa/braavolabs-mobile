@@ -12,7 +12,8 @@ import { radii } from "../../lib/theme";
 import { timeAgo, timeUntil } from "../../lib/timeAgo";
 import { confirmedFailurePauses, describeJob, SHOW_SCHEDULE_FAILURE_PAUSE } from "../../lib/pipelines";
 import { useFocusPoll } from "../../lib/useFocusPoll";
-import { useT } from "../../lib/i18n";
+import { scheduleDisclosure, serverSchedule } from "../../lib/scheduleDisclosure";
+import { getLocale, useT } from "../../lib/i18n";
 import { CompanyBuilder } from "../../components/CompanyBuilder";
 import { Header } from "../../components/Header";
 import { Input } from "../../components/Input";
@@ -143,7 +144,7 @@ export default function CompaniesScreen() {
   const t = useT();
 
   const [companies, setCompanies] = useState<Company[]>([]);
-  type Job = Pick<Pipeline, "id" | "companyId" | "name" | "enabled" | "trigger" | "lastRunAt" | "nextRunAt">;
+  type Job = Pick<Pipeline, "id" | "companyId" | "name" | "enabled" | "trigger" | "lastRunAt" | "nextRunAt"> & { serverDispatch: boolean };
   const [pipelines, setPipelines] = useState<Job[]>([]);
   const [failurePauses, setFailurePauses] = useState<Set<Job> | null>(null);
   const [me, setMe] = useState<UserMe | null>(null);
@@ -199,6 +200,8 @@ export default function CompaniesScreen() {
           const entry = nextById.get(p.id);
           const { id, companyId, name, enabled, trigger, lastRunAt } = p;
           return { id, companyId, name, enabled, trigger, lastRunAt,
+            serverDispatch: enabled === true && (!trigger || trigger.toUpperCase() === "SCHEDULED") &&
+              entry?.companyId === companyId && serverSchedule(entry),
             nextRunAt: entry && entry.companyId === companyId ? entry.nextRunAt : null };
         });
         setPipelines(rows);
@@ -210,7 +213,7 @@ export default function CompaniesScreen() {
       } else {
         // Keep only still-relevant cached jobs. A previous next run is no longer confirmed.
         setPipelines(previous => previous.filter(p => workspaceIds.has(p.companyId))
-          .map(p => ({ ...p, nextRunAt: null })));
+          .map(p => ({ ...p, serverDispatch: false, nextRunAt: null })));
       }
       const missingSchedule = !schedule && jobs?.some(p => p.enabled !== false && p.trigger?.toUpperCase() === "SCHEDULED");
       setLoadError(data.length ? !jobs || !!scoped?.partial || !!missingSchedule : !profile?.tenant?.plan?.trim());
@@ -223,7 +226,7 @@ export default function CompaniesScreen() {
           setCompanies([]);
           setPipelines([]);
         } else {
-          setPipelines(previous => previous.map(p => ({ ...p, nextRunAt: null })));
+          setPipelines(previous => previous.map(p => ({ ...p, serverDispatch: false, nextRunAt: null })));
         }
         setLoadError(true);
       }
@@ -404,12 +407,16 @@ export default function CompaniesScreen() {
                         minHeight: 46,
                       }}
                     >
-                      <Text
-                        numberOfLines={1}
-                        style={{ flex: 1, fontSize: 14, color: colors.textPrimary, fontFamily: "Inter_400Regular" }}
-                      >
-                        {pl.name}
-                      </Text>
+                      <View style={{ flex: 1 }}>
+                        <Text numberOfLines={1} style={{ fontSize: 14, color: colors.textPrimary, fontFamily: "Inter_400Regular" }}>
+                          {pl.name}
+                        </Text>
+                        {pl.serverDispatch && due && (
+                          <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                            {scheduleDisclosure(getLocale())}
+                          </Text>
+                        )}
+                      </View>
                       <Text
                         style={{
                           fontSize: 11,

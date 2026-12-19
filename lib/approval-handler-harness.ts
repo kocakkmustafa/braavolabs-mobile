@@ -99,7 +99,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name.endsWith("/store")) return { getTabDecisions, useAppStore: store, captureAuthSession: () => ({ ...h.session }), getAuthSessionSnapshot: () => ({ ...h.session }), isAuthSessionCurrent: current };
       if (name.endsWith("/useAuthGuard")) return { useAuthGuard: () => ({ token: h.session.token, hydrated: true }) };
       if (name.endsWith("/useTheme")) return { useTheme: () => ({ colors: new Proxy({}, { get: () => "#222222" }) }) };
-      if (name.endsWith("/i18n")) return { useT: () => t, t, errorMessage: (error: any, fallback: string) => h.realErrorMessage
+      if (name.endsWith("/i18n")) return { getLocale: () => "en", useT: () => t, t, errorMessage: (error: any, fallback: string) => h.realErrorMessage
         // Opt-in (h.realErrorMessage): mirrors lib/i18n.ts errorMessage, which never shows a raw server string.
         ? (typeof error?.status === "number"
           ? (error.status === 0 ? "common.networkError" : error.status === 401 ? "login.invalidCredentials" : error.status >= 500 ? "common.serverError" : (error.status === 400 || error.status === 422) ? "common.invalidInput" : "common.serverError")
@@ -118,7 +118,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       // Build constant of BRA-241 (lib/decisionQueueConfig.ts): the test switches it per run with h.decisionQueueV2.
       if (name.endsWith("/decisionQueueConfig")) return { get ARTIFACT_PREVIEW() { return h.artifactPreview === true; }, get INBOX_OBSERVATIONS() { return h.observations === true; }, get DECISION_QUEUE_V2() { return h.decisionQueueV2 === true; } };
       // These are production decision modules, deliberately NOT mocked.
-      if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|pipelines|timeAgo|workspaceEmptyState|useDisclosureLink)$/.test(name)) {
+      if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|pipelines|scheduleDisclosure|timeAgo|workspaceEmptyState|useDisclosureLink)$/.test(name)) {
         const absolute = resolve(dirname(path), name + ".ts");
         if (!existsSync(absolute)) throw new Error("Missing production helper: " + absolute);
         const production = load(absolute);
