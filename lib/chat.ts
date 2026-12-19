@@ -34,10 +34,19 @@ export function formatCost(usd: unknown): string {
   return currency(value, n === 0 ? 0 : Math.abs(n) < 0.01 ? 4 : 2);
 }
 
+function reportedPrice(value: unknown): string {
+  if (typeof value !== "number" && (typeof value !== "string" || !/^\d+(?:\.\d+)?$/.test(value))) return "—";
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return "—";
+  if (n > 0 && n < 0.000001) return "<$0.000001";
+  if (n > 0 && n < 0.0001) return currency(n, 6);
+  return formatCost(n);
+}
+
 /** Assistant meta line — omits pieces the server didn't send. */
 export function answerMeta(raw: CascadeAnswer): string {
   const parts = [str(raw.provider), str(raw.model)].filter(Boolean);
-  parts.push(formatCost(raw.totalCostUsd));
+  parts.push(reportedPrice(raw.totalCostUsd));
   return parts.join(" · ");
 }
 
@@ -92,3 +101,19 @@ export function chatErrorText(
  * first giving the cascade real context — a backend contract change, not
  * a UI one.
  */
+
+// A capped message list cannot prove coverage. Only the latest authenticated
+// response can supply a reply price. Never parse saved meta or sum attempts.
+export function replyPrice(raw: CascadeAnswer): string | null {
+  const usd = raw.totalCostUsd;
+  if (typeof usd !== "number" || !Number.isFinite(usd) || usd < 0 || !str(raw.answer).trim()) return null;
+  return reportedPrice(usd);
+}
+
+export function chatUsageLine(locale: string, owner: number, latest: ChatMessage | undefined,
+  receipt: { owner: number; message: ChatMessage; price: string | null } | null) {
+  const tr = locale === "tr";
+  const total = tr ? "Sohbet toplamı · Tutar ve token bilinmiyor" : "Chat total · Cost and tokens unknown";
+  if (!receipt || receipt.owner !== owner || latest !== receipt.message || latest.role !== "assistant" || !receipt.price) return total;
+  return (tr ? "Son yanıt " : "Last reply ") + receipt.price + "\n" + total;
+}
