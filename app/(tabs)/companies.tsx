@@ -1,5 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useMemo, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -159,7 +159,7 @@ export default function CompaniesScreen() {
   const inspection = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [result, setResult] = useState<{ job: Job; value: Awaited<ReturnType<typeof inspectSchedule>> } | null>(null);
-  const clearInspection = useCallback(() => {
+  const clearInspection = useMemo(() => () => {
     inspection.current++;
     if (timer.current !== undefined) clearTimeout(timer.current);
     timer.current = undefined;
