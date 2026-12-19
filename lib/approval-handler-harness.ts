@@ -9,10 +9,10 @@ import { createTabDecisions } from "./tabDecisions";
 const decisions = new WeakMap<object, { generation: number; shared: ReturnType<typeof createTabDecisions> }>();
 
 export function screenHarness(file: string, surface: "web" | "mobile", screen: "queue" | "dashboard" = "queue") {
-  const h: any = { states: [], refs: [], effects: [], memos: [], calls: [], feedback: [], alerts: [], mounted: true,
+  const h: any = { authenticate: async () => ({ success: true }), states: [], refs: [], effects: [], memos: [], calls: [], feedback: [], alerts: [], mounted: true,
     session: { token: "synthetic-token", tenantId: "synthetic-tenant", revision: 1, generation: 1, userId: "synthetic-user" },
     response: { success: true, decision: "APPROVED" }, polls: [],
-    row: { id: "synthetic-approval", status: "PENDING", type: "HANDOFF", description: "Synthetic takeover", reason: "Synthetic takeover", runId: "synthetic-run", createdAt: "2026-10-06T00:00:00Z", amountUsd: null, costUsd: 0, payload: {}, artifact: null } };
+    row: { id: "synthetic-approval", status: "PENDING", type: "HANDOFF", details: { risk: "low", reversible: true }, description: "Synthetic takeover", reason: "Synthetic takeover", runId: "synthetic-run", createdAt: "2026-10-06T00:00:00Z", amountUsd: null, costUsd: 0, payload: {}, artifact: null } };
   let stateCursor = 0, refCursor = 0, effectCursor = 0, memoCursor = 0;
   const state = () => ({ ...h.session, sessionGeneration: h.session.generation, sessionRevision: h.session.revision,
     _hydrated: true, user: { id: h.session.userId },
@@ -91,7 +91,8 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
           h.appState = fn;
           return { remove: () => { h.appState = undefined; } };
         },
-      }, Platform: { get OS() { return h.os ?? "android"; } }, Alert: { alert: (...args: any[]) => h.alerts.push(args) }, useWindowDimensions: () => ({ fontScale: 1 }) }, { get: (obj: any, k: any) => k in obj ? obj[k] : String(k) });
+      }, Platform: { get Version() { return h.version ?? 34; }, get OS() { return h.os ?? "android"; } }, Alert: { alert: (...args: any[]) => h.alerts.push(args) }, useWindowDimensions: () => ({ fontScale: 1 }) }, { get: (obj: any, k: any) => k in obj ? obj[k] : String(k) });
+      if (name === "expo-local-authentication") return { authenticateAsync: (opts: unknown) => h.authenticate(opts) };
       if (name === "expo-haptics") return { NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" }, notificationAsync: (kind: string) => { h.feedback.push(kind); }, impactAsync() {}, selectionAsync() {} };
       if (name === "expo-router") return { useNavigation: () => navigation, useRouter: () => ({ push: (target: string) => { h.calls.push(["push", target]); }, replace() {} }) };
       if (name.endsWith("/safeOpenUrl")) return { openExternalUrl: (url: string) => h.openUrl(url) };
@@ -129,7 +130,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       }
       return placeholder;
     };
-    runInNewContext("(function(require,module,exports){" + code + "\n})", { console })(requireLocal, mod, mod.exports);
+    runInNewContext("(function(require,module,exports){" + code + "\n})", { console, setTimeout, clearTimeout })(requireLocal, mod, mod.exports);
     cache.set(path, mod.exports); return mod.exports;
   }
   const Component = load(file).default;
