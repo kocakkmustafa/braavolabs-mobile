@@ -545,6 +545,7 @@ const messages: Record<string, string> = {
   "runDetail.fallbackKey": "예비 BYOK",
   "runDetail.workspacePayer": "작업 공간",
   "runDetail.onServer": "서버에서 실행 중",
+  "runDetail.onComputer": "컴퓨터 {computer}에서 실행 중입니다. 전원을 켜 두고 절전 모드를 방지하세요.",
   "runDetail.notFound": "실행을 찾을 수 없습니다",
   "runDetail.noSteps": "아직 단계가 없습니다",
   "runDetail.stepLabel": "{n}단계",

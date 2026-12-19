@@ -545,6 +545,7 @@ const messages: Record<string, string> = {
   "runDetail.fallbackKey": "BYOK cadangan",
   "runDetail.workspacePayer": "Ruang kerja",
   "runDetail.onServer": "Berjalan di server",
+  "runDetail.onComputer": "Berjalan di komputer {computer}. Biarkan menyala dan jangan masuk mode tidur.",
   "runDetail.notFound": "Proses tidak ditemukan",
   "runDetail.noSteps": "Belum ada langkah",
   "runDetail.stepLabel": "langkah {n}",
