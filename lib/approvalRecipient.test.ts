@@ -224,3 +224,33 @@ it.each(["device", "key", "hash", "input", "user", "expiry", "surface", "recheck
   if (fault === "revoked") controller.abort();
   expect(await change()).toBeNull();
 });
+
+it("pins nonce and action identity even when the displayed step is unchanged", async () => {
+  const value = await review();
+  const fetchReview = async () => {
+    reply(recipient);
+    reply(value);
+    reply(recipient);
+    return (await change())!;
+  };
+  const initial = await fetchReview();
+  value.fields.nonce = "b".repeat(32);
+  const altered = await fetchReview();
+  expect(altered.text).toBe(initial.text);
+  expect(altered.binding).not.toBe(initial.binding);
+  value.fields.actionId = "d189dfc2-da00-4475-ba9f-34776bcc77e4";
+  expect((await fetchReview()).binding).not.toBe(altered.binding);
+});
+
+it("rejects an enrollment change during the authenticated read", async () => {
+  const value = await review();
+  reply(recipient);
+  reply(value);
+  reply(recipient);
+  let keyId = "k";
+  const session = { ...phone, credential: () => ({ deviceId: "d", keyId }) };
+  expect(await readPairedChange(pairedId, owner, api, session, current, async body => {
+    keyId = "replacement";
+    return digest(body);
+  })).toBeNull();
+});

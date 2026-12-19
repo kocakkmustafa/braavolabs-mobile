@@ -73,7 +73,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         });
         void read().then(review => {
           if (!current()) return;
-          if (!review || decisions.settled.has(id) || review.expiresAtMs <= Date.now()) return setResult("missing");
+          if (!review || decisions.settled.has(id) || review.expiresAtMs <= Date.now()) return revoke();
           if (pin?.tap !== tap) pin = { tap, binding: review.binding, rejected: false };
           if (pin.rejected || pin.binding !== review.binding) {
             pin.rejected = true;
@@ -114,7 +114,11 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       clear();
       setResult("missing");
     });
-    const revoke = () => { clear(); setResult("missing"); };
+    const revoke = () => {
+      if (pin?.tap === tap) pin.rejected = true;
+      clear();
+      setResult("missing");
+    };
     phone.signal.addEventListener("abort", revoke);
     const sub = AppState.addEventListener("change", state => state === "active" ? load() : clear());
     if (AppState.currentState === "active") load();

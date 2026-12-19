@@ -162,6 +162,11 @@ it.each(["stalled", "changed"])("clears paired data on %s renewal", async fault 
     expect(ui.read).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(fault === "changed" ? 5000 : 10000);
     expect(render().props.children).toBe("common.linkFailed");
+    ui.paired.mockResolvedValueOnce(snapshot);
+    ui.change("background");
+    ui.change("active");
+    await Promise.resolve();
+    expect(render().props.children).toBe("common.linkFailed");
     leave();
   } finally {
     ui.id = "a";

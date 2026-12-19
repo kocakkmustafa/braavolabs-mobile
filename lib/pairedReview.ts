@@ -66,7 +66,11 @@ export async function readPairedChange(id: string, owner: AuthSessionSnapshot, a
       again.companyId !== scope.companyId || f.expiresAtMs <= Date.now()) return null;
   // Only show data from the verified bytes. Escape directional controls and invisible separators.
   const { toolName, amountUsd, input } = JSON.parse(body);
-  const text = JSON.stringify({ reviewOnly: true, surface: data.surface, companyId: scope.companyId, pipelineId: scope.pipelineId, runId: scope.runId, approvalId: id, actionId: f.actionId, toolName, amountUsd, input }, null, 2)
+  const text = JSON.stringify({
+    reviewOnly: true, snapshot: "At request time", surface: data.surface,
+    companyId: scope.companyId, pipelineId: scope.pipelineId, runId: scope.runId,
+    approvalId: id, actionId: f.actionId, toolName, amountUsd, input,
+  }, null, 2)
     .replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
   return { text, expiresAtMs: f.expiresAtMs, binding };
 }
