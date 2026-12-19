@@ -20,13 +20,27 @@ function canonical(value: unknown, depth = 0): string {
     JSON.stringify(key) + ":" + canonical((value as Record<string, unknown>)[key], depth + 1)).join(",") + "}";
 }
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+function step(input: unknown) {
+  return record(input, "gate stepIndex name agentRole tool risk configDigest") &&
+    input.gate === "step" && input.stepIndex === 0 &&
+    [input.name, input.agentRole].every(v => typeof v === "string" && v.trim()) &&
+    [input.tool, input.risk].every(v => v === null || typeof v === "string") &&
+    typeof input.configDigest === "string" && /^[0-9a-f]{64}$/.test(input.configDigest);
+}
+
 export async function readPairedChange(id: string, owner: AuthSessionSnapshot, api: Reads,
   phone: PhoneSession, current: () => boolean, digest: (text: string) => Promise<string>) {
   const handle = phone.handle();
   const credential = phone.credential?.();
   if (!credential) return null;
-  const live = () => current() && phoneMatches(phone, owner) && phone.handle() === handle;
-  if (!/^p16_[a-f0-9-]{36}$/.test(id) || !owner.token || !handle || !live()) return null;
+  const { deviceId, keyId } = credential;
+  const live = () => {
+    const now = phone.credential?.();
+    return current() && phoneMatches(phone, owner) && phone.handle() === handle &&
+      now?.deviceId === deviceId && now.keyId === keyId;
+  };
+  if (!id.startsWith("p16_") || !uuid.test(id.slice(4)) || !owner.token || !handle || !live()) return null;
   const scope = await verifyRecipient(id, owner, api, phone, live);
   if (!scope || !live()) return null;
   const data = await api.pairedReview(owner.token, id, handle, phone.signal);
@@ -35,21 +49,28 @@ export async function readPairedChange(id: string, owner: AuthSessionSnapshot, a
       (data.surface !== "cli" && data.surface !== "desktop")) return null;
   const { fields: f, action } = data;
   if (!record(f, "actionHash actionId approvalId deviceId expiresAtMs keyId nonce runId sessionId tenantId userId") ||
-      f.deviceId !== credential.deviceId || f.keyId !== credential.keyId || f.approvalId !== id || f.runId !== scope.runId || f.tenantId !== owner.tenantId || f.userId !== owner.userId ||
+      f.deviceId !== deviceId || f.keyId !== keyId || f.approvalId !== id || f.runId !== scope.runId || f.tenantId !== owner.tenantId || f.userId !== owner.userId ||
       ![f.sessionId, f.deviceId, f.keyId, f.actionId].every(v => typeof v === "string" && /^[A-Za-z0-9_:-]{1,200}$/.test(v)) ||
       typeof f.nonce !== "string" || !/^[A-Za-z0-9_-]{32}$/.test(f.nonce) ||
       typeof f.expiresAtMs !== "number" || !Number.isSafeInteger(f.expiresAtMs) || f.expiresAtMs <= Date.now() ||
-      !record(action, "amountUsd input toolName") || typeof action.toolName !== "string" || !action.toolName.trim() ||
-      !(action.amountUsd === null || (typeof action.amountUsd === "number" && action.amountUsd >= 0 &&
-        Number(action.amountUsd.toFixed(2)) === action.amountUsd))) return null;
+      f.expiresAtMs > Date.now() + 300000 || !scope.runId.startsWith("pr16_") ||
+      !uuid.test(scope.runId.slice(5)) || typeof f.actionId !== "string" || !uuid.test(f.actionId) ||
+      !record(action, "amountUsd input toolName") || action.toolName !== "pipeline.step.review.v1" ||
+      action.amountUsd !== null || !step(action.input)) return null;
   const body = canonical({ v: 1, tenantId: f.tenantId, runId: f.runId, type: "SPEND", ...action });
   if (body.length > 16384 || f.actionHash !== "v1:" + await digest(body) || !live()) return null;
+  // Local comparison only. No signature, receipt or execution authority.
+  const binding = await digest(canonical(data));
   const again = await verifyRecipient(id, owner, api, phone, live);
   if (!live() || again?.runId !== scope.runId || again.pipelineId !== scope.pipelineId ||
       again.companyId !== scope.companyId || f.expiresAtMs <= Date.now()) return null;
   // Only show data from the verified bytes. Escape directional controls and invisible separators.
   const { toolName, amountUsd, input } = JSON.parse(body);
-  const text = JSON.stringify({ surface: data.surface, toolName, amountUsd, input }, null, 2)
+  const text = JSON.stringify({
+    reviewOnly: true, snapshot: "At request time", surface: data.surface,
+    companyId: scope.companyId, pipelineId: scope.pipelineId, runId: scope.runId,
+    approvalId: id, actionId: f.actionId, toolName, amountUsd, input,
+  }, null, 2)
     .replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-  return { text, expiresAtMs: f.expiresAtMs, scope };
+  return { text, expiresAtMs: f.expiresAtMs, binding };
 }

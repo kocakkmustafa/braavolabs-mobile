@@ -31,6 +31,10 @@ export default function ApprovalRoute() {
   return <Target phone={phone} key={tap} id={id} tap={tap} owner={owner} />;
 }
 
+// Only the most recent authenticated tap can be current. Retain its pin
+// across blur, background and remount, without retaining the snapshot.
+let pin: { tap: string; binding: string; rejected: boolean } | undefined;
+
 function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; tap: string; owner: ReturnType<typeof getAuthSessionSnapshot> }) {
   const { colors } = useTheme();
   const t = useT();
@@ -63,12 +67,20 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       const current = () => ticket === visit && phoneMatches(phone, owner) && AppState.currentState === "active" &&
         matchesApprovalTap(id, owner, tap) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token;
       if (id.startsWith("p16_")) {
-        void readPairedChange(id, owner, api, phone, current, async body => {
+        if (pin?.tap === tap && pin.rejected) return revoke();
+        expiry = setTimeout(revoke, 10000);
+        const read = () => readPairedChange(id, owner, api, phone, current, async body => {
           const crypto = await import("expo-crypto");
           return crypto.digestStringAsync(crypto.CryptoDigestAlgorithm.SHA256, body);
-        }).then(review => {
-          if (!current()) return;
-          if (!review || decisions.settled.has(id) || review.expiresAtMs <= Date.now()) return setResult("missing");
+        });
+        void read().then(review => {
+          if (ticket !== visit) return;
+          if (!current() || !review || decisions.settled.has(id) || review.expiresAtMs <= Date.now()) return revoke();
+          if (pin?.tap !== tap) pin = { tap, binding: review.binding, rejected: false };
+          if (pin.rejected || pin.binding !== review.binding) {
+            pin.rejected = true;
+            return revoke();
+          }
           setChange(review.text);
           const renew = () => {
             if (ticket !== visit) return;
@@ -76,15 +88,17 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             clearTimeout(expiry);
             expiry = setTimeout(revoke, Math.min(10000, review.expiresAtMs - Date.now()));
             renewal = setTimeout(async () => {
-              const next = await verifyRecipient(id, owner, api, phone, current);
+              const next = await read().catch(() => null);
               if (ticket !== visit) return;
-              if (!next || next.runId !== review.scope.runId || next.pipelineId !== review.scope.pipelineId ||
-                  next.companyId !== review.scope.companyId) return revoke();
+              if (!current() || !next || next.binding !== review.binding || pin?.tap !== tap || pin.rejected) {
+                if (pin?.tap === tap) pin.rejected = true;
+                return revoke();
+              }
               renew();
             }, 5000);
           };
           renew();
-        }).catch(() => { if (current()) setResult("error"); });
+        }).catch(() => { if (ticket === visit) revoke(); });
         return;
       }
       void readRecipientTarget(id, owner, api, phone, current).then(row => {
@@ -102,7 +116,13 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       clear();
       setResult("missing");
     });
-    const revoke = () => { clear(); setResult("missing"); };
+    const revoke = () => {
+      if (id.startsWith("p16_") && matchesApprovalTap(id, owner, tap)) {
+        pin = { tap, binding: "", rejected: true };
+      }
+      clear();
+      setResult("missing");
+    };
     phone.signal.addEventListener("abort", revoke);
     const sub = AppState.addEventListener("change", state => state === "active" ? load() : clear());
     if (AppState.currentState === "active") load();

@@ -8,7 +8,7 @@ const ui = vi.hoisted(() => ({
   owner: { userId: "u", tenantId: "t", generation: 1, token: "synthetic" },
   decisions: null as unknown as ReturnType<typeof createTabDecisions>,
   phone: null as import("./approvalRecipient").PhoneSession | null,
-  lifetime: new AbortController(), verify: vi.fn(), read: vi.fn(), push: vi.fn(), state: [] as unknown[], index: 0,
+  lifetime: new AbortController(), paired: vi.fn(), verify: vi.fn(), read: vi.fn(), push: vi.fn(), state: [] as unknown[], index: 0,
   visible: { current: null }, focus: () => () => {}, change: (_: string) => {},
 }));
 vi.mock("react", () => ({
@@ -146,25 +146,49 @@ it.each(["allowed", "denied", "replaced", "revoked", "settled", "blur", "account
     leave();
   });
 
-vi.mock("./pairedReview", () => ({ readPairedChange: async () => ({
-  text: "verified change", expiresAtMs: Date.now() + 60000, scope: { runId: "r", pipelineId: "p", companyId: "c" },
-}) }));
-it("shows paired data without legacy actions and clears it if renewal stalls", async () => {
+vi.mock("./pairedReview", () => ({ readPairedChange: ui.paired }));
+it.each(["stalled", "changed"])("clears paired data on %s renewal", async fault => {
   vi.useFakeTimers();
   try {
     ui.id = "p16_" + "a".repeat(36);
     ui.tap = bindApprovalTap(ui.id, ui.owner);
-    ui.verify.mockReturnValue(new Promise(() => {}));
+    const snapshot = { text: "verified change", expiresAtMs: Date.now() + 60000, binding: "original" };
+    ui.paired.mockReset().mockResolvedValueOnce(snapshot).mockReturnValue(fault === "stalled"
+      ? new Promise(() => {}) : Promise.resolve({ ...snapshot, binding: "different" }));
     render();
     const leave = ui.focus();
     await Promise.resolve();
     expect(render().props.children).toBe("verified change");
     expect(ui.read).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(10000);
+    await vi.advanceTimersByTimeAsync(fault === "changed" ? 5000 : 10000);
+    expect(render().props.children).toBe("common.linkFailed");
+    ui.paired.mockResolvedValueOnce(snapshot);
+    ui.change("background");
+    ui.change("active");
+    await Promise.resolve();
     expect(render().props.children).toBe("common.linkFailed");
     leave();
   } finally {
     ui.id = "a";
     vi.useRealTimers();
+  }
+});
+
+it("does not reopen an initially unverified attempt on foreground", async () => {
+  try {
+    ui.id = "p16_" + "b".repeat(36);
+    ui.tap = bindApprovalTap(ui.id, ui.owner);
+    ui.paired.mockReset().mockResolvedValueOnce(null);
+    render();
+    const leave = ui.focus();
+    await Promise.resolve();
+    ui.change("background");
+    ui.change("active");
+    await Promise.resolve();
+    expect(ui.paired).toHaveBeenCalledTimes(1);
+    expect(render().props.children).toBe("common.linkFailed");
+    leave();
+  } finally {
+    ui.id = "a";
   }
 });
