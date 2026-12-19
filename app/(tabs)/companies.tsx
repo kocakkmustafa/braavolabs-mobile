@@ -161,7 +161,8 @@ export default function CompaniesScreen() {
   const [result, setResult] = useState<{ job: Job; value: Awaited<ReturnType<typeof inspectSchedule>> } | null>(null);
   const clearInspection = useCallback(() => {
     inspection.current++;
-    clearTimeout(timer.current);
+    if (timer.current !== undefined) clearTimeout(timer.current);
+    timer.current = undefined;
     setResult(null);
   }, []);
   const inspect = async (job: Job) => {
