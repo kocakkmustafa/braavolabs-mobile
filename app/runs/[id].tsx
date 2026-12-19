@@ -1,3 +1,4 @@
+import { RunChat } from "../../components/RunChat";
 import { observedSources, RUN_COST_ATTRIBUTION } from "../../lib/costSources";
 import type { ThemeColors } from "../../lib/palette";
 import { announceCommand } from "../../lib/announceCommand";
@@ -848,6 +849,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           />
         }
       >
+        {token && run && run.id === id && <RunChat id={run.id} />}
         {canStop ? (
           <Button
             onPress={confirmStop}
