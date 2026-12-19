@@ -7,12 +7,12 @@ import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../..
 import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
-import { api, isCanonicalPaidPlan, type Company, type Pipeline, type UserMe } from "../../lib/api";
+import { apiFetch, RUN_LOCATION, api, isCanonicalPaidPlan, type Company, type Pipeline, type UserMe } from "../../lib/api";
 import { radii } from "../../lib/theme";
 import { timeAgo, timeUntil } from "../../lib/timeAgo";
 import { confirmedFailurePauses, describeJob, SHOW_SCHEDULE_FAILURE_PAUSE } from "../../lib/pipelines";
 import { useFocusPoll } from "../../lib/useFocusPoll";
-import { scheduleDisclosure, serverSchedule } from "../../lib/scheduleDisclosure";
+import { inspectSchedule, locationLabel, SCHEDULE_LOCATION, scheduleDisclosure, serverSchedule } from "../../lib/scheduleDisclosure";
 import { getLocale, useT } from "../../lib/i18n";
 import { CompanyBuilder } from "../../components/CompanyBuilder";
 import { Header } from "../../components/Header";
@@ -154,20 +154,47 @@ export default function CompaniesScreen() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
 
+  const observe = SCHEDULE_LOCATION && RUN_LOCATION && process.env.EXPO_PUBLIC_MOCK !== "1";
+  const offline = useAppStore(s => s.offlineMode);
+  const inspection = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [result, setResult] = useState<{ job: Job; value: Awaited<ReturnType<typeof inspectSchedule>> } | null>(null);
+  const clearInspection = useCallback(() => {
+    inspection.current++;
+    clearTimeout(timer.current);
+    setResult(null);
+  }, []);
+  const inspect = async (job: Job) => {
+    if (!observe || !token || offline) return;
+    clearInspection();
+    const seq = inspection.current;
+    const owner = getAuthSessionSnapshot();
+    const current = () => seq === inspection.current && navigation.isFocused() &&
+      AppState.currentState === "active" && owner.token === token && isAuthSessionCurrent(owner);
+    const value = await inspectSchedule(job, path => apiFetch(path, { token, cache: "no-store", redirect: "error", expectedStatus: 200 }), current);
+    if (!current()) return;
+    setResult({ job, value });
+    if (value) timer.current = setTimeout(() => {
+      if (seq === inspection.current) clearInspection();
+    }, Math.max(0, value.until - Date.now()));
+  };
+
   const loadSeq = useRef(0);
   useLayoutEffect(() => {
-    if (!SHOW_SCHEDULE_FAILURE_PAUSE) return;
+    if (!SHOW_SCHEDULE_FAILURE_PAUSE && !observe) return;
     const invalidate = () => {
+      clearInspection();
       loadSeq.current++;
       setFailurePauses(null);
     };
     const off = navigation.addListener("blur", invalidate);
     const sub = AppState.addEventListener("change", state => { if (state !== "active") invalidate(); });
     return () => { off(); sub.remove(); invalidate(); setPipelines([]); };
-  }, [navigation, token, generation, tenantId, userId]);
+  }, [navigation, token, generation, tenantId, userId, observe, offline, clearInspection]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!token) return;
+    if (observe) clearInspection();
     const seq = ++loadSeq.current;
     const owner = getAuthSessionSnapshot();
     if (SHOW_SCHEDULE_FAILURE_PAUSE) setFailurePauses(null);
@@ -247,7 +274,7 @@ export default function CompaniesScreen() {
     } finally {
       if (seq === loadSeq.current) setLoaded(true);
     }
-  }, [token, updateLinkContext, navigation]);
+  }, [token, updateLinkContext, navigation, observe, clearInspection]);
 
   useFocusPoll(load, { intervalMs: 30000 });
 
@@ -303,6 +330,9 @@ export default function CompaniesScreen() {
           />
         }
       >
+        {observe && offline && (
+          <Text style={{ color: colors.textMuted }}>{locationLabel(getLocale(), null, true)}</Text>
+        )}
         {/* Offline with cached workspaces still on screen — slim stale banner */}
         {loaded && loadError && companies.length > 0 && (
           <StaleBanner onRetry={onRefresh} />
@@ -425,6 +455,16 @@ export default function CompaniesScreen() {
                         <Text numberOfLines={1} style={{ fontSize: 14, color: colors.textPrimary, fontFamily: "Inter_400Regular" }}>
                           {pl.name}
                         </Text>
+                        {observe && !offline && pl.serverDispatch && due && !loadError && (
+                          <Pressable accessibilityRole="button" disabled={offline} onPress={() => inspect(pl)}>
+                            <Text style={{ color: colors.textPrimary }}>
+                              {getLocale() === "tr" ? "Çalışma yerini kontrol et" : "Check run location"}
+                            </Text>
+                            <Text style={{ color: colors.textMuted }}>
+                              {locationLabel(getLocale(), result?.job === pl ? result.value : null, offline)}
+                            </Text>
+                          </Pressable>
+                        )}
                         {pl.serverDispatch && due && (
                           <Text style={{ fontSize: 12, color: colors.textMuted }}>
                             {scheduleDisclosure(getLocale())}
