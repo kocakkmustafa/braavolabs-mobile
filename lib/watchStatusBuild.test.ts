@@ -46,7 +46,7 @@ it.each([false, true])("embeds exactly one read-only Watch companion with Live A
     expect(host.dependencies).toHaveLength(targets.length - 1);
     expect(readFileSync(join(dir, "BraavoWatch/BraavoWatch-Info.plist"), "utf8")).toContain(app.ios.bundleIdentifier);
     const strings = JSON.parse(readFileSync(join(dir, "BraavoWatch/Localizable.xcstrings"), "utf8"));
-    for (const key of ["active", "pending", "unavailable"]) {
+    for (const key of ["active", "pending", "unavailable", "review", "phoneOnly"]) {
       for (const locale of SUPPORTED_LOCALES) expect(strings.strings[key].localizations[locale].stringUnit.value).toBeTruthy();
     }
   } finally {

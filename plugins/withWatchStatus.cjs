@@ -12,7 +12,7 @@ function configure(project, config, ios) {
   }
   const labels = require("../native/watch-status/labels.json");
   const strings = {};
-  for (const [index, key] of ["active", "pending", "unavailable"].entries()) {
+  for (const [index, key] of ["active", "pending", "unavailable", "review", "phoneOnly"].entries()) {
     const localizations = {};
     for (const [locale, values] of Object.entries(labels)) {
       localizations[locale] = { stringUnit: { state: "translated", value: values[index] } };

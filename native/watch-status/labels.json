@@ -2,71 +2,99 @@
   "en": [
     "Active runs",
     "Pending approvals",
-    "Open the dashboard on iPhone and enable Watch sharing."
+    "Open the dashboard on iPhone and enable Watch sharing.",
+    "Check on iPhone",
+    "Open the request on your iPhone dashboard to approve or reject it. No decision was sent."
   ],
   "tr": [
     "Aktif çalıştırmalar",
     "Bekleyen onaylar",
-    "iPhone’da ana ekranı açıp Watch paylaşımını etkinleştir."
+    "iPhone’da ana ekranı açıp Watch paylaşımını etkinleştir.",
+    "iPhone’da incele",
+    "Onaylamak veya reddetmek için iPhone’da Braavolabs panosundan isteği aç. Karar gönderilmedi."
   ],
   "es-419": [
     "Ejecuciones activas",
     "Aprobaciones pendientes",
-    "Abre el panel en tu iPhone y activa el uso compartido con el Watch."
+    "Abre el panel en tu iPhone y activa el uso compartido con el Watch.",
+    "Revisar en el iPhone",
+    "Abre la solicitud en el panel del iPhone para aprobarla o rechazarla. No se envió ninguna decisión."
   ],
   "de": [
     "Aktive Läufe",
     "Offene Freigaben",
-    "Öffne das Dashboard auf dem iPhone und aktiviere die Watch-Freigabe."
+    "Öffne das Dashboard auf dem iPhone und aktiviere die Watch-Freigabe.",
+    "Auf dem iPhone prüfen",
+    "Öffne die Anfrage im iPhone-Dashboard, um sie anzunehmen oder abzulehnen. Keine Entscheidung gesendet."
   ],
   "fr": [
     "Exécutions actives",
     "Approbations en attente",
-    "Ouvrez le tableau de bord sur iPhone et activez le partage avec la Watch."
+    "Ouvrez le tableau de bord sur iPhone et activez le partage avec la Watch.",
+    "Examiner sur iPhone",
+    "Ouvrez la demande dans le tableau de bord sur iPhone pour l’accepter ou la refuser. Aucune décision envoyée."
   ],
   "ar": [
     "عمليات التشغيل النشطة",
     "الموافقات المعلقة",
-    "افتح لوحة المعلومات على iPhone وفعّل المشاركة مع الساعة."
+    "افتح لوحة المعلومات على iPhone وفعّل المشاركة مع الساعة.",
+    "مراجعة على iPhone",
+    "افتح الطلب في لوحة التحكم على iPhone للموافقة أو الرفض. لم يُرسل أي قرار."
   ],
   "pt-BR": [
     "Execuções ativas",
     "Aprovações pendentes",
-    "Abra o painel no iPhone e ative o compartilhamento com o Watch."
+    "Abra o painel no iPhone e ative o compartilhamento com o Watch.",
+    "Revisar no iPhone",
+    "Abra a solicitação no painel do iPhone para aprovar ou recusar. Nenhuma decisão foi enviada."
   ],
   "ja": [
     "アクティブな実行",
     "承認待ち",
-    "iPhoneでダッシュボードを開き、Watchとの共有をオンにしてください。"
+    "iPhoneでダッシュボードを開き、Watchとの共有をオンにしてください。",
+    "iPhoneで確認",
+    "iPhoneのダッシュボードでリクエストを開いて承認または拒否してください。回答は送信されていません。"
   ],
   "it": [
     "Esecuzioni attive",
     "Approvazioni in attesa",
-    "Apri la dashboard su iPhone e attiva la condivisione con Watch."
+    "Apri la dashboard su iPhone e attiva la condivisione con Watch.",
+    "Verifica su iPhone",
+    "Apri la richiesta nella dashboard su iPhone per approvarla o rifiutarla. Nessuna decisione inviata."
   ],
   "ko": [
     "활성 실행",
     "대기 중인 승인",
-    "iPhone에서 대시보드를 열고 Watch 공유를 켜세요."
+    "iPhone에서 대시보드를 열고 Watch 공유를 켜세요.",
+    "iPhone에서 검토",
+    "iPhone 대시보드에서 요청을 열어 승인하거나 거절하세요. 결정은 전송되지 않았습니다."
   ],
   "id": [
     "Proses aktif",
     "Persetujuan tertunda",
-    "Buka dasbor di iPhone dan aktifkan berbagi dengan Watch."
+    "Buka dasbor di iPhone dan aktifkan berbagi dengan Watch.",
+    "Tinjau di iPhone",
+    "Buka permintaan di dasbor iPhone untuk menyetujui atau menolak. Belum ada keputusan yang dikirim."
   ],
   "pl": [
     "Aktywne uruchomienia",
     "Oczekujące zatwierdzenia",
-    "Otwórz panel na iPhonie i włącz udostępnianie na zegarku."
+    "Otwórz panel na iPhonie i włącz udostępnianie na zegarku.",
+    "Sprawdź na iPhonie",
+    "Otwórz prośbę w panelu na iPhonie, aby ją zatwierdzić lub odrzucić. Nie wysłano decyzji."
   ],
   "hi": [
     "सक्रिय रन",
     "लंबित मंज़ूरियाँ",
-    "iPhone पर डैशबोर्ड खोलें और Watch के साथ शेयर करना चालू करें।"
+    "iPhone पर डैशबोर्ड खोलें और Watch के साथ शेयर करना चालू करें।",
+    "iPhone पर देखें",
+    "स्वीकार या अस्वीकार करने के लिए iPhone के डैशबोर्ड में अनुरोध खोलें। कोई निर्णय नहीं भेजा गया।"
   ],
   "zh-Hans": [
     "活跃运行",
     "待审批",
-    "在 iPhone 上打开仪表盘并启用手表共享。"
+    "在 iPhone 上打开仪表盘并启用手表共享。",
+    "在 iPhone 上查看",
+    "请在 iPhone 的仪表板上打开请求以批准或拒绝。尚未发送任何决定。"
   ]
 }
