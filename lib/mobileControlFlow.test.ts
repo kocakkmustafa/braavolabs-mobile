@@ -1,3 +1,4 @@
+import { runSpend } from "./runSpend";
 import { computerLocation } from "./computerLocation";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import { observedSources } from "./costSources";
@@ -132,7 +133,7 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
       load = fn; pollEnabled = opts.enabled ?? true;
       return { refresh: () => fn().catch(() => {}) };
     },
-    observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
+    runSpend, observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
     computerLocation, RUN_LOCATION: opts.location ?? false,
     phoneMatches, useApprovalPhone: () => opts.phone ?? null,
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
@@ -1711,4 +1712,27 @@ describe("MOB-04 computer assignment", () => {
       expect(visible()).toBe(false);
     } finally { f.unmount(); vi.useRealTimers(); }
   });
+});
+
+it("reads settled run details through polling and ignores late account responses", async () => {
+  const f = fixture("run");
+  const models = [{ model: "m", microUsd: "17" }];
+  const agent = { agentId: "a", calls: 1, microUsd: "17", models };
+  const settled = { version: "job-agent-cost.v1", runId: run.id, status: "matched",
+    totalMicroUsd: "17", calls: 1, agents: [agent], models };
+  const usage = { version: "run-receipts.v1", operation: "replace", runId: run.id, session: null,
+    status: "partial", pending: 1, cancelled: 0, revision: 3, settled };
+  const poll = async (receiptUsage: unknown) => {
+    fetcher.mockResolvedValueOnce(ok({ ...run, costUsd: 90, receiptUsage }));
+    await f.load();
+    return f.rerender().filter(n => n.props.selectable && String(n.children).includes("USD"));
+  };
+  for (const data of [usage, { ...usage, settled: { ...settled, tokens: null } }]) {
+    expect((await poll(data)).map(n => n.children)).toEqual([["USD 0.000017\n• a  USD 0.000017\n    ↳ m  USD 0.000017"]]);
+  }
+  for (const bad of [undefined, { ...usage, revision: 2, pending: 0 },
+    { ...usage, settled: { ...settled, agents: [agent, agent] } }]) expect(await poll(bad)).toEqual([]);
+  const late = poll(usage);
+  f.session.generation++;
+  expect(await late).toEqual([]);
 });

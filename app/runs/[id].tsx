@@ -1,3 +1,4 @@
+import { runSpend } from "../../lib/runSpend";
 import { RunChat } from "../../components/RunChat";
 import { observedSources, RUN_COST_ATTRIBUTION } from "../../lib/costSources";
 import type { ThemeColors } from "../../lib/palette";
@@ -407,9 +408,6 @@ function BurnMeterCard({
         ) : (
           <View />
         )}
-        <Text style={{ fontFamily: "Inter_400Regular", fontSize: 10.5, color: colors.textFaint }}>
-          {t("cost.liveNote")}
-        </Text>
       </View>
     </GlassCard>
   );
@@ -444,6 +442,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
 
   const [run, setRun] = useState<RunDetail | null>(null);
+  const readSpend = useRef(runSpend(id));
+  const [settled, setSettled] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [guidance, setGuidance] = useState({ text: "" });
@@ -524,11 +524,13 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
         expiry.current = setTimeout(() => setObservedUntil(0), until - now);
       } else invalidateObservations();
       currentRun.current = r;
+      setSettled(readSpend.current(r));
       setRun(r);
       setLoadError(null);
     } catch (e) {
       if (!valid()) return;
       invalidateObservations();
+      setSettled(null);
       // Keep progress on transient outages. A lost resource or final auth failure
       // retires pending prompts even if a retry later returns the same question.
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
@@ -802,7 +804,6 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       >
         {isRunning ? t("runDetail.runningPrefix") : ""}
         {runIdShort}
-        {cost != null ? ` · ${currency(cost, 4)}` : ""}
       </Text>
     </View>
   ) : null;
@@ -1069,6 +1070,13 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     </Text>
                   </View>
                 ) : null}
+              </GlassCard>
+            ) : null}
+
+            {settled && token && run.id === id ? (
+              <GlassCard>
+                <Text style={{ color: colors.textMuted }}>{t("cost.settled")}</Text>
+                <Text selectable style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{settled}</Text>
               </GlassCard>
             ) : null}
 
