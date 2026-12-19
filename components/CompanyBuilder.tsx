@@ -20,6 +20,8 @@ export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapsho
   const [notice, setNotice] = useState<"retry" | "created">();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  const generation = useRef(0);
+  const rendered = generation.current;
   const visit = useRef<object | null>(null);
   useFocusEffect(useCallback(() => {
     visit.current = {};
@@ -32,11 +34,20 @@ export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapsho
   if (process.env.EXPO_PUBLIC_MOCK === "1") return null;
   const ready = draft?.status === "ready";
   const disabled = busy || (!ready && text.trim().length < (draft ? 1 : 10));
+  function discard(close: boolean) {
+    if (pending.current || generation.current !== rendered) return;
+    generation.current++;
+    setOpen(!close);
+    setDraft(undefined);
+    setNotice(undefined);
+    setText("");
+  }
   async function submit() {
     const key = visit.current;
     const current = () => key !== null && visit.current === key && AppState.currentState === "active" &&
       isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token;
-    if (pending.current || disabled || !owner.token || !current()) return;
+    if (generation.current !== rendered || pending.current || disabled || !owner.token || !current()) return;
+    generation.current++;
     pending.current = true;
     setBusy(true);
     setNotice(undefined);
@@ -68,19 +79,22 @@ export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapsho
         <Text style={style}>{draft.companySpec.description}</Text>
         {draft.companySpec.agents.map((agent, i) =>
           <Text key={i} style={style}>{[agent.name, ...agent.tools].join(" · ")}</Text>)}
-        {draft.companySpec.pipelines.map(({ name, trigger, schedulePreview: p }, i) =>
+        {draft.companySpec.pipelines.map(({ name, trigger, steps, schedulePreview: p }, i) =>
           <View key={i}>
             <Text style={style}>{name} · {trigger}</Text>
             {p && <Text selectable style={style}>{[p.pattern, next, p.timeZone, p.nextFireLocal, "UTC", p.nextFireAt].join("\n")}</Text>}
+            {[...steps].sort((a, b) => a.order - b.order).map((step, index) =>
+              <Text key={index} selectable style={style}>
+                {`${step.order}. ${step.name} · ${step.agentRole}`}
+              </Text>)}
           </View>)}
       </> : <>
         <Text style={style}>{draft?.message ?? prompt}</Text>
         <Input accessibilityLabel={draft ? answer : prompt} value={text} onChangeText={setText} editable={!busy} />
       </>}
       <Button title={busy ? "…" : ready ? confirm : draft ? answer : preview} disabled={disabled} onPress={submit} />
-      <Button title={t("common.cancel")} disabled={busy} onPress={() => {
-        setOpen(false); setDraft(undefined); setNotice(undefined); setText("");
-      }} />
+      {ready && <Button title={t("approvals.reject")} disabled={busy} onPress={() => discard(false)} />}
+      <Button title={t("common.cancel")} disabled={busy} onPress={() => discard(true)} />
     </>}
   </View>;
 }

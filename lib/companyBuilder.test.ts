@@ -11,7 +11,11 @@ const preview = {
   pattern: "30 3 * * *", timeZone: "Europe/Istanbul",
   nextFireAt: "2099-01-02T00:30:00.000Z", nextFireLocal: "2099-01-02 03:30:00",
 };
-const job = { name: "News", trigger: "SCHEDULED", schedule: preview.pattern, schedulePreview: preview };
+const steps = [
+  { order: 2, name: "Publish", agentRole: "editor" },
+  { order: 1, name: "Research", agentRole: "reporter" },
+];
+const job = { steps, name: "News", trigger: "SCHEDULED", schedule: preview.pattern, schedulePreview: preview };
 const spec = { name: "Paper", description: "News", agents: [], pipelines: [job] };
 const ready = { sessionId, turn: 2, status: "ready" as const, companySpec: spec };
 const confirm = () => advanceBuilder("token", "", current, ready);
@@ -164,5 +168,55 @@ it("abandons a pending confirmation across blur and refocus", async () => {
 it.each(["99 25 * * *", "bad bad bad bad bad", "* * * * */0"])("rejects malformed patterns even when echoed (%s)", async pattern => {
   const invalid = { ...job, schedule: pattern, schedulePreview: { ...preview, pattern } };
   send.mockResolvedValueOnce({ ...ready, companySpec: { ...spec, pipelines: [invalid] } });
+  await expect(advanceBuilder("token", "Daily news", current)).rejects.toThrow();
+});
+
+it("shows each pipeline in runner order without changing the draft sent for review", async () => {
+  const ui = screen();
+  const other = { name: "Archive", trigger: "EVENT", steps: [{ order: 1, name: "Save", agentRole: "archivist" }] };
+  const saved = { ...ready, companySpec: { ...spec, pipelines: [job, other] } };
+  send.mockResolvedValueOnce(structuredClone(saved)).mockResolvedValueOnce(saved)
+    .mockResolvedValueOnce({ sessionId, status: "created", companyId: "ok" });
+  await ui.button("Önizle").onPress();
+  const nodes = ui.render();
+  const confirmIndex = nodes.findIndex(n => n.title === "Onayla ve oluştur");
+  expect(confirmIndex).toBeGreaterThan(0);
+  expect(nodes.slice(0, confirmIndex).filter(n => n.selectable).map(n => n.children)).toEqual([
+    expect.stringContaining(preview.pattern), "1. Research · reporter", "2. Publish · editor", "1. Save · archivist",
+  ]);
+  await nodes[confirmIndex].onPress();
+  expect(send.mock.calls.map(([url]) => url)).toEqual(["/companies/build", path, path + "/confirm"]);
+  expect(ui.onCreated).toHaveBeenCalledTimes(1);
+});
+
+it.each([{ name: "Delete" }, { agentRole: "admin" }, { order: 3 }])("stops before POST on a changed step %j", async change => {
+  const ui = screen();
+  const changed = structuredClone(ready);
+  Object.assign(changed.companySpec.pipelines[0].steps[0], change);
+  send.mockResolvedValueOnce(ready).mockResolvedValueOnce(changed);
+  await ui.button("Önizle").onPress();
+  await ui.button("Onayla ve oluştur").onPress();
+  expect(send.mock.calls.map(([url]) => url)).toEqual(["/companies/build", path]);
+  expect(ui.button("Onayla ve oluştur")).toBeUndefined();
+  expect(ui.onCreated).not.toHaveBeenCalled();
+});
+
+it.each(["approvals.reject", "common.cancel"])("discards locally on %s", async action => {
+  const ui = screen();
+  send.mockResolvedValueOnce(ready);
+  await ui.button("Önizle").onPress();
+  const stale = ui.button("Onayla ve oluştur").onPress;
+  ui.button(action).onPress();
+  await stale();
+  expect(ui.button("Onayla ve oluştur")).toBeUndefined();
+  if (action === "common.cancel") ui.button("Yeni çalışma alanı").onPress();
+  expect(ui.button("Önizle").disabled).toBe(true);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(ui.onCreated).not.toHaveBeenCalled();
+});
+
+it.each([undefined, [], [{ ...steps[0], name: "" }], [{ ...steps[0], agentRole: " " }],
+  [{ ...steps[0], order: "2" }]])("blocks incomplete step previews %j", async invalid => {
+  send.mockResolvedValueOnce({ ...ready, companySpec: { ...spec, pipelines: [{ ...job, steps: invalid }] } });
   await expect(advanceBuilder("token", "Daily news", current)).rejects.toThrow();
 });
