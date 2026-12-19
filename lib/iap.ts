@@ -866,6 +866,7 @@ async function restorePurchasesLocked(
     console.warn("[iap] restore_entitlement_projection_failed");
   }
 
+  checkDispatch?.();
   return {
     effectiveTier,
     manualReviewCases: [...manualReviewCases],

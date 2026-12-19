@@ -822,6 +822,18 @@ describe("additive legacy restore", () => {
     expect(getIapEntitlement).not.toHaveBeenCalled();
   });
 
+  it("drops a projection that arrives after an account change", async () => {
+    let current = true;
+    iapMock.getAvailablePurchases.mockResolvedValueOnce([]);
+    getIapEntitlement.mockImplementationOnce(async () => {
+      current = false;
+      return { effectiveTier: "INDIVIDUAL" };
+    });
+    await expect(restorePurchases("old", "ios", () => {
+      if (!current) throw new Error("account changed");
+    })).rejects.toThrow("account changed");
+  });
+
   it("sorts receipt replay deterministically independent of store order", () => {
     const input = [
       purchase("com.braavolabs.pro.monthly", "tx-b", 20),
