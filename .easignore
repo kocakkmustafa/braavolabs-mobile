@@ -11,3 +11,5 @@ assets/README.md
 *.log
 *.tsbuildinfo
 play-service-account.json
+
+google-services*.json
