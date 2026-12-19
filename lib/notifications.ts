@@ -1,6 +1,7 @@
 import { APPROVAL_PUSH_DETAIL } from "./approvalTarget";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
+import { listenIOSPairing } from "./iosPairing";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 import { api } from "./api";
@@ -170,6 +171,7 @@ let cachedPushTokenVersion = 0;
 export const pairingPush: import("./pushChallenge").PushChallenge = {
   revision: token => cachedPushToken ? acceptedPushRevision(token, cachedPushToken) : null,
   listen(receive) {
+    if (Platform.OS === "ios") return listenIOSPairing(receive);
     const subscription = Notifications.addNotificationReceivedListener(notification => {
       const trigger = notification.request.trigger;
       if (trigger && "type" in trigger && trigger.type === "push") receive(notification.request.content.data);
