@@ -1,3 +1,4 @@
+import { submitReview, type Choice, type VerifiedFields } from "./pairedDecision";
 import type { AuthSessionSnapshot } from "./api";
 import { phoneMatches, verifyRecipient, type PhoneSession } from "./approvalRecipient";
 
@@ -29,7 +30,7 @@ function step(input: unknown) {
     typeof input.configDigest === "string" && /^[0-9a-f]{64}$/.test(input.configDigest);
 }
 
-export async function readPairedChange(id: string, owner: AuthSessionSnapshot, api: Reads,
+async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads,
   phone: PhoneSession, current: () => boolean, digest: (text: string) => Promise<string>) {
   const handle = phone.handle();
   const credential = phone.credential?.();
@@ -72,5 +73,22 @@ export async function readPairedChange(id: string, owner: AuthSessionSnapshot, a
     approvalId: id, actionId: f.actionId, toolName, amountUsd, input,
   }, null, 2)
     .replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-  return { text, expiresAtMs: f.expiresAtMs, binding };
+  return { text, expiresAtMs: f.expiresAtMs, binding, fields: Object.freeze({ ...f }) as VerifiedFields };
+}
+
+export async function readPairedChange(...args: Parameters<typeof verifiedChange>) {
+  const original = await verifiedChange(...args);
+  if (!original) return null;
+  const [id, owner, , phone, current] = args;
+  const { text, expiresAtMs, binding } = original;
+  return {
+    text, expiresAtMs, binding,
+    decide(choice: Choice, visible: () => boolean) {
+      const live = () => visible() && current() && Date.now() < expiresAtMs;
+      return submitReview(id, choice, owner, phone, live, async () => {
+        const fresh = await verifiedChange(...args);
+        return live() && fresh?.binding === binding && fresh.text === text ? fresh.fields : null;
+      });
+    },
+  };
 }

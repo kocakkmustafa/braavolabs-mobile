@@ -26,7 +26,7 @@ vi.mock("react-native", () => ({
   } },
 }));
 vi.mock("expo-router", () => ({
-  Redirect: "Redirect", useNavigation: () => ({}), useRouter: () => ({ push: ui.push }),
+  Redirect: "Redirect", useNavigation: () => ({ isFocused: () => true }), useRouter: () => ({ push: ui.push }),
   useFocusEffect: (fn: typeof ui.focus) => { ui.focus = fn; }, useLocalSearchParams: () => ({ id: ui.id, tap: ui.tap }),
 }));
 vi.mock("./store", () => ({
@@ -64,12 +64,12 @@ beforeEach(() => {
   ui.tap = bindApprovalTap("a", ui.owner);
 });
 
-function render() {
+function render(index = 0) {
   ui.index = 0;
   const target = ApprovalRoute();
   if (target.type === "Redirect") return null;
   const tree = target.type(target.props);
-  return tree.props.children[1].props.children[0];
+  return tree.props.children[1].props.children[index];
 }
 
 it.each([{ userId: "other" }, { tenantId: "other" }, { generation: 2 }, { token: "" }])(
@@ -191,4 +191,27 @@ it("does not reopen an initially unverified attempt on foreground", async () => 
   } finally {
     ui.id = "a";
   }
+});
+
+it("allows only the refocused snapshot to decide and retires both buttons immediately", async () => {
+  ui.id = "p16_" + "c".repeat(36);
+  ui.tap = bindApprovalTap(ui.id, ui.owner);
+  ui.phone = { ...ui.phone!, confirmDecision: vi.fn() };
+  const decide = vi.fn(async (_choice, eligible) => eligible());
+  ui.paired.mockReset().mockResolvedValue({ text: "review", binding: "pin", expiresAtMs: Date.now() + 60000, decide });
+  render();
+  const leave = ui.focus();
+  await Promise.resolve();
+  const stale = render(1).props.children[1];
+  leave();
+  const close = ui.focus();
+  try {
+    await Promise.resolve();
+    await stale.props.onPress();
+    expect(decide).not.toHaveBeenCalled();
+    const [, approve, reject] = render(1).props.children;
+    await Promise.all([reject.props.onPress(), approve.props.onPress()]);
+    expect(decide).toHaveBeenCalledExactlyOnceWith("REJECTED", expect.any(Function));
+    expect(render().props.children).toBe("approvals.rejected");
+  } finally { close(); ui.id = "a"; }
 });

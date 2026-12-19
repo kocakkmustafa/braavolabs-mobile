@@ -11,6 +11,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
   let failedGeneration: number | undefined;
   let pairing = false;
   let enrolled = false;
+  let signer: ProvisionedPhone["confirmDecision"];
   let credential: Readonly<{ deviceId: string; keyId: string }> | null = null;
   let stop: (() => void) | null = null;
   const listeners = new Set<() => void>();
@@ -24,6 +25,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
     failedGeneration = undefined;
     const controller = new AbortController();
     const { signal } = controller;
+
     let secret: string | null = null;
     const started = performance.now();
     // Monotonic time covers a clock rollback. Wall time can only shorten
@@ -38,6 +40,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
     };
     function close() {
       if (signal.aborted) return;
+      signer = undefined;
       secret = null;
       credential = null;
       pairing = enrolled = false;
@@ -68,7 +71,15 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
       // enrollment and the push. Never issue another session from a tap.
       lifetime.removeEventListener("abort", close);
       secret = handle;
-      session = Object.freeze({ userId, tenantId, generation, signal, credential: () => valid() ? credential : null, enrolled: () => enrolled && valid(), active: valid, handle: () => valid() ? secret : null });
+      session = Object.freeze({ userId, tenantId, generation, signal,
+        async confirmDecision(input: string, request: AbortSignal) {
+          if (!valid() || !enrolled || !signer) throw Error("Unavailable");
+          try { return await signer(input, request); }
+          catch {
+            if (session?.signal === signal) close();
+            throw Error("Unavailable");
+          }
+        }, credential: () => valid() ? credential : null, enrolled: () => enrolled && valid(), active: valid, handle: () => valid() ? secret : null });
       notify();
       return true;
     } catch {
@@ -84,7 +95,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
       pairing = true;
       const binding = Object.freeze({ deviceId: key.deviceId, keyId: key.keyId });
       return enrollmentPort(expected, getOwner(), key, () => {
-        if (session === expected && expected.active()) { credential = binding; enrolled = true; notify(); }
+        if (session === expected && expected.active()) { signer = key.confirmDecision; credential = binding; enrolled = true; notify(); }
       }, failed => {
         if (session !== expected) return;
         if (failed && expected.active()) failedGeneration = expected.generation;

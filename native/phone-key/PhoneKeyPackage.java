@@ -101,6 +101,10 @@ public final class PhoneKeyPackage implements ReactPackage {
 
         private boolean consume(String input) {
             String binding = "\"phone:" + id + "\",\"key:" + id + "\"";
+            if (finished) {
+                String prefix = "[\"braavo.signed-approval\",1,\"ES256\"," + scope + "," + binding + ",";
+                return input.startsWith(prefix) && input.substring(prefix.length()).matches("\"[A-Za-z0-9_:-]{1,200}\",\"pr16_[0-9a-f-]{36}\",\"p16_[0-9a-f-]{36}\",\"[0-9a-f-]{36}\",\"v1:[a-f0-9]{64}\",\"[A-Za-z0-9_-]{32}\",[1-9][0-9]{12},\"(APPROVED|REJECTED)\"\\]");
+            }
             String[] fields = input.split("\"", -1);
             if (intent != null && fields.length == 15 && fields[11].matches("[a-f0-9]{64}") && fields[13].matches("[a-f0-9]{64}") &&
                 input.equals("[\"braavo.push-destination\",1,\"ES256\",\"" + intent + "\"," + binding + ",\"" + fields[11] + "\",\"" + fields[13] + "\"]")) {
@@ -108,8 +112,7 @@ public final class PhoneKeyPackage implements ReactPackage {
                 return true;
             }
             if (challenge != null) {
-                finished = true;
-                return input.equals("[\"braavo.device-pairing\",1,\"ES256\"," + scope + ",\"" + challenge + "\"," + binding + ",true]");
+                return finished = input.equals("[\"braavo.device-pairing\",1,\"ES256\"," + scope + ",\"" + challenge + "\"," + binding + ",true]");
             }
             String[] parts = input.split("\"", -1);
             if (parts.length != 15 || !parts[5].matches("[a-f0-9]{64}") || !parts[7].matches("[a-f0-9]{64}")) return false;
@@ -122,8 +125,8 @@ public final class PhoneKeyPackage implements ReactPackage {
 
         @ReactMethod public synchronized void sign(String ticket, String input, String title, String cancel, Callback result) {
             Activity activity = getReactApplicationContext().getCurrentActivity();
-            if (Build.VERSION.SDK_INT < 31 || !ticket.equals(id) || finished || prompt != null ||
-                !resumed(activity) || !activity.hasWindowFocus() || input.length() > 768 || !consume(input)) {
+            if (Build.VERSION.SDK_INT < 31 || !ticket.equals(id) || prompt != null ||
+                !resumed(activity) || !activity.hasWindowFocus() || input.length() > 1152 || !consume(input)) {
                 result.invoke((Object)null);
                 return;
             }

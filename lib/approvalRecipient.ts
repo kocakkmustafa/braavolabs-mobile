@@ -10,6 +10,7 @@ export type PhoneSession = Readonly<{
   generation: number;
   signal: AbortSignal;
   enrolled: () => boolean;
+  confirmDecision?(input: string, signal: AbortSignal): Promise<string>;
   credential?: () => Readonly<{ deviceId: string; keyId: string }> | null;
   active: () => boolean;
   handle: () => string | null;
