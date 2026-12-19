@@ -1,3 +1,4 @@
+import receipts from "./auditReceipt.fixture.json";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, setApiRefreshHook, setAuthSessionAccessor } from "./api";
 import { readRecipientTarget, type PhoneSession } from "./approvalRecipient";
@@ -265,10 +266,16 @@ it.each(["REJECTED", "APPROVED"] as const)("signs the owner session for %s and a
   const session = { ...phone, confirmDecision };
   const reread = vi.fn(async () => fields);
   reply({ success: true, approvalId: pairedId, decision, actionHash: fields.actionHash });
+  reply({ ...receipts.approved, decision, decidedAtMs: Date.now() });
   const submit = () => submitReview(pairedId, decision, owner, session, current, reread);
   expect(await Promise.all([submit(), submit()])).toEqual([true, false]);
   expect(reread).toHaveBeenCalledTimes(2);
-  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledTimes(2);
+  const [lookup, request] = send.mock.calls[1];
+  expect(String(lookup)).toMatch(/\/approvals\/paired\/receipt$/);
+  expect(request).toMatchObject({ method: "POST", cache: "no-store", redirect: "error",
+    body: JSON.stringify({ approvalId: pairedId }), headers: { Authorization: "Bearer synthetic" } });
+  expect(JSON.stringify(request)).not.toContain(handle);
   const [url, options] = send.mock.calls[0];
   expect(String(url)).toMatch(/\/paired\/decide$/);
   expect(options).toMatchObject({ method: "POST", cache: "no-store", redirect: "error",
@@ -298,3 +305,29 @@ it.each(["cancel", "revoked", "expired", "sessionId", "nonce", "deviceId", "lost
   expect(await submit()).toBe(false);
   expect(send).toHaveBeenCalledTimes(sent ? 1 : 0);
 });
+
+it.each(["missing", "unauthorized", "other decision", "late", "extra", "switched", "rotated", "stopped", "lost"])(
+  "does not report an acknowledged decision when receipt is %s", async fault => {
+    const { fields } = await review();
+    let keyId = "k";
+    const session = { ...phone, credential: () => ({ deviceId: "d", keyId }), confirmDecision: async () => "A".repeat(86) };
+    reply({ success: true, approvalId: pairedId, decision: "APPROVED", actionHash: fields.actionHash });
+    const refresh = vi.fn();
+    setApiRefreshHook(refresh);
+    send.mockImplementationOnce(async () => {
+      if (fault === "lost") throw Error();
+      if (fault === "switched") account.generation++;
+      if (fault === "rotated") keyId = "other";
+      if (fault === "stopped") controller.abort();
+      const receipt = { ...receipts.approved, decidedAtMs: Date.now() };
+      if (fault === "other decision") receipt.decision = "REJECTED";
+      if (fault === "late") receipt.decidedAtMs = fields.expiresAtMs;
+      if (fault === "extra") Object.assign(receipt.scope = { ...receipt.scope }, { nonce: "unexpected" });
+      return Response.json(receipt, { status: fault === "missing" ? 404 : fault === "unauthorized" ? 401 : 200 });
+    });
+    const submit = () => submitReview(pairedId, "APPROVED", owner, session, current, async () => fields);
+    expect(await submit()).toBe(false);
+    expect(await submit()).toBe(false);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(refresh).not.toHaveBeenCalled();
+  });

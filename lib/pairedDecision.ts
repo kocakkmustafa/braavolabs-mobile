@@ -1,3 +1,4 @@
+import { parseAuditReceipt } from "./auditReceipt";
 import { apiFetch, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 
@@ -28,7 +29,7 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     if (!fields) return false;
     const payload = { ...fields, decision };
     const { tenantId, userId, deviceId, keyId, sessionId, runId, approvalId, actionId, actionHash, nonce, expiresAtMs } = payload;
-    const valid = () => live() && phone.credential?.()?.deviceId === deviceId && phone.credential?.()?.keyId === keyId &&
+    const valid = () => live() && owner.token === token && phone.credential?.()?.deviceId === deviceId && phone.credential?.()?.keyId === keyId &&
       owner.userId === userId && owner.tenantId === tenantId && approvalId === id && expiresAtMs > Date.now();
     if (!valid()) return false;
     const protocol = "braavo.signed-approval", version = 1, algorithm = "ES256";
@@ -44,7 +45,16 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
       cache: "no-store", redirect: "error", expectedStatus: 200, skipAuthRefresh: true,
       headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
     });
-    return live() && Object.keys(reply).length === 4 && reply.success === true &&
-      reply.actionHash === actionHash && reply.approvalId === id && reply.decision === decision;
+    if (!valid() || Object.keys(reply).length !== 4 || reply.success !== true ||
+        reply.actionHash !== actionHash || reply.approvalId !== id || reply.decision !== decision) return false;
+
+    // Acknowledgement alone is insufficient. Read the immutable #700 projection
+    // in a fresh authorized transaction. No phone secret, local cache or resume.
+    const receipt = parseAuditReceipt(await apiFetch<unknown>("/approvals/paired/receipt", {
+      token, signal: phone.signal, method: "POST", body: JSON.stringify({ approvalId: id }),
+      cache: "no-store", redirect: "error", expectedStatus: 200, skipAuthRefresh: true,
+      headers: { "Cache-Control": "no-store" },
+    }));
+    return valid() && receipt?.decision === decision && receipt.decidedAtMs < expiresAtMs;
   } catch { return false; }
 }
