@@ -24,6 +24,8 @@ const used = new WeakSet<ArtifactGrant>();
 
 export async function openArtifact(grant: ArtifactGrant, card: Card, owner: () => Owner, view: AbortSignal) {
   const { phone, signal, serverNowMs, requestStarted } = grant;
+  let token: Owner["token"];
+  try { token = owner().token; } catch { return null; }
   const e = Object.freeze({ ...grant.expected });
   const references = { ...grant.references };
   const source = { expected: e, signal, serverNowMs, requestStarted, response: null as unknown };
@@ -34,7 +36,7 @@ export async function openArtifact(grant: ArtifactGrant, card: Card, owner: () =
     const session = owner();
     const key = phone.credential?.();
     return !controller.signal.aborted && signals.every(s => !s.aborted) &&
-      phoneMatches(phone, session) && key?.deviceId === e.deviceId && key?.keyId === e.keyId &&
+      session.token === token && phoneMatches(phone, session) && key?.deviceId === e.deviceId && key?.keyId === e.keyId &&
       remaining(source, card, session) > 0;
   }
   try {
@@ -62,6 +64,11 @@ export async function openArtifact(grant: ArtifactGrant, card: Card, owner: () =
           sessionId, runId, approvalId, revision, actionHash, nonce, expiresAtMs, decision]);
         const signature = await grant.confirmES256(input, controller.signal);
         if (!live() || typeof signature !== "string" || !/^[A-Za-z0-9_-]{85}[AQgw]$/.test(signature)) return null;
+        // The producer may have replaced or cancelled the revision during
+        // confirmation. #638 rechecks the cleared draft on every preview
+        // and again under the run lock on decide. Never renew the grant.
+        const response = await grant.post("/artifact-review/v1/preview", { approvalId }, controller.signal);
+        if (!live() || !await verifyPreview({ ...source, response }, card, owner) || !live()) return null;
         const envelope = { protocol, version: 1, algorithm, payload, signature };
         const receipt = await grant.post("/artifact-review/v1/decide", {
           approvalId, confirmation: { version, complete: true, revision, digest, decision, envelope },

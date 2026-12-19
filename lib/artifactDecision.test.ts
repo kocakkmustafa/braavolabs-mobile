@@ -53,20 +53,21 @@ it.each(["APPROVED", "REJECTED"] as const)("signs exact #638 %s bytes once and c
   const bytes = Buffer.from(JSON.stringify([protocol, 1, "ES256", s.tenantId, s.userId, s.deviceId, s.keyId,
     s.sessionId, s.runId, s.approvalId, revision, s.actionHash, s.nonce, s.expiresAtMs, decision]));
   expect(verify("sha256", bytes, { key: f.publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(signature, "base64url"))).toBe(true);
-  expect(f.post.mock.calls[1].slice(0, 2)).toEqual(["/artifact-review/v1/decide", {
+  expect(f.post.mock.calls[2].slice(0, 2)).toEqual(["/artifact-review/v1/decide", {
     approvalId: s.approvalId, confirmation: { version: "artifact-review.v1", complete: true, revision, digest,
       decision, envelope: { protocol, version: 1, algorithm: "ES256", payload: { ...s, decision }, signature } },
   }]);
   expect(await f.open()).toBeNull();
-  expect(f.post).toHaveBeenCalledTimes(2);
+  expect(f.post).toHaveBeenCalledTimes(3);
 });
 
-it.each(["view", "origin", "phone", "session", "card", "signature"])("blocks stale signing on %s", async event => {
+it.each(["view", "origin", "phone", "session", "token", "card", "signature"])("blocks stale signing on %s", async event => {
   const f = setup();
   const review = await f.open();
   if (event === "signature") f.confirmES256.mockResolvedValueOnce("invalid");
   const result = review!.decide("APPROVED");
   if (event === "session") f.session.generation++;
+  if (event === "token") f.session.token = "replacement";
   if (event === "card") f.card.status = "REJECTED";
   if (event === "origin" || event === "phone" || event === "view") f[event].abort();
   expect(await result).toBeNull();
@@ -79,11 +80,12 @@ it.each(["reference", "time", "decision", "transport", "abort"])("never reports 
   if (event === "reference") f.receipt.scope.actionRef = "a".repeat(32);
   if (event === "time") f.receipt.decidedAtMs = fixture.nowMs - 1;
   if (event === "decision") f.receipt.decision = "REJECTED";
+  f.post.mockResolvedValueOnce(f.preview);
   if (event === "transport") f.post.mockRejectedValueOnce(new Error());
   if (event === "abort") f.post.mockImplementationOnce(async () => { f.origin.abort(); return f.receipt; });
   expect(await review!.decide("APPROVED")).toBeNull();
   expect(await review!.decide("APPROVED")).toBeNull();
-  expect(f.post).toHaveBeenCalledTimes(2);
+  expect(f.post).toHaveBeenCalledTimes(3);
 });
 
 it("rejects substituted preview before signing", async () => {
@@ -115,4 +117,34 @@ it("synchronously disables retained press callbacks during signing and after blu
   const next = (await g.open())!;
   g.view.abort();
   expect(next.canSubmit()).toBe(false);
+});
+
+it.each(["cancelled", "revision", "nonce", "text", "reviewOnly", "abort", "offline"])(
+  "withholds the signed SPEC when the second read reports %s", async event => {
+    const f = setup("SPEC");
+    const review = (await f.open())!;
+    const next = structuredClone(f.preview);
+    f.post.mockImplementationOnce(async (_path, _body, _signal) => {
+      if (event === "cancelled") throw Error("denied");
+      if (event === "revision") next.signing.actionId = next.revision = next.signing.approvalId;
+      if (event === "nonce") next.signing.nonce = "a".repeat(32);
+      if (event === "text") next.text += "!";
+      if (event === "reviewOnly") Object.assign(next, { reviewOnly: true });
+      if (event === "abort") f.origin.abort();
+      if (event === "offline") throw Error("offline");
+      return next;
+    });
+    expect(await review.decide("REJECTED")).toBeNull();
+    expect(await review.decide("APPROVED")).toBeNull();
+    expect(f.confirmES256).toHaveBeenCalledTimes(1);
+    expect(f.post.mock.calls.map(([path, body]) => [path, body])).toEqual(
+      Array(2).fill(["/artifact-review/v1/preview", { approvalId: f.card.id }]));
+    if (event === "abort") expect(f.post.mock.calls[1][2].aborted).toBe(true);
+  });
+
+it("denies an unavailable owner before contacting the producer", async () => {
+  const f = setup();
+  const absent = () => { throw Error("closed"); };
+  expect(await openArtifact(f.grant, f.card, absent, f.view.signal)).toBeNull();
+  expect(f.post).not.toHaveBeenCalled();
 });
