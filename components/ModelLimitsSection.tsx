@@ -7,6 +7,7 @@ import {
   type BudgetView, type ModelsOverviewView,
 } from "../lib/modelAuthority";
 import { useTheme } from "../lib/useTheme";
+import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { SectionHead } from "./SectionHead";
 
@@ -20,6 +21,7 @@ export function ModelLimitsSection({ token, companyId }: { token: string; compan
   const { colors } = useTheme();
   const t = useT();
   const [state, setState] = useState<State>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -29,14 +31,14 @@ export function ModelLimitsSection({ token, companyId }: { token: string; compan
         const overview = parseModelsOverview(await api.companyModelsOverview(token, companyId, { signal: controller.signal }));
         // A failed budget read is not fatal: metered models become "unverified" instead of allowed.
         const budget = await api.companySummaryRaw(token, companyId, { signal: controller.signal })
-          .then(raw => parseBudgetView(raw, companyId), () => null);
+          .then(raw => { try { return parseBudgetView(raw, companyId); } catch { return null; } }, () => null);
         if (!controller.signal.aborted) setState({ status: "ready", overview, budget });
       } catch {
         if (!controller.signal.aborted) setState({ status: "error" });
       }
     })();
     return () => controller.abort();
-  }, [token, companyId]);
+  }, [token, companyId, attempt]);
 
   return (
     <View accessibilityLabel={t("modelLimits.title")}>
@@ -44,6 +46,7 @@ export function ModelLimitsSection({ token, companyId }: { token: string; compan
       <GlassCard style={{ marginBottom: 16, gap: 12 }}>
         {state.status === "loading" ? <Text style={{ color: colors.textMuted }}>{t("modelLimits.loading")}</Text> : null}
         {state.status === "error" ? <Text accessibilityRole="alert" style={{ color: colors.warning, lineHeight: 20 }}>{t("modelLimits.loadFailed")}</Text> : null}
+        {state.status === "error" ? <Button variant="ghost" onPress={() => setAttempt(a => a + 1)}>{t("common.retry")}</Button> : null}
         {state.status === "ready" && state.overview.rows.length === 0 ? <Text style={{ color: colors.textMuted }}>{t("modelLimits.empty")}</Text> : null}
         {state.status === "ready" ? state.overview.rows.map(row => {
           const auth = resolveModelAuthority(row, state.budget);

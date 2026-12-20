@@ -24,6 +24,9 @@ describe("resolveModelAuthority (spending policy)", () => {
       expect(resolveModelAuthority(row(), budget(s))).toMatchObject({ key: "metered", usable: true });
     }
   });
+  it("budget limit 0 means paid calls are off", () => {
+    expect(resolveModelAuthority(row(), { state: "ok", limitUsd: 0, spentUsd: 0 })).toMatchObject({ key: "budgetReached", usable: false });
+  });
   it("own key stops at the budget with raise-or-terminate", () => {
     expect(resolveModelAuthority(row(), budget("over"))).toMatchObject({ key: "budgetReached", usable: false, approval: "raise-or-terminate" });
   });
@@ -48,7 +51,7 @@ describe("parsers", () => {
     expect(v.rows[0]).toEqual({ id: "m1", provider: "OLLAMA", source: "local", accessMode: null, costThisMonthUsd: "0.000000", runCountThisMonth: 3 });
   });
   it("rejects bad source, mode, duplicate or unsafe ids and non-objects", () => {
-    expect(() => parseModelsOverview(wire([{ id: "m1", source: "free" }]))).toThrow(ModelAuthorityProtocolError);
+    expect(parseModelsOverview(wire([{ id: "m1", source: "free" }])).rows[0]!.source).toBeNull();
     expect(() => parseModelsOverview(wire([{ id: "m1", source: null, access: { mode: "write" } }]))).toThrow(ModelAuthorityProtocolError);
     expect(() => parseModelsOverview(wire([{ id: "m1" }, { id: "m1" }]))).toThrow(ModelAuthorityProtocolError);
     expect(() => parseModelsOverview(wire([{ id: "a b" }]))).toThrow(ModelAuthorityProtocolError);

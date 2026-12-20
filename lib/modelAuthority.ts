@@ -48,14 +48,15 @@ export function parseModelsOverview(raw: unknown): ModelsOverviewView {
     if (!record(m) || typeof m.id !== "string" || !SAFE_ID.test(m.id) || seen.has(m.id)) throw new ModelAuthorityProtocolError("model id");
     seen.add(m.id);
     const source = m.source === null || m.source === undefined ? null : m.source;
-    if (source !== null && (typeof source !== "string" || !SOURCES.includes(source))) throw new ModelAuthorityProtocolError("source");
+    // An unknown source (e.g. a future one) becomes unverified for that row only; it never hides the other rows.
+    const known = typeof source === "string" && SOURCES.includes(source) ? source : null;
     const access = record(m.access) ? m.access : {};
     const mode = access.mode === undefined ? null : access.mode;
     if (mode !== null && mode !== "read" && mode !== "read_write") throw new ModelAuthorityProtocolError("access mode");
     const provider = typeof m.provider === "string" ? m.provider : null;
     const cost = typeof m.costThisMonthUsd === "string" && /^-?\d+(\.\d+)?$/.test(m.costThisMonthUsd) ? m.costThisMonthUsd : null;
     const runs = typeof m.runCountThisMonth === "number" && Number.isInteger(m.runCountThisMonth) && m.runCountThisMonth >= 0 ? m.runCountThisMonth : null;
-    return { id: m.id, provider, source: source as ModelSource | null, accessMode: mode as AccessMode | null, costThisMonthUsd: cost, runCountThisMonth: runs };
+    return { id: m.id, provider, source: known as ModelSource | null, accessMode: mode as AccessMode | null, costThisMonthUsd: cost, runCountThisMonth: runs };
   });
   return { rows, generatedAt: raw.generatedAt };
 }
@@ -76,7 +77,8 @@ export function resolveModelAuthority(row: ModelRow, budget: BudgetView | null):
   if (row.source === "platform") return make("platformOff", false, "none");
   if (row.source === "byok") {
     if (budget === null) return make("unverified", false, null);
-    if (budget.state === "over") return make("budgetReached", false, "raise-or-terminate");
+    // Limit 0 means paid calls are OFF on the server (never unlimited), even though the summary reports ok/none.
+    if (budget.state === "over" || budget.limitUsd === 0) return make("budgetReached", false, "raise-or-terminate");
     return make("metered", true, null);
   }
   return make("unverified", false, null);
