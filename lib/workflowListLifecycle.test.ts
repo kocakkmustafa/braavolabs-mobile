@@ -6,6 +6,7 @@ import ts from "typescript";
 import { SUPPORTED_LOCALES, setLocale, t, errorMessage, type Locale } from "./i18n";
 import { api as realApi, ApiError, OfflineBlockedError, setApiRefreshHook, setOfflineModeAccessor } from "./api";
 import { getCompanyRunBlockKey } from "./companyLifecycle";
+import { acknowledgedRunId, launchBlockKey } from "./templateLaunch";
 import { withOfflineFallback } from "./offlineFallback";
 
 const native = vi.hoisted(() => ({ alert: vi.fn() }));
@@ -77,7 +78,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
   };
   const fallback = vi.fn(withOfflineFallback);
   const render = runInNewContext(compiled + "\nWorkflowsScreen;", {
-    exports: {}, Fragment: "Fragment", ApiError, getCompanyRunBlockKey,
+    exports: {}, Fragment: "Fragment", ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) =>
       ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: {}, gradients: { brand: ["#111", "#222"] } }),

@@ -6,7 +6,7 @@ import * as Haptics from "expo-haptics";
 import { useNavigation, useRouter } from "expo-router";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, type Pipeline, type Run } from "../../lib/api";
-import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
+import { acknowledgedRunId, launchBlockKey } from "../../lib/templateLaunch";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -246,9 +246,7 @@ function WorkflowsScreen() {
             const fresh = await api.getPipeline(readToken, id);
             const sendToken = useAppStore.getState().token;
             if (!sendToken || !eligible()) return null;
-            const blockKey = fresh?.id === id && fresh.companyId === companyId
-              ? getCompanyRunBlockKey(fresh.company?.status)
-              : "workflowDetail.companyUnavailable";
+            const blockKey = launchBlockKey(fresh, { pipelineId: id, companyId });
             if (blockKey !== null) {
               Alert.alert(t("common.error"), t(blockKey));
               return null;
@@ -256,12 +254,7 @@ function WorkflowsScreen() {
             const run = await api.triggerRun(sendToken, id, undefined, { ...opts, canReplayAfterRefresh: eligible });
             // Same route contract as workflow detail. Never retry a POST
             // just because its acknowledgement was missing or malformed.
-            const runId = run?.id;
-            if (typeof runId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(runId) ||
-              (run.pipelineId !== undefined && run.pipelineId !== id) ||
-              (run.companyId !== undefined && run.companyId !== companyId)) {
-              throw new Error("Invalid run acknowledgement");
-            }
+            const runId = acknowledgedRunId(run, { pipelineId: id, companyId });
             return runId;
           } catch (e) {
             // A late offline error must not open a prompt on another tab.
