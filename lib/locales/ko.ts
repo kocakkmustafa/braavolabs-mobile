@@ -484,7 +484,7 @@ const messages: Record<string, string> = {
   "approvals.consequence.amountUnknown": "금액 알 수 없음",
   "approvals.consequence.approve.resume": "이 실행에 대기 중인 다른 승인이 없다면 실행이 계속될 수 있습니다.",
   "approvals.consequence.approve.external": "연결된 자동화 작업이 시도되고 결과가 에이전트에 전달됩니다. 이 실행에 대기 중인 다른 승인이 없다면 실행이 계속될 수 있습니다.",
-  "approvals.consequence.approve.handoff": "인수인계가 시작됩니다. 시작할 수 없으면(예: 실행이 중지됨) 실행은 실패 상태로 남습니다.",
+  "approvals.consequence.approve.handoff": "인수인계가 시작됩니다. 시작할 수 없으면 실행은 실패 상태로 남습니다.",
   "approvals.consequence.approve.spend": "지출이 허용되며, 이 실행에 대기 중인 다른 승인이 없다면 실행이 계속될 수 있습니다.",
   "approvals.consequence.reject.cancel": "대기 중인 실행이 취소됩니다.",
   "approvals.consequence.reject.handoff": "인수인계가 시작되지 않습니다. 실행은 실패 상태로 남습니다.",

@@ -484,7 +484,7 @@ const ptBR: Record<string, string> = {
   "approvals.consequence.amountUnknown": "Valor desconhecido",
   "approvals.consequence.approve.resume": "A execução pode continuar, a menos que outra aprovação dela ainda esteja em espera.",
   "approvals.consequence.approve.external": "A ação de automação conectada é tentada e o agente é informado do resultado. A execução pode continuar, a menos que outra aprovação dela ainda esteja em espera.",
-  "approvals.consequence.approve.handoff": "A transferência começa. Se não puder começar (por exemplo, a execução foi interrompida), a execução continua como falha.",
+  "approvals.consequence.approve.handoff": "A transferência começa. Se não puder começar, a execução continua como falha.",
   "approvals.consequence.approve.spend": "O gasto é permitido e a execução pode continuar, a menos que outra aprovação dela ainda esteja em espera.",
   "approvals.consequence.reject.cancel": "A execução em espera é cancelada.",
   "approvals.consequence.reject.handoff": "A transferência não começa. A execução continua como falha.",

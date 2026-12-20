@@ -484,7 +484,7 @@ const messages: Record<string, string> = {
   "approvals.consequence.amountUnknown": "राशि अज्ञात",
   "approvals.consequence.approve.resume": "रन जारी रह सकता है, जब तक उस पर कोई और स्वीकृति प्रतीक्षा में न हो।",
   "approvals.consequence.approve.external": "जुड़ी ऑटोमेशन कार्रवाई आज़माई जाती है और नतीजा एजेंट को बताया जाता है। रन जारी रह सकता है, जब तक उस पर कोई और स्वीकृति प्रतीक्षा में न हो।",
-  "approvals.consequence.approve.handoff": "हैंडऑफ़ शुरू होता है। शुरू न हो सके (जैसे रन रोका गया हो) तो रन विफल ही रहता है।",
+  "approvals.consequence.approve.handoff": "हैंडऑफ़ शुरू होता है। शुरू न हो सके तो रन विफल ही रहता है।",
   "approvals.consequence.approve.spend": "खर्च की अनुमति मिलती है और रन जारी रह सकता है, जब तक उस पर कोई और स्वीकृति प्रतीक्षा में न हो।",
   "approvals.consequence.reject.cancel": "प्रतीक्षा कर रहा रन रद्द हो जाता है।",
   "approvals.consequence.reject.handoff": "हैंडऑफ़ शुरू नहीं होता। रन विफल ही रहता है।",

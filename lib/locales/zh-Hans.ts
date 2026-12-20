@@ -484,7 +484,7 @@ const messages: Record<string, string> = {
   "approvals.consequence.amountUnknown": "金额未知",
   "approvals.consequence.approve.resume": "运行可以继续，除非其上还有其他待处理的批准。",
   "approvals.consequence.approve.external": "将尝试执行已连接的自动化操作，并把结果告知代理。运行可以继续，除非其上还有其他待处理的批准。",
-  "approvals.consequence.approve.handoff": "交接开始。如果无法开始（例如运行已停止），运行仍为失败状态。",
+  "approvals.consequence.approve.handoff": "交接开始。如果无法开始，运行仍为失败状态。",
   "approvals.consequence.approve.spend": "允许该笔支出，运行可以继续，除非其上还有其他待处理的批准。",
   "approvals.consequence.reject.cancel": "等待中的运行将被取消。",
   "approvals.consequence.reject.handoff": "交接不会开始。运行仍为失败状态。",

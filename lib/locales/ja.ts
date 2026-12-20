@@ -484,7 +484,7 @@ const ja: Record<string, string> = {
   "approvals.consequence.amountUnknown": "金額不明",
   "approvals.consequence.approve.resume": "この実行に別の承認が待機中でない限り、実行は続行できます。",
   "approvals.consequence.approve.external": "接続された自動化の操作が試行され、結果がエージェントに伝えられます。この実行に別の承認が待機中でない限り、実行は続行できます。",
-  "approvals.consequence.approve.handoff": "引き継ぎが始まります。開始できない場合（例：実行が停止された）、実行は失敗のままです。",
+  "approvals.consequence.approve.handoff": "引き継ぎが始まります。開始できない場合、実行は失敗のままです。",
   "approvals.consequence.approve.spend": "支出が許可されます。この実行に別の承認が待機中でない限り、実行は続行できます。",
   "approvals.consequence.reject.cancel": "待機中の実行はキャンセルされます。",
   "approvals.consequence.reject.handoff": "引き継ぎは始まりません。実行は失敗のままです。",

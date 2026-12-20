@@ -484,7 +484,7 @@ const messages: Record<string, string> = {
   "approvals.consequence.amountUnknown": "Jumlah tidak diketahui",
   "approvals.consequence.approve.resume": "Proses dapat dilanjutkan, kecuali masih ada persetujuan lain yang menunggu pada proses itu.",
   "approvals.consequence.approve.external": "Tindakan otomatisasi yang terhubung dicoba dan hasilnya diberitahukan ke agen. Proses dapat dilanjutkan, kecuali masih ada persetujuan lain yang menunggu pada proses itu.",
-  "approvals.consequence.approve.handoff": "Serah terima dimulai. Jika tidak bisa dimulai (misalnya proses dihentikan), proses tetap gagal.",
+  "approvals.consequence.approve.handoff": "Serah terima dimulai. Jika tidak bisa dimulai, proses tetap gagal.",
   "approvals.consequence.approve.spend": "Pengeluaran diizinkan dan proses dapat dilanjutkan, kecuali masih ada persetujuan lain yang menunggu pada proses itu.",
   "approvals.consequence.reject.cancel": "Proses yang menunggu dibatalkan.",
   "approvals.consequence.reject.handoff": "Serah terima tidak dimulai. Proses tetap gagal.",

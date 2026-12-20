@@ -484,7 +484,7 @@ const messages: Record<string, string> = {
   "approvals.consequence.amountUnknown": "Kwota nieznana",
   "approvals.consequence.approve.resume": "Uruchomienie może być kontynuowane, chyba że czeka na nim jeszcze inne zatwierdzenie.",
   "approvals.consequence.approve.external": "Połączona akcja automatyzacji jest podejmowana, a wynik trafia do agenta. Uruchomienie może być kontynuowane, chyba że czeka na nim jeszcze inne zatwierdzenie.",
-  "approvals.consequence.approve.handoff": "Przejęcie się rozpoczyna. Jeśli nie może się rozpocząć (np. uruchomienie zatrzymano), uruchomienie pozostaje nieudane.",
+  "approvals.consequence.approve.handoff": "Przejęcie się rozpoczyna. Jeśli nie może się rozpocząć, uruchomienie pozostaje nieudane.",
   "approvals.consequence.approve.spend": "Wydatek zostaje dozwolony, a uruchomienie może być kontynuowane, chyba że czeka na nim jeszcze inne zatwierdzenie.",
   "approvals.consequence.reject.cancel": "Oczekujące uruchomienie zostaje anulowane.",
   "approvals.consequence.reject.handoff": "Przejęcie się nie rozpoczyna. Uruchomienie pozostaje nieudane.",

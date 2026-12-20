@@ -484,7 +484,7 @@ const messages: Record<string, string> = {
   "approvals.consequence.amountUnknown": "Importo sconosciuto",
   "approvals.consequence.approve.resume": "L’esecuzione può continuare, a meno che un’altra approvazione su di essa sia ancora in attesa.",
   "approvals.consequence.approve.external": "L’azione di automazione collegata viene tentata e il risultato viene comunicato all’agente. L’esecuzione può continuare, a meno che un’altra approvazione su di essa sia ancora in attesa.",
-  "approvals.consequence.approve.handoff": "Il passaggio di consegne inizia. Se non può iniziare (ad esempio l’esecuzione è stata interrotta), l’esecuzione resta fallita.",
+  "approvals.consequence.approve.handoff": "Il passaggio di consegne inizia. Se non può iniziare, l’esecuzione resta fallita.",
   "approvals.consequence.approve.spend": "La spesa è consentita e l’esecuzione può continuare, a meno che un’altra approvazione su di essa sia ancora in attesa.",
   "approvals.consequence.reject.cancel": "L’esecuzione in attesa viene annullata.",
   "approvals.consequence.reject.handoff": "Il passaggio di consegne non inizia. L’esecuzione resta fallita.",
