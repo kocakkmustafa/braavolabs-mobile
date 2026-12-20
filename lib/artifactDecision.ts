@@ -16,8 +16,6 @@ export type ArtifactGrant = Omit<ReviewSource, "response"> & {
   readonly references: Readonly<References>;
   post(path: "/artifact-review/v1/preview" | "/artifact-review/v1/decide",
     body: unknown, signal: AbortSignal): Promise<unknown>;
-  // A dedicated enrolled-key operation with explicit local confirmation.
-  confirmES256(input: string, signal: AbortSignal): Promise<string>;
 };
 
 const used = new WeakSet<ArtifactGrant>();
@@ -55,14 +53,17 @@ export async function openArtifact(grant: ArtifactGrant, card: Card, owner: () =
 
     async function decide(decision: ApprovalDecision) {
       try {
-        if ((decision !== "APPROVED" && decision !== "REJECTED") || used.has(grant) || !live()) return null;
+        // Only the enrolled phone key's dedicated artifact signer, never a
+        // caller-supplied one and never the #213 paired review operation.
+        const confirm = phone.confirmArtifact;
+        if ((decision !== "APPROVED" && decision !== "REJECTED") || !confirm || used.has(grant) || !live()) return null;
         // No automatic retry, including after an ambiguous transport failure.
         used.add(grant);
         const payload = { tenantId, userId, deviceId, keyId, sessionId, runId, approvalId,
           actionId: revision, actionHash, nonce, expiresAtMs, decision };
         const input = JSON.stringify([protocol, 1, algorithm, tenantId, userId, deviceId, keyId,
           sessionId, runId, approvalId, revision, actionHash, nonce, expiresAtMs, decision]);
-        const signature = await grant.confirmES256(input, controller.signal);
+        const signature = await confirm.call(phone, input, controller.signal);
         if (!live() || typeof signature !== "string" || !/^[A-Za-z0-9_-]{85}[AQgw]$/.test(signature)) return null;
         // The producer may have replaced or cancelled the revision during
         // confirmation. #638 rechecks the cleared draft on every preview

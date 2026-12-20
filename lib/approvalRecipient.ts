@@ -11,6 +11,8 @@ export type PhoneSession = Readonly<{
   signal: AbortSignal;
   enrolled: () => boolean;
   confirmDecision?(input: string, signal: AbortSignal): Promise<string>;
+  // KOD-07: the enrolled key's dedicated artifact-review.v1 signer.
+  confirmArtifact?(input: string, signal: AbortSignal): Promise<string>;
   credential?: () => Readonly<{ deviceId: string; keyId: string }> | null;
   active: () => boolean;
   handle: () => string | null;

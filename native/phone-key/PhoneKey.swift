@@ -73,6 +73,24 @@ final class PhoneKey: NSObject {
             challenge = parts[7]
             intent = parts[5]
         }
+        authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
+    }
+
+    // KOD-07: a dedicated enrolled-key operation for the #638 artifact-review.v1
+    // payload only. sign keeps the #213 pr16_/p16_ shape; neither accepts the other.
+    // Pattern matches lib/artifactSigner.ts byte for byte.
+    @objc func signArtifact(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
+        guard UIApplication.shared.applicationState == .active, finished, ticket == id, let key, context == nil,
+              input.utf8.count <= 1152 else { result([NSNull()]); return }
+        let prefix = "[\"braavo.signed-approval\",1,\"ES256\",\(scope),\"phone:\(id)\",\"key:\(id)\","
+        guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/"[A-Za-z0-9_:-]{1,200}","(?!pr16_)[A-Za-z0-9_:-]{1,200}","[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}","[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]/#) != nil else {
+            result([NSNull()]); return
+        }
+        authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
+    }
+
+    private func authorize(_ ticket: String, key: SecureEnclave.P256.Signing.PrivateKey, input: String,
+                           title: String, cancel: String, result: @escaping ([Any]) -> Void) {
         let auth = LAContext()
         auth.localizedReason = title
         auth.localizedCancelTitle = cancel
