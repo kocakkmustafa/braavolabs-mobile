@@ -1,0 +1,220 @@
+import receipts from "./auditReceipt.fixture.json";
+import { createHash } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, setAuthSessionAccessor } from "./api";
+import type { PhoneSession } from "./approvalRecipient";
+import { compareExecution, EXECUTION_TOOL, parseExecutionInput, readExecutionResult, type BoundEffect } from "./executionResult";
+import { EXECUTION_COPY_FOR_TESTS, executionCopy } from "./executionResultCopy";
+import { submitReview } from "./pairedDecision";
+import { readPairedChange } from "./pairedReview";
+
+vi.mock("./i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
+
+// Synthetic values only.
+const actionId = "e189dfc2-da00-4475-ba9f-34776bcc77e4";
+const approvalRunId = "run_approval_1";
+const effect = {
+  effectId: "1111abcd-1111-4111-8111-111111111111", effectHash: "a".repeat(64),
+  assignmentId: "22222222-2222-4222-8222-222222222222", computerId: "33333333-3333-8333-a333-333333333333",
+  runId: "run_exec_1", stepId: "step_1", attemptMs: Date.parse("2026-12-21T00:00:00.000Z"),
+  sessionId: "44444444-4444-4444-8444-444444444444",
+};
+const input = () => ({ op: "execute", relaySessionId: "relay_1", localTaskId: effect.assignmentId, localActionId: actionId,
+  effect: { ...effect } });
+const bound = parseExecutionInput(input(), { actionId, approvalRunId }) as BoundEffect;
+const dispatchedMs = Date.parse("2026-12-21T00:00:01.000Z");
+const decidedAtMs = Date.parse("2026-12-21T00:00:05.000Z");
+const approved = { decision: "APPROVED" as const, decidedAtMs };
+const rejected = { decision: "REJECTED" as const, decidedAtMs };
+const iso = (ms: number) => new Date(ms).toISOString();
+function readback(status: "unknown" | "abandoned" | "settled", extra: Record<string, unknown> = {}) {
+  const base: Record<string, unknown> = { status, effectId: effect.effectId, effectHash: effect.effectHash,
+    assignmentId: effect.assignmentId, computerId: effect.computerId, runId: effect.runId, stepId: effect.stepId,
+    attempt: iso(effect.attemptMs), sessionId: effect.sessionId, dispatchedAt: iso(dispatchedMs) };
+  if (status === "abandoned") base.settledAt = iso(decidedAtMs + 1000);
+  if (status === "settled") Object.assign(base, { outcome: "succeeded", resultHash: "b".repeat(64), settledAt: iso(decidedAtMs + 1000) });
+  return { ...base, ...extra };
+}
+
+describe("parseExecutionInput", () => {
+  it("binds exactly the server effect of an execution grant", () => {
+    expect(bound).toEqual(effect);
+    expect(Object.isFrozen(bound)).toBe(true);
+  });
+  it.each([
+    ["op", (i: any) => { i.op = "review"; }],
+    ["extra input key", (i: any) => { i.amountUsd = 1; }],
+    ["extra effect key", (i: any) => { i.effect.proof = "x"; }],
+    ["missing effect key", (i: any) => { delete i.effect.sessionId; }],
+    ["task is not the assignment", (i: any) => { i.localTaskId = effect.effectId; }],
+    ["other action id", (i: any) => { i.localActionId = "d189dfc2-da00-4475-ba9f-34776bcc77e4"; }],
+    ["uppercase uuid", (i: any) => { i.effect.effectId = effect.effectId.toUpperCase(); }],
+    ["short hash", (i: any) => { i.effect.effectHash = "a".repeat(63); }],
+    ["executing run is the approval run", (i: any) => { i.effect.runId = approvalRunId; }],
+    ["fractional attempt", (i: any) => { i.effect.attemptMs = 1.5; }],
+    ["relay id with slash", (i: any) => { i.relaySessionId = "a/b"; }],
+  ])("refuses %s", (_name, mutate) => {
+    const value = input();
+    mutate(value);
+    expect(parseExecutionInput(value, { actionId, approvalRunId })).toBeNull();
+  });
+  it("refuses a pr16_ step review run as the approval run", () => {
+    expect(parseExecutionInput(input(), { actionId, approvalRunId: "pr16_" + actionId })).toBeNull();
+  });
+});
+
+describe("compareExecution", () => {
+  it.each([
+    ["unknown after approval is running, never success", readback("unknown"), approved, "running"],
+    ["unknown after rejection", readback("unknown"), rejected, "rejected"],
+    ["settled succeeded after approval", readback("settled"), approved, "succeeded"],
+    ["settled failed after approval", readback("settled", { outcome: "failed" }), approved, "failed"],
+    ["abandoned", readback("abandoned"), approved, "abandoned"],
+    ["abandoned after rejection", readback("abandoned"), rejected, "abandoned"],
+    ["abandoned before the approval", readback("abandoned", { settledAt: iso(decidedAtMs - 1) }), approved, "conflict"],
+    ["settled before the approval", readback("settled", { settledAt: iso(decidedAtMs - 1) }), approved, "conflict"],
+    ["settled after a rejection", readback("settled"), rejected, "conflict"],
+    ["failed after a rejection", readback("settled", { outcome: "failed" }), rejected, "conflict"],
+  ] as const)("%s", (_name, value, receipt, expected) => {
+    expect(compareExecution(bound, receipt, value)).toBe(expected);
+  });
+  it.each([
+    ["effectId", { effectId: "55555555-5555-4555-8555-555555555555" }],
+    ["effectHash", { effectHash: "c".repeat(64) }],
+    ["assignment", { assignmentId: "55555555-5555-4555-8555-555555555555" }],
+    ["computer", { computerId: "55555555-5555-4555-8555-555555555555" }],
+    ["run", { runId: "run_other" }],
+    ["step", { stepId: "step_2" }],
+    ["attempt", { attempt: iso(effect.attemptMs + 1) }],
+    ["session", { sessionId: "55555555-5555-4555-8555-555555555555" }],
+    ["dispatched after the decision", { dispatchedAt: iso(decidedAtMs + 1) }],
+    ["non-ISO time", { dispatchedAt: "2026-12-21" }],
+    ["extra field", { proof: {} }],
+    ["unknown outcome", { outcome: "partial" }],
+    ["bad result hash", { resultHash: "B".repeat(64) }],
+    ["settled before dispatch", { settledAt: iso(dispatchedMs - 1) }],
+  ])("refuses a readback with a different %s", (_name, change) => {
+    expect(compareExecution(bound, approved, readback("settled", change))).toBe("mismatch");
+  });
+  it.each([null, "settled", [], { status: "done" }, readback("unknown", { settledAt: iso(decidedAtMs) })])(
+    "refuses a malformed readback %#", value => {
+      expect(compareExecution(bound, approved, value)).toBe("mismatch");
+    });
+});
+
+const send = vi.fn<typeof fetch>();
+const owner = { userId: "u1", tenantId: "t1", token: "synthetic", generation: 3 };
+let controller: AbortController;
+beforeEach(() => {
+  controller = new AbortController();
+  send.mockReset().mockRejectedValue(new Error("Unexpected request"));
+  vi.stubGlobal("fetch", send);
+  setAuthSessionAccessor(() => owner);
+});
+afterEach(() => {
+  setAuthSessionAccessor(null);
+  vi.unstubAllGlobals();
+});
+
+describe("readExecutionResult", () => {
+  it("reads the MOB-04 settlement privately with the owner token", async () => {
+    send.mockResolvedValueOnce(Response.json(readback("settled")));
+    expect(await readExecutionResult(bound, approved, "synthetic", controller.signal)).toBe("succeeded");
+    const [url, options] = send.mock.calls[0];
+    expect(String(url)).toMatch(new RegExp("/api/v1/executor/v1/effects/" + effect.effectId + "$"));
+    expect(options).toMatchObject({ method: "GET", cache: "no-store", redirect: "error",
+      headers: { Authorization: "Bearer synthetic", "Cache-Control": "no-store" } });
+    expect(options?.body).toBeUndefined();
+  });
+  it.each([404, 409, 500])("treats HTTP %s as unavailable, never a result", async status => {
+    send.mockResolvedValueOnce(Response.json({ error: "x" }, { status }));
+    expect(await readExecutionResult(bound, approved, "synthetic", controller.signal)).toBe("unavailable");
+  });
+  it("makes no request without a verified receipt, a token or a live phone", async () => {
+    expect(await readExecutionResult(bound, null, "synthetic", controller.signal)).toBe("unavailable");
+    expect(await readExecutionResult(bound, approved, null, controller.signal)).toBe("unavailable");
+    controller.abort();
+    expect(await readExecutionResult(bound, approved, "synthetic", controller.signal)).toBe("unavailable");
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+// The phone link: verified review bytes for an execution grant.
+const pairedId = "p16_" + actionId;
+const handle = "b".repeat(64);
+const recipient = { approvalId: pairedId, runId: approvalRunId, pipelineId: "p1", companyId: "c1" };
+const digest = async (text: string) => createHash("sha256").update(text).digest("hex");
+async function grant(toolName = EXECUTION_TOOL, value: unknown = input(), runId = approvalRunId) {
+  const body = JSON.stringify({ amountUsd: null, input: value, runId, tenantId: "t1", toolName, type: "SPEND", v: 1 });
+  // The platform canonical form sorts keys; build it the same way for the hash.
+  const sort = (v: any): any => Array.isArray(v) ? v.map(sort) : v && typeof v === "object"
+    ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sort(v[k])])) : v;
+  const canonical = JSON.stringify(sort(JSON.parse(body)));
+  return { companyId: "c1", pipelineId: "p1", surface: "desktop",
+    fields: { userId: "u1", tenantId: "t1", sessionId: "s", deviceId: "d", keyId: "k", approvalId: pairedId,
+      runId, actionId, actionHash: "v1:" + await digest(canonical), expiresAtMs: Date.now() + 60000, nonce: "a".repeat(32) },
+    action: { toolName, amountUsd: null, input: value } };
+}
+const phone = (): PhoneSession => ({ credential: () => ({ deviceId: "d", keyId: "k" }), userId: "u1", tenantId: "t1", generation: 3,
+  active: () => true, enrolled: () => true, signal: controller.signal, handle: () => handle } as PhoneSession);
+const replies = (...values: unknown[]) => { for (const v of values) send.mockResolvedValueOnce(Response.json(v)); };
+
+describe("execution grant link", () => {
+  it("shows the bound effect and says it runs once, not review-only", async () => {
+    const value = await grant();
+    replies({ ...recipient }, value, { ...recipient });
+    const change = await readPairedChange(pairedId, owner, api, phone(), () => true, digest);
+    expect(change?.execution).toEqual(effect);
+    const shown = JSON.parse(change!.text);
+    expect(shown).toMatchObject({ executesOnce: true, toolName: EXECUTION_TOOL, runId: approvalRunId, input: { effect } });
+    expect(shown.reviewOnly).toBeUndefined();
+  });
+  it("refuses an execution grant on a pr16_ review run", async () => {
+    const runId = "pr16_" + actionId;
+    const value = await grant(EXECUTION_TOOL, input(), runId);
+    replies({ ...recipient, runId }, value, { ...recipient, runId });
+    expect(await readPairedChange(pairedId, owner, api, phone(), () => true, digest)).toBeNull();
+  });
+  it("refuses a step review on a non-pr16_ run", async () => {
+    const step = { agentRole: "dev", configDigest: "a".repeat(64), gate: "step", name: "review", risk: null, stepIndex: 0, tool: null };
+    const value = await grant("pipeline.step.review.v1", step);
+    replies({ ...recipient }, value, { ...recipient });
+    expect(await readPairedChange(pairedId, owner, api, phone(), () => true, digest)).toBeNull();
+  });
+  it("refuses an execution grant whose hash does not cover the shown effect", async () => {
+    const value = await grant();
+    (value.action.input as any).effect.stepId = "step_other";
+    replies({ ...recipient }, value, { ...recipient });
+    expect(await readPairedChange(pairedId, owner, api, phone(), () => true, digest)).toBeNull();
+  });
+});
+
+describe("signed decision hand-off", () => {
+  it.each([true, false])("passes on the verified receipt only when it matches (match=%s)", async match => {
+    const { fields } = await grant();
+    const session = { ...phone(), confirmDecision: async () => "A".repeat(86) };
+    const decided = Date.now();
+    replies({ success: true, approvalId: pairedId, decision: "APPROVED", actionHash: fields.actionHash },
+      { ...receipts.approved, decision: match ? "APPROVED" : "REJECTED", decidedAtMs: decided });
+    const onReceipt = vi.fn();
+    expect(await submitReview(pairedId, "APPROVED", owner, session, () => true, async () => fields, onReceipt)).toBe(match);
+    if (match) expect(onReceipt).toHaveBeenCalledWith({ decision: "APPROVED", decidedAtMs: decided });
+    else expect(onReceipt).not.toHaveBeenCalled();
+  });
+});
+
+describe("copy", () => {
+  it("has every key in all 14 locales, translated outside English", () => {
+    const keys = Object.keys(EXECUTION_COPY_FOR_TESTS.en).sort();
+    expect(Object.keys(EXECUTION_COPY_FOR_TESTS)).toHaveLength(14);
+    for (const [locale, copy] of Object.entries(EXECUTION_COPY_FOR_TESTS)) {
+      expect(Object.keys(copy).sort()).toEqual(keys);
+      for (const key of keys) {
+        const text = copy[key as keyof typeof copy];
+        expect(text.trim()).not.toBe("");
+        if (locale !== "en") expect(text).not.toBe(EXECUTION_COPY_FOR_TESTS.en[key as keyof typeof copy]);
+      }
+    }
+    expect(executionCopy("running")).toMatch(/not a success/);
+  });
+});
