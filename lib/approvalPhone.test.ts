@@ -125,3 +125,27 @@ it("retires the enrolled session when the native decision key closes", async () 
   expect(session.signal.aborted).toBe(true);
   expect(phone.read()).toBeNull();
 });
+
+it("exposes the enrolled key's artifact signer only after enrollment and retires it on failure", async () => {
+  const { phone, owner } = setup();
+  send.mockResolvedValueOnce(Response.json({ handle }, { status: 201 }));
+  expect(await phone.start("synthetic", form().signal)).toBe(true);
+  const session = phone.read()!;
+  const binding = { deviceId: "device", keyId: "key" };
+  const confirmArtifact = vi.fn(async (input: string) => input === "artifact" ? "A".repeat(86) : Promise.reject(Error("denied")));
+  const confirmDecision = vi.fn(async () => "B".repeat(86));
+  const port = phone.pairing(session, {
+    ...owner, ...binding, signal: session.signal, publicKey: "04" + "a".repeat(128),
+    signES256: async () => "A".repeat(86), confirmDecision, confirmArtifact,
+  })!;
+  await expect(session.confirmArtifact!("artifact", session.signal)).rejects.toThrow();
+  expect(confirmArtifact).not.toHaveBeenCalled();
+  send.mockResolvedValueOnce(Response.json(binding));
+  await port.enroll!("qr", "input", () => true);
+  expect(await session.confirmArtifact!("artifact", session.signal)).toBe("A".repeat(86));
+  expect(confirmDecision).not.toHaveBeenCalled();
+  await expect(session.confirmArtifact!("other", session.signal)).rejects.toThrow();
+  expect(session.signal.aborted).toBe(true);
+  await expect(session.confirmArtifact!("artifact", session.signal)).rejects.toThrow();
+  expect(confirmArtifact).toHaveBeenCalledTimes(2);
+});

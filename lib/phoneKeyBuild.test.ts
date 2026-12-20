@@ -23,6 +23,7 @@ it("registers exactly once on both Expo templates", () => {
     const registered = plugin.android(plugin.android(app, dir), dir);
     expect(registered.match(/PhoneKeyPackage\(\)/g)).toHaveLength(1);
     expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/PhoneKeyPackage.java"))).toBe(true);
+    expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/ArtifactInput.java"))).toBe(true);
     expect(() => plugin.android("unknown", dir)).toThrow();
     const file = join(dir, "project.pbxproj");
     writeFileSync(file, template("ios/HelloWorld.xcodeproj/project.pbxproj"));

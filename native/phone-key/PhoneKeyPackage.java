@@ -123,10 +123,20 @@ public final class PhoneKeyPackage implements ReactPackage {
             return true;
         }
 
+        // KOD-07: the #638 artifact-review.v1 payload only, through ArtifactInput.
+        @ReactMethod public synchronized void signArtifact(String ticket, String input, String title, String cancel, Callback result) {
+            authorize(ticket, input, title, cancel, result, true);
+        }
+
         @ReactMethod public synchronized void sign(String ticket, String input, String title, String cancel, Callback result) {
+            authorize(ticket, input, title, cancel, result, false);
+        }
+
+        private void authorize(String ticket, String input, String title, String cancel, Callback result, boolean review) {
             Activity activity = getReactApplicationContext().getCurrentActivity();
             if (Build.VERSION.SDK_INT < 31 || !ticket.equals(id) || prompt != null ||
-                !resumed(activity) || !activity.hasWindowFocus() || input.length() > 1152 || !consume(input)) {
+                !resumed(activity) || !activity.hasWindowFocus() || input.length() > 1152 ||
+                !(review ? finished && ArtifactInput.valid(input, scope, id) : consume(input))) {
                 result.invoke((Object)null);
                 return;
             }

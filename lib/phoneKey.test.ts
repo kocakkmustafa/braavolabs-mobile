@@ -1,6 +1,54 @@
 import { expect, it, vi } from "vitest";
 import { openPhoneKey, type PhoneBridge } from "./phoneKey";
 
+it("signs the artifact-review.v1 payload only through the dedicated native operation", async () => {
+  let enrolled = false;
+  const f = setup(() => enrolled);
+  const signArtifact = vi.fn<NonNullable<PhoneBridge["signArtifact"]>>((_id, _input, _title, _cancel, done) => done(raw));
+  const key = await openPhoneKey({ ...f.native, signArtifact }, {
+    userId: "user", tenantId: "tenant", generation: 1, active: () => !f.session.signal.aborted,
+    enrolled: () => enrolled, handle: () => null, signal: f.session.signal,
+  }, ticket, f.life.signal, { proof: "proof", enroll: "enroll", cancel: "cancel" }, f.foreground);
+  const uuid = "403e6e5c-9ad6-46e2-b643-6f244f89bb32";
+  const revision = "f15ab62e-61a3-4c12-bb98-fabe76766feb";
+  const artifact = (run: string, approval = uuid, decision = "APPROVED") => JSON.stringify(["braavo.signed-approval", 1, "ES256",
+    "tenant", "user", ...binding, "origin", run, approval, revision, "v1:" + digest, ticket, 1797590000000, decision]);
+  const id = "a".repeat(36);
+  const paired = JSON.stringify(["braavo.signed-approval", 1, "ES256", "tenant", "user", ...binding,
+    "owner", "pr16_" + id, "p16_" + id, id, "v1:" + digest, ticket, 1797590000000, "APPROVED"]);
+  await expect(key.confirmArtifact!(artifact("run"), f.action.signal)).rejects.toThrow();
+  await key.signES256(proof, f.action.signal);
+  await key.signES256(enroll, f.action.signal);
+  enrolled = true;
+  for (const bad of [paired, artifact("pr16_" + id), artifact("run", "p16_" + id), artifact("run", uuid.toUpperCase()),
+    artifact("run").replace("user", "other"), artifact("run").replace("key:", "kez:"), artifact("run", uuid, "INPUT"), artifact("run") + " "])
+    await expect(key.confirmArtifact!(bad, f.action.signal)).rejects.toThrow();
+  await expect(key.confirmDecision!(artifact("run"), f.action.signal)).rejects.toThrow();
+  expect(await key.confirmArtifact!(artifact("run"), f.action.signal)).toBe(raw);
+  expect(await key.confirmArtifact!(artifact("run", uuid, "REJECTED"), f.action.signal)).toBe(raw);
+  expect(signArtifact.mock.calls.map(call => call.slice(0, 3))).toEqual([
+    [ticket, artifact("run"), "Approve plan or spec"], [ticket, artifact("run", uuid, "REJECTED"), "Reject plan or spec"]]);
+  expect(f.native.sign).toHaveBeenCalledTimes(2);
+  // #213 still signs only its own shape, through the original operation.
+  expect(await key.confirmDecision!(paired, f.action.signal)).toBe(raw);
+  expect(signArtifact).toHaveBeenCalledTimes(2);
+  f.session.abort();
+  await expect(key.confirmArtifact!(artifact("run"), f.action.signal)).rejects.toThrow();
+});
+
+it("denies artifact signing when the native module lacks the dedicated operation", async () => {
+  let enrolled = false;
+  const f = setup(() => enrolled);
+  const key = await f.open();
+  await key.signES256(proof, f.action.signal);
+  await key.signES256(enroll, f.action.signal);
+  enrolled = true;
+  const input = JSON.stringify(["braavo.signed-approval", 1, "ES256", "tenant", "user", ...binding, "origin", "run",
+    "403e6e5c-9ad6-46e2-b643-6f244f89bb32", "f15ab62e-61a3-4c12-bb98-fabe76766feb", "v1:" + digest, ticket, 1797590000000, "APPROVED"]);
+  await expect(key.confirmArtifact!(input, f.action.signal)).rejects.toThrow();
+  expect(f.native.sign).toHaveBeenCalledTimes(2);
+});
+
 const ticket = "c".repeat(32);
 const pub = "04" + "ab".repeat(64);
 const digest = "a".repeat(64);

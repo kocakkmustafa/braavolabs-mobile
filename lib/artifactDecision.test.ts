@@ -1,6 +1,7 @@
 import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { openArtifact, type ArtifactGrant } from "./artifactDecision";
+import { artifactPrefix, isArtifactInput } from "./artifactSigner";
 import fixture from "./artifact-review-v1.fixture.json";
 import receipts from "./auditReceipt.fixture.json";
 import type { Card } from "./artifactPreview";
@@ -29,9 +30,9 @@ function setup(kind: "PLAN" | "SPEC" = "PLAN") {
     sign("sha256", Buffer.from(input), { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url"));
   const grant: ArtifactGrant = {
     phone: { ...session, signal: phone.signal, credential: () => ({ deviceId: s.deviceId, keyId: s.keyId }),
-      enrolled: () => true, active: () => true, handle: () => null },
+      enrolled: () => true, active: () => true, handle: () => null, confirmArtifact: confirmES256 },
     expected: { ...s, generation: 4, kind, revision: preview.revision, digest: preview.digest },
-    serverNowMs: nowMs, requestStarted: performance.now(), signal: origin.signal, post, confirmES256,
+    serverNowMs: nowMs, requestStarted: performance.now(), signal: origin.signal, post,
     references: { actorRef, sessionRef, phoneSessionRef, deviceRef, ...scope },
   };
   return { publicKey, open: () => openArtifact(grant, card, owner, view.signal), post, confirmES256, receipt,
@@ -147,4 +148,33 @@ it("denies an unavailable owner before contacting the producer", async () => {
   const absent = () => { throw Error("closed"); };
   expect(await openArtifact(f.grant, f.card, absent, f.view.signal)).toBeNull();
   expect(f.post).not.toHaveBeenCalled();
+});
+
+it("matches the platform #638 vector byte for byte through the enrolled artifact signer", async () => {
+  const f = setup();
+  const { decisionRequest, publicJwk } = fixture;
+  const { envelope } = decisionRequest.confirmation;
+  f.confirmES256.mockResolvedValueOnce(envelope.signature);
+  const review = (await f.open())!;
+  expect(await review.decide("APPROVED")).toBeTruthy();
+  const p = envelope.payload;
+  // Platform signed-approval encode(): exact array, UTF-8 bytes.
+  const encoded = JSON.stringify([envelope.protocol, envelope.version, envelope.algorithm, p.tenantId, p.userId,
+    p.deviceId, p.keyId, p.sessionId, p.runId, p.approvalId, p.actionId, p.actionHash, p.nonce, p.expiresAtMs, p.decision]);
+  const input = f.confirmES256.mock.calls[0][0];
+  expect(input).toBe(encoded);
+  expect(isArtifactInput(input, artifactPrefix(p.tenantId, p.userId, p.deviceId, p.keyId))).toBe(true);
+  const key = await crypto.subtle.importKey("jwk", publicJwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key,
+    Buffer.from(envelope.signature, "base64url"), new TextEncoder().encode(input))).toBe(true);
+  expect(f.post.mock.calls[2][1]).toEqual(decisionRequest);
+});
+
+it("signs nothing without the enrolled artifact signer", async () => {
+  const f = setup();
+  Object.assign(f.grant, { phone: { ...f.grant.phone, confirmArtifact: undefined } });
+  const review = (await f.open())!;
+  expect(review.canSubmit()).toBe(true);
+  expect(await review.decide("APPROVED")).toBeNull();
+  expect(f.confirmES256).not.toHaveBeenCalled();
 });

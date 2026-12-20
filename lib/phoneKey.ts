@@ -1,10 +1,13 @@
 import type { PhoneSession } from "./approvalRecipient";
 import type { ProvisionedPhone } from "./pairingEnrollment";
+import { artifactPrefix, isArtifactInput } from "./artifactSigner";
 
 type Result = (value: unknown) => void;
 export type PhoneBridge = {
   open(ticket: string, tenant: string, user: string, result: Result): void;
   sign(ticket: string, input: string, title: string, cancel: string, result: Result): void;
+  // KOD-07 dedicated operation: accepts only the #638 artifact-review.v1 input.
+  signArtifact?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   close(ticket: string): void;
 };
 
@@ -76,21 +79,30 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
       return input === JSON.stringify(["braavo.device-possession", 1, "ES256",
         parts[5], challenge, deviceId, keyId, parts[13]]);
     }
+    async function confirm(valid: boolean, signal: AbortSignal, send: (result: Result) => void) {
+      if (step !== "done" || !session.enrolled() || !live() || busy || signal.aborted || !valid) throw denied();
+      busy = true;
+      try {
+        const signature = await request(signal, send);
+        await foreground(signal);
+        if (!live() || !session.enrolled() || signal.aborted || !/^[A-Za-z0-9_-]{85}[AQgw]$/.test(signature)) throw denied();
+        return signature;
+      } finally { busy = false; }
+    }
     return Object.freeze({
       userId, tenantId, generation, deviceId, keyId, publicKey,
       signal: session.signal, authenticating: () => busy,
       async confirmDecision(input: string, signal: AbortSignal) {
         const prefix = JSON.stringify(["braavo.signed-approval", 1, "ES256", tenantId, userId, deviceId, keyId]).slice(0, -1) + ",";
-        if (step !== "done" || !session.enrolled() || !live() || busy || signal.aborted ||
-            !input.startsWith(prefix) || !/^"[A-Za-z0-9_:-]{1,200}","pr16_[0-9a-f-]{36}","p16_[0-9a-f-]{36}","[0-9a-f-]{36}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]$/.test(input.slice(prefix.length))) throw denied();
-        busy = true;
-        try {
-          const title = input.endsWith('"APPROVED"]') ? "Approve review only" : "Reject review";
-          const signature = await request(signal, cb => bridge.sign(ticket, input, title, labels.cancel, cb));
-          await foreground(signal);
-          if (!live() || !session.enrolled() || signal.aborted || !/^[A-Za-z0-9_-]{85}[AQgw]$/.test(signature)) throw denied();
-          return signature;
-        } finally { busy = false; }
+        const valid = input.startsWith(prefix) && /^"[A-Za-z0-9_:-]{1,200}","pr16_[0-9a-f-]{36}","p16_[0-9a-f-]{36}","[0-9a-f-]{36}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]$/.test(input.slice(prefix.length));
+        const title = input.endsWith('"APPROVED"]') ? "Approve review only" : "Reject review";
+        return confirm(valid, signal, cb => bridge.sign(ticket, input, title, labels.cancel, cb));
+      },
+      // Separate from confirmDecision so #213 keeps its pr16_/p16_ shape only.
+      async confirmArtifact(input: string, signal: AbortSignal) {
+        const valid = !!bridge.signArtifact && isArtifactInput(input, artifactPrefix(tenantId, userId, deviceId, keyId));
+        const title = input.endsWith('"APPROVED"]') ? "Approve plan or spec" : "Reject plan or spec";
+        return confirm(valid, signal, cb => bridge.signArtifact!(ticket, input, title, labels.cancel, cb));
       },
       async signES256(input: string, signal: AbortSignal) {
         if (session.enrolled() || !live() || busy || step === "done" || signal.aborted || input.length > 768 || !expected(input)) throw denied();
