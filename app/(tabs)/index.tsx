@@ -59,6 +59,7 @@ import {
   homeDecideErrorKey,
   type ApprovalCardKind,
 } from "../../lib/decisionQueue";
+import { boundPendingCount } from "../../lib/lockPending";
 import { LockStatusControl } from "../../components/LockStatusControl";
 import type { LockSample } from "../../lib/lockStatus";
 import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
@@ -639,6 +640,7 @@ export default function DashboardScreen() {
         setLockSample(null);
       }
     };
+    const bound: { rows: Approval[] | null } = { rows: null };
     const results = await Promise.all([
       api.health(token).catch(() => {
         invalidateLockSample();
@@ -678,6 +680,7 @@ export default function DashboardScreen() {
         .then((list) => {
           if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return false;
           const rows = pendingOnly(list ?? []);
+          bound.rows = rows.filter(row => row.status === "PENDING");
           reconcile(homeApprovalCards(rows, Date.now(), 3).map(c => c.approval));
           setApprovalStale(false);
           publishApprovals(rows);
@@ -697,8 +700,10 @@ export default function DashboardScreen() {
     if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
     const [metrics, consumption, costs, rows, activity, profile, runsOK, approvalsOK] = results;
     if (!signal?.aborted) {
-      setLockSample(metrics && runsOK && approvalsOK ? {
-        generation: sessionGeneration, active: metrics.activeRuns, pending: metrics.pendingApprovals, started,
+      // Lock-screen pending is bound to the authenticated pending list (MOB-11).
+      const pending = metrics && bound.rows ? boundPendingCount(metrics.pendingApprovals, bound.rows, Date.now()) : null;
+      setLockSample(metrics && runsOK && approvalsOK && pending !== null ? {
+        generation: sessionGeneration, active: metrics.activeRuns, pending, started,
       } : null);
     }
     if (metrics) setHealth(metrics);
