@@ -9,7 +9,7 @@ const pipe = (o: Partial<Pipeline> = {}) =>
   ({ id: "p1", companyId: "c1", company: { status: "ACTIVE" }, name: "t", description: null, steps: [], createdAt: "", ...o }) as Pipeline;
 const base = (o: Partial<CodeTaskInput> = {}): CodeTaskInput => ({
   fresh: pipe(), scope: { pipelineId: "p1", companyId: "c1" },
-  computers: [{ computerId: A, label: "Studio Mac" }, { computerId: B, label: "Laptop" }],
+  computers: [{ computerId: A, label: "Studio Mac", revoked: false }, { computerId: B, label: "Laptop", revoked: false }],
   targetId: A, grantedComputerId: A, acknowledgedShortId: "aaaaaaaaaaaa", ...o,
 });
 
@@ -31,9 +31,14 @@ describe("planCodeTask", () => {
     expect(planCodeTask(base({ targetId: "22222222-2222-4333-8444-cccccccccccc" }))).toEqual({ ok: false, block: "target_unlisted" });
     expect(planCodeTask(base({ computers: [{ computerId: A, label: "x", revoked: true }] }))).toEqual({ ok: false, block: "target_revoked" });
     expect(planCodeTask(base({ computers: [{ computerId: A, label: "x", revoked: "no" as unknown as boolean }] }))).toEqual({ ok: false, block: "target_revoked" });
-    expect(planCodeTask(base({ computers: [{ computerId: A, label: "x" }, { computerId: A, label: "y" }] }))).toEqual({ ok: false, block: "target_ambiguous" });
+    expect(planCodeTask(base({ computers: [{ computerId: A, label: "x", revoked: false }, { computerId: A, label: "y", revoked: false }] }))).toEqual({ ok: false, block: "target_ambiguous" });
     const clash = "99999999-2222-4333-8444-aaaaaaaaaaaa";
-    expect(planCodeTask(base({ computers: [{ computerId: A, label: "x" }, { computerId: clash, label: "y" }] }))).toEqual({ ok: false, block: "target_ambiguous" });
+    expect(planCodeTask(base({ computers: [{ computerId: A, label: "x", revoked: false }, { computerId: clash, label: "y", revoked: false }] }))).toEqual({ ok: false, block: "target_ambiguous" });
+    const upper = "99999999-2222-4333-8444-AAAAAAAAAAAA";
+    expect(planCodeTask(base({ computers: [{ computerId: A, label: "x", revoked: false }, { computerId: upper, label: "y", revoked: false }] }))).toEqual({ ok: false, block: "target_ambiguous" });
+    expect(planCodeTask(base({ computers: [{ computerId: A, label: "x" }] }))).toEqual({ ok: false, block: "target_revoked" });
+    expect(planCodeTask(base({ targetId: A.toUpperCase() }))).toEqual({ ok: false, block: "target_malformed" });
+    expect(planCodeTask(null as unknown as CodeTaskInput)).toMatchObject({ ok: false });
   });
   it("needs a grant bound to the same computer", () => {
     expect(planCodeTask(base({ grantedComputerId: null }))).toEqual({ ok: false, block: "no_grant" });
@@ -43,8 +48,12 @@ describe("planCodeTask", () => {
     expect(planCodeTask(base({ acknowledgedShortId: null }))).toEqual({ ok: false, block: "not_acknowledged" });
     expect(planCodeTask(base({ acknowledgedShortId: "bbbbbbbbbbbb" }))).toEqual({ ok: false, block: "not_acknowledged" });
   });
+  it("cleans the label for display", () => {
+    const r = planCodeTask(base({ computers: [{ computerId: A, label: "Mac\u202e\n\u200bPro  x", revoked: false }] }));
+    expect(r).toMatchObject({ ok: true, label: "Mac Pro x" });
+  });
   it("refuses an empty label", () => {
-    expect(planCodeTask(base({ computers: [{ computerId: A, label: "  " }] }))).toEqual({ ok: false, block: "target_malformed" });
+    expect(planCodeTask(base({ computers: [{ computerId: A, label: "  \u200b\u202e ", revoked: false }] }))).toEqual({ ok: false, block: "target_malformed" });
   });
 });
 
@@ -59,18 +68,20 @@ const detail = (o: Record<string, unknown> = {}) => ({
 
 describe("verifyObservedMachine", () => {
   it("matches only the chosen computer", () => {
-    expect(verifyObservedMachine(detail(), A)).toBe("match");
-    expect(verifyObservedMachine(detail(), B)).toBe("other_computer");
+    expect(verifyObservedMachine(detail(), A, "r1")).toBe("match");
+    expect(verifyObservedMachine(detail(), A, "r2")).toBe("other_computer");
+    expect(verifyObservedMachine(detail(), B, "r1")).toBe("other_computer");
   });
   it("never counts a server run or an unproven computer claim as a match", () => {
-    expect(verifyObservedMachine(detail({ executionHost: "server", executionAssignment: undefined }), A)).toBe("wrong_host");
-    expect(verifyObservedMachine(detail({ workSessionUsage: undefined }), A)).toBe("wrong_host");
+    expect(verifyObservedMachine(detail({ executionHost: "server", executionAssignment: undefined }), A, "r1")).toBe("wrong_host");
+    expect(verifyObservedMachine(detail({ workSessionUsage: undefined }), A, "r1")).toBe("unproven");
+    expect(verifyObservedMachine(detail({ status: "PENDING", workSessionUsage: undefined }), A, "r1")).toBe("pending");
   });
   it("waits when nothing is observed yet", () => {
-    expect(verifyObservedMachine(detail({ status: "PENDING", executionHost: "unknown", executionAssignment: undefined }), A)).toBe("pending");
+    expect(verifyObservedMachine(detail({ status: "PENDING", executionHost: "unknown", executionAssignment: undefined }), A, "r1")).toBe("pending");
   });
   it("rejects a malformed target", () => {
-    expect(verifyObservedMachine(detail(), "x")).toBe("other_computer");
+    expect(verifyObservedMachine(detail(), "x", "r1")).toBe("other_computer");
   });
 });
 

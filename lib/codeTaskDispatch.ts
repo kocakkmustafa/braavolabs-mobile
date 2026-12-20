@@ -16,10 +16,13 @@
  * (GET /runs/:id via `computerLocation`: last 12 hex of the computer id) with the
  * chosen target. Anything but an exact match is never success.
  *
+ * This is a CLIENT-SIDE pre-check, not authority: it compares values the caller
+ * passes in and cannot tell that they came from the server. The server enforces.
+ *
  * Not here (blocked on unmerged contracts, see docs/code-task-dispatch.md):
  * the executor HTTP route that lists enrolled computers (MOB-04 #755), the
- * signed execution grant (MOB-02 #758), and any request. A caller has no source
- * for `computers` or `grantedComputerId` on main today, so every call refuses.
+ * signed execution grant (MOB-02 #758), and any request. Nothing on main
+ * supplies `computers` or `grantedComputerId`, and no screen calls this gate.
  * Read-only access or a connected device is never execution authority.
  */
 import type { Pipeline, RunDetail } from "./api";
@@ -37,6 +40,7 @@ export const CODE_TASK_AUTHORITY = Object.freeze({
 export interface EnrolledComputer {
   computerId: string; // uuid
   label: string;
+  /** Must be exactly false: a missing or non-boolean value is treated as unknown, i.e. refused. */
   revoked?: boolean;
 }
 
@@ -74,8 +78,15 @@ export function shortComputerId(computerId: string): string | null {
   return UUID.test(computerId) ? computerId.slice(-12) : null;
 }
 
+/** Display label without control, bidi and zero-width characters, whitespace collapsed, 80 code points. A screen must still show the computed short id separately from this text. */
+function safeLabel(raw: string): string {
+  const clean = raw.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ").replace(/\s+/g, " ").trim();
+  return Array.from(clean).slice(0, 80).join("");
+}
+
 export function planCodeTask(input: CodeTaskInput): CodeTaskPlan {
   const no = (block: CodeTaskBlock): CodeTaskPlan => ({ ok: false, block });
+  if (!input || typeof input !== "object" || !input.scope) return no("no_target");
   const scopeKey = launchBlockKey(input.fresh, input.scope);
   if (scopeKey) return no({ reason: "scope", key: scopeKey });
   const list = input.computers;
@@ -87,33 +98,40 @@ export function planCodeTask(input: CodeTaskInput): CodeTaskPlan {
   if (hits.length === 0) return no("target_unlisted");
   if (hits.length > 1) return no("target_ambiguous");
   const chosen = hits[0];
-  if (chosen.revoked !== undefined && chosen.revoked !== false) return no("target_revoked");
+  if (chosen.revoked !== false) return no("target_revoked");
   // The short id must not belong to another listed computer, else the
   // post-launch comparison could not tell them apart.
   const short = target.slice(-12);
-  if (list.some((c) => c !== chosen && typeof c?.computerId === "string" && c.computerId.slice(-12) === short)) {
+  if (list.some((c) => c !== chosen && typeof c?.computerId === "string" && c.computerId.slice(-12).toLowerCase() === short)) {
     return no("target_ambiguous");
   }
   if (typeof input.grantedComputerId !== "string" || !input.grantedComputerId) return no("no_grant");
   if (input.grantedComputerId !== target) return no("grant_other_computer");
   if (input.acknowledgedShortId !== short) return no("not_acknowledged");
-  if (typeof chosen.label !== "string" || !chosen.label.trim()) return no("target_malformed");
-  return { ok: true, computerId: target, label: chosen.label.trim().slice(0, 80), shortId: short };
+  const label = typeof chosen.label === "string" ? safeLabel(chosen.label) : "";
+  if (!label) return no("target_malformed");
+  return { ok: true, computerId: target, label, shortId: short };
 }
 
-export type MachineCheck = "match" | "pending" | "wrong_host" | "other_computer";
+export type MachineCheck = "match" | "pending" | "unproven" | "wrong_host" | "other_computer";
 
 /**
  * Where the run was observed versus the chosen target. "match" only when the
- * server's live assignment names the target. A server-side run, a different
- * computer, or an unproven computer claim is never "match". "pending" means no
+ * server's live assignment names the target, for the run the caller launched
+ * (`expectedRunId`). The match is on the 12-hex short id the server exposes, so
+ * it is only as strong as that id (the pre-launch check rules out collisions
+ * among this owner's listed computers only). A server-side run, a different
+ * computer or an unproven computer claim is never "match". "pending" means no
  * observation yet: wait, do not assume.
  */
-export function verifyObservedMachine(detail: RunDetail, target: string): MachineCheck {
+export function verifyObservedMachine(detail: RunDetail, target: string, expectedRunId: string): MachineCheck {
   const short = shortComputerId(target);
-  if (!short) return "other_computer";
+  if (!short || !expectedRunId || detail?.id !== expectedRunId) return "other_computer";
   const seen = computerLocation(detail);
   if (seen) return seen.computer === short ? "match" : "other_computer";
-  if (detail.executionHost === "server" || detail.executionHost === "computer") return "wrong_host";
+  if (detail.executionHost === "server") return "wrong_host";
+  // A computer claim the snapshot does not prove is never a match: "unproven"
+  // while RUNNING, "pending" when not (yet or no longer) observable.
+  if (detail.executionHost === "computer") return detail.status === "RUNNING" ? "unproven" : "pending";
   return "pending";
 }
