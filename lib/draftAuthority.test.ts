@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { DRAFT_PATH_AUTHORITY } from "./draftAuthority";
@@ -6,14 +6,15 @@ import { receiveDraft } from "./shareDraft";
 
 const root = join(__dirname, "..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
-// Strip comments so prose cannot trip or hide a check.
-const code = (p: string) => read(p).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+// Drop whole comment lines only (no string-aware parsing needed, nothing hidden inside code lines).
+const code = (p: string) => read(p).split("\n").filter(l => !/^\s*(\/\/|\/\*|\*)/.test(l)).join("\n");
+const files = (dir: string, ext: RegExp) => readdirSync(join(root, dir)).filter(f => ext.test(f)).map(f => `${dir}/${f}`);
 
 const DRAFT_JS = ["lib/shareDraft.ts", "components/ShareDraftControl.tsx"];
-const DRAFT_NATIVE = [
-  "native/share/DraftBox.swift", "native/share/ShareBridge.swift", "native/share/SharePreview.swift",
-  "native/share/ShareViewController.swift", "native/shortcuts/ApprovalShortcut.swift",
-];
+// Every native source of both targets is discovered, so a new file cannot slip past the checks.
+const DRAFT_NATIVE = [...files("native/share", /\.(swift|m)$/), ...files("native/shortcuts", /\.(swift|m)$/)];
+// What the draft files may import. Anything else (api, store actions, launch gate, aliases) fails.
+const JS_IMPORT_ALLOW = [/^react$/, /^react-native$/, /^expo-router$/, /^\.\.\/lib\/(i18n|useTheme|store|shareDraft)$/];
 
 it("pins the documented authority of the draft path", () => {
   expect(DRAFT_PATH_AUTHORITY).toEqual({
@@ -21,21 +22,29 @@ it("pins the documented authority of the draft path", () => {
   });
 });
 
-it.each(DRAFT_JS)("%s cannot reach a start, send or network call", file => {
+it.each(DRAFT_JS)("%s imports only allowed modules and has no start, send or network call", file => {
   const src = code(file);
-  expect(src).not.toMatch(/templateLaunch|triggerRun|from "\.\.?\/(\.\.\/)?lib\/api"|from "\.\/api"|fetch\(|launchBlockKey|acknowledgedRunId/);
+  const specs = [...src.matchAll(/(?:from|import\(|require\()\s*["'`]([^"'`]+)["'`]/g)].map(m => m[1]);
+  for (const spec of specs) {
+    const local = file.startsWith("lib/") ? spec.replace(/^\.\//, "../lib/") : spec;
+    expect(JS_IMPORT_ALLOW.some(re => re.test(local)), `${file} imports ${spec}`).toBe(true);
+  }
+  expect(src).not.toMatch(/templateLaunch|triggerRun|launchBlockKey|acknowledgedRunId|fetch\(|api\.|cascade|decideApproval|steerRun|sendMessage/);
 });
 
-it.each(DRAFT_NATIVE)("%s has no network, URL or outbound call", file => {
+it.each(DRAFT_NATIVE)("%s has no network, URL, deep-link or outbound call", file => {
   const src = code(file);
-  expect(src).not.toMatch(/URLSession|URLRequest|NWConnection|openURL|WKWebView|Process\(|\bsend\(|triggerRun/);
+  expect(src).not.toMatch(
+    /URLSession|URLRequest|NWConnection|openURL|UIApplication\.shared\.open|NSWorkspace|openAppWhenRun|URL\(string:|WKWebView|Process\(|\bsend\(|triggerRun/,
+  );
 });
 
-it("the Siri/Shortcuts intent is read-only: one count, no decision or start intent", () => {
-  const src = code("native/shortcuts/ApprovalShortcut.swift");
-  expect(src.match(/: AppIntent\b/g)).toHaveLength(1);
-  expect(src).toMatch(/requestConfirmation/);
-  expect(src).not.toMatch(/approve|reject|decision|start\w*Run|launch/i);
+it("the Siri/Shortcuts intent set is exactly one read-only count intent", () => {
+  const all = files("native/shortcuts", /\.swift$/).map(code).join("\n");
+  expect(all.match(/\bAppIntent\b/g)).toHaveLength(1);
+  expect(all.match(/\w*Intent\b\s*(,|\{)/g)?.filter(m => !/^(PendingApprovalIntent|AppIntent)/.test(m)) ?? []).toEqual([]);
+  expect(all).toMatch(/requestConfirmation/);
+  expect(all).not.toMatch(/approve\b|reject|decision|start\w*Run|launch|trigger|execute|submit/i);
 });
 
 it("the authorized start does not import the draft path", () => {
@@ -45,12 +54,17 @@ it("the authorized start does not import the draft path", () => {
   }
 });
 
-it("an imported draft only fills the chat input: importDraft sets text and never sends", () => {
+it("an imported draft only fills the chat input and is wired to nothing else", () => {
   const chat = code("app/chat/index.tsx");
   const m = chat.match(/const importDraft = useCallback\(([\s\S]*?)\}, \[sessionGeneration\]\);/);
   expect(m).not.toBeNull();
   expect(m![1]).toMatch(/setDraft/);
-  expect(m![1]).not.toMatch(/send\(|triggerRun|fetch\(/);
+  expect(m![1]).not.toMatch(/send|submit|triggerRun|fetch\(|cascade|api\.|Ref\.current/i);
+  expect(chat).toMatch(/<ShareDraftControl [^>]*apply=\{importDraft\}/);
+  // send(...) is only called from a button's onPress.
+  const sends = [...chat.matchAll(/\bsend\(/g)].map(x => chat.slice(Math.max(0, x.index! - 40), x.index!));
+  expect(sends.length).toBeGreaterThan(0);
+  for (const before of sends) expect(before).toMatch(/onPress=\{\(\) => void $/);
 });
 
 it("receiving a draft calls apply with text only and nothing else", () => {

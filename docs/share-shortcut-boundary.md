@@ -3,7 +3,7 @@
 Rule: text that arrives through the Share extension (App Group hand-over, `lib/shareDraft.ts`) or a Siri/Shortcuts intent (`native/shortcuts/ApprovalShortcut.swift`) is a draft or a read-only count. It never starts a job, run, approval or send.
 
 - Draft path: explicit arm, one-use receive window (120 s), separate explicit import, text lands in the chat input only (`importDraft` calls `setDraft`); the user still presses send. Off by default (`SHARE_DRAFT = false`).
-- Intent path: one read-only intent (pending approval count) with spoken confirmation; no decision or start intent exists.
+- Intent path: one read-only intent (pending approval count) with a confirmation prompt (read aloud when invoked by voice); no decision or start intent exists.
 - Authorized start: `lib/templateLaunch.ts` (MOB-06, #227) on the workflow screens: fresh company-scope check, acknowledged run. Neither the draft path nor the intent imports it.
 
 `lib/draftAuthority.ts` states this as data; `lib/draftAuthority.test.ts` pins it against the sources (no start/network symbols in the draft files, one read-only intent, `importDraft` never sends, the launch gate and workflow screens never import the draft path).
