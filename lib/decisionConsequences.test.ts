@@ -27,9 +27,9 @@ describe("flag", () => {
 });
 
 describe("decisionConsequences", () => {
-  it("SPEND with a known amount: approve resumes, reject cancels, amount shown", () => {
+  it("SPEND with a known amount: approve allows the spend, reject cancels", () => {
     expect(decisionConsequences({ type: "SPEND", amountUsd: "12.5" })).toEqual({
-      approve: "approvals.consequence.approve.resume",
+      approve: "approvals.consequence.approve.spend",
       reject: "approvals.consequence.reject.cancel",
       amount: { kind: "known", usd: 12.5 },
     });
@@ -71,15 +71,17 @@ describe("decisionConsequences", () => {
     }
   });
 
-  it("every key has English text, and Turkish differs from the key", () => {
+  it("every key has its own Turkish text, different from the English one", () => {
     const keys = new Set<string>(["approvals.consequence.ifApprove", "approvals.consequence.ifReject", "approvals.consequence.amount", "approvals.consequence.amountUnknown"]);
     for (const type of ["SPEND", "EXTERNAL_CONTROL", "HANDOFF", "SANDBOX_ESCAPE", undefined]) {
       const c = decisionConsequences({ type, amountUsd: null })!;
       keys.add(c.approve); keys.add(c.reject);
     }
-    for (const locale of ["en", "tr"] as const) {
-      setLocale(locale);
-      for (const k of keys) expect(t(k), `${locale} ${k}`).not.toBe(k);
+    for (const k of keys) {
+      setLocale("en"); const en = t(k);
+      setLocale("tr"); const tr = t(k);
+      expect(en, k).not.toBe(k);
+      expect(tr, k).not.toBe(en);
     }
     setLocale("en");
   });
@@ -119,16 +121,17 @@ function block(approval: Record<string, unknown>) {
 }
 
 describe("ConsequencesBlock (real source)", () => {
-  it("SPEND with amount: amount, approve and reject lines", () => {
+  it("SPEND with amount: approve and reject lines only (the card's own amount line shows the number once)", () => {
     expect(block({ type: "SPEND", amountUsd: "12.5" })).toEqual([
-      "Amount", "$12.50", "If you approve", "The waiting run continues.", "If you reject", "The waiting run is cancelled.",
+      "If you approve", "The spend is allowed and the run can continue, unless another approval on it is still waiting.",
+      "If you reject", "The waiting run is cancelled.",
     ]);
   });
 
   it("SPEND without amount says unknown, never $0.00", () => {
     const out = block({ type: "SPEND", amountUsd: null });
     expect(out).toContain("Amount unknown");
-    expect(out.join(" ")).not.toContain("$0");
+    expect(out.join(" ")).not.toContain("$");
   });
 
   it("missing type says unknown for both choices", () => {

@@ -14,6 +14,7 @@ import { approvalAmount, type Approval } from "./inboxModel";
 
 export type ConsequenceKey =
   | "approvals.consequence.approve.resume"
+  | "approvals.consequence.approve.spend"
   | "approvals.consequence.approve.external"
   | "approvals.consequence.approve.handoff"
   | "approvals.consequence.reject.cancel"
@@ -39,7 +40,7 @@ export function decisionConsequences(a: Pick<Approval, "type" | "amountUsd">): D
     case "SPEND": {
       const usd = approvalAmount(a);
       return {
-        approve: "approvals.consequence.approve.resume",
+        approve: "approvals.consequence.approve.spend",
         reject: "approvals.consequence.reject.cancel",
         amount: usd === null ? { kind: "unknown" } : { kind: "known", usd },
       };

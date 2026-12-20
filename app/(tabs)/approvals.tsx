@@ -1041,12 +1041,8 @@ function ConsequencesBlock({ approval }: { approval: Approval }) {
     [t("approvals.consequence.ifApprove"), t(c.approve)],
     [t("approvals.consequence.ifReject"), t(c.reject)],
   ];
-  if (c.amount) {
-    rows.unshift([
-      t("approvals.consequence.amount"),
-      c.amount.kind === "known" ? `$${c.amount.usd.toFixed(2)}` : t("approvals.consequence.amountUnknown"),
-    ]);
-  }
+  // A known amount is already the card's own amount line below; only an unknown one needs saying here.
+  if (c.amount?.kind === "unknown") rows.unshift([t("approvals.consequence.amount"), t("approvals.consequence.amountUnknown")]);
   return (
     <View style={{ marginTop: 10, gap: 4 }} testID="approval-consequences">
       {rows.map(([label, value]) => (
