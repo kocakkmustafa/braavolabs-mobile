@@ -11,6 +11,9 @@ it("keeps the native artifact patterns identical to the JS pattern", () => {
   expect(swift?.[1]).toBe(body);
   const java = read("ArtifactInput.java").match(/static final String TAIL = "(.*)";/);
   expect(java?.[1].replace(/\\(["\\])/g, "$1")).toBe(body);
+  // The React Native bridge exports the dedicated operation on iOS and Android.
+  expect(read("PhoneKey.m")).toContain("RCT_EXTERN_METHOD(signArtifact:(NSString *)ticket input:(NSString *)input");
+  expect(read("PhoneKeyPackage.java")).toContain("@ReactMethod public synchronized void signArtifact(");
   // The #213 operations keep their pr16_/p16_ shape only.
   for (const file of ["PhoneKey.swift", "PhoneKeyPackage.java"])
     expect(read(file)).toContain('"pr16_[0-9a-f-]{36}');
