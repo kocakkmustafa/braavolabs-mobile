@@ -28,6 +28,7 @@ import { PipelineRow } from "../../components/PipelineRow";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
+import { ModelLimitsSection } from "../../components/ModelLimitsSection";
 import { useT, useLocale, errorMessage } from "../../lib/i18n";
 import { getAgentActivity } from "../../lib/agentPresentation";
 import { getCompanyPresentation, getPrimitiveLabel } from "../../lib/presentationLabels";
@@ -288,6 +289,8 @@ export default function CompanyDetail() {
                 </View>
               </>
             )}
+
+            {token && company.id === id ? <ModelLimitsSection token={token} companyId={id} /> : null}
 
             {/* Live activity — node list */}
             {logs.length > 0 && (

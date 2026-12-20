@@ -1228,6 +1228,12 @@ export const api = {
       `/companies/${id}`,
       { token },
     ),
+  /** MAL-08: read-only model and authority overview (platform GET /companies/:id/models). Parse with lib/modelAuthority. */
+  companyModelsOverview: (token: string, companyId: string, opts?: { signal?: AbortSignal }) =>
+    apiFetch<unknown>(`/companies/${encodeURIComponent(companyId)}/models`, { token, cache: "no-store", signal: opts?.signal }),
+  /** MAL-08: summary read for budget.state only (platform GET /companies/:id/summary). */
+  companySummaryRaw: (token: string, companyId: string, opts?: { signal?: AbortSignal }) =>
+    apiFetch<unknown>(`/companies/${encodeURIComponent(companyId)}/summary`, { token, cache: "no-store", signal: opts?.signal }),
   companyActivity: (token: string, companyId: string, limit = 50) =>
     apiFetch<CompanyActivityFeed>(
       `/companies/${companyId}/activity-feed?limit=${limit}`,
