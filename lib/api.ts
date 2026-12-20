@@ -1,3 +1,4 @@
+import { launchBudget, type LaunchBudget } from "./templateLaunch";
 /**
  * Braavolabs REST client. Mirrors packages/ui/lib/api.ts from the web
  * app — same surface area, same endpoint shapes — so the two clients
@@ -1273,11 +1274,11 @@ export const api = {
     token: string,
     pipelineId: string,
     input: Record<string, unknown> = {},
-    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean },
+    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean; budget?: LaunchBudget | null },
   ) =>
     apiFetch<Run>(`/pipelines/${pipelineId}/run`, {
       method: "POST",
-      body: JSON.stringify({ input }),
+      body: JSON.stringify({ input, budget: launchBudget(opts?.budget) }),
       token,
       forceCloud: opts?.forceCloud,
       canReplayAfterRefresh: opts?.canReplayAfterRefresh,

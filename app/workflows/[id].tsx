@@ -15,6 +15,7 @@ import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../..
 import { api, ApiError, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
+import { acknowledgedRunId, launchBlockKey } from "../../lib/templateLaunch";
 import { createSequence, detailFailure, detailView, showStaleNotice } from "../../lib/loadState";
 
 import { useReducedMotion } from "../../lib/useReducedMotion";
@@ -400,9 +401,7 @@ function WorkflowDetail({ id }: { id: string }) {
           const fresh = await api.getPipeline(readToken, id);
           const sendToken = useAppStore.getState().token;
           if (!sendToken || !eligible()) return null;
-          const blockKey = fresh?.id === id && fresh.companyId === visit.companyId
-            ? getCompanyRunBlockKey(fresh.company?.status)
-            : "workflowDetail.companyUnavailable";
+          const blockKey = launchBlockKey(fresh, { pipelineId: id, companyId: visit.companyId });
           if (blockKey !== null) {
             setFeedback(t(blockKey));
             return null;
@@ -410,12 +409,7 @@ function WorkflowDetail({ id }: { id: string }) {
           const run = await api.triggerRun(sendToken, id, undefined, { ...opts, canReplayAfterRefresh: eligible });
           // Mirror the run deep-link ID contract in notifications.ts. A missing
           // acknowledgement after POST is an error, never an invitation to retry.
-          const runId = run?.id;
-          if (typeof runId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(runId) ||
-            (run.pipelineId !== undefined && run.pipelineId !== id) ||
-            (run.companyId !== undefined && run.companyId !== visit.companyId)) {
-            throw new Error("Invalid run acknowledgement");
-          }
+          const runId = acknowledgedRunId(run, { pipelineId: id, companyId: visit.companyId });
           return runId;
         } catch (e) {
           // Do not let a late offline error open a prompt on a different screen.
