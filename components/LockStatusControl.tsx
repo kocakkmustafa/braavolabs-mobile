@@ -5,6 +5,7 @@ import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import { apiFetch, type HealthData } from "../lib/api";
 import { getAuthSessionSnapshot } from "../lib/store";
+import { boundPendingCount } from "../lib/lockPending";
 import { createLockFeed, LOCK_STATUS, SHORTCUT_STATUS, WATCH_STATUS, type LockBridge, type LockSample } from "../lib/lockStatus";
 
 type Props = { generation: number; sample: LockSample | null; refresh(): void };
@@ -67,7 +68,9 @@ function Control({ generation, sample, refresh, bridge, destination }: Props & {
           apiFetch<unknown[]>("/approvals?status=PENDING", options),
         ]);
         if (!Array.isArray(runs?.runs) || !Array.isArray(approvals)) throw new Error("Status unavailable");
-        return { active: metrics.activeRuns, pending: metrics.pendingApprovals };
+        const pending = boundPendingCount(metrics.pendingApprovals, approvals, Date.now());
+        if (pending === null) throw new Error("Status unavailable");
+        return { active: metrics.activeRuns, pending };
       });
     });
     return () => { if (subscription) subscription.remove(); off(); feed.current = null; instance.stop(); };
