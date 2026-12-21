@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createWatchGrantLedger,
   parseWatchGrant,
@@ -6,18 +6,38 @@ import {
   type WatchGrant,
 } from "./watchDecision";
 import {
-  WATCH_ONE_TAP,
   WATCH_SUBMIT_TIMEOUT_MS,
   createWatchOneTap,
   type OneTapDeps,
   type WatchEnvelope,
 } from "./watchOneTap";
 
+// Both flags are mocked so the path can run here; the real values are checked
+// against the unmocked modules in "stays off".
+const flags = vi.hoisted(() => ({ oneTap: true, decisions: true }));
+vi.mock("./watchOneTapFlag", () => ({
+  get WATCH_ONE_TAP() {
+    return flags.oneTap;
+  },
+}));
+vi.mock("./watchDecision", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./watchDecision")>();
+  return {
+    ...real,
+    get WATCH_DECISIONS() {
+      return flags.decisions;
+    },
+  };
+});
+
 const now = 1_800_000_000_000;
 const grantId = "wg1_aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+const approvalId = "p16_11111111-2222-4333-8444-555555555555";
+const otherGrant = "wg1_bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+const otherApproval = "p16_21111111-2222-4333-8444-555555555555";
 const raw = (extra: Record<string, unknown> = {}) => ({
   grantId,
-  approvalId: "p16_11111111-2222-4333-8444-555555555555",
+  approvalId,
   tenantId: "t_1",
   userId: "u_1",
   watchDeviceId: "watch:" + "a".repeat(32),
@@ -31,7 +51,7 @@ const signature = "S".repeat(85) + "A";
 const receipt = (decision = "APPROVED", extra: Record<string, unknown> = {}) => ({
   receiptId: "wr1_99999999-8888-4777-8666-555555555555",
   grantId,
-  approvalId: "p16_11111111-2222-4333-8444-555555555555",
+  approvalId,
   actionHash: "v1:" + "c".repeat(64),
   watchKeyId: "wkey:" + "b".repeat(32),
   decision,
@@ -39,43 +59,68 @@ const receipt = (decision = "APPROVED", extra: Record<string, unknown> = {}) => 
   committed: true,
   ...extra,
 });
+const unknownOf = (reason: string, g = grantId, a = approvalId) => ({
+  status: "unknown",
+  reason,
+  grantId: g,
+  approvalId: a,
+});
 
 function setup(over: Partial<OneTapDeps> = {}) {
   let clock = now;
+  const ledger = createWatchGrantLedger();
   const askWatch = vi.fn(async (_input: string, _grant: WatchGrant): Promise<unknown> => signature);
-  const submit = vi.fn(async (e: WatchEnvelope): Promise<unknown> => receipt(e.payload.decision));
-  const deps: OneTapDeps = {
-    now: () => clock,
-    ledger: createWatchGrantLedger(),
-    askWatch,
-    submit,
-    ...over,
-  };
+  const submit = vi.fn(async (e: WatchEnvelope): Promise<unknown> =>
+    receipt(e.payload.decision, { grantId: e.payload.grantId, approvalId: e.payload.approvalId }),
+  );
+  const deps: OneTapDeps = { now: () => clock, ledger, askWatch, submit, ...over };
   return {
-    oneTap: createWatchOneTap(deps, true),
+    oneTap: createWatchOneTap(deps),
+    ledger: deps.ledger,
     askWatch,
-    submit,
+    submit: deps.submit as typeof submit,
     setNow: (t: number) => {
       clock = t;
     },
   };
 }
 
+beforeEach(() => {
+  flags.oneTap = true;
+  flags.decisions = true;
+});
 afterEach(() => {
   vi.useRealTimers();
 });
 
 describe("EK4-05 one-tap Watch decision", () => {
-  it("stays off by default and touches nothing", async () => {
-    expect(WATCH_ONE_TAP).toBe(false);
-    const askWatch = vi.fn();
-    const submit = vi.fn();
-    const ledger = createWatchGrantLedger();
-    const off = createWatchOneTap({ now: () => now, ledger, askWatch, submit });
-    expect(await off.tap(raw(), "APPROVED")).toEqual({ status: "refused", reason: "off" });
-    expect(askWatch).not.toHaveBeenCalled();
-    expect(submit).not.toHaveBeenCalled();
-    expect(ledger.claim(grantId)).toBe(true); // grant untouched
+  it("stays off: both real flags are false", async () => {
+    const realFlag = await vi.importActual<typeof import("./watchOneTapFlag")>("./watchOneTapFlag");
+    const realDecision = await vi.importActual<typeof import("./watchDecision")>("./watchDecision");
+    expect(realFlag.WATCH_ONE_TAP).toBe(false);
+    expect(realDecision.WATCH_DECISIONS).toBe(false);
+  });
+
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+  ])("refuses every tap unless both flags are on (one tap %s, decisions %s)", async (a, b) => {
+    flags.oneTap = a;
+    flags.decisions = b;
+    const t = setup();
+    expect(await t.oneTap.tap(raw(), "APPROVED")).toEqual({ status: "refused", reason: "off" });
+    expect(t.askWatch).not.toHaveBeenCalled();
+    expect(t.submit).not.toHaveBeenCalled();
+    expect(t.ledger.claim(grantId)).toBe(true); // grant untouched
+  });
+
+  it("reads the flags on every tap, not once at creation", async () => {
+    const t = setup();
+    flags.oneTap = false;
+    expect((await t.oneTap.tap(raw(), "APPROVED")).status).toBe("refused");
+    flags.oneTap = true;
+    expect((await t.oneTap.tap(raw(), "APPROVED")).status).toBe("committed");
   });
 
   it.each(["APPROVED", "REJECTED"] as const)(
@@ -86,7 +131,7 @@ describe("EK4-05 one-tap Watch decision", () => {
       expect(result).toEqual({
         status: "committed",
         grantId,
-        approvalId: "p16_11111111-2222-4333-8444-555555555555",
+        approvalId,
         decision,
         receiptId: "wr1_99999999-8888-4777-8666-555555555555",
       });
@@ -101,40 +146,55 @@ describe("EK4-05 one-tap Watch decision", () => {
     },
   );
 
+  it("spends the grant before the Watch is asked", async () => {
+    let spentWhenAsked: boolean | undefined;
+    const t = setup();
+    t.askWatch.mockImplementation(async () => {
+      spentWhenAsked = !t.ledger.claim(grantId);
+      return signature;
+    });
+    await t.oneTap.tap(raw(), "APPROVED");
+    expect(spentWhenAsked).toBe(true);
+  });
+
   it("spends the grant on the first tap: a second tap with it is refused", async () => {
     const t = setup();
     expect((await t.oneTap.tap(raw(), "APPROVED")).status).toBe("committed");
-    expect(await t.oneTap.tap(raw(), "APPROVED")).toEqual({
-      status: "refused",
-      reason: "already_used",
-    });
-    expect(await t.oneTap.tap(raw(), "REJECTED")).toEqual({
-      status: "refused",
-      reason: "already_used",
-    });
+    for (const d of ["APPROVED", "REJECTED"])
+      expect(await t.oneTap.tap(raw(), d)).toEqual({ status: "refused", reason: "already_used" });
     expect(t.askWatch).toHaveBeenCalledTimes(1);
     expect(t.submit).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a second tap while one is in flight without spending its grant", async () => {
     let release: (v: unknown) => void = () => {};
-    let calls = 0;
-    const t = setup({
-      askWatch: () => (calls++ ? Promise.resolve(signature) : new Promise((r) => (release = r))),
-    });
+    const t = setup();
+    t.askWatch.mockImplementationOnce(() => new Promise((r) => (release = r)));
     const first = t.oneTap.tap(raw(), "APPROVED");
-    const otherGrant = "wg1_bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee";
-    expect(await t.oneTap.tap(raw({ grantId: otherGrant }), "APPROVED")).toEqual({
-      status: "refused",
-      reason: "busy",
-    });
+    const second = raw({ grantId: otherGrant, approvalId: otherApproval });
+    expect(await t.oneTap.tap(second, "APPROVED")).toEqual({ status: "refused", reason: "busy" });
     release(signature);
     expect((await first).status).toBe("committed");
-    // The busy tap's grant was not spent.
-    expect((await t.oneTap.tap(raw({ grantId: otherGrant }), "APPROVED")).status).toBe(
-      "unknown", // signed and relayed; the synthetic receipt names the first grant
-    );
-    expect(calls).toBe(2);
+    expect(t.ledger.claim(otherGrant)).toBe(true); // the busy tap spent nothing
+  });
+
+  it("keeps an approval locked while a timed-out server request still runs", async () => {
+    vi.useFakeTimers();
+    let finish: (v: unknown) => void = () => {};
+    const t = setup();
+    t.submit.mockImplementationOnce(() => new Promise((r) => (finish = r)));
+    const first = t.oneTap.tap(raw(), "APPROVED");
+    await vi.advanceTimersByTimeAsync(WATCH_SUBMIT_TIMEOUT_MS);
+    expect(await first).toEqual(unknownOf("timeout"));
+    // A fresh grant for the same approval with the opposite decision waits.
+    const fresh = raw({ grantId: otherGrant });
+    expect(await t.oneTap.tap(fresh, "REJECTED")).toEqual({ status: "refused", reason: "busy" });
+    expect(t.ledger.claim(otherGrant)).toBe(true);
+    finish(receipt());
+    await vi.advanceTimersByTimeAsync(0);
+    // Once the request settled, another fresh grant can be used.
+    const third = raw({ grantId: "wg1_cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee" });
+    expect((await t.oneTap.tap(third, "APPROVED")).status).toBe("committed");
   });
 
   it("refuses bad input before spending the grant or asking the Watch", async () => {
@@ -151,12 +211,19 @@ describe("EK4-05 one-tap Watch decision", () => {
       [{ ...raw(), protocol: "braavo.signed-approval" }, "APPROVED", "phone_proof"],
       ["not a grant", "APPROVED", "bad_grant"],
       [null, "APPROVED", "bad_grant"],
+      [{ toJSON: () => raw() }, "APPROVED", "bad_grant"],
     ];
     for (const [g, d, reason] of cases)
       expect(await t.oneTap.tap(g, d)).toEqual({ status: "refused", reason });
     expect(t.askWatch).not.toHaveBeenCalled();
     expect(t.submit).not.toHaveBeenCalled();
     expect((await t.oneTap.tap(raw(), "APPROVED")).status).toBe("committed");
+  });
+
+  it("accepts a valid grant whose random nonce happens to look phone-like", async () => {
+    const t = setup();
+    const nonce = "pr16_phonekey" + "N".repeat(19);
+    expect((await t.oneTap.tap(raw({ nonce }), "APPROVED")).status).toBe("committed");
   });
 
   it.each<[string, () => Promise<unknown>]>([
@@ -166,24 +233,34 @@ describe("EK4-05 one-tap Watch decision", () => {
     ["returns a short signature", async () => "S".repeat(40)],
     ["returns phone proof", async () => "braavo.signed-approval" + "S".repeat(64)],
     ["returns an object", async () => ({ signature })],
-  ])("fails closed when the Watch %s; grant stays spent", async (_name, ask) => {
-    const t = setup({ askWatch: ask });
-    expect(await t.oneTap.tap(raw(), "APPROVED")).toEqual({
-      status: "unknown",
-      reason: "no_signature",
-      grantId,
-    });
+  ])("fails closed when the Watch %s; no retry, grant stays spent", async (_name, ask) => {
+    const askWatch = vi.fn(ask);
+    const t = setup({ askWatch });
+    expect(await t.oneTap.tap(raw(), "APPROVED")).toEqual(unknownOf("no_signature"));
+    expect(askWatch).toHaveBeenCalledTimes(1);
     expect(t.submit).not.toHaveBeenCalled();
-    expect((await t.oneTap.tap(raw(), "APPROVED")).status).toBe("refused");
+    expect(await t.oneTap.tap(raw(), "APPROVED")).toEqual({
+      status: "refused",
+      reason: "already_used",
+    });
   });
 
   it("fails closed when the Watch does not answer inside the grant window", async () => {
     vi.useFakeTimers();
-    const t = setup({ askWatch: () => new Promise(() => {}) });
+    const t = setup();
+    t.askWatch.mockImplementation(() => new Promise(() => {}));
     const pending = t.oneTap.tap(raw(), "APPROVED");
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(await pending).toEqual({ status: "unknown", reason: "expired", grantId });
+    expect(await pending).toEqual(unknownOf("expired"));
     expect(t.submit).not.toHaveBeenCalled();
+    expect(t.ledger.claim(grantId)).toBe(false);
+  });
+
+  it("does not ask the Watch when the window closed between parse and ask", async () => {
+    let calls = 0;
+    const t = setup({ now: () => (calls++ === 0 ? now : now + 60_000) });
+    expect(await t.oneTap.tap(raw(), "APPROVED")).toEqual(unknownOf("expired"));
+    expect(t.askWatch).not.toHaveBeenCalled();
   });
 
   it("does not relay a signature that arrives after the grant expired", async () => {
@@ -192,42 +269,37 @@ describe("EK4-05 one-tap Watch decision", () => {
       t.setNow(now + 60_000);
       return signature;
     });
-    expect(await t.oneTap.tap(raw(), "APPROVED")).toEqual({
-      status: "unknown",
-      reason: "expired",
-      grantId,
-    });
+    expect(await t.oneTap.tap(raw(), "APPROVED")).toEqual(unknownOf("expired"));
     expect(t.submit).not.toHaveBeenCalled();
   });
 
-  it("reports unknown when the server fails or is slow", async () => {
-    const failing = setup({ submit: () => Promise.reject(new Error("503")) });
-    expect(await failing.oneTap.tap(raw(), "APPROVED")).toEqual({
-      status: "unknown",
-      reason: "submit_failed",
-      grantId,
-    });
+  it("reports unknown when the server fails or is slow; no retry", async () => {
+    const failing = setup({ submit: vi.fn(() => Promise.reject(new Error("503"))) });
+    expect(await failing.oneTap.tap(raw(), "APPROVED")).toEqual(unknownOf("submit_failed"));
+    expect(failing.submit).toHaveBeenCalledTimes(1);
+    expect((await failing.oneTap.tap(raw(), "APPROVED")).status).toBe("refused");
+
     const throwing = setup({
       submit: () => {
         throw new Error("sync");
       },
     });
-    expect((await throwing.oneTap.tap(raw(), "APPROVED")).status).toBe("unknown");
+    expect(await throwing.oneTap.tap(raw(), "APPROVED")).toEqual(unknownOf("submit_failed"));
 
     vi.useFakeTimers();
-    const slow = setup({ submit: () => new Promise(() => {}) });
+    const slow = setup();
+    slow.submit.mockImplementation(() => new Promise(() => {}));
     const pending = slow.oneTap.tap(raw(), "APPROVED");
     await vi.advanceTimersByTimeAsync(WATCH_SUBMIT_TIMEOUT_MS);
-    expect(await pending).toEqual({ status: "unknown", reason: "timeout", grantId });
+    expect(await pending).toEqual(unknownOf("timeout"));
+    expect(slow.submit).toHaveBeenCalledTimes(1);
+    expect(slow.ledger.claim(grantId)).toBe(false);
   });
 
   it.each<[string, unknown]>([
     ["the opposite decision", receipt("REJECTED")],
-    ["another grant", receipt("APPROVED", { grantId: "wg1_bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee" })],
-    [
-      "another approval",
-      receipt("APPROVED", { approvalId: "p16_21111111-2222-4333-8444-555555555555" }),
-    ],
+    ["another grant", receipt("APPROVED", { grantId: otherGrant })],
+    ["another approval", receipt("APPROVED", { approvalId: otherApproval })],
     ["another action", receipt("APPROVED", { actionHash: "v1:" + "d".repeat(64) })],
     ["another Watch key", receipt("APPROVED", { watchKeyId: "wkey:" + "e".repeat(32) })],
     ["not committed", receipt("APPROVED", { committed: false })],
@@ -241,21 +313,50 @@ describe("EK4-05 one-tap Watch decision", () => {
     ["nothing", undefined],
   ])("never counts a record with %s", async (_name, answer) => {
     const t = setup({ submit: async () => answer });
-    expect(await t.oneTap.tap(raw(), "APPROVED")).toEqual({
-      status: "unknown",
-      reason: "no_match",
-      grantId,
+    expect(await t.oneTap.tap(raw(), "APPROVED")).toEqual(unknownOf("no_match"));
+  });
+
+  it("checks a plain copy of the receipt, not a live object", async () => {
+    let reads = 0;
+    const live = {
+      ...receipt(),
+      get receiptId() {
+        return reads++ === 0
+          ? "wr1_99999999-8888-4777-8666-555555555555"
+          : "pr16_99999999-8888-4777-8666-555555555555";
+      },
+    };
+    const t = setup({ submit: async () => live });
+    const result = await t.oneTap.tap(raw(), "APPROVED");
+    expect(result).toMatchObject({
+      status: "committed",
+      receiptId: "wr1_99999999-8888-4777-8666-555555555555",
     });
   });
 
-  it("fails closed when the injected clock throws", async () => {
+  it("refuses without spending when the clock throws before the claim", async () => {
     const t = setup({
       now: () => {
         throw new Error("clock");
       },
     });
-    const result = await t.oneTap.tap(raw(), "APPROVED");
-    expect(result.status).toBe("unknown");
+    expect(await t.oneTap.tap(raw(), "APPROVED")).toEqual({
+      status: "refused",
+      reason: "internal",
+    });
     expect(t.askWatch).not.toHaveBeenCalled();
+    expect(t.ledger.claim(grantId)).toBe(true);
+  });
+
+  it("reports unknown with the spent grant when the clock throws after the claim", async () => {
+    let calls = 0;
+    const t = setup({
+      now: () => {
+        if (calls++ > 0) throw new Error("clock");
+        return now;
+      },
+    });
+    expect(await t.oneTap.tap(raw(), "APPROVED")).toEqual(unknownOf("internal"));
+    expect(t.ledger.claim(grantId)).toBe(false);
   });
 });

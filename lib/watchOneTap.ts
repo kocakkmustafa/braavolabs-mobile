@@ -9,7 +9,8 @@
 // result says "unknown" so the user checks on the iPhone. A phone review,
 // signature, pairing handle or receipt is never forwarded and never accepted.
 //
-// OFF: WATCH_ONE_TAP is false and nothing calls this. The server issuer,
+// OFF: WATCH_ONE_TAP (lib/watchOneTapFlag.ts) and WATCH_DECISIONS are false,
+// both are read on every tap, and nothing calls this. The server issuer,
 // enrolled Watch key and committed record need shared schema (MOB-12 request);
 // the Watch UI (native/watch-status) keeps the phone-only hint until then.
 import {
@@ -23,19 +24,22 @@ import {
   type WatchChoice,
   type WatchGrant,
 } from "./watchDecision";
+import { WATCH_ONE_TAP } from "./watchOneTapFlag";
 
-export const WATCH_ONE_TAP = false;
+export { WATCH_ONE_TAP };
 
-// Upper bound for the server answer after the Watch signed. The server commits
-// only inside the grant window; a slower answer is reported as unknown.
+// Upper bound for the server answer after the Watch signed. It is not tied to
+// the grant window: the server commits only inside the window (the receipt's
+// decidedAtMs is checked), and a slower answer is reported as unknown.
 export const WATCH_SUBMIT_TIMEOUT_MS = 10_000;
 
 export type WatchEnvelope = NonNullable<ReturnType<typeof watchEnvelope>>;
 export type WatchGrantLedger = ReturnType<typeof createWatchGrantLedger>;
 
 export type OneTapRefusal =
-  "off" | "busy" | "phone_proof" | "bad_decision" | "bad_grant" | "already_used";
-export type OneTapUnknown = "no_signature" | "expired" | "submit_failed" | "timeout" | "no_match";
+  "off" | "busy" | "phone_proof" | "bad_decision" | "bad_grant" | "already_used" | "internal";
+export type OneTapUnknown =
+  "no_signature" | "expired" | "submit_failed" | "timeout" | "no_match" | "internal";
 
 // refused: nothing was spent and nothing was sent.
 // unknown: the grant is spent; the decision may or may not be recorded. Never
@@ -43,7 +47,7 @@ export type OneTapUnknown = "no_signature" | "expired" | "submit_failed" | "time
 // committed: the server's committed record matches this tap exactly.
 export type OneTapResult =
   | Readonly<{ status: "refused"; reason: OneTapRefusal }>
-  | Readonly<{ status: "unknown"; reason: OneTapUnknown; grantId: string }>
+  | Readonly<{ status: "unknown"; reason: OneTapUnknown; grantId: string; approvalId: string }>
   | Readonly<{
       status: "committed";
       grantId: string;
@@ -52,6 +56,9 @@ export type OneTapResult =
       receiptId: string;
     }>;
 
+// Use one instance (and so one ledger) per app: single use and the
+// per-approval lock hold per instance. The server's single-use consume and
+// one committed decision per approval stay the authority.
 export type OneTapDeps = Readonly<{
   now: () => number;
   ledger: WatchGrantLedger;
@@ -63,62 +70,116 @@ export type OneTapDeps = Readonly<{
 
 const refused = (reason: OneTapRefusal): OneTapResult =>
   Object.freeze({ status: "refused", reason });
-const unknown = (reason: OneTapUnknown, grantId: string): OneTapResult =>
-  Object.freeze({ status: "unknown", reason, grantId });
+const unknown = (reason: OneTapUnknown, grant: WatchGrant): OneTapResult =>
+  Object.freeze({
+    status: "unknown",
+    reason,
+    grantId: grant.grantId,
+    approvalId: grant.approvalId,
+  });
+
+// A plain-data copy, so a getter or proxy cannot answer differently between
+// the check and the use. Anything that does not survive JSON is refused.
+function snapshot(value: unknown): unknown {
+  // A toJSON hook would let an object serialize into something it is not.
+  if (typeof value === "object" && value !== null && "toJSON" in value) return undefined;
+  try {
+    const text = JSON.stringify(value);
+    return text === undefined ? undefined : JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
 
 const TIMEOUT = Symbol("timeout");
-function within<T>(work: () => Promise<T>, ms: number): Promise<T | typeof TIMEOUT> {
-  if (!(ms > 0)) return Promise.resolve(TIMEOUT);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<typeof TIMEOUT>((resolve) => {
-    timer = setTimeout(() => resolve(TIMEOUT), ms);
-  });
+// Races `work` against `ms`. `settled` runs when the work itself settles, even
+// after the race was lost, so a lock can outlive a timed-out request.
+function within<T>(
+  work: () => Promise<T>,
+  ms: number,
+  settled: () => void,
+): Promise<T | typeof TIMEOUT> {
+  if (!(ms > 0)) {
+    settled();
+    return Promise.resolve(TIMEOUT);
+  }
   let run: Promise<T>;
   try {
     run = Promise.resolve(work());
   } catch (e) {
     run = Promise.reject(e);
   }
+  run.then(settled, settled);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<typeof TIMEOUT>((resolve) => {
+    timer = setTimeout(() => resolve(TIMEOUT), ms);
+  });
   return Promise.race([run, limit]).finally(() => clearTimeout(timer));
 }
 
-// `enabled` defaults to the OFF flags; tests pass true to exercise the path.
-export function createWatchOneTap(deps: OneTapDeps, enabled = WATCH_ONE_TAP && WATCH_DECISIONS) {
+export function createWatchOneTap(deps: OneTapDeps) {
   let busy = false;
+  // Approvals with a Watch request or server request still running (also
+  // after this tap timed out), so a fresh grant for the same approval cannot
+  // race an earlier decision from this phone.
+  const open = new Map<string, number>();
+  const hold = (approvalId: string) => {
+    open.set(approvalId, (open.get(approvalId) ?? 0) + 1);
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      const left = (open.get(approvalId) ?? 1) - 1;
+      if (left > 0) open.set(approvalId, left);
+      else open.delete(approvalId);
+    };
+  };
 
-  async function run(rawGrant: unknown, decision: unknown): Promise<OneTapResult> {
+  async function run(
+    rawGrant: unknown,
+    decision: unknown,
+    spent: (g: WatchGrant) => void,
+  ): Promise<OneTapResult> {
     if (decision !== "APPROVED" && decision !== "REJECTED") return refused("bad_decision");
-    if (isPhoneProof(rawGrant)) return refused("phone_proof");
-    const grant = parseWatchGrant(rawGrant, deps.now());
-    if (!grant) return refused("bad_grant");
+    const copy = snapshot(rawGrant);
+    const grant = parseWatchGrant(copy, deps.now());
+    if (!grant) return refused(isPhoneProof(copy) ? "phone_proof" : "bad_grant");
     const input = watchInput(grant, decision);
     if (!input) return refused("bad_grant");
+    if (open.has(grant.approvalId)) return refused("busy");
     // The grant is spent here, before the Watch is asked, so a failed or
     // abandoned tap never gets a second attempt with the same grant.
     if (!deps.ledger.claim(grant.grantId)) return refused("already_used");
+    spent(grant);
 
+    const askMs = grant.expiresAtMs - deps.now();
     let signed: unknown;
     try {
-      signed = await within(() => deps.askWatch(input, grant), grant.expiresAtMs - deps.now());
+      signed = await within(() => deps.askWatch(input, grant), askMs, hold(grant.approvalId));
     } catch {
-      return unknown("no_signature", grant.grantId);
+      return unknown("no_signature", grant);
     }
-    if (signed === TIMEOUT) return unknown("expired", grant.grantId);
-    if (typeof signed !== "string" || isPhoneProof(signed))
-      return unknown("no_signature", grant.grantId);
-    const envelope = watchEnvelope(grant, decision, signed);
-    if (!envelope) return unknown("no_signature", grant.grantId);
-    if (deps.now() >= grant.expiresAtMs) return unknown("expired", grant.grantId);
+    if (signed === TIMEOUT) return unknown("expired", grant);
+    // The signature format check (base64url, 86 characters) leaves no room
+    // for phone proof, so no free-text phone check runs on it.
+    const envelope = typeof signed === "string" ? watchEnvelope(grant, decision, signed) : null;
+    if (!envelope) return unknown("no_signature", grant);
+    if (deps.now() >= grant.expiresAtMs) return unknown("expired", grant);
 
-    let receipt: unknown;
+    let answer: unknown;
     try {
-      receipt = await within(() => deps.submit(envelope), WATCH_SUBMIT_TIMEOUT_MS);
+      answer = await within(
+        () => deps.submit(envelope),
+        WATCH_SUBMIT_TIMEOUT_MS,
+        hold(grant.approvalId),
+      );
     } catch {
-      return unknown("submit_failed", grant.grantId);
+      return unknown("submit_failed", grant);
     }
-    if (receipt === TIMEOUT) return unknown("timeout", grant.grantId);
+    if (answer === TIMEOUT) return unknown("timeout", grant);
+    const receipt = snapshot(answer);
     if (isPhoneProof(receipt) || !committedWatchDecision(receipt, grant, decision))
-      return unknown("no_match", grant.grantId);
+      return unknown("no_match", grant);
     return Object.freeze({
       status: "committed",
       grantId: grant.grantId,
@@ -130,22 +191,22 @@ export function createWatchOneTap(deps: OneTapDeps, enabled = WATCH_ONE_TAP && W
 
   return {
     // One tap, one grant. A second tap while one is in flight is refused
-    // without touching its grant.
+    // without touching its grant. Both flags are read on every tap.
     async tap(rawGrant: unknown, decision: unknown): Promise<OneTapResult> {
-      if (!enabled) return refused("off");
+      if (!(WATCH_ONE_TAP && WATCH_DECISIONS)) return refused("off");
       if (busy) return refused("busy");
       busy = true;
+      let claimed: WatchGrant | null = null;
       try {
-        return await run(rawGrant, decision);
+        return await run(rawGrant, decision, (g) => {
+          claimed = g;
+        });
       } catch {
-        // Unexpected throw (for example a hostile getter in the injected
-        // clock): fail closed. Whether a grant was spent is not known here, so
-        // nothing is reported as decided and the user checks on the iPhone.
-        return Object.freeze({
-          status: "unknown",
-          reason: "submit_failed",
-          grantId: "",
-        }) as OneTapResult;
+        // Unexpected throw (for example from the injected clock): fail
+        // closed. Before the claim nothing was spent or sent; after it the
+        // grant is spent and the outcome is unknown.
+        const spent = claimed as WatchGrant | null;
+        return spent ? unknown("internal", spent) : refused("internal");
       } finally {
         busy = false;
       }
