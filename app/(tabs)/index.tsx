@@ -680,7 +680,7 @@ export default function DashboardScreen() {
         .then((list) => {
           if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return false;
           const rows = pendingOnly(list ?? []);
-          bound.rows = rows.filter(row => row.status === "PENDING");
+          bound.rows = Array.isArray(list) ? rows.filter(row => row.status === "PENDING") : null;
           reconcile(homeApprovalCards(rows, Date.now(), 3).map(c => c.approval));
           setApprovalStale(false);
           publishApprovals(rows);

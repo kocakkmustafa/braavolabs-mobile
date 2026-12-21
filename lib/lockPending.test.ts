@@ -23,6 +23,13 @@ describe("MOB-11 lock pending binding", () => {
   it.each([undefined, -1, 1.5, "2", NaN])("fails closed on health count %s", health => {
     expect(boundPendingCount(health, [row("a")], NOW)).toBeNull();
   });
+  it("keeps duplicate detection for expired rows and rejects a malformed expiry", () => {
+    expect(boundPendingCount(2, [row("a", { expiresAt: "2026-12-20T00:00:00Z" }), row("a")], NOW)).toBeNull();
+    expect(boundPendingCount(1, [row("a", { expiresAt: "garbage" })], NOW)).toBeNull();
+    expect(boundPendingCount(1, [row("a", { expiresAt: 0 })], NOW)).toBeNull();
+    expect(boundPendingCount(1, [row("a", { expiresAt: new Date(NOW).toISOString() })], NOW)).toBe(0);
+    expect(boundPendingCount(1, [row("a", { expiresAt: null })], NOW)).toBe(1);
+  });
   it("never reads push payload fields", () => {
     expect(boundPendingCount(1, [row("a", { count: 99, pending: 99 })], NOW)).toBe(1);
   });
