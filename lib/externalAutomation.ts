@@ -85,7 +85,7 @@ export type DecisionOutcome =
 const status = (e: unknown): number | null =>
   e && typeof e === "object" && "status" in e && Number.isInteger((e as { status: unknown }).status) ? (e as { status: number }).status : null;
 
-/** Exactly one `post`. 4xx (except 408/429) is a definite no; everything else unknown is UNCERTAIN. */
+/** Exactly one `post`. 4xx (except 401/408/409/429) is a definite no; everything else unknown is UNCERTAIN. */
 export async function sendDecision(post: () => Promise<unknown>, expected: "APPROVED" | "REJECTED"): Promise<DecisionOutcome> {
   try {
     const res = await post();
@@ -93,7 +93,8 @@ export async function sendDecision(post: () => Promise<unknown>, expected: "APPR
       ? { state: "recorded", decision: expected } : { state: "uncertain" };
   } catch (e) {
     const s = status(e);
-    if (s !== null && s >= 400 && s < 500 && s !== 408 && s !== 429) return { state: "refused", status: s };
+    // 401/409: the state may have changed under us (another admin, expired session): re-read, never claim "not run".
+    if (s !== null && s >= 400 && s < 500 && s !== 401 && s !== 408 && s !== 409 && s !== 429) return { state: "refused", status: s };
     return { state: "uncertain" };
   }
 }
@@ -171,7 +172,7 @@ export function postExternalDecision(token: string, approvalId: string, body: De
 
 /** Where the approval is now, by reading the lists once each. null = not found anywhere (unknown). */
 export async function readApprovalStatus(token: string, id: string): Promise<string | null> {
-  for (const st of ["PENDING", "APPROVED", "REJECTED", "EXPIRED"] as const) {
+  for (const st of ["PENDING", "APPROVED", "EXPIRED", "REJECTED"] as const) {
     const page = await api.listApprovalsPage(token, st, null, 100);
     if (page.approvals.some(a => a.id === id)) return st;
   }

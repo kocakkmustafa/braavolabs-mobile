@@ -7,7 +7,8 @@ import {
   buildDecisionBody, checkReason, externalControlView, parseControlReview, parseHealth, readApprovalStatus,
   resolveUncertain, sendDecision, UNKNOWN_HEALTH, EXTERNAL_AUTOMATION_PHONE,
 } from "./externalAutomation";
-import { api } from "./api";
+import { api, apiFetch } from "./api";
+import { fetchHealth, postExternalDecision } from "./externalAutomation";
 import { EXTERNAL_COPY_FOR_TESTS } from "./externalAutomationCopy";
 import { SUPPORTED_LOCALES } from "./localeRegistry";
 
@@ -61,6 +62,8 @@ describe("uncertain outcome is never retried", () => {
     ["network", new Error("Network request failed")], ["timeout", Object.assign(new Error("t"), { status: 408 })],
     ["429", Object.assign(new Error("r"), { status: 429 })], ["500", Object.assign(new Error("s"), { status: 500 })],
     ["502", Object.assign(new Error("s"), { status: 502 })],
+    ["409 (maybe decided elsewhere)", Object.assign(new Error("s"), { status: 409 })],
+    ["401", Object.assign(new Error("s"), { status: 401 })],
   ])("%s is UNCERTAIN, one call", async (_n, err) => {
     const post = vi.fn().mockRejectedValue(err);
     expect(await sendDecision(post, "APPROVED")).toEqual({ state: "uncertain" });
@@ -71,7 +74,7 @@ describe("uncertain outcome is never retried", () => {
       expect(await sendDecision(vi.fn().mockResolvedValue(body), "APPROVED")).toEqual({ state: "uncertain" });
     }
   });
-  it.each([400, 403, 404, 409])("%i is a definite refusal", async (status) => {
+  it.each([400, 403, 404])("%i is a definite refusal", async (status) => {
     expect(await sendDecision(vi.fn().mockRejectedValue(Object.assign(new Error("x"), { status })), "APPROVED")).toEqual({ state: "refused", status });
   });
   it("one read resolves it; failure or unknown stays uncertain; PENDING means not recorded (no send)", async () => {
@@ -136,5 +139,29 @@ describe("copy", () => {
   it("uncertain copy never promises a retry or a result", () => {
     expect(EXTERNAL_COPY_FOR_TESTS.en.uncertain).toMatch(/Nothing is sent again/);
     expect(EXTERNAL_COPY_FOR_TESTS.en.approved).toMatch(/not confirmed/);
+  });
+});
+
+describe("network wrappers", () => {
+  it("the decide POST is never replayed after a token refresh", async () => {
+    vi.mocked(apiFetch).mockResolvedValue({});
+    await postExternalDecision("t", "ap1", { decision: "REJECTED" });
+    const [path, opts] = vi.mocked(apiFetch).mock.calls.at(-1)!;
+    expect(path).toBe("/approvals/ap1/decide");
+    expect(opts?.method).toBe("POST");
+    expect(opts?.canReplayAfterRefresh?.()).toBe(false);
+  });
+  it("health: server 404 (flag off), bad id or a throw is UNKNOWN", async () => {
+    vi.mocked(apiFetch).mockClear();
+    vi.mocked(apiFetch).mockRejectedValue(Object.assign(new Error("n"), { status: 404 }));
+    expect(await fetchHealth("t", "c1")).toEqual(UNKNOWN_HEALTH);
+    expect(await fetchHealth("t", "../x")).toEqual(UNKNOWN_HEALTH);
+    expect(vi.mocked(apiFetch)).toHaveBeenCalledTimes(1);
+  });
+  it("a recorded read order puts EXPIRED before REJECTED", async () => {
+    const seen: string[] = [];
+    vi.mocked(api.listApprovalsPage).mockImplementation(async (_t, st) => { seen.push(String(st)); return { approvals: [], nextCursor: null }; });
+    await readApprovalStatus("t", "ap1");
+    expect(seen).toEqual(["PENDING", "APPROVED", "EXPIRED", "REJECTED"]);
   });
 });

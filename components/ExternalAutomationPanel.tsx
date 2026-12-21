@@ -28,8 +28,11 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
     let live = true;
     const token = getAuthSessionSnapshot().token;
     if (!token) return;
-    void fetchHealth(token, view.connectionId).then(h => { if (live) setHealth(h); });
-    return () => { live = false; };
+    const read = () => void fetchHealth(token, view.connectionId).then(h => { if (live) setHealth(h); });
+    read();
+    // An old read must never keep saying OK: re-read every minute (a failed read becomes UNKNOWN).
+    const timer = setInterval(read, 60_000);
+    return () => { live = false; clearInterval(timer); };
   }, [view.connectionId]);
 
   const settle = (r: Resolved | { state: "refused" } ) => {
@@ -38,6 +41,20 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
     else if (r.state === "refused") setPhase({ k: "done", r: "refused" });
     else if (r.state === "not_recorded") setPhase({ k: "done", r: "not_recorded" });
     else setPhase({ k: "done", r: "uncertain" });
+  };
+
+  // Read-only: looks at the approval again. Never sends a decision.
+  const recheck = async () => {
+    const snap = getAuthSessionSnapshot();
+    if (busy.current || !snap.token || snap.generation !== owner.current.generation) return;
+    busy.current = true;
+    try {
+      const final = await resolveUncertain(() => readApprovalStatus(snap.token as string, view.approvalId));
+      // Second look still PENDING: the server guards single use, so the person may decide again on a fresh review.
+      if (final.state === "not_recorded") { setPhase({ k: "idle" }); onSettled(); return; }
+      settle(final);
+      if (final.state === "recorded" || final.state === "expired") onSettled();
+    } finally { busy.current = false; }
   };
 
   const submit = async (decision: "APPROVED" | "REJECTED") => {
@@ -49,6 +66,7 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
     busy.current = true;
     try {
       if (decision === "APPROVED" && !(await verifyOwner())) { setPhase({ k: "idle" }); return; }
+      if (getAuthSessionSnapshot().generation !== owner.current.generation) { setPhase({ k: "idle" }); return; }
       setPhase({ k: "sending" });
       const out = await sendDecision(() => postExternalDecision(snap.token as string, view.approvalId, body), decision);
       let final: Resolved | { state: "refused" };
@@ -58,14 +76,15 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
       } else final = out;
       settle(final);
       // Keep the card (and its UNCERTAIN note) on screen unless the server shows the approval closed.
-      if (final.state === "recorded" || final.state === "expired") onSettled();
+      // not_recorded also reloads the list so a stale review (409) returns fresh; the card keeps its "unknown" note.
+      if (final.state === "recorded" || final.state === "expired" || final.state === "not_recorded") onSettled();
     } finally { busy.current = false; }
   };
 
   const verdictColor = health.verdict === "OK" ? colors.text3 : colors.errorTone;
   const done = phase.k === "done" ? phase.r : null;
   const doneKey = done === "approved" ? "approved" : done === "rejected" ? "rejected" : done === "expired" ? "expired"
-    : done === "refused" ? "refused" : done === "not_recorded" ? "notRecorded" : "uncertain";
+    : done === "refused" ? "refused" : "uncertain";
   return (
     <View style={{ gap: 8, marginTop: 8 }}>
       <View accessibilityLiveRegion="polite" style={{ padding: 10, borderRadius: radii.sm, gap: 4 }}>
@@ -81,6 +100,9 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
         <View accessibilityLiveRegion="polite" style={{ padding: 10, borderRadius: radii.sm, gap: 4 }}>
           <Text style={{ fontSize: 13, color: done === "uncertain" ? colors.errorTone : colors.textPrimary }}>{externalCopy(doneKey)}</Text>
           {done === "approved" || done === "uncertain" ? <Text style={{ fontSize: 12, color: colors.textSecondary }}>{externalCopy("unconfirmed")}</Text> : null}
+          {done === "uncertain" ? (
+            <Button variant="ghost" onPress={() => void recheck()} disabled={busy.current}>{externalCopy("check")}</Button>
+          ) : null}
         </View>
       ) : (
         <>
