@@ -44,7 +44,7 @@ import { Icon } from "../../components/Icon";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { useT, errorMessage } from "../../lib/i18n";
-import { externalControlView } from "../../lib/externalAutomation";
+import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
 import { ExternalAutomationPanel } from "../../components/ExternalAutomationPanel";
 
 type Load<T, Cursor = string> =
@@ -473,6 +473,7 @@ export default function ApprovalsScreen() {
                           onDecide={decidable && approvalCardKind(a) === "decide" ? (d) => decide(a.id, d) : undefined}
                           onAnswer={decidable && approvalCardKind(a) === "answer" ? (text) => answer(a, text) : undefined}
                           onOpen={() => router.push(`/runs/${a.runId}`)}
+                          externalView={externalControlView(a)}
                           onExternalSettled={() => void load(true)}
                         />
                       );
@@ -675,6 +676,7 @@ function ApprovalCard({
   onAnswer,
   onOpen,
   onExternalSettled,
+  externalView = null,
   expiry = NO_EXPIRY,
 }: {
   approval: Approval;
@@ -686,10 +688,10 @@ function ApprovalCard({
   onAnswer?: (text: string) => void;
   onOpen: () => void;
   onExternalSettled?: () => void;
+  externalView?: ExternalControlView | null;
 }) {
   const { colors } = useTheme();
   const t = useT();
-  const externalView = externalControlView(approval);
   const [answerText, setAnswerText] = useState("");
   // BRA-539: the card keeps its own clock (flag on, countdown only) so the text moves by itself; the phone clock
   // can warn ("probably expired") but never closes a decision: only a server-expired card hides the buttons.
