@@ -141,4 +141,20 @@ describe('Expo54 public scene lifecycle generation', () => {
     expect(config.mods.android).toBeUndefined();
     expect(Object.keys(config.mods.ios).sort()).toEqual(['appDelegate', 'infoPlist']);
   });
+
+  it('leaves the Expo 58 template scene lifecycle untouched (prebuild no longer fails)', () => {
+    const fixture58 = readFileSync(resolve('lib/fixtures/expo58-AppDelegate.swift'), 'utf8');
+    expect(applySceneLifecycle(fixture58)).toBe(fixture58);
+    const manifest = {
+      UIApplicationSupportsMultipleScenes: false,
+      UISceneConfigurations: { UIWindowSceneSessionRoleApplication: [{
+        UISceneConfigurationName: 'Default Configuration',
+        UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).SceneDelegate',
+      }] },
+    };
+    const template = { CFBundleName: 'Braavolabs', UIApplicationSceneManifest: manifest };
+    expect(applySceneManifest(template)).toBe(template);
+    expect(() => applySceneManifest({ UIApplicationSceneManifest: { ...manifest, extra: 1 } })).toThrow('existing scene manifest');
+    expect(() => applySceneLifecycle(fixture58 + '\nfactory.startReactNative()\n')).toThrow('exactly one');
+  });
 });

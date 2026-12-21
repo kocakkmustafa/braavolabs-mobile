@@ -147,7 +147,16 @@ function count(contents, value) {
   return contents.split(value).length - 1;
 }
 
+// Expo 58 templates already ship the scene lifecycle (ExpoAppSceneDelegate owns the
+// window and starts React Native). Only that exact shape is passed through.
+function isTemplateScene(contents) {
+  return count(contents, 'ExpoReactNativeFactoryProvider') === 1 &&
+    count(contents, 'class AppDelegate: ExpoAppDelegate') === 1 &&
+    !/startReactNative|UIWindow\(frame|BraavoSceneDelegate|braavoLaunchOptions|@generated/.test(contents);
+}
+
 function applySceneLifecycle(contents) {
+  if (isTemplateScene(contents)) return contents;
   if (count(contents, BEGIN) || count(contents, END)) {
     if (count(contents, BEGIN) !== 1 || count(contents, END) !== 1 ||
         !contents.endsWith(`\n${SCENE_DELEGATE}\n`)) {
@@ -183,7 +192,21 @@ const SCENE_MANIFEST = {
   },
 };
 
+const TEMPLATE_SCENE_MANIFEST = {
+  UIApplicationSupportsMultipleScenes: false,
+  UISceneConfigurations: {
+    UIWindowSceneSessionRoleApplication: [{
+      UISceneConfigurationName: 'Default Configuration',
+      UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).SceneDelegate',
+    }],
+  },
+};
+
 function applySceneManifest(info) {
+  if (info.UIApplicationSceneManifest !== undefined &&
+      isDeepStrictEqual(JSON.parse(JSON.stringify(info.UIApplicationSceneManifest)), TEMPLATE_SCENE_MANIFEST)) {
+    return info;
+  }
   if (info.UIApplicationSceneManifest !== undefined &&
       // Expo parses plist dictionaries with null prototypes; compare their data.
       !isDeepStrictEqual(JSON.parse(JSON.stringify(info.UIApplicationSceneManifest)), SCENE_MANIFEST)) {
