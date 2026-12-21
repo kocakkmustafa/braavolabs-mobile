@@ -12,6 +12,8 @@ struct CheckWatchDecision {
         precondition(WatchDecision.prefix(tenant: tenant, user: user, device: "phone:abc", key: keyId) == nil)
         precondition(WatchDecision.prefix(tenant: tenant, user: user, device: device, key: "key:abc") == nil)
         let software = P256.Signing.PrivateKey()
+        precondition(WatchDecision.prefix(tenant: "key:t", user: user, device: device, key: keyId) == nil)
+        precondition(WatchDecision.prefix(tenant: tenant, user: "phone:u", device: device, key: keyId) == nil)
         let signer = WatchDecisionKey(prefix: prefix, publicKey: software.publicKey.x963Representation) {
             try software.signature(for: $0).rawRepresentation
         }
@@ -38,8 +40,27 @@ struct CheckWatchDecision {
         precondition(signer.sign(input(g2).replacingOccurrences(of: "\"APPROVED\"", with: "\"MAYBE\""), nowMs: now) == nil)
         precondition(signer.sign(input(g2).replacingOccurrences(of: "\"p16_", with: "\"pr16_"), nowMs: now) == nil)
         precondition(signer.sign(input(g2) + " ", nowMs: now) == nil)
+        // A phone artifact tail under the Watch prefix, and a non-ASCII equivalent, are refused.
+        let artifactTail = "\"s_1\",\"r_1\",\"11111111-2222-4333-8444-555555555555\",\"11111111-2222-4333-8444-555555555556\",\"v1:" +
+            String(repeating: "c", count: 64) + "\",\"" + String(repeating: "N", count: 32) + "\",1800000060000,\"APPROVED\"]"
+        precondition(signer.sign(prefix + artifactTail, nowMs: now) == nil)
+        let kelvin = WatchDecisionKey(prefix: WatchDecision.prefix(tenant: "K", user: user, device: device, key: keyId)!,
+                                      publicKey: Data()) { _ in Data(count: 64) }
+        precondition(kelvin.sign(input(g2).replacingOccurrences(of: "\"t_1\"", with: "\"\u{212A}\""), nowMs: now) == nil)
         // A refused grant was not spent; it can still be signed once.
         precondition(signer.sign(input(g2, 1_800_000_060_000, "REJECTED"), nowMs: now) != nil)
+        // A failing enclave call still spends the grant (no retry).
+        var calls = 0
+        let failing = WatchDecisionKey(prefix: prefix, publicKey: Data()) { _ in
+            calls += 1
+            struct Denied: Error {}
+            throw Denied()
+        }
+        let g3 = "aaaaaaaa-bbbb-4ccc-8ddd-000000000000"
+        precondition(failing.sign(input(g3), nowMs: now) == nil && calls == 1)
+        precondition(failing.sign(input(g3), nowMs: now) == nil && calls == 1)
+        let short = WatchDecisionKey(prefix: prefix, publicKey: Data()) { _ in Data(count: 63) }
+        precondition(short.sign(input(g3), nowMs: now) == nil && short.sign(input(g3), nowMs: now) == nil)
         print("check-watch-decision: ok")
     }
 }

@@ -17,7 +17,9 @@ export const WATCH_DECISIONS = false;
 export const WATCH_PROTOCOL = "braavo.watch-decision";
 export const WATCH_GRANT_MAX_MS = 120_000;
 
-const scopeId = /^[A-Za-z0-9_:-]{1,200}$/;
+// Tenant and user ids never take a device namespace (phone:, key:, watch:, wkey:).
+export const scopeIdSource = "(?!(phone|key|watch|wkey):)[A-Za-z0-9_:-]{1,200}";
+const scopeId = new RegExp("^" + scopeIdSource + "$");
 const watchDevice = /^watch:[a-f0-9]{32}$/;
 const watchKey = /^wkey:[a-f0-9]{32}$/;
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -61,9 +63,14 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   !Array.isArray(v) &&
   Object.getPrototypeOf(v) === Object.prototype;
 const exactKeys = (v: Record<string, unknown>, keys: readonly string[]) => {
-  const own = Object.keys(v);
+  // Own data properties only: no hidden, symbol or getter fields.
+  const own = Reflect.ownKeys(v);
   return (
-    own.length === keys.length && keys.every((k) => Object.prototype.hasOwnProperty.call(v, k))
+    own.length === keys.length &&
+    keys.every((k) => {
+      const d = Object.getOwnPropertyDescriptor(v, k);
+      return !!d && d.enumerable === true && "value" in d;
+    })
   );
 };
 const isChoice = (d: unknown): d is WatchChoice => d === "APPROVED" || d === "REJECTED";
@@ -166,13 +173,15 @@ export function isPhoneProof(value: unknown): boolean {
   } catch {
     return true;
   }
-  return /braavo\.signed-approval|braavo\.push-destination|"phone:|"key:|pr16_|[Pp]airing-?[Hh]andle|"handle"|"confirmed"/.test(
+  return /braavo\.signed-approval|braavo\.push-destination|"phone:|"key:|pr16_|pairing[-_]?handle|phone[-_]?(signature|receipt|key)|"handle"|"confirmed"/i.test(
     text,
   );
 }
 
-// Envelope the phone relays unchanged from the Watch. It carries only the
-// grant fields, the decision and the Watch signature.
+// Envelope the phone relays unchanged from the Watch: exactly the named grant
+// fields, the decision and the Watch signature. Only the format of the
+// signature is checked here; the server verifies it against the enrolled Watch
+// key and consumes the grant.
 export function watchEnvelope(grant: WatchGrant, decision: WatchChoice, signature: string) {
   if (
     typeof signature !== "string" ||
@@ -180,11 +189,24 @@ export function watchEnvelope(grant: WatchGrant, decision: WatchChoice, signatur
     !watchInput(grant, decision)
   )
     return null;
+  const { grantId, approvalId, tenantId, userId, watchDeviceId, watchKeyId } = grant;
+  const { actionHash, nonce, expiresAtMs } = grant;
   return {
     protocol: WATCH_PROTOCOL,
     version: 1,
     algorithm: "ES256",
-    payload: { ...grant, decision },
+    payload: {
+      grantId,
+      approvalId,
+      tenantId,
+      userId,
+      watchDeviceId,
+      watchKeyId,
+      actionHash,
+      nonce,
+      expiresAtMs,
+      decision,
+    },
     signature,
   } as const;
 }
@@ -223,7 +245,7 @@ export function committedWatchDecision(receipt: unknown, grant: WatchGrant, deci
   return (
     r.committed === true &&
     typeof r.receiptId === "string" &&
-    /^wr1_[0-9a-f-]{36}$/.test(r.receiptId) &&
+    new RegExp("^wr1_" + uuid + "$").test(r.receiptId) &&
     r.grantId === grant.grantId &&
     r.approvalId === grant.approvalId &&
     r.actionHash === grant.actionHash &&

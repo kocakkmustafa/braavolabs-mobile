@@ -1,6 +1,7 @@
 # Watch decisions (MOB-12)
 
-Status: OFF (`WATCH_DECISIONS = false`, no caller, Watch status plugin disabled).
+Status: OFF. Nothing calls this code and the Watch status plugin is disabled;
+`WATCH_DECISIONS = false` marks the intent but is not itself a gate yet.
 
 A Watch approve or reject needs its own proof. A phone review, phone signature,
 pairing handle or phone receipt never travels to the Watch and never counts as a
@@ -13,13 +14,19 @@ counts and the "review on your iPhone" hint only (#166, #224).
   relay envelope, a phone-side once-per-grant ledger, a phone-proof detector and
   the committed-record check.
 - `native/watch-status/WatchDecision.swift` (Watch target only, never the phone
-  host): a volatile Secure Enclave P-256 key per Watch enrollment, no software
-  fallback. It signs only the Watch input for its own ids, once per grant, inside
-  a 120 second window. A grant is spent before signing, so a failed attempt is
-  not retried.
+  host): a Secure Enclave P-256 key that needs user presence (wrist or passcode)
+  for each signature, no software fallback (nil when the enclave is missing, as
+  in the simulator). The key and the used-grant set live only in memory for the
+  current Watch app session, so local single use is a backstop; the server's
+  single-use consume is the authority. It signs only the Watch input for its
+  own ids (ASCII, byte-exact prefix), once per grant, inside a 120 second
+  window. A grant is spent before signing, so a failed attempt is not retried.
 - `scripts/check-watch-decision.swift`: host check of the same signer with a
-  software key (single use, expiry, phone protocol and adjacent shapes refused,
-  signature verifies).
+  software key (single use, failed attempt spends the grant, expiry, phone
+  protocol, phone artifact tail, non-ASCII variant and adjacent shapes refused,
+  signature verifies). Run by hand; not wired into CI.
+- The phone only checks the signature's format when relaying; it does not hold
+  the Watch public key. The server verifies the signature.
 
 ## Signing input
 

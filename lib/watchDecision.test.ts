@@ -15,6 +15,7 @@ import {
   watchInput,
   watchPrefix,
   watchTailSource,
+  scopeIdSource,
   type WatchGrant,
 } from "./watchDecision";
 
@@ -31,6 +32,10 @@ const raw = () => ({
   expiresAtMs: now + 60_000,
 });
 const grant = () => parseWatchGrant(raw(), now) as WatchGrant;
+const prefixToPhone = (prefix: string) =>
+  artifactPrefix(
+    ...(JSON.parse(prefix.slice(0, -1) + "]").slice(3) as [string, string, string, string]),
+  );
 const swift = readFileSync(join(__dirname, "../native/watch-status/WatchDecision.swift"), "utf8");
 
 describe("MOB-12 Watch decision contract", () => {
@@ -45,6 +50,14 @@ describe("MOB-12 Watch decision contract", () => {
     expect(swift).toContain("#/watch:[a-f0-9]{32}/#");
     expect(swift).toContain("#/wkey:[a-f0-9]{32}/#");
     expect(swift).not.toContain('braavo.signed-approval\\"');
+    // Same tenant/user rule, window and length limit on both sides.
+    expect(swift).toContain("$0.wholeMatch(of: #/" + scopeIdSource + "/#)");
+    expect(swift).toContain(
+      "maxWindowMs: Int64 = " + WATCH_GRANT_MAX_MS.toLocaleString("en").replace(",", "_"),
+    );
+    expect(swift).toContain("bytes.count <= 1024");
+    expect(swift.match(/wholeMatch\(of:/g)).toHaveLength(4);
+    expect(swift).not.toContain("firstMatch");
   });
 
   it("accepts one exact grant and refuses extras, phone ids and bad windows", () => {
@@ -80,6 +93,19 @@ describe("MOB-12 Watch decision contract", () => {
     expect(parseWatchGrant(raw(), Number.NaN)).toBeNull();
     expect(parseWatchGrant(Object.assign(Object.create({ x: 1 }), raw()), now)).toBeNull();
     expect(parseWatchGrant([raw()], now)).toBeNull();
+    for (const ns of ["phone:u", "key:u", "watch:u", "wkey:u"]) {
+      expect(parseWatchGrant({ ...raw(), userId: ns }, now)).toBeNull();
+      expect(parseWatchGrant({ ...raw(), tenantId: ns }, now)).toBeNull();
+    }
+    const hidden = raw() as Record<string, unknown>;
+    delete hidden.nonce;
+    Object.defineProperty(hidden, "nonce", { value: "N".repeat(32), enumerable: false });
+    hidden.handle = "x";
+    expect(parseWatchGrant(hidden, now)).toBeNull();
+    const getter = raw() as Record<string, unknown>;
+    delete getter.nonce;
+    Object.defineProperty(getter, "nonce", { get: () => "N".repeat(32), enumerable: true });
+    expect(parseWatchGrant(getter, now)).toBeNull();
   });
 
   it("builds the exact Watch input, disjoint from the phone signer", () => {
@@ -115,9 +141,29 @@ describe("MOB-12 Watch decision contract", () => {
     ).toBe(false);
     expect(watchPrefix("t_1", "u_1", "phone:x", g.watchKeyId)).toBeNull();
     expect(isPhoneProof(input)).toBe(false);
+    // A real phone artifact tail under the Watch prefix is refused.
+    const artifactTail = JSON.stringify([
+      "s_1",
+      "r_1",
+      "11111111-2222-4333-8444-555555555555",
+      "11111111-2222-4333-8444-555555555556",
+      g.actionHash,
+      g.nonce,
+      g.expiresAtMs,
+      "APPROVED",
+    ]).slice(1);
+    expect(isArtifactInput(prefixToPhone(prefix) + artifactTail, prefixToPhone(prefix))).toBe(true);
+    expect(isWatchInput(prefix + artifactTail, prefix)).toBe(false);
   });
 
-  it("relays only a Watch-signed envelope that verifies against the Watch key", () => {
+  it("relays exactly the Watch fields; the server, not the phone, verifies the key", () => {
+    const smuggled = { ...grant(), pairingHandle: "a".repeat(64) } as WatchGrant;
+    const env = watchEnvelope(smuggled, "APPROVED", "A".repeat(86))!;
+    expect(Object.keys(env.payload)).not.toContain("pairingHandle");
+    expect(isPhoneProof(env)).toBe(false);
+  });
+
+  it("builds an envelope whose signature verifies over the exact Watch input", () => {
     const g = grant();
     const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
     const input = watchInput(g, "REJECTED")!;
@@ -170,6 +216,10 @@ describe("MOB-12 Watch decision contract", () => {
       { decision: "APPROVED", confirmed: true, envelope: {} },
       { "X-Braavo-Pairing-Handle": "a".repeat(64) },
       { handle: "h" },
+      { pairing_handle: "h" },
+      { PAIRING_HANDLE: "h" },
+      { phoneSignature: "s" },
+      { phone_receipt: {} },
       { runId: "pr16_aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee" },
       '["braavo.push-destination",1]',
     ])
@@ -206,6 +256,7 @@ describe("MOB-12 Watch decision contract", () => {
       { committed: false },
       { committed: "true" },
       { receiptId: "r1" },
+      { receiptId: "wr1_" + "-".repeat(36) },
       { grantId: "wg1_aaaaaaaa-bbbb-4ccc-8ddd-ffffffffffff" },
       { approvalId: "p16_00000000-2222-4333-8444-555555555555" },
       { actionHash: "v1:" + "d".repeat(64) },
