@@ -13,3 +13,8 @@ export const INBOX_OBSERVATIONS = false;
 
 // #638 has no mounted transport. Read-only, independent of decision controls.
 export const ARTIFACT_PREVIEW = false;
+
+// BIL-05: show the platform's redacted approval frame (approval-frame.v1,
+// platform #793, itself behind APPROVAL_FRAMES) instead of the synthetic card.
+// Keep OFF until the founder passes the real-device steps in the BIL-05 receipt.
+export const APPROVAL_FRAMES = false;
