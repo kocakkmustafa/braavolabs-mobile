@@ -57,5 +57,9 @@ counts and the "review on your iPhone" hint only (#166, #224).
 watchKeyId, decision, decidedAtMs, committed: true}` read in a fresh
    transaction. `committedWatchDecision` accepts only that exact record.
 
+When the Watch UI is wired, call `sign` off the main thread with an
+`LAContext`, as `PhoneKey.swift` does: a passcode prompt must not block the UI,
+and a failed prompt spends that grant.
+
 The tables for 1–4 are shared schema; the request is filed with coordination
 (MOB-12 schema request). No route, flag or UI is wired until it is merged.
