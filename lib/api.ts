@@ -1503,21 +1503,30 @@ export const api = {
    * BYOK rows server-side — no provider key ever reaches the phone. 400 when
    * no provider is configured (surfaced as actionable text, see lib/chat.ts).
    */
-  cascade: (token: string, prompt: string) =>
+  cascade: (token: string, prompt: string, conversationId?: string) =>
     apiFetch<{
       answer: string;
       provider: string;
       model: string;
       totalCostUsd: number;
-    }>("/research/cascade", { method: "POST", body: JSON.stringify({ prompt }), token }),
+    }>("/research/cascade", { method: "POST", body: JSON.stringify(conversationId ? { prompt, conversationId } : { prompt }), token }),
+
+  // EK1-04 c (flag OFF, lib/chatConversation.ts): the server issues the id and
+  // owns the total; these three only carry it. Answers are parsed by the caller.
+  openChatConversation: (token: string) =>
+    apiFetch<unknown>("/research/conversations", { method: "POST", body: JSON.stringify({}), token }),
+  closeChatConversation: (token: string, id: string) =>
+    apiFetch<unknown>(`/research/conversations/${encodeURIComponent(id)}/close`, { method: "POST", body: JSON.stringify({}), token }),
+  chatConversationUsage: (token: string, id: string) =>
+    apiFetch<unknown>(`/research/conversations/${encodeURIComponent(id)}/usage`, { token }),
 
   askModelOptions: async (token: string, opts?: { signal?: AbortSignal }) =>
     parseAskOptions(await apiFetch<unknown>("/research/cascade/options", { token, signal: opts?.signal })),
-  selectedCascade: async (token: string, prompt: string, choice: AskSelection) => {
+  selectedCascade: async (token: string, prompt: string, choice: AskSelection, conversationId?: string) => {
     if (!prompt.trim() || prompt.length > 4000) throw new RangeError("Ask prompt must contain 1 to 4000 characters");
     const selection = parseAskSelection(choice);
     const result = await apiFetch<unknown>("/research/cascade/selected", {
-      method: "POST", body: JSON.stringify({ prompt, selection }), token,
+      method: "POST", body: JSON.stringify(conversationId ? { prompt, selection, conversationId } : { prompt, selection }), token,
     });
     return parseSelectedAskAnswer(result, selection);
   },

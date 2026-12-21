@@ -5,6 +5,7 @@ import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatUsageLine, replyPrice, chatErrorText, toAssistantMessage } from "./chat";
 import { chatMotion } from "./brandMotion";
+import * as chatConversation from "./chatConversation";
 import { initials } from "./format";
 
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
@@ -98,7 +99,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     Constants: { expoConfig: { version: "1.0.4" } },
     api: client.api, ApiError: client.ApiError, OfflineBlockedError: client.OfflineBlockedError,
     SessionChangedError: client.SessionChangedError, isCanonicalPaidPlan: client.isCanonicalPaidPlan,
-    chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, initials,
+    chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, initials,
     ...Object.fromEntries(["DrawerHost", "KeyboardAvoidingView", "BackHeader", "View", "Text", "BrandMascot", "ScrollView",
       "ReportOutputRow", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "TextInput", "Pressable", "IconSend", "MeshBackground", "TrustedDevices", "EmailVerifyBanner", "GlassCard",
       "LinearGradient", "Icon", "Switch", "MoreRow", "Button", "AskModelPicker", "ShareDraftControl", "MicButton", "SpeakButton"].map(value => [value, value])),
