@@ -65,6 +65,28 @@ export type SyntheticReview = Readonly<{
   take: () => { binding: Binding; png: Uint8Array } | null;
 }>;
 const spent = new WeakSet<SyntheticReview>();
+// BIL-05: a platform frame (approval-frame.v1). Registered only by
+// lib/approvalFrame.ts after the PNG SHA-256 matched the signed binding.
+export type RemoteMeta = Readonly<{ width: number; height: number; length: number; expiresAtMs: number }>;
+const remoteMeta = new WeakMap<SyntheticReview, RemoteMeta>();
+export function registerRemoteFrame(source: SyntheticReview, meta: RemoteMeta) {
+  remoteMeta.set(source, Object.freeze({ ...meta }));
+}
+const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const u32 = (a: Uint8Array, i: number) => ((a[i] << 24) | (a[i + 1] << 16) | (a[i + 2] << 8) | a[i + 3]) >>> 0;
+function remoteBytesOk(png: Uint8Array, m: RemoteMeta) {
+  return (
+    png instanceof Uint8Array &&
+    png.length === m.length &&
+    png.length >= 33 &&
+    png.length <= 512 * 1024 &&
+    pngSignature.every((v, i) => png[i] === v) &&
+    u32(png, 8) === 13 &&
+    String.fromCharCode(png[12], png[13], png[14], png[15]) === "IHDR" &&
+    u32(png, 16) === m.width &&
+    u32(png, 20) === m.height
+  );
+}
 const keys = [
   ...ids,
   ...numbers,
@@ -92,6 +114,28 @@ export function openComputerPreview(
     if (!proof) return null;
     const b = Object.freeze({ ...proof });
     const { serverNowMs: now, requestStarted, phone, signal } = source;
+    const remote = remoteMeta.get(source);
+    if (
+      remote &&
+      !(
+        positive(remote.width) &&
+        positive(remote.height) &&
+        remote.width <= 2048 &&
+        remote.height <= 2048 &&
+        positive(remote.length) &&
+        positive(remote.expiresAtMs) &&
+        remote.expiresAtMs > now &&
+        remote.expiresAtMs <= b.expiresAtMs &&
+        /^[a-f0-9]{64}$/.test(b.pngSha256) &&
+        Number.isInteger(b.pointsWidth) &&
+        Number.isInteger(b.pointsHeight) &&
+        b.pointsWidth > 0 &&
+        b.pointsHeight > 0 &&
+        b.pointsWidth <= 16384 &&
+        b.pointsHeight <= 16384
+      )
+    )
+      return null;
     if (
       !matches(b, b) ||
       !ids.every((k) => typeof b[k] === "string" && /^[A-Za-z0-9_:-]{1,200}$/.test(b[k])) ||
@@ -108,15 +152,13 @@ export function openComputerPreview(
       b.windowId > 0xffffffff ||
       b.runId === b.assignmentRunId ||
       b.op !== "click" ||
-      b.pngSha256 !== digest ||
-      b.pointsWidth !== 16 ||
-      b.pointsHeight !== 10 ||
+      (!remote && (b.pngSha256 !== digest || b.pointsWidth !== 16 || b.pointsHeight !== 10)) ||
       !Number.isInteger(b.x) ||
       !Number.isInteger(b.y) ||
       b.x < 0 ||
-      b.x >= 16 ||
+      b.x >= b.pointsWidth ||
       b.y < 0 ||
-      b.y >= 10 ||
+      b.y >= b.pointsHeight ||
       !positive(now) ||
       b.capturedAtMs > now ||
       b.expiresAtMs - b.capturedAtMs > 60000 ||
@@ -155,7 +197,8 @@ export function openComputerPreview(
           elapsed < 0
         )
           return 0;
-        return Math.max(0, b.grantExpiresAtMs - now - Math.ceil(elapsed));
+        const end = remote ? Math.min(b.grantExpiresAtMs, remote.expiresAtMs) : b.grantExpiresAtMs;
+        return Math.max(0, end - now - Math.ceil(elapsed));
       } catch {
         return 0;
       }
@@ -165,20 +208,38 @@ export function openComputerPreview(
     const frame = source.take();
     if (!frame) return null;
 
+    let uri: string | undefined;
     try {
       if (!matches(b, frame.binding)) return null;
-      const binary = atob(fixture);
-      if (
-        !(frame.png instanceof Uint8Array) ||
-        frame.png.length !== binary.length ||
-        !frame.png.every((byte, i) => byte === binary.charCodeAt(i))
-      )
-        return null;
+      if (remote) {
+        if (!remoteBytesOk(frame.png, remote)) return null;
+        let bin = "";
+        for (let i = 0; i < frame.png.length; i += 8192)
+          bin += String.fromCharCode(...frame.png.subarray(i, i + 8192));
+        uri = "data:image/png;base64," + btoa(bin);
+      } else {
+        const binary = atob(fixture);
+        if (
+          !(frame.png instanceof Uint8Array) ||
+          frame.png.length !== binary.length ||
+          !frame.png.every((byte, i) => byte === binary.charCodeAt(i))
+        )
+          return null;
+      }
     } finally {
       frame.png.fill(0);
     }
     return remaining()
-      ? { remaining, x: b.x, y: b.y, bundle: b.bundleId, window: b.windowId }
+      ? {
+          remaining,
+          x: b.x,
+          y: b.y,
+          bundle: b.bundleId,
+          window: b.windowId,
+          uri,
+          pointsWidth: b.pointsWidth,
+          pointsHeight: b.pointsHeight,
+        }
       : null;
   } catch {
     return null;

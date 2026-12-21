@@ -1,9 +1,14 @@
-import { createContext, useContext, useLayoutEffect, useState } from "react";
-import { AppState, Text, View } from "react-native";
+import { createContext, useContext, useEffect, useLayoutEffect, useState } from "react";
+import { AppState, Image, Text, View } from "react-native";
+import { digest, CryptoDigestAlgorithm } from "expo-crypto";
 import { useNavigation } from "expo-router";
 import { Svg, Rect, Circle } from "react-native-svg";
 import { getAuthSessionSnapshot, useAppStore } from "../lib/store";
 import { openComputerPreview, type SyntheticReview } from "../lib/computerPreview";
+import { loadApprovalFrame } from "../lib/approvalFrame";
+import { APPROVAL_FRAMES } from "../lib/decisionQueueConfig";
+import { api } from "../lib/api";
+import { approvalPhone } from "./ApprovalPhone";
 import type { Approval } from "../lib/inboxModel";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
@@ -11,8 +16,34 @@ import { useTheme } from "../lib/useTheme";
 // No production provider. A JSON response cannot grant access.
 export const ComputerReview = createContext<SyntheticReview | null>(null);
 type Preview = NonNullable<ReturnType<typeof openComputerPreview>>;
+const sha256 = async (bytes: Uint8Array) =>
+  Array.from(new Uint8Array(await digest(CryptoDigestAlgorithm.SHA256, new Uint8Array(bytes))))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 export function ComputerPreview({ card }: { card: Approval }) {
-  const source = useContext(ComputerReview);
+  const harness = useContext(ComputerReview);
+  const [fetched, setFetched] = useState<SyntheticReview | null>(null);
+  // BIL-05: flag OFF => never fetches. A fetched source lives for this card only.
+  useEffect(() => {
+    setFetched(null);
+    if (!APPROVAL_FRAMES || harness || card.status !== "PENDING") return;
+    const stop = new AbortController();
+    loadApprovalFrame({
+      approvalId: card.id,
+      owner: getAuthSessionSnapshot,
+      phone: approvalPhone.read(),
+      api,
+      sha256,
+      signal: stop.signal,
+    }).then((s) => {
+      if (!stop.signal.aborted) setFetched(s);
+    });
+    return () => {
+      stop.abort();
+      setFetched(null);
+    };
+  }, [harness, card.id, card.status]);
+  const source = harness ?? fetched;
   const navigation = useNavigation();
   const { colors } = useTheme();
   const t = useT();
@@ -74,6 +105,30 @@ export function ComputerPreview({ card }: { card: Approval }) {
       <Text style={{ color: colors.textPrimary }}>
         {t("approvals.previewOnly")} · {p.bundle} #{p.window} · ({p.x}, {p.y})
       </Text>
+      {p.uri ? (
+        <View style={{ width: 240, height: (240 * p.pointsHeight) / p.pointsWidth }}>
+          <Image
+            source={{ uri: p.uri, cache: "reload" }}
+            style={{ width: 240, height: (240 * p.pointsHeight) / p.pointsWidth }}
+            accessibilityIgnoresInvertColors
+          />
+          <Svg
+            width={240}
+            height={(240 * p.pointsHeight) / p.pointsWidth}
+            viewBox={`0 0 ${p.pointsWidth} ${p.pointsHeight}`}
+            style={{ position: "absolute" }}
+          >
+            <Circle
+              cx={p.x + 0.5}
+              cy={p.y + 0.5}
+              r={Math.max(p.pointsWidth / 40, 3)}
+              stroke="#ff4040"
+              strokeWidth={Math.max(p.pointsWidth / 160, 1)}
+              fill="none"
+            />
+          </Svg>
+        </View>
+      ) : (
       <Svg width={240} height={150} viewBox="0 0 16 10">
         <Rect width={16} height={10} fill="#e0e0e0" />
         <Rect width={16} height={2} fill="#202020" />
@@ -87,6 +142,7 @@ export function ComputerPreview({ card }: { card: Approval }) {
           fill="none"
         />
       </Svg>
+      )}
     </View>
   );
 }
