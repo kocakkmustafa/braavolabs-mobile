@@ -158,7 +158,8 @@ it.each(["health", "listRuns", "listApprovals"])("retires the lock screen sample
   const sample = () => h.find((n: any) => n.props && "sample" in n.props).props.sample;
   h.api.health = async () => ({ activeRuns: 1, pendingApprovals: 2, private: "omitted" });
   await h.mount();
-  expect(sample()).toEqual({ active: 1, pending: 2, generation: 1, started: expect.any(Number) });
+  // Lock pending is bound to the one authenticated pending row, never above health (MOB-11).
+  expect(sample()).toEqual({ active: 1, pending: 1, generation: 1, started: expect.any(Number) });
   let finish!: () => void;
   h.api.usage = () => new Promise(resolve => { finish = () => resolve({}); });
   h.api[method] = async () => { throw { status: 403 }; };

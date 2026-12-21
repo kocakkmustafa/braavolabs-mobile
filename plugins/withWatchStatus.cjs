@@ -7,7 +7,7 @@ function configure(project, config, ios) {
   const objects = project.hash.project.objects;
   const dir = path.join(ios, name);
   fs.mkdirSync(dir, { recursive: true });
-  for (const file of ["WatchCounts.swift", "WatchStatusApp.swift", "WatchBridge.swift", "WatchBridge.m"]) {
+  for (const file of ["WatchCounts.swift", "WatchStatusApp.swift", "WatchDecision.swift", "WatchBridge.swift", "WatchBridge.m"]) {
     fs.copyFileSync(path.join(__dirname, "../native/watch-status", file), path.join(dir, file));
   }
   const labels = require("../native/watch-status/labels.json");
@@ -33,7 +33,8 @@ function configure(project, config, ios) {
   // Use xcode's Watch embedding phase but compile a single-target SwiftUI app.
   const target = project.addTarget(name, "watch2_app", name, config.ios.bundleIdentifier + ".watchkitapp");
   target.pbxNativeTarget.productType = '"com.apple.product-type.application"';
-  project.addBuildPhase([name + "/WatchCounts.swift", name + "/WatchStatusApp.swift"], "PBXSourcesBuildPhase", "Sources", target.uuid);
+  // MOB-12: the Watch-only decision signer compiles into the Watch target only, never the phone host.
+  project.addBuildPhase([name + "/WatchCounts.swift", name + "/WatchStatusApp.swift", name + "/WatchDecision.swift"], "PBXSourcesBuildPhase", "Sources", target.uuid);
   project.addBuildPhase([name + "/Localizable.xcstrings"], "PBXResourcesBuildPhase", "Resources", target.uuid);
   for (const ref of Object.values(objects.PBXFileReference)) {
     if (ref.path?.includes(name + "/Localizable.xcstrings")) ref.lastKnownFileType = "text.json.xcstrings";

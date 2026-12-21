@@ -41,7 +41,8 @@ it.each([false, true])("embeds exactly one read-only Watch companion with Live A
       objects.PBXFileReference[id].path.replaceAll('"', "").split("/").pop());
     expect(paths(host)).toEqual(expect.arrayContaining(["WatchCounts.swift", "WatchBridge.swift", "WatchBridge.m"]));
     expect(paths(host)).not.toContain("WatchStatusApp.swift");
-    expect(paths(watch).sort()).toEqual(["WatchCounts.swift", "WatchStatusApp.swift"]);
+    expect(paths(host)).not.toContain("WatchDecision.swift");
+    expect(paths(watch).sort()).toEqual(["WatchCounts.swift", "WatchDecision.swift", "WatchStatusApp.swift"]);
     expect(files(host, "PBXCopyFilesBuildPhase").sort()).toEqual(targets.slice(1).map(t => t.productReference).sort());
     expect(host.dependencies).toHaveLength(targets.length - 1);
     expect(readFileSync(join(dir, "BraavoWatch/BraavoWatch-Info.plist"), "utf8")).toContain(app.ios.bundleIdentifier);

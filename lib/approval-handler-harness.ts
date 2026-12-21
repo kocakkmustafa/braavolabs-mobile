@@ -115,11 +115,11 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name.endsWith("/activity")) return { filterActivity: (rows: any) => rows };
       if (name.endsWith("/format")) return new Proxy({ currency: () => "$0" }, { get: (obj: any, key: any) => key in obj ? obj[key] : () => "U" });
       if (name.endsWith("/theme")) return { radii: {} };
-      if (name.endsWith("/approvalTarget")) return { get APPROVAL_EXPIRY_HISTORY() { return h.expiryHistory === true; } };
+      if (name.endsWith("/approvalTarget")) return { get APPROVAL_EXPIRY_HISTORY() { return h.expiryHistory === true; }, validTarget: (id: unknown) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id) };
       // Build constant of BRA-241 (lib/decisionQueueConfig.ts): the test switches it per run with h.decisionQueueV2.
       if (name.endsWith("/decisionQueueConfig")) return { get ARTIFACT_PREVIEW() { return h.artifactPreview === true; }, get INBOX_OBSERVATIONS() { return h.observations === true; }, get DECISION_QUEUE_V2() { return h.decisionQueueV2 === true; } };
       // These are production decision modules, deliberately NOT mocked.
-      if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|pipelines|scheduleDisclosure|timeAgo|workspaceEmptyState|useDisclosureLink)$/.test(name)) {
+      if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|lockPending|pipelines|scheduleDisclosure|timeAgo|workspaceEmptyState|useDisclosureLink)$/.test(name)) {
         const absolute = resolve(dirname(path), name + ".ts");
         if (!existsSync(absolute)) throw new Error("Missing production helper: " + absolute);
         const production = load(absolute);
