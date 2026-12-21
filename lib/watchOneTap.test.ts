@@ -6,6 +6,7 @@ import {
   type WatchGrant,
 } from "./watchDecision";
 import {
+  WATCH_LOCK_GRACE_MS,
   WATCH_SUBMIT_TIMEOUT_MS,
   createWatchOneTap,
   type OneTapDeps,
@@ -195,6 +196,36 @@ describe("EK4-05 one-tap Watch decision", () => {
     // Once the request settled, another fresh grant can be used.
     const third = raw({ grantId: "wg1_cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee" });
     expect((await t.oneTap.tap(third, "APPROVED")).status).toBe("committed");
+  });
+
+  it("releases a hung server request's approval after the grant window plus grace", async () => {
+    vi.useFakeTimers({ now });
+    const t = setup({ now: () => Date.now() });
+    t.submit.mockImplementationOnce(() => new Promise(() => {}));
+    const first = t.oneTap.tap(raw(), "APPROVED");
+    await vi.advanceTimersByTimeAsync(WATCH_SUBMIT_TIMEOUT_MS);
+    expect(await first).toEqual(unknownOf("timeout"));
+    await vi.advanceTimersByTimeAsync(60_000 - WATCH_SUBMIT_TIMEOUT_MS + WATCH_LOCK_GRACE_MS - 1);
+    const late = () =>
+      raw({
+        grantId: "wg1_dddddddd-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+        expiresAtMs: Date.now() + 60_000,
+      });
+    expect(await t.oneTap.tap(late(), "APPROVED")).toEqual({ status: "refused", reason: "busy" });
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await t.oneTap.tap(late(), "APPROVED")).status).not.toBe("refused");
+  });
+
+  it("does not hold the approval for a Watch that never answers", async () => {
+    vi.useFakeTimers({ now });
+    const t = setup({ now: () => Date.now() });
+    t.askWatch.mockImplementationOnce(() => new Promise(() => {}));
+    const first = t.oneTap.tap(raw(), "APPROVED");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await first).toEqual(unknownOf("expired"));
+    const fresh = raw({ grantId: otherGrant, expiresAtMs: Date.now() + 60_000 });
+    expect((await t.oneTap.tap(fresh, "REJECTED")).status).not.toBe("refused");
+    expect(t.askWatch).toHaveBeenCalledTimes(2);
   });
 
   it("refuses bad input before spending the grant or asking the Watch", async () => {

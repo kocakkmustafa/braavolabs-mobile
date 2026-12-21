@@ -18,8 +18,11 @@ server:
 2. Spend the grant in the once-per-grant ledger **before** the Watch is asked.
    A second tap with the same grant is refused; a second tap while one is in
    flight is refused without spending its grant. An approval stays locked while
-   a Watch or server request for it is still running, also after that tap
-   timed out, so a fresh grant cannot race an earlier decision from this phone.
+   a server request for it is still running, also after that tap timed out, so
+   a fresh grant cannot race an earlier decision from this phone. The lock ends
+   when the request settles, or at the latest 60 s after the grant expired, so
+   a hung request cannot block the approval for good. A late Watch signature
+   is never relayed, so it holds no lock.
 3. Ask the Watch to sign that one input, bounded by the grant expiry. A missing
    or malformed signature, or one that arrives after expiry, is not relayed.
 4. Relay the MOB-12 envelope to the server, bounded by 10 s (not by the grant

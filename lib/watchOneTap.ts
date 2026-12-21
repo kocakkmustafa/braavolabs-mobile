@@ -33,6 +33,9 @@ export { WATCH_ONE_TAP };
 // decidedAtMs is checked), and a slower answer is reported as unknown.
 export const WATCH_SUBMIT_TIMEOUT_MS = 10_000;
 
+// How long after grant expiry a hung server request still holds its approval.
+export const WATCH_LOCK_GRACE_MS = 60_000;
+
 export type WatchEnvelope = NonNullable<ReturnType<typeof watchEnvelope>>;
 export type WatchGrantLedger = ReturnType<typeof createWatchGrantLedger>;
 
@@ -81,9 +84,10 @@ const unknown = (reason: OneTapUnknown, grant: WatchGrant): OneTapResult =>
 // A plain-data copy, so a getter or proxy cannot answer differently between
 // the check and the use. Anything that does not survive JSON is refused.
 function snapshot(value: unknown): unknown {
-  // A toJSON hook would let an object serialize into something it is not.
-  if (typeof value === "object" && value !== null && "toJSON" in value) return undefined;
   try {
+    // A toJSON hook would let an object serialize into something it is not.
+    // (A proxy can still hide one; the copy is validated strictly anyway.)
+    if (typeof value === "object" && value !== null && "toJSON" in value) return undefined;
     const text = JSON.stringify(value);
     return text === undefined ? undefined : JSON.parse(text);
   } catch {
@@ -97,7 +101,7 @@ const TIMEOUT = Symbol("timeout");
 function within<T>(
   work: () => Promise<T>,
   ms: number,
-  settled: () => void,
+  settled: () => void = () => {},
 ): Promise<T | typeof TIMEOUT> {
   if (!(ms > 0)) {
     settled();
@@ -119,20 +123,26 @@ function within<T>(
 
 export function createWatchOneTap(deps: OneTapDeps) {
   let busy = false;
-  // Approvals with a Watch request or server request still running (also
-  // after this tap timed out), so a fresh grant for the same approval cannot
-  // race an earlier decision from this phone.
+  // Approvals with a server request still running (also after this tap timed
+  // out), so a fresh grant for the same approval cannot race an earlier
+  // decision from this phone. The hold ends when the request settles, or at
+  // the latest WATCH_LOCK_GRACE_MS after the grant expired (the server no
+  // longer accepts that grant), so a hung request cannot block the approval
+  // for good. A late Watch signature needs no hold: it is never relayed.
   const open = new Map<string, number>();
-  const hold = (approvalId: string) => {
+  const hold = (approvalId: string, untilMs: number) => {
     open.set(approvalId, (open.get(approvalId) ?? 0) + 1);
     let done = false;
-    return () => {
+    const release = () => {
       if (done) return;
       done = true;
+      clearTimeout(cap);
       const left = (open.get(approvalId) ?? 1) - 1;
       if (left > 0) open.set(approvalId, left);
       else open.delete(approvalId);
     };
+    const cap = setTimeout(release, Math.max(0, untilMs - deps.now()));
+    return release;
   };
 
   async function run(
@@ -155,7 +165,7 @@ export function createWatchOneTap(deps: OneTapDeps) {
     const askMs = grant.expiresAtMs - deps.now();
     let signed: unknown;
     try {
-      signed = await within(() => deps.askWatch(input, grant), askMs, hold(grant.approvalId));
+      signed = await within(() => deps.askWatch(input, grant), askMs);
     } catch {
       return unknown("no_signature", grant);
     }
@@ -171,7 +181,7 @@ export function createWatchOneTap(deps: OneTapDeps) {
       answer = await within(
         () => deps.submit(envelope),
         WATCH_SUBMIT_TIMEOUT_MS,
-        hold(grant.approvalId),
+        hold(grant.approvalId, grant.expiresAtMs + WATCH_LOCK_GRACE_MS),
       );
     } catch {
       return unknown("submit_failed", grant);
