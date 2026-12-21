@@ -472,9 +472,7 @@ function WorkflowDetail({ id }: { id: string }) {
     } catch (e) {
       if (!eligible()) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setFeedback(e instanceof ApiError && e.status === 409 && /cost limit/i.test(e.message)
-        ? runCostCopy("changed")
-        : e instanceof ApiError && e.status === 409
+      setFeedback(e instanceof ApiError && e.status === 409
         ? t("workflowDetail.companyConflict")
         : errorMessage(e, t("workflowDetail.runFailed")));
     } finally {

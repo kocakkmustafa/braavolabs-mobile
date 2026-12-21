@@ -6,8 +6,8 @@ import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 
 /**
- * MAL-02: the run's cost limit, shown before the run starts. The amount line is the limit as the server stated it:
- * a verified upper limit, an unverified task budget, or "Unknown" (never a dollar figure for an unknown limit).
+ * MAL-02: the run's cost limit, shown before the run starts. The main line is the verified upper limit or "Unknown"
+ * (never a dollar figure for an unknown limit); an unverified task budget is shown apart, labelled not verified.
  * Approving is a separate press and approves exactly this offer.
  */
 export function RunCostConsentSheet({ offer, onApprove, onCancel }: { offer: Offer | null; onApprove: () => void; onCancel: () => void }) {
