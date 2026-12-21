@@ -13,7 +13,8 @@ const attempts = new WeakMap<PhoneSession, Set<string>>();
 // One attempt per approval in this phone session, including unknown outcomes.
 // Both reads must match the original displayed snapshot and its full binding.
 export async function submitReview(id: string, decision: Choice, owner: AuthSessionSnapshot,
-  phone: PhoneSession, current: () => boolean, reread: () => Promise<VerifiedFields | null>) {
+  phone: PhoneSession, current: () => boolean, reread: () => Promise<VerifiedFields | null>,
+  onReceipt?: (receipt: Readonly<{ decision: Choice; decidedAtMs: number }>) => void) {
   try {
     const handle = phone.handle();
     const { token } = owner;
@@ -55,6 +56,9 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
       cache: "no-store", redirect: "error", expectedStatus: 200, skipAuthRefresh: true,
       headers: { "Cache-Control": "no-store" },
     }));
-    return valid() && receipt?.decision === decision && receipt.decidedAtMs < expiresAtMs;
+    const ok = valid() && receipt?.decision === decision && receipt.decidedAtMs < expiresAtMs;
+    // Only a verified receipt for this decision is handed on (ONY-01 result match).
+    if (ok && receipt) onReceipt?.(Object.freeze({ decision, decidedAtMs: receipt.decidedAtMs }));
+    return ok;
   } catch { return false; }
 }

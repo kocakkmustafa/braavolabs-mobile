@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from "react";
 import { AppState, Platform, ScrollView, Text, View } from "react-native";
 import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { readPairedChange } from "../../lib/pairedReview";
+import { readExecutionResult, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
+import { executionCopy } from "../../lib/executionResultCopy";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
@@ -46,6 +48,9 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const [change, setChange] = useState<string | null>(null);
   const [action, setAction] = useState<{ submit(choice: "APPROVED" | "REJECTED"): void } | null>(null);
   const [outcome, setOutcome] = useState<"APPROVED" | "REJECTED" | null>(null);
+  // ONY-01: an execution grant's result, matched to the signed effect and receipt.
+  const [executesOnce, setExecutesOnce] = useState(false);
+  const [execution, setExecution] = useState<{ result: ExecutionResult | "loading"; check(): void } | null>(null);
   const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
   useFocusEffect(useCallback(() => {
     let sending = false;
@@ -58,6 +63,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       sending = false;
       setAction(null);
       setOutcome(null);
+      setExecutesOnce(false);
+      setExecution(null);
       clearTimeout(expiry);
       clearTimeout(renewal);
       setChange(null);
@@ -89,6 +96,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             return revoke();
           }
           setChange(review.text);
+          setExecutesOnce(!!review.execution);
           if (phone.confirmDecision && review.decide) setAction({
             async submit(choice) {
               const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
@@ -100,11 +108,33 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               clearTimeout(expiry);
               setChange(null);
               setAction(null);
-              const ok = await review.decide(choice, eligible).catch(() => false);
+              const box: { signed: SignedDecision | null } = { signed: null };
+              // Step reviews decide exactly as before; only an execution grant hands on its receipt.
+              const ok = await (review.execution
+                ? review.decide(choice, eligible, signed => { box.signed = signed; })
+                : review.decide(choice, eligible)).catch(() => false);
               if (ticket !== visit) return;
               const show = ok && eligible();
               revoke();
-              if (show) setOutcome(choice);
+              if (!show) return;
+              setOutcome(choice);
+              const effect = review.execution, signed = box.signed;
+              if (!effect || !signed) return;
+              // Read only while this outcome stays on screen for the same account.
+              const shown = visit;
+              const live = () => shown === visit && AppState.currentState === "active" && isAuthSessionCurrent(owner) &&
+                getAuthSessionSnapshot().token === owner.token && !phone.signal.aborted;
+              let reading = false;
+              const check = () => {
+                if (reading || !live()) return;
+                reading = true;
+                setExecution({ result: "loading", check });
+                void readExecutionResult(effect, signed, owner.token, phone.signal).then(result => {
+                  reading = false;
+                  if (live()) setExecution({ result, check });
+                });
+              };
+              check();
             },
           });
           const renew = () => {
@@ -188,12 +218,21 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             }} />
         )}
         {change !== null && action && <>
-          <Text style={{ color: colors.textPrimary }}>{t("pair.reviewOnly")}</Text>
+          <Text style={{ color: colors.textPrimary }}>{executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
           <Button variant="primary" onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
         </>}
         {result === "error" && <Button variant="primary" onPress={() => { if (isCurrentVisit()) setRetry(n => n + 1); }}>{t("common.retry")}</Button>}
         <Button variant="ghost" onPress={() => { if (isCurrentVisit()) router.replace("/(tabs)/approvals"); }}>{t("tab.approvals")}</Button>
+        {outcome && execution && <>
+          <Text style={{ color: colors.textPrimary }}>{executionCopy("signed")}</Text>
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
+            {execution.result === "loading" ? t("common.loading") : executionCopy(execution.result)}
+          </Text>
+          {execution.result !== "loading" && (
+            <Button variant="ghost" onPress={() => { if (isCurrentVisit()) execution.check(); }}>{executionCopy("check")}</Button>
+          )}
+        </>}
       </ScrollView>
     </View>
   );

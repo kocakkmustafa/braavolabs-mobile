@@ -1,6 +1,7 @@
 import { submitReview, type Choice, type VerifiedFields } from "./pairedDecision";
 import type { AuthSessionSnapshot } from "./api";
 import { phoneMatches, verifyRecipient, type PhoneSession } from "./approvalRecipient";
+import { EXECUTION_TOOL, parseExecutionInput, type BoundEffect, type SignedDecision } from "./executionResult";
 
 type Reads = Parameters<typeof verifyRecipient>[2] & {
   pairedReview(token: string, id: string, handle: string, signal: AbortSignal): Promise<unknown>;
@@ -54,10 +55,15 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
       ![f.sessionId, f.deviceId, f.keyId, f.actionId].every(v => typeof v === "string" && /^[A-Za-z0-9_:-]{1,200}$/.test(v)) ||
       typeof f.nonce !== "string" || !/^[A-Za-z0-9_-]{32}$/.test(f.nonce) ||
       typeof f.expiresAtMs !== "number" || !Number.isSafeInteger(f.expiresAtMs) || f.expiresAtMs <= Date.now() ||
-      f.expiresAtMs > Date.now() + 300000 || !scope.runId.startsWith("pr16_") ||
-      !uuid.test(scope.runId.slice(5)) || typeof f.actionId !== "string" || !uuid.test(f.actionId) ||
-      !record(action, "amountUsd input toolName") || action.toolName !== "pipeline.step.review.v1" ||
-      action.amountUsd !== null || !step(action.input)) return null;
+      f.expiresAtMs > Date.now() + 300000 || typeof f.actionId !== "string" ||
+      !record(action, "amountUsd input toolName") || action.amountUsd !== null) return null;
+  // Step review (#705/#716) on a pr16_ run, or an execution grant (MOB-02 #758)
+  // on a separate server-created approval run that binds exactly one effect.
+  const review = action.toolName === "pipeline.step.review.v1" && scope.runId.startsWith("pr16_") &&
+    uuid.test(scope.runId.slice(5)) && uuid.test(f.actionId) && step(action.input);
+  const effect = action.toolName === EXECUTION_TOOL
+    ? parseExecutionInput(action.input, { actionId: f.actionId, approvalRunId: scope.runId }) : null;
+  if (!review && !effect) return null;
   const body = canonical({ v: 1, tenantId: f.tenantId, runId: f.runId, type: "SPEND", ...action });
   if (body.length > 16384 || f.actionHash !== "v1:" + await digest(body) || !live()) return null;
   // Local comparison only. No signature, receipt or execution authority.
@@ -68,27 +74,29 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
   // Only show data from the verified bytes. Escape directional controls and invisible separators.
   const { toolName, amountUsd, input } = JSON.parse(body);
   const text = JSON.stringify({
-    reviewOnly: true, snapshot: "At request time", surface: data.surface,
+    ...(effect ? { executionGrant: true } : { reviewOnly: true }), snapshot: "At request time", surface: data.surface,
     companyId: scope.companyId, pipelineId: scope.pipelineId, runId: scope.runId,
     approvalId: id, actionId: f.actionId, toolName, amountUsd, input,
   }, null, 2)
     .replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-  return { text, expiresAtMs: f.expiresAtMs, binding, fields: Object.freeze({ ...f }) as VerifiedFields };
+  return { text, expiresAtMs: f.expiresAtMs, binding, effect, fields: Object.freeze({ ...f }) as VerifiedFields };
 }
 
 export async function readPairedChange(...args: Parameters<typeof verifiedChange>) {
   const original = await verifiedChange(...args);
   if (!original) return null;
   const [id, owner, , phone, current] = args;
-  const { text, expiresAtMs, binding } = original;
+  const { text, expiresAtMs, binding, effect } = original;
   return {
     text, expiresAtMs, binding,
-    decide(choice: Choice, visible: () => boolean) {
+    // The effect the signed bytes bind (execution grant only), for the result read.
+    execution: effect as BoundEffect | null,
+    decide(choice: Choice, visible: () => boolean, onReceipt?: (receipt: SignedDecision) => void) {
       const live = () => visible() && current() && Date.now() < expiresAtMs;
       return submitReview(id, choice, owner, phone, live, async () => {
         const fresh = await verifiedChange(...args);
         return live() && fresh?.binding === binding && fresh.text === text ? fresh.fields : null;
-      });
+      }, onReceipt);
     },
   };
 }
