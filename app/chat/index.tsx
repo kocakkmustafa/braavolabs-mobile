@@ -166,7 +166,7 @@ export default function ChatScreen() {
   const send = useCallback(
     async (text: string) => {
       const prompt = text.trim();
-      if (!prompt || prompt.length > 4000 || inFlight.current || busy || !token || !mounted.current) return;
+      if (!prompt || prompt.length > 4000 || inFlight.current || busy || convClosing || !token || !mounted.current) return;
       const session = getAuthSessionSnapshot();
       if (session.token !== token || session.generation !== sessionGeneration || modelsRef.current.owner !== sessionGeneration) return;
       const choice = modelsRef.current.selection;
@@ -221,8 +221,8 @@ export default function ChatScreen() {
       } catch (e) {
         if (!isAuthSessionCurrent(session) || e instanceof SessionChangedError) return;
         const at = Date.now();
-        // A conversation closed elsewhere answers 409: forget it so the next send opens a fresh one.
-        if (conversationId && e instanceof ApiError && e.status === 409) setConv(null);
+        // Closed elsewhere (409), gone (404) or refused by a server with the flag off (400): forget the id so the next send opens a fresh one.
+        if (conversationId && e instanceof ApiError && (e.status === 409 || e.status === 404 || e.status === 400)) setConv(null);
         const text2 =
           e instanceof OfflineBlockedError
             ? t("chat.errOfflineBlocked")
@@ -270,12 +270,13 @@ export default function ChatScreen() {
       const closed = await api.closeChatConversation(token, open.id);
       if (!isAuthSessionCurrent(session)) return;
       if (!parseConversationClosed(closed, open.id)) { setConvResult({ gen: open.gen, total: "failed" }); return; }
-      setConv(null);
+      if (convRef.current?.id === open.id) setConv(null);
       const usage = await api.chatConversationUsage(token, open.id).then(
         raw => parseConversationUsage(raw, open.id),
         (): ConversationTotal => ({ kind: "unknown", reason: "unreadable" }),
       );
-      if (isAuthSessionCurrent(session)) setConvResult({ gen: open.gen, total: usage });
+      // A newer conversation may have started meanwhile: its row must not sit next to this total.
+      if (isAuthSessionCurrent(session) && convRef.current === null) setConvResult({ gen: open.gen, total: usage });
     } catch {
       if (isAuthSessionCurrent(session)) setConvResult({ gen: open.gen, total: "failed" });
     } finally {
@@ -294,7 +295,7 @@ export default function ChatScreen() {
     if (inFlight.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
     setDraft(current => current || text);
   }, [sessionGeneration]);
-  const sendDisabled = busy || selectionBlocked || !draft.trim() || draft.trim().length > 4000;
+  const sendDisabled = busy || convClosing || selectionBlocked || !draft.trim() || draft.trim().length > 4000;
 
   return (
     <DrawerHost>

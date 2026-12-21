@@ -68,7 +68,7 @@ describe("usage as the server returns it", () => {
     for (const bad of [
       null, "x", {}, matched({ version: "v2" }), matched({ conversationId: "other" }), matched({ closed: false }),
       matched({ final: false }), matched({ openCalls: 1 }), matched({ totalMicroUsd: null }), matched({ totalMicroUsd: 123 }),
-      matched({ totalMicroUsd: "-5" }), matched({ totalMicroUsd: "1.5" }), matched({ status: "settled" }),
+      matched({ totalMicroUsd: "-5" }), matched({ totalMicroUsd: "1.5" }), matched({ status: "settled" }), matched({ calls: "2" }), matched({ calls: -1 }), matched({ calls: undefined }),
     ]) expect(parseConversationUsage(bad, ID)).toEqual(unk);
   });
   it("picks the display key", () => {

@@ -57,7 +57,8 @@ export function parseConversationUsage(raw: unknown, id: string): ConversationTo
   if (typeof r.totalMicroUsd !== "string") return unreadable;
   const usd = microUsdToDollars(r.totalMicroUsd);
   if (usd === null) return unreadable;
-  const calls = typeof r.calls === "number" && Number.isSafeInteger(r.calls) && r.calls >= 0 ? r.calls : 0;
+  if (typeof r.calls !== "number" || !Number.isSafeInteger(r.calls) || r.calls < 0) return unreadable; // doubtful shape is unknown, never "0 calls"
+  const calls = r.calls;
   return { kind: "total", usd, calls };
 }
 
