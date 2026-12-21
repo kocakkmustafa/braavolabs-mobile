@@ -14,6 +14,7 @@ it("passes only remote push receipt to the proof and removes the listener", () =
   const emit = add.mock.calls[0][0];
   emit(notification({ type: "calendar" }));
   emit(notification(null));
+  emit(notification({}));
   emit(notification({ type: "push" }));
   stop();
   expect(receive).toHaveBeenCalledExactlyOnceWith(data);

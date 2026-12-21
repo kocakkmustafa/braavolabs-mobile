@@ -1,6 +1,6 @@
 # Android destination proof: release-process checklist (MOB-15)
 
-Code boundary (merged, flags OFF): `lib/androidPairing.ts` receives the
+Code boundary (flag OFF): `lib/androidPairing.ts` receives the
 `pairing-challenge` data message (foreground, remote push only); notification
 routing (`resolveNotificationRoute`, tap handling) ignores that kind and the
 foreground handler shows nothing for it. `DESTINATION_PROOF` in
@@ -14,4 +14,4 @@ Belongs to the Claude release process, not to code sessions:
    is neither shown nor routed; confirm Doze/background behaviour separately.
 3. Protected single-registration sender enabled on the platform, then flip
    `DESTINATION_PROOF` in a reviewed PR.
-Founder gates: Play release and push credentials.
+Founder gates: entering push credentials. The public 2.0 store release is the founder's; a proof build is not.
