@@ -23,26 +23,27 @@ describe("MAL-02 phone cost consent", () => {
   it("flag is OFF", () => expect(RUN_COST_CONSENT_PHONE).toBe(false));
 
   it("reads a verified quote and shows the amount", () => {
-    const o = buildOffer(parseQuoteReply(reply(), PID)!.quote);
+    const o = buildOffer(parseQuoteReply(reply(), PID)!.quote, 1000);
     expect(o).toMatchObject({ amount: "$12.50", verified: true, reasons: [] });
   });
 
   it("shows an unverified budget with reasons, not as verified", () => {
-    const o = buildOffer(parseQuoteReply(reply(unverified), PID)!.quote);
-    expect(o).toMatchObject({ amount: "$5.00", verified: false, reasons: ["spend-cap-off"] });
+    const o = buildOffer(parseQuoteReply(reply(unverified), PID)!.quote, 1000);
+    expect(o).toMatchObject({ amount: null, budget: "$5.00", verified: false, reasons: ["spend-cap-off"] });
   });
 
   it("unknown is never an amount and never zero", () => {
-    const o = buildOffer(parseQuoteReply(reply(unbounded), PID)!.quote);
+    const o = buildOffer(parseQuoteReply(reply(unbounded), PID)!.quote, 1000);
     expect(o.amount).toBeNull();
+    expect(o.budget).toBeNull();
     expect(o.verified).toBe(false);
-    expect(approveOffer(o, 1).consent.upperBoundUsd).toBeNull();
+    expect(approveOffer(o).consent.upperBoundUsd).toBeNull();
   });
 
   it("a real verified zero stays a zero limit, different from unknown", () => {
-    const zero = buildOffer(parseQuoteReply(reply(q({ upperBoundUsd: "0.000000", taskBudgetUsd: "0.000000" })), PID)!.quote);
+    const zero = buildOffer(parseQuoteReply(reply(q({ upperBoundUsd: "0.000000", taskBudgetUsd: "0.000000" })), PID)!.quote, 1000);
     expect(zero.amount).toBe("$0.00");
-    expect(approveOffer(zero, 1).consent.upperBoundUsd).toBe("0.000000");
+    expect(approveOffer(zero).consent.upperBoundUsd).toBe("0.000000");
   });
 
   it("formats from strings without float rounding", () => {
@@ -72,23 +73,23 @@ describe("MAL-02 phone cost consent", () => {
   ])("refuses %s", (_n, raw) => expect(parseQuoteReply(raw, PID)).toBeNull());
 
   it("approval carries exactly the shown quote id and limit", () => {
-    const o = buildOffer(parseQuoteReply(reply(), PID)!.quote);
-    const a = approveOffer(o, 1000);
+    const o = buildOffer(parseQuoteReply(reply(), PID)!.quote, 1000);
+    const a = approveOffer(o);
     expect(a.consent).toEqual({ quoteId: QID, upperBoundUsd: "12.500000" });
     expect(checkApproval(a, o, PID, 1000 + APPROVAL_TTL_MS)).toBe("ok");
   });
 
   it("refuses an expired approval and a clock that went backwards", () => {
-    const o = buildOffer(parseQuoteReply(reply(), PID)!.quote);
-    const a = approveOffer(o, 1000);
+    const o = buildOffer(parseQuoteReply(reply(), PID)!.quote, 1000);
+    const a = approveOffer(o);
     expect(checkApproval(a, o, PID, 1000 + APPROVAL_TTL_MS + 1)).toBe("expired");
     expect(checkApproval(a, o, PID, 999)).toBe("expired");
   });
 
   it("refuses an approval that does not match the offer or the pipeline", () => {
-    const o = buildOffer(parseQuoteReply(reply(), PID)!.quote);
-    const other = buildOffer(parseQuoteReply(reply(q({ quoteId: "b".repeat(64), upperBoundUsd: "99.000000", taskBudgetUsd: "99.000000" })), PID)!.quote);
-    const a = approveOffer(o, 1);
+    const o = buildOffer(parseQuoteReply(reply(), PID)!.quote, 1000);
+    const other = buildOffer(parseQuoteReply(reply(q({ quoteId: "b".repeat(64), upperBoundUsd: "99.000000", taskBudgetUsd: "99.000000" })), PID)!.quote, 1000);
+    const a = approveOffer(o);
     expect(checkApproval(a, other, PID, 2)).toBe("mismatch");
     expect(checkApproval(a, o, "pipe_2", 2)).toBe("mismatch");
     expect(checkApproval({ ...a, consent: { ...a.consent, upperBoundUsd: null } }, o, PID, 2)).toBe("mismatch");

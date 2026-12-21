@@ -1,4 +1,4 @@
-import { Modal, Text, View } from "react-native";
+import { Modal, ScrollView, Text, View } from "react-native";
 import { useT } from "../lib/i18n";
 import { reasonKey, type Offer } from "../lib/runCostConsent";
 import { runCostCopy } from "../lib/runCostConsentCopy";
@@ -14,21 +14,29 @@ export function RunCostConsentSheet({ offer, onApprove, onCancel }: { offer: Off
   const { colors } = useTheme();
   useT(); // re-render on a language change
   if (!offer) return null;
+  // Only a verified limit is the approved amount. An unverified budget is shown apart and the main line says Unknown.
+  const mainLabel = offer.verified ? "labelVerified" : "labelUnbounded";
   const kind = offer.verified ? "Verified" : offer.quote.status === "unverified" ? "Unverified" : "Unbounded";
   return (
     <Modal transparent animationType="fade" visible onRequestClose={onCancel}>
       <View style={{ flex: 1, justifyContent: "center", padding: 20, backgroundColor: "rgba(0,0,0,0.55)" }}>
-        <View accessibilityViewIsModal style={{ borderRadius: 20, padding: 20, backgroundColor: colors.background }}>
+        <ScrollView accessibilityViewIsModal style={{ flexGrow: 0 }} contentContainerStyle={{ borderRadius: 20, padding: 20, backgroundColor: colors.background }}>
           <Text accessibilityRole="header" style={{ fontFamily: "Inter_600SemiBold", fontSize: 17, color: colors.text1, marginBottom: 12 }}>
             {runCostCopy("title")}
           </Text>
-          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, color: colors.text3 }}>{runCostCopy(`label${kind}`)}</Text>
+          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, color: colors.text3 }}>{runCostCopy(mainLabel)}</Text>
           <Text
             testID="run-cost-amount"
+            accessibilityLabel={`${runCostCopy(mainLabel)}: ${offer.amount ?? runCostCopy("unknown")}`}
             style={{ fontFamily: "Inter_600SemiBold", fontSize: 28, color: colors.text1, marginVertical: 4 }}
           >
             {offer.amount ?? runCostCopy("unknown")}
           </Text>
+          {offer.budget !== null && (
+            <Text testID="run-cost-budget" style={{ fontFamily: "Inter_500Medium", fontSize: 13.5, color: colors.text2, marginBottom: 4 }}>
+              {`${runCostCopy("labelUnverified")}: ${offer.budget}`}
+            </Text>
+          )}
           <Text style={{ fontFamily: "Inter_400Regular", fontSize: 13.5, color: colors.text2, marginBottom: 8 }}>
             {runCostCopy(`note${kind}`)}
           </Text>
@@ -46,7 +54,7 @@ export function RunCostConsentSheet({ offer, onApprove, onCancel }: { offer: Off
             <Button onPress={onApprove} fullWidth>{runCostCopy("approve")}</Button>
             <Button variant="ghost" onPress={onCancel} fullWidth>{runCostCopy("cancel")}</Button>
           </View>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );

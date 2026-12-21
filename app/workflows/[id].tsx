@@ -432,9 +432,9 @@ function WorkflowDetail({ id }: { id: string }) {
             const reply = parseQuoteReply(await api.costQuote(sendToken, id, { ...opts, canReplayAfterRefresh: eligible }), id);
             if (!eligible()) return null;
             if (!reply) { setFeedback(runCostCopy("unreadable")); return null; }
-            shown = buildOffer(reply.quote);
+            shown = buildOffer(reply.quote, Date.now());
             if (!(await askCost(shown))) return null;
-            const approval = approveOffer(shown, Date.now());
+            const approval = approveOffer(shown);
             if (!eligible()) return null;
             const check = checkApproval(approval, shown, id, Date.now());
             if (check !== "ok") { setFeedback(runCostCopy("expired")); return null; }
@@ -446,7 +446,7 @@ function WorkflowDetail({ id }: { id: string }) {
           try {
             run = await api.triggerRun(sendToken2, id, undefined, { ...opts, canReplayAfterRefresh: eligible, costConsent });
           } catch (e) {
-            // A refused start is never resent on its own. If the limit moved, show that and let the person start again.
+            // A refused start is never resent on its own. If the limit moved, say so; the person starts again and sees the new limit.
             if (costConsent && shown && e instanceof ApiError && (e.status === 409 || e.status === 400)) {
               const again = await api.costQuote(sendToken2, id, { ...opts, canReplayAfterRefresh: eligible }).then((r) => parseQuoteReply(r, id), () => null);
               if (!eligible()) return null;
@@ -472,7 +472,9 @@ function WorkflowDetail({ id }: { id: string }) {
     } catch (e) {
       if (!eligible()) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setFeedback(e instanceof ApiError && e.status === 409
+      setFeedback(e instanceof ApiError && e.status === 409 && /cost limit/i.test(e.message)
+        ? runCostCopy("changed")
+        : e instanceof ApiError && e.status === 409
         ? t("workflowDetail.companyConflict")
         : errorMessage(e, t("workflowDetail.runFailed")));
     } finally {

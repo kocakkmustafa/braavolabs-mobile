@@ -82,7 +82,7 @@ describe("launch authority", () => {
   it("carries no host choice and no spend authority", () => {
     expect(LAUNCH_AUTHORITY).toEqual({ hostSelectable: false, spendAuthority: "none" });
   });
-  it("the POST body is only input plus the validated optional budget", () => {
+  it("the POST body is input, the validated optional budget and, only when given, the approved costConsent", () => {
     const api = readFileSync(new URL("./api.ts", import.meta.url), "utf8");
     const at = api.indexOf("apiFetch<Run>(`/pipelines/${pipelineId}/run`");
     expect(at).toBeGreaterThan(0);

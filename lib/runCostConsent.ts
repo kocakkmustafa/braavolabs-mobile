@@ -7,8 +7,8 @@
 // Rules kept here (pure, unit-tested):
 // - A malformed or inconsistent quote is refused; nothing is shown as a limit and no run starts.
 // - Unknown is never rendered as an amount (never "$0"); an explicit verified 0 is a real zero limit.
-// - The consent is built only from the quote the person was shown and pressed approve on, once, within a short window.
-// - The server decides. A refused start (409/400) never resends on its own: the quote is read again and shown again.
+// - The consent is built only from the quote the person was shown and pressed approve on, once, within a short window after it was shown.
+// - The server decides. A refused start (409/400) never resends on its own: the quote is read again; if the limit moved the person is told and starts again (the new limit is shown on that next start).
 
 export const RUN_COST_QUOTE_VERSION = "run-cost-quote.v1";
 /** How long one approval stays usable on the phone. The server has no expiry; the phone adds one. */
@@ -67,32 +67,36 @@ export function formatUsd(decimal: string): string {
 
 export interface Offer {
   quote: RunCostQuote;
-  /** What the amount line shows: a verified limit, the unverified task budget, or null = "unknown". Never 0 for unknown. */
+  /** The upper limit shown on the main line: only a verified limit; null = "unknown". Never 0 for unknown. */
   amount: string | null;
+  /** An unverified task budget, shown apart as "not verified". Never the approved limit. */
+  budget: string | null;
+  /** When the offer was put in front of the person; the approval window runs from here. */
+  shownAt: number;
   /** True only for a verified upper limit. */
   verified: boolean;
   reasons: string[];
 }
 
-export function buildOffer(quote: RunCostQuote): Offer {
+export function buildOffer(quote: RunCostQuote, shownAt: number): Offer {
   const verified = quote.status === "verified";
-  const amount = verified ? formatUsd(quote.upperBoundUsd as string)
-    : quote.status === "unverified" && quote.taskBudgetUsd !== null ? formatUsd(quote.taskBudgetUsd) : null;
-  return { quote, amount, verified, reasons: [...quote.unverifiedReasons] };
+  const amount = verified ? formatUsd(quote.upperBoundUsd as string) : null;
+  const budget = !verified && quote.taskBudgetUsd !== null ? formatUsd(quote.taskBudgetUsd) : null;
+  return { quote, amount, budget, shownAt, verified, reasons: [...quote.unverifiedReasons] };
 }
 
 export interface Approval { consent: CostConsent; pipelineId: string; quoteId: string; at: number }
 
 /** The one place a consent is made: from the shown offer, by the person's explicit press. */
-export function approveOffer(offer: Offer, now: number): Approval {
+export function approveOffer(offer: Offer): Approval {
   return {
     consent: { quoteId: offer.quote.quoteId, upperBoundUsd: offer.quote.upperBoundUsd },
-    pipelineId: offer.quote.pipelineId, quoteId: offer.quote.quoteId, at: now,
+    pipelineId: offer.quote.pipelineId, quoteId: offer.quote.quoteId, at: offer.shownAt,
   };
 }
 
 export type ApprovalCheck = "ok" | "expired" | "mismatch";
-/** Right before sending: the approval is for this pipeline, still fresh, and still equals the offer shown. */
+/** Right before sending: the approval is for this pipeline, fresh (counted from when the offer was shown), and still equals the offer shown. */
 export function checkApproval(a: Approval, offer: Offer, pipelineId: string, now: number): ApprovalCheck {
   if (a.pipelineId !== pipelineId || a.quoteId !== offer.quote.quoteId || a.pipelineId !== offer.quote.pipelineId ||
     a.consent.quoteId !== offer.quote.quoteId || a.consent.upperBoundUsd !== offer.quote.upperBoundUsd) return "mismatch";
