@@ -1234,6 +1234,11 @@ export const api = {
   /** MAL-08: summary read for budget.state only (platform GET /companies/:id/summary). */
   companySummaryRaw: (token: string, companyId: string, opts?: { signal?: AbortSignal }) =>
     apiFetch<unknown>(`/companies/${encodeURIComponent(companyId)}/summary`, { token, cache: "no-store", signal: opts?.signal }),
+  /** MAL-04: raise the company monthly limit (platform PATCH /companies/:id/budget, billing:budget, audited). Callers verify the ack with lib/limitDecision. */
+  setCompanyLimit: (token: string, companyId: string, monthlyBudgetUsd: number, opts?: { canReplayAfterRefresh?: () => boolean }) =>
+    apiFetch<unknown>(`/companies/${encodeURIComponent(companyId)}/budget`, {
+      method: "PATCH", body: JSON.stringify({ monthlyBudgetUsd }), token, canReplayAfterRefresh: opts?.canReplayAfterRefresh,
+    }),
   companyActivity: (token: string, companyId: string, limit = 50) =>
     apiFetch<CompanyActivityFeed>(
       `/companies/${companyId}/activity-feed?limit=${limit}`,
