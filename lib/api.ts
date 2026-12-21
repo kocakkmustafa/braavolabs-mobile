@@ -1285,12 +1285,25 @@ export const api = {
     token: string,
     pipelineId: string,
     input: Record<string, unknown> = {},
-    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean; budget?: LaunchBudget | null },
+    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean; budget?: LaunchBudget | null;
+      /** MAL-02: the exact { quoteId, upperBoundUsd } the person approved (lib/runCostConsent.ts). */
+      costConsent?: { quoteId: string; upperBoundUsd: string | null } },
   ) =>
     apiFetch<Run>(`/pipelines/${pipelineId}/run`, {
       method: "POST",
-      body: JSON.stringify({ input, budget: launchBudget(opts?.budget) }),
+      body: JSON.stringify({ input, budget: launchBudget(opts?.budget), ...(opts?.costConsent ? { costConsent: opts.costConsent } : {}) }),
       token,
+      forceCloud: opts?.forceCloud,
+      canReplayAfterRefresh: opts?.canReplayAfterRefresh,
+    }),
+  // MAL-02 pre-run cost quote (read only; no run, no spend). Returned raw: lib/runCostConsent.ts parseQuoteReply
+  // validates it, and anything else is refused.
+  costQuote: (token: string, pipelineId: string, opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean; budget?: LaunchBudget | null }) =>
+    apiFetch<unknown>(`/pipelines/${pipelineId}/cost-quote`, {
+      method: "POST",
+      body: JSON.stringify({ budget: launchBudget(opts?.budget) }),
+      token,
+      cache: "no-store",
       forceCloud: opts?.forceCloud,
       canReplayAfterRefresh: opts?.canReplayAfterRefresh,
     }),

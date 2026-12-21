@@ -18,3 +18,8 @@ export const ARTIFACT_PREVIEW = false;
 // platform #793, itself behind APPROVAL_FRAMES) instead of the synthetic card.
 // Keep OFF until the founder passes the real-device steps in the BIL-05 receipt.
 export const APPROVAL_FRAMES = false;
+
+// MAL-02 (BRA-426): before a manual run, show the server's cost limit (platform #792, itself behind
+// RUN_COST_CONSENT) and send the person's exact approval with the start. Keep OFF until the founder passes
+// the real-device steps in the MAL-02 mobile receipt and the server flag is on.
+export const RUN_COST_CONSENT_PHONE = false;

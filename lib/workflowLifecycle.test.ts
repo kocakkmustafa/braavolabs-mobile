@@ -59,7 +59,9 @@ function fixture(status: unknown, opts: { locale?: Locale; consent?: string | nu
   const api = { getPipeline: vi.fn(async () => pipeline), pipelineCostEstimate: vi.fn(), triggerRun: vi.fn(async (..._args: Parameters<typeof realApi.triggerRun>) => ({ id: "r" })) };
   const fallback = vi.fn(withOfflineFallback<unknown>);
   const render = runInNewContext(`${compiled}\nWorkflowDetail;`, {
-    exports: {}, Fragment: "Fragment", ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey, createSequence, detailFailure, detailView, showStaleNotice,
+    exports: {}, Fragment: "Fragment", RUN_COST_CONSENT_PHONE: false, RunCostConsentSheet: "RunCostConsentSheet",
+    approveOffer: () => null, buildOffer: () => null, checkApproval: () => "mismatch", limitChanged: () => "same", parseQuoteReply: () => null,
+    runCostCopy: (k: string) => k, ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey, createSequence, detailFailure, detailView, showStaleNotice,
     useRef: (v: unknown) => refs[refIndex++] ??= { current: v },
     useNavigation: () => navigation,
     useMemo: (factory: () => unknown, deps: unknown[]) => {

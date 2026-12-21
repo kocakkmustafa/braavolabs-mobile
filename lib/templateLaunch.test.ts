@@ -86,7 +86,7 @@ describe("launch authority", () => {
     const api = readFileSync(new URL("./api.ts", import.meta.url), "utf8");
     const at = api.indexOf("apiFetch<Run>(`/pipelines/${pipelineId}/run`");
     expect(at).toBeGreaterThan(0);
-    expect(api.slice(at, at + 300)).toContain("body: JSON.stringify({ input, budget: launchBudget(opts?.budget) })");
+    expect(api.slice(at, at + 300)).toContain("body: JSON.stringify({ input, budget: launchBudget(opts?.budget), ...(opts?.costConsent ? { costConsent: opts.costConsent } : {}) })");
     expect(JSON.stringify({ input: {}, budget: launchBudget(undefined) })).toBe('{"input":{}}');
   });
   it("both launch screens use the shared gate and no inline acknowledgement check", () => {
