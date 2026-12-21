@@ -84,7 +84,18 @@ export async function loadApprovalFrame(input: {
       }
     };
     const requestStarted = performance.now();
-    const data = await api.approvalFrame(start.token, approvalId, handle, phone.signal);
+    // The request ends with the phone session or the caller's signal.
+    const ctl = new AbortController();
+    const end = () => ctl.abort();
+    phone.signal.addEventListener("abort", end);
+    input.signal?.addEventListener("abort", end);
+    let data: unknown;
+    try {
+      data = await api.approvalFrame(start.token, approvalId, handle, ctl.signal);
+    } finally {
+      phone.signal.removeEventListener("abort", end);
+      input.signal?.removeEventListener("abort", end);
+    }
     if (!alive()) return null;
     if (!exact(data, ["version", "serverNowMs", "frame", "binding", "scope"])) return null;
     if (data.version !== "approval-frame.v1" || !int(data.serverNowMs)) return null;
@@ -113,12 +124,25 @@ export async function loadApprovalFrame(input: {
     const binding = Object.freeze({ ...data.binding }) as unknown as Binding;
     if (binding.approvalId !== approvalId || binding.pngSha256 !== f.pngSha256) return null;
     const png = decode(f.pngBase64);
-    if (!png || png.length < 33) return null;
+    if (!png) return null;
+    if (png.length < 33) {
+      png.fill(0);
+      return null;
+    }
     // IHDR dimensions must agree with the stated size, before any hashing.
-    if (be32(png, 16) !== f.width || be32(png, 20) !== f.height) return null;
+    if (be32(png, 16) !== f.width || be32(png, 20) !== f.height) {
+      png.fill(0);
+      return null;
+    }
     // The hash of the exact bytes must equal the digest in the signed binding.
     const digest = await sha256(png);
     if (digest !== binding.pngSha256 || !alive()) {
+      png.fill(0);
+      return null;
+    }
+    // The overlay uses points; a stretched image would misplace the click.
+    const skew = Math.abs(f.width * binding.pointsHeight - f.height * binding.pointsWidth);
+    if (skew > 0.01 * f.width * binding.pointsHeight) {
       png.fill(0);
       return null;
     }

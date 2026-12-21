@@ -8,7 +8,7 @@ import { openComputerPreview, type SyntheticReview } from "../lib/computerPrevie
 import { loadApprovalFrame } from "../lib/approvalFrame";
 import { APPROVAL_FRAMES } from "../lib/decisionQueueConfig";
 import { api } from "../lib/api";
-import { approvalPhone } from "./ApprovalPhone";
+import { approvalPhone, useApprovalPhone } from "./ApprovalPhone";
 import type { Approval } from "../lib/inboxModel";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
@@ -23,26 +23,46 @@ const sha256 = async (bytes: Uint8Array) =>
 export function ComputerPreview({ card }: { card: Approval }) {
   const harness = useContext(ComputerReview);
   const [fetched, setFetched] = useState<SyntheticReview | null>(null);
-  // BIL-05: flag OFF => never fetches. A fetched source lives for this card only.
+  // BIL-05: flag OFF => never fetches. The frame is read again every few
+  // seconds: a null answer (revoked, decided, replaced, not yet deposited)
+  // discards the image; a later success shows the new one. Card object
+  // identity changes (list refresh) reload it, since a source is single use.
+  const phoneSession = useApprovalPhone();
   useEffect(() => {
     setFetched(null);
     if (!APPROVAL_FRAMES || harness || card.status !== "PENDING") return;
     const stop = new AbortController();
-    loadApprovalFrame({
-      approvalId: card.id,
-      owner: getAuthSessionSnapshot,
-      phone: approvalPhone.read(),
-      api,
-      sha256,
-      signal: stop.signal,
-    }).then((s) => {
-      if (!stop.signal.aborted) setFetched(s);
-    });
+    let shown = false;
+    let busy = false;
+    const read = async () => {
+      if (busy || stop.signal.aborted) return;
+      busy = true;
+      const s = await loadApprovalFrame({
+        approvalId: card.id,
+        owner: getAuthSessionSnapshot,
+        phone: approvalPhone.read(),
+        api,
+        sha256,
+        signal: stop.signal,
+      });
+      busy = false;
+      if (stop.signal.aborted) return;
+      if (!s) {
+        shown = false;
+        setFetched(null);
+      } else if (!shown) {
+        shown = true;
+        setFetched(s);
+      }
+    };
+    read();
+    const timer = setInterval(read, 8000);
     return () => {
       stop.abort();
+      clearInterval(timer);
       setFetched(null);
     };
-  }, [harness, card.id, card.status]);
+  }, [harness, card, phoneSession]);
   const source = harness ?? fetched;
   const navigation = useNavigation();
   const { colors } = useTheme();

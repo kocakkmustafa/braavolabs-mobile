@@ -61,7 +61,7 @@ vi.mock("./store", () => ({
 }));
 vi.mock("expo-crypto", () => ({ digest: async () => new ArrayBuffer(0), CryptoDigestAlgorithm: { SHA256: "SHA-256" } }));
 vi.mock("./api", () => ({ api: {} }));
-vi.mock("../components/ApprovalPhone", () => ({ approvalPhone: { read: () => null } }));
+vi.mock("../components/ApprovalPhone", () => ({ approvalPhone: { read: () => null }, useApprovalPhone: () => null }));
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
 vi.mock("./i18n", () => ({ useT: () => (k: string) => k }));
 const owner = () => ({

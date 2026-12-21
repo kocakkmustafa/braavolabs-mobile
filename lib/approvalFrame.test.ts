@@ -85,7 +85,7 @@ it("accepts a matching frame and renders the real image", async () => {
   const p = openComputerPreview(src!, card, () => t.owner);
   expect(p?.uri?.startsWith("data:image/png;base64,")).toBe(true);
   expect(p).toMatchObject({ x: 11, y: 7, pointsWidth: 16, pointsHeight: 10 });
-  expect(t.approvalFrame).toHaveBeenCalledWith("jwt", id, handle, t.pair.signal);
+  expect(t.approvalFrame).toHaveBeenCalledWith("jwt", id, handle, expect.any(AbortSignal));
 });
 it("is single use", async () => {
   const t = setup();
@@ -150,4 +150,18 @@ it("rejects a click outside the screen", async () => {
   const t = setup(reply({ binding: { ...binding, x: 16 } }));
   const src = await t.load();
   expect(src && openComputerPreview(src, card, () => t.owner)).toBeNull();
+});
+it("rejects an image whose aspect ratio differs from the screen points", async () => {
+  const t = setup(reply({ binding: { ...binding, pointsWidth: 16, pointsHeight: 16 } }));
+  expect(await t.load()).toBeNull();
+});
+it("aborts the request with the caller signal and returns null", async () => {
+  const t = setup();
+  const stop = new AbortController();
+  t.approvalFrame.mockImplementationOnce(async (...a: unknown[]) => {
+    stop.abort();
+    expect((a[3] as AbortSignal).aborted).toBe(true);
+    return reply();
+  });
+  expect(await t.load({ signal: stop.signal })).toBeNull();
 });
