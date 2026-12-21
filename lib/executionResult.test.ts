@@ -130,6 +130,10 @@ describe("readExecutionResult", () => {
     send.mockResolvedValueOnce(Response.json({ error: "x" }, { status }));
     expect(await readExecutionResult(bound, approved, "synthetic", controller.signal)).toBe("unavailable");
   });
+  it("drops a readback that arrives after the phone session ended", async () => {
+    send.mockImplementationOnce(async () => { controller.abort(); return Response.json(readback("settled")); });
+    expect(await readExecutionResult(bound, approved, "synthetic", controller.signal)).toBe("unavailable");
+  });
   it("makes no request without a verified receipt, a token or a live phone", async () => {
     expect(await readExecutionResult(bound, null, "synthetic", controller.signal)).toBe("unavailable");
     expect(await readExecutionResult(bound, approved, null, controller.signal)).toBe("unavailable");
@@ -160,13 +164,13 @@ const phone = (): PhoneSession => ({ credential: () => ({ deviceId: "d", keyId: 
 const replies = (...values: unknown[]) => { for (const v of values) send.mockResolvedValueOnce(Response.json(v)); };
 
 describe("execution grant link", () => {
-  it("shows the bound effect and says it runs once, not review-only", async () => {
+  it("shows the bound effect and marks it as an execution grant, not review-only", async () => {
     const value = await grant();
     replies({ ...recipient }, value, { ...recipient });
     const change = await readPairedChange(pairedId, owner, api, phone(), () => true, digest);
     expect(change?.execution).toEqual(effect);
     const shown = JSON.parse(change!.text);
-    expect(shown).toMatchObject({ executesOnce: true, toolName: EXECUTION_TOOL, runId: approvalRunId, input: { effect } });
+    expect(shown).toMatchObject({ executionGrant: true, toolName: EXECUTION_TOOL, runId: approvalRunId, input: { effect } });
     expect(shown.reviewOnly).toBeUndefined();
   });
   it("refuses an execution grant on a pr16_ review run", async () => {
@@ -200,6 +204,15 @@ describe("signed decision hand-off", () => {
     expect(await submitReview(pairedId, "APPROVED", owner, session, () => true, async () => fields, onReceipt)).toBe(match);
     if (match) expect(onReceipt).toHaveBeenCalledWith({ decision: "APPROVED", decidedAtMs: decided });
     else expect(onReceipt).not.toHaveBeenCalled();
+  });
+  it("does not pass on a receipt decided at or after the grant expiry", async () => {
+    const { fields } = await grant();
+    const session = { ...phone(), confirmDecision: async () => "A".repeat(86) };
+    replies({ success: true, approvalId: pairedId, decision: "APPROVED", actionHash: fields.actionHash },
+      { ...receipts.approved, decision: "APPROVED", decidedAtMs: fields.expiresAtMs });
+    const onReceipt = vi.fn();
+    expect(await submitReview(pairedId, "APPROVED", owner, session, () => true, async () => fields, onReceipt)).toBe(false);
+    expect(onReceipt).not.toHaveBeenCalled();
   });
 });
 

@@ -55,12 +55,12 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
       ![f.sessionId, f.deviceId, f.keyId, f.actionId].every(v => typeof v === "string" && /^[A-Za-z0-9_:-]{1,200}$/.test(v)) ||
       typeof f.nonce !== "string" || !/^[A-Za-z0-9_-]{32}$/.test(f.nonce) ||
       typeof f.expiresAtMs !== "number" || !Number.isSafeInteger(f.expiresAtMs) || f.expiresAtMs <= Date.now() ||
-      f.expiresAtMs > Date.now() + 300000 || typeof f.actionId !== "string" || !uuid.test(f.actionId) ||
+      f.expiresAtMs > Date.now() + 300000 || typeof f.actionId !== "string" ||
       !record(action, "amountUsd input toolName") || action.amountUsd !== null) return null;
   // Step review (#705/#716) on a pr16_ run, or an execution grant (MOB-02 #758)
   // on a separate server-created approval run that binds exactly one effect.
   const review = action.toolName === "pipeline.step.review.v1" && scope.runId.startsWith("pr16_") &&
-    uuid.test(scope.runId.slice(5)) && step(action.input);
+    uuid.test(scope.runId.slice(5)) && uuid.test(f.actionId) && step(action.input);
   const effect = action.toolName === EXECUTION_TOOL
     ? parseExecutionInput(action.input, { actionId: f.actionId, approvalRunId: scope.runId }) : null;
   if (!review && !effect) return null;
@@ -74,7 +74,7 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
   // Only show data from the verified bytes. Escape directional controls and invisible separators.
   const { toolName, amountUsd, input } = JSON.parse(body);
   const text = JSON.stringify({
-    ...(effect ? { executesOnce: true } : { reviewOnly: true }), snapshot: "At request time", surface: data.surface,
+    ...(effect ? { executionGrant: true } : { reviewOnly: true }), snapshot: "At request time", surface: data.surface,
     companyId: scope.companyId, pipelineId: scope.pipelineId, runId: scope.runId,
     approvalId: id, actionId: f.actionId, toolName, amountUsd, input,
   }, null, 2)

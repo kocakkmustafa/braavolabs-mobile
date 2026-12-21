@@ -20,15 +20,20 @@ Result shown after the decision (copy in `lib/executionResultCopy.ts`, 14 locale
   `succeeded` is success.
 - `running`: dispatched, not settled. Never success.
 - `abandoned`: the owner stopped waiting; whether it ran stays unknown.
-- `rejected`: rejected and not settled.
+- `rejected`: rejected and not settled. The copy says no result is recorded;
+  it does not claim the step did not run (the effect was already dispatched).
 - `conflict`: settled (or abandoned) before the approval, or settled after a
   rejection. The result did not come from this decision.
 - `mismatch`: the readback does not describe the signed effect. Not shown.
 - `unavailable`: 404 (contract off, other owner), any HTTP error, network
   error, signed out or phone session ended. Never a result.
 
-"Check result" reads again while the outcome stays on screen for the same
-account and phone session.
+"Check result" reads again (one read at a time) while the outcome stays on
+screen for the same account and phone session. Leaving the screen or the app
+clears the result, and the same link then stays closed (the existing pin
+rule); the result is not kept on the phone. The notice before the decision
+says the decision is recorded but does not yet start or stop the step,
+because the consume below is not wired.
 
 ## Comparing the AJS-08 and MOB-04 deliveries
 

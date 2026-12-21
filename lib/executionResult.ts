@@ -47,7 +47,7 @@ export function parseExecutionInput(input: unknown, bound: { actionId: string; a
       typeof e.attemptMs !== "number" || !Number.isSafeInteger(e.attemptMs) || e.attemptMs <= 0 ||
       e.assignmentId !== input.localTaskId || !isId(bound.approvalRunId) ||
       bound.approvalRunId.startsWith("pr16_") || e.runId === bound.approvalRunId) return null;
-  return Object.freeze({ effectId: e.effectId, effectHash: e.effectHash, assignmentId: e.assignmentId,
+  return Object.freeze({ effectId: e.effectId as string, effectHash: e.effectHash, assignmentId: e.assignmentId,
     computerId: e.computerId as string, runId: e.runId, stepId: e.stepId, attemptMs: e.attemptMs,
     sessionId: e.sessionId as string });
 }
