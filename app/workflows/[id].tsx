@@ -16,6 +16,10 @@ import { api, ApiError, type Pipeline, type PipelineCostEstimate } from "../../l
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
 import { acknowledgedRunId, launchBlockKey } from "../../lib/templateLaunch";
+import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
+import { approveOffer, buildOffer, checkApproval, limitChanged, parseQuoteReply, type Offer } from "../../lib/runCostConsent";
+import { runCostCopy } from "../../lib/runCostConsentCopy";
+import { RunCostConsentSheet } from "../../components/RunCostConsentSheet";
 import { createSequence, detailFailure, detailView, showStaleNotice } from "../../lib/loadState";
 
 import { useReducedMotion } from "../../lib/useReducedMotion";
@@ -319,6 +323,21 @@ function WorkflowDetail({ id }: { id: string }) {
   const [sequence] = useState(createSequence);
   const [owner] = useState(getAuthSessionSnapshot);
   const triggerInFlight = useRef(false);
+  // MAL-02: the cost offer awaiting the person's answer (flag RUN_COST_CONSENT_PHONE, OFF).
+  const [costOffer, setCostOffer] = useState<Offer | null>(null);
+  const costAnswer = useRef<((ok: boolean) => void) | null>(null);
+  const askCost = (offer: Offer) => new Promise<boolean>((resolve) => {
+    costAnswer.current?.(false);
+    costAnswer.current = resolve;
+    setCostOffer(offer);
+  });
+  const answerCost = (ok: boolean) => {
+    const resolve = costAnswer.current;
+    costAnswer.current = null;
+    setCostOffer(null);
+    resolve?.(ok);
+  };
+  useEffect(() => () => { costAnswer.current?.(false); costAnswer.current = null; }, []);
   const runBlockKey = pipeline && pipeline.id === id && pipeline.companyId
     ? getCompanyRunBlockKey(pipeline.company?.status)
     : "workflowDetail.companyUnavailable";
@@ -406,7 +425,37 @@ function WorkflowDetail({ id }: { id: string }) {
             setFeedback(t(blockKey));
             return null;
           }
-          const run = await api.triggerRun(sendToken, id, undefined, { ...opts, canReplayAfterRefresh: eligible });
+          let costConsent: { quoteId: string; upperBoundUsd: string | null } | undefined;
+          let shown: Offer | null = null;
+          if (RUN_COST_CONSENT_PHONE) {
+            // MAL-02: read the limit, show it, and send only the person's exact approval of what was shown.
+            const reply = parseQuoteReply(await api.costQuote(sendToken, id, { ...opts, canReplayAfterRefresh: eligible }), id);
+            if (!eligible()) return null;
+            if (!reply) { setFeedback(runCostCopy("unreadable")); return null; }
+            shown = buildOffer(reply.quote, Date.now());
+            if (!(await askCost(shown))) return null;
+            const approval = approveOffer(shown);
+            if (!eligible()) return null;
+            const check = checkApproval(approval, shown, id, Date.now());
+            if (check !== "ok") { setFeedback(runCostCopy("expired")); return null; }
+            costConsent = approval.consent;
+          }
+          const sendToken2 = useAppStore.getState().token;
+          if (!sendToken2 || !eligible()) return null;
+          let run;
+          try {
+            run = await api.triggerRun(sendToken2, id, undefined, { ...opts, canReplayAfterRefresh: eligible, costConsent });
+          } catch (e) {
+            // A refused start is never resent on its own. If the limit moved, say so; the person starts again and sees the new limit.
+            if (costConsent && shown && e instanceof ApiError && (e.status === 409 || e.status === 400)) {
+              const again = await api.costQuote(sendToken2, id, { ...opts, canReplayAfterRefresh: eligible }).then((r) => parseQuoteReply(r, id), () => null);
+              if (!eligible()) return null;
+              const verdict = limitChanged(shown.quote, again?.quote ?? null);
+              if (verdict === "changed") { setFeedback(runCostCopy("changed")); return null; }
+              if (verdict === "unreadable") { setFeedback(runCostCopy("unreadable")); return null; }
+            }
+            throw e;
+          }
           // Mirror the run deep-link ID contract in notifications.ts. A missing
           // acknowledgement after POST is an error, never an invitation to retry.
           const runId = acknowledgedRunId(run, { pipelineId: id, companyId: visit.companyId });
@@ -439,6 +488,7 @@ function WorkflowDetail({ id }: { id: string }) {
         title={pipeline?.name ?? t("workflowDetail.fallbackTitle")}
       />
 
+      <RunCostConsentSheet offer={costOffer} onApprove={() => answerCost(true)} onCancel={() => answerCost(false)} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
         refreshControl={

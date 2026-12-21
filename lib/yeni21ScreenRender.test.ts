@@ -84,7 +84,7 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
 const colors = new Proxy({}, { get: () => "#000" });
 const stubs = Object.fromEntries(["View", "Text", "Pressable", "ScrollView", "RefreshControl", "MeshBackground", "Header", "BackHeader",
   "Icon", "GlassCard", "Button", "StatusPill", "Skeleton", "EmptyState", "SectionHead", "AnimatedView", "ArcNode", "PipelineStep",
-  "CostEstimateRow", "Fragment"].map(n => [n, n]));
+  "CostEstimateRow", "RunCostConsentSheet", "Fragment"].map(n => [n, n]));
 const run = (code: string, ctx: Props) => runInNewContext(code, { exports: {}, element, ...stubs, ...ctx });
 
 // ── More tab ──────────────────────────────────────────────────────────────────
