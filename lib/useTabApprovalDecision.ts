@@ -25,7 +25,7 @@ function needsVerification(card: Approval) {
 }
 
 let prompting = false;
-async function verifyOwner() {
+export async function verifyOwner() {
   if (prompting || AppState.currentState !== "active" ||
       (Platform.OS !== "ios" && Platform.OS !== "android")) return false;
   // AndroidX cannot combine strong biometrics with device credentials
