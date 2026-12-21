@@ -109,7 +109,10 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               setChange(null);
               setAction(null);
               const box: { signed: SignedDecision | null } = { signed: null };
-              const ok = await review.decide(choice, eligible, signed => { box.signed = signed; }).catch(() => false);
+              // Step reviews decide exactly as before; only an execution grant hands on its receipt.
+              const ok = await (review.execution
+                ? review.decide(choice, eligible, signed => { box.signed = signed; })
+                : review.decide(choice, eligible)).catch(() => false);
               if (ticket !== visit) return;
               const show = ok && eligible();
               revoke();
@@ -214,6 +217,13 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               else router.push(`/runs/${result.runId}`);
             }} />
         )}
+        {change !== null && action && <>
+          <Text style={{ color: colors.textPrimary }}>{executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
+          <Button variant="primary" onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
+          <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
+        </>}
+        {result === "error" && <Button variant="primary" onPress={() => { if (isCurrentVisit()) setRetry(n => n + 1); }}>{t("common.retry")}</Button>}
+        <Button variant="ghost" onPress={() => { if (isCurrentVisit()) router.replace("/(tabs)/approvals"); }}>{t("tab.approvals")}</Button>
         {outcome && execution && <>
           <Text style={{ color: colors.textPrimary }}>{executionCopy("signed")}</Text>
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
@@ -223,13 +233,6 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             <Button variant="ghost" onPress={() => { if (isCurrentVisit()) execution.check(); }}>{executionCopy("check")}</Button>
           )}
         </>}
-        {change !== null && action && <>
-          <Text style={{ color: colors.textPrimary }}>{executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
-          <Button variant="primary" onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
-          <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
-        </>}
-        {result === "error" && <Button variant="primary" onPress={() => { if (isCurrentVisit()) setRetry(n => n + 1); }}>{t("common.retry")}</Button>}
-        <Button variant="ghost" onPress={() => { if (isCurrentVisit()) router.replace("/(tabs)/approvals"); }}>{t("tab.approvals")}</Button>
       </ScrollView>
     </View>
   );
