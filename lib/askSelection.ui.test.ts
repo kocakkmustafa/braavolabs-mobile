@@ -6,6 +6,7 @@ import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatUsageLine, replyPrice, chatErrorText, toAssistantMessage } from "./chat";
 import { chatMotion } from "./brandMotion";
+import * as chatConversation from "./chatConversation";
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) } }));
 
@@ -86,7 +87,7 @@ function fixture() {
     useAppStore: Object.assign((select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()), { getState: app.useAppStore.getState }),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
     api: client.api, ApiError: client.ApiError, OfflineBlockedError: client.OfflineBlockedError, SessionChangedError: client.SessionChangedError,
-    chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, requestAnimationFrame: vi.fn(), Haptics: { selectionAsync: vi.fn() },
+    chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, requestAnimationFrame: vi.fn(), Haptics: { selectionAsync: vi.fn() },
   };
   const screen = component(chatCode, context);
   const render = () => { screen.render(); screen.flush(); return screen.render(); };

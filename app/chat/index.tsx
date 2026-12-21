@@ -18,6 +18,10 @@ import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../..
 import { api, ApiError, OfflineBlockedError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
 import { replyPrice, chatUsageLine, chatErrorText, toAssistantMessage, type ChatMessage } from "../../lib/chat";
 import { chatMotion } from "../../lib/brandMotion";
+import {
+  chatConversationsEnabled, conversationTotalKey, parseConversationClosed, parseConversationId, parseConversationUsage,
+  type ConversationTotal,
+} from "../../lib/chatConversation";
 import { AskSelectionProtocolError, AskSelectionUnsupportedError, isAskSelectionAvailable, type AskChoiceState, type AskOptionsStatus, type AskSelection } from "../../lib/askSelection";
 
 import { useLocale, useT } from "../../lib/i18n";
@@ -71,6 +75,13 @@ export default function ChatScreen() {
   const setMessages = useAppStore((s) => s.setChatMessages);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  // EK1-04 c (flag OFF): one server-issued conversation per chat run; closed on
+  // demand, then the server total (or "unknown") is shown. Memory only.
+  const convRef = useRef<{ gen: number; id: string } | null>(null);
+  const [convOpenGen, setConvOpenGen] = useState<number | null>(null);
+  const [convClosing, setConvClosing] = useState(false);
+  const [convResult, setConvResult] = useState<{ gen: number; total: ConversationTotal | "failed" } | null>(null);
+  const setConv = (next: { gen: number; id: string } | null) => { convRef.current = next; setConvOpenGen(next ? next.gen : null); };
   // Only a result observed here can celebrate; restored history stays quiet.
   const [motionResult, setMotionResult] = useState<ChatMessage | null>(null);
   const [savedModels, setModels] = useState<AskChoiceState>({ owner: sessionGeneration, selection: null, options: [], status: "idle" });
@@ -155,7 +166,7 @@ export default function ChatScreen() {
   const send = useCallback(
     async (text: string) => {
       const prompt = text.trim();
-      if (!prompt || prompt.length > 4000 || inFlight.current || busy || !token || !mounted.current) return;
+      if (!prompt || prompt.length > 4000 || inFlight.current || busy || convClosing || !token || !mounted.current) return;
       const session = getAuthSessionSnapshot();
       if (session.token !== token || session.generation !== sessionGeneration || modelsRef.current.owner !== sessionGeneration) return;
       const choice = modelsRef.current.selection;
@@ -181,8 +192,21 @@ export default function ChatScreen() {
       scrollToEnd();
 
       let rediscover = false;
+      let conversationId: string | undefined;
       try {
-        const raw = choice ? await api.selectedCascade(token, prompt, choice) : await api.cascade(token, prompt);
+        if (chatConversationsEnabled()) {
+          setConvResult(null);
+          const open = convRef.current;
+          if (open && open.gen === session.generation) conversationId = open.id;
+          else {
+            // Best effort: no id (older server, flag off there, rate limit) sends the plain legacy body.
+            const id = await api.openChatConversation(token).then(parseConversationId, () => null);
+            if (id) { conversationId = id; setConv({ gen: session.generation, id }); }
+          }
+        }
+        const raw = choice
+          ? await api.selectedCascade(token, prompt, choice, conversationId)
+          : await api.cascade(token, prompt, conversationId);
         if (!isAuthSessionCurrent(session)) return;
         const response = toAssistantMessage(raw, Date.now(), t("chat.emptyAnswer"));
         setMessages([
@@ -197,6 +221,8 @@ export default function ChatScreen() {
       } catch (e) {
         if (!isAuthSessionCurrent(session) || e instanceof SessionChangedError) return;
         const at = Date.now();
+        // Closed elsewhere (409), gone (404) or refused by a server with the flag off (400): forget the id so the next send opens a fresh one.
+        if (conversationId && e instanceof ApiError && (e.status === 409 || e.status === 404 || e.status === 400)) setConv(null);
         const text2 =
           e instanceof OfflineBlockedError
             ? t("chat.errOfflineBlocked")
@@ -235,12 +261,41 @@ export default function ChatScreen() {
     [aiConsentAt, busy, setConsentSheetVisible, setMessages, t, token, sessionGeneration],
   );
 
+  const closeConversation = useCallback(async () => {
+    const open = convRef.current;
+    const session = getAuthSessionSnapshot();
+    if (!open || !token || inFlight.current || convClosing || session.token !== token || open.gen !== session.generation) return;
+    setConvClosing(true);
+    try {
+      const closed = await api.closeChatConversation(token, open.id);
+      if (!isAuthSessionCurrent(session)) return;
+      if (!parseConversationClosed(closed, open.id)) { setConvResult({ gen: open.gen, total: "failed" }); return; }
+      if (convRef.current?.id === open.id) setConv(null);
+      const usage = await api.chatConversationUsage(token, open.id).then(
+        raw => parseConversationUsage(raw, open.id),
+        (): ConversationTotal => ({ kind: "unknown", reason: "unreadable" }),
+      );
+      // A newer conversation may have started meanwhile: its row must not sit next to this total.
+      if (isAuthSessionCurrent(session) && convRef.current === null) setConvResult({ gen: open.gen, total: usage });
+    } catch {
+      if (isAuthSessionCurrent(session)) setConvResult({ gen: open.gen, total: "failed" });
+    } finally {
+      setConvClosing(false);
+    }
+  }, [token, convClosing]);
+  const convTotalText = (() => {
+    if (!convResult || convResult.gen !== sessionGeneration) return null;
+    const key = conversationTotalKey(convResult.total);
+    return convResult.total !== "failed" && convResult.total.kind === "total"
+      ? t(key, { usd: convResult.total.usd, calls: String(convResult.total.calls) })
+      : t(key);
+  })();
   const selectionBlocked = models.selection !== null && (models.status !== "ready" || !isAskSelectionAvailable(models.selection, models.options));
   const importDraft = useCallback((text: string) => {
     if (inFlight.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
     setDraft(current => current || text);
   }, [sessionGeneration]);
-  const sendDisabled = busy || selectionBlocked || !draft.trim() || draft.trim().length > 4000;
+  const sendDisabled = busy || convClosing || selectionBlocked || !draft.trim() || draft.trim().length > 4000;
 
   return (
     <DrawerHost>
@@ -353,6 +408,22 @@ export default function ChatScreen() {
             <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint, lineHeight: 18 }}>
               {chatUsageLine(locale, sessionGeneration, messages[messages.length - 1], busy || offlineMode || !token ? null : receipt)}{"\n"}
               {t("chat.desktopNudge")}
+            </Text>
+          )}
+          {chatConversationsEnabled() && token && convOpenGen === sessionGeneration && !busy && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: convClosing }}
+              disabled={convClosing}
+              onPress={() => void closeConversation()}
+              style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center" }}
+            >
+              <Text style={{ fontFamily: "Inter_500Medium", fontSize: 13, color: colors.textPrimary }}>{t("chat.convClose")}</Text>
+            </Pressable>
+          )}
+          {chatConversationsEnabled() && convTotalText !== null && (
+            <Text accessibilityLiveRegion="polite" style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, color: colors.textFaint, lineHeight: 18 }}>
+              {convTotalText}
             </Text>
           )}
         </ScrollView>
