@@ -469,6 +469,40 @@ const MOCK_PIPELINES: Array<{
   createdAt: string;
 }> = [];
 
+// One scheduled job, so the digest card can be opened in mock mode (braavolabs://workflows/mock-digest,
+// where a "digest skipped" push leads). It is in no list: the empty-workspace states stay reachable.
+const MOCK_DIGEST_PIPELINE = {
+  id: "mock-digest",
+  companyId: "mock-company-1",
+  company: { status: "ACTIVE" },
+  name: "Weekly digest",
+  description: "What the company did this week.",
+  steps: [
+    { name: "Collect", description: "Read this week's runs" },
+    { name: "Summarize", description: "Write the digest" },
+  ],
+  enabled: true,
+  trigger: "SCHEDULED",
+  schedule: "0 9 * * 1",
+  pipelineType: "SEQUENTIAL",
+  config: {} as unknown,
+  createdAt: new Date(Date.now() - 14 * 86400000).toISOString(),
+};
+
+/** PATCH /pipelines/:id/digest with the answers and refusals of the platform's digest-router.ts. */
+function mockSetDigest(id: string, body: Record<string, unknown>) {
+  const { enabled, maxCostUsd = null, ...extra } = body;
+  if (typeof enabled !== "boolean" || Object.keys(extra).length > 0) throw new ApiError(400, "Validation error");
+  if (maxCostUsd !== null && (typeof maxCostUsd !== "number" || !(maxCostUsd >= 0 && maxCostUsd <= 1_000_000) ||
+      Math.abs(maxCostUsd * 100 - Math.round(maxCostUsd * 100)) >= 1e-6)) {
+    throw new ApiError(400, "maxCostUsd must be null or a number between 0 and 1000000 with at most 2 decimals");
+  }
+  if (!enabled && maxCostUsd !== null) throw new ApiError(400, "maxCostUsd needs enabled: true");
+  if (id !== MOCK_DIGEST_PIPELINE.id) throw new ApiError(404, "Pipeline not found");
+  MOCK_DIGEST_PIPELINE.config = enabled ? { digest: maxCostUsd === null ? true : { maxCostUsd } } : {};
+  return { id, digest: { enabled, maxCostUsd } };
+}
+
 const MOCK_RUNS: Array<{
   id: string;
   pipelineId: string;
@@ -786,8 +820,12 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
       configured: true,
     } as unknown as T;
   }
+  const digestOf = options.method === "PATCH" ? /^\/pipelines\/([^/?]+)\/digest$/.exec(path) : null;
+  if (digestOf) return mockSetDigest(digestOf[1]!, JSON.parse(String(options.body ?? "{}"))) as unknown as T;
   if (path.startsWith("/pipelines/") && !path.includes("/run")) {
     const id = path.split("/")[2];
+    // A copy, as from the wire: a screen that holds it must not see a later save without reading again.
+    if (id === MOCK_DIGEST_PIPELINE.id) return { ...MOCK_DIGEST_PIPELINE } as unknown as T;
     const p = MOCK_PIPELINES.find((x) => x.id === id);
     if (!p) throw new ApiError(404, "Pipeline not found");
     return p as unknown as T;
@@ -1277,6 +1315,9 @@ export const api = {
   /** SOH-09 b: PATCH /pipelines/:id/digest (owner/admin). Always sends maxCostUsd explicitly (number or null). */
   setPipelineDigest: (token: string, id: string, body: { enabled: boolean; maxCostUsd: number | null }) =>
     apiFetch<unknown>(`/pipelines/${encodeURIComponent(id)}/digest`, { method: "PATCH", body: JSON.stringify(body), token }),
+  /** Asks only whether the server has that route: the empty body is refused before anything is read or written. */
+  probePipelineDigest: (token: string, id: string) =>
+    apiFetch<unknown>(`/pipelines/${encodeURIComponent(id)}/digest`, { method: "PATCH", body: "{}", token }),
   /**
    * Always-on jobs with a REAL next fire time. The server joins each
    * pipeline's cron with the live scheduler state, so `nextRunAt` is a fact
