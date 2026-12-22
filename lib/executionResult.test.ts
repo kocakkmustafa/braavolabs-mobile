@@ -5,7 +5,7 @@ import { api, setAuthSessionAccessor } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
 import { compareExecution, EXECUTION_TOOL, parseExecutionInput, readExecutionResult, type BoundEffect } from "./executionResult";
 import { EXECUTION_COPY_FOR_TESTS, executionCopy } from "./executionResultCopy";
-import { forgetKeptDecision, keepDecision, readKeptDecision } from "./executionResultKeep";
+import { forgetAllDecisions, submitDecision, visitDecision, type DecisionView } from "./approvalDecisionFlow";
 import { submitReview } from "./pairedDecision";
 import { readPairedChange } from "./pairedReview";
 
@@ -285,17 +285,150 @@ describe("leaving the screen while the decision is on its way", () => {
     expect(await submitReview(pairedId, "APPROVED", { ...owner }, session, () => true, async () => fields, onReceipt)).toBe(false);
     expect(onReceipt).not.toHaveBeenCalled();
   });
-  it("leave between POST and receipt, come back: the decision is kept and the result is read", async () => {
-    let onScreen = true;
-    const { fields, session } = await setup(p => { if (p === "post") onScreen = false; });
-    const box: { signed: { decision: "APPROVED" | "REJECTED"; decidedAtMs: number } | null } = { signed: null };
-    expect(await submitReview(pairedId, "APPROVED", { ...owner }, session, () => onScreen, async () => fields, r => { box.signed = r; })).toBe(true);
-    forgetKeptDecision();
-    keepDecision({ tap: "tap-1", approvalId: pairedId, choice: "APPROVED", effect: bound, signed: box.signed!, phone: session }, owner);
-    const back = readKeptDecision(pairedId, "tap-1", owner, session)!;
-    send.mockReset().mockResolvedValue(Response.json(readback("settled", {
-      dispatchedAt: iso(box.signed!.decidedAtMs - 1000), settledAt: iso(box.signed!.decidedAtMs + 1000) })));
-    expect(await readExecutionResult(back.effect, back.signed, owner.token, session.signal)).toBe("succeeded");
+});
+
+// ONY-01 through the flow the approval screen draws from (lib/approvalDecisionFlow.ts,
+// real submitReview, real review, routed synthetic server whose answers are held
+// back until released). The screen only draws what a visit is told.
+describe("approval screen flow: leaving and coming back", () => {
+  const gate = () => { let open!: () => void; const wait = new Promise<void>(r => { open = r; }); return { open, wait }; };
+  async function world(opts: { holdPost?: boolean; holdReceipt?: boolean } = {}) {
+    forgetAllDecisions();
+    const value = await grant();
+    const { fields } = value;
+    const decided = Date.now();
+    const post = gate(), receipt = gate();
+    if (!opts.holdPost) post.open();
+    if (!opts.holdReceipt) receipt.open();
+    const calls = { decide: 0, receipt: 0 };
+    let state: "unknown" | "settled" = "unknown";
+    send.mockImplementation(async input => {
+      const url = String(input);
+      if (url.endsWith("/recipient")) return Response.json({ ...recipient });
+      if (url.endsWith("/paired/review")) return Response.json(value);
+      if (url.endsWith("/paired/decide")) {
+        calls.decide++;
+        await post.wait;
+        return Response.json({ success: true, approvalId: pairedId, decision: "APPROVED", actionHash: fields.actionHash });
+      }
+      if (url.endsWith("/paired/receipt")) {
+        calls.receipt++;
+        await receipt.wait;
+        return Response.json({ ...receipts.approved, decision: "APPROVED", decidedAtMs: decided });
+      }
+      if (url.endsWith("/executor/v1/effects/" + effect.effectId)) {
+        return Response.json(state === "settled"
+          ? readback("settled", { dispatchedAt: iso(decided - 1000), settledAt: iso(decided + 1000) })
+          : readback("unknown", { dispatchedAt: iso(decided - 1000) }));
+      }
+      throw new Error("Unexpected request " + url);
+    });
+    const session = { ...phone(), confirmDecision: async () => "A".repeat(86) };
+    const account = { ...owner };
+    const change = (await readPairedChange(pairedId, account, api, session, () => true, digest))!;
+    expect(change.execution).toEqual(effect);
+    const onScreen = { here: true };
+    const sent = submitDecision({ id: pairedId, owner: account, phone: session, review: change, choice: "APPROVED",
+      visible: () => onScreen.here, here: () => onScreen.here });
+    const until = async (n: () => number, to: number) => { for (let i = 0; i < 200 && n() < to; i++) await new Promise(r => setTimeout(r, 5)); };
+    return { post, receipt, calls, session, account, change, onScreen, sent, until, settle: () => { state = "settled"; } };
+  }
+  const visit = (w: { account: typeof owner; session: PhoneSession }, who = w.account, phoneArg: PhoneSession = w.session) => {
+    const seen: DecisionView[] = [];
+    const handle = visitDecision(pairedId, who, phoneArg, v => seen.push(v));
+    return { first: handle.view, seen, stop: handle.stop };
+  };
+
+  it("leave and return before the POST answer: a new visit sees it is on its way, then the outcome", async () => {
+    const w = await world({ holdPost: true });
+    await w.until(() => w.calls.decide, 1);
+    w.onScreen.here = false; // the person left while the POST is on its way
+    const back = visit(w);
+    expect(back.first).toEqual({ state: "pending", choice: "APPROVED" });
+    w.post.open();
+    const done = await w.sent;
+    expect(done.ok).toBe(true);
+    expect(done.show).toBe(false); // the old visit draws nothing
+    expect(back.seen).toHaveLength(1);
+    expect(back.seen[0]).toMatchObject({ state: "done", choice: "APPROVED", effect, signed: { decision: "APPROVED" } });
+    const view = back.seen[0] as Extract<DecisionView, { state: "done" }>;
+    expect(await readExecutionResult(view.effect!, view.signed, owner.token, w.session.signal)).toBe("running");
+    w.settle();
+    expect(await readExecutionResult(view.effect!, view.signed, owner.token, w.session.signal)).toBe("succeeded");
+    expect(w.calls).toEqual({ decide: 1, receipt: 1 });
+  });
+  it("leave and return before the receipt: same", async () => {
+    const w = await world({ holdReceipt: true });
+    await w.until(() => w.calls.receipt, 1);
+    w.onScreen.here = false;
+    const back = visit(w);
+    expect(back.first).toMatchObject({ state: "pending" });
+    w.receipt.open();
+    await w.sent;
+    expect(back.seen[0]).toMatchObject({ state: "done", choice: "APPROVED" });
+    expect(w.calls).toEqual({ decide: 1, receipt: 1 });
+  });
+  it("Back and the same notification again (a new tap) finds the outcome and cannot decide twice", async () => {
+    const w = await world();
+    const done = await w.sent;
+    expect(done.show).toBe(true);
+    // No tap is an input: any later visit of this approval, new tap or not, sees the same record.
+    expect(visit(w).first).toMatchObject({ state: "done", choice: "APPROVED", effect });
+    expect(visit(w).first).toMatchObject({ state: "done" });
+    const again = await submitDecision({ id: pairedId, owner: w.account, phone: w.session, review: w.change, choice: "REJECTED",
+      visible: () => true, here: () => true });
+    expect(again).toEqual({ ok: false, show: false, signed: null });
+    expect(w.calls).toEqual({ decide: 1, receipt: 1 });
+  });
+  it("a receipt arriving with the screen still open is shown", async () => {
+    const w = await world({ holdReceipt: true });
+    await w.until(() => w.calls.receipt, 1);
+    w.receipt.open();
+    expect((await w.sent).show).toBe(true);
+  });
+  it("sign-out after leaving: nothing is kept or shown", async () => {
+    const w = await world({ holdPost: true });
+    await w.until(() => w.calls.decide, 1);
+    w.onScreen.here = false;
+    const back = visit(w);
+    expect(back.first.state).toBe("pending");
+    controller.abort(); // the phone session ends
+    expect(back.seen).toEqual([{ state: "none" }]);
+    w.post.open();
+    expect((await w.sent).ok).toBe(false);
+    expect(visit(w).first.state).toBe("none");
+  });
+  it("sign-out after the outcome: the record is gone from memory", async () => {
+    const w = await world();
+    await w.sent;
+    expect(visit(w).first.state).toBe("done");
+    controller.abort();
+    expect(visit(w).first.state).toBe("none");
+  });
+  it.each([
+    ["another user", { userId: "u2" }],
+    ["another company", { tenantId: "t2" }],
+    ["a new sign-in", { generation: 4 }],
+  ])("%s never sees it", async (_name, change) => {
+    const w = await world();
+    await w.sent;
+    expect(visit(w, { ...w.account, ...change }).first.state).toBe("none");
+    expect(visit(w).first.state).toBe("none");
+  });
+  it("another phone session never sees it", async () => {
+    const w = await world();
+    await w.sent;
+    expect(visit(w, w.account, phone()).first.state).toBe("none");
+  });
+  it("a decision that failed leaves no record, so a visit shows the normal closed link", async () => {
+    const w = await world({ holdPost: true });
+    await w.until(() => w.calls.decide, 1);
+    w.onScreen.here = false;
+    const back = visit(w);
+    send.mockReset().mockRejectedValue(new Error("down"));
+    w.post.open();
+    expect((await w.sent).ok).toBe(false);
+    expect(back.seen).toEqual([{ state: "none" }]);
   });
 });
 
@@ -331,7 +464,6 @@ describe("copy", () => {
 // decision, the gated effect on the server and the result shown on the phone.
 // A routed synthetic server; the server state is changed between phone reads.
 describe("execution grant whole path", () => {
-  const tap = "tap-1";
   type Server = { state: "unknown" | "settled" | "abandoned"; dispatchedAt?: number; settledAt?: number; outcome?: string };
   async function run(choice: "APPROVED" | "REJECTED", server: Server) {
     const value = await grant();
@@ -362,7 +494,7 @@ describe("execution grant whole path", () => {
     const ok = await change!.decide(choice, () => true, signed => { box.signed = signed; });
     return { change: change!, ok, signed: box.signed, session };
   }
-  beforeEach(() => forgetKeptDecision());
+  beforeEach(() => forgetAllDecisions());
 
   it("approve: the decision is signed, the grant effect settles after it, the phone shows success", async () => {
     const server: Server = { state: "unknown" };
@@ -392,61 +524,5 @@ describe("execution grant whole path", () => {
     const { change, signed, session } = await run("APPROVED", { state: "settled", outcome: "succeeded", settledAt: decided - 500 });
     expect(await readExecutionResult(change.execution!, signed, owner.token, session.signal)).toBe("conflict");
   });
-  it("leaving the screen and coming back keeps the decision and reads the result again", async () => {
-    const server: Server = { state: "unknown" };
-    const { change, signed, session } = await run("APPROVED", server);
-    keepDecision({ tap, approvalId: pairedId, choice: "APPROVED", effect: change.execution!, signed: signed!, phone: session }, owner);
-    expect(await readExecutionResult(change.execution!, signed, owner.token, session.signal)).toBe("running");
-    // Blur or background, then focus again: the kept decision is found for the same tap and account.
-    const back = readKeptDecision(pairedId, tap, owner, session);
-    expect(back).toMatchObject({ choice: "APPROVED", effect: change.execution, signed });
-    server.state = "settled";
-    server.outcome = "succeeded";
-    // The result is read again from the server, not remembered.
-    expect(await readExecutionResult(back!.effect, back!.signed, owner.token, session.signal)).toBe("succeeded");
-    expect(JSON.stringify(back)).not.toContain(owner.token);
-  });
 });
 
-describe("kept decision", () => {
-  const live = { signal: new AbortController().signal };
-  const entry = { tap: "tap-1", approvalId: pairedId, choice: "APPROVED" as const, effect: bound, signed: approved, phone: live };
-  beforeEach(() => forgetKeptDecision());
-  it("is found only for the same link, tap and account", () => {
-    keepDecision(entry, owner);
-    expect(readKeptDecision(pairedId, "tap-1", owner, live)).toMatchObject({ choice: "APPROVED", effect: bound });
-    expect(readKeptDecision(pairedId, "tap-2", owner, live)).toBeNull();
-    expect(readKeptDecision("p16_" + "d189dfc2-da00-4475-ba9f-34776bcc77e4", "tap-1", owner, live)).toBeNull();
-    expect(readKeptDecision(pairedId, "tap-1", owner, live)).not.toBeNull();
-  });
-  it.each([
-    ["another user", { ...owner, userId: "u2" }],
-    ["another company", { ...owner, tenantId: "t2" }],
-    ["a new sign-in", { ...owner, generation: 4 }],
-  ])("is dropped for %s", (_name, other) => {
-    keepDecision(entry, owner);
-    expect(readKeptDecision(pairedId, "tap-1", other, live)).toBeNull();
-    expect(readKeptDecision(pairedId, "tap-1", owner, live)).toBeNull();
-  });
-  it("is not shown to another phone session and is dropped once its session aborted", () => {
-    const c = new AbortController();
-    keepDecision({ ...entry, phone: { signal: c.signal } }, owner);
-    expect(readKeptDecision(pairedId, "tap-1", owner, live)).toBeNull();
-    const mine = { signal: c.signal };
-    keepDecision({ ...entry, phone: mine }, owner);
-    expect(readKeptDecision(pairedId, "tap-1", owner, mine)).not.toBeNull();
-    c.abort();
-    expect(readKeptDecision(pairedId, "tap-1", owner, mine)).toBeNull();
-  });
-  it("is dropped when the phone session ends", () => {
-    keepDecision(entry, owner);
-    forgetKeptDecision();
-    expect(readKeptDecision(pairedId, "tap-1", owner, live)).toBeNull();
-  });
-  it("a newer decision replaces the older one", () => {
-    keepDecision(entry, owner);
-    keepDecision({ ...entry, tap: "tap-2", choice: "REJECTED" }, owner);
-    expect(readKeptDecision(pairedId, "tap-1", owner, live)).toBeNull();
-    expect(readKeptDecision(pairedId, "tap-2", owner, live)?.choice).toBe("REJECTED");
-  });
-});

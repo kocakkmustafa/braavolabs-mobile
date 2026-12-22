@@ -31,14 +31,20 @@ Result shown after the decision (copy in `lib/executionResultCopy.ts`, 14 locale
 "Check result" reads again (one read at a time) while the outcome stays on
 screen for the same account and phone session.
 
-Leaving the screen or the app hides the outcome (no snapshot of it), but the
-phone keeps, in memory only, the identifiers of the signed effect and the
-verified receipt (`lib/executionResultKeep.ts`): one slot, the latest tap, for
-the account that decided. Coming back to the same link shows the outcome again
-and reads the result from the server again; the earlier result is never shown
-from memory, and no token or result is kept. Another phone session, another account or a new
-sign-in never sees it, and the end of that phone session drops it; the same link otherwise stays
-closed (the existing pin rule).
+Leaving the screen or the app hides the outcome (no snapshot of it). What the
+phone knows about a decision lives outside the screen, in memory only
+(`lib/approvalDecisionFlow.ts`): tied to the approval, the account (user,
+company, sign-in generation) and the phone session, not to the tap. A new visit
+of the same approval, also by Back and a new tap on the same notification, sees
+one of three things: nothing (the normal path), "your decision is on its way"
+(no buttons; the outcome then appears here when the receipt arrives) or the
+outcome. The result is read from the server again each time it is shown; no
+token and no result is kept. The record removes itself when its phone session
+ends (sign-out, unpairing), is never shown to another account, sign-in or phone
+session, and a second decision for the same approval and phone session is
+refused. Up to the decide POST the screen may stop the decision; after it only
+account (including the sign-in generation), token, pairing and identity may.
+A receipt arriving after the grant expiry with the screen open is shown too.
 
 The notice before the decision exists only for an execution grant, and a grant
 exists only with `EXECUTION_GRANTS` on. There the decision gates the step: the

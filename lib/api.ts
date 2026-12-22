@@ -206,6 +206,11 @@ function assertSession(session: AuthSessionSnapshot | null) {
   }
 }
 
+/** True while the account that took this snapshot is still the signed-in one (user, company, generation). */
+export function isSnapshotSessionCurrent(session: AuthSessionSnapshot): boolean {
+  return sameSession(session, authSessionAccessor?.() ?? null);
+}
+
 function currentSession(): AuthSessionSnapshot | null {
   const current = authSessionAccessor?.() ?? null;
   if (!sameSession(tokenSession, current)) {

@@ -1,5 +1,5 @@
 import { parseAuditReceipt } from "./auditReceipt";
-import { apiFetch, type AuthSessionSnapshot } from "./api";
+import { apiFetch, isSnapshotSessionCurrent, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 
 export type Choice = "APPROVED" | "REJECTED";
@@ -35,7 +35,7 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     // After the POST the decision is on the server. From then on the screen may no
     // longer stop the read of its receipt: only account, token, pairing and identity
     // may. The screen decides afterwards whether the outcome is shown.
-    const bound = () => phoneMatches(phone, owner) && phone.handle() === handle && owner.token === token &&
+    const bound = () => isSnapshotSessionCurrent(owner) && phoneMatches(phone, owner) && phone.handle() === handle && owner.token === token &&
       phone.credential?.()?.deviceId === deviceId && phone.credential?.()?.keyId === keyId &&
       owner.userId === userId && owner.tenantId === tenantId && approvalId === id;
     if (!valid()) return false;
