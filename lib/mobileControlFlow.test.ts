@@ -105,6 +105,8 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
   } };
   const render = runInNewContext((opts.timed ? compiled.poll + "\n" : "") + compiled[screen], {
     AbortController, setTimeout, clearTimeout,
+    // Its own context has its own real clock: with fake timers the screen must read the same clock as they do.
+    get Date() { return Date; },
     AppState: appState,
     useFocusEffect: (setup: () => () => void) => {
       if (!focused) { focused = true; cleanups.push(setup()); }
