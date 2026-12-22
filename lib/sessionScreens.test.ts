@@ -98,6 +98,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     Linking: { openURL }, openExternalUrl,
     Constants: { expoConfig: { version: "1.0.4" } },
     api: client.api, ApiError: client.ApiError, OfflineBlockedError: client.OfflineBlockedError,
+    MEMBER_PROVIDER_KEYS: false,
     SessionChangedError: client.SessionChangedError, isCanonicalPaidPlan: client.isCanonicalPaidPlan,
     chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, initials,
     ...Object.fromEntries(["DrawerHost", "KeyboardAvoidingView", "BackHeader", "View", "Text", "BrandMascot", "ScrollView",
