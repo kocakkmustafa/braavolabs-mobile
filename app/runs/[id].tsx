@@ -496,7 +496,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       if (state !== "active") invalidateObservations();
     }) : null;
     const statusBackground = AppState.addEventListener("change", state => {
-      if (state !== "active") { clearTimeout(statusExpiry.current); setStatusUntil(0); }
+      if (state !== "active") invalidateObservations();
     });
     const unsubscribe = navigation.addListener("blur", () => {
       invalidateObservations();

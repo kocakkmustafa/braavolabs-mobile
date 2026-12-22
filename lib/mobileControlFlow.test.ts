@@ -1704,6 +1704,19 @@ describe("MOB-04 server observation", () => {
 describe("MOB-06 b host line and spend-stop notice, both observation flags OFF", () => {
   const has = (f: ReturnType<typeof fixture>, type: string) => f.rerender().some(n => n.type === type);
   const failed = { ...run, status: "FAILED", companyId: "co-1", spendStop: { code: "SPEND_STOPPED", scope: "company", raiseCompanyId: "co-1" } };
+  it("a read that started before a background trip does not light the lines when it lands after the return", async () => {
+    let release!: (v: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    const f = fixture("run");
+    const pending = f.load();
+    f.changeAppState("background");
+    f.changeAppState("active");
+    release(ok(failed));
+    await pending;
+    expect(has(f, "RunHostLine")).toBe(false);
+    expect(has(f, "SpendStopNotice")).toBe(false);
+    f.unmount();
+  });
   it("shows both from a fresh read and drops them on blur, background, failed refresh and lease end", async () => {
     vi.useFakeTimers();
     try {
