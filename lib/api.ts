@@ -156,7 +156,8 @@ export interface FetchOptions extends RequestInit {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  /** Stable server code (e.g. digest_schedule_too_frequent) when the answer carried one. */
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
     this.name = "ApiError";
   }
@@ -386,7 +387,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         assertOwner();
-        throw new ApiError(res.status, body.error ?? `API error: ${res.status}`);
+        throw new ApiError(res.status, body.error ?? `API error: ${res.status}`, typeof body.code === "string" ? body.code : undefined);
       }
       onResponseHeaders?.(res.headers);
       if (res.status === 204) return undefined as T;
@@ -969,6 +970,8 @@ export interface Pipeline {
   /** "SCHEDULED" | "MANUAL" (server enum — do not narrow, it can grow). */
   trigger?: string | null;
   pipelineType?: string | null;
+  /** Raw JSON config of GET /pipelines/:id. Read only through lib/digestControl (odd stored data stays "unreadable"). */
+  config?: unknown;
   /** ISO timestamp of the last run, or null if it has never run. */
   lastRunAt?: string | null;
   /** Optional schedule policy fields. Only compare fresh responses from both lists. */
@@ -1271,6 +1274,9 @@ export const api = {
     ),
   getPipeline: (token: string, id: string) =>
     apiFetch<Pipeline>(`/pipelines/${id}`, { token }),
+  /** SOH-09 b: PATCH /pipelines/:id/digest (owner/admin). Always sends maxCostUsd explicitly (number or null). */
+  setPipelineDigest: (token: string, id: string, body: { enabled: boolean; maxCostUsd: number | null }) =>
+    apiFetch<unknown>(`/pipelines/${encodeURIComponent(id)}/digest`, { method: "PATCH", body: JSON.stringify(body), token }),
   /**
    * Always-on jobs with a REAL next fire time. The server joins each
    * pipeline's cron with the live scheduler state, so `nextRunAt` is a fact

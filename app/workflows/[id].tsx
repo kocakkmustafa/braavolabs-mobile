@@ -19,6 +19,7 @@ import { acknowledgedRunId, launchBlockKey } from "../../lib/templateLaunch";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
 import { approveOffer, buildOffer, checkApproval, limitChanged, parseQuoteReply, type Offer } from "../../lib/runCostConsent";
 import { runCostCopy } from "../../lib/runCostConsentCopy";
+import { DigestCard } from "../../components/DigestCard";
 import { RunCostConsentSheet } from "../../components/RunCostConsentSheet";
 import { createSequence, detailFailure, detailView, showStaleNotice } from "../../lib/loadState";
 
@@ -613,6 +614,9 @@ function WorkflowDetail({ id }: { id: string }) {
 
             {/* ── Pre-run cost estimate (D3) — honest range ────────────── */}
             <CostEstimateRow estimate={estimate} t={t} />
+
+            {/* ── SOH-09 d: scheduled digest (owner/admin controls) ────── */}
+            {token ? <DigestCard key={pipeline.id} pipeline={pipeline} token={token} /> : null}
 
             {/* ── Arc-pill run trigger ─────────────────────────────────── */}
             {runBlockKey && (

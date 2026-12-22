@@ -53,6 +53,13 @@ describe("resolveNotificationRoute — happy paths", () => {
     expect(resolveNotificationRoute({ kind: "company", id: "co-1" })).toBe("/companies/co-1");
   });
 
+  it("SOH-09 d: a company push that names a pipeline lands on that pipeline; unsafe ids do not", () => {
+    expect(resolveNotificationRoute({ kind: "company", id: "co-1", pipelineId: "pl_9" })).toBe("/workflows/pl_9");
+    expect(resolveNotificationRoute({ kind: "company", id: "co-1", pipelineId: "../x" })).toBe("/companies/co-1");
+    expect(resolveNotificationRoute({ kind: "company", id: "co-1", pipelineId: 5 })).toBe("/companies/co-1");
+    expect(resolveNotificationRoute({ kind: "company", pipelineId: "pl_9" })).toBe("/(tabs)/companies");
+  });
+
   it("falls back to the list when an id-bearing kind has no id", () => {
     expect(resolveNotificationRoute({ kind: "run" })).toBe("/(tabs)/workflows");
     expect(resolveNotificationRoute({ kind: "company" })).toBe("/(tabs)/companies");
