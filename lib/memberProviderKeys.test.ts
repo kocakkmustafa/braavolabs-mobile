@@ -135,7 +135,7 @@ function mount(options: { on?: boolean; teams?: { id: string; name: string }[]; 
     },
     "react/jsx-runtime": { jsx: element, jsxs: element, Fragment: "Fragment" },
     "react-native": { Alert: { alert }, AppState: { addEventListener: (_: string, fn: typeof appState) => { appState = fn; return { remove: () => { appState = undefined; } }; } },
-      Keyboard: { isVisible: () => keyboard.open, addListener: (_: string, fn: () => void) => { keyboard.shown = fn; return { remove: () => { keyboard.shown = undefined; } }; } }, KeyboardAvoidingView: "KeyboardAvoidingView",
+      Keyboard: { isVisible: () => keyboard.open, addListener: (name: string, fn: () => void) => { if (name === "keyboardDidShow") keyboard.shown = fn; return { remove: () => { keyboard.shown = undefined; } }; } }, KeyboardAvoidingView: "KeyboardAvoidingView",
       Platform: { OS: options.os ?? "ios" }, Pressable: "Pressable", ScrollView: "ScrollView", Text: "Text", View: "View" },
     "expo-router": { useFocusEffect: (fn: typeof focus) => { focus ??= fn; } },
     "../../lib/announceCommand": { announceCommand: announce },
