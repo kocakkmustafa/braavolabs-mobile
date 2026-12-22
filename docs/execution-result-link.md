@@ -36,15 +36,16 @@ phone keeps, in memory only, the identifiers of the signed effect and the
 verified receipt (`lib/executionResultKeep.ts`): one slot, the latest tap, for
 the account that decided. Coming back to the same link shows the outcome again
 and reads the result from the server again; the earlier result is never shown
-from memory, and no token or result is kept. Another tap, another account, a new
-sign-in or the end of the phone session drops it; the same link otherwise stays
+from memory, and no token or result is kept. Another phone session, another account or a new
+sign-in never sees it, and the end of that phone session drops it; the same link otherwise stays
 closed (the existing pin rule).
 
 The notice before the decision exists only for an execution grant, and a grant
 exists only with `EXECUTION_GRANTS` on. There the decision gates the step: the
 executor consumes the grant once before the effect is handed to the computer
-(MOB-02 b, MOB-04 b). So the notice says: approve lets it run once, reject keeps
-it from starting, and nothing is shown as done until the computer reports it.
+(MOB-02 b, MOB-04 b). So the notice says what the decision allows (approve: one run; reject: no
+permission) and that nothing is shown as done until the computer reports it. It
+never says the step ran or did not run; only the readback does.
 Step reviews (`pr16_`) keep the review-only notice.
 
 ## Comparing the AJS-08 and MOB-04 deliveries

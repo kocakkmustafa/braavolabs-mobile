@@ -237,11 +237,11 @@ describe("copy", () => {
     }
     const en = EXECUTION_COPY_FOR_TESTS.en.notice;
     expect(en).not.toMatch(/does not yet/i);
-    expect(en).toMatch(/run once/);
+    expect(en).toMatch(/allow it to run once/);
     expect(en).toMatch(/until the computer reports/);
     // The Turkish and German notices say the same (spot check of two locales).
-    expect(EXECUTION_COPY_FOR_TESTS.tr.notice).toMatch(/başlamaz/);
-    expect(EXECUTION_COPY_FOR_TESTS.de.notice).toMatch(/startet er nicht/);
+    expect(EXECUTION_COPY_FOR_TESTS.tr.notice).toMatch(/izin vermezsin/);
+    expect(EXECUTION_COPY_FOR_TESTS.de.notice).toMatch(/mit Ablehnung nicht/);
   });
 });
 
@@ -313,10 +313,10 @@ describe("execution grant whole path", () => {
   it("leaving the screen and coming back keeps the decision and reads the result again", async () => {
     const server: Server = { state: "unknown" };
     const { change, signed, session } = await run("APPROVED", server);
-    keepDecision({ tap, approvalId: pairedId, choice: "APPROVED", effect: change.execution!, signed: signed! }, owner);
+    keepDecision({ tap, approvalId: pairedId, choice: "APPROVED", effect: change.execution!, signed: signed!, phone: session }, owner);
     expect(await readExecutionResult(change.execution!, signed, owner.token, session.signal)).toBe("running");
     // Blur or background, then focus again: the kept decision is found for the same tap and account.
-    const back = readKeptDecision(pairedId, tap, owner);
+    const back = readKeptDecision(pairedId, tap, owner, session);
     expect(back).toMatchObject({ choice: "APPROVED", effect: change.execution, signed });
     server.state = "settled";
     server.outcome = "succeeded";
@@ -327,14 +327,15 @@ describe("execution grant whole path", () => {
 });
 
 describe("kept decision", () => {
-  const entry = { tap: "tap-1", approvalId: pairedId, choice: "APPROVED" as const, effect: bound, signed: approved };
+  const live = { signal: new AbortController().signal };
+  const entry = { tap: "tap-1", approvalId: pairedId, choice: "APPROVED" as const, effect: bound, signed: approved, phone: live };
   beforeEach(() => forgetKeptDecision());
   it("is found only for the same link, tap and account", () => {
     keepDecision(entry, owner);
-    expect(readKeptDecision(pairedId, "tap-1", owner)).toMatchObject({ choice: "APPROVED", effect: bound });
-    expect(readKeptDecision(pairedId, "tap-2", owner)).toBeNull();
-    expect(readKeptDecision("p16_" + "d189dfc2-da00-4475-ba9f-34776bcc77e4", "tap-1", owner)).toBeNull();
-    expect(readKeptDecision(pairedId, "tap-1", owner)).not.toBeNull();
+    expect(readKeptDecision(pairedId, "tap-1", owner, live)).toMatchObject({ choice: "APPROVED", effect: bound });
+    expect(readKeptDecision(pairedId, "tap-2", owner, live)).toBeNull();
+    expect(readKeptDecision("p16_" + "d189dfc2-da00-4475-ba9f-34776bcc77e4", "tap-1", owner, live)).toBeNull();
+    expect(readKeptDecision(pairedId, "tap-1", owner, live)).not.toBeNull();
   });
   it.each([
     ["another user", { ...owner, userId: "u2" }],
@@ -342,18 +343,28 @@ describe("kept decision", () => {
     ["a new sign-in", { ...owner, generation: 4 }],
   ])("is dropped for %s", (_name, other) => {
     keepDecision(entry, owner);
-    expect(readKeptDecision(pairedId, "tap-1", other)).toBeNull();
-    expect(readKeptDecision(pairedId, "tap-1", owner)).toBeNull();
+    expect(readKeptDecision(pairedId, "tap-1", other, live)).toBeNull();
+    expect(readKeptDecision(pairedId, "tap-1", owner, live)).toBeNull();
+  });
+  it("is not shown to another phone session and is dropped once its session aborted", () => {
+    const c = new AbortController();
+    keepDecision({ ...entry, phone: { signal: c.signal } }, owner);
+    expect(readKeptDecision(pairedId, "tap-1", owner, live)).toBeNull();
+    const mine = { signal: c.signal };
+    keepDecision({ ...entry, phone: mine }, owner);
+    expect(readKeptDecision(pairedId, "tap-1", owner, mine)).not.toBeNull();
+    c.abort();
+    expect(readKeptDecision(pairedId, "tap-1", owner, mine)).toBeNull();
   });
   it("is dropped when the phone session ends", () => {
     keepDecision(entry, owner);
     forgetKeptDecision();
-    expect(readKeptDecision(pairedId, "tap-1", owner)).toBeNull();
+    expect(readKeptDecision(pairedId, "tap-1", owner, live)).toBeNull();
   });
   it("a newer decision replaces the older one", () => {
     keepDecision(entry, owner);
     keepDecision({ ...entry, tap: "tap-2", choice: "REJECTED" }, owner);
-    expect(readKeptDecision(pairedId, "tap-1", owner)).toBeNull();
-    expect(readKeptDecision(pairedId, "tap-2", owner)?.choice).toBe("REJECTED");
+    expect(readKeptDecision(pairedId, "tap-1", owner, live)).toBeNull();
+    expect(readKeptDecision(pairedId, "tap-2", owner, live)?.choice).toBe("REJECTED");
   });
 });

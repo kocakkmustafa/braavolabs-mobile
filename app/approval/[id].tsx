@@ -109,7 +109,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         check();
       };
       if (id.startsWith("p16_")) {
-        const back = readKeptDecision(id, tap, owner);
+        const back = readKeptDecision(id, tap, owner, phone);
         if (back) return showOutcome(back.choice, back.effect, back.signed);
         if (pin?.tap === tap && pin.rejected) return revoke();
         expiry = setTimeout(revoke, 10000);
@@ -146,13 +146,15 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               const ok = await (review.execution
                 ? review.decide(choice, eligible, signed => { box.signed = signed; })
                 : review.decide(choice, eligible)).catch(() => false);
+              // A verified receipt is kept even when the screen was left while signing.
+              if (ok && review.execution && box.signed) {
+                keepDecision({ tap, approvalId: id, choice, effect: review.execution, signed: box.signed, phone }, owner);
+              }
               if (ticket !== visit) return;
               const show = ok && eligible();
               revoke();
               if (!show) return;
-              const effect = review.execution, signed = box.signed;
-              if (effect && signed) keepDecision({ tap, approvalId: id, choice, effect, signed }, owner);
-              showOutcome(choice, effect, signed);
+              showOutcome(choice, review.execution, box.signed);
             },
           });
           const renew = () => {

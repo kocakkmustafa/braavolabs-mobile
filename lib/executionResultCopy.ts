@@ -2,14 +2,15 @@ import { getLocale, type Locale } from "./i18n";
 import type { ExecutionResult } from "./executionResult";
 
 // ONY-01 copy. The notice is shown only for an execution grant (a grant exists only
-// with EXECUTION_GRANTS on), where the decision gates the step. It claims nothing ran.
+// with EXECUTION_GRANTS on), where the decision is the permission for the step. It states what the
+// decision allows, never that anything ran.
 // Kept apart from lib/i18n.ts (another writer holds it). Every
 // locale has every key; English is the fallback only for an unknown locale.
 export type ExecutionCopyKey = "notice" | "signed" | "check" | ExecutionResult;
 type Copy = Record<ExecutionCopyKey, string>;
 
 const EN: Copy = {
-  notice: "This decision is about one computer step. Approve to let it run once; reject to keep it from starting. Nothing is shown as done until the computer reports it.",
+  notice: "This decision is about one computer step. Approve to allow it to run once; reject to not allow it. Nothing is shown as done until the computer reports it.",
   signed: "Your signed decision is recorded.",
   check: "Check result",
   succeeded: "Result: the step finished successfully.",
@@ -25,7 +26,7 @@ const EN: Copy = {
 const COPY: Record<Locale, Copy> = {
   en: EN,
   tr: {
-    notice: "Bu karar tek bir bilgisayar adımı için. Onaylarsan adım bir kez çalışabilir; reddedersen başlamaz. Bilgisayar bildirmeden hiçbir şey yapılmış gösterilmez.",
+    notice: "Bu karar tek bir bilgisayar adımı için. Onaylarsan adımın bir kez çalışmasına izin verirsin; reddedersen izin vermezsin. Bilgisayar bildirmeden hiçbir şey yapılmış gösterilmez.",
     signed: "İmzalı kararın kaydedildi.",
     check: "Sonucu denetle",
     succeeded: "Sonuç: adım başarıyla bitti.",
@@ -38,7 +39,7 @@ const COPY: Record<Locale, Copy> = {
     unavailable: "Sonuç şu anda okunamıyor.",
   },
   "es-419": {
-    notice: "Esta decisión es sobre un paso de la computadora. Si apruebas, puede ejecutarse una vez; si rechazas, no se inicia. Nada se muestra como hecho hasta que la computadora lo informe.",
+    notice: "Esta decisión es sobre un paso de la computadora. Al aprobar, permites que se ejecute una vez; al rechazar, no lo permites. Nada se muestra como hecho hasta que la computadora lo informe.",
     signed: "Tu decisión firmada quedó registrada.",
     check: "Revisar resultado",
     succeeded: "Resultado: el paso terminó correctamente.",
@@ -51,7 +52,7 @@ const COPY: Record<Locale, Copy> = {
     unavailable: "El resultado no se puede leer ahora.",
   },
   "pt-BR": {
-    notice: "Esta decisão é sobre uma etapa do computador. Se você aprovar, ela pode ser executada uma vez; se recusar, não é iniciada. Nada aparece como concluído até o computador informar.",
+    notice: "Esta decisão é sobre uma etapa do computador. Ao aprovar, você permite que ela seja executada uma vez; ao recusar, não permite. Nada aparece como concluído até o computador informar.",
     signed: "Sua decisão assinada foi registrada.",
     check: "Verificar resultado",
     succeeded: "Resultado: a etapa terminou com sucesso.",
@@ -64,7 +65,7 @@ const COPY: Record<Locale, Copy> = {
     unavailable: "Não é possível ler o resultado agora.",
   },
   de: {
-    notice: "Diese Entscheidung betrifft einen Computerschritt. Wenn du zustimmst, darf er einmal laufen; wenn du ablehnst, startet er nicht. Nichts gilt als erledigt, bis der Computer es meldet.",
+    notice: "Diese Entscheidung betrifft einen Computerschritt. Mit Zustimmung erlaubst du einen einmaligen Lauf, mit Ablehnung nicht. Nichts wird als erledigt angezeigt, bis der Computer es meldet.",
     signed: "Deine signierte Entscheidung ist gespeichert.",
     check: "Ergebnis prüfen",
     succeeded: "Ergebnis: Der Schritt wurde erfolgreich beendet.",
@@ -77,7 +78,7 @@ const COPY: Record<Locale, Copy> = {
     unavailable: "Das Ergebnis kann gerade nicht gelesen werden.",
   },
   fr: {
-    notice: "Cette décision concerne une étape de l'ordinateur. Si vous approuvez, elle peut s'exécuter une fois ; si vous refusez, elle ne démarre pas. Rien n'est affiché comme terminé tant que l'ordinateur ne l'a pas signalé.",
+    notice: "Cette décision concerne une étape de l'ordinateur. En approuvant, vous autorisez une seule exécution ; en refusant, vous ne l'autorisez pas. Rien n'est affiché comme terminé tant que l'ordinateur ne l'a pas signalé.",
     signed: "Votre décision signée est enregistrée.",
     check: "Vérifier le résultat",
     succeeded: "Résultat : l'étape s'est terminée avec succès.",
@@ -90,7 +91,7 @@ const COPY: Record<Locale, Copy> = {
     unavailable: "Le résultat ne peut pas être lu pour le moment.",
   },
   ja: {
-    notice: "この判断は1つのコンピューターのステップに関するものです。承認すると1回だけ実行でき、却下すると開始されません。コンピューターが報告するまで、完了とは表示されません。",
+    notice: "この判断は1つのコンピューターのステップに関するものです。承認すると1回の実行を許可し、却下すると許可しません。コンピューターが報告するまで、完了とは表示されません。",
     signed: "署名済みの判断が記録されました。",
     check: "結果を確認",
     succeeded: "結果：ステップは正常に完了しました。",
@@ -103,7 +104,7 @@ const COPY: Record<Locale, Copy> = {
     unavailable: "現在、結果を読み取れません。",
   },
   ar: {
-    notice: "هذا القرار يخصّ خطوة حاسوب واحدة. إذا وافقت يمكن تنفيذها مرة واحدة، وإذا رفضت فلن تبدأ. لا يُعرض أي شيء على أنه تم حتى يبلّغ الحاسوب بذلك.",
+    notice: "هذا القرار يخصّ خطوة حاسوب واحدة. الموافقة تسمح بتنفيذها مرة واحدة، والرفض لا يسمح بها. لا يُعرض أي شيء على أنه تم حتى يبلّغ الحاسوب بذلك.",
     signed: "سُجّل قرارك الموقَّع.",
     check: "تحقّق من النتيجة",
     succeeded: "النتيجة: انتهت الخطوة بنجاح.",
@@ -116,7 +117,7 @@ const COPY: Record<Locale, Copy> = {
     unavailable: "تتعذّر قراءة النتيجة الآن.",
   },
   it: {
-    notice: "Questa decisione riguarda un passaggio del computer. Se approvi, può essere eseguito una volta; se rifiuti, non parte. Nulla viene mostrato come fatto finché il computer non lo segnala.",
+    notice: "Questa decisione riguarda un passaggio del computer. Approvando consenti una sola esecuzione; rifiutando non la consenti. Nulla viene mostrato come fatto finché il computer non lo segnala.",
     signed: "La tua decisione firmata è registrata.",
     check: "Controlla risultato",
     succeeded: "Risultato: il passaggio è terminato correttamente.",
@@ -129,7 +130,7 @@ const COPY: Record<Locale, Copy> = {
     unavailable: "Il risultato non può essere letto ora.",
   },
   ko: {
-    notice: "이 결정은 컴퓨터 단계 하나에 관한 것입니다. 승인하면 한 번 실행될 수 있고, 거절하면 시작되지 않습니다. 컴퓨터가 알리기 전에는 완료된 것으로 표시되지 않습니다.",
+    notice: "이 결정은 컴퓨터 단계 하나에 관한 것입니다. 승인하면 한 번 실행을 허용하고, 거절하면 허용하지 않습니다. 컴퓨터가 알리기 전에는 완료된 것으로 표시되지 않습니다.",
     signed: "서명된 결정이 기록되었습니다.",
     check: "결과 확인",
     succeeded: "결과: 단계가 성공적으로 끝났습니다.",
@@ -142,7 +143,7 @@ const COPY: Record<Locale, Copy> = {
     unavailable: "지금은 결과를 읽을 수 없습니다.",
   },
   id: {
-    notice: "Keputusan ini tentang satu langkah komputer. Jika Anda menyetujui, langkah dapat berjalan satu kali; jika menolak, langkah tidak dimulai. Tidak ada yang ditampilkan sebagai selesai sebelum komputer melaporkannya.",
+    notice: "Keputusan ini tentang satu langkah komputer. Menyetujui berarti mengizinkannya berjalan satu kali; menolak berarti tidak mengizinkan. Tidak ada yang ditampilkan sebagai selesai sebelum komputer melaporkannya.",
     signed: "Keputusan bertanda tangan Anda sudah dicatat.",
     check: "Periksa hasil",
     succeeded: "Hasil: langkah selesai dengan berhasil.",
@@ -155,7 +156,7 @@ const COPY: Record<Locale, Copy> = {
     unavailable: "Hasil tidak dapat dibaca sekarang.",
   },
   pl: {
-    notice: "Ta decyzja dotyczy jednego kroku komputera. Jeśli zatwierdzisz, może się uruchomić raz; jeśli odrzucisz, nie wystartuje. Nic nie jest pokazywane jako zrobione, dopóki komputer tego nie zgłosi.",
+    notice: "Ta decyzja dotyczy jednego kroku komputera. Zatwierdzenie pozwala na jedno uruchomienie; odrzucenie go nie pozwala. Nic nie jest pokazywane jako zrobione, dopóki komputer tego nie zgłosi.",
     signed: "Twoja podpisana decyzja została zapisana.",
     check: "Sprawdź wynik",
     succeeded: "Wynik: krok zakończył się pomyślnie.",
@@ -168,7 +169,7 @@ const COPY: Record<Locale, Copy> = {
     unavailable: "Nie można teraz odczytać wyniku.",
   },
   hi: {
-    notice: "यह निर्णय एक कंप्यूटर चरण के बारे में है। मंज़ूर करने पर यह एक बार चल सकता है; अस्वीकार करने पर शुरू नहीं होगा। कंप्यूटर के बताने तक कुछ भी पूरा हुआ नहीं दिखाया जाता।",
+    notice: "यह निर्णय एक कंप्यूटर चरण के बारे में है। मंज़ूर करने पर आप इसे एक बार चलने की अनुमति देते हैं; अस्वीकार करने पर नहीं। कंप्यूटर के बताने तक कुछ भी पूरा हुआ नहीं दिखाया जाता।",
     signed: "आपका हस्ताक्षरित निर्णय दर्ज हो गया है।",
     check: "परिणाम जाँचें",
     succeeded: "परिणाम: चरण सफलतापूर्वक पूरा हुआ।",
@@ -181,7 +182,7 @@ const COPY: Record<Locale, Copy> = {
     unavailable: "परिणाम अभी पढ़ा नहीं जा सकता।",
   },
   "zh-Hans": {
-    notice: "此决定针对一个电脑步骤。批准后它可运行一次；拒绝则不会启动。在电脑报告之前，不会显示为已完成。",
+    notice: "此决定针对一个电脑步骤。批准即允许它运行一次；拒绝则不允许。在电脑报告之前，不会显示为已完成。",
     signed: "你的签名决定已记录。",
     check: "检查结果",
     succeeded: "结果：该步骤已成功完成。",
