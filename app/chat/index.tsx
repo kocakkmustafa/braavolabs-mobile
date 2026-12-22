@@ -1,7 +1,7 @@
 import { ShareDraftControl } from "../../components/ShareDraftControl";
 import { DraftStartNotice } from "../../components/DraftStartNotice";
 import { DraftWorkflowStart } from "../../components/DraftWorkflowStart";
-import { useDraftStartStatus } from "../../lib/draftStart";
+import { useDraftStartState } from "../../lib/draftStart";
 import { useTheme } from "../../lib/useTheme";
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -97,7 +97,7 @@ export default function ChatScreen() {
   // MOB-13: the session whose current draft came in through the share import; only that draft offers a workflow start.
   const [sharedDraft, setSharedDraft] = useState<number | null>(null);
   // The text of a start on its way stays as it is: no edit and no send until the start has ended.
-  const starting = useDraftStartStatus(sessionGeneration) === "pending" && sharedDraft === sessionGeneration;
+  const starting = useDraftStartState(sessionGeneration).pending && sharedDraft === sessionGeneration;
   const motionState = chatMotion(busy, motionResult);
   /** Synchronous in-flight latch — `busy` state only lands after a commit, so
    *  two taps in the same frame both passed the state guard and double-spent. */

@@ -343,6 +343,7 @@ const messages: Record<string, string> = {
   "chat.startConfirm": "“{name}” नीचे के बॉक्स के टेक्स्ट को इनपुट लेकर शुरू होगा।",
   "chat.startNow": "शुरू करें",
   "chat.startUnconfirmed": "शुरुआत की पुष्टि नहीं हुई। रन शुरू हो चुका हो सकता है: फिर शुरू करने से पहले हाल के रन देखें।",
+  "chat.startedAway": "वर्कफ़्लो साझा टेक्स्ट के साथ शुरू हो गया है।",
   "chat.promptTooLong": "सवाल में अधिकतम 4000 अक्षर हो सकते हैं।",
   "chat.modelEffort": "तर्क का स्तर",
   "chat.modelEffortDefault": "प्रदाता का डिफ़ॉल्ट",
