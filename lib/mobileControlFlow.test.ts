@@ -144,7 +144,7 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
       "KeyboardAvoidingView", "MeshBackground", "Pressable", "Icon", "StatusDot", "BrandMascot", "EventRow", "CompanionSteerComposer",
-      "RunChat", "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
+      "RunChat", "RunHostLine", "SpendStopNotice", "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
@@ -1696,6 +1696,52 @@ describe("MOB-04 server observation", () => {
       fetcher.mockRejectedValueOnce(new Error("offline"));
       await f.load();
       expect(visible(f)).toBe(false);
+      f.unmount();
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("MOB-06 b host line and spend-stop notice, both observation flags OFF", () => {
+  const has = (f: ReturnType<typeof fixture>, type: string) => f.rerender().some(n => n.type === type);
+  const failed = { ...run, status: "FAILED", companyId: "co-1", spendStop: { code: "SPEND_STOPPED", scope: "company", raiseCompanyId: "co-1" } };
+  it("a read that started before a background trip does not light the lines when it lands after the return", async () => {
+    let release!: (v: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    const f = fixture("run");
+    const pending = f.load();
+    f.changeAppState("background");
+    f.changeAppState("active");
+    release(ok(failed));
+    await pending;
+    expect(has(f, "RunHostLine")).toBe(false);
+    expect(has(f, "SpendStopNotice")).toBe(false);
+    f.unmount();
+  });
+  it("shows both from a fresh read and drops them on blur, background, failed refresh and lease end", async () => {
+    vi.useFakeTimers();
+    try {
+      fetcher.mockResolvedValue(ok(failed));
+      const f = fixture("run");
+      expect(has(f, "RunHostLine")).toBe(false);
+      await f.load();
+      expect(has(f, "RunHostLine")).toBe(true);
+      expect(has(f, "SpendStopNotice")).toBe(true);
+      vi.advanceTimersByTime(60000);
+      expect(has(f, "RunHostLine")).toBe(false);
+      await f.load();
+      expect(has(f, "SpendStopNotice")).toBe(true);
+      f.navigation.blur();
+      expect(has(f, "RunHostLine")).toBe(false);
+      await f.load();
+      f.changeAppState("background");
+      expect(has(f, "RunHostLine")).toBe(false);
+      f.changeAppState("active");
+      await f.load();
+      expect(has(f, "RunHostLine")).toBe(true);
+      fetcher.mockRejectedValueOnce(new Error("offline"));
+      await f.load();
+      expect(has(f, "RunHostLine")).toBe(false);
+      expect(has(f, "SpendStopNotice")).toBe(false);
       f.unmount();
     } finally { vi.useRealTimers(); }
   });

@@ -19,8 +19,9 @@
  *    policy platform-key paid calls are OFF; this module does not verify
  *    that, the server does.
  *
- * Open: machine selection (MOB-04 b), raise-or-terminate on a stopped budget
- * (MAL-01 d), a budget input on the screens. See docs/template-launch.md.
+ * Open: machine selection (KOD-02 b). The budget input is parseBudgetInput
+ * (MOB-06 b); raise-or-end after a budget stop is lib/spendStop.ts.
+ * See docs/template-launch.md.
  */
 import type { Pipeline, Run, RunDetail } from "./api";
 import { getCompanyRunBlockKey } from "./companyLifecycle";
@@ -62,6 +63,27 @@ export function launchBudget(budget?: LaunchBudget | null): LaunchBudget | undef
   return { ...budget };
 }
 
+export type BudgetInput = { kind: "none" } | { kind: "ok"; budget: LaunchBudget } | { kind: "invalid" };
+
+/**
+ * The launch sheet's budget text (US dollars). Empty or blank means none. Otherwise a strict decimal:
+ * digits, optionally "." or "," and up to 2 decimals (so "1,000" is refused, not read as 1); Arabic-Indic digits and the Arabic decimal sign are converted, at most 7 integer digits; no sign, exponent, spaces inside,
+ * hex or grouping. Anything else is "invalid" and must never start a run. "0" is a real limit, not "unlimited".
+ */
+export function parseBudgetInput(text: unknown): BudgetInput {
+  if (text === undefined || text === null) return { kind: "none" };
+  if (typeof text !== "string") return { kind: "invalid" };
+  const s = text.trim()
+    .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) - 0x6f0))
+    .replace("\u066b", ".");
+  if (s === "") return { kind: "none" };
+  if (!/^\d{1,7}(?:[.,]\d{1,2})?$/.test(s)) return { kind: "invalid" };
+  const n = Number(s.replace(",", "."));
+  if (!Number.isFinite(n)) return { kind: "invalid" };
+  return { kind: "ok", budget: { maxUsd: n } };
+}
+
 const RUN_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
 /** i18n key that blocks the launch, or null when the fresh read matches the scope and the company may run. */
@@ -92,6 +114,11 @@ export function acknowledgedRunId(run: Run | null | undefined, scope: LaunchScop
 }
 
 export type ObservedHost = "computer" | "server" | "unknown";
+
+/** Copy key suffix of the host line. An absent or unreadable field is "unknown", never shown as success or as a place. */
+export function hostLabelKey(detail: RunDetail | null | undefined): ObservedHost {
+  return detail ? observedHost(detail) : "unknown";
+}
 
 /** Where the run was observed to execute. Display only; never an address, grant or approval. */
 export function observedHost(detail: RunDetail): ObservedHost {

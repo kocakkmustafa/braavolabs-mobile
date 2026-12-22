@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Pipeline, Run, RunDetail } from "./api";
-import { acknowledgedRunId, LAUNCH_AUTHORITY, launchBlockKey, launchBudget, observedHost } from "./templateLaunch";
+import { acknowledgedRunId, LAUNCH_AUTHORITY, launchBlockKey, launchBudget, observedHost, parseBudgetInput, hostLabelKey } from "./templateLaunch";
 
 const scope = { pipelineId: "p1", companyId: "c1" };
 const pipe = (o: Partial<Pipeline> = {}) =>
@@ -96,5 +96,62 @@ describe("launch authority", () => {
       expect(src).toMatch(/const runId = acknowledgedRunId\(run, /);
       expect(src).not.toContain('throw new Error("Invalid run acknowledgement")');
     }
+  });
+});
+
+describe("parseBudgetInput (MOB-06 b)", () => {
+  it("empty or blank means none", () => {
+    for (const v of ["", "  ", undefined, null]) expect(parseBudgetInput(v)).toEqual({ kind: "none" });
+  });
+  it("accepts a strict decimal and sends it as maxUsd", () => {
+    expect(parseBudgetInput("5")).toEqual({ kind: "ok", budget: { maxUsd: 5 } });
+    expect(parseBudgetInput(" 12.5 ")).toEqual({ kind: "ok", budget: { maxUsd: 12.5 } });
+    expect(parseBudgetInput("0,25")).toEqual({ kind: "ok", budget: { maxUsd: 0.25 } });
+    expect(parseBudgetInput("0")).toEqual({ kind: "ok", budget: { maxUsd: 0 } });
+    expect(parseBudgetInput("0.01")).toEqual({ kind: "ok", budget: { maxUsd: 0.01 } });
+    expect(parseBudgetInput("٢٫٥")).toEqual({ kind: "ok", budget: { maxUsd: 2.5 } });
+    expect(parseBudgetInput("۱۲")).toEqual({ kind: "ok", budget: { maxUsd: 12 } });
+  });
+  it.each(["-1", "+1", "1e3", "0x10", "1 000", "1,000.5", "1.", ".5", "1.234", "1,000", "1.000", "12345678", "abc", "5$", "NaN", "Infinity", "5\n6"])(
+    "rejects %j", (v) => { expect(parseBudgetInput(v)).toEqual({ kind: "invalid" }); });
+  it("rejects a non-string", () => {
+    expect(parseBudgetInput(5)).toEqual({ kind: "invalid" });
+    expect(parseBudgetInput({})).toEqual({ kind: "invalid" });
+  });
+  it("an accepted value passes the server-shape check", () => {
+    const r = parseBudgetInput("3.5");
+    expect(r.kind === "ok" && launchBudget(r.budget)).toEqual({ maxUsd: 3.5 });
+  });
+});
+
+describe("hostLabelKey", () => {
+  it("an absent run or field is unknown, never a place", () => {
+    expect(hostLabelKey(null)).toBe("unknown");
+    expect(hostLabelKey({ id: "r", status: "COMPLETED" } as RunDetail)).toBe("unknown");
+    expect(hostLabelKey({ id: "r", status: "COMPLETED", executionHost: "computer" } as RunDetail)).toBe("unknown");
+    expect(hostLabelKey({ id: "r", status: "COMPLETED", executionHost: "server" } as RunDetail)).toBe("server");
+  });
+});
+
+describe("workflow detail wiring (MOB-06 b)", () => {
+  const src = readFileSync("app/workflows/[id].tsx", "utf8");
+  it("parses the budget before consent, the in-flight flag and any request, and refuses an invalid value", () => {
+    const parse = src.indexOf("parseBudgetInput(budgetText)");
+    expect(parse).toBeGreaterThan(0);
+    expect(src.slice(parse, parse + 200)).toContain('"invalid"');
+    expect(parse).toBeLessThan(src.indexOf("aiConsentAt;"));
+    expect(parse).toBeLessThan(src.indexOf("triggerInFlight.current = true"));
+  });
+  it("sends the same parsed budget with the quote and the start", () => {
+    expect(src.match(/budget \}\)/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(src).toContain("costConsent, budget })");
+  });
+});
+
+describe("run screen mount (MOB-06 b)", () => {
+  const src = readFileSync("app/runs/[id].tsx", "utf8");
+  it("shows the host line and the spend-stop notice from a fresh read; ending reuses the confirmed Stop", () => {
+    expect(src).toContain("{statusFresh ? <RunHostLine run={run} /> : null}");
+    expect(src).toContain("{statusFresh ? <SpendStopNotice run={run} onEnd={canStop ? confirmStop : undefined} /> : null}");
   });
 });

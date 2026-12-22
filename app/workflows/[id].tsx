@@ -15,7 +15,8 @@ import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../..
 import { api, ApiError, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
-import { acknowledgedRunId, launchBlockKey } from "../../lib/templateLaunch";
+import { acknowledgedRunId, launchBlockKey, parseBudgetInput } from "../../lib/templateLaunch";
+import { LaunchBudgetField } from "../../components/LaunchBudgetField";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
 import { approveOffer, buildOffer, checkApproval, limitChanged, parseQuoteReply, type Offer } from "../../lib/runCostConsent";
 import { runCostCopy } from "../../lib/runCostConsentCopy";
@@ -325,6 +326,8 @@ function WorkflowDetail({ id }: { id: string }) {
   const triggerInFlight = useRef(false);
   // MAL-02: the cost offer awaiting the person's answer (flag RUN_COST_CONSENT_PHONE, OFF).
   const [costOffer, setCostOffer] = useState<Offer | null>(null);
+  // MOB-06 b: optional per-launch job budget text (USD); parsed strictly when Run is pressed.
+  const [budgetText, setBudgetText] = useState("");
   const costAnswer = useRef<((ok: boolean) => void) | null>(null);
   const askCost = (offer: Offer) => new Promise<boolean>((resolve) => {
     costAnswer.current?.(false);
@@ -401,6 +404,13 @@ function WorkflowDetail({ id }: { id: string }) {
       navigation.isFocused() && isAuthSessionCurrent(owner);
     if (!token || !id || running || triggerInFlight.current || !current()) return;
     if (visit.pipelineId !== id || !visit.companyId || visit.runBlockKey !== null) return;
+    // MOB-06 b: the budget is read once, here. An invalid value never starts a run; empty means none.
+    const budgetParsed = parseBudgetInput(budgetText);
+    if (budgetParsed.kind === "invalid") {
+      setFeedback(t("launch.budgetInvalid"));
+      return;
+    }
+    const budget = budgetParsed.kind === "ok" ? budgetParsed.budget : undefined;
     // Apple 5.1.2(i): consent before runs route data to AI providers.
     const consent = useAppStore.getState().aiConsentAt;
     if (!consent) {
@@ -429,7 +439,7 @@ function WorkflowDetail({ id }: { id: string }) {
           let shown: Offer | null = null;
           if (RUN_COST_CONSENT_PHONE) {
             // MAL-02: read the limit, show it, and send only the person's exact approval of what was shown.
-            const reply = parseQuoteReply(await api.costQuote(sendToken, id, { ...opts, canReplayAfterRefresh: eligible }), id);
+            const reply = parseQuoteReply(await api.costQuote(sendToken, id, { ...opts, canReplayAfterRefresh: eligible, budget }), id);
             if (!eligible()) return null;
             if (!reply) { setFeedback(runCostCopy("unreadable")); return null; }
             shown = buildOffer(reply.quote, Date.now());
@@ -444,11 +454,11 @@ function WorkflowDetail({ id }: { id: string }) {
           if (!sendToken2 || !eligible()) return null;
           let run;
           try {
-            run = await api.triggerRun(sendToken2, id, undefined, { ...opts, canReplayAfterRefresh: eligible, costConsent });
+            run = await api.triggerRun(sendToken2, id, undefined, { ...opts, canReplayAfterRefresh: eligible, costConsent, budget });
           } catch (e) {
             // A refused start is never resent on its own. If the limit moved, say so; the person starts again and sees the new limit.
             if (costConsent && shown && e instanceof ApiError && (e.status === 409 || e.status === 400)) {
-              const again = await api.costQuote(sendToken2, id, { ...opts, canReplayAfterRefresh: eligible }).then((r) => parseQuoteReply(r, id), () => null);
+              const again = await api.costQuote(sendToken2, id, { ...opts, canReplayAfterRefresh: eligible, budget }).then((r) => parseQuoteReply(r, id), () => null);
               if (!eligible()) return null;
               const verdict = limitChanged(shown.quote, again?.quote ?? null);
               if (verdict === "changed") { setFeedback(runCostCopy("changed")); return null; }
@@ -622,6 +632,7 @@ function WorkflowDetail({ id }: { id: string }) {
                 </Text>
               </GlassCard>
             )}
+            <LaunchBudgetField value={budgetText} onChange={(text) => { setBudgetText(text); setFeedback((f) => (f === t("launch.budgetInvalid") ? null : f)); }} editable={!running && runBlockKey === null} />
             <Button
               onPress={handleRun}
               loading={running}
