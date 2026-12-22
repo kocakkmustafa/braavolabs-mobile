@@ -30,8 +30,8 @@ describe("member key client", () => {
     fetcher.mockResolvedValueOnce(answer(200, { providers: ["OPENAI", "NOPE", 7, "toString"] }));
     expect(await memberKeys.list("tok", "team-1")).toEqual(["OPENAI"]);
     fetcher.mockResolvedValue(answer(204));
-    await memberKeys.set("tok", "team-1", "OPENAI", KEY);
-    await memberKeys.remove("tok", "team-1", "OPENAI");
+    await memberKeys.set("tok", "team-1", "OPENAI", KEY, () => true);
+    await memberKeys.remove("tok", "team-1", "OPENAI", () => true);
     const sent = fetcher.mock.calls.map(([url, init]) => [init.method, String(url).replace(/^.*\/member/, "/member"), init.body]);
     expect(sent).toEqual([
       ["GET", "/member-provider-keys/team-1", undefined],
@@ -44,10 +44,10 @@ describe("member key client", () => {
   it("sends nothing for a bad key, provider or team", async () => {
     for (const bad of ["", "two words", "line\nbreak", "anahtarı", "x".repeat(8193)]) {
       expect(validMemberKey(bad)).toBe(false);
-      await expect(memberKeys.set("tok", "team-1", "OPENAI", bad)).rejects.toMatchObject({ code: "invalid" });
+      await expect(memberKeys.set("tok", "team-1", "OPENAI", bad, () => true)).rejects.toMatchObject({ code: "invalid" });
     }
-    await expect(memberKeys.set("tok", "../users", "OPENAI", KEY)).rejects.toMatchObject({ code: "invalid" });
-    await expect(memberKeys.remove("tok", "team-1", "constructor" as never)).rejects.toMatchObject({ code: "invalid" });
+    await expect(memberKeys.set("tok", "../users", "OPENAI", KEY, () => true)).rejects.toMatchObject({ code: "invalid" });
+    await expect(memberKeys.remove("tok", "team-1", "constructor" as never, () => true)).rejects.toMatchObject({ code: "invalid" });
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -58,13 +58,13 @@ describe("member key client", () => {
     ];
     for (const [status, body, code] of cases) {
       fetcher.mockResolvedValue(answer(status, body));
-      const err = await memberKeys.set("tok", "team-1", "OPENAI", KEY).catch(e => e);
+      const err = await memberKeys.set("tok", "team-1", "OPENAI", KEY, () => true).catch(e => e);
       expect(err).toBeInstanceOf(MemberKeyError);
       expect(err.code).toBe(code);
       expect(JSON.stringify([err.message, String(err.stack), err.cause ?? null])).not.toContain(KEY);
     }
     fetcher.mockRejectedValue(new Error(KEY));
-    await expect(memberKeys.set("tok", "team-1", "OPENAI", KEY)).rejects.toMatchObject({ code: "failed", message: "failed" });
+    await expect(memberKeys.set("tok", "team-1", "OPENAI", KEY, () => true)).rejects.toMatchObject({ code: "failed", message: "failed" });
     fetcher.mockResolvedValue(answer(200, { providers: "OPENAI" }));
     await expect(memberKeys.list("tok", "team-1")).rejects.toMatchObject({ code: "failed" });
   });
@@ -192,7 +192,7 @@ describe("provider keys screen", () => {
     ui.type(` ${KEY}\n`);
     ui.keys.list.mockResolvedValue(["GROQ", "OPENAI"]);
     await ui.press(t("providerKeys.save"));
-    expect(ui.keys.set.mock.calls).toEqual([["tok", "team-1", "GROQ", KEY]]);
+    expect(ui.keys.set.mock.calls).toEqual([["tok", "team-1", "GROQ", KEY, expect.any(Function)]]);
     expect(ui.words()).toContain(t("providerKeys.saved"));
     expect(ui.input()).toBeUndefined();
     expect(ui.words().split(t("providerKeys.added"))).toHaveLength(3);
@@ -208,7 +208,7 @@ describe("provider keys screen", () => {
     expect(ui.keys.set).not.toHaveBeenCalled();
     ui.type(KEY);
     await ui.press(t("providerKeys.save"));
-    expect(ui.keys.set.mock.calls).toEqual([["tok", "team-1", "OPENAI", KEY]]);
+    expect(ui.keys.set.mock.calls).toEqual([["tok", "team-1", "OPENAI", KEY, expect.any(Function)]]);
   });
 
   it("removes only after the question, and not for a team left meanwhile", async () => {
@@ -224,7 +224,7 @@ describe("provider keys screen", () => {
     ui.keys.list.mockResolvedValue([]);
     (await ask())();
     await ui.settle();
-    expect(ui.keys.remove.mock.calls).toEqual([["tok", "team-2", "OPENAI"]]);
+    expect(ui.keys.remove.mock.calls).toEqual([["tok", "team-2", "OPENAI", expect.any(Function)]]);
     expect(ui.words()).toContain(t("providerKeys.removed"));
     expect(ui.words()).not.toContain(t("providerKeys.added"));
   });
@@ -305,6 +305,37 @@ describe("provider keys screen", () => {
     }
   });
 
+  it("does the same when they leave during the read after the write", async () => {
+    const ui = await mount().open();
+    await ui.press(`Groq: ${t("providerKeys.add")}`);
+    ui.type(KEY);
+    let done!: () => void;
+    ui.keys.list.mockImplementationOnce(() => new Promise<string[]>(resolve => { done = () => resolve(["OPENAI"]); }));
+    await ui.press(t("providerKeys.save"));
+    ui.leave();
+    await ui.back();
+    ui.keys.list.mockResolvedValue(["GROQ"]);
+    done();
+    await ui.settle();
+    ui.words();
+    expect(ui.card("Groq")).toContain(t("providerKeys.added"));
+    expect(ui.card("OpenAI")).toContain(t("providerKeys.none"));
+  });
+
+  it("shows nothing of an earlier visit on return, and offers a retry when the teams cannot be read", async () => {
+    const ui = await mount().open();
+    expect(ui.words()).toContain(t("providerKeys.added"));
+    ui.leave();
+    ui.listCompanies.mockRejectedValueOnce(new Error("down"));
+    await ui.back();
+    expect(ui.words()).not.toContain(t("providerKeys.added"));
+    expect(ui.words()).toContain(t("providerKeys.err.read"));
+    ui.keys.list.mockResolvedValue([]);
+    await ui.press(t("common.retry"));
+    expect(ui.words()).not.toContain(t("providerKeys.added"));
+    expect(ui.card("OpenAI")).toContain(t("providerKeys.none"));
+  });
+
   it("ignores an answer for an earlier sign-in or a screen that was left", async () => {
     for (const end of ["sign-in", "leave"] as const) {
       const ui = await mount().open();
@@ -313,7 +344,10 @@ describe("provider keys screen", () => {
       let done!: () => void;
       ui.keys.set.mockImplementationOnce(() => new Promise<undefined>(resolve => { done = () => resolve(undefined); }));
       await ui.press(t("providerKeys.save"));
+      const mayReplay = ui.keys.set.mock.lastCall![4] as () => boolean;
+      expect(mayReplay()).toBe(true);
       if (end === "sign-in") ui.session.generation++; else ui.leave();
+      expect(mayReplay()).toBe(false); // a refreshed sign-in does not send the key for somebody who left
       done();
       await ui.settle();
       expect(ui.words()).not.toContain(t("providerKeys.saved"));

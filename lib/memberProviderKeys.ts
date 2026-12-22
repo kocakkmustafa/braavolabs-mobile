@@ -46,12 +46,13 @@ function classify(e: unknown): Error {
   return new MemberKeyError("failed");
 }
 
-async function send(token: string, method: "GET" | "PUT" | "DELETE", companyId: string, provider?: MemberProvider, apiKey?: string) {
+async function send(token: string, method: "GET" | "PUT" | "DELETE", companyId: string, provider?: MemberProvider, apiKey?: string,
+  mayReplay?: () => boolean) {
   if (!/^[A-Za-z0-9_-]{1,200}$/.test(companyId)) throw new MemberKeyError("invalid");
   if (provider !== undefined && !isMemberProvider(provider)) throw new MemberKeyError("invalid");
   try {
     return await apiFetch<unknown>(`/member-provider-keys/${companyId}${provider ? `/${provider}` : ""}`, {
-      token, method, cache: "no-store", ...(apiKey === undefined ? {} : { body: JSON.stringify({ apiKey }) }),
+      token, method, cache: "no-store", canReplayAfterRefresh: mayReplay, ...(apiKey === undefined ? {} : { body: JSON.stringify({ apiKey }) }),
     });
   } catch (e) {
     throw classify(e);
@@ -65,12 +66,12 @@ export const memberKeys = {
     if (!r || !Array.isArray(r.providers)) throw new MemberKeyError("failed");
     return r.providers.filter(isMemberProvider);
   },
-  /** Register or replace. The key is sent once and not kept. */
-  async set(token: string, companyId: string, provider: MemberProvider, apiKey: string): Promise<void> {
+  /** Register or replace. The key is not kept. `mayReplay`: whether a refused sign-in may still be refreshed and the write sent. */
+  async set(token: string, companyId: string, provider: MemberProvider, apiKey: string, mayReplay: () => boolean): Promise<void> {
     if (!validMemberKey(apiKey)) throw new MemberKeyError("invalid");
-    await send(token, "PUT", companyId, provider, apiKey);
+    await send(token, "PUT", companyId, provider, apiKey, mayReplay);
   },
-  async remove(token: string, companyId: string, provider: MemberProvider): Promise<void> {
-    await send(token, "DELETE", companyId, provider);
+  async remove(token: string, companyId: string, provider: MemberProvider, mayReplay: () => boolean): Promise<void> {
+    await send(token, "DELETE", companyId, provider, undefined, mayReplay);
   },
 };

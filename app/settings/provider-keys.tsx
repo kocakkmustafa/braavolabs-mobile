@@ -69,13 +69,13 @@ export function ProviderKeys() {
   const closeForm = () => { setKey(""); setEditing(null); };
 
   /** Runs one request for this visit; its answer counts only while the visit and the sign-in are still current (then true). */
-  async function during<T>(work: (token: string) => Promise<T>, done: (value: T) => void, failed: (err: unknown) => void) {
+  async function during<T>(work: (token: string, current: () => boolean) => Promise<T>, done: (value: T) => void, failed: (err: unknown) => void) {
     const mine = visit.current;
     const session = getAuthSessionSnapshot();
     const current = () => mine === visit.current && isAuthSessionCurrent(session);
     if (!session.token) return false;
     try {
-      const value = await work(session.token);
+      const value = await work(session.token, current);
       if (current()) done(value);
     } catch (err) {
       if (current()) failed(err);
@@ -99,11 +99,14 @@ export function ProviderKeys() {
     visit.current++;
     setNotice(null);
     setUnread(false);
+    // Nothing from an earlier visit stays: a key may have changed on another device.
+    setTeams(null);
+    setAdded(null);
     void during(token => api.listCompanies(token), rows => {
       setTeams(rows.map(({ id, name }) => ({ id, name })));
       const chosen = rows.find(row => row.id === team) ?? (rows.length === 1 ? rows[0] : undefined);
       if (chosen) openTeam(chosen.id);
-      else { setTeam(null); setAdded(null); }
+      else setTeam(null);
     }, () => { setUnread(true); say(t("providerKeys.err.read"), true); });
   }
 
@@ -123,7 +126,7 @@ export function ProviderKeys() {
   }, []));
 
   /** A write is never repeated by itself: after an unclear result the list is read again and the member decides. */
-  async function write(id: string, provider: MemberProvider, work: (token: string) => Promise<void>, doneText: string) {
+  async function write(id: string, provider: MemberProvider, work: (token: string, current: () => boolean) => Promise<void>, doneText: string) {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
@@ -133,11 +136,11 @@ export function ProviderKeys() {
       here = await during(work, () => { closeForm(); say(doneText, false, provider); },
         err => say(errorText(err, "failed"), true, provider));
       // The result of the write stays on the screen. Without a fresh list the old one goes: it may be wrong now.
-      if (here) await during(token => memberKeys.list(token, id), setAdded, () => { closeForm(); setAdded(null); setUnread(true); });
+      if (here) here = await during(token => memberKeys.list(token, id), setAdded, () => { closeForm(); setAdded(null); setUnread(true); });
     } finally {
       sending.current = false;
       setBusy(false);
-      // Left and back during the write: that return could not read the list yet.
+      // Left and back during the write or this read: that return could not read the list yet.
       if (!here && shown.current) loadRef.current();
     }
   }
@@ -147,7 +150,7 @@ export function ProviderKeys() {
     const value = key.trim();
     if (!validMemberKey(value)) { say(t("providerKeys.err.invalid"), true, editing); return; }
     setKey("");
-    void write(team, editing, token => memberKeys.set(token, team, editing, value), t("providerKeys.saved"));
+    void write(team, editing, (token, current) => memberKeys.set(token, team, editing, value, current), t("providerKeys.saved"));
   }
   function askRemove(provider: MemberProvider) {
     if (!team || sending.current) return;
@@ -157,7 +160,7 @@ export function ProviderKeys() {
       { text: t("common.cancel"), style: "cancel" },
       { text: t("providerKeys.remove"), style: "destructive", onPress: () => {
         if (mine !== visit.current) return;
-        void write(team, provider, token => memberKeys.remove(token, team, provider), t("providerKeys.removed"));
+        void write(team, provider, (token, current) => memberKeys.remove(token, team, provider, current), t("providerKeys.removed"));
       } },
     ]);
   }
@@ -191,10 +194,10 @@ export function ProviderKeys() {
           ))}
         </GlassCard>
       )}
-      {team && !added && (unread
+      {teams && team && !added && (unread
         ? <Button variant="ghost" fullWidth onPress={() => openTeam(team)}>{t("common.retry")}</Button>
         : <Text style={label}>{t("common.loading")}</Text>)}
-      {team && added && (Object.keys(MEMBER_PROVIDERS) as MemberProvider[]).map(provider => {
+      {teams && team && added && (Object.keys(MEMBER_PROVIDERS) as MemberProvider[]).map(provider => {
         const name = MEMBER_PROVIDERS[provider];
         const has = added.includes(provider);
         const open = editing === provider;
