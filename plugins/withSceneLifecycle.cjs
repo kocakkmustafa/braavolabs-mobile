@@ -147,7 +147,16 @@ function count(contents, value) {
   return contents.split(value).length - 1;
 }
 
+// Expo 58 templates already ship the scene lifecycle (ExpoAppSceneDelegate owns the
+// window and starts React Native). Only that exact shape is passed through.
+function isTemplateScene(contents) {
+  return count(contents, 'ExpoReactNativeFactoryProvider') === 1 &&
+    count(contents, 'class AppDelegate: ExpoAppDelegate') === 1 &&
+    !/startReactNative|UIWindow\(frame|BraavoSceneDelegate|braavoLaunchOptions|braavo-scene-lifecycle/.test(contents);
+}
+
 function applySceneLifecycle(contents) {
+  if (isTemplateScene(contents)) return contents;
   if (count(contents, BEGIN) || count(contents, END)) {
     if (count(contents, BEGIN) !== 1 || count(contents, END) !== 1 ||
         !contents.endsWith(`\n${SCENE_DELEGATE}\n`)) {
@@ -183,25 +192,51 @@ const SCENE_MANIFEST = {
   },
 };
 
-function applySceneManifest(info) {
-  if (info.UIApplicationSceneManifest !== undefined &&
-      // Expo parses plist dictionaries with null prototypes; compare their data.
-      !isDeepStrictEqual(JSON.parse(JSON.stringify(info.UIApplicationSceneManifest)), SCENE_MANIFEST)) {
+const TEMPLATE_SCENE_MANIFEST = {
+  UIApplicationSupportsMultipleScenes: false,
+  UISceneConfigurations: {
+    UIWindowSceneSessionRoleApplication: [{
+      UISceneConfigurationName: 'Default Configuration',
+      UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).SceneDelegate',
+    }],
+  },
+};
+
+// `templateScene` is the AppDelegate decision (true: Expo 58 template, false: Expo 54
+// transform, undefined: not known yet). The Info.plist must agree with it, otherwise
+// the scene would name a delegate class that does not exist (black screen at launch).
+function applySceneManifest(info, templateScene) {
+  const existing = info.UIApplicationSceneManifest === undefined
+    ? undefined
+    : JSON.parse(JSON.stringify(info.UIApplicationSceneManifest));
+  if (existing !== undefined && isDeepStrictEqual(existing, TEMPLATE_SCENE_MANIFEST)) {
+    if (templateScene === false) {
+      throw new Error('Scene lifecycle found the Expo template manifest next to a transformed AppDelegate.');
+    }
+    return info;
+  }
+  if (templateScene === true) {
+    throw new Error('Scene lifecycle found the Expo template AppDelegate without its scene manifest.');
+  }
+  // Expo parses plist dictionaries with null prototypes; compare their data.
+  if (existing !== undefined && !isDeepStrictEqual(existing, SCENE_MANIFEST)) {
     throw new Error('Scene lifecycle refuses to replace an existing scene manifest.');
   }
   return { ...info, UIApplicationSceneManifest: structuredClone(SCENE_MANIFEST) };
 }
 
 function withSceneLifecycle(config) {
+  let templateScene;
   config = withAppDelegate(config, (mod) => {
     if (mod.modResults.language !== 'swift') {
       throw new Error('Scene lifecycle requires the Swift Expo54 AppDelegate.');
     }
+    templateScene = isTemplateScene(mod.modResults.contents);
     mod.modResults.contents = applySceneLifecycle(mod.modResults.contents);
     return mod;
   });
   return withInfoPlist(config, (mod) => {
-    mod.modResults = applySceneManifest(mod.modResults);
+    mod.modResults = applySceneManifest(mod.modResults, templateScene);
     return mod;
   });
 }

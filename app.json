@@ -194,9 +194,9 @@
         {
           "android": {
             "kotlinVersion": "2.1.20",
-            "compileSdkVersion": 36,
+            "compileSdkVersion": 37,
             "targetSdkVersion": 36,
-            "buildToolsVersion": "36.0.0"
+            "buildToolsVersion": "37.0.0"
           },
           "ios": {
             "deploymentTarget": "17.0"
@@ -205,6 +205,7 @@
       ],
       "./plugins/withPodDeploymentTargetFloor.cjs",
       "./plugins/withSceneLifecycle.cjs",
+      "./plugins/withLibraryBuildConfig.cjs",
       ["./plugins/withLockStatus.cjs", { "enabled": false }],
       ["expo-local-authentication", { "faceIDPermission": "Use Face ID to verify approvals and phone pairing signatures." }],
       ["./plugins/withPhoneKey.cjs", { "enabled": false }],

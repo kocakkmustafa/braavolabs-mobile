@@ -8,6 +8,7 @@ const plugin = require('../plugins/withSceneLifecycle.cjs');
 const { applySceneLifecycle, applySceneManifest } = plugin;
 // Exact Expo54 generated AppDelegate, captured before the first runtime failure.
 const fixture = readFileSync(resolve('lib/fixtures/expo54-AppDelegate.swift'), 'utf8');
+const fixture58 = readFileSync(resolve('lib/fixtures/expo58-AppDelegate.swift'), 'utf8');
 const begin = '// @generated begin braavo-scene-lifecycle';
 const end = '// @generated end braavo-scene-lifecycle';
 
@@ -140,5 +141,39 @@ describe('Expo54 public scene lifecycle generation', () => {
     const config = plugin({ name: 'fixture', slug: 'fixture' });
     expect(config.mods.android).toBeUndefined();
     expect(Object.keys(config.mods.ios).sort()).toEqual(['appDelegate', 'infoPlist']);
+  });
+
+  it('leaves the Expo 58 template scene lifecycle untouched (prebuild no longer fails)', () => {
+    expect(applySceneLifecycle(fixture58)).toBe(fixture58);
+    const manifest = {
+      UIApplicationSupportsMultipleScenes: false,
+      UISceneConfigurations: { UIWindowSceneSessionRoleApplication: [{
+        UISceneConfigurationName: 'Default Configuration',
+        UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).SceneDelegate',
+      }] },
+    };
+    const template = { CFBundleName: 'Braavolabs', UIApplicationSceneManifest: manifest };
+    expect(applySceneManifest(template)).toBe(template);
+    expect(() => applySceneManifest({ UIApplicationSceneManifest: { ...manifest, extra: 1 } })).toThrow('existing scene manifest');
+    expect(() => applySceneLifecycle(fixture58 + '\nfactory.startReactNative()\n')).toThrow('exactly one');
+  });
+
+  it('keeps the AppDelegate and Info.plist decisions in agreement', () => {
+    const manifest = {
+      UIApplicationSupportsMultipleScenes: false,
+      UISceneConfigurations: { UIWindowSceneSessionRoleApplication: [{
+        UISceneConfigurationName: 'Default Configuration',
+        UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).SceneDelegate',
+      }] },
+    };
+    // Expo 58 AppDelegate without the template manifest: would name a missing class.
+    expect(() => applySceneManifest({ CFBundleName: 'x' }, true)).toThrow('without its scene manifest');
+    // Expo 54 transform next to the template manifest: Braavo delegate would never run.
+    expect(() => applySceneManifest({ UIApplicationSceneManifest: manifest }, false)).toThrow('transformed AppDelegate');
+    // Unknown order keeps the previous behavior.
+    expect(applySceneManifest({ CFBundleName: 'x' }, undefined).UIApplicationSceneManifest).toBeDefined();
+    // A generated marker from another plugin does not disable the template pass-through.
+    expect(applySceneLifecycle(fixture58 + '\n// @generated begin other\n// @generated end other\n'))
+      .toBe(fixture58 + '\n// @generated begin other\n// @generated end other\n');
   });
 });
