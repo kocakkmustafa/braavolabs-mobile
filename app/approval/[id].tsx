@@ -4,6 +4,9 @@ import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRoute
 import { readPairedChange } from "../../lib/pairedReview";
 import { readExecutionResult, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
 import { executionCopy } from "../../lib/executionResultCopy";
+import { computerReviewCopy } from "../../lib/computerReviewCopy";
+import type { ComputerReview as Review } from "../../lib/computerReview";
+import { ComputerReview } from "../../components/ComputerReview";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { BackHeader } from "../../components/BackHeader";
@@ -54,6 +57,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const [executesOnce, setExecutesOnce] = useState(false);
   // ONY-06: the site permission the signed bytes ask for.
   const [site, setSite] = useState<SitePermission | null>(null);
+  // BIL-02 e: what the computer will type, press or scroll, to read before the yes.
+  const [computer, setComputer] = useState<Review | null>(null);
   const [execution, setExecution] = useState<{ result: ExecutionResult | "loading"; check(): void } | null>(null);
   const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
   useFocusEffect(useCallback(() => {
@@ -69,6 +74,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setOutcome(null);
       setExecutesOnce(false);
       setSite(null);
+      setComputer(null);
       setExecution(null);
       clearTimeout(expiry);
       clearTimeout(renewal);
@@ -105,6 +111,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           void holdStop(review.delivery, owner, phone);
           setExecutesOnce(!!review.execution);
           setSite(review.site ?? null);
+          setComputer(review.computer ?? null);
           if (phone.confirmDecision && review.decide) setAction({
             async submit(choice) {
               const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
@@ -205,7 +212,10 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
             {t(outcome === "APPROVED" ? "approvals.approved" : "approvals.rejected")}
           </Text>
-        ) : change !== null ? (
+        ) : change !== null && computer ? <>
+          <ComputerReview review={computer} />
+          <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{change}</Text>
+        </> : change !== null ? (
           <Text style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{change}</Text>
         ) : typeof result === "string" ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
@@ -226,7 +236,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             }} />
         )}
         {change !== null && action && <>
-          <Text style={{ color: colors.textPrimary }}>{site ? sitePermissionCopy(site) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
+          <Text style={{ color: colors.textPrimary }}>{computer ? computerReviewCopy("notice") : site ? sitePermissionCopy(site) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
           <Button variant="primary" onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
         </>}

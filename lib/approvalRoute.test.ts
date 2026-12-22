@@ -234,6 +234,28 @@ it("asks for a site permission in words and drops them with the decision", async
   } finally { leave(); ui.id = "a"; }
 });
 
+it("shows what the computer will do above the details, says what a yes means, and drops it with the decision", async () => {
+  ui.id = "p16_" + "e".repeat(36);
+  ui.tap = bindApprovalTap(ui.id, ui.owner);
+  ui.phone = { ...ui.phone!, confirmDecision: vi.fn() };
+  const decide = vi.fn(async (_choice, eligible) => eligible());
+  const computer = { app: "a.b", op: "type", value: "private", x: null, y: null, target: { appName: "A", windowId: 1, windowTitle: "", field: { role: "r", label: "" } } };
+  ui.paired.mockReset().mockResolvedValue({ text: "details", binding: "pin", expiresAtMs: Date.now() + 60000, decide, execution: null, computer });
+  render();
+  const leave = ui.focus();
+  try {
+    await Promise.resolve();
+    const [review, details] = render().props.children;
+    expect(review.props).toEqual({ review: computer });
+    expect(details.props.children).toBe("details");
+    const [notice, approve] = render(1).props.children;
+    expect(notice.props.children).toContain("your computer does exactly this, once");
+    await approve.props.onPress();
+    expect(render().props.children).toBe("approvals.approved");
+    expect(JSON.stringify(ui.state)).not.toContain("private");
+  } finally { leave(); ui.id = "a"; }
+});
+
 it("allows only the refocused snapshot to decide and retires both buttons immediately", async () => {
   ui.id = "p16_" + "c".repeat(36);
   ui.tap = bindApprovalTap(ui.id, ui.owner);

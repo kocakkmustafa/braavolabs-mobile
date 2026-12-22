@@ -1,5 +1,6 @@
 import { parseAuditReceipt } from "./auditReceipt";
 import { apiFetch, type AuthSessionSnapshot } from "./api";
+import { SHOWS } from "./computerReview";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 
 export type Choice = "APPROVED" | "REJECTED";
@@ -44,7 +45,7 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     const reply = await apiFetch<Record<string, unknown>>("/approvals/" + id + "/paired/decide", {
       token, signal: phone.signal, method: "POST", body: JSON.stringify({ decision, confirmed: true, envelope }),
       cache: "no-store", redirect: "error", expectedStatus: 200, skipAuthRefresh: true,
-      headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
+      headers: { ...SHOWS, "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
     });
     if (!valid() || Object.keys(reply).length !== 4 || reply.success !== true ||
         reply.actionHash !== actionHash || reply.approvalId !== id || reply.decision !== decision) return false;

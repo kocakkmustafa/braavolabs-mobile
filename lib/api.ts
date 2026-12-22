@@ -11,6 +11,7 @@ import { launchBudget, type LaunchBudget } from "./templateLaunch";
  * choose this mode) to short-circuit every call with canned data —
  * useful for browsing the UI without a backend.
  */
+import { SHOWS } from "./computerReview";
 import { getLocale, t } from "./i18n";
 import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
 import { parseApprovalDecision } from "./approvalDecision";
@@ -1423,7 +1424,7 @@ export const api = {
     }
     return apiFetch<unknown>(`/approvals/${id}/paired/review`, {
       token, signal, method: "POST", body: "{}", cache: "no-store", redirect: "error", expectedStatus: 200,
-      skipAuthRefresh: true, headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
+      skipAuthRefresh: true, headers: { ...SHOWS, "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
     });
   },
   approvalFrame: async (token: string, id: string, handle: string, signal: AbortSignal) => {
