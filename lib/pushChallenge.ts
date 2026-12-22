@@ -1,3 +1,12 @@
+/**
+ * Build setting, OFF. Expo inlines EXPO_PUBLIC_* at build time; only "1" turns it on.
+ * Enable only with the platform's protected single-registration sender (PAIRED_PRIVATE_PUSH):
+ * with it on, a phone that receives no challenge cannot enroll.
+ */
+export function destinationProofEnabled(): boolean {
+  return process.env.EXPO_PUBLIC_DESTINATION_PROOF === "1";
+}
+
 // Foreground delivery only. Never consume tap history or persist a nonce.
 export type PushChallenge = {
   revision(token: string): number | null;
