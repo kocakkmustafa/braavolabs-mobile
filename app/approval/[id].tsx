@@ -8,6 +8,7 @@ import { ApprovalCard } from "../(tabs)/approvals";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
 import { APPROVAL_PUSH_DETAIL, matchesApprovalTap, validTarget } from "../../lib/approvalTarget";
+import { holdStop } from "../../lib/signedStop";
 import { useApprovalPhone } from "../../components/ApprovalPhone";
 import { phoneMatches, readRecipientTarget, verifyRecipient, type PhoneSession } from "../../lib/approvalRecipient";
 import { api, type Approval } from "../../lib/api";
@@ -96,6 +97,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             return revoke();
           }
           setChange(review.text);
+          // OFF by default. Asked here, not at Stop: a host end revokes the delivery.
+          void holdStop(review.delivery, owner, phone);
           setExecutesOnce(!!review.execution);
           if (phone.confirmDecision && review.decide) setAction({
             async submit(choice) {

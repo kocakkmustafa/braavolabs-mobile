@@ -49,6 +49,45 @@ it("denies artifact signing when the native module lacks the dedicated operation
   expect(f.native.sign).toHaveBeenCalledTimes(2);
 });
 
+it("signs braavo.signed-stop only through its own native operation", async () => {
+  let enrolled = false;
+  const f = setup(() => enrolled);
+  const signStop = vi.fn<NonNullable<PhoneBridge["signStop"]>>((_id, _input, _title, _cancel, done) => done(raw));
+  const open = (bridge: PhoneBridge, stop?: string) => openPhoneKey(bridge, {
+    userId: "user", tenantId: "tenant", generation: 1, active: () => !f.session.signal.aborted,
+    enrolled: () => enrolled, handle: () => null, signal: f.session.signal,
+  }, ticket, f.life.signal, { proof: "proof", enroll: "enroll", cancel: "cancel", stop }, f.foreground);
+  const input = (expires = Date.now() + 60000, ...tail: string[]) => JSON.stringify(["braavo.signed-stop", 1, "ES256", "tenant", "user", ...binding,
+    "origin", "run", "relay", ticket, expires, ...tail]);
+  const key = await open({ ...f.native, signStop }, "stop title");
+  await expect(key.confirmStop!(input(), f.action.signal)).rejects.toThrow(); // not enrolled
+  await key.signES256(proof, f.action.signal);
+  await key.signES256(enroll, f.action.signal);
+  enrolled = true;
+  for (const bad of [input(Date.now() + 121000), input(Date.now() - 1), input(Date.now() + 60000, "APPROVED"), input().replace("user", "other"),
+    input().replace("signed-stop", "signed-approval"), input() + " "])
+    await expect(key.confirmStop!(bad, f.action.signal)).rejects.toThrow();
+  await expect(key.confirmDecision!(input(), f.action.signal)).rejects.toThrow();
+  await expect(key.confirmArtifact!(input(), f.action.signal)).rejects.toThrow();
+  expect(signStop).not.toHaveBeenCalled();
+  const good = input();
+  expect(await key.confirmStop!(good, f.action.signal)).toBe(raw);
+  expect(signStop).toHaveBeenCalledExactlyOnceWith(ticket, good, "stop title", "cancel", expect.any(Function));
+  expect(f.native.sign).toHaveBeenCalledTimes(2);
+});
+
+it("denies Stop signing when the native module lacks the dedicated operation", async () => {
+  let enrolled = false;
+  const f = setup(() => enrolled);
+  const key = await f.open();
+  await key.signES256(proof, f.action.signal);
+  await key.signES256(enroll, f.action.signal);
+  enrolled = true;
+  await expect(key.confirmStop!(JSON.stringify(["braavo.signed-stop", 1, "ES256", "tenant", "user", ...binding,
+    "origin", "run", "relay", ticket, Date.now() + 60000]), f.action.signal)).rejects.toThrow();
+  expect(f.native.sign).toHaveBeenCalledTimes(2);
+});
+
 const ticket = "c".repeat(32);
 const pub = "04" + "ab".repeat(64);
 const digest = "a".repeat(64);

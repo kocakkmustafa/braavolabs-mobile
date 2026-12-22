@@ -8,7 +8,7 @@ const ui = vi.hoisted(() => ({
   owner: { userId: "u", tenantId: "t", generation: 1, token: "synthetic" },
   decisions: null as unknown as ReturnType<typeof createTabDecisions>,
   phone: null as import("./approvalRecipient").PhoneSession | null,
-  lifetime: new AbortController(), paired: vi.fn(), verify: vi.fn(), read: vi.fn(), push: vi.fn(), state: [] as unknown[], index: 0,
+  lifetime: new AbortController(), paired: vi.fn(), hold: vi.fn(), verify: vi.fn(), read: vi.fn(), push: vi.fn(), state: [] as unknown[], index: 0,
   visible: { current: null }, focus: () => () => {}, change: (_: string) => {},
 }));
 vi.mock("react", () => ({
@@ -145,6 +145,25 @@ it.each(["allowed", "denied", "replaced", "revoked", "settled", "blur", "account
     expect(render()?.props.approval).toBeUndefined();
     leave();
   });
+
+vi.mock("./signedStop", () => ({ holdStop: ui.hold }));
+it("asks to hold a Stop only for a delivery the phone has just verified", async () => {
+  ui.id = "p16_" + "d".repeat(36);
+  ui.hold.mockReset();
+  try {
+    for (const delivery of [null, { runId: "pr16_x" }]) {
+      ui.tap = bindApprovalTap(ui.id, ui.owner);
+      ui.state = [];
+      ui.paired.mockReset().mockResolvedValue(delivery && { text: "review", binding: "pin", expiresAtMs: Date.now() + 60000, delivery });
+      render();
+      const leave = ui.focus();
+      await Promise.resolve();
+      leave();
+      if (!delivery) expect(ui.hold).not.toHaveBeenCalled();
+      else expect(ui.hold).toHaveBeenCalledExactlyOnceWith(delivery, ui.owner, ui.phone);
+    }
+  } finally { ui.id = "a"; }
+});
 
 vi.mock("./pairedReview", () => ({ readPairedChange: ui.paired }));
 it.each(["stalled", "changed"])("clears paired data on %s renewal", async fault => {

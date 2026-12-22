@@ -60,7 +60,7 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
-function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; diagnosis?: boolean } = {}) {
+function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; diagnosis?: boolean } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
@@ -135,7 +135,7 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
     },
     runSpend, observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
     computerLocation, RUN_LOCATION: opts.location ?? false,
-    phoneMatches, useApprovalPhone: () => opts.phone ?? null,
+    phoneMatches, useApprovalPhone: () => opts.phone ?? null, heldStop: () => opts.record ?? null,
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
@@ -750,6 +750,46 @@ describe("server-run stop source flow", () => {
     expect(stopButton(f)).toBeUndefined();
     expect(f.rerender().some(n => n.type === "SteerComposer")).toBe(false);
     expect(f.notification).toHaveBeenCalledExactlyOnceWith("success");
+  });
+
+  it.each(["recorded", "failed", "unknown"])("sends Stop first and never waits for its signed record (%s)", async outcome => {
+    let finish!: (value: string) => void;
+    const record = vi.fn(() => { expect(fetcher).toHaveBeenCalledTimes(2); return new Promise<string>(resolve => { finish = resolve; }); });
+    const f = fixture("run", { record });
+    const shows = (key: string) => f.rerender().some(n => n.type === "Text" && n.children.includes(t("signedStop." + key)));
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    expect(f.alert.mock.calls.at(-1)![1]).toBe(t("runDetail.stopBody") + "\n\n" + t("signedStop.prompt"));
+    expect(record).not.toHaveBeenCalled();
+    fetcher.mockResolvedValueOnce(ok({ success: true, status: "CANCELLED" }));
+    await confirmation(f).onPress();
+    // Stopped and shown as stopped while the signature is still pending.
+    expect(f.announce).toHaveBeenCalledExactlyOnceWith(t("status.cancelled"));
+    expect(stopButton(f)).toBeUndefined();
+    expect(shows("signing")).toBe(true);
+    finish(outcome); await Promise.resolve(); await Promise.resolve();
+    expect(shows(outcome)).toBe(true);
+    expect(shows("signing")).toBe(false);
+    expect(f.alert).toHaveBeenCalledTimes(1); // A failed record is never a Stop error.
+    expect(f.announce).toHaveBeenLastCalledWith(t("signedStop." + outcome));
+  });
+
+  it("keeps a failed Stop visible as failed even when its record was saved", async () => {
+    const f = fixture("run", { record: async () => "recorded" });
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await confirmation(f).onPress();
+    expect(f.alert).toHaveBeenLastCalledWith(t("common.error"), t("common.networkError"));
+    expect(stopButton(f)?.props.loading).toBe(false);
+    expect(f.announce).not.toHaveBeenCalledWith(t("status.cancelled"));
+  });
+
+  it("shows no signature text without a held delivery", async () => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    expect(f.alert.mock.calls.at(-1)![1]).toBe(t("runDetail.stopBody"));
   });
 
   it.each(["PENDING", "COMPLETED", "FAILED", "CANCELLED", "STOPPED"])("%s offers no unsupported stop action", async status => {
