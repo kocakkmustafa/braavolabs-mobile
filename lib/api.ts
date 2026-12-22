@@ -1273,7 +1273,7 @@ export const api = {
       { token, cache: "no-store" },
     ),
   getPipeline: (token: string, id: string) =>
-    apiFetch<Pipeline>(`/pipelines/${id}`, { token }),
+    apiFetch<Pipeline>(`/pipelines/${id}`, { token, cache: "no-store" }),
   /** SOH-09 b: PATCH /pipelines/:id/digest (owner/admin). Always sends maxCostUsd explicitly (number or null). */
   setPipelineDigest: (token: string, id: string, body: { enabled: boolean; maxCostUsd: number | null }) =>
     apiFetch<unknown>(`/pipelines/${encodeURIComponent(id)}/digest`, { method: "PATCH", body: JSON.stringify(body), token }),

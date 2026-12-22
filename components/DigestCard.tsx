@@ -36,9 +36,13 @@ export function DigestCard({ pipeline, token }: { pipeline: Pipeline; token: str
   }, [token]);
 
   const config = pipeline.config;
+  const latestConfig = useRef(config);
+  latestConfig.current = config;
   useEffect(() => {
+    // A refresh that lands while a save is running is ignored: the save ends with its own server read.
     if (inFlight.current) return;
     const next = readDigestState({ config });
+    setNotice(null);
     setState(next); setEnabled(next.kind === "on");
     setText(next.kind === "on" && next.maxCostUsd !== null ? String(next.maxCostUsd) : "");
   }, [config]);
@@ -50,7 +54,7 @@ export function DigestCard({ pipeline, token }: { pipeline: Pipeline; token: str
   }, []);
 
   if (hidden || state.kind === "unknown") return null;
-  const editable = canEditDigest(role) && pipeline.trigger === "SCHEDULED";
+  const editable = canEditDigest(role) && (pipeline.trigger ?? "").toUpperCase() === "SCHEDULED";
 
   const describe = (s: DigestState): string => {
     if (s.kind === "off") return t("digest.stateOff");
@@ -74,7 +78,8 @@ export function DigestCard({ pipeline, token }: { pipeline: Pipeline; token: str
     if (!alive.current) return;
     setBusy(false);
     if (result.kind === "noRoute") { setHidden(true); return; }
-    if (result.state) adopt(result.state);
+    // No read-back: fall back to the newest state the screen itself loaded.
+    adopt(result.state ?? readDigestState({ config: latestConfig.current }));
     if (result.kind === "saved") setNotice(t("digest.saved", { state: describe(result.state) }));
     else if (result.kind === "refused") setNotice(t(result.key));
     else setNotice(t(result.state ? "digest.err.unsure" : "digest.err.unsureNoRead"));
