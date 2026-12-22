@@ -688,7 +688,7 @@ const messages: Record<string, string> = {
   "askCompany.limitReached": "{company} 的支出限额已用完。问题未发送给付费模型。",
   "agentModel.saving": "正在检查并保存…",
   "askCompany.unsupported": "此服务器尚不能将问题关联到公司。",
-  "askCompany.gone": "你已无法访问这家公司。问题未发送。",
+  "askCompany.gone": "你已无法访问这家公司。",
   "companyDetail.liveActivity": "实时活动",
   "companyDetail.actorSystem": "系统",
   "companyDetail.actorMember": "团队成员",

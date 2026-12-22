@@ -26,7 +26,7 @@ import {
   type ConversationTotal,
 } from "../../lib/chatConversation";
 import { AskCompanyPicker } from "../../components/AskCompanyPicker";
-import { askCompanyEnabled, isCompanyLimitStop, type AskCompany, type AskCompanyNote } from "../../lib/askCompany";
+import { askCompanyEnabled, companyRefusalText, isCompanyLimitStop, type AskCompany, type AskCompanyNote } from "../../lib/askCompany";
 import { AskSelectionProtocolError, AskSelectionUnsupportedError, isAskSelectionAvailable, type AskChoiceState, type AskOptionsStatus, type AskSelection } from "../../lib/askSelection";
 
 import { useLocale, useT } from "../../lib/i18n";
@@ -97,6 +97,7 @@ export default function ChatScreen() {
   // MAL-08 (flag OFF): the company this session's questions are for, and why the last one was not answered.
   const [savedCompany, setSavedCompany] = useState<{ owner: number; company: AskCompany | null; note: AskCompanyNote } | null>(null);
   const askCompany = savedCompany?.owner === sessionGeneration ? savedCompany : null;
+  const [companyPending, setCompanyPending] = useState(false);
   const askCompanyRef = useRef(askCompany);
   askCompanyRef.current = askCompany;
   const mounted = useRef(true);
@@ -190,7 +191,7 @@ export default function ChatScreen() {
   const send = useCallback(
     async (text: string) => {
       const prompt = text.trim();
-      if (!prompt || prompt.length > 4000 || inFlight.current || busy || convClosing || !token || !mounted.current) return;
+      if (!prompt || prompt.length > 4000 || inFlight.current || busy || convClosing || companyPending || !token || !mounted.current) return;
       const session = getAuthSessionSnapshot();
       if (session.token !== token || session.generation !== sessionGeneration || modelsRef.current.owner !== sessionGeneration) return;
       const choice = modelsRef.current.selection;
@@ -250,8 +251,11 @@ export default function ChatScreen() {
         if (!isAuthSessionCurrent(session) || e instanceof SessionChangedError) return;
         const at = Date.now();
         // Closed elsewhere (409), gone (404) or refused by a server with the flag off (400): forget the id so the next send opens a fresh one.
-        // With a company a 404 may be the company's own: the conversation is kept, a really lost one is found by the next send.
-        const companyGone = companyId !== undefined && e instanceof ApiError && e.status === 404;
+        // With a company a 404 may be the company's own. Without a conversation it is; with both, the server is asked about the company.
+        const companyGone = companyId !== undefined && e instanceof ApiError && e.status === 404
+          && (!conversationId || await api.askModelOptions(token, { companyId }).then(() => false, err => err instanceof ApiError && err.status === 404));
+        if (!isAuthSessionCurrent(session)) return;
+        const refusal = companyRefusalText(e, companyId);
         if (conversationId && !companyGone && e instanceof ApiError && (e.status === 409 || e.status === 404 || e.status === 400)) setConv(null);
         const limitStop = isCompanyLimitStop(e, companyId);
         if (limitStop) setSavedCompany(current => current && { ...current, note: "limit" });
@@ -260,6 +264,7 @@ export default function ChatScreen() {
             ? t("chat.errOfflineBlocked")
             : limitStop ? t("askCompany.limitReached", { company: askCompanyRef.current?.company?.name ?? "" })
             : companyGone ? t("askCompany.gone")
+            : refusal ? t(refusal)
             : choice && e instanceof AskSelectionProtocolError ? t("chat.modelProtocol")
             : choice && e instanceof ApiError && e.status === 404 ? t("chat.modelUnsupported")
             : choice && e instanceof ApiError && e.status === 400 ? t("chat.modelStale")
@@ -274,7 +279,7 @@ export default function ChatScreen() {
         setMessages([...useAppStore.getState().chatMessages, response]);
         if (mounted.current) {
           setMotionResult(response);
-          if (choice || limitStop || companyGone) {
+          if (choice || companyId) {
             setDraft(current => current.trim() ? current : prompt);
             if (choice && !companyGone && e instanceof ApiError && e.status === 404) updateModels(state => ({ ...state, status: "unsupported" }));
             lostCompany = companyGone;
@@ -294,7 +299,7 @@ export default function ChatScreen() {
         }
       }
     },
-    [aiConsentAt, busy, setConsentSheetVisible, setMessages, t, token, sessionGeneration],
+    [aiConsentAt, busy, companyPending, setConsentSheetVisible, setMessages, t, token, sessionGeneration],
   );
 
   const closeConversation = useCallback(async () => {
@@ -345,7 +350,7 @@ export default function ChatScreen() {
     setSharedDraft(null);
     setDraft(current => current === text ? "" : current);
   }, []);
-  const sendDisabled = busy || starting || convClosing || selectionBlocked || !draft.trim() || draft.trim().length > 4000;
+  const sendDisabled = busy || starting || convClosing || companyPending || selectionBlocked || !draft.trim() || draft.trim().length > 4000;
 
   return (
     <DrawerHost>
@@ -359,6 +364,7 @@ export default function ChatScreen() {
             key={`company-${sessionGeneration}`} token={token} busy={busy}
             company={askCompany?.company ?? null} note={askCompany?.note ?? null} onChange={changeCompany}
             onRaise={() => setSavedCompany(current => current && { ...current, note: null })}
+            onPending={setCompanyPending}
           />
         ) : null}
         <AskModelPicker

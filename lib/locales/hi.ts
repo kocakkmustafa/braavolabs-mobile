@@ -688,7 +688,7 @@ const messages: Record<string, string> = {
   "askCompany.limitReached": "{company} की खर्च सीमा पूरी हो गई है। सवाल किसी सशुल्क मॉडल को नहीं भेजा गया।",
   "agentModel.saving": "जाँचा और सहेजा जा रहा है…",
   "askCompany.unsupported": "यह सर्वर अभी किसी सवाल को कंपनी से नहीं जोड़ सकता।",
-  "askCompany.gone": "यह कंपनी अब आपके लिए उपलब्ध नहीं है। सवाल भेजा नहीं गया।",
+  "askCompany.gone": "यह कंपनी अब आपके लिए उपलब्ध नहीं है।",
   "companyDetail.liveActivity": "लाइव गतिविधि",
   "companyDetail.actorSystem": "सिस्टम",
   "companyDetail.actorMember": "टीम सदस्य",

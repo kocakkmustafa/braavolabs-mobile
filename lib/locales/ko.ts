@@ -688,7 +688,7 @@ const messages: Record<string, string> = {
   "askCompany.limitReached": "{company}의 지출 한도에 도달했습니다. 질문이 유료 모델로 전송되지 않았습니다.",
   "agentModel.saving": "확인하고 저장하는 중…",
   "askCompany.unsupported": "이 서버는 아직 질문을 회사에 연결할 수 없습니다.",
-  "askCompany.gone": "더 이상 이 회사에 접근할 수 없습니다. 질문이 전송되지 않았습니다.",
+  "askCompany.gone": "더 이상 이 회사에 접근할 수 없습니다.",
   "companyDetail.liveActivity": "실시간 활동",
   "companyDetail.actorSystem": "시스템",
   "companyDetail.actorMember": "팀원",

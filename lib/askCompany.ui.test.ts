@@ -39,7 +39,7 @@ const PAIR = { provider: "SYNTHETIC", model: "paid" };
 const LOCAL = { provider: "OLLAMA", model: "local" };
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
 /** `binds`: the server ties choices to a company (its switch is on). */
-let server: { over: boolean; binds: boolean; gone: boolean };
+let server: { over: boolean; binds: boolean; gone: boolean; refuse: { status: number; code?: string } | null; conversation: string; lostConversation: string | null; slow: Promise<void> | null };
 let requests: { method: string; path: string; body: any }[];
 let screen: ReturnType<typeof mountScreen>;
 const last = () => requests.at(-1)!;
@@ -53,7 +53,7 @@ beforeEach(async () => {
   useAppStore.getState().setAuth("token-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
   useAppStore.getState().setAiConsentAt("2026-01-01T00:00:00Z");
   useAppStore.getState().setChatMessages([]);
-  server = { over: false, binds: true, gone: false };
+  server = { over: false, binds: true, gone: false, refuse: null, conversation: "11111111-1111-4111-8111-111111111111", lostConversation: null, slow: null };
   requests = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
@@ -61,6 +61,10 @@ beforeEach(async () => {
     requests.push({ method: init.method ?? "GET", path, body });
     if (path === "/companies") return reply([{ id: "co-1", name: "Acme", status: "ACTIVE" }, { id: "co-9", name: "Old", status: "ARCHIVED" }]);
     if (server.gone && (path.includes("companyId=") || body?.companyId)) return reply({ error: "Company not found" }, 404);
+    if (server.slow && path.includes("companyId=")) await server.slow;
+    if (path === "/research/conversations") return reply({ id: server.conversation }, 201);
+    if (server.lostConversation && body?.conversationId === server.lostConversation) return reply({ error: "Conversation not found" }, 404);
+    if (server.refuse && body?.companyId) return reply({ error: "refused", code: server.refuse.code }, server.refuse.status);
     if (path.startsWith("/research/cascade/options")) {
       const bound = server.binds && path.includes("companyId=co-1");
       return reply({
@@ -160,6 +164,50 @@ describe("Ask for one company", () => {
     expect(screen.button(companyButton(t("askCompany.none")))).toBeDefined();
     await ask("late");
     expect(last().body).toEqual({ prompt: "late" });
+  });
+
+  it("nothing can be sent while the server has not answered for the picked company", async () => {
+    open();
+    input().props.onChangeText("for Acme only");
+    let answer = () => {};
+    server.slow = new Promise(resolve => { answer = resolve; });
+    await pickCompany();
+    expect(() => screen.press(t("chat.send"))).toThrow(/disabled/);
+    answer();
+    await screen.settle();
+    screen.press(t("chat.send"));
+    await screen.settle();
+    expect(last().body).toEqual({ prompt: "for Acme only", companyId: "co-1" });
+  });
+
+  it("a refusal by the company's rules is named and the question comes back", async () => {
+    open();
+    await pickCompany();
+    for (const [refuse, text] of [
+      [{ status: 422, code: "MODEL_NOT_AVAILABLE" }, "agentModel.refusal.budget-unreadable"], [{ status: 403 }, "agentModel.refusal.policy"],
+    ] as const) {
+      server.refuse = refuse;
+      await ask("again");
+      expect(screen.texts()).toContain(t(text));
+      expect(input().props.value).toBe("again");
+    }
+  });
+
+  it("a lost conversation is not taken for a lost company", async () => {
+    vi.stubEnv("EXPO_PUBLIC_CHAT_CONVERSATIONS", "1");
+    open();
+    await pickCompany();
+    await ask("one");
+    expect(last().body).toMatchObject({ companyId: "co-1", conversationId: server.conversation });
+    server.lostConversation = server.conversation;
+    await ask("two");
+    await screen.settle();
+    expect(screen.texts()).not.toContain(t("askCompany.gone"));
+    expect(input().props.value).toBe("two");
+    server.conversation = "22222222-2222-4222-8222-222222222222";
+    await ask("two");
+    await screen.settle();
+    expect(last().body).toMatchObject({ prompt: "two", companyId: "co-1", conversationId: server.conversation });
   });
 
   it("the company of one session is gone in the next", async () => {

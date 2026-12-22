@@ -84,6 +84,15 @@ describe("raising the company limit", () => {
     expect(says("limitRaise.done", { to: "$25.00" })).toBe(true);
   });
 
+  it("two presses on approve write once", async () => {
+    review("25");
+    const twice = screen.button(t("limitRaise.approve", { to: "$25.00" }))!.props.onPress;
+    twice(); twice();
+    await screen.settle();
+    expect(writes).toHaveLength(1);
+    expect(says("limitRaise.done", { to: "$25.00" })).toBe(true);
+  });
+
   it("somebody changes the limit between the fresh read and the write: nothing is written, the new limit is shown and the amount asked again", async () => {
     race = () => { limit = 40; };
     review("25");

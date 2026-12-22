@@ -688,7 +688,7 @@ const messages: Record<string, string> = {
   "askCompany.limitReached": "Batas pengeluaran {company} tercapai. Pertanyaan tidak dikirim ke model berbayar.",
   "agentModel.saving": "Memeriksa dan menyimpan…",
   "askCompany.unsupported": "Server ini belum dapat mengaitkan pertanyaan dengan perusahaan.",
-  "askCompany.gone": "Perusahaan ini tidak lagi tersedia untukmu. Pertanyaan tidak dikirim.",
+  "askCompany.gone": "Perusahaan ini tidak lagi tersedia untukmu.",
   "companyDetail.liveActivity": "Aktivitas langsung",
   "companyDetail.actorSystem": "Sistem",
   "companyDetail.actorMember": "Anggota tim",

@@ -14,10 +14,12 @@ import { Button } from "./Button";
  * server has answered for it, so a server that would ignore it never looks bound. `note`: the last question was refused
  * by the company's limit (the way to raise it is offered; that screen has its own approval) or the company is gone.
  */
-export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise }: {
+export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise, onPending }: {
   token: string; company: AskCompany | null; busy: boolean; note: AskCompanyNote; onChange: (company: AskCompany | null) => void;
   /** The person goes to raise the limit: the note was about the question before it. */
   onRaise: () => void;
+  /** A company was picked and the server has not answered for it yet: a question now would go to another scope. */
+  onPending: (pending: boolean) => void;
 }) {
   const { colors } = useTheme();
   const t = useT();
@@ -27,7 +29,9 @@ export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise
   const [problem, setProblem] = useState<string | null>(null);
   const alive = useRef(true);
   const reads = useRef(0);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const pending = useRef(onPending);
+  pending.current = onPending;
+  useEffect(() => { alive.current = true; return () => { alive.current = false; pending.current(false); }; }, []);
   const load = async () => {
     const mine = ++reads.current;
     setList("loading");
@@ -36,20 +40,23 @@ export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise
   };
   const pick = async (value: AskCompany | null) => {
     setProblem(null);
-    if (value === null) { reads.current += 1; setOpen(false); if (company) onChange(null); return; }
+    if (value === null) { reads.current += 1; onPending(false); setOpen(false); if (company) onChange(null); return; }
     const mine = ++reads.current;
     const before = list;
     setList("loading");
+    onPending(true);
     try {
       await api.askModelOptions(token, { companyId: value.id });
       if (!alive.current || reads.current !== mine) return;
+      onPending(false);
       setOpen(false);
       if (company?.id !== value.id) onChange(value);
     } catch (err) {
       if (!alive.current || reads.current !== mine) return;
+      onPending(false);
       setList(before);
       setProblem(err instanceof AskSelectionUnsupportedError ? "askCompany.unsupported"
-        : err instanceof ApiError && err.status === 404 ? "askCompany.gone" : "askCompany.loadFailed");
+        : err instanceof ApiError && err.status === 404 ? "askCompany.gone" : "common.error");
     }
   };
   const label = company?.name ?? t("askCompany.none");
@@ -67,7 +74,7 @@ export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise
       <Pressable
         accessibilityRole="button" accessibilityLabel={`${t("askCompany.label")}: ${label}`}
         accessibilityState={{ expanded: open, disabled: busy }} disabled={busy}
-        onPress={() => { setProblem(null); setOpen(!open); if (open) reads.current += 1; else void load(); }}
+        onPress={() => { setProblem(null); setOpen(!open); if (open) { reads.current += 1; onPending(false); } else void load(); }}
         style={{ minHeight: 44, justifyContent: "center", opacity: busy ? 0.5 : 1 }}
       >
         <Text style={{ color: colors.textMuted, fontFamily: "Inter_400Regular", fontSize: 12 }}>{t("askCompany.label")}</Text>

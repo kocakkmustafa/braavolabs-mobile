@@ -141,7 +141,7 @@ export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, o
       <View style={{ gap: 4 }}>
         {view.options.length === 0 ? <Text style={muted}>{t("agentModel.refusal.no-provider")}</Text> : null}
         {view.options.map(o => radio(`model-${o.model}`, o.model, o.model === model,
-          () => pick(withModel(view, { effort }, o.model)),
+          () => pick(withModel(view, { effort: draft ? effort : agent.effort }, o.model)),
           // The agent's own model stays selectable, so its level can still go back to the default.
           o.refusal !== null && o.model !== agent.model ? t(`agentModel.refusal.${o.refusal}`) : undefined))}
         {model !== null ? (
@@ -152,6 +152,9 @@ export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, o
               radio(level, t(`chat.modelEffort.${level}`), effort === level, () => pick({ model, effort: level })))}
           </View>
         ) : null}
+        {/* Its own model is not among the choices: the level can still go back to the default. */}
+        {model === null && agent.model !== null && agent.effort !== null
+          ? radio("own-default", `${agent.model} · ${t("chat.modelEffortDefault")}`, false, () => pick({ model: agent.model!, effort: null })) : null}
         <Button disabled={!draft} onPress={review}>{t("agentModel.review")}</Button>
         <Button variant="ghost" onPress={() => { setMessage(null); setStep({ name: "idle" }); }}>{t("common.cancel")}</Button>
       </View>
@@ -160,6 +163,8 @@ export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, o
 
   const view = state.status === "ready" ? state.view : null;
   const blocked = view !== null && view.canChange && (stopped || limitBlocks(view));
+  // A refusal by the limit is no longer true once the limit was raised.
+  const said = message === t("agentModel.refusal.budget") && !blocked ? null : message;
   return (
     <View accessibilityLabel={t("agentModel.title")}>
       <SectionHead title={t("agentModel.title")} />
@@ -203,7 +208,7 @@ export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, o
           </View>
         )) : null}
         {view && !view.canChange ? <Text style={muted}>{t("agentModel.refusal.no-permission")}</Text> : null}
-        {message ? <Text accessibilityRole="alert" style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18 }}>{message}</Text> : null}
+        {said ? <Text accessibilityRole="alert" style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18 }}>{said}</Text> : null}
         {blocked ? (
           <View style={{ gap: 8 }}>
             <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 13, lineHeight: 20 }}>{t("agentModel.limitNotice")}</Text>

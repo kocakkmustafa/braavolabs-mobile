@@ -251,6 +251,7 @@ describe("choosing the model and the effort of an agent on the company screen", 
     await screen.settle(); await screen.settle();
     expect(writes.at(-1)).toEqual({ path: "/companies/co-1/budget", body: { monthlyBudgetUsd: 30, expectedMonthlyBudgetUsd: 10 } });
     expect(says("agentModel.limitNotice")).toBe(false);
+    expect(says("agentModel.refusal.budget")).toBe(false);
 
     server.race = () => {};
     change("Researcher");
@@ -283,6 +284,23 @@ describe("choosing the model and the effort of an agent on the company screen", 
     await screen.settle();
     expect(server.status).toBe("PAUSED");
     expect(screen.button(t("agentModel.pause"))).toBeUndefined();
+  });
+
+  it("a stored model the server does not offer keeps its level on the way to another, or goes back to the default", async () => {
+    server.agents = [{ id: "ag-1", name: "Researcher", model: "retired", reasoningEffort: "high" }];
+    await open();
+    change("Researcher");
+    screen.press("model-b");
+    screen.press(t("agentModel.review"));
+    expect(says("agentModel.summary", { agent: "Researcher", from: "retired · High", to: "model-b · High" })).toBe(true);
+    screen.press(t("common.cancel"));
+    server.spent = 10;
+    await refresh();
+    change("Researcher");
+    screen.press(`retired · ${t("chat.modelEffortDefault")}`);
+    screen.press(t("agentModel.review"));
+    await approve();
+    expect(server.agents[0]).toMatchObject({ model: "retired", reasoningEffort: null });
   });
 
   it("a lost answer is decided from a fresh read", async () => {

@@ -688,7 +688,7 @@ const ja: Record<string, string> = {
   "askCompany.limitReached": "{company} の支出上限に達しました。質問は有料モデルに送信されていません。",
   "agentModel.saving": "確認して保存しています…",
   "askCompany.unsupported": "このサーバーはまだ質問を会社に結び付けられません。",
-  "askCompany.gone": "この会社にはアクセスできなくなりました。質問は送信されていません。",
+  "askCompany.gone": "この会社にはアクセスできなくなりました。",
   "companyDetail.liveActivity": "ライブアクティビティ",
   "companyDetail.actorSystem": "システム",
   "companyDetail.actorMember": "チームメンバー",
