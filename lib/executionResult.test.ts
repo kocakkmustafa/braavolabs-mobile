@@ -217,6 +217,88 @@ describe("signed decision hand-off", () => {
   });
 });
 
+describe("leaving the screen while the decision is on its way", () => {
+  // The screen (current) may stop the decision up to the POST. After the POST only
+  // account, token, pairing and identity may; the receipt is then read and kept.
+  async function setup(mutate: (phase: "post" | "receipt") => void) {
+    const { fields } = await grant();
+    const session = { ...phone(), confirmDecision: async () => "A".repeat(86) };
+    const decided = Date.now();
+    const urls: string[] = [];
+    send.mockImplementation(async input => {
+      const url = String(input);
+      urls.push(url);
+      if (url.endsWith("/paired/decide")) {
+        mutate("post");
+        return Response.json({ success: true, approvalId: pairedId, decision: "APPROVED", actionHash: fields.actionHash });
+      }
+      mutate("receipt");
+      return Response.json({ ...receipts.approved, decision: "APPROVED", decidedAtMs: decided });
+    });
+    return { fields, session, urls, decided };
+  }
+  it.each(["post", "receipt"] as const)("keeps the receipt when the screen is left before the %s answer", async phase => {
+    let onScreen = true;
+    const { fields, session, urls, decided } = await setup(p => { if (p === phase) onScreen = false; });
+    const onReceipt = vi.fn();
+    const ok = await submitReview(pairedId, "APPROVED", { ...owner }, session, () => onScreen, async () => fields, onReceipt);
+    expect(ok).toBe(true);
+    expect(onReceipt).toHaveBeenCalledWith({ decision: "APPROVED", decidedAtMs: decided });
+    // Nothing is sent twice.
+    expect(urls.filter(u => u.endsWith("/paired/decide"))).toHaveLength(1);
+    expect(urls.filter(u => u.endsWith("/paired/receipt"))).toHaveLength(1);
+  });
+  it("still stops before the POST when the screen is left", async () => {
+    let onScreen = true;
+    const { fields, urls } = await setup(() => undefined);
+    const session = { ...phone(), confirmDecision: async () => { onScreen = false; return "A".repeat(86); } };
+    const onReceipt = vi.fn();
+    expect(await submitReview(pairedId, "APPROVED", { ...owner }, session, () => onScreen, async () => fields, onReceipt)).toBe(false);
+    expect(urls).toEqual([]);
+    expect(onReceipt).not.toHaveBeenCalled();
+  });
+  it.each(["post", "receipt"] as const)("keeps nothing when the account changes before the %s answer", async phase => {
+    const acting = { ...owner };
+    const { fields, session } = await setup(p => { if (p === phase) acting.userId = "u2"; });
+    const onReceipt = vi.fn();
+    expect(await submitReview(pairedId, "APPROVED", acting, session, () => true, async () => fields, onReceipt)).toBe(false);
+    expect(onReceipt).not.toHaveBeenCalled();
+  });
+  it.each(["post", "receipt"] as const)("keeps nothing when the sign-in changes before the %s answer", async phase => {
+    const acting = { ...owner };
+    const { fields, session } = await setup(p => { if (p === phase) acting.token = "other"; });
+    const onReceipt = vi.fn();
+    expect(await submitReview(pairedId, "APPROVED", acting, session, () => true, async () => fields, onReceipt)).toBe(false);
+    expect(onReceipt).not.toHaveBeenCalled();
+  });
+  it.each(["post", "receipt"] as const)("keeps nothing when the pairing changes before the %s answer", async phase => {
+    let key = "k";
+    const { fields, session } = await setup(p => { if (p === phase) key = "k2"; });
+    const paired = { ...session, credential: () => ({ deviceId: "d", keyId: key }) } as PhoneSession;
+    const onReceipt = vi.fn();
+    expect(await submitReview(pairedId, "APPROVED", { ...owner }, paired, () => true, async () => fields, onReceipt)).toBe(false);
+    expect(onReceipt).not.toHaveBeenCalled();
+  });
+  it("keeps nothing when the phone session ends before the receipt answer", async () => {
+    const { fields, session } = await setup(p => { if (p === "receipt") controller.abort(); });
+    const onReceipt = vi.fn();
+    expect(await submitReview(pairedId, "APPROVED", { ...owner }, session, () => true, async () => fields, onReceipt)).toBe(false);
+    expect(onReceipt).not.toHaveBeenCalled();
+  });
+  it("leave between POST and receipt, come back: the decision is kept and the result is read", async () => {
+    let onScreen = true;
+    const { fields, session } = await setup(p => { if (p === "post") onScreen = false; });
+    const box: { signed: { decision: "APPROVED" | "REJECTED"; decidedAtMs: number } | null } = { signed: null };
+    expect(await submitReview(pairedId, "APPROVED", { ...owner }, session, () => onScreen, async () => fields, r => { box.signed = r; })).toBe(true);
+    forgetKeptDecision();
+    keepDecision({ tap: "tap-1", approvalId: pairedId, choice: "APPROVED", effect: bound, signed: box.signed!, phone: session }, owner);
+    const back = readKeptDecision(pairedId, "tap-1", owner, session)!;
+    send.mockReset().mockResolvedValue(Response.json(readback("settled", {
+      dispatchedAt: iso(box.signed!.decidedAtMs - 1000), settledAt: iso(box.signed!.decidedAtMs + 1000) })));
+    expect(await readExecutionResult(back.effect, back.signed, owner.token, session.signal)).toBe("succeeded");
+  });
+});
+
 describe("copy", () => {
   it("has every key in all 14 locales, translated outside English", () => {
     const keys = Object.keys(EXECUTION_COPY_FOR_TESTS.en).sort();

@@ -32,6 +32,12 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     const { tenantId, userId, deviceId, keyId, sessionId, runId, approvalId, actionId, actionHash, nonce, expiresAtMs } = payload;
     const valid = () => live() && owner.token === token && phone.credential?.()?.deviceId === deviceId && phone.credential?.()?.keyId === keyId &&
       owner.userId === userId && owner.tenantId === tenantId && approvalId === id && expiresAtMs > Date.now();
+    // After the POST the decision is on the server. From then on the screen may no
+    // longer stop the read of its receipt: only account, token, pairing and identity
+    // may. The screen decides afterwards whether the outcome is shown.
+    const bound = () => phoneMatches(phone, owner) && phone.handle() === handle && owner.token === token &&
+      phone.credential?.()?.deviceId === deviceId && phone.credential?.()?.keyId === keyId &&
+      owner.userId === userId && owner.tenantId === tenantId && approvalId === id;
     if (!valid()) return false;
     const protocol = "braavo.signed-approval", version = 1, algorithm = "ES256";
     const input = JSON.stringify([protocol, version, algorithm, tenantId, userId, deviceId, keyId,
@@ -46,7 +52,7 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
       cache: "no-store", redirect: "error", expectedStatus: 200, skipAuthRefresh: true,
       headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
     });
-    if (!valid() || Object.keys(reply).length !== 4 || reply.success !== true ||
+    if (!bound() || Object.keys(reply).length !== 4 || reply.success !== true ||
         reply.actionHash !== actionHash || reply.approvalId !== id || reply.decision !== decision) return false;
 
     // Acknowledgement alone is insufficient. Read the immutable #700 projection
@@ -56,7 +62,7 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
       cache: "no-store", redirect: "error", expectedStatus: 200, skipAuthRefresh: true,
       headers: { "Cache-Control": "no-store" },
     }));
-    const ok = valid() && receipt?.decision === decision && receipt.decidedAtMs < expiresAtMs;
+    const ok = bound() && receipt?.decision === decision && receipt.decidedAtMs < expiresAtMs;
     // Only a verified receipt for this decision is handed on (ONY-01 result match).
     if (ok && receipt) onReceipt?.(Object.freeze({ decision, decidedAtMs: receipt.decidedAtMs }));
     return ok;
