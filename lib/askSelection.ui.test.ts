@@ -78,7 +78,7 @@ beforeEach(async () => {
 afterEach(() => { client.setApiRefreshHook(null); client.setAuthSessionAccessor(null); client.setOfflineModeAccessor(null); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function fixture() {
-  const nativeNames = ["View", "Text", "Pressable", "ScrollView", "TextInput", "KeyboardAvoidingView", "DrawerHost", "BackHeader", "BrandMascot", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "ReportOutputRow", "IconSend", "AskModelPicker", "Modal", "ActivityIndicator", "Button", "ShareDraftControl", "MicButton", "SpeakButton"];
+  const nativeNames = ["View", "Text", "Pressable", "ScrollView", "TextInput", "KeyboardAvoidingView", "DrawerHost", "BackHeader", "BrandMascot", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "ReportOutputRow", "IconSend", "AskModelPicker", "Modal", "ActivityIndicator", "Button", "ShareDraftControl", "DraftWorkflowStart", "MicButton", "SpeakButton"];
   const context = {
     ...Object.fromEntries(nativeNames.map(name => [name, name])), ...selection, AbortController,
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => (key: string) => key, useLocale: () => "en", useAuthGuard: () => ({ hydrated: true, token: "t" }),

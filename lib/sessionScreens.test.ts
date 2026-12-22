@@ -102,7 +102,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, initials,
     ...Object.fromEntries(["DrawerHost", "KeyboardAvoidingView", "BackHeader", "View", "Text", "BrandMascot", "ScrollView",
       "ReportOutputRow", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "TextInput", "Pressable", "IconSend", "MeshBackground", "TrustedDevices", "EmailVerifyBanner", "GlassCard",
-      "LinearGradient", "Icon", "Switch", "MoreRow", "Button", "AskModelPicker", "ShareDraftControl", "MicButton", "SpeakButton"].map(value => [value, value])),
+      "LinearGradient", "Icon", "Switch", "MoreRow", "Button", "AskModelPicker", "ShareDraftControl", "DraftWorkflowStart", "MicButton", "SpeakButton"].map(value => [value, value])),
   };
   runInNewContext(name === "ChatScreen" ? chatCode : settingsCode, context);
   const rerender = () => {
