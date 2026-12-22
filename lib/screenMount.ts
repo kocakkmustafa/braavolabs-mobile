@@ -124,8 +124,8 @@ export function mountScreen(root: () => React.ReactNode) {
       found.props.onPress();
       draw();
     },
-    /** Lets pending promises finish, then draws again. */
-    settle: async () => { for (let i = 0; i < 5; i++) { await new Promise(done => setImmediate(done)); draw(); } },
+    /** Lets pending promises and zero-delay timers finish, then draws again. */
+    settle: async () => { for (let i = 0; i < 6; i++) { await new Promise(done => setTimeout(done, 2)); draw(); } },
     unmount: () => { unmounted = true; instances.forEach(release); instances.clear(); },
   };
 }

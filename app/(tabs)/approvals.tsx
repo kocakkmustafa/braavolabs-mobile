@@ -27,13 +27,13 @@ import {
   type ApprovalCardKind,
   type ApprovalExpiry,
 } from "../../lib/decisionQueue";
-import { decisionConsequences } from "../../lib/decisionConsequences";
+import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
 import { ArtifactPreview } from "../../components/ArtifactPreview";
 import { ARTIFACT_PREVIEW, DECISION_QUEUE_V2, INBOX_OBSERVATIONS } from "../../lib/decisionQueueConfig";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
-import { currency } from "../../lib/format";
+import { smallCurrency } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
@@ -410,7 +410,7 @@ export default function ApprovalsScreen() {
         title={t("tab.approvals")}
         subtitle={
           tab === "needs_approval" && allPending.length > 0 && totalAmount(allPending) > 0
-            ? t("approvals.awaitingCall", { amount: currency(totalAmount(allPending)) })
+            ? t("approvals.awaitingCall", { amount: smallCurrency(totalAmount(allPending)) })
             : t("approvals.subtitle")
         }
       />
@@ -597,7 +597,7 @@ function RunCard({ run, receipt, onReceipt, outcome }: { run: InboxRun; outcome?
   const meta = [
     run.pipeline?.company?.name,
     outcome ? t("inbox.receipt.outcome", { value: outcome }) : null,
-    cost !== null ? t("inbox.cost", { value: currency(cost, 2) }) : null,
+    cost !== null ? t("inbox.cost", { value: smallCurrency(cost) }) : null,
     run.updatedAt ? t("inbox.updated", { value: timeAgo(run.updatedAt) }) : null,
   ].filter(Boolean).join(" · ");
   return (
@@ -638,7 +638,7 @@ function ReceiptPanel({ state }: { state: ReceiptState }) {
     const outcome = r.outcome === "COMPLETED" || r.outcome === "FAILED" || r.outcome === "CANCELLED" ? t(`inbox.state.${r.outcome}`) : t("status.unknown");
     const line = [
       t("inbox.receipt.outcome", { value: outcome }),
-      r.costUsd !== null && r.costUsd !== undefined ? t("inbox.cost", { value: currency(r.costUsd, 2) }) : null,
+      r.costUsd !== null && r.costUsd !== undefined ? t("inbox.cost", { value: smallCurrency(r.costUsd) }) : null,
       timeAgo(r.createdAt),
     ].filter(Boolean).join(" · ");
     body = (
@@ -929,7 +929,7 @@ function ApprovalCard({
               marginBottom: showActions ? 12 : 0,
             }}
           >
-            {currency(amount, 2)}
+            {smallCurrency(amount)}
           </Text>
         ) : showActions ? (
           <View style={{ height: 12 }} />
@@ -1040,30 +1040,6 @@ function ApprovalCard({
           </View>
         )}
       </View>
-    </View>
-  );
-}
-
-/** BRA-241 / MOB-08: "If you approve / If you reject" lines; an unknown outcome or amount is said as unknown, never as zero. */
-function ConsequencesBlock({ approval }: { approval: Approval }) {
-  const { colors } = useTheme();
-  const t = useT();
-  const c = decisionConsequences(approval);
-  if (!c) return null;
-  const rows: Array<[string, string]> = [
-    [t("approvals.consequence.ifApprove"), t(c.approve)],
-    [t("approvals.consequence.ifReject"), t(c.reject)],
-  ];
-  // A known amount is already the card's own amount line below; only an unknown one needs saying here.
-  if (c.amount?.kind === "unknown") rows.unshift([t("approvals.consequence.amount"), t("approvals.consequence.amountUnknown")]);
-  return (
-    <View style={{ marginTop: 10, gap: 4 }} testID="approval-consequences">
-      {rows.map(([label, value]) => (
-        <View key={label} accessible accessibilityLabel={`${label}: ${value}`}>
-          <Text style={{ fontSize: 11, color: colors.textFaint, fontFamily: "Inter_400Regular" }}>{label}</Text>
-          <Text style={{ fontSize: 12, lineHeight: 17, color: colors.textSecondary, fontFamily: "Inter_400Regular" }}>{value}</Text>
-        </View>
-      ))}
     </View>
   );
 }

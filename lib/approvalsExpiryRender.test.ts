@@ -58,7 +58,7 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
     DECISION_QUEUE_V2: opts.v2, NO_EXPIRY: { kind: "none" },
     setInterval: (_fn: unknown, ms: number) => { intervals.push(ms); return intervals.length; }, clearInterval: (id: number) => { cleared.push(id); },
     approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails,
-    currency: (n: number) => `$${n}`, timeAgo: () => "5m ago", radii: {},
+    smallCurrency: (n: number) => `$${n}`, timeAgo: () => "5m ago", radii: {},
     Text: "Text", View: "View", TextInput: "TextInput", Pressable: "Pressable",
     Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock",
   };
