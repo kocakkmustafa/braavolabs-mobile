@@ -78,10 +78,16 @@ export function shortComputerId(computerId: string): string | null {
   return UUID.test(computerId) ? computerId.slice(-12) : null;
 }
 
-/** Display label without control, bidi and zero-width characters, whitespace collapsed, 80 code points. A screen must still show the computed short id separately from this text. */
-function safeLabel(raw: string): string {
-  const clean = raw.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ").replace(/\s+/g, " ").trim();
-  return Array.from(clean).slice(0, 80).join("");
+/**
+ * Display label without control, bidi, zero-width and blank filler characters, whitespace collapsed, 80 code points.
+ * Empty when nothing readable is left, or when the text looks like a computer id (12 hex, also spaced out or full-width):
+ * a name must not pass for an id. A screen must still show the computed short id separately from this text.
+ */
+export function safeLabel(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const clean = raw.replace(/[\p{Cc}\p{Cf}\u2028\u2029\u115f\u1160\u2800\u3164\uffa0]/gu, " ").replace(/\s+/g, " ").trim();
+  const label = Array.from(clean).slice(0, 80).join("");
+  return /[\p{L}\p{N}]/u.test(label) && !/(?:[0-9a-f][\s\p{P}]*){12}/iu.test(label.normalize("NFKC")) ? label : "";
 }
 
 export function planCodeTask(input: CodeTaskInput): CodeTaskPlan {
@@ -114,7 +120,7 @@ export function checkTarget(list: readonly EnrolledComputer[] | null | undefined
   if (list.some((c) => c !== chosen && typeof c?.computerId === "string" && c.computerId.slice(-12).toLowerCase() === short)) {
     return no("target_ambiguous");
   }
-  const label = typeof chosen.label === "string" ? safeLabel(chosen.label) : "";
+  const label = safeLabel(chosen.label);
   if (!label) return no("target_malformed");
   return { ok: true, computerId: target, label, shortId: short };
 }

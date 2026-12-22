@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { URL } from "node:url";
+import { readFileSync, readdirSync } from "node:fs";
+import { URL, fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +8,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem
 import type { Pipeline, RunDetail } from "./api";
 import { LTR_TEXT } from "./bidi";
 import * as choiceLib from "./codeTaskChoice";
-import { NO_CHOICE, computerRows, confirmComputer, machineNotice, pickComputer, readChoice, type ComputerChoice } from "./codeTaskChoice";
+import { NO_CHOICE, computerRows, confirmComputer, machineNotice, pickComputer, readChoice, settleChoice, type ComputerChoice } from "./codeTaskChoice";
 import { CODE_TASK_COPY_FOR_TESTS, codeTaskCopy, codeTaskSpoken, type CodeTaskCopyKey } from "./codeTaskCopy";
 import { planCodeTask, type EnrolledComputer } from "./codeTaskDispatch";
 import { SUPPORTED_LOCALES, setLocale } from "./i18n";
@@ -44,6 +44,14 @@ describe("choice", () => {
     const confirmed = confirmComputer(pickComputer(NO_CHOICE, A), "aaaaaaaaaaaa");
     for (const list of [[laptop], [{ ...mac, revoked: true }, laptop], [], null]) expect(readChoice(list, confirmed)).toEqual({ kind: "gone" });
   });
+  it("must be confirmed again after the computer went missing and returned; an unread list changes nothing", () => {
+    const confirmed = confirmComputer(pickComputer(NO_CHOICE, A), "aaaaaaaaaaaa");
+    expect(settleChoice(two, confirmed)).toBe(confirmed);
+    expect(settleChoice(null, confirmed)).toBe(confirmed);
+    const settled = settleChoice([laptop], confirmed);
+    expect(readChoice([laptop], settled)).toEqual({ kind: "gone" });
+    expect(readChoice(two, settled)).toMatchObject({ kind: "picked", confirmed: false });
+  });
   it("feeds the gate: only a confirmed choice with a grant for that computer passes", () => {
     const pipeline = { id: "p1", companyId: "c1", company: { status: "ACTIVE" }, name: "t", steps: [] } as unknown as Pipeline;
     const plan = (c: ComputerChoice, granted: string | null) =>
@@ -66,10 +74,10 @@ describe("rows", () => {
   it("shows unusable entries as unusable instead of hiding them", () => {
     const clash = { computerId: "99999999-2222-4333-8444-aaaaaaaaaaaa", label: "x", revoked: false };
     expect(computerRows([mac, clash])!.map((r) => r.usable)).toEqual([false, false]);
-    expect(computerRows([{ ...mac, revoked: true }])).toEqual([{ usable: false, reason: "revoked", shortId: "aaaaaaaaaaaa" }]);
-    expect(computerRows([{ computerId: A, label: "x" }])).toEqual([{ usable: false, reason: "unsafe", shortId: "aaaaaaaaaaaa" }]);
-    expect(computerRows([null, { computerId: 5 }, { computerId: "x", label: "y", revoked: false }] as unknown as EnrolledComputer[]))
-      .toEqual(Array(3).fill({ usable: false, reason: "unsafe", shortId: null }));
+    expect(computerRows([{ ...mac, revoked: true }])).toEqual([{ usable: false, reason: "revoked", label: "Studio Mac", shortId: "aaaaaaaaaaaa" }]);
+    expect(computerRows([{ computerId: A, label: "x" }])).toEqual([{ usable: false, reason: "unsafe", label: "x", shortId: "aaaaaaaaaaaa" }]);
+    expect(computerRows([null, { computerId: 5 }, { computerId: "x", revoked: false }] as unknown as EnrolledComputer[]))
+      .toEqual(Array(3).fill({ usable: false, reason: "unsafe", label: "", shortId: null }));
   });
 });
 
@@ -96,7 +104,42 @@ describe("observed machine", () => {
     ["a malformed target", run(), "x", "r1", { kind: "unconfirmed" }],
     ["no run", null, A, "r1", { kind: "unconfirmed" }],
   ] as const)("%s", (_name, detail, target, id, expected) => {
-    expect(machineNotice(detail, target, id)).toEqual(expected);
+    expect(machineNotice(detail, target, id, true)).toEqual(expected);
+  });
+
+  const used = (computer: unknown, o: Record<string, unknown> = {}) => run({
+    status: "COMPLETED", executionHost: "unknown", executionAssignment: undefined,
+    steps: [{ id: "s0", status: "COMPLETED", startedAt: started, output: { executor: { computer } } }],
+    executorSettlement: { steps: [{ stepId: "s0", attempt: started, status: "succeeded" }], successVerified: true }, ...o,
+  });
+  const chosen = { kind: "lastMatch", shortId: "aaaaaaaaaaaa" }, unconfirmed = { kind: "unconfirmed" };
+  it.each([
+    ["finished on the chosen computer", used("aaaaaaaaaaaa"), chosen],
+    ["waiting for approval after a step on the chosen computer", used("aaaaaaaaaaaa", { status: "WAITING_APPROVAL" }), chosen],
+    ["finished on another computer", used("bbbbbbbbbbbb"), { kind: "lastOther", seenShortId: "bbbbbbbbbbbb" }],
+    ["an output without the server's settlement", used("aaaaaaaaaaaa", { executorSettlement: undefined }), unconfirmed],
+    ["a settlement of another step", used("aaaaaaaaaaaa", { executorSettlement: { steps: [{ stepId: "zz", status: "succeeded" }] } }), unconfirmed],
+    ["an unreadable settlement", used("aaaaaaaaaaaa", { executorSettlement: { steps: [], successVerified: false } }), unconfirmed],
+    ["an unknown effect", used("aaaaaaaaaaaa", { executorSettlement: { steps: [{ stepId: "s0", status: "unknown" }] } }), unconfirmed],
+    ["a second effect of the same step", used("aaaaaaaaaaaa", { executorSettlement: { steps: [{ stepId: "s0", status: "succeeded" }, { stepId: "s0", status: "failed" }] } }), unconfirmed],
+    ["an unreadable computer", used({ x: 1 }), unconfirmed],
+    ["a revoked computer while running", used("aaaaaaaaaaaa", { status: "RUNNING", executorState: "revoked" }), unconfirmed],
+  ] as const)("settled steps: %s", (_name, detail, expected) => {
+    expect(machineNotice(detail as RunDetail, A, "r1", false)).toEqual(expected);
+  });
+  it.each(["offline", "revoked", "unverified"])("a live run whose computer is %s is a warning, not waiting", (executorState) => {
+    expect(machineNotice(run({ executionHost: "unknown", executionAssignment: undefined, executorState }), A, "r1", true)).toEqual(unconfirmed);
+  });
+  it("a step that ran elsewhere outranks a current match", () => {
+    const mixed = run({
+      steps: [{ id: "s0", status: "COMPLETED", output: { executor: { computer: "bbbbbbbbbbbb" } } }, { id: "s1", status: "RUNNING", startedAt: started }],
+      executorSettlement: { steps: [{ stepId: "s0", status: "succeeded" }] },
+    });
+    expect(machineNotice(mixed, A, "r1", true)).toEqual({ kind: "lastOther", seenShortId: "bbbbbbbbbbbb" });
+  });
+  it("claims nothing about now once the observation's lease ran out", () => {
+    expect(machineNotice(run(), A, "r1", false)).toEqual(unconfirmed);
+    expect(machineNotice(run(), B, "r1", false)).toEqual(unconfirmed);
   });
 });
 
@@ -123,6 +166,7 @@ describe("copy, all shipped locales", () => {
   });
 });
 
+const announce = vi.fn();
 // Actual component JSX with inert native nodes, not a native layout or assistive technology test.
 type Node = { type: string; props: any; children: unknown[] };
 const nodes = (n: unknown): Node[] => Array.isArray(n) ? n.flatMap(nodes) : n && typeof n === "object" && "type" in n ? [n as Node, ...nodes((n as Node).children)] : [];
@@ -132,7 +176,7 @@ function component(name: "CodeTaskPicker" | "CodeTaskMachineLine") {
   const fn = source.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === name)!;
   const code = ts.transpileModule(fn.getText(source), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element" } }).outputText;
   return runInNewContext(`${code}\n${name};`, {
-    exports: {}, ...choiceLib, codeTaskCopy, codeTaskSpoken, LTR_TEXT, View: "View", Text: "Text", Pressable: "Pressable",
+    exports: {}, ...choiceLib, Platform: { OS: "ios" }, announceCommand: announce, codeTaskCopy, codeTaskSpoken, LTR_TEXT, View: "View", Text: "Text", Pressable: "Pressable",
     useTheme: () => ({ colors: getPalette("light") }),
     element: (type: string, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
   }) as (props: any) => Node;
@@ -161,7 +205,9 @@ describe("CodeTaskPicker", () => {
     expect(second.radios.map((r) => r.props.accessibilityState.checked)).toEqual([true, false]);
     expect(text(second.button)).toBe("aaaaaaaaaaaa");
     expect(second.button!.props.accessibilityLabel).toBe("Confirm Studio Mac, ID a a a a a a a a a a a a");
+    announce.mockClear();
     second.button!.props.onPress();
+    expect(announce).toHaveBeenCalledExactlyOnceWith("Confirmed: Studio Mac, ID a a a a a a a a a a a a");
     const confirmed = second.onChange.mock.calls[0][0];
     expect(confirmed).toEqual({ targetId: A, acknowledgedShortId: "aaaaaaaaaaaa" });
     const third = draw(two, confirmed);
@@ -174,6 +220,7 @@ describe("CodeTaskPicker", () => {
     p.radios[0].props.onPress();
     expect(p.onChange).not.toHaveBeenCalled();
     expect(p.shown).toContain("Access removed");
+    expect(p.radios[0].props.accessibilityLabel).toMatch(/^Studio Mac, Access removed, ID a a/);
   });
   it("shows a vanished choice as gone, never as confirmed", () => {
     const p = draw([laptop], { targetId: A, acknowledgedShortId: "aaaaaaaaaaaa" });
@@ -210,7 +257,7 @@ describe("CodeTaskMachineLine", () => {
     [A, run({ executionHost: "server" }), "alert", c.warning, "cloud server"],
     [A, run({ status: "COMPLETED" }), "alert", c.warning, "not confirmed"],
   ] as const)("%#: only a match reads as good", (targetId, detail, role, color, words) => {
-    const n = Line({ run: detail, targetId, runId: "r1" });
+    const n = Line({ run: detail, targetId, runId: "r1", live: true });
     expect(n.props.accessibilityRole).toBe(role);
     expect(n.props.style.color).toBe(color);
     expect(text(n)).toContain(words);
@@ -218,7 +265,12 @@ describe("CodeTaskMachineLine", () => {
 });
 
 it("is not mounted on any screen and makes no request", () => {
-  for (const screen of ["../app/workflows/[id].tsx", "../app/runs/[id].tsx"]) expect(readFileSync(new URL(screen, import.meta.url), "utf8")).not.toMatch(/codeTask|CodeTask/);
+  const own = new Set(["CodeTaskPicker.tsx", "CodeTaskMachineLine.tsx"]);
+  for (const dir of ["../app/", "../components/"]) {
+    const files = readdirSync(new URL(dir, import.meta.url), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && !own.has(f));
+    expect(files.length).toBeGreaterThan(10);
+    for (const f of files) expect(/codeTask(Choice|Copy|Dispatch)|CodeTask(Picker|MachineLine)/.test(readFileSync(`${fileURLToPath(new URL(dir, import.meta.url))}${f}`, "utf8")), f).toBe(false);
+  }
   for (const file of ["./codeTaskChoice.ts", "./codeTaskCopy.ts", "../components/CodeTaskPicker.tsx", "../components/CodeTaskMachineLine.tsx"]) {
     expect(readFileSync(new URL(file, import.meta.url), "utf8")).not.toMatch(/fetch\(|apiFetch|\bapi\.|import \{[^}]*\} from "[^"]*\/api"/);
   }
