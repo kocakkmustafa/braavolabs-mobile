@@ -342,6 +342,7 @@ const ptBR: Record<string, string> = {
   "chat.startPick": "Escolha um fluxo de trabalho. Nada começa até você tocar em Iniciar.",
   "chat.startConfirm": "“{name}” começa com o texto da caixa abaixo como entrada.",
   "chat.startNow": "Iniciar",
+  "chat.startUnconfirmed": "O início não foi confirmado. A execução pode existir: verifique as execuções recentes antes de iniciar de novo.",
   "chat.promptTooLong": "As perguntas podem conter até 4000 caracteres.",
   "chat.modelEffort": "Esforço de raciocínio",
   "chat.modelEffortDefault": "Padrão do provedor",

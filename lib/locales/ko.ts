@@ -342,6 +342,7 @@ const messages: Record<string, string> = {
   "chat.startPick": "워크플로를 선택하세요. 시작을 누르기 전에는 아무것도 시작되지 않습니다.",
   "chat.startConfirm": "“{name}”이(가) 아래 상자의 텍스트를 입력으로 시작합니다.",
   "chat.startNow": "시작",
+  "chat.startUnconfirmed": "시작이 확인되지 않았습니다. 이미 실행 중일 수 있으니 다시 시작하기 전에 최근 실행을 확인하세요.",
   "chat.promptTooLong": "질문은 최대 4000자까지 입력할 수 있습니다.",
   "chat.modelEffort": "추론 수준",
   "chat.modelEffortDefault": "제공업체 기본값",

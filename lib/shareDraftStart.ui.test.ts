@@ -43,7 +43,7 @@ import { useAppStore } from "./store";
 const SHARED = "Summarise the supplier offer";
 const PIPE = { id: "pipe-1", companyId: "co-1", name: "Offer review", description: null, steps: [{}], createdAt: "2026-01-01T00:00:00Z" };
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
-let server: { list: unknown; fresh: unknown; run: () => unknown };
+let server: { companies: unknown; list: unknown; fresh: unknown; run: () => unknown };
 let requests: { method: string; path: string; body: any }[];
 let screen: ReturnType<typeof mountScreen>;
 
@@ -60,13 +60,14 @@ beforeEach(async () => {
   useAppStore.getState().setAuth("token-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
   useAppStore.getState().setAiConsentAt("2026-01-01T00:00:00Z");
   useAppStore.getState().setChatMessages([]);
-  server = { list: [PIPE], fresh: { ...PIPE, company: { status: "ACTIVE" } }, run: () => reply({ id: "run-1", pipelineId: "pipe-1", workspaceId: "co-1" }, 201) };
+  server = { companies: [{ id: "co-1", name: "First" }, { id: "co-2", name: "Second" }], list: [PIPE], fresh: { ...PIPE, company: { status: "ACTIVE" } }, run: () => reply({ id: "run-1", pipelineId: "pipe-1", workspaceId: "co-1" }, 201) };
   requests = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
     const method = init.method ?? "GET";
     requests.push({ method, path, body: init.body ? JSON.parse(init.body) : undefined });
     if (method === "POST" && path === "/pipelines/pipe-1/run") return server.run();
+    if (path === "/companies") return reply(server.companies);
     if (path === "/pipelines") return reply(server.list);
     if (path === "/pipelines/pipe-1") return reply(server.fresh);
     return reply({ error: "unexpected" }, 500);
@@ -104,7 +105,7 @@ describe("shared draft to an explicit workflow start, SHARE_DRAFT on", () => {
 
     screen.press(t("chat.startNow"));
     await screen.settle();
-    expect(requests.map(r => `${r.method} ${r.path}`)).toEqual(["GET /pipelines", "GET /pipelines/pipe-1", "POST /pipelines/pipe-1/run"]);
+    expect(requests.map(r => `${r.method} ${r.path}`)).toEqual(["GET /pipelines", "GET /companies", "GET /pipelines/pipe-1", "POST /pipelines/pipe-1/run"]);
     expect(posts()[0].body).toEqual({ input: { source: "mobile/share-draft", untrustedGoal: SHARED } });
     expect(ui.push).toHaveBeenCalledExactlyOnceWith("/runs/run-1");
     expect(input().props.value).toBe("");
@@ -174,7 +175,45 @@ describe("shared draft to an explicit workflow start, SHARE_DRAFT on", () => {
     expect(posts()).toHaveLength(1);
     expect(ui.push).not.toHaveBeenCalled();
     expect(input().props.value).toBe(SHARED);
-    expect(screen.all().some(n => n.props.accessibilityRole === "alert")).toBe(true);
+    expect(screen.texts()).toContain(t("chat.startUnconfirmed"));
+  });
+
+  it("a reply lost after leaving the screen warns before a second start", async () => {
+    let lose = () => {};
+    server.run = () => new Promise((_, reject) => { lose = () => reject(new TypeError("Network request failed")); });
+    importShared();
+    await choose();
+    screen.press(t("chat.startNow"));
+    await screen.settle();
+    expect(posts()).toHaveLength(1);
+    [...ui.blur].forEach(cb => cb());
+    screen.all();
+    expect(screen.button(t("chat.startWorkflow"))).toBeUndefined(); // Still busy, not ready for another start.
+    lose();
+    await screen.settle();
+    expect(screen.texts()).toContain(t("chat.startUnconfirmed"));
+    expect(posts()).toHaveLength(1);
+    expect(ui.push).not.toHaveBeenCalled();
+  });
+
+  it("a clear refusal is not called unconfirmed", async () => {
+    server.run = () => reply({ error: "conflict" }, 409);
+    importShared();
+    await choose();
+    screen.press(t("chat.startNow"));
+    await screen.settle();
+    expect(screen.texts()).toContain(t("workflowDetail.companyConflict"));
+    expect(screen.texts()).not.toContain(t("chat.startUnconfirmed"));
+  });
+
+  it("workflows of several companies carry the company name", async () => {
+    server.list = [PIPE, { ...PIPE, id: "pipe-2", companyId: "co-2" }];
+    importShared();
+    screen.press(t("chat.startWorkflow"));
+    await screen.settle();
+    expect(screen.button("Offer review · First")).toBeDefined();
+    screen.press("Offer review · Second");
+    expect(screen.texts()).toContain(t("chat.startConfirm", { name: "Offer review · Second" }));
   });
 
   it("without AI consent the consent sheet opens and nothing is sent", async () => {
@@ -191,11 +230,9 @@ describe("shared draft to an explicit workflow start, SHARE_DRAFT on", () => {
     importShared();
     await choose();
     screen.button(t("chat.startNow"))!.props.onPress();
-    ui.focused = false;
-    [...ui.blur].forEach(cb => cb());
+    [...ui.blur].forEach(cb => cb()); // Away and back before the check answers.
     await screen.settle();
     expect(posts()).toEqual([]);
-    ui.focused = true;
     expect(screen.button(t("chat.startNow"))).toBeUndefined();
     expect(screen.button(t("chat.startWorkflow"))).toBeDefined();
   });
@@ -213,8 +250,8 @@ describe("shared draft to an explicit workflow start, SHARE_DRAFT on", () => {
   });
 });
 
-it.each(SUPPORTED_LOCALES)("%s has the four start texts, translated", locale => {
-  const keys = ["chat.startWorkflow", "chat.startPick", "chat.startConfirm", "chat.startNow"];
+it.each(SUPPORTED_LOCALES)("%s has the five start texts, translated", locale => {
+  const keys = ["chat.startWorkflow", "chat.startPick", "chat.startConfirm", "chat.startNow", "chat.startUnconfirmed"];
   setLocale("en", { persist: false });
   const en = keys.map(k => t(k));
   setLocale(locale, { persist: false });
