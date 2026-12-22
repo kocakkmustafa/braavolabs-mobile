@@ -210,6 +210,24 @@ describe("Ask for one company", () => {
     expect(last().body).toMatchObject({ prompt: "two", companyId: "co-1", conversationId: server.conversation });
   });
 
+  it("a lost conversation does not make the chosen model unavailable", async () => {
+    vi.stubEnv("EXPO_PUBLIC_CHAT_CONVERSATIONS", "1");
+    open();
+    await pickCompany();
+    screen.press(modelButton());
+    await screen.settle();
+    screen.press("OLLAMA · local");
+    screen.press(t("chat.modelApply"));
+    server.lostConversation = server.conversation;
+    await ask("one");
+    await screen.settle();
+    expect(screen.texts()).not.toContain(t("chat.modelUnsupported"));
+    server.lostConversation = null;
+    await ask("one");
+    await screen.settle();
+    expect(last().body).toMatchObject({ prompt: "one", selection: LOCAL, companyId: "co-1" });
+  });
+
   it("the company of one session is gone in the next", async () => {
     open();
     await pickCompany();

@@ -92,9 +92,8 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
   if (m === "POST" && /^\/runs\/[^\s/?#\\%]+\/stop$/.test(p)) return "infra";
   // SOH-09 d: switching a digest on or off and setting its cost limit generates nothing. This route and method only.
   if (m === "PATCH" && /^\/pipelines\/[^\s/?#\\%]+\/digest$/.test(p)) return "infra";
-  // MAL-08: the limit of a company, the settings of one agent and pausing a company generate nothing. These routes and methods only.
+  // MAL-08: the limit of a company and the settings of one agent generate nothing. These routes and methods only.
   if (m === "PATCH" && /^\/companies\/[^\s/?#\\%]+\/(budget|agents\/[^\s/?#\\%]+)$/.test(p)) return "infra";
-  if (m === "POST" && /^\/companies\/[^\s/?#\\%]+\/pause$/.test(p)) return "infra";
   // EKP-03: adding or removing one's own provider key generates nothing. This route and these methods only.
   if ((m === "PUT" || m === "DELETE") && /^\/member-provider-keys\/[A-Za-z0-9_-]+\/[A-Z]+$/.test(p)) return "infra";
   // Existing API contract: GET/HEAD are reads. Known AI paths above still win.

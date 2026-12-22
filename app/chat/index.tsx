@@ -255,6 +255,7 @@ export default function ChatScreen() {
         const companyGone = companyId !== undefined && e instanceof ApiError && e.status === 404
           && (!conversationId || await api.askModelOptions(token, { companyId }).then(() => false, err => err instanceof ApiError && err.status === 404));
         if (!isAuthSessionCurrent(session)) return;
+        const conversationLost = conversationId !== undefined && companyId !== undefined && !companyGone && e instanceof ApiError && e.status === 404;
         const refusal = companyRefusalText(e, companyId);
         if (conversationId && !companyGone && e instanceof ApiError && (e.status === 409 || e.status === 404 || e.status === 400)) setConv(null);
         const limitStop = isCompanyLimitStop(e, companyId);
@@ -266,7 +267,7 @@ export default function ChatScreen() {
             : companyGone ? t("askCompany.gone")
             : refusal ? t(refusal)
             : choice && e instanceof AskSelectionProtocolError ? t("chat.modelProtocol")
-            : choice && e instanceof ApiError && e.status === 404 ? t("chat.modelUnsupported")
+            : choice && !conversationLost && e instanceof ApiError && e.status === 404 ? t("chat.modelUnsupported")
             : choice && e instanceof ApiError && e.status === 400 ? t("chat.modelStale")
             : choice && e instanceof ApiError && e.status >= 500 ? t("chat.modelSelectedFailed")
             : chatErrorText(e instanceof ApiError ? { status: e.status, message: e.message } : null, {
@@ -281,7 +282,7 @@ export default function ChatScreen() {
           setMotionResult(response);
           if (choice || companyId) {
             setDraft(current => current.trim() ? current : prompt);
-            if (choice && !companyGone && e instanceof ApiError && e.status === 404) updateModels(state => ({ ...state, status: "unsupported" }));
+            if (choice && !companyGone && !conversationLost && e instanceof ApiError && e.status === 404) updateModels(state => ({ ...state, status: "unsupported" }));
             lostCompany = companyGone;
             rediscover = choice !== null && e instanceof ApiError && e.status === 400;
           }

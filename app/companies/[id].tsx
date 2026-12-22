@@ -14,7 +14,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
-import { api, type CompanyActivityItem, type Company, type Pipeline } from "../../lib/api";
+import { api, OfflineBlockedError, type CompanyActivityItem, type Company, type Pipeline } from "../../lib/api";
 import { describeAction, radii } from "../../lib/theme";
 import { initials } from "../../lib/format";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -117,7 +117,7 @@ export default function CompanyDetail() {
       setCompany((prev) => (prev ? { ...prev, status: updated.status } : prev));
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), errorMessage(e, t("companyDetail.updateStatusFailed")));
+      Alert.alert(t("common.error"), e instanceof OfflineBlockedError ? t("chat.errOfflineBlocked") : errorMessage(e, t("companyDetail.updateStatusFailed")));
     } finally {
       setActing(false);
     }

@@ -34,6 +34,7 @@ vi.mock("../components/CompanyActivityRow", () => ({ CompanyActivityRow: () => n
 vi.mock("../components/PipelineRow", () => ({ PipelineRow: () => null }));
 
 import CompanyDetail from "../app/companies/[id]";
+import { setOfflineModeAccessor } from "./api";
 import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
@@ -301,6 +302,25 @@ describe("choosing the model and the effort of an agent on the company screen", 
     screen.press(t("agentModel.review"));
     await approve();
     expect(server.agents[0]).toMatchObject({ model: "retired", reasoningEffort: null });
+  });
+
+  it("while new AI requests are blocked the choice is still written, and a pause names the setting that blocks it", async () => {
+    setOfflineModeAccessor(() => true);
+    try {
+      await open();
+      change("Researcher");
+      screen.press("model-b");
+      screen.press(t("agentModel.review"));
+      await approve();
+      expect(server.agents[0]!.model).toBe("model-b");
+      server.spent = 10;
+      await refresh();
+      screen.press(t("agentModel.pause"));
+      ui.alert.mock.calls.at(-1)![2][1].onPress();
+      await screen.settle();
+      expect(server.status).toBe("ACTIVE");
+      expect(ui.alert.mock.calls.at(-1)![1]).toBe(t("chat.errOfflineBlocked"));
+    } finally { setOfflineModeAccessor(() => false); }
   });
 
   it("a lost answer is decided from a fresh read", async () => {

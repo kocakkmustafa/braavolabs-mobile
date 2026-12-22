@@ -160,6 +160,7 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
     getPrimitiveLabel: presentation.getPrimitiveLabel,
     getAgentActivity: () => "Idle", radii: { lg: 16 }, api, Alert: { alert },
     Haptics: { notificationAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Warning: "warning", Error: "error" } },
+    OfflineBlockedError: class extends Error {},
     errorMessage: (_error: unknown, fallback: string) => fallback,
     ...Object.fromEntries(["View", "Text", "ScrollView", "RefreshControl", "MeshBackground", "BackHeader", "StatusDot", "Skeleton", "EmptyState", "GlassCard", "Pill", "SectionHead", "AgentCard", "ActivityNode", "Button", "PipelineRow", "ModelLimitsSection", "AgentModelSection", "LimitRaiseSection"].map(name => [name, name])),
   }) as () => Node;
