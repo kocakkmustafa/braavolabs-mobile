@@ -311,7 +311,7 @@ function WorkflowDetail({ id }: { id: string }) {
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
 
-  const { scrollRef, onScrollLayout, onScrollBeginDrag, section: digestSection } = useRevealAboveKeyboard();
+  const { scroll: digestScroll, section: digestSection } = useRevealAboveKeyboard();
   const [pipeline, setPipeline] = useState<Pipeline | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -511,9 +511,7 @@ function WorkflowDetail({ id }: { id: string }) {
       {/* The edge-to-edge window does not get shorter for the keyboard on Android; iOS stays as it was. */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
       <ScrollView
-        ref={scrollRef}
-        onLayout={onScrollLayout}
-        onScrollBeginDrag={onScrollBeginDrag}
+        {...digestScroll}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
         refreshControl={

@@ -34,7 +34,7 @@ export default function LoginScreen() {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   const t = useT();
-  const { scrollRef, onScrollLayout, onScrollBeginDrag, section: formSection } = useRevealAboveKeyboard();
+  const { scroll: formScroll, section: formSection } = useRevealAboveKeyboard();
   const router = useRouter();
   const setAuth = useAppStore((s) => s.setAuth);
   const mounted = useRef(true);
@@ -138,9 +138,7 @@ export default function LoginScreen() {
         behavior="padding"
       >
         <ScrollView
-          ref={scrollRef}
-          onLayout={onScrollLayout}
-          onScrollBeginDrag={onScrollBeginDrag}
+          {...formScroll}
           contentContainerStyle={{
             flexGrow: 1,
             justifyContent: "center",

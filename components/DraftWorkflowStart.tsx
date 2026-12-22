@@ -263,7 +263,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   if (!android) return <View style={box} testID="draft-workflow-start">{content}</View>;
   // The control is the only part of the composer that may get shorter (app/chat/index.tsx): what does not fit is scrolled to.
   return (
-    <ScrollView ref={boxRef} testID="draft-workflow-start" keyboardShouldPersistTaps="handled" contentContainerStyle={box}
+    <ScrollView cssInterop={false} ref={boxRef} testID="draft-workflow-start" keyboardShouldPersistTaps="handled" contentContainerStyle={box}
       style={{ flexGrow: 0, flexShrink: 1, maxHeight: keyboard ? 176 : undefined }}>
       {content}
     </ScrollView>

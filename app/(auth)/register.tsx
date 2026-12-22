@@ -31,7 +31,7 @@ import { useT, messageForApiStatus } from "../../lib/i18n";
 export default function RegisterScreen() {
   const { colors } = useTheme();
   const t = useT();
-  const { scrollRef, onScrollLayout, onScrollBeginDrag, section: formSection } = useRevealAboveKeyboard();
+  const { scroll: formScroll, section: formSection } = useRevealAboveKeyboard();
   const router = useRouter();
   const setAuth = useAppStore((s) => s.setAuth);
   const mounted = useRef(true);
@@ -175,9 +175,7 @@ export default function RegisterScreen() {
         behavior="padding"
       >
         <ScrollView
-          ref={scrollRef}
-          onLayout={onScrollLayout}
-          onScrollBeginDrag={onScrollBeginDrag}
+          {...formScroll}
           contentContainerStyle={{
             flexGrow: 1,
             justifyContent: "center",

@@ -29,7 +29,7 @@ it("the workflow page avoids the keyboard on Android only", () => {
   expect(src).toMatch(/<View \{\.\.\.digestSection\}>\s*<DigestCard/);
 });
 
-const WIRED = /<ScrollView\s+ref=\{scrollRef\}\s+onLayout=\{onScrollLayout\}\s+onScrollBeginDrag=\{onScrollBeginDrag\}/;
+const WIRED = /<ScrollView\s+\{\.\.\.(form|digest)Scroll\}/;
 it("the workflow page's scroll view is the one that moves", () => {
   expect(readFileSync("app/workflows/[id].tsx", "utf8")).toMatch(WIRED);
 });
@@ -70,21 +70,23 @@ function androidScroll(content: number, fieldBottom: number) {
 }
 
 describe("useRevealAboveKeyboard", () => {
-  const content = {};
+  const section = {};
   let hook: ReturnType<typeof useRevealAboveKeyboard>, screen: ReturnType<typeof mountScreen>;
   let native: ReturnType<typeof androidScroll>, scrollTo: ReturnType<typeof vi.fn>;
   const layout = (height: number, y = 0) => ({ nativeEvent: { layout: { x: 0, y, width: 390, height } } }) as any;
-  const input = (top: number) => ({ measureLayout: (to: unknown, done: (x: number, y: number) => void) => { expect(to).toBe(content); done(0, top); } });
+  /** A field at `top` in the content; the section starts at 180 and the field is measured against it. */
+  const input = (top: number) => ({ measureLayout: (to: unknown, done: (x: number, y: number) => void) => { expect(to).toBe(section); done(0, top - 180); } });
   /** The order on the device: JS hears of the new height, its commands run, the height is mounted. */
-  const resize = (height: number) => { hook.onScrollLayout(layout(height)); native.run(16); native.mount(height); };
+  const resize = (height: number) => { hook.scroll.onLayout(layout(height)); native.run(16); native.mount(height); };
   beforeEach(() => {
     vi.useFakeTimers();
     ui.os = "android"; ui.visible = false; ui.input = input(300); // The field: 300 to 340.
     native = androidScroll(900, 340);
     scrollTo = vi.fn(native.scrollTo);
     screen = mountScreen(() => createElement(function Probe() { hook = useRevealAboveKeyboard(); return null; }));
-    hook.scrollRef.current = { scrollTo, getInnerViewRef: () => content } as any;
-    hook.onScrollLayout(layout(600));
+    hook.scroll.ref.current = { scrollTo } as any;
+    hook.section.ref.current = section as any;
+    hook.scroll.onLayout(layout(600));
     hook.section.onLayout(layout(240, 180)); // Lower edge at 420.
   });
   afterEach(() => { screen.unmount(); vi.useRealTimers(); });
@@ -106,7 +108,7 @@ describe("useRevealAboveKeyboard", () => {
   });
   it("still ends right when the height is mounted late", () => {
     hook.section.onFocus();
-    hook.onScrollLayout(layout(300));
+    hook.scroll.onLayout(layout(300));
     native.run(250);
     native.mount(300);
     native.run(1000);
@@ -130,19 +132,19 @@ describe("useRevealAboveKeyboard", () => {
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 190 - 24, animated: true });
   });
   it("moves nothing for another field, a section that fits, or a closing keyboard", () => {
-    hook.onScrollLayout(layout(300));
+    hook.scroll.onLayout(layout(300));
     hook.section.onFocus();
     hook.section.onBlur();
-    hook.onScrollLayout(layout(290));
+    hook.scroll.onLayout(layout(290));
     native.run(1000);
     hook.section.onFocus();
-    hook.onScrollLayout(layout(600));
-    hook.onScrollLayout(layout(450));
+    hook.scroll.onLayout(layout(600));
+    hook.scroll.onLayout(layout(450));
     native.run(1000);
     expect(scrollTo).not.toHaveBeenCalled();
   });
   it("moves when the keyboard is open already", () => {
-    hook.onScrollLayout(layout(300));
+    hook.scroll.onLayout(layout(300));
     ui.visible = true;
     hook.section.onFocus();
     native.run(1000);
@@ -152,8 +154,8 @@ describe("useRevealAboveKeyboard", () => {
     hook.section.onFocus();
     resize(300);
     if (how === "blur") hook.section.onBlur();
-    else if (how === "a closing keyboard") hook.onScrollLayout(layout(400));
-    else if (how === "scrolling by hand") hook.onScrollBeginDrag();
+    else if (how === "a closing keyboard") hook.scroll.onLayout(layout(400));
+    else if (how === "scrolling by hand") hook.scroll.onScrollBeginDrag();
     else screen.unmount();
     native.run(1000);
     expect(scrollTo).not.toHaveBeenCalled();
