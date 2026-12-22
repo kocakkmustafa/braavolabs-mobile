@@ -5,18 +5,21 @@ import { useT } from "../lib/i18n";
 import { currency } from "../lib/format";
 import { useTheme } from "../lib/useTheme";
 import {
-  canEditDigest, isStaleRead, parseCeilingInput, readDigestState, saveDigest, type DigestState, type SaveResult,
+  canEditDigest, hasDigestRoute, isStaleRead, parseCeilingInput, readDigestState, saveDigest, type DigestState, type SaveResult,
 } from "../lib/digestControl";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { Toggle } from "./Toggle";
 
+// Set by the first server that has the digest route; until then every card asks before it offers the controls.
+let routeSeen = false;
+
 /**
  * SOH-09 d: scheduled digest on/off and cost limit. Owner and admin see the controls, everyone
  * else only the state. What is shown after a save is what the server reads back, not what was typed.
- * A server without the route (404) hides the control.
+ * A server without the route (404) hides the card; the controls wait for that answer.
  */
-export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipeline; token: string; /** When the read that produced `pipeline` was started (ms). */ readStartedAt: number }) {
+export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipeline; token: string; /** When the read that produced `pipeline` was started (performance.now()). */ readStartedAt: number }) {
   const { colors } = useTheme();
   const t = useT();
   const [state, setState] = useState<DigestState>(() => readDigestState(pipeline));
@@ -26,6 +29,7 @@ export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipel
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
+  const [routeKnown, setRouteKnown] = useState(routeSeen);
   const alive = useRef(true);
   const inFlight = useRef(false);
   const lastSaveEnd = useRef(0);
@@ -54,11 +58,22 @@ export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipel
     setText(next.kind === "on" && next.maxCostUsd !== null ? String(next.maxCostUsd) : "");
   }, []);
 
-  if (hidden || state.kind === "unknown") return null;
   const scheduled = (pipeline.trigger ?? "").toUpperCase() === "SCHEDULED";
+  const editable = canEditDigest(role) && scheduled && state.kind !== "unknown";
+  useEffect(() => {
+    // Only who may edit asks: the server logs every refused permission.
+    if (!editable || routeKnown) return;
+    let live = true;
+    void hasDigestRoute(() => api.probePipelineDigest(token, pipeline.id)).then((has) => {
+      if (!live) return;
+      if (has) { routeSeen = true; setRouteKnown(true); } else setHidden(true);
+    });
+    return () => { live = false; };
+  }, [editable, routeKnown, token, pipeline.id]);
+
+  if (hidden || state.kind === "unknown") return null;
   // Only a scheduled job can be a digest: no card on one that is not (and is not marked), a plain note on a marked one.
   if (!scheduled && state.kind !== "on") return null;
-  const editable = canEditDigest(role) && scheduled;
 
   const describe = (s: DigestState): string => {
     if (s.kind === "off") return t("digest.stateOff");
@@ -79,7 +94,7 @@ export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipel
       pipeline.id, { enabled, maxCostUsd: ceiling },
     );
     inFlight.current = false;
-    lastSaveEnd.current = Date.now();
+    lastSaveEnd.current = performance.now();
     if (!alive.current) return;
     setBusy(false);
     if (result.kind === "noRoute") { setHidden(true); return; }
@@ -95,7 +110,7 @@ export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipel
         {t("digest.title")}
       </Text>
       <Text style={{ color: colors.textSecondary, fontFamily: "Inter_400Regular", fontSize: 13 }}>{describe(state)}</Text>
-      {editable ? (
+      {editable ? routeKnown && (
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <Text style={{ color: colors.textPrimary, fontSize: 13, flexShrink: 1 }}>{t("digest.toggle")}</Text>

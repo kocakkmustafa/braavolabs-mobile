@@ -363,7 +363,7 @@ function WorkflowDetail({ id }: { id: string }) {
   const load = useCallback(async () => {
     if (!token || !id) return;
     const ticket = sequence.next();
-    const startedAt = Date.now();
+    const startedAt = performance.now(); // not the wall clock: it can be set back
     try {
       const p = await api.getPipeline(token, id);
       if (!sequence.isLatest(ticket)) return;

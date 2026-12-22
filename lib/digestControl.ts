@@ -9,6 +9,7 @@ import { parseUsdInput } from "./limitDecision";
  *  - "saved" needs a clear 200 in the documented shape AND a read-back that equals what was asked.
  *    Anything else (lost answer, 5xx, odd body, failed or different read-back) is "unsure".
  *  - A 404 that is not "Pipeline not found" means the server has no such route: the control is hidden.
+ *    The card asks once (hasDigestRoute) before it offers the control.
  *  - Odd stored data never throws: a config that is not an object is "off" (as the server reads it),
  *    a malformed marker is "unreadable", a missing config is "unknown" (nothing is shown).
  */
@@ -147,7 +148,19 @@ export async function saveDigest(port: DigestPort, pipelineId: string, ask: Dige
   return stateMatches(state, ask) ? { kind: "saved", state } : { kind: "unsure", reason: "differs", state };
 }
 
-/** A read that started at or before the end of the last save may predate it; only later reads are trusted. */
+/**
+ * Does the server have the digest route? The probe is the setter with an empty body: a server with
+ * the route refuses it before it reads or writes anything, a server without it answers a plain 404.
+ * Only that 404 says no. An unclear answer leaves the control, and saving then stays honest.
+ */
+export async function hasDigestRoute(probe: () => Promise<unknown>): Promise<boolean> {
+  try { await probe(); return true; } catch (err) { return classifyDigestError(err).kind !== "noRoute"; }
+}
+
+/**
+ * A read that started at or before the end of the last save may predate it; only later reads are trusted.
+ * Both times come from performance.now(): the wall clock can be set back while the screen is open.
+ */
 export function isStaleRead(readStartedAt: number, lastSaveEnd: number): boolean {
   return !(readStartedAt > lastSaveEnd);
 }
