@@ -32,13 +32,11 @@ export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipel
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     let live = true;
-    api.me(token).then((me) => { if (live) setRole(me.role); }).catch(() => { if (live) setRole(null); });
+    api.me(token).then((me) => { if (live) setRole(typeof me.role === "string" && me.role !== "" ? me.role : null); }).catch(() => { if (live) setRole(null); });
     return () => { live = false; };
   }, [token]);
 
   const config = pipeline.config;
-  const latestConfig = useRef(config);
-  latestConfig.current = config;
   useEffect(() => {
     // A refresh that lands while a save is running is ignored: the save ends with its own server read.
     if (inFlight.current) return;
@@ -85,8 +83,7 @@ export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipel
     if (!alive.current) return;
     setBusy(false);
     if (result.kind === "noRoute") { setHidden(true); return; }
-    // No read-back: fall back to the newest state the screen itself loaded.
-    adopt(result.state ?? readDigestState({ config: latestConfig.current }));
+    if (result.state) adopt(result.state); // no read-back: keep what is shown (a refused read may predate the last save)
     if (result.kind === "saved") setNotice(t("digest.saved", { state: describe(result.state) }));
     else if (result.kind === "refused") setNotice(t(result.key));
     else setNotice(t(result.state ? "digest.err.unsure" : "digest.err.unsureNoRead"));
