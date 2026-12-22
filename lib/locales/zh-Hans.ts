@@ -295,6 +295,8 @@ const messages: Record<string, string> = {
   "pair.phoneVerify": "验证密码以接收审批通知",
   "pair.phoneActive": "手机会话最长有效 5 分钟。仍需配对。",
   "pair.reviewOnly": "仅记录审核决定，不会执行任何操作。",
+  "pair.siteOnce": "你电脑上的一个代理请求读取 {site} 一次。",
+  "pair.siteTask": "你电脑上的一个代理请求在此任务结束前（最长 24 小时）读取 {site} 的页面。你可以随时在电脑上终止。",
   "pair.enroll": "已在电脑上批准。注册手机",
   "pair.enrolled": "手机已在本次会话中注册",
   "pair.prepare": "准备手机安全密钥",

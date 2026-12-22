@@ -295,6 +295,8 @@ const messages: Record<string, string> = {
   "pair.phoneVerify": "Verifikasi kata sandi untuk notifikasi persetujuan",
   "pair.phoneActive": "Sesi ponsel aktif hingga 5 menit. Pemasangan masih diperlukan.",
   "pair.reviewOnly": "Hanya keputusan Anda yang dicatat. Tidak ada tindakan yang dijalankan.",
+  "pair.siteOnce": "Agen di komputermu meminta izin membaca {site} satu kali.",
+  "pair.siteTask": "Agen di komputermu meminta izin membaca halaman {site} sampai tugas ini selesai, paling lama 24 jam. Kamu bisa mengakhirinya di komputer kapan saja.",
   "pair.enroll": "Saya sudah menyetujui di komputer. Daftarkan ponsel",
   "pair.enrolled": "Ponsel terdaftar untuk sesi ini",
   "pair.prepare": "Siapkan kunci ponsel aman",
