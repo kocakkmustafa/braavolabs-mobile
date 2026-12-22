@@ -106,12 +106,12 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             pin.rejected = true;
             return revoke();
           }
+          setComputer(review.computer ?? null);
           setChange(review.text);
           // OFF by default. Asked here, not at Stop: a host end revokes the delivery.
           void holdStop(review.delivery, owner, phone);
           setExecutesOnce(!!review.execution);
           setSite(review.site ?? null);
-          setComputer(review.computer ?? null);
           if (phone.confirmDecision && review.decide) setAction({
             async submit(choice) {
               const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&

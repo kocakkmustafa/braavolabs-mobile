@@ -1,7 +1,7 @@
 import { parseAuditReceipt } from "./auditReceipt";
 import { apiFetch, type AuthSessionSnapshot } from "./api";
-import { SHOWS } from "./computerReview";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
+import { SHOWS } from "./computerReview";
 
 export type Choice = "APPROVED" | "REJECTED";
 export type VerifiedFields = Readonly<{
