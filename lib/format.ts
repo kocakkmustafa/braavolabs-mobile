@@ -34,6 +34,15 @@ export function currency(value: number | string | null | undefined, fractionDigi
   return formattedNumber(number, { style: "currency", currency: "USD", minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }, `USD ${number.toFixed(fractionDigits)}`);
 }
 
+/** Two decimals, and more for an amount under one cent: it is never shown as $0.00. */
+export function smallCurrency(value: number | string | null | undefined): string {
+  const number = Math.abs(knownNumber(value) ?? 0);
+  if (number === 0 || number >= 0.01) return currency(value, 2);
+  // The first two digits that are not zero (0.0042 -> 4 decimals), within what Intl accepts.
+  const digits = Math.min(20, Math.ceil(-Math.log10(number)) + 1);
+  return formattedNumber(Number(value), { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: digits }, `USD ${Number(value).toFixed(digits)}`);
+}
+
 export function percent(ratio: number | string | null | undefined, fractionDigits = 0): string {
   const number = knownNumber(ratio);
   if (number === null) return "—";

@@ -59,7 +59,7 @@ function fixture(status: unknown, opts: { locale?: Locale; consent?: string | nu
   const api = { getPipeline: vi.fn(async () => pipeline), pipelineCostEstimate: vi.fn(), triggerRun: vi.fn(async (..._args: Parameters<typeof realApi.triggerRun>) => ({ id: "r" })) };
   const fallback = vi.fn(withOfflineFallback<unknown>);
   const render = runInNewContext(`${compiled}\nWorkflowDetail;`, {
-    exports: {}, Fragment: "Fragment", RUN_COST_CONSENT_PHONE: false, RunCostConsentSheet: "RunCostConsentSheet", LaunchBudgetField: "LaunchBudgetField", parseBudgetInput,
+    exports: {}, performance, setTimeout: vi.fn(), Fragment: "Fragment", RUN_COST_CONSENT_PHONE: false, RunCostConsentSheet: "RunCostConsentSheet", LaunchBudgetField: "LaunchBudgetField", parseBudgetInput,
     approveOffer: () => null, buildOffer: () => null, checkApproval: () => "mismatch", limitChanged: () => "same", parseQuoteReply: () => null,
     runCostCopy: (k: string) => k, ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey, createSequence, detailFailure, detailView, showStaleNotice,
     useRef: (v: unknown) => refs[refIndex++] ??= { current: v },
@@ -355,4 +355,14 @@ describe("manual workflow lifecycle guards", () => {
     expect(cancelled.notification).not.toHaveBeenCalled();
     expect(cancelled.state[3]).toBe(false);
   });
+});
+
+it("SOH-09: the digest card gets the start of the read on the monotonic clock its save order uses", async () => {
+  const f = fixture("ACTIVE");
+  const refresh = f.nodes.find(n => n.type === "ScrollView")!.props.refreshControl as Node;
+  const before = performance.now();
+  await (refresh.props.onRefresh as () => Promise<void>)();
+  const at = f.rerender().find(n => n.type === "DigestCard")!.props.readStartedAt as number;
+  expect(at).toBeGreaterThanOrEqual(before);
+  expect(at).toBeLessThanOrEqual(performance.now());
 });

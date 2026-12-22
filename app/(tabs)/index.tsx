@@ -30,7 +30,7 @@ import {
   type UserMe,
 } from "../../lib/api";
 import { radii } from "../../lib/theme";
-import { currency } from "../../lib/format";
+import { currency, smallCurrency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { timeAgo } from "../../lib/timeAgo";
 import { useT, errorMessage } from "../../lib/i18n";
@@ -48,6 +48,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { StatusDot } from "../../components/StatusDot";
 import { Button } from "../../components/Button";
+import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { Icon } from "../../components/Icon";
 import { initials } from "../../lib/format";
 import { approvalAmount } from "../../lib/inboxModel";
@@ -336,6 +337,8 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expiryKey = n
           {t(expiryKey)}
         </Text>
       ) : null}
+      {/* MOB-08 (DECISION_QUEUE_V2): what approve and deny will do, before the choice. */}
+      {DECISION_QUEUE_V2 && kind === "decide" && approval.status === "PENDING" ? <ConsequencesBlock approval={approval} /> : null}
       {/* amount */}
       {approvalAmount(approval) !== null ? (
         <Text
@@ -349,7 +352,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expiryKey = n
             letterSpacing: 0,
           }}
         >
-          {currency(approvalAmount(approval), 2)}
+          {smallCurrency(approvalAmount(approval))}
         </Text>
       ) : (
         <View style={{ height: 12 }} />
