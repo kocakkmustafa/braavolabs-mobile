@@ -147,7 +147,7 @@ public final class PhoneKeyPackage implements ReactPackage {
                 new Handler(Looper.getMainLooper()).postDelayed(() -> stop(ticket, input, title, cancel, result, tries - 1), 100);
                 return;
             }
-            authorize(ticket, input, title, cancel, result, () -> finished && StopInput.valid(input, scope, id));
+            authorize(ticket, input, title, cancel, result, () -> finished && StopInput.valid(input, scope, id, System.currentTimeMillis()));
         }
 
         private void authorize(String ticket, String input, String title, String cancel, Callback result,

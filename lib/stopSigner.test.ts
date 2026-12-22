@@ -39,10 +39,13 @@ it("keeps the native Stop patterns identical and exports the operation on both p
   const body = stopTail.source.slice(1, -1);
   const swift = read("PhoneKey.swift");
   const operation = swift.slice(swift.indexOf("func signStop("), swift.indexOf("private func authorize("));
-  expect(operation.match(/wholeMatch\(of: #\/(.*)\/#\)/)?.[1]).toBe(body);
+  expect(operation.match(/wholeMatch\(of: #\/(.*?)\/#\)/)?.[1]).toBe(body);
   expect(operation).toContain('"[\\"braavo.signed-stop\\",1,\\"ES256\\",\\(scope),\\"phone:\\(id)\\",\\"key:\\(id)\\","');
   const java = read("StopInput.java").match(/static final String TAIL = "(.*)";/);
   expect(java?.[1].replace(/\\(["\\])/g, "$1")).toBe(body);
+  // Both natives also bound the window themselves.
+  expect(operation).toContain("expires > now, expires <= now + 120_000");
+  expect(read("StopInput.java")).toContain("expires > nowMs && expires <= nowMs + 120_000");
   expect(read("PhoneKey.m")).toContain("RCT_EXTERN_METHOD(signStop:(NSString *)ticket input:(NSString *)input");
   expect(read("PhoneKeyPackage.java")).toContain("@ReactMethod public synchronized void signStop(");
 });

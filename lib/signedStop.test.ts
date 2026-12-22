@@ -134,14 +134,14 @@ it.each(["cancelled", "malformed", "revoked", "expired"])("sends nothing when si
   expect(send).toHaveBeenCalledTimes(1);
 });
 
-it.each([400, 401, 403, 404, 429])("reports a refusal %i as not recorded", async status => {
+it.each([400, 401, 403, 429])("reports a refusal %i as not recorded", async status => {
   const record = await held();
   reply({ error: "Not found" }, status);
   expect(await record()).toBe("failed");
   expect(send).toHaveBeenCalledTimes(2);
 });
 
-it.each([408, 500, 503, 201])("reports status %i as unknown and never retries", async status => {
+it.each([404, 408, 500, 503, 201])("reports status %i as unknown and never retries", async status => {
   const record = await held();
   reply({ recorded: true, receipt: receipt() }, status);
   expect(await record()).toBe("unknown");

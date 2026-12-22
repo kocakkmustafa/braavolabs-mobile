@@ -11,7 +11,7 @@ export function signedStopEnabled(): boolean {
 // The record of who asked for Stop. It never stops a run and says nothing about
 // the run: the ordinary Stop is sent first and never waits for any of this.
 //   recorded: the server returned a valid receipt for this attempt.
-//   failed: nothing was signed or sent, or the server refused it.
+//   failed: nothing was signed or sent, or it was refused before the claim.
 //   unknown: it was sent and the outcome cannot be read back.
 export type StopRecord = "recorded" | "failed" | "unknown";
 
@@ -118,8 +118,10 @@ export function heldStop(runId: string, owner: AuthSessionSnapshot, phone: Phone
       sent = true;
       return recorded(await reply, payload.expiresAtMs) ? "recorded" : "unknown";
     } catch (e) {
-      // The contract's refusals write nothing. 503, a timeout, a lost or odd reply may have.
-      const refused = e instanceof OfflineBlockedError || (e instanceof ApiError && [400, 401, 403, 404, 429].includes(e.status));
+      // Refusals before the claim write nothing. 404 also answers a replay, which the HTTP
+      // stack can cause by resending after a lost connection, so it proves nothing. Nor do
+      // 503, a timeout, or a lost or odd reply.
+      const refused = e instanceof OfflineBlockedError || (e instanceof ApiError && [400, 401, 403, 429].includes(e.status));
       return sent && !refused ? "unknown" : "failed";
     }
   };

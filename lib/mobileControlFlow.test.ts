@@ -60,7 +60,7 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
-function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; diagnosis?: boolean } = {}) {
+function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: unknown[]) => unknown; diagnosis?: boolean } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
@@ -135,7 +135,7 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
     },
     runSpend, observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
     computerLocation, RUN_LOCATION: opts.location ?? false,
-    phoneMatches, useApprovalPhone: () => opts.phone ?? null, heldStop: () => opts.record ?? null,
+    phoneMatches, useApprovalPhone: () => opts.phone ?? null, heldStop: opts.held ?? (() => opts.record ?? null),
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
@@ -781,8 +781,34 @@ describe("server-run stop source flow", () => {
     fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
     await confirmation(f).onPress();
     expect(f.alert).toHaveBeenLastCalledWith(t("common.error"), t("common.networkError"));
+    expect(f.rerender().some(n => n.children.includes(t("signedStop.recorded")))).toBe(true);
     expect(stopButton(f)?.props.loading).toBe(false);
     expect(f.announce).not.toHaveBeenCalledWith(t("status.cancelled"));
+  });
+
+  it.each(["blur", "unmount", "route", "account", "access"])("handles a record that settles after %s", async change => {
+    let finish!: (value: string) => void;
+    const phone = { signal: new AbortController().signal } as PhoneSession;
+    const held = vi.fn(() => () => new Promise<string>(resolve => { finish = resolve; }));
+    const f = fixture("run", { held, phone });
+    const shows = (key: string) => f.rerender().some(n => n.type === "Text" && n.children.includes(t("signedStop." + key)));
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    expect(held).toHaveBeenCalledExactlyOnceWith("fixture-session", f.session, phone);
+    fetcher.mockResolvedValueOnce(ok({ success: true, status: "CANCELLED" }));
+    await confirmation(f).onPress();
+    f.announce.mockClear();
+    if (change === "blur") f.navigation.blur();
+    if (change === "unmount") f.unmount();
+    if (change === "route") f.currentScope.current = "scope-B";
+    if (change === "account") f.session.generation++;
+    if (change === "access") { fetcher.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) }); await f.load(); }
+    finish("unknown"); await Promise.resolve(); await Promise.resolve();
+    // A lost run or a blurred screen still gets the honest outcome; another screen or account never does.
+    const kept = change === "blur" || change === "access";
+    expect(shows("unknown")).toBe(kept);
+    expect(shows("signing")).toBe(!kept);
+    expect(f.announce).toHaveBeenCalledTimes(change === "access" ? 1 : 0);
   });
 
   it("shows no signature text without a held delivery", async () => {

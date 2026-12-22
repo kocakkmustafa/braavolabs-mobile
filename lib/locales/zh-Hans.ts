@@ -610,7 +610,7 @@ const messages: Record<string, string> = {
   "runDetail.stopTitle": "停止此运行？",
   "runDetail.stopBody": "运行将被取消。已在进行的工作可能仍会完成，已产生的费用仍会保留。",
   "runDetail.stopFailed": "无法停止运行。",
-  "signedStop.prompt": "此手机还会请你为该请求的记录签名。停止操作不会等待签名。",
+  "signedStop.prompt": "此手机还会请您为该请求的记录签名。停止操作不会等待签名。",
   "signedStop.sign": "签署停止请求",
   "signedStop.signing": "正在签署停止请求的记录…",
   "signedStop.recorded": "已保存停止请求的签名记录。这并不确认运行已停止。",
