@@ -505,6 +505,7 @@ function WorkflowDetail({ id }: { id: string }) {
 
       <RunCostConsentSheet offer={costOffer} onApprove={() => answerCost(true)} onCancel={() => answerCost(false)} />
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
         refreshControl={
           <RefreshControl
