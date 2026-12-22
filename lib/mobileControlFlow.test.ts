@@ -98,7 +98,8 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
     return { remove: () => changes.delete(fn) };
   } };
   const render = runInNewContext((opts.timed ? compiled.poll + "\n" : "") + compiled[screen], {
-    AbortController, setTimeout, clearTimeout,
+    // Without Date the new context has its own real clock: it runs on under vi.useFakeTimers() and eats into every lease.
+    AbortController, setTimeout, clearTimeout, Date,
     AppState: appState,
     useFocusEffect: (setup: () => () => void) => {
       if (!focused) { focused = true; cleanups.push(setup()); }
