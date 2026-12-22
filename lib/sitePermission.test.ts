@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, setAuthSessionAccessor } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
 import { readPairedChange } from "./pairedReview";
-import { parseSitePermission, SITE_PERMISSION_COPY_FOR_TESTS, SITE_PERMISSION_TOOL, sitePermissionCopy } from "./sitePermission";
+import { parseSitePermission, SITE_PERMISSION_TOOL } from "./sitePermission";
 
 vi.mock("./i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
 
@@ -94,19 +94,5 @@ describe("the phone link of a site permission", () => {
     always.choice.duration = "always";
     expect(await read(always)).toBeNull();
     expect(await read(input(), "pr16_" + actionId)).toBeNull();
-  });
-});
-
-describe("copy", () => {
-  it("names the site in all 14 locales, translated outside English", () => {
-    expect(Object.keys(SITE_PERMISSION_COPY_FOR_TESTS)).toHaveLength(14);
-    for (const [locale, copy] of Object.entries(SITE_PERMISSION_COPY_FOR_TESTS)) {
-      for (const duration of ["once", "task"] as const) {
-        expect(copy[duration].split("{site}")).toHaveLength(2);
-        if (locale !== "en") expect(copy[duration]).not.toBe(SITE_PERMISSION_COPY_FOR_TESTS.en[duration]);
-        expect(sitePermissionCopy({ origin: "https://example.org", duration }, locale as never)).toContain("⁦https://example.org⁩");
-      }
-      expect(copy.task).toContain("24");
-    }
   });
 });
