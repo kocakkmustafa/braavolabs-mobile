@@ -116,8 +116,10 @@ export function acknowledgedRunId(run: Run | null | undefined, scope: LaunchScop
 export type ObservedHost = "computer" | "server" | "unknown";
 
 /** Copy key suffix of the host line. An absent or unreadable field is "unknown", never shown as success or as a place. */
-export function hostLabelKey(detail: RunDetail | null | undefined): ObservedHost {
-  return detail ? observedHost(detail) : "unknown";
+export function hostLabelKey(detail: RunDetail | null | undefined, computerLive = true): ObservedHost {
+  const host = detail ? observedHost(detail) : "unknown";
+  // The computer reading only holds for the assignment's own ttlMs; after that it is not claimed any more.
+  return host === "computer" && !computerLive ? "unknown" : host;
 }
 
 /** Where the run was observed to execute. Display only; never an address, grant or approval. */

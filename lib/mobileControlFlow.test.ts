@@ -1843,6 +1843,29 @@ describe("MOB-04 computer assignment", () => {
   });
 });
 
+describe("host line lease (KOD-02 b2)", () => {
+  it("claims the computer only for the assignment's own ttlMs, without RUN_LOCATION", async () => {
+    vi.useFakeTimers();
+    const f = fixture("run");
+    const sessionId = "ae51ca13-f9cb-4230-b31c-2f52db9a8035";
+    const step = { id: "s", name: "Step", stepIndex: 0, status: "RUNNING", startedAt: new Date().toISOString() };
+    const assignment = { sessionId, revision: 3, runId: run.id, stepId: step.id, startedAt: step.startedAt, computer: "123456abcdef", ttlMs: 2500 };
+    const session = { operation: "replace", version: "work-session-usage.v1", sessionId, revision: 3, closed: false, jobs: [{ runId: run.id }] };
+    const line = () => f.rerender().find(n => n.type === "RunHostLine");
+    try {
+      fetcher.mockResolvedValueOnce(ok({ ...run, steps: [step], executionHost: "computer", executionAssignment: assignment, workSessionUsage: session }));
+      await f.load();
+      expect(line()?.props.computerLive).toBe(true);
+      vi.advanceTimersByTime(2499);
+      expect(line()?.props.computerLive).toBe(true);
+      vi.advanceTimersByTime(1);
+      // The 60 s status lease still shows the line, but it no longer says "computer".
+      expect(line()).toBeDefined();
+      expect(line()?.props.computerLive).toBe(false);
+    } finally { f.unmount(); vi.useRealTimers(); }
+  });
+});
+
 it("reads settled run details through polling and ignores late account responses", async () => {
   const f = fixture("run");
   const models = [{ model: "m", microUsd: "17" }];

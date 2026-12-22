@@ -19,10 +19,10 @@
  * This is a CLIENT-SIDE pre-check, not authority: it compares values the caller
  * passes in and cannot tell that they came from the server. The server enforces.
  *
- * Not here (blocked on unmerged contracts, see docs/code-task-dispatch.md):
- * the executor HTTP route that lists enrolled computers (MOB-04 #755), the
- * signed execution grant (MOB-02 #758), and any request. Nothing on main
- * supplies `computers` or `grantedComputerId`, and no screen calls this gate.
+ * Not here (missing on the platform, see docs/code-task-dispatch.md): a route
+ * that lists the owner's enrolled computers, a launch field that names one, and
+ * a grant that exists before the launch. Nothing supplies `computers` or
+ * `grantedComputerId`, and no screen calls this gate.
  * Read-only access or a connected device is never execution authority.
  */
 import type { Pipeline, RunDetail } from "./api";
@@ -78,10 +78,22 @@ export function shortComputerId(computerId: string): string | null {
   return UUID.test(computerId) ? computerId.slice(-12) : null;
 }
 
-/** Display label without control, bidi and zero-width characters, whitespace collapsed, 80 code points. A screen must still show the computed short id separately from this text. */
-function safeLabel(raw: string): string {
-  const clean = raw.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ").replace(/\s+/g, " ").trim();
-  return Array.from(clean).slice(0, 80).join("");
+/**
+ * Display label without control, bidi, zero-width and blank filler characters, whitespace collapsed, 80 code points.
+ * Empty when nothing readable is left, or when the text looks like a computer id (12 hex, also spaced out or full-width):
+ * a name must not pass for an id. A screen must still show the computed short id separately from this text.
+ */
+export function safeLabel(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const clean = raw.replace(/[\p{Cc}\p{Cf}\u2028\u2029\u115f\u1160\u2800\u3164\uffa0]/gu, " ").replace(/\s+/g, " ").trim();
+  const label = Array.from(clean).slice(0, 80).join("");
+  // Compared without combining marks and with the Cyrillic twins of a, c, d, e read as Latin; other lookalikes are not covered.
+  const plain = label.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/[асԁе]/g, (c) => ({ "а": "a", "с": "c", "ԁ": "d", "е": "e" })[c] ?? c);
+  // From the start of a word; spaced-out digits alone (a date, an IP address) are fine, 12 digits in a row are not.
+  const idLike = /\d{12}/.test(plain) ||
+    (plain.match(/(?<![\p{L}\p{N}])(?:[0-9a-f][\s\p{P}]*){12}/gu) ?? []).some((run) => /[a-f]/.test(run));
+  return /[\p{L}\p{N}]/u.test(label) && !idLike ? label : "";
 }
 
 export function planCodeTask(input: CodeTaskInput): CodeTaskPlan {
@@ -89,9 +101,18 @@ export function planCodeTask(input: CodeTaskInput): CodeTaskPlan {
   if (!input || typeof input !== "object" || !input.scope) return no("no_target");
   const scopeKey = launchBlockKey(input.fresh, input.scope);
   if (scopeKey) return no({ reason: "scope", key: scopeKey });
-  const list = input.computers;
+  const found = checkTarget(input.computers, input.targetId);
+  if (!found.ok) return found;
+  if (typeof input.grantedComputerId !== "string" || !input.grantedComputerId) return no("no_grant");
+  if (input.grantedComputerId !== found.computerId) return no("grant_other_computer");
+  if (input.acknowledgedShortId !== found.shortId) return no("not_acknowledged");
+  return found;
+}
+
+/** The target part of the gate alone (step 2 above): one listed, usable, unmistakable computer. Shared with the picker. */
+export function checkTarget(list: readonly EnrolledComputer[] | null | undefined, target: string | null | undefined): CodeTaskPlan {
+  const no = (block: CodeTaskBlock): CodeTaskPlan => ({ ok: false, block });
   if (!Array.isArray(list) || list.length === 0) return no("no_computers");
-  const target = input.targetId;
   if (typeof target !== "string" || !target) return no("no_target");
   if (!UUID.test(target)) return no("target_malformed");
   const hits = list.filter((c) => c?.computerId === target);
@@ -105,10 +126,7 @@ export function planCodeTask(input: CodeTaskInput): CodeTaskPlan {
   if (list.some((c) => c !== chosen && typeof c?.computerId === "string" && c.computerId.slice(-12).toLowerCase() === short)) {
     return no("target_ambiguous");
   }
-  if (typeof input.grantedComputerId !== "string" || !input.grantedComputerId) return no("no_grant");
-  if (input.grantedComputerId !== target) return no("grant_other_computer");
-  if (input.acknowledgedShortId !== short) return no("not_acknowledged");
-  const label = typeof chosen.label === "string" ? safeLabel(chosen.label) : "";
+  const label = safeLabel(chosen.label);
   if (!label) return no("target_malformed");
   return { ok: true, computerId: target, label, shortId: short };
 }

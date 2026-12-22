@@ -131,6 +131,18 @@ describe("hostLabelKey", () => {
     expect(hostLabelKey({ id: "r", status: "COMPLETED", executionHost: "computer" } as RunDetail)).toBe("unknown");
     expect(hostLabelKey({ id: "r", status: "COMPLETED", executionHost: "server" } as RunDetail)).toBe("server");
   });
+  it("the computer reading ends with the assignment's lease (KOD-02 b2); server and unknown are unaffected", () => {
+    const sessionId = "ae51ca13-f9cb-4230-b31c-2f52db9a8035";
+    const startedAt = "2026-12-22T10:00:00.000Z";
+    const onComputer = { id: "r", status: "RUNNING", executionHost: "computer", steps: [{ id: "s", status: "RUNNING", startedAt }],
+      executionAssignment: { sessionId, revision: 1, runId: "r", stepId: "s", startedAt, computer: "123456abcdef", ttlMs: 2500 },
+      workSessionUsage: { operation: "replace", version: "work-session-usage.v1", sessionId, revision: 1, closed: false, jobs: [{ runId: "r" }] } } as unknown as RunDetail;
+    expect(hostLabelKey(onComputer)).toBe("computer");
+    expect(hostLabelKey(onComputer, true)).toBe("computer");
+    expect(hostLabelKey(onComputer, false)).toBe("unknown");
+    expect(hostLabelKey({ id: "r", status: "COMPLETED", executionHost: "server" } as RunDetail, false)).toBe("server");
+    expect(hostLabelKey(null, false)).toBe("unknown");
+  });
 });
 
 describe("workflow detail wiring (MOB-06 b)", () => {
@@ -151,7 +163,7 @@ describe("workflow detail wiring (MOB-06 b)", () => {
 describe("run screen mount (MOB-06 b)", () => {
   const src = readFileSync("app/runs/[id].tsx", "utf8");
   it("shows the host line and the spend-stop notice from a fresh read; ending reuses the confirmed Stop", () => {
-    expect(src).toContain("{statusFresh ? <RunHostLine run={run} /> : null}");
+    expect(src).toContain("{statusFresh ? <RunHostLine run={run} computerLive={hostComputerUntil > Date.now()} /> : null}");
     expect(src).toContain("{statusFresh ? <SpendStopNotice run={run} onEnd={canStop ? confirmStop : undefined} /> : null}");
   });
 });
