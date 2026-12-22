@@ -42,7 +42,7 @@ const PAIR = { provider: "SYNTHETIC", model: "paid" };
 const LOCAL = { provider: "OLLAMA", model: "local" };
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
 /** `binds`: the server ties choices to a company (its switch is on). */
-let server: { over: boolean; binds: boolean; gone: boolean; refuse: { status: number; code?: string } | null; goneAtQuestion: boolean; conversation: string; lostConversation: string | null; slow: Promise<void> | null; refuseOptions: number };
+let server: { over: boolean; binds: boolean; gone: boolean; refuse: { status: number; code?: string } | null; goneAtQuestion: boolean; conversation: string; lostConversation: string | null; slow: Promise<void> | null; refuseOptions: number; slowQuestion: Promise<void> | null };
 let requests: { method: string; path: string; body: any }[];
 let screen: ReturnType<typeof mountScreen>;
 const last = () => requests.at(-1)!;
@@ -56,7 +56,7 @@ beforeEach(async () => {
   useAppStore.getState().setAuth("token-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
   useAppStore.getState().setAiConsentAt("2026-01-01T00:00:00Z");
   useAppStore.getState().setChatMessages([]);
-  server = { over: false, binds: true, gone: false, goneAtQuestion: false, refuse: null, conversation: "11111111-1111-4111-8111-111111111111", lostConversation: null, slow: null, refuseOptions: 0 };
+  server = { over: false, binds: true, gone: false, goneAtQuestion: false, refuse: null, conversation: "11111111-1111-4111-8111-111111111111", lostConversation: null, slow: null, refuseOptions: 0, slowQuestion: null };
   requests = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
@@ -80,6 +80,7 @@ beforeEach(async () => {
     if (server.over && body?.companyId && body.selection?.provider !== "OLLAMA") {
       return reply({ error: "Spend limit reached", code: "SPEND_STOPPED", details: { scope: "company", raiseCompanyId: "co-1" } }, 402);
     }
+    if (server.slowQuestion) await server.slowQuestion;
     const used = body?.selection ?? PAIR;
     return reply({ answer: "Synthetic answer", ...used, totalCostUsd: 0.001, escalated: false, attempts: [used], ...(body?.selection ? { selection: used } : {}) });
   }));
@@ -365,6 +366,28 @@ describe("Ask for one company", () => {
     back.forEach(run => run());
     await screen.settle();
     expect(screen.button(companyButton(t("askCompany.none")))).toBeDefined();
+  });
+
+  it("a company chosen on another open chat while a question is on its way counts as soon as the answer is there", async () => {
+    open();
+    const below = screen;
+    const back = ui.focus.slice();
+    let answer = () => {};
+    server.slowQuestion = new Promise(resolve => { answer = resolve; });
+    await ask("first");
+    open();
+    await pickCompany();
+    const above = screen;
+    screen = below;
+    back.forEach(run => run());
+    await screen.settle();
+    answer();
+    await screen.settle();
+    await screen.settle();
+    expect(screen.button(companyButton("Acme"))).toBeDefined();
+    await ask("second");
+    expect(last().body).toEqual({ prompt: "second", companyId: "co-1" });
+    above.unmount();
   });
 
   it("coming back without a company, or before the choices were ever read, asks the server nothing", async () => {

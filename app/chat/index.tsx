@@ -326,8 +326,11 @@ export default function ChatScreen() {
           if (isAuthSessionCurrent(session) && mounted.current) {
             setBusy(false);
             scrollToEnd();
-            if (rediscover) void loadModelOptions();
-            if (lostCompany) changeCompany(null, lostCompany);
+            // Chosen on another open chat while this question was on its way: that choice counts, also over a lost company.
+            const kept = keptAskCompany(session.generation);
+            if (kept?.id !== companyId) changeCompany(kept);
+            else if (lostCompany) changeCompany(null, lostCompany);
+            else if (rediscover) void loadModelOptions();
           }
         }
       }
