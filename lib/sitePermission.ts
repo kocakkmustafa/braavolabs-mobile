@@ -10,6 +10,8 @@ export type SitePermission = Readonly<{ origin: string; duration: "once" | "task
 
 const id = /^[a-zA-Z0-9_:-]{1,200}$/;
 const isId = (v: unknown): v is string => typeof v === "string" && id.test(v);
+// What the sentence promises, with a little room for the clock of this phone.
+const longest = { once: 15 * 60_000, task: 24 * 60 * 60_000 + 5 * 60_000 };
 const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v);
 // A plain ASCII origin: what is shown is exactly what is allowed.
 const site = /^https:\/\/[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[1-9][0-9]{0,4})?$/;
@@ -37,7 +39,7 @@ export function parseSitePermission(input: unknown, bound: {
       (a.mode !== "auto" && a.mode !== "ask") || a.costMicros !== 0 || !count(a.thresholdMicros) || a.thresholdMicros < 0 ||
       typeof a.origin !== "string" || !site.test(a.origin)) return null;
   if (!exact(c, "actionHash duration expiresAt surface") || c.surface !== "phone" ||
-      (c.duration !== "once" && c.duration !== "task") || !count(c.expiresAt) || c.expiresAt <= Date.now() ||
+      (c.duration !== "once" && c.duration !== "task") || !count(c.expiresAt) || c.expiresAt <= Date.now() || c.expiresAt > Date.now() + longest[c.duration] ||
       typeof c.actionHash !== "string" || !/^v1:[0-9a-f]{64}$/.test(c.actionHash)) return null;
   return Object.freeze({ origin: a.origin, duration: c.duration });
 }

@@ -24,12 +24,15 @@ describe("parseSitePermission", () => {
     expect(parseSitePermission(input(), bound)).toEqual({ origin: "https://example.org", duration: "task" });
     const once = input();
     once.choice.duration = "once";
+    expect(parseSitePermission(once, bound)).toBeNull(); // an hour is more than "one time"
+    once.choice.expiresAt = Date.now() + 300_000;
     expect(parseSitePermission(once, bound)?.duration).toBe("once");
   });
   it.each([
     ["always", (i: any) => { i.choice.duration = "always"; }],
     ["another surface", (i: any) => { i.choice.surface = "desktop"; }],
     ["an ended permission", (i: any) => { i.choice.expiresAt = Date.now() - 1; }],
+    ["more than the 24 hours it says", (i: any) => { i.choice.expiresAt = Date.now() + 25 * 3_600_000; }],
     ["another op", (i: any) => { i.op = "execute"; }],
     ["a paired approval as the question", (i: any) => { i.approvalId = "p16_x"; }],
     ["another user", (i: any) => { i.authority.userId = "u2"; }],
