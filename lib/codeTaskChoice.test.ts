@@ -1,0 +1,225 @@
+import { readFileSync } from "node:fs";
+import { URL } from "node:url";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("react-native", () => ({ Platform: { OS: "ios" }, I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() } }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) } }));
+import type { Pipeline, RunDetail } from "./api";
+import { LTR_TEXT } from "./bidi";
+import * as choiceLib from "./codeTaskChoice";
+import { NO_CHOICE, computerRows, confirmComputer, machineNotice, pickComputer, readChoice, type ComputerChoice } from "./codeTaskChoice";
+import { CODE_TASK_COPY_FOR_TESTS, codeTaskCopy, codeTaskSpoken, type CodeTaskCopyKey } from "./codeTaskCopy";
+import { planCodeTask, type EnrolledComputer } from "./codeTaskDispatch";
+import { SUPPORTED_LOCALES, setLocale } from "./i18n";
+import { getPalette } from "./palette";
+
+const A = "11111111-2222-4333-8444-aaaaaaaaaaaa";
+const B = "11111111-2222-4333-8444-bbbbbbbbbbbb";
+const mac: EnrolledComputer = { computerId: A, label: "Studio Mac", revoked: false };
+const laptop: EnrolledComputer = { computerId: B, label: "Laptop", revoked: false };
+const two = [mac, laptop];
+
+afterEach(() => setLocale("en", { persist: false }));
+
+describe("choice", () => {
+  it("starts with nothing chosen, also for a list of one", () => {
+    expect(readChoice([mac], NO_CHOICE)).toEqual({ kind: "none" });
+  });
+  it("needs a pick and then the tap on that computer's own id", () => {
+    const picked = pickComputer(NO_CHOICE, A);
+    expect(readChoice(two, picked)).toMatchObject({ kind: "picked", shortId: "aaaaaaaaaaaa", confirmed: false });
+    expect(confirmComputer(picked, "bbbbbbbbbbbb")).toBe(picked);
+    expect(confirmComputer(NO_CHOICE, "aaaaaaaaaaaa")).toBe(NO_CHOICE);
+    expect(readChoice(two, confirmComputer(picked, "aaaaaaaaaaaa"))).toMatchObject({ confirmed: true });
+  });
+  it("drops the confirmation when another computer is picked, and does not restore it", () => {
+    const confirmed = confirmComputer(pickComputer(NO_CHOICE, A), "aaaaaaaaaaaa");
+    expect(pickComputer(confirmed, A)).toBe(confirmed);
+    const other = pickComputer(confirmed, B);
+    expect(other.acknowledgedShortId).toBeNull();
+    expect(pickComputer(other, A).acknowledgedShortId).toBeNull();
+  });
+  it("is gone when the computer leaves the list, is revoked or the list is not read", () => {
+    const confirmed = confirmComputer(pickComputer(NO_CHOICE, A), "aaaaaaaaaaaa");
+    for (const list of [[laptop], [{ ...mac, revoked: true }, laptop], [], null]) expect(readChoice(list, confirmed)).toEqual({ kind: "gone" });
+  });
+  it("feeds the gate: only a confirmed choice with a grant for that computer passes", () => {
+    const pipeline = { id: "p1", companyId: "c1", company: { status: "ACTIVE" }, name: "t", steps: [] } as unknown as Pipeline;
+    const plan = (c: ComputerChoice, granted: string | null) =>
+      planCodeTask({ fresh: pipeline, scope: { pipelineId: "p1", companyId: "c1" }, computers: two, grantedComputerId: granted, ...c });
+    const picked = pickComputer(NO_CHOICE, A), confirmed = confirmComputer(picked, "aaaaaaaaaaaa");
+    expect(plan(NO_CHOICE, A)).toEqual({ ok: false, block: "no_target" });
+    expect(plan(picked, A)).toEqual({ ok: false, block: "not_acknowledged" });
+    expect(plan(confirmed, null)).toEqual({ ok: false, block: "no_grant" });
+    expect(plan(confirmed, B)).toEqual({ ok: false, block: "grant_other_computer" });
+    expect(plan(confirmed, A)).toMatchObject({ ok: true, computerId: A });
+  });
+});
+
+describe("rows", () => {
+  it("tells an unread list from an empty one", () => {
+    expect(computerRows(null)).toBeNull();
+    expect(computerRows(undefined)).toBeNull();
+    expect(computerRows([])).toEqual([]);
+  });
+  it("shows unusable entries as unusable instead of hiding them", () => {
+    const clash = { computerId: "99999999-2222-4333-8444-aaaaaaaaaaaa", label: "x", revoked: false };
+    expect(computerRows([mac, clash])!.map((r) => r.usable)).toEqual([false, false]);
+    expect(computerRows([{ ...mac, revoked: true }])).toEqual([{ usable: false, reason: "revoked", shortId: "aaaaaaaaaaaa" }]);
+    expect(computerRows([{ computerId: A, label: "x" }])).toEqual([{ usable: false, reason: "unsafe", shortId: "aaaaaaaaaaaa" }]);
+    expect(computerRows([null, { computerId: 5 }, { computerId: "x", label: "y", revoked: false }] as unknown as EnrolledComputer[]))
+      .toEqual(Array(3).fill({ usable: false, reason: "unsafe", shortId: null }));
+  });
+});
+
+const SESSION = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+const started = "2026-12-20T15:00:00.000Z";
+const run = (o: Record<string, unknown> = {}) => ({
+  id: "r1", status: "RUNNING", executionHost: "computer",
+  executionAssignment: { runId: "r1", stepId: "s1", startedAt: started, sessionId: SESSION, revision: 1, computer: "aaaaaaaaaaaa", ttlMs: 9000 },
+  workSessionUsage: { version: "work-session-usage.v1", operation: "replace", closed: false, sessionId: SESSION, revision: 1, jobs: [{ runId: "r1" }] },
+  steps: [{ id: "s1", status: "RUNNING", startedAt: started }], ...o,
+}) as unknown as RunDetail;
+
+describe("observed machine", () => {
+  it.each([
+    ["the chosen computer", run(), A, "r1", { kind: "match", shortId: "aaaaaaaaaaaa" }],
+    ["another computer, named by its own id", run(), B, "r1", { kind: "other", seenShortId: "aaaaaaaaaaaa" }],
+    ["the server", run({ executionHost: "server" }), A, "r1", { kind: "server" }],
+    ["an unproven computer", run({ workSessionUsage: undefined }), A, "r1", { kind: "unconfirmed" }],
+    ["not reported yet", run({ status: "PENDING", executionHost: "unknown" }), A, "r1", { kind: "waiting" }],
+    ["finished without proof", run({ status: "COMPLETED" }), A, "r1", { kind: "unconfirmed" }],
+    ["finished, never reported", run({ status: "COMPLETED", executionHost: undefined }), A, "r1", { kind: "unconfirmed" }],
+    ["an unknown status", run({ status: "NEW_STATE", executionHost: undefined }), A, "r1", { kind: "unconfirmed" }],
+    ["a different run", run(), A, "r2", { kind: "unconfirmed" }],
+    ["a malformed target", run(), "x", "r1", { kind: "unconfirmed" }],
+    ["no run", null, A, "r1", { kind: "unconfirmed" }],
+  ] as const)("%s", (_name, detail, target, id, expected) => {
+    expect(machineNotice(detail, target, id)).toEqual(expected);
+  });
+});
+
+describe("copy, all shipped locales", () => {
+  const en = CODE_TASK_COPY_FOR_TESTS.en;
+  const keys = Object.keys(en) as CodeTaskCopyKey[];
+  const slots = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
+  it("covers exactly the supported locales", () => {
+    expect(Object.keys(CODE_TASK_COPY_FOR_TESTS).sort()).toEqual([...SUPPORTED_LOCALES].sort());
+  });
+  it.each(SUPPORTED_LOCALES)("%s has every key, translated, with the same values", (loc) => {
+    const c = CODE_TASK_COPY_FOR_TESTS[loc];
+    expect(Object.keys(c).sort()).toEqual([...keys].sort());
+    for (const k of keys) {
+      expect(c[k].trim()).not.toBe("");
+      expect(slots(c[k]), `${loc}.${k}`).toEqual(slots(en[k]));
+      if (loc !== "en") expect(c[k], `${loc}.${k}`).not.toBe(en[k]);
+    }
+  });
+  it("isolates the id and the name on screen, spells the id for a screen reader, and fills in one pass", () => {
+    expect(codeTaskCopy("confirmed", { label: "{id}", id: "ab12" }, "ar")).toContain("⁨{id}⁩");
+    expect(codeTaskCopy("confirmed", { label: "Mac", id: "ab12" }, "ar")).toContain("⁦ab12⁩");
+    expect(codeTaskSpoken("rowId", { id: "ab12" }, "en")).toBe("ID a b 1 2");
+  });
+});
+
+// Actual component JSX with inert native nodes, not a native layout or assistive technology test.
+type Node = { type: string; props: any; children: unknown[] };
+const nodes = (n: unknown): Node[] => Array.isArray(n) ? n.flatMap(nodes) : n && typeof n === "object" && "type" in n ? [n as Node, ...nodes((n as Node).children)] : [];
+const text = (n: unknown): string => Array.isArray(n) ? n.map(text).join("") : typeof n === "string" ? n : n && typeof n === "object" && "children" in n ? text((n as Node).children) : "";
+function component(name: "CodeTaskPicker" | "CodeTaskMachineLine") {
+  const source = ts.createSourceFile(name, readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const fn = source.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === name)!;
+  const code = ts.transpileModule(fn.getText(source), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element" } }).outputText;
+  return runInNewContext(`${code}\n${name};`, {
+    exports: {}, ...choiceLib, codeTaskCopy, codeTaskSpoken, LTR_TEXT, View: "View", Text: "Text", Pressable: "Pressable",
+    useTheme: () => ({ colors: getPalette("light") }),
+    element: (type: string, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
+  }) as (props: any) => Node;
+}
+
+describe("CodeTaskPicker", () => {
+  const Picker = component("CodeTaskPicker");
+  const draw = (computers: readonly EnrolledComputer[] | null, choice: ComputerChoice = NO_CHOICE, disabled = false) => {
+    const onChange = vi.fn();
+    const all = nodes(Picker({ computers, choice, onChange, disabled }));
+    return { onChange, all, radios: all.filter((n) => n.props.accessibilityRole === "radio"), button: all.find((n) => n.props.accessibilityRole === "button"), shown: text(all[0]) };
+  };
+  it("preselects nothing and offers no confirmation before a pick", () => {
+    for (const list of [[mac], two]) {
+      const p = draw(list);
+      expect(p.radios.every((r) => r.props.accessibilityState.checked === false)).toBe(true);
+      expect(p.button).toBeUndefined();
+    }
+  });
+  it("walks pick, confirm, confirmed; each tap reports only its own step", () => {
+    const first = draw(two);
+    first.radios[0].props.onPress();
+    const picked = first.onChange.mock.calls[0][0];
+    expect(picked).toEqual({ targetId: A, acknowledgedShortId: null });
+    const second = draw(two, picked);
+    expect(second.radios.map((r) => r.props.accessibilityState.checked)).toEqual([true, false]);
+    expect(text(second.button)).toBe("aaaaaaaaaaaa");
+    expect(second.button!.props.accessibilityLabel).toBe("Confirm Studio Mac, ID a a a a a a a a a a a a");
+    second.button!.props.onPress();
+    const confirmed = second.onChange.mock.calls[0][0];
+    expect(confirmed).toEqual({ targetId: A, acknowledgedShortId: "aaaaaaaaaaaa" });
+    const third = draw(two, confirmed);
+    expect(third.button).toBeUndefined();
+    expect(third.shown).toContain("Confirmed:");
+  });
+  it("cannot pick a revoked computer and says so", () => {
+    const p = draw([{ ...mac, revoked: true }, laptop]);
+    expect(p.radios[0].props).toMatchObject({ disabled: true, accessibilityState: { checked: false, disabled: true } });
+    p.radios[0].props.onPress();
+    expect(p.onChange).not.toHaveBeenCalled();
+    expect(p.shown).toContain("Access removed");
+  });
+  it("shows a vanished choice as gone, never as confirmed", () => {
+    const p = draw([laptop], { targetId: A, acknowledgedShortId: "aaaaaaaaaaaa" });
+    expect(p.shown).toContain("no longer available");
+    expect(p.shown).not.toContain("Confirmed");
+    expect(p.button).toBeUndefined();
+  });
+  it("does nothing while disabled", () => {
+    const p = draw(two, { targetId: A, acknowledgedShortId: null }, true);
+    p.radios[1].props.onPress();
+    p.button!.props.onPress();
+    expect(p.onChange).not.toHaveBeenCalled();
+  });
+  it("says the list was not read, which differs from an empty list", () => {
+    expect(draw(null).shown).toContain("could not be read");
+    expect(draw([]).shown).toContain("No computer is linked");
+  });
+  it("keeps 48-point targets and a left-to-right id in Arabic", () => {
+    setLocale("ar", { persist: false });
+    const p = draw(two, pickComputer(NO_CHOICE, A));
+    for (const n of [...p.radios, p.button!]) expect(n.props.style.minHeight).toBe(48);
+    expect(nodes(p.button!.children)[0].props.style.writingDirection).toBe("ltr");
+    expect(p.shown).toContain(CODE_TASK_COPY_FOR_TESTS.ar.title);
+  });
+});
+
+describe("CodeTaskMachineLine", () => {
+  const Line = component("CodeTaskMachineLine");
+  const c = getPalette("light");
+  it.each([
+    [A, run(), undefined, c.textPrimary, "Running on the computer you chose"],
+    [A, run({ status: "PENDING", executionHost: "unknown" }), undefined, c.textMuted, "has not reported yet"],
+    [B, run(), "alert", c.warning, "different computer"],
+    [A, run({ executionHost: "server" }), "alert", c.warning, "cloud server"],
+    [A, run({ status: "COMPLETED" }), "alert", c.warning, "not confirmed"],
+  ] as const)("%#: only a match reads as good", (targetId, detail, role, color, words) => {
+    const n = Line({ run: detail, targetId, runId: "r1" });
+    expect(n.props.accessibilityRole).toBe(role);
+    expect(n.props.style.color).toBe(color);
+    expect(text(n)).toContain(words);
+  });
+});
+
+it("is not mounted on any screen and makes no request", () => {
+  for (const screen of ["../app/workflows/[id].tsx", "../app/runs/[id].tsx"]) expect(readFileSync(new URL(screen, import.meta.url), "utf8")).not.toMatch(/codeTask|CodeTask/);
+  for (const file of ["./codeTaskChoice.ts", "./codeTaskCopy.ts", "../components/CodeTaskPicker.tsx", "../components/CodeTaskMachineLine.tsx"]) {
+    expect(readFileSync(new URL(file, import.meta.url), "utf8")).not.toMatch(/fetch\(|apiFetch|\bapi\.|import \{[^}]*\} from "[^"]*\/api"/);
+  }
+});

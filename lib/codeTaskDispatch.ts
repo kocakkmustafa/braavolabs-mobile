@@ -19,10 +19,10 @@
  * This is a CLIENT-SIDE pre-check, not authority: it compares values the caller
  * passes in and cannot tell that they came from the server. The server enforces.
  *
- * Not here (blocked on unmerged contracts, see docs/code-task-dispatch.md):
- * the executor HTTP route that lists enrolled computers (MOB-04 #755), the
- * signed execution grant (MOB-02 #758), and any request. Nothing on main
- * supplies `computers` or `grantedComputerId`, and no screen calls this gate.
+ * Not here (missing on the platform, see docs/code-task-dispatch.md): a route
+ * that lists the owner's enrolled computers, a launch field that names one, and
+ * a grant that exists before the launch. Nothing supplies `computers` or
+ * `grantedComputerId`, and no screen calls this gate.
  * Read-only access or a connected device is never execution authority.
  */
 import type { Pipeline, RunDetail } from "./api";
@@ -89,9 +89,18 @@ export function planCodeTask(input: CodeTaskInput): CodeTaskPlan {
   if (!input || typeof input !== "object" || !input.scope) return no("no_target");
   const scopeKey = launchBlockKey(input.fresh, input.scope);
   if (scopeKey) return no({ reason: "scope", key: scopeKey });
-  const list = input.computers;
+  const found = checkTarget(input.computers, input.targetId);
+  if (!found.ok) return found;
+  if (typeof input.grantedComputerId !== "string" || !input.grantedComputerId) return no("no_grant");
+  if (input.grantedComputerId !== found.computerId) return no("grant_other_computer");
+  if (input.acknowledgedShortId !== found.shortId) return no("not_acknowledged");
+  return found;
+}
+
+/** The target part of the gate alone (step 2 above): one listed, usable, unmistakable computer. Shared with the picker. */
+export function checkTarget(list: readonly EnrolledComputer[] | null | undefined, target: string | null | undefined): CodeTaskPlan {
+  const no = (block: CodeTaskBlock): CodeTaskPlan => ({ ok: false, block });
   if (!Array.isArray(list) || list.length === 0) return no("no_computers");
-  const target = input.targetId;
   if (typeof target !== "string" || !target) return no("no_target");
   if (!UUID.test(target)) return no("target_malformed");
   const hits = list.filter((c) => c?.computerId === target);
@@ -105,9 +114,6 @@ export function planCodeTask(input: CodeTaskInput): CodeTaskPlan {
   if (list.some((c) => c !== chosen && typeof c?.computerId === "string" && c.computerId.slice(-12).toLowerCase() === short)) {
     return no("target_ambiguous");
   }
-  if (typeof input.grantedComputerId !== "string" || !input.grantedComputerId) return no("no_grant");
-  if (input.grantedComputerId !== target) return no("grant_other_computer");
-  if (input.acknowledgedShortId !== short) return no("not_acknowledged");
   const label = typeof chosen.label === "string" ? safeLabel(chosen.label) : "";
   if (!label) return no("target_malformed");
   return { ok: true, computerId: target, label, shortId: short };
