@@ -1,7 +1,8 @@
 import { Text } from "react-native";
 import type { RunDetail } from "../lib/api";
 import { machineNotice } from "../lib/codeTaskChoice";
-import { codeTaskCopy, codeTaskSpoken } from "../lib/codeTaskCopy";
+import { t } from "../lib/i18n";
+import { codeTaskShown, codeTaskSpoken } from "../lib/codeTaskSpoken";
 import { useTheme } from "../lib/useTheme";
 
 /**
@@ -22,7 +23,7 @@ export function CodeTaskMachineLine({ run, targetId, runId, live }: { run: RunDe
       accessibilityLabel={codeTaskSpoken(notice.kind, values)}
       style={{ color: good ? colors.textPrimary : calm ? colors.textMuted : colors.warning, marginBottom: 12, fontSize: 13, lineHeight: 20 }}
     >
-      {codeTaskCopy(notice.kind, values)}
+      {t(`codeTask.${notice.kind}`, codeTaskShown(values))}
     </Text>
   );
 }

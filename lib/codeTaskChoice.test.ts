@@ -9,9 +9,9 @@ import type { Pipeline, RunDetail } from "./api";
 import { LTR_TEXT } from "./bidi";
 import * as choiceLib from "./codeTaskChoice";
 import { NO_CHOICE, computerRows, confirmComputer, machineNotice, pickComputer, readChoice, settleChoice, type ComputerChoice } from "./codeTaskChoice";
-import { CODE_TASK_COPY_FOR_TESTS, codeTaskCopy, codeTaskSpoken, type CodeTaskCopyKey } from "./codeTaskCopy";
+import { codeTaskShown, codeTaskSpoken, type CodeTaskKey, type CodeTaskValues } from "./codeTaskSpoken";
 import { planCodeTask, type EnrolledComputer } from "./codeTaskDispatch";
-import { SUPPORTED_LOCALES, setLocale } from "./i18n";
+import { SUPPORTED_LOCALES, getLocale, setLocale, t, type Locale } from "./i18n";
 import { getPalette } from "./palette";
 
 const A = "11111111-2222-4333-8444-aaaaaaaaaaaa";
@@ -21,6 +21,19 @@ const laptop: EnrolledComputer = { computerId: B, label: "Laptop", revoked: fals
 const two = [mac, laptop];
 
 afterEach(() => setLocale("en", { persist: false }));
+
+// KOD-02 b2: the texts are `codeTask.*` in lib/i18n.ts and lib/locales/*, read through t().
+const KEYS: CodeTaskKey[] = ["title", "listUnavailable", "listEmpty", "rowId", "rowRevoked", "rowUnsafe", "gone",
+  "confirmPrompt", "confirmAction", "confirmed", "match", "waiting", "server", "other", "unconfirmed", "lastMatch", "lastOther"];
+function inLocale<R>(locale: Locale, read: () => R): R {
+  const before = getLocale();
+  setLocale(locale, { persist: false });
+  try { return read(); } finally { setLocale(before, { persist: false }); }
+}
+/** What the screen shows for a key, as the components build it. */
+const codeTaskCopy = (key: CodeTaskKey, values: CodeTaskValues = {}, locale: Locale = getLocale()) => inLocale(locale, () => t(`codeTask.${key}`, codeTaskShown(values)));
+/** The raw template of every key in a locale. */
+const copyOf = (locale: Locale) => inLocale(locale, () => Object.fromEntries(KEYS.map((k) => [k, t(`codeTask.${k}`)]))) as Record<CodeTaskKey, string>;
 
 describe("choice", () => {
   it("starts with nothing chosen, also for a list of one", () => {
@@ -154,25 +167,34 @@ describe("observed machine", () => {
 });
 
 describe("copy, all shipped locales", () => {
-  const en = CODE_TASK_COPY_FOR_TESTS.en;
-  const keys = Object.keys(en) as CodeTaskCopyKey[];
+  const en = copyOf("en");
+  const keys = KEYS;
   const slots = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
   it("covers exactly the supported locales", () => {
-    expect(Object.keys(CODE_TASK_COPY_FOR_TESTS).sort()).toEqual([...SUPPORTED_LOCALES].sort());
+    expect(SUPPORTED_LOCALES).toHaveLength(14);
   });
   it.each(SUPPORTED_LOCALES)("%s has every key, translated, with the same values", (loc) => {
-    const c = CODE_TASK_COPY_FOR_TESTS[loc];
+    const c = copyOf(loc);
     expect(Object.keys(c).sort()).toEqual([...keys].sort());
     for (const k of keys) {
+      expect(c[k], `${loc}.${k}`).not.toBe(`codeTask.${k}`);
       expect(c[k].trim()).not.toBe("");
       expect(slots(c[k]), `${loc}.${k}`).toEqual(slots(en[k]));
       if (loc !== "en") expect(c[k], `${loc}.${k}`).not.toBe(en[k]);
     }
   });
+  it("keeps the catalog out of a file of its own", () => {
+    expect(() => readFileSync(new URL("./codeTaskCopy.ts", import.meta.url))).toThrow();
+    for (const f of ["../components/CodeTaskPicker.tsx", "../components/CodeTaskMachineLine.tsx"]) {
+      const src = readFileSync(new URL(f, import.meta.url), "utf8");
+      expect(src).toMatch(/\bt\(["`]codeTask\./);
+      expect(src).not.toContain("codeTaskCopy");
+    }
+  });
   it("isolates the id and the name on screen, spells the id for a screen reader, and fills in one pass", () => {
     expect(codeTaskCopy("confirmed", { label: "{id}", id: "ab12" }, "ar")).toContain("⁨{id}⁩");
     expect(codeTaskCopy("confirmed", { label: "Mac", id: "ab12" }, "ar")).toContain("⁦ab12⁩");
-    expect(codeTaskSpoken("rowId", { id: "ab12" }, "en")).toBe("ID a b 1 2");
+    expect(inLocale("en", () => codeTaskSpoken("rowId", { id: "ab12" }))).toBe("ID a b 1 2");
   });
 });
 
@@ -186,7 +208,7 @@ function component(name: "CodeTaskPicker" | "CodeTaskMachineLine") {
   const fn = source.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === name)!;
   const code = ts.transpileModule(fn.getText(source), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element" } }).outputText;
   return runInNewContext(`${code}\n${name};`, {
-    exports: {}, ...choiceLib, Platform: { OS: "ios" }, announceCommand: announce, codeTaskCopy, codeTaskSpoken, LTR_TEXT, View: "View", Text: "Text", Pressable: "Pressable",
+    exports: {}, ...choiceLib, Platform: { OS: "ios" }, announceCommand: announce, t, codeTaskShown, codeTaskSpoken, LTR_TEXT, View: "View", Text: "Text", Pressable: "Pressable",
     useTheme: () => ({ colors: getPalette("light") }),
     element: (type: string, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
   }) as (props: any) => Node;
@@ -253,7 +275,7 @@ describe("CodeTaskPicker", () => {
     const p = draw(two, pickComputer(NO_CHOICE, A));
     for (const n of [...p.radios, p.button!]) expect(n.props.style.minHeight).toBe(48);
     expect(nodes(p.button!.children)[0].props.style.writingDirection).toBe("ltr");
-    expect(p.shown).toContain(CODE_TASK_COPY_FOR_TESTS.ar.title);
+    expect(p.shown).toContain(copyOf("ar").title);
   });
 });
 
@@ -293,9 +315,9 @@ it("is not mounted on any screen and makes no request", () => {
   for (const dir of ["../app/", "../components/"]) {
     const files = readdirSync(new URL(dir, import.meta.url), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && !own.has(f));
     expect(files.length).toBeGreaterThan(10);
-    for (const f of files) expect(/codeTask(Choice|Copy|Dispatch)|CodeTask(Picker|MachineLine)/.test(readFileSync(`${fileURLToPath(new URL(dir, import.meta.url))}${f}`, "utf8")), f).toBe(false);
+    for (const f of files) expect(/codeTask(Choice|Spoken|Dispatch)|CodeTask(Picker|MachineLine)/.test(readFileSync(`${fileURLToPath(new URL(dir, import.meta.url))}${f}`, "utf8")), f).toBe(false);
   }
-  for (const file of ["./codeTaskChoice.ts", "./codeTaskCopy.ts", "../components/CodeTaskPicker.tsx", "../components/CodeTaskMachineLine.tsx"]) {
+  for (const file of ["./codeTaskChoice.ts", "./codeTaskSpoken.ts", "../components/CodeTaskPicker.tsx", "../components/CodeTaskMachineLine.tsx"]) {
     expect(readFileSync(new URL(file, import.meta.url), "utf8")).not.toMatch(/fetch\(|apiFetch|\bapi\.|import \{[^}]*\} from "[^"]*\/api"/);
   }
 });

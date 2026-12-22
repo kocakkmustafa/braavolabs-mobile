@@ -479,14 +479,19 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   // MOB-06 b: freshness of the host line and the spend-stop notice, independent of RUN_LOCATION / RUN_COST_ATTRIBUTION.
   const [statusUntil, setStatusUntil] = useState(0);
   const statusExpiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // KOD-02 b2: "Your computer" on the host line lasts only as long as the assignment's own ttlMs (from the read's start).
+  const [hostComputerUntil, setHostComputerUntil] = useState(0);
+  const hostComputerExpiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const invalidateObservations = useCallback(() => {
     observationVisit.current++;
     clearTimeout(expiry.current);
     clearTimeout(computerExpiry.current);
     clearTimeout(statusExpiry.current);
+    clearTimeout(hostComputerExpiry.current);
     setComputerUntil(0);
     setObservedUntil(0);
     setStatusUntil(0);
+    setHostComputerUntil(0);
   }, []);
   const currentRun = useRef<RunDetail | null>(null);
 
@@ -508,7 +513,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       setDraft(d => d?.id === approvalId ? null : d);
       refreshAnswers(value => value + 1);
     });
-    return () => { mounted.current = false; clearTimeout(expiry.current); clearTimeout(computerExpiry.current); clearTimeout(statusExpiry.current); background?.remove(); statusBackground.remove(); unsubscribe(); stopListening(); };
+    return () => { mounted.current = false; clearTimeout(expiry.current); clearTimeout(computerExpiry.current); clearTimeout(statusExpiry.current); clearTimeout(hostComputerExpiry.current); background?.remove(); statusBackground.remove(); unsubscribe(); stopListening(); };
   }, [navigation, decisions, invalidateObservations]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -546,6 +551,11 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
         setStatusUntil(until);
         statusExpiry.current = setTimeout(() => setStatusUntil(0), until - now);
       } else setStatusUntil(0);
+      // KOD-02 b2: the computer reading of the host line ends at started + ttlMs, with or without RUN_LOCATION.
+      clearTimeout(hostComputerExpiry.current);
+      const hostDeadline = statusLease ? started + (computerLocation(r)?.ttlMs ?? 0) : 0;
+      setHostComputerUntil(hostDeadline > now ? hostDeadline : 0);
+      if (hostDeadline > now) hostComputerExpiry.current = setTimeout(() => setHostComputerUntil(0), hostDeadline - now);
       currentRun.current = r;
       setSettled(readSpend.current(r));
       setRun(r);
@@ -935,7 +945,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
         ) : (
           <>
             {/* MOB-06 b: observed host (absent = unknown) and the spend-stop offers, both only from a fresh server read. */}
-            {statusFresh ? <RunHostLine run={run} /> : null}
+            {statusFresh ? <RunHostLine run={run} computerLive={hostComputerUntil > Date.now()} /> : null}
             {statusFresh ? <SpendStopNotice run={run} onEnd={canStop ? confirmStop : undefined} /> : null}
             {RUN_LOCATION && fresh && run.status === "RUNNING" && run.executionHost === "server" ? (
               <Text style={{ color: colors.textPrimary, marginBottom: 12 }}>{t("runDetail.onServer")}</Text>

@@ -1,6 +1,6 @@
 # Code task to the user's own computer (KOD-02, BRA-447)
 
-Gate: `lib/codeTaskDispatch.ts` (pure logic; no request, no flag). Choice and observed place: `lib/codeTaskChoice.ts`. Text in 14 locales: `lib/codeTaskCopy.ts`. UI: `components/CodeTaskPicker.tsx`, `components/CodeTaskMachineLine.tsx`. **No screen mounts any of it**, so every launch request is unchanged.
+Gate: `lib/codeTaskDispatch.ts` (pure logic; no request, no flag). Choice and observed place: `lib/codeTaskChoice.ts`. Text in 14 locales: the `codeTask.*` block of `lib/i18n.ts` and `lib/locales/*`, read through `t()` (the spoken id and the direction marks are in `lib/codeTaskSpoken.ts`). UI: `components/CodeTaskPicker.tsx`, `components/CodeTaskMachineLine.tsx`. **No screen mounts any of it**, so every launch request is unchanged.
 
 `planCodeTask` admits a task only when: fresh company scope matches (MOB-06 `launchBlockKey`); the target is one computer from a list the SERVER returned for this owner (`checkTarget`: well-formed lowercase uuid, `revoked` exactly false, unique short id, a name with visible text that does not look like an id); the server execution grant is bound to that same computer id; the user confirmed the machine's short id. Anything else returns a named block. It is a client-side pre-check over values the caller passes: it cannot tell they came from the server, which enforces the authority.
 
