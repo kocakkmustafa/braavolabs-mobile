@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // MAL-08: a question for one company, on the real chat screen with the real company and model pickers, api client, store
 // and translations, EXPO_PUBLIC_ASK_COMPANY ON. The server is synthetic but keeps the platform rule: a named company
 // binds the choices and, once its limit is reached, 402 SPEND_STOPPED. Not a device test and no live model.
-const ui = vi.hoisted(() => ({ push: vi.fn() }));
+const ui = vi.hoisted(() => ({ push: vi.fn(), focus: [] as (() => void)[] }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "Modal", "ActivityIndicator"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
@@ -12,9 +12,12 @@ vi.mock("react-native", () => ({
   AccessibilityInfo: { isReduceMotionEnabled: async () => true, addEventListener: () => ({ remove: () => {} }) },
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
-vi.mock("expo-router", () => {
+vi.mock("expo-router", async () => {
+  const { useEffect } = await import("react");
   const router = { push: ui.push };
-  return { useNavigation: () => ({ isFocused: () => true, addListener: () => () => {} }), useRouter: () => router };
+  // The first focus comes with the mount; `ui.focus` holds what a later one calls.
+  const useFocusEffect = (run: () => void) => useEffect(() => { run(); ui.focus.push(run); return () => { ui.focus = ui.focus.filter(f => f !== run); }; }, [run]);
+  return { useFocusEffect, useNavigation: () => ({ isFocused: () => true, addListener: () => () => {} }), useRouter: () => router };
 });
 vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, selectionAsync: async () => {}, ImpactFeedbackStyle: { Light: "light" } }));
 vi.mock("react-native-svg", () => ({ Svg: "Svg", Path: "Path" }));
@@ -39,7 +42,7 @@ const PAIR = { provider: "SYNTHETIC", model: "paid" };
 const LOCAL = { provider: "OLLAMA", model: "local" };
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
 /** `binds`: the server ties choices to a company (its switch is on). */
-let server: { over: boolean; binds: boolean; gone: boolean; refuse: { status: number; code?: string } | null; conversation: string; lostConversation: string | null; slow: Promise<void> | null };
+let server: { over: boolean; binds: boolean; gone: boolean; refuse: { status: number; code?: string } | null; goneAtQuestion: boolean; conversation: string; lostConversation: string | null; slow: Promise<void> | null; refuseOptions: number };
 let requests: { method: string; path: string; body: any }[];
 let screen: ReturnType<typeof mountScreen>;
 const last = () => requests.at(-1)!;
@@ -53,7 +56,7 @@ beforeEach(async () => {
   useAppStore.getState().setAuth("token-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
   useAppStore.getState().setAiConsentAt("2026-01-01T00:00:00Z");
   useAppStore.getState().setChatMessages([]);
-  server = { over: false, binds: true, gone: false, refuse: null, conversation: "11111111-1111-4111-8111-111111111111", lostConversation: null, slow: null };
+  server = { over: false, binds: true, gone: false, goneAtQuestion: false, refuse: null, conversation: "11111111-1111-4111-8111-111111111111", lostConversation: null, slow: null, refuseOptions: 0 };
   requests = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
@@ -61,10 +64,12 @@ beforeEach(async () => {
     requests.push({ method: init.method ?? "GET", path, body });
     if (path === "/companies") return reply([{ id: "co-1", name: "Acme", status: "ACTIVE" }, { id: "co-9", name: "Old", status: "ARCHIVED" }]);
     if (server.gone && (path.includes("companyId=") || body?.companyId)) return reply({ error: "Company not found" }, 404);
+    if (server.goneAtQuestion && body?.companyId) { server.gone = true; return reply({ error: "Company not found" }, 404); }
     if (server.slow && path.includes("companyId=")) await server.slow;
     if (path === "/research/conversations") return reply({ id: server.conversation }, 201);
     if (server.lostConversation && body?.conversationId === server.lostConversation) return reply({ error: "Conversation not found" }, 404);
     if (server.refuse && body?.companyId) return reply({ error: "refused", code: server.refuse.code }, server.refuse.status);
+    if (server.refuseOptions && path.startsWith("/research/cascade/options")) return reply({ error: "unavailable" }, server.refuseOptions);
     if (path.startsWith("/research/cascade/options")) {
       const bound = server.binds && path.includes("companyId=co-1");
       return reply({
@@ -237,6 +242,134 @@ describe("Ask for one company", () => {
     expect(screen.button(companyButton(t("askCompany.none")))).toBeDefined();
     await ask("from B");
     expect(last().body).toEqual({ prompt: "from B" });
+  });
+
+  it("the company stays chosen when the chat is left and opened again", async () => {
+    open();
+    await pickCompany();
+    screen.unmount();
+    open();
+    expect(screen.button(companyButton("Acme"))).toBeDefined();
+    await ask("after the drawer");
+    expect(last().body).toEqual({ prompt: "after the drawer", companyId: "co-1" });
+    screen.press(companyButton("Acme"));
+    await screen.settle();
+    screen.press(t("askCompany.none"));
+    screen.unmount();
+    open();
+    expect(screen.button(companyButton(t("askCompany.none")))).toBeDefined();
+  });
+
+  it("a company left open in one sign-in is not there in the next", async () => {
+    open();
+    await pickCompany();
+    screen.unmount();
+    useAppStore.getState().setAuth("token-B", "tenant-B", { id: "B", email: "b@example.invalid", name: "B" });
+    open();
+    expect(screen.button(companyButton(t("askCompany.none")))).toBeDefined();
+  });
+
+  it.each([false, true])("a server that stops tying questions to a company gets none for it (model chosen: %s)", async chosen => {
+    vi.stubEnv("EXPO_PUBLIC_CHAT_CONVERSATIONS", "1");
+    open();
+    await pickCompany();
+    if (chosen) {
+      screen.press(modelButton());
+      await screen.settle();
+      screen.press("OLLAMA · local");
+      screen.press(t("chat.modelApply"));
+    }
+    server.binds = false;
+    await ask("for Acme only");
+    expect(requests.filter(r => r.method === "POST")).toEqual([]);
+    expect(screen.texts().filter(text => text === t("askCompany.unsupported"))).toHaveLength(2);
+    expect(input().props.value).toBe("for Acme only");
+    expect(screen.button(companyButton(t("askCompany.none")))).toBeDefined();
+    expect(screen.button(modelButton())).toBeDefined();
+    await ask("whole workspace");
+    expect(last().body).toEqual({ prompt: "whole workspace", conversationId: server.conversation });
+  });
+
+  it("a server that cannot be reached for the check gets no question, and the company stays", async () => {
+    open();
+    await pickCompany();
+    server.refuseOptions = 503;
+    await ask("later");
+    expect(requests.filter(r => r.method === "POST")).toEqual([]);
+    expect(input().props.value).toBe("later");
+    expect(screen.button(companyButton("Acme"))).toBeDefined();
+  });
+
+  it("the model list lets a company go that the server does not answer for any more", async () => {
+    open();
+    await pickCompany();
+    server.binds = false;
+    screen.press(modelButton());
+    await screen.settle();
+    expect(screen.button(companyButton(t("askCompany.none")))).toBeDefined();
+    expect(screen.texts()).toContain(t("askCompany.unsupported"));
+  });
+
+  it("back from a raise Send opens by itself; a failed read changes nothing", async () => {
+    open();
+    await pickCompany();
+    screen.press(modelButton());
+    await screen.settle();
+    screen.press("SYNTHETIC · paid");
+    screen.press(t("chat.modelApply"));
+    server.over = true;
+    screen.press(modelButton("SYNTHETIC · paid"));
+    await screen.settle();
+    screen.press(t("common.cancel"));
+    input().props.onChangeText("paid question");
+    await screen.settle();
+    expect(() => screen.press(t("chat.send"))).toThrow(/disabled/);
+
+    server.over = false;
+    server.refuseOptions = 503;
+    ui.focus.forEach(run => run());
+    await screen.settle();
+    expect(() => screen.press(t("chat.send"))).toThrow(/disabled/);
+    expect(screen.texts()).not.toContain(t("chat.modelLoadFailed"));
+
+    server.refuseOptions = 0;
+    ui.focus.forEach(run => run());
+    await screen.settle();
+    screen.press(t("chat.send"));
+    await screen.settle();
+    expect(last().body).toEqual({ prompt: "paid question", selection: PAIR, companyId: "co-1" });
+  });
+
+  it("coming back without a company, or before the choices were ever read, asks the server nothing", async () => {
+    open();
+    screen.press(modelButton());
+    await screen.settle();
+    const before = requests.length;
+    ui.focus.forEach(run => run());
+    await screen.settle();
+    expect(requests).toHaveLength(before);
+    await pickCompany();
+    const picked = requests.length;
+    ui.focus.forEach(run => run());
+    await screen.settle();
+    expect(requests).toHaveLength(picked);
+  });
+
+  it.each([false, true])("a company that is really gone is let go while conversations are on (between the check and the question: %s)", async late => {
+    vi.stubEnv("EXPO_PUBLIC_CHAT_CONVERSATIONS", "1");
+    open();
+    await pickCompany();
+    await ask("one");
+    expect(last().body).toMatchObject({ companyId: "co-1", conversationId: server.conversation });
+    if (late) server.goneAtQuestion = true; else server.gone = true;
+    await ask("two");
+    await screen.settle();
+    expect(screen.texts()).toContain(t("askCompany.gone"));
+    expect(input().props.value).toBe("two");
+    expect(screen.button(companyButton(t("askCompany.none")))).toBeDefined();
+    // The conversation is not the company's: it goes on.
+    await ask("two");
+    expect(last().body).toEqual({ prompt: "two", conversationId: server.conversation });
   });
 
   it("with the flag off there is no company control and the question is the one of before", async () => {

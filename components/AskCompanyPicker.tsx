@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { api, ApiError } from "../lib/api";
 import { askCompanies, type AskCompany, type AskCompanyNote } from "../lib/askCompany";
 import { AskSelectionUnsupportedError } from "../lib/askSelection";
@@ -12,14 +12,17 @@ import { Button } from "./Button";
  * MAL-08: which company a question is for (flag EXPO_PUBLIC_ASK_COMPANY). A change applies at once; the screen then
  * goes back to the automatic model, because the choices are those of the company. A company is taken only after the
  * server has answered for it, so a server that would ignore it never looks bound. `note`: the last question was refused
- * by the company's limit (the way to raise it is offered; that screen has its own approval) or the company is gone.
+ * by the company's limit (the way to raise it is offered; that screen has its own approval), or the company was let go
+ * because it is gone or the server does not tie questions to a company any more.
  */
-export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise, onPending }: {
+export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise, onPending, onReturn }: {
   token: string; company: AskCompany | null; busy: boolean; note: AskCompanyNote; onChange: (company: AskCompany | null) => void;
   /** The person goes to raise the limit: the note was about the question before it. */
   onRaise: () => void;
   /** A company was picked and the server has not answered for it yet: a question now would go to another scope. */
   onPending: (pending: boolean) => void;
+  /** The chat is in front again, perhaps after a raise: what the company may use can have changed. */
+  onReturn: () => void;
 }) {
   const { colors } = useTheme();
   const t = useT();
@@ -32,6 +35,13 @@ export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise
   const pending = useRef(onPending);
   pending.current = onPending;
   useEffect(() => { alive.current = true; return () => { alive.current = false; pending.current(false); }; }, []);
+  const returned = useRef(onReturn);
+  returned.current = onReturn;
+  const shown = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (shown.current) returned.current();
+    shown.current = true;
+  }, []));
   const load = async () => {
     const mine = ++reads.current;
     setList("loading");
@@ -90,7 +100,7 @@ export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise
           {problem ? <Text accessibilityRole="alert" style={{ color: colors.warning, padding: 12 }}>{t(problem)}</Text> : null}
         </ScrollView>
       ) : null}
-      {note === "gone" && !open ? <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{t("askCompany.gone")}</Text> : null}
+      {(note === "gone" || note === "unsupported") && !open ? <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{t(`askCompany.${note}`)}</Text> : null}
       {company && note === "limit" ? (
         <View style={{ gap: 6 }}>
           <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{t("askCompany.limitReached", { company: company.name })}</Text>

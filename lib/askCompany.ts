@@ -7,8 +7,18 @@ export function askCompanyEnabled(): boolean {
 }
 
 export interface AskCompany { id: string; name: string }
-/** Why the last question was not answered: the company's limit, or the person lost the company. */
-export type AskCompanyNote = "limit" | "gone" | null;
+/** Why the last question was not answered: the company's limit, the person lost the company, or the server stopped tying questions to one. */
+export type AskCompanyNote = "limit" | "gone" | "unsupported" | null;
+
+/** The chosen company outlives the chat screen (another drawer page unmounts it), in memory and for one sign-in only. */
+let kept: { owner: number; company: AskCompany } | null = null;
+export function keepAskCompany(owner: number, company: AskCompany | null): void {
+  kept = company && { owner, company };
+}
+export function keptAskCompany(owner: number): AskCompany | null {
+  if (kept && kept.owner !== owner) kept = null;
+  return kept?.company ?? null;
+}
 
 /** GET /companies: only what can be asked for. Paused companies stay: a question is not a run. */
 export function askCompanies(raw: unknown): AskCompany[] {

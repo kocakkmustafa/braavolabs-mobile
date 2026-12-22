@@ -26,7 +26,7 @@ import {
   type ConversationTotal,
 } from "../../lib/chatConversation";
 import { AskCompanyPicker } from "../../components/AskCompanyPicker";
-import { askCompanyEnabled, companyRefusalText, isCompanyLimitStop, type AskCompany, type AskCompanyNote } from "../../lib/askCompany";
+import { askCompanyEnabled, companyRefusalText, isCompanyLimitStop, keepAskCompany, keptAskCompany, type AskCompany, type AskCompanyNote } from "../../lib/askCompany";
 import { AskSelectionProtocolError, AskSelectionUnsupportedError, isAskSelectionAvailable, type AskChoiceState, type AskOptionsStatus, type AskSelection } from "../../lib/askSelection";
 
 import { useLocale, useT } from "../../lib/i18n";
@@ -95,7 +95,10 @@ export default function ChatScreen() {
   const modelsRef = useRef(models);
   modelsRef.current = models;
   // MAL-08 (flag OFF): the company this session's questions are for, and why the last one was not answered.
-  const [savedCompany, setSavedCompany] = useState<{ owner: number; company: AskCompany | null; note: AskCompanyNote } | null>(null);
+  const [savedCompany, setSavedCompany] = useState<{ owner: number; company: AskCompany | null; note: AskCompanyNote } | null>(() => {
+    const company = askCompanyEnabled() ? keptAskCompany(sessionGeneration) : null;
+    return company && { owner: sessionGeneration, company, note: null };
+  });
   const askCompany = savedCompany?.owner === sessionGeneration ? savedCompany : null;
   const [companyPending, setCompanyPending] = useState(false);
   const askCompanyRef = useRef(askCompany);
@@ -147,7 +150,8 @@ export default function ChatScreen() {
     request.controller.abort();
     if (mounted.current && modelsRef.current.status === "loading") updateModels(state => ({ ...state, status: request.previousStatus }));
   };
-  const loadModelOptions = async () => {
+  /** `quiet`: nobody asked for it, so a failed read leaves the choices as they were. */
+  const loadModelOptions = async (quiet = false) => {
     if (inFlight.current || !mounted.current) return;
     const session = getAuthSessionSnapshot();
     // A request can refresh its token without changing owner. Re-discovery
@@ -155,16 +159,20 @@ export default function ChatScreen() {
     if (!session.token || session.generation !== sessionGeneration || modelsRef.current.owner !== sessionGeneration) return;
     cancelModelOptions();
     const request = { controller: new AbortController(), session, previousStatus: modelsRef.current.status };
+    const companyId = askCompanyRef.current?.company?.id;
     optionsRequest.current = request;
     updateModels(state => ({ ...state, status: "loading" }));
     try {
-      const result = await api.askModelOptions(session.token, { signal: request.controller.signal, companyId: askCompanyRef.current?.company?.id });
+      const result = await api.askModelOptions(session.token, { signal: request.controller.signal, companyId });
       if (!mounted.current || optionsRequest.current !== request || !isAuthSessionCurrent(session)) return;
       updateModels(state => ({ ...state, options: result.selections, status: "ready" }));
     } catch (e) {
       if (!mounted.current || optionsRequest.current !== request || !isAuthSessionCurrent(session)) return;
-      const unsupported = e instanceof AskSelectionUnsupportedError || e instanceof ApiError && e.status === 404;
-      updateModels(state => ({ ...state, status: unsupported ? "unsupported" : "error" }));
+      const missing = e instanceof ApiError && e.status === 404;
+      const unsupported = e instanceof AskSelectionUnsupportedError || missing;
+      // The server does not answer for this company any more: it must not stay on the screen as if it bound the question.
+      if (companyId && unsupported) { changeCompany(null, missing ? "gone" : "unsupported"); return; }
+      updateModels(state => ({ ...state, status: unsupported ? "unsupported" : quiet ? request.previousStatus : "error" }));
     } finally {
       if (optionsRequest.current === request) optionsRequest.current = null;
     }
@@ -177,6 +185,7 @@ export default function ChatScreen() {
     updateModels(() => ({ owner: sessionGeneration, selection: null, options: [], status: "idle" }));
     const next = { owner: sessionGeneration, company, note };
     askCompanyRef.current = next;
+    keepAskCompany(sessionGeneration, company);
     setSavedCompany(next);
   };
   const applyModelChoice = (selection: AskSelection | null) => {
@@ -219,9 +228,15 @@ export default function ChatScreen() {
       scrollToEnd();
 
       let rediscover = false;
-      let lostCompany = false;
+      let lostCompany: AskCompanyNote = null;
       let conversationId: string | undefined;
       try {
+        // The server may have stopped tying questions to a company since it was chosen; it would then take the question
+        // without the limit. Ask first, and send nothing when it does not answer for this company.
+        if (companyId) {
+          await api.askModelOptions(token, { companyId });
+          if (!isAuthSessionCurrent(session)) return;
+        }
         if (chatConversationsEnabled()) {
           setConvResult(null);
           const open = convRef.current;
@@ -256,6 +271,7 @@ export default function ChatScreen() {
           && (!conversationId || await api.askModelOptions(token, { companyId }).then(() => false, err => err instanceof ApiError && err.status === 404));
         if (!isAuthSessionCurrent(session)) return;
         const conversationLost = conversationId !== undefined && companyId !== undefined && !companyGone && e instanceof ApiError && e.status === 404;
+        const unbound = companyId !== undefined && e instanceof AskSelectionUnsupportedError;
         const refusal = companyRefusalText(e, companyId);
         if (conversationId && !companyGone && e instanceof ApiError && (e.status === 409 || e.status === 404 || e.status === 400)) setConv(null);
         const limitStop = isCompanyLimitStop(e, companyId);
@@ -265,8 +281,9 @@ export default function ChatScreen() {
             ? t("chat.errOfflineBlocked")
             : limitStop ? t("askCompany.limitReached", { company: askCompanyRef.current?.company?.name ?? "" })
             : companyGone ? t("askCompany.gone")
+            : unbound ? t("askCompany.unsupported")
             : refusal ? t(refusal)
-            : choice && e instanceof AskSelectionProtocolError ? t("chat.modelProtocol")
+            : e instanceof AskSelectionProtocolError ? t("chat.modelProtocol")
             : choice && !conversationLost && e instanceof ApiError && e.status === 404 ? t("chat.modelUnsupported")
             : choice && e instanceof ApiError && e.status === 400 ? t("chat.modelStale")
             : choice && e instanceof ApiError && e.status >= 500 ? t("chat.modelSelectedFailed")
@@ -283,7 +300,7 @@ export default function ChatScreen() {
           if (choice || companyId) {
             setDraft(current => current.trim() ? current : prompt);
             if (choice && !companyGone && !conversationLost && e instanceof ApiError && e.status === 404) updateModels(state => ({ ...state, status: "unsupported" }));
-            lostCompany = companyGone;
+            lostCompany = companyGone ? "gone" : unbound ? "unsupported" : null;
             rediscover = choice !== null && e instanceof ApiError && e.status === 400;
           }
         }
@@ -295,7 +312,7 @@ export default function ChatScreen() {
             setBusy(false);
             scrollToEnd();
             if (rediscover) void loadModelOptions();
-            if (lostCompany) changeCompany(null, "gone");
+            if (lostCompany) changeCompany(null, lostCompany);
           }
         }
       }
@@ -366,6 +383,7 @@ export default function ChatScreen() {
             company={askCompany?.company ?? null} note={askCompany?.note ?? null} onChange={changeCompany}
             onRaise={() => setSavedCompany(current => current && { ...current, note: null })}
             onPending={setCompanyPending}
+            onReturn={() => { if (askCompanyRef.current?.company && modelsRef.current.status !== "idle") void loadModelOptions(true); }}
           />
         ) : null}
         <AskModelPicker
