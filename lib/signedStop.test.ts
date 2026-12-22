@@ -126,6 +126,28 @@ it("a newer delivery of the same run replaces an unused one, never a signed one"
   expect(heldStop("run1", owner, phone)).toBeNull();
 });
 
+it("the delivery opened last wins, however late the answer about an earlier one arrives", async () => {
+  let late!: (r: Response) => void;
+  send.mockImplementationOnce(() => new Promise(resolve => { late = resolve; }));
+  const first = holdStop(delivery, owner, phone);
+  reply({ fields: { ...fields, relaySessionId: "relay2" } });
+  await holdStop({ ...delivery, approvalId: "p16_next", relaySessionId: "relay2" }, owner, phone);
+  late(Response.json({ fields }));
+  await first;
+  replySaved();
+  expect(await heldStop("run1", owner, phone)!()).toBe("recorded");
+  expect(body(2)).toMatchObject({ approvalId: "p16_next" });
+});
+
+it("a delivery that arrives while the Stop is being confirmed allows no second signature", async () => {
+  const record = await held();
+  reply({ fields: { ...fields, relaySessionId: "relay2" } });
+  await holdStop({ ...delivery, approvalId: "p16_next", relaySessionId: "relay2" }, owner, phone);
+  replySaved();
+  expect(await record()).toBe("recorded");
+  expect(heldStop("run1", owner, phone)).toBeNull();
+});
+
 it("asks and holds nothing while the review names no relay session", async () => {
   await holdStop({ ...delivery, relaySessionId: null }, owner, phone);
   expect(send).not.toHaveBeenCalled();
@@ -210,7 +232,8 @@ it.each([
   replySaved(over); // the answer
   replySaved(over); // the same fault in the later read
   expect(await record()).toBe("unknown");
-  await settle();
+  await new Promise(done => setTimeout(done, 20)); // the read has ended, its answer was judged
+  expect(send.mock.settledResults.at(-1)).toMatchObject({ type: "fulfilled", value: { bodyUsed: true } });
   expect(calls("receipt")).toBe(1);
   expect(stopOutcome(owner, "run1")).toBe("unknown");
 });
@@ -260,6 +283,22 @@ it("reads again after 3 s, 10 s and on request, one read at a time, and a 404 st
   expect(calls("receipt")).toBe(4);
   answer(Response.json({ recorded: true, receipt: receipt(), attempt: { runId: "run1", nonce: body(1).envelope.payload.nonce } }));
   await vi.waitFor(() => expect(stopOutcome(owner, "run1")).toBe("recorded"));
+  expect(calls("record")).toBe(1);
+});
+
+it("reads once more after a read that hung past both times", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const record = await held();
+  send.mockRejectedValueOnce(new Error("lost"));
+  let fail!: (e: Error) => void;
+  send.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+  expect(await record()).toBe("unknown");
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(calls("receipt")).toBe(1);
+  replySaved();
+  fail(new Error("stalled"));
+  await vi.waitFor(() => expect(stopOutcome(owner, "run1")).toBe("recorded"));
+  expect(calls("receipt")).toBe(2);
   expect(calls("record")).toBe(1);
 });
 

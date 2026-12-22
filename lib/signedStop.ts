@@ -22,9 +22,11 @@ export type StopDelivery = Readonly<{
   sessionId: string; runId: string; relaySessionId: string | null; executingRunId: string | null;
 }>;
 
-type Held = { approvalId: string; fields: StopFields; used: boolean };
-// Per phone session, in memory only: the deliveries asked about and what is held for each run.
-const deliveries = new WeakMap<PhoneSession, { asked: Set<string>; runs: Map<string, Held> }>();
+type Held = { approvalId: string; fields: StopFields; opened: number };
+// Per phone session, in memory only: the deliveries asked about, what is held for each run
+// and the runs whose Stop was signed.
+const deliveries = new WeakMap<PhoneSession, { asked: Set<string>; runs: Map<string, Held>; used: Set<string> }>();
+let opened = 0;
 // Reads the receipt of a sent record whose answer was lost, per run. The newest attempt only.
 const lost = new Map<string, () => void>();
 const REREAD_MS = [3_000, 10_000];
@@ -73,15 +75,17 @@ function boundFields(raw: unknown, d: StopDelivery): StopFields | null {
 export async function holdStop(d: StopDelivery, owner: AuthSessionSnapshot, phone: PhoneSession): Promise<void> {
   if (!signedStopEnabled() || !phone.confirmStop || !d.relaySessionId || !live(phone, owner, d) ||
       d.userId !== owner.userId || d.tenantId !== owner.tenantId) return;
-  const { asked, runs } = deliveries.get(phone) ?? { asked: new Set<string>(), runs: new Map<string, Held>() };
-  deliveries.set(phone, { asked, runs });
+  const known = deliveries.get(phone) ?? { asked: new Set<string>(), runs: new Map<string, Held>(), used: new Set<string>() };
+  deliveries.set(phone, known);
+  const { asked, runs } = known;
   if (asked.has(d.approvalId)) return;
   asked.add(d.approvalId);
+  const order = ++opened;
   try {
     const fields = boundFields(await post("review", { approvalId: d.approvalId }, owner, phone), d);
     if (fields && live(phone, owner, d)) {
-      // The newest delivery names the host that works now. A Stop already signed for this run stays the only one.
-      if (!runs.get(fields.runId)?.used) runs.set(fields.runId, { approvalId: d.approvalId, fields, used: false });
+      // The delivery opened last names the host that works now, however late an earlier answer arrives.
+      if ((runs.get(fields.runId)?.opened ?? 0) < order) runs.set(fields.runId, { approvalId: d.approvalId, fields, opened: order });
       return;
     }
   } catch { /* not held; the next open may ask again */ }
@@ -109,20 +113,28 @@ function recorded(raw: unknown, runId: string, nonce: string, expiresAtMs: numbe
 function readBack(approvalId: string, fields: StopFields, nonce: string, expiresAtMs: number,
   owner: AuthSessionSnapshot, phone: PhoneSession, found: () => void) {
   const { runId } = fields;
-  let reading = false;
+  let reading = false, again = false;
+  const forget = () => {
+    phone.signal.removeEventListener("abort", forget);
+    if (lost.get(runId) === read) lost.delete(runId);
+  };
   const read = async () => {
-    if (reading || lost.get(runId) !== read) return;
-    if (!live(phone, owner, fields)) { lost.delete(runId); return; }
+    if (lost.get(runId) !== read) return;
+    if (!live(phone, owner, fields)) return forget();
+    // A read asked for while one hangs is not lost: one more follows when it ends.
+    if (reading) { again = true; return; }
     reading = true;
     try {
       if (recorded(await post("receipt", { approvalId, nonce }, owner, phone), runId, nonce, expiresAtMs) &&
           lost.get(runId) === read) {
-        lost.delete(runId);
+        forget();
         found();
       }
     } catch { /* still unknown */ } finally { reading = false; }
+    if (again) { again = false; void read(); }
   };
   lost.set(runId, read);
+  phone.signal.addEventListener("abort", forget); // keeps no session longer than it lives
   void read();
   for (const ms of REREAD_MS) setTimeout(read, ms);
 }
@@ -141,9 +153,10 @@ export function rereadStop(runId: string) {
  */
 export function heldStop(runId: string, owner: AuthSessionSnapshot, phone: PhoneSession | null):
   ((settled?: (outcome: StopRecord) => void) => Promise<StopRecord>) | null {
-  const held = phone ? deliveries.get(phone)?.runs.get(runId) : undefined;
+  const known = phone ? deliveries.get(phone) : undefined;
+  const held = known?.runs.get(runId);
   const fields = held?.fields;
-  if (!signedStopEnabled() || !phone?.confirmStop || !held || !fields || held.used ||
+  if (!signedStopEnabled() || !phone?.confirmStop || !known || !held || !fields || known.used.has(runId) ||
       fields.runId !== runId || !live(phone, owner, fields)) return null;
   let sent: { nonce: string; expiresAtMs: number } | undefined;
   const attempt = async (): Promise<StopRecord> => {
@@ -159,7 +172,7 @@ export function heldStop(runId: string, owner: AuthSessionSnapshot, phone: Phone
       sent = payload;
       return recorded(await reply, runId, nonce, payload.expiresAtMs) ? "recorded" : "unknown";
     } catch (e) {
-      if (e instanceof StopNotAsked) held.used = false;
+      if (e instanceof StopNotAsked) known.used.delete(runId);
       // Refusals before the claim write nothing. 404 also answers a replay, which the HTTP
       // stack can cause by resending after a lost connection, so it proves nothing. Nor do
       // 503, a timeout, or a lost or odd reply.
@@ -168,8 +181,8 @@ export function heldStop(runId: string, owner: AuthSessionSnapshot, phone: Phone
     }
   };
   return async settled => {
-    if (held.used) return "failed"; // An earlier attempt owns the outcome.
-    held.used = true;
+    if (known.used.has(runId)) return "failed"; // An earlier attempt owns the outcome.
+    known.used.add(runId);
     const tell = (outcome: StopRecord) => { noteStop(owner, runId, outcome); settled?.(outcome); };
     noteStop(owner, runId, "signing");
     const outcome = await attempt();
