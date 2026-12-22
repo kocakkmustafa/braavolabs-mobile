@@ -633,7 +633,7 @@ function WorkflowDetail({ id }: { id: string }) {
                 </Text>
               </GlassCard>
             )}
-            <LaunchBudgetField value={budgetText} onChange={(text) => { setBudgetText(text); setFeedback(null); }} editable={!running && runBlockKey === null} />
+            <LaunchBudgetField value={budgetText} onChange={(text) => { setBudgetText(text); setFeedback((f) => (f === launchCopy("budgetInvalid") ? null : f)); }} editable={!running && runBlockKey === null} />
             <Button
               onPress={handleRun}
               loading={running}

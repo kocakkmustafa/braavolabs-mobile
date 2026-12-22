@@ -67,15 +67,18 @@ export type BudgetInput = { kind: "none" } | { kind: "ok"; budget: LaunchBudget 
 
 /**
  * The launch sheet's budget text (US dollars). Empty or blank means none. Otherwise a strict decimal:
- * digits, optionally "." or "," and up to 4 decimals, at most 7 integer digits; no sign, exponent, spaces inside,
+ * digits, optionally "." or "," and up to 2 decimals (so "1,000" is refused, not read as 1); Arabic-Indic digits and the Arabic decimal sign are converted, at most 7 integer digits; no sign, exponent, spaces inside,
  * hex or grouping. Anything else is "invalid" and must never start a run. "0" is a real limit, not "unlimited".
  */
 export function parseBudgetInput(text: unknown): BudgetInput {
   if (text === undefined || text === null) return { kind: "none" };
   if (typeof text !== "string") return { kind: "invalid" };
-  const s = text.trim();
+  const s = text.trim()
+    .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) - 0x6f0))
+    .replace("\u066b", ".");
   if (s === "") return { kind: "none" };
-  if (!/^\d{1,7}(?:[.,]\d{1,4})?$/.test(s)) return { kind: "invalid" };
+  if (!/^\d{1,7}(?:[.,]\d{1,2})?$/.test(s)) return { kind: "invalid" };
   const n = Number(s.replace(",", "."));
   if (!Number.isFinite(n)) return { kind: "invalid" };
   return { kind: "ok", budget: { maxUsd: n } };

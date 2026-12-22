@@ -178,7 +178,7 @@ const COPY: Record<Locale, Copy> = {
     budgetLabel: "जॉब बजट (USD, वैकल्पिक)",
     budgetHint: "बजट न चाहिए तो खाली छोड़ें। इसे फ़ोन नहीं, सर्वर लागू करता है।",
     budgetInvalid: "5 या 2.50 जैसी संख्या दर्ज करें, या फ़ील्ड खाली छोड़ें। रन शुरू नहीं हुआ।",
-    hostLabel: "यहाँ चल रहा है",
+    hostLabel: "चलने का स्थान",
     hostComputer: "आपका कंप्यूटर",
     hostServer: "क्लाउड सर्वर",
     hostUnknown: "अज्ञात (सूचित नहीं)",

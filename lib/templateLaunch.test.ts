@@ -108,9 +108,11 @@ describe("parseBudgetInput (MOB-06 b)", () => {
     expect(parseBudgetInput(" 12.5 ")).toEqual({ kind: "ok", budget: { maxUsd: 12.5 } });
     expect(parseBudgetInput("0,25")).toEqual({ kind: "ok", budget: { maxUsd: 0.25 } });
     expect(parseBudgetInput("0")).toEqual({ kind: "ok", budget: { maxUsd: 0 } });
-    expect(parseBudgetInput("0.0001")).toEqual({ kind: "ok", budget: { maxUsd: 0.0001 } });
+    expect(parseBudgetInput("0.01")).toEqual({ kind: "ok", budget: { maxUsd: 0.01 } });
+    expect(parseBudgetInput("٢٫٥")).toEqual({ kind: "ok", budget: { maxUsd: 2.5 } });
+    expect(parseBudgetInput("۱۲")).toEqual({ kind: "ok", budget: { maxUsd: 12 } });
   });
-  it.each(["-1", "+1", "1e3", "0x10", "1 000", "1,000.5", "1.", ".5", "1.23456", "12345678", "abc", "5$", "NaN", "Infinity", "١٢", "5\n6"])(
+  it.each(["-1", "+1", "1e3", "0x10", "1 000", "1,000.5", "1.", ".5", "1.234", "1,000", "1.000", "12345678", "abc", "5$", "NaN", "Infinity", "5\n6"])(
     "rejects %j", (v) => { expect(parseBudgetInput(v)).toEqual({ kind: "invalid" }); });
   it("rejects a non-string", () => {
     expect(parseBudgetInput(5)).toEqual({ kind: "invalid" });
