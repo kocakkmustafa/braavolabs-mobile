@@ -13,7 +13,8 @@ button, dialog and requests are exactly as before.
   the run it names. It is asked then, not at Stop, because an observed
   host end revokes the delivery. The hold lives in memory and ends with the phone session (at most five minutes, earlier
   when the access token is renewed). Turning the server switch on or off while an approval is open closes that approval
-  screen once, because the reviewed bytes changed; it opens again.
+  screen once, because the reviewed bytes changed; it opens again only from
+  a new notification tap.
 - **Stop.** The ordinary `POST /runs/:id/stop` is sent first and never waits. Only when the phone holds a delivery
   for that run does the dialog announce the extra signature, and the enrolled key then signs
   `["braavo.signed-stop",1,"ES256",tenantId,userId,deviceId,keyId,sessionId,runId,relaySessionId,nonce,expiresAtMs]`.
