@@ -171,7 +171,11 @@ export default function ChatScreen() {
       const missing = e instanceof ApiError && e.status === 404;
       const unsupported = e instanceof AskSelectionUnsupportedError || missing;
       // The server does not answer for this company any more: it must not stay on the screen as if it bound the question.
-      if (companyId && unsupported) { changeCompany(null, missing ? "gone" : "unsupported"); return; }
+      if (companyId && unsupported) {
+        updateModels(state => ({ ...state, status: request.previousStatus }));
+        changeCompany(null, missing ? "gone" : "unsupported");
+        return;
+      }
       updateModels(state => ({ ...state, status: unsupported ? "unsupported" : quiet ? request.previousStatus : "error" }));
     } finally {
       if (optionsRequest.current === request) optionsRequest.current = null;
@@ -187,6 +191,12 @@ export default function ChatScreen() {
     askCompanyRef.current = next;
     keepAskCompany(sessionGeneration, company);
     setSavedCompany(next);
+  };
+  // Another chat screen may have been open on top of this one: the last choice counts, whichever screen it was made on.
+  const returnToChat = () => {
+    const kept = keptAskCompany(sessionGeneration);
+    if (kept?.id !== askCompanyRef.current?.company?.id) changeCompany(kept);
+    else if (kept && modelsRef.current.status !== "idle") void loadModelOptions(true);
   };
   const applyModelChoice = (selection: AskSelection | null) => {
     const session = getAuthSessionSnapshot();
@@ -230,12 +240,14 @@ export default function ChatScreen() {
       let rediscover = false;
       let lostCompany: AskCompanyNote = null;
       let conversationId: string | undefined;
+      let asked = companyId === undefined;
       try {
         // The server may have stopped tying questions to a company since it was chosen; it would then take the question
         // without the limit. Ask first, and send nothing when it does not answer for this company.
         if (companyId) {
           await api.askModelOptions(token, { companyId });
           if (!isAuthSessionCurrent(session)) return;
+          asked = true;
         }
         if (chatConversationsEnabled()) {
           setConvResult(null);
@@ -272,7 +284,13 @@ export default function ChatScreen() {
         if (!isAuthSessionCurrent(session)) return;
         const conversationLost = conversationId !== undefined && companyId !== undefined && !companyGone && e instanceof ApiError && e.status === 404;
         const unbound = companyId !== undefined && e instanceof AskSelectionUnsupportedError;
-        const refusal = companyRefusalText(e, companyId);
+        const refusal = asked ? companyRefusalText(e, companyId) : null;
+        const plainText = () => chatErrorText(e instanceof ApiError ? { status: e.status, message: e.message } : null, {
+          noProvider: t("chat.errNoProvider"),
+          offline: t("chat.errOffline"),
+          rateLimited: t("chat.errRateLimited"),
+          generic: t("chat.errGeneric"),
+        });
         if (conversationId && !companyGone && e instanceof ApiError && (e.status === 409 || e.status === 404 || e.status === 400)) setConv(null);
         const limitStop = isCompanyLimitStop(e, companyId);
         if (limitStop) setSavedCompany(current => current && { ...current, note: "limit" });
@@ -283,16 +301,13 @@ export default function ChatScreen() {
             : companyGone ? t("askCompany.gone")
             : unbound ? t("askCompany.unsupported")
             : refusal ? t(refusal)
-            : e instanceof AskSelectionProtocolError ? t("chat.modelProtocol")
+            // The check failed and no model was asked: nothing is said about the chosen one.
+            : !asked ? (e instanceof AskSelectionProtocolError ? t("chat.errGeneric") : plainText())
+            : choice && e instanceof AskSelectionProtocolError ? t("chat.modelProtocol")
             : choice && !conversationLost && e instanceof ApiError && e.status === 404 ? t("chat.modelUnsupported")
             : choice && e instanceof ApiError && e.status === 400 ? t("chat.modelStale")
             : choice && e instanceof ApiError && e.status >= 500 ? t("chat.modelSelectedFailed")
-            : chatErrorText(e instanceof ApiError ? { status: e.status, message: e.message } : null, {
-                noProvider: t("chat.errNoProvider"),
-                offline: t("chat.errOffline"),
-                rateLimited: t("chat.errRateLimited"),
-                generic: t("chat.errGeneric"),
-              });
+            : plainText();
         const response: ChatMessage = { id: `e${at}`, role: "error", text: text2, at };
         setMessages([...useAppStore.getState().chatMessages, response]);
         if (mounted.current) {
@@ -383,7 +398,7 @@ export default function ChatScreen() {
             company={askCompany?.company ?? null} note={askCompany?.note ?? null} onChange={changeCompany}
             onRaise={() => setSavedCompany(current => current && { ...current, note: null })}
             onPending={setCompanyPending}
-            onReturn={() => { if (askCompanyRef.current?.company && modelsRef.current.status !== "idle") void loadModelOptions(true); }}
+            onReturn={returnToChat}
           />
         ) : null}
         <AskModelPicker

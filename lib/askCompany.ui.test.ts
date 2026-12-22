@@ -69,7 +69,7 @@ beforeEach(async () => {
     if (path === "/research/conversations") return reply({ id: server.conversation }, 201);
     if (server.lostConversation && body?.conversationId === server.lostConversation) return reply({ error: "Conversation not found" }, 404);
     if (server.refuse && body?.companyId) return reply({ error: "refused", code: server.refuse.code }, server.refuse.status);
-    if (server.refuseOptions && path.startsWith("/research/cascade/options")) return reply({ error: "unavailable" }, server.refuseOptions);
+    if (server.refuseOptions && path.startsWith("/research/cascade/options")) return reply(server.refuseOptions === 200 ? { selectionContract: "exact-single-v1", companyId: "co-1" } : { error: "unavailable" }, server.refuseOptions);
     if (path.startsWith("/research/cascade/options")) {
       const bound = server.binds && path.includes("companyId=co-1");
       return reply({
@@ -290,13 +290,18 @@ describe("Ask for one company", () => {
     expect(last().body).toEqual({ prompt: "whole workspace", conversationId: server.conversation });
   });
 
-  it("a server that cannot be reached for the check gets no question, and the company stays", async () => {
+  it.each([503, 200])("a check without a usable answer (%s) sends no question, blames no model, and the company stays", async status => {
     open();
     await pickCompany();
-    server.refuseOptions = 503;
+    screen.press(modelButton());
+    await screen.settle();
+    screen.press("OLLAMA · local");
+    screen.press(t("chat.modelApply"));
+    server.refuseOptions = status;
     await ask("later");
     expect(requests.filter(r => r.method === "POST")).toEqual([]);
     expect(input().props.value).toBe("later");
+    expect(screen.texts()).toContain(t("chat.errGeneric"));
     expect(screen.button(companyButton("Acme"))).toBeDefined();
   });
 
@@ -338,6 +343,28 @@ describe("Ask for one company", () => {
     screen.press(t("chat.send"));
     await screen.settle();
     expect(last().body).toEqual({ prompt: "paid question", selection: PAIR, companyId: "co-1" });
+  });
+
+  it("a company chosen on another open chat counts on the one below it, and so does taking it away", async () => {
+    open();
+    const below = screen;
+    const back = ui.focus.slice();
+    open();
+    await pickCompany();
+    const above = screen;
+    screen = below;
+    back.forEach(run => run());
+    await screen.settle();
+    expect(screen.button(companyButton("Acme"))).toBeDefined();
+    await ask("below");
+    expect(last().body).toEqual({ prompt: "below", companyId: "co-1" });
+    above.press(companyButton("Acme"));
+    await above.settle();
+    above.press(t("askCompany.none"));
+    above.unmount();
+    back.forEach(run => run());
+    await screen.settle();
+    expect(screen.button(companyButton(t("askCompany.none")))).toBeDefined();
   });
 
   it("coming back without a company, or before the choices were ever read, asks the server nothing", async () => {
