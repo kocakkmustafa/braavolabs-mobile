@@ -31,7 +31,7 @@ function fixture(file: string, name: string, mode: "light" | "dark" = "light", r
     useState: (initial: any) => { const slot = index++; if (!(slot in state)) state[slot] = initial; return [state[slot], (value: any) => { state[slot] = typeof value === "function" ? value(state[slot]) : value; }]; },
     useRef: (initial: any) => { const slot = index++; return refs[slot] ??= { current: initial }; },
     useEffect: (effect: () => any) => { effects.push(effect); },
-    useWindowDimensions: () => ({ fontScale: 3.5 }), Platform: { OS: "ios" },
+    useWindowDimensions: () => ({ fontScale: 3.5 }), Platform: { OS: "ios" }, I18nManager: { isRTL: false },
     Animated: { Value, timing },
     Haptics: { selectionAsync: vi.fn(async () => {}), impactAsync: vi.fn(async () => {}), ImpactFeedbackStyle: { Light: "light" } },
     compactNumber, barPercentages, validSeries,

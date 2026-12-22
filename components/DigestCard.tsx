@@ -5,19 +5,20 @@ import { useT } from "../lib/i18n";
 import { currency } from "../lib/format";
 import { useTheme } from "../lib/useTheme";
 import {
-  canEditDigest, hasDigestRoute, isStaleRead, parseCeilingInput, readDigestState, saveDigest, type DigestState, type SaveResult,
+  askDigestRoute, canEditDigest, isStaleRead, parseCeilingInput, readDigestState, saveDigest, type DigestState, type SaveResult,
 } from "../lib/digestControl";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { Toggle } from "./Toggle";
 
-// Set by the first server that has the digest route; until then every card asks before it offers the controls.
+// Set by the first definite yes about the digest route; until then every card asks before it offers the controls.
 let routeSeen = false;
 
 /**
  * SOH-09 d: scheduled digest on/off and cost limit. Owner and admin see the controls, everyone
  * else only the state. What is shown after a save is what the server reads back, not what was typed.
- * A server without the route (404) hides the card; the controls wait for that answer.
+ * A server without the route (404) hides the card; the controls wait for a definite yes. After an unclear
+ * answer the card offers a retry, and every new read of the pipeline asks again.
  */
 export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipeline; token: string; /** When the read that produced `pipeline` was started (performance.now()). */ readStartedAt: number }) {
   const { colors } = useTheme();
@@ -30,6 +31,8 @@ export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipel
   const [notice, setNotice] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
   const [routeKnown, setRouteKnown] = useState(routeSeen);
+  const [routeUnclear, setRouteUnclear] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const alive = useRef(true);
   const inFlight = useRef(false);
   const lastSaveEnd = useRef(0);
@@ -64,12 +67,14 @@ export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipel
     // Only who may edit asks: the server logs every refused permission.
     if (!editable || routeKnown) return;
     let live = true;
-    void hasDigestRoute(() => api.probePipelineDigest(token, pipeline.id)).then((has) => {
+    void askDigestRoute(() => api.probePipelineDigest(token, pipeline.id)).then((answer) => {
       if (!live) return;
-      if (has) { routeSeen = true; setRouteKnown(true); } else setHidden(true);
+      if (answer === "yes") { routeSeen = true; setRouteKnown(true); setHidden(false); }
+      else if (answer === "no") setHidden(true);
+      else setRouteUnclear(true);
     });
     return () => { live = false; };
-  }, [editable, routeKnown, token, pipeline.id]);
+  }, [editable, routeKnown, token, pipeline.id, readStartedAt, attempt]);
 
   if (hidden || state.kind === "unknown") return null;
   // Only a scheduled job can be a digest: no card on one that is not (and is not marked), a plain note on a marked one.
@@ -110,19 +115,27 @@ export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipel
         {t("digest.title")}
       </Text>
       <Text style={{ color: colors.textSecondary, fontFamily: "Inter_400Regular", fontSize: 13 }}>{describe(state)}</Text>
-      {editable ? routeKnown && (
+      {editable && !routeKnown ? routeUnclear && (
+        <View style={{ gap: 8 }}>
+          <Text accessibilityRole="alert" style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18 }}>{t("loadState.failedTitle")}</Text>
+          <Button onPress={() => { setRouteUnclear(false); setAttempt((n) => n + 1); }}>{t("common.retry")}</Button>
+        </View>
+      ) : editable ? (
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <Text style={{ color: colors.textPrimary, fontSize: 13, flexShrink: 1 }}>{t("digest.toggle")}</Text>
             <Toggle value={enabled} onValueChange={setEnabled} disabled={busy} accessibilityLabel={t("digest.toggle")} />
           </View>
           {enabled ? (
-            <TextInput
-              value={text} onChangeText={setText} keyboardType="decimal-pad" autoCorrect={false} editable={!busy}
-              accessibilityLabel={t("digest.limitLabel")} placeholder={t("digest.limitLabel")}
-              placeholderTextColor={colors.textMuted}
-              style={{ color: colors.textPrimary, borderColor: colors.glassBorder, borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 16 }}
-            />
+            <View style={{ gap: 6 }}>
+              <Text style={{ color: colors.textPrimary, fontSize: 13 }}>{t("digest.limitLabel")}</Text>
+              <TextInput
+                value={text} onChangeText={setText} keyboardType="decimal-pad" autoCorrect={false} editable={!busy}
+                accessibilityLabel={t("digest.limitLabel")} placeholder="0.00"
+                placeholderTextColor={colors.textMuted}
+                style={{ color: colors.textPrimary, borderColor: colors.outline, borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 16 }}
+              />
+            </View>
           ) : null}
           <Text style={{ color: colors.textFaint, fontSize: 11, lineHeight: 16 }}>{t("digest.hint")}</Text>
           <Button onPress={onSave} loading={busy} disabled={busy}>{t("digest.save")}</Button>
