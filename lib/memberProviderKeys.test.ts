@@ -121,7 +121,8 @@ function mount(options: { on?: boolean; teams?: { id: string; name: string }[]; 
   const session = { token: "tok", generation: 1 };
   const alert = vi.fn();
   const announce = vi.fn();
-  const keyboard = { open: false };
+  const keyboard: { open: boolean; shown?: () => void } = { open: false };
+  const frames = new Map<string, string>();
   const scrollTo = vi.fn();
   const keys = { list: vi.fn(async (..._: unknown[]) => ["OPENAI"]), set: vi.fn(async (..._: unknown[]) => undefined), remove: vi.fn(async (..._: unknown[]) => undefined) };
   const listCompanies = vi.fn(async () => options.teams ?? [{ id: "team-1", name: "Synthetic team" }]);
@@ -134,7 +135,7 @@ function mount(options: { on?: boolean; teams?: { id: string; name: string }[]; 
     },
     "react/jsx-runtime": { jsx: element, jsxs: element, Fragment: "Fragment" },
     "react-native": { Alert: { alert }, AppState: { addEventListener: (_: string, fn: typeof appState) => { appState = fn; return { remove: () => { appState = undefined; } }; } },
-      Keyboard: { isVisible: () => keyboard.open }, KeyboardAvoidingView: "KeyboardAvoidingView",
+      Keyboard: { isVisible: () => keyboard.open, addListener: (_: string, fn: () => void) => { keyboard.shown = fn; return { remove: () => { keyboard.shown = undefined; } }; } }, KeyboardAvoidingView: "KeyboardAvoidingView",
       Platform: { OS: options.os ?? "ios" }, Pressable: "Pressable", ScrollView: "ScrollView", Text: "Text", View: "View" },
     "expo-router": { useFocusEffect: (fn: typeof focus) => { focus ??= fn; } },
     "../../lib/announceCommand": { announceCommand: announce },
@@ -154,17 +155,18 @@ function mount(options: { on?: boolean; teams?: { id: string; name: string }[]; 
   const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
   const ui = {
     keys, alert, announce, listCompanies, session, settle, states, keyboard, scrollTo, nodes: render,
-    /** What the native side does: hands the page to its ref, then reports sizes. */
-    layout: (sizes: { page?: number; card?: [name: string, top: number, height: number]; form?: number }) => {
+    /** What the native side does: hands the page to its ref, then reports sizes. A card's frame equal to the last one reported is left out. */
+    layout: (sizes: { page?: number; cards?: Record<string, [top: number, height: number]>; form?: number }) => {
       const tree = render();
       const event = (y: number, height: number) => ({ nativeEvent: { layout: { x: 0, y, width: 360, height } } });
       const page = tree.find(n => n.type === "ScrollView")!;
       page.props.ref.current = { scrollTo };
-      const card = tree.find(n => n.type === "GlassCard" && nodes(n.props.children).some(c => c.type === "Input"));
-      if (sizes.form) nodes(card!.props.children).find(n => n.type === "View" && n.props.onLayout)!.props.onLayout(event(60, sizes.form));
-      if (sizes.card) {
-        expect(nodes(card!.props.children).some(c => c.props.children === sizes.card![0])).toBe(true);
-        card!.props.onLayout(event(sizes.card[1], sizes.card[2]));
+      if (sizes.form) tree.find(n => n.type === "View" && n.props.onLayout)!.props.onLayout(event(60, sizes.form));
+      for (const [name, [top, height]] of Object.entries(sizes.cards ?? {})) {
+        const card = tree.find(n => n.type === "GlassCard" && nodes(n.props.children).some(c => c.props.children === name))!;
+        if (!card.props.onLayout || frames.get(name) === `${top} ${height}`) continue;
+        frames.set(name, `${top} ${height}`);
+        card.props.onLayout(event(top, height));
       }
       if (sizes.page) page.props.onLayout(event(100, sizes.page));
     },
@@ -376,10 +378,11 @@ describe("provider keys screen", () => {
     afterEach(() => { vi.useRealTimers(); });
     const openForm = async (os: string) => {
       const ui = await mount({ os }).open();
+      ui.layout({ page: 700, cards: { OpenAI: [300, 200], Groq: [900, 120] } });
       await ui.press(`Groq: ${t("providerKeys.add")}`);
-      ui.layout({ page: 700, form: 170, card: ["Groq", 900, 250] });
+      ui.layout({ form: 170, cards: { Groq: [900, 250] } });
       vi.runAllTimers();
-      expect(ui.scrollTo).not.toHaveBeenCalled(); // no keyboard, no jump
+      expect(ui.scrollTo).not.toHaveBeenCalled(); // the card grew without a keyboard: no jump
       return ui;
     };
 
@@ -396,11 +399,29 @@ describe("provider keys screen", () => {
       if (wait) { vi.advanceTimersByTime(wait - 1); expect(ui.scrollTo).not.toHaveBeenCalled(); }
       vi.advanceTimersByTime(1);
       expect(ui.scrollTo.mock.calls).toEqual([[{ y: 900 + 250 - 400, animated: true }]]);
-      // An error above the field pushes Save down: the page follows.
+      // Its animation is over: only now has the page its final length on iOS.
       ui.keyboard.open = true;
-      ui.layout({ card: ["Groq", 900, 310] });
+      ui.keyboard.shown!();
+      vi.runAllTimers();
+      expect(ui.scrollTo.mock.calls).toEqual(Array(2).fill([{ y: 900 + 250 - 400, animated: true }]));
+      // An error above the field pushes Save down: the page follows. A card that gets lower again does not move it.
+      ui.layout({ cards: { Groq: [900, 310] } });
       vi.runAllTimers();
       expect(ui.scrollTo.mock.lastCall).toEqual([{ y: 900 + 310 - 400, animated: true }]);
+      ui.layout({ cards: { Groq: [900, 250], OpenAI: [300, 260] } });
+      vi.runAllTimers();
+      expect(ui.scrollTo).toHaveBeenCalledTimes(3);
+    });
+
+    it("finds the card that was open before, not the one opened in between", async () => {
+      const ui = await openForm("ios");
+      await ui.press(`OpenAI: ${t("providerKeys.replace")}`);
+      ui.layout({ form: 170, cards: { OpenAI: [300, 250], Groq: [950, 120] } });
+      await ui.press(`Groq: ${t("providerKeys.add")}`);
+      ui.layout({ form: 170, cards: { OpenAI: [300, 200], Groq: [900, 250] } });
+      ui.layout({ page: 400 });
+      vi.runAllTimers();
+      expect(ui.scrollTo.mock.calls).toEqual([[{ y: 900 + 250 - 400, animated: true }]]);
     });
 
     it("keeps the field and Save in a window too low for the whole card, and never scrolls above the top", async () => {
@@ -409,19 +430,44 @@ describe("provider keys screen", () => {
       vi.runAllTimers();
       expect(low.scrollTo.mock.lastCall).toEqual([{ y: 900 + 250 - 16 - 170 - 8, animated: true }]);
       const high = await openForm("ios");
-      high.layout({ card: ["Groq", 20, 250] });
+      high.layout({ cards: { Groq: [20, 250] } });
       high.layout({ page: 400 });
       vi.runAllTimers();
       expect(high.scrollTo.mock.lastCall).toEqual([{ y: 0, animated: true }]);
     });
 
-    it("does not move the page when the keyboard closes before the wait is over", async () => {
-      const ui = await openForm("android");
-      ui.layout({ page: 400 });
+    it("scrolls once for a keyboard that grows, and not at all when it or the form closes before the wait is over", async () => {
+      const grows = await openForm("android");
+      grows.keyboard.open = true;
+      grows.layout({ page: 400 });
+      vi.advanceTimersByTime(200);
+      grows.layout({ page: 380 });
+      vi.advanceTimersByTime(200);
+      grows.layout({ page: 390 }); // the keyboard got a little shorter, still open
+      vi.runAllTimers();
+      expect(grows.scrollTo.mock.calls).toEqual([[{ y: 900 + 250 - 390, animated: true }]]);
+      const closes = await openForm("android");
+      closes.layout({ page: 400 });
       vi.advanceTimersByTime(100);
-      ui.layout({ page: 700 });
+      closes.layout({ page: 700 });
+      vi.runAllTimers();
+      expect(closes.scrollTo).not.toHaveBeenCalled();
+      const cancelled = await openForm("android");
+      cancelled.layout({ page: 400 });
+      await cancelled.press(t("common.cancel"));
+      vi.runAllTimers();
+      expect(cancelled.scrollTo).not.toHaveBeenCalled();
+    });
+
+    it("leaves the page alone when the window gets shorter without an open form", async () => {
+      const ui = await openForm("ios");
+      await ui.press(t("common.cancel"));
+      ui.layout({ page: 400 });
+      ui.keyboard.shown!();
       vi.runAllTimers();
       expect(ui.scrollTo).not.toHaveBeenCalled();
+      ui.leave();
+      expect(ui.keyboard.shown).toBeUndefined();
     });
   });
 

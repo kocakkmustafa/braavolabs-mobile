@@ -63,27 +63,32 @@ export function ProviderKeys() {
   const shown = useRef(false);
 
   const page = useRef<ComponentRef<typeof ScrollView>>(null);
-  /** From layout events: visible height of the page, lower edge of the open card in its content, height of the form in that card. */
-  const place = useRef({ height: 0, cardEnd: 0, form: 0 });
+  /** From layout events: visible height of the page, height of the open form, lower edge of every card in the page's content. */
+  const place = useRef<{ height: number; form: number; ends: Partial<Record<MemberProvider, number>> }>({ height: 0, form: 0, ends: {} });
   const revealing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  /** The system shows only the field above the keyboard. This shows the card down to its last button; in a low window, from the field on. */
+  /** The system shows only the field above the keyboard. This shows the open card down to its last button; in a low window, from the field on. */
   function reveal() {
     clearTimeout(revealing.current);
+    if (!editing) return;
     revealing.current = setTimeout(() => {
-      const { height, cardEnd, form } = place.current;
-      page.current?.scrollTo({ y: Math.max(0, Math.min(cardEnd - height, cardEnd - CARD_PADDING - form - 8)), animated: true });
+      const { height, form, ends } = place.current;
+      const end = ends[editing] ?? 0;
+      page.current?.scrollTo({ y: Math.max(0, Math.min(end - height, end - CARD_PADDING - form - 8)), animated: true });
     }, Platform.OS === "android" ? AFTER_OWN_SCROLL_MS : 0);
   }
+  const revealRef = useRef(reveal);
+  revealRef.current = reveal;
   function pageLaidOut(height: number) {
     const before = place.current.height;
     place.current.height = height;
-    if (height < before) reveal(); // The keyboard opened, or grew.
+    if (height < before) reveal();
     else if (!Keyboard.isVisible()) clearTimeout(revealing.current);
   }
-  function cardLaidOut(end: number) {
-    const before = place.current.cardEnd;
-    place.current.cardEnd = end;
-    if (end > before && Keyboard.isVisible()) reveal(); // A message in the card pushed its buttons down.
+  /** Kept per card: a card opened again with the same frame as last time is not reported again. */
+  function cardLaidOut(provider: MemberProvider, end: number) {
+    const before = place.current.ends[provider] ?? 0;
+    place.current.ends[provider] = end;
+    if (provider === editing && end > before && Keyboard.isVisible()) reveal(); // A message in the card pushed its buttons down.
   }
 
   const say = (text: string, error: boolean, at: MemberProvider | null = null) => {
@@ -94,7 +99,7 @@ export function ProviderKeys() {
   /** An unknown fault reads differently for a list ("could not be loaded") and for a write ("not confirmed"). */
   const errorText = (err: unknown, unknown: "read" | "failed") =>
     t(`providerKeys.err.${err instanceof MemberKeyError && err.code !== "failed" ? err.code : unknown}`);
-  const closeForm = () => { setKey(""); setEditing(null); };
+  const closeForm = () => { clearTimeout(revealing.current); setKey(""); setEditing(null); };
 
   /** Runs one request for this visit; its answer counts only while the visit and the sign-in are still current (then true). */
   async function during<T>(work: (token: string, current: () => boolean) => Promise<T>, done: (value: T) => void, failed: (err: unknown) => void) {
@@ -144,8 +149,11 @@ export function ProviderKeys() {
     shown.current = true;
     loadRef.current();
     const sub = AppState.addEventListener("change", state => { if (state !== "active") setKey(""); });
+    // iOS shortens the page over the keyboard's animation and stops a scroll at the length it has by then: once more at its end.
+    const opened = Keyboard.addListener("keyboardDidShow", () => revealRef.current());
     return () => {
       sub.remove();
+      opened.remove();
       shown.current = false;
       visit.current++;
       setKey("");
@@ -201,6 +209,7 @@ export function ProviderKeys() {
   );
   const label = { color: colors.textMuted, fontSize: 13, marginBottom: 8 } as const;
   return (
+    // On both systems: the edge-to-edge window does not get shorter by itself on Android.
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
     {/* cssInterop={false}: through the styling wrapper the ref stays empty. */}
     <ScrollView cssInterop={false} ref={page} keyboardShouldPersistTaps="handled" onLayout={e => pageLaidOut(e.nativeEvent.layout.height)}
@@ -235,7 +244,7 @@ export function ProviderKeys() {
         const action = t(has ? "providerKeys.replace" : "providerKeys.add");
         return (
           <GlassCard key={provider} padding={CARD_PADDING} style={{ marginBottom: 10 }}
-            onLayout={open ? e => cardLaidOut(e.nativeEvent.layout.y + e.nativeEvent.layout.height) : undefined}>
+            onLayout={e => cardLaidOut(provider, e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
             <Text style={{ color: colors.textPrimary, fontSize: 15, marginBottom: 2 }}>{name}</Text>
             <Text style={label}>{t(has ? "providerKeys.added" : "providerKeys.none")}</Text>
             {notice?.at === provider && message(notice)}
