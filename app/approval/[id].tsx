@@ -4,6 +4,7 @@ import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRoute
 import { readPairedChange } from "../../lib/pairedReview";
 import { readExecutionResult, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
 import { executionCopy } from "../../lib/executionResultCopy";
+import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
@@ -51,6 +52,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const [outcome, setOutcome] = useState<"APPROVED" | "REJECTED" | null>(null);
   // ONY-01: an execution grant's result, matched to the signed effect and receipt.
   const [executesOnce, setExecutesOnce] = useState(false);
+  // ONY-06: the site permission the signed bytes ask for.
+  const [site, setSite] = useState<SitePermission | null>(null);
   const [execution, setExecution] = useState<{ result: ExecutionResult | "loading"; check(): void } | null>(null);
   const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
   useFocusEffect(useCallback(() => {
@@ -65,6 +68,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setAction(null);
       setOutcome(null);
       setExecutesOnce(false);
+      setSite(null);
       setExecution(null);
       clearTimeout(expiry);
       clearTimeout(renewal);
@@ -100,6 +104,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           // OFF by default. Asked here, not at Stop: a host end revokes the delivery.
           void holdStop(review.delivery, owner, phone);
           setExecutesOnce(!!review.execution);
+          setSite(review.site ?? null);
           if (phone.confirmDecision && review.decide) setAction({
             async submit(choice) {
               const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
@@ -221,7 +226,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             }} />
         )}
         {change !== null && action && <>
-          <Text style={{ color: colors.textPrimary }}>{executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
+          <Text style={{ color: colors.textPrimary }}>{site ? sitePermissionCopy(site) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
           <Button variant="primary" onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
         </>}

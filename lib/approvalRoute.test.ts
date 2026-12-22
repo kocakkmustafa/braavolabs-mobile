@@ -44,7 +44,7 @@ vi.mock("./approvalRecipient", async importOriginal => ({
 vi.mock("./api", () => ({ api: {} }));
 vi.mock("./useDisclosureLink", () => ({ useDisclosureLink: () => ({ isCurrentVisit: () => true }) }));
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
-vi.mock("./i18n", () => ({ useT: () => (k: string) => k }));
+vi.mock("./i18n", () => ({ getLocale: () => "en", useT: () => (k: string) => k }));
 vi.mock("../app/(tabs)/approvals", () => ({ ApprovalCard: "ApprovalCard" }));
 vi.mock("../components/Button", () => ({ Button: "Button" }));
 vi.mock("../components/BackHeader", () => ({ BackHeader: "BackHeader" }));
@@ -210,6 +210,27 @@ it("does not reopen an initially unverified attempt on foreground", async () => 
   } finally {
     ui.id = "a";
   }
+});
+
+it("asks for a site permission in words and drops them with the decision", async () => {
+  ui.id = "p16_" + "d".repeat(36);
+  ui.tap = bindApprovalTap(ui.id, ui.owner);
+  ui.phone = { ...ui.phone!, confirmDecision: vi.fn() };
+  const decide = vi.fn(async (_choice, eligible) => eligible());
+  ui.paired.mockReset().mockResolvedValue({ text: "review", binding: "pin", expiresAtMs: Date.now() + 60000, decide,
+    execution: null, site: { origin: "https://example.org", duration: "task" } });
+  render();
+  const leave = ui.focus();
+  try {
+    await Promise.resolve();
+    const [notice, approve] = render(1).props.children;
+    expect(notice.props.children).toContain("https://example.org");
+    expect(notice.props.children).not.toContain("pair.reviewOnly");
+    await approve.props.onPress();
+    expect(decide).toHaveBeenCalledExactlyOnceWith("APPROVED", expect.any(Function));
+    expect(render().props.children).toBe("approvals.approved");
+    expect(render(1)).toBe(false);
+  } finally { leave(); ui.id = "a"; }
 });
 
 it("allows only the refocused snapshot to decide and retires both buttons immediately", async () => {
