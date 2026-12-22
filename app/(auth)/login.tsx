@@ -1,3 +1,4 @@
+import { useRevealAboveKeyboard } from "../../lib/useRevealAboveKeyboard";
 import { useTheme } from "../../lib/useTheme";
 import { useEffect, useRef, useState } from "react";
 import { useT, messageForApiStatus } from "../../lib/i18n";
@@ -33,6 +34,7 @@ export default function LoginScreen() {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   const t = useT();
+  const { scrollRef, onScrollLayout, section: formSection } = useRevealAboveKeyboard();
   const router = useRouter();
   const setAuth = useAppStore((s) => s.setAuth);
   const mounted = useRef(true);
@@ -136,6 +138,8 @@ export default function LoginScreen() {
         behavior="padding"
       >
         <ScrollView
+          ref={scrollRef}
+          onLayout={onScrollLayout}
           contentContainerStyle={{
             flexGrow: 1,
             justifyContent: "center",
@@ -204,7 +208,7 @@ export default function LoginScreen() {
           </View>
 
           {/* ── Email / Password fields — .mfield ── */}
-          <View style={{ gap: 12 }}>
+          <View {...formSection} style={{ gap: 12 }}>
             <Input
               icon="mail"
               accessibilityLabel={t("login.emailPlaceholder")}

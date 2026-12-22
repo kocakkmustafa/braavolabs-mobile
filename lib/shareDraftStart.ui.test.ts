@@ -110,7 +110,7 @@ async function startUnanswered() {
 const remount = () => { screen.unmount(); screen = mountScreen(() => createElement(ChatScreen)); };
 
 describe("open keyboard", () => {
-  it("Android: opening the list closes the keyboard; with it open again only the list gets shorter", async () => {
+  it("Android: opening the list closes the keyboard; with it open again the control scrolls as a whole, Cancel on top", async () => {
     screen.unmount(); // The import is iOS only, so the control stands alone here.
     ui.os = "android";
     const { DraftWorkflowStart } = await import("../components/DraftWorkflowStart");
@@ -118,14 +118,28 @@ describe("open keyboard", () => {
     screen.press(t("chat.startWorkflow"));
     expect(ui.dismiss).toHaveBeenCalledOnce();
     await screen.settle();
-    const list = () => screen.all().find(n => n.type === "ScrollView")!.props.style.maxHeight;
-    expect(list()).toBe(220);
+    const lists = () => screen.all().filter(n => n.type === "ScrollView").map(n => n.props.style);
+    expect(lists()).toEqual([{ flexGrow: 0, flexShrink: 1, maxHeight: undefined }, { maxHeight: 220 }]);
     ui.keyboard.get("keyboardDidShow")!.forEach(cb => cb());
-    expect(list()).toBe(88);
+    expect(lists()).toEqual([{ flexGrow: 0, flexShrink: 1, maxHeight: 176 }]);
+    const words = screen.texts();
+    expect(words.indexOf(t("common.cancel"))).toBeGreaterThan(-1);
+    expect(words.indexOf(t("common.cancel"))).toBeLessThan(words.indexOf(PIPE.name));
     expect(screen.button(PIPE.name)).toBeDefined();
-    expect(screen.button(t("common.cancel"))).toBeDefined();
     ui.keyboard.get("keyboardDidHide")!.forEach(cb => cb());
-    expect(list()).toBe(220);
+    expect(lists()).toHaveLength(2);
+  });
+
+  it.each([["android", 1], ["ios", undefined]])("on %s: which part of the composer gives way to the text box", (os, shrink) => {
+    screen.unmount();
+    ui.os = os as string;
+    screen = mountScreen(() => createElement(ChatScreen));
+    const holdsInput = (n: any): boolean => n.type === "TextInput" || (n.children ?? []).some(holdsInput);
+    const page = screen.all().find(n => n.type === "KeyboardAvoidingView")!.children as any[];
+    const composer = page.find(holdsInput);
+    expect(composer.props.style.flexShrink).toBe(shrink);
+    expect(page.find(n => n.type === "ScrollView").props.style?.flexBasis).toBe(shrink && 0);
+    expect(composer.children.find(holdsInput).props.style.flexShrink).toBeUndefined();
   });
 
   it("iOS: as before, no listener and no closing", async () => {

@@ -67,7 +67,7 @@ function component(name: Screen | "OAuthButtonRow", initial: unknown[], props: R
     StyleSheet: { create: (styles: unknown) => styles },
     useTheme: () => ({ colors: {}, isDark: true }), useT: () => (key: string) => key,
     useNavigation: () => ({}), useDisclosureLink: () => ({ openPrivacy: vi.fn(), openTerms: vi.fn() }),
-    useWindowDimensions: () => ({ fontScale: 1 }), useRouter: () => ({ replace }),
+    useRevealAboveKeyboard: () => ({ section: {} }), useWindowDimensions: () => ({ fontScale: 1 }), useRouter: () => ({ replace }),
     useAppStore: (select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
     useState: (initial: unknown) => { const slot = index++; if (!(slot in values)) values[slot] = initial;

@@ -52,7 +52,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   const mounted = useRef(true);
   // Company names, shown when the list spans more than one: two workflows may share a name.
   const [companies, setCompanies] = useState<Record<string, string>>({});
-  // Android: beside an open keyboard there is room for two rows only; without this Cancel and the text box end up under it.
+  // Android: beside an open keyboard there is little room; the control then scrolls as a whole and gives way to the text box.
   const [keyboard, setKeyboard] = useState(false);
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -217,25 +217,37 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   };
 
   const link = { minHeight: 44, justifyContent: "center" } as const;
-  return (
-    <View style={{ gap: 6, paddingBottom: 8 }} testID="draft-workflow-start">
+  const android = Platform.OS === "android";
+  const cancel = <Button variant="ghost" onPress={() => setStage({ kind: "idle" })}>{t("common.cancel")}</Button>;
+  const pick = (rows: Pipeline[]) => rows.map(row => (
+    <Pressable key={row.id} accessibilityRole="button" onPress={() => setStage({ kind: "confirm", row })} style={link}>
+      <Text style={{ color: colors.textPrimary }}>{label(row)}</Text>
+    </Pressable>
+  ));
+  const content = (
+    <>
       <RunCostConsentSheet offer={offer} onApprove={() => answerOffer(true)} onCancel={() => answerOffer(false)} />
       {feedback !== null && <Text accessibilityRole="alert" style={{ color: colors.warning }}>{feedback}</Text>}
       {(pending && stage.kind !== "starting") || stage.kind === "idle" || stage.kind === "loading" ? (
         <Pressable accessibilityRole="button" disabled={pending || stage.kind === "loading"} onPress={() => void open()} style={link}>
           <Text style={{ color: colors.primary }}>{t(pending || stage.kind === "loading" ? "common.loading" : "chat.startWorkflow")}</Text>
         </Pressable>
+      ) : stage.kind === "pick" && keyboard ? (
+        // Cancel stands beside the sentence, so it stays in view however little room is left; the rows scroll with the control.
+        <>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Text style={{ flex: 1, color: colors.textSecondary }}>{t("chat.startPick")}</Text>
+            {cancel}
+          </View>
+          {pick(stage.rows)}
+        </>
       ) : stage.kind === "pick" ? (
         <>
           <Text style={{ color: colors.textSecondary }}>{t("chat.startPick")}</Text>
-          <ScrollView style={{ maxHeight: keyboard ? 88 : 220 }} keyboardShouldPersistTaps="handled">
-            {stage.rows.map(row => (
-              <Pressable key={row.id} accessibilityRole="button" onPress={() => setStage({ kind: "confirm", row })} style={link}>
-                <Text style={{ color: colors.textPrimary }}>{label(row)}</Text>
-              </Pressable>
-            ))}
+          <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled={android} keyboardShouldPersistTaps="handled">
+            {pick(stage.rows)}
           </ScrollView>
-          <Button variant="ghost" onPress={() => setStage({ kind: "idle" })}>{t("common.cancel")}</Button>
+          {cancel}
         </>
       ) : (
         <>
@@ -246,6 +258,15 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
           </View>
         </>
       )}
-    </View>
+    </>
+  );
+  const box = { gap: 6, paddingBottom: 8 };
+  if (!android) return <View style={box} testID="draft-workflow-start">{content}</View>;
+  // The control is the only part of the composer that may get shorter (app/chat/index.tsx): what does not fit is scrolled to.
+  return (
+    <ScrollView testID="draft-workflow-start" keyboardShouldPersistTaps="handled" contentContainerStyle={box}
+      style={{ flexGrow: 0, flexShrink: 1, maxHeight: keyboard ? 176 : undefined }}>
+      {content}
+    </ScrollView>
   );
 }

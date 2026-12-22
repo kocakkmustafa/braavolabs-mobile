@@ -7,6 +7,7 @@ import { type ComponentRef, useCallback, useEffect, useRef, useState } from "rea
 import {
   Alert,
   KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -362,6 +363,8 @@ export default function ChatScreen() {
         <ScrollView
           cssInterop={false}
           ref={scrollRef}
+          // Android, open keyboard: the messages give up all their room first, then the start control below; never the text box.
+          style={Platform.OS === "android" ? { flexBasis: 0 } : undefined}
           contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 18, gap: 18 }}
           keyboardDismissMode="interactive"
         >
@@ -450,7 +453,7 @@ export default function ChatScreen() {
         </ScrollView>
 
         {/* Composer — pill row (comp 01) */}
-        <View style={{ paddingHorizontal: 14, paddingBottom: Math.max(insets.bottom, 14), paddingTop: 4 }}>
+        <View style={{ paddingHorizontal: 14, paddingBottom: Math.max(insets.bottom, 14), paddingTop: 4, ...(Platform.OS === "android" ? { flexShrink: 1 } : null) }}>
           {token && !draft && !busy && <ShareDraftControl key={sessionGeneration} generation={sessionGeneration} apply={importDraft} />}
           {token ? <DraftStartNotice generation={sessionGeneration} /> : null}
           {token && sharedDraft === sessionGeneration && draft.trim() && draft.trim().length <= 4000 && !busy
