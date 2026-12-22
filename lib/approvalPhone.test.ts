@@ -149,3 +149,25 @@ it("exposes the enrolled key's artifact signer only after enrollment and retires
   await expect(session.confirmArtifact!("artifact", session.signal)).rejects.toThrow();
   expect(confirmArtifact).toHaveBeenCalledTimes(2);
 });
+
+it("exposes the enrolled key's Stop signer only after enrollment and retires it on failure", async () => {
+  const { phone, owner } = setup();
+  send.mockResolvedValueOnce(Response.json({ handle }, { status: 201 }));
+  expect(await phone.start("synthetic", form().signal)).toBe(true);
+  const session = phone.read()!;
+  const binding = { deviceId: "device", keyId: "key" };
+  const confirmStop = vi.fn(async (input: string) => input === "stop" ? "A".repeat(86) : Promise.reject(Error("denied")));
+  const port = phone.pairing(session, {
+    ...owner, ...binding, signal: session.signal, publicKey: "04" + "a".repeat(128),
+    signES256: async () => "A".repeat(86), confirmStop,
+  })!;
+  await expect(session.confirmStop!("stop", session.signal)).rejects.toThrow();
+  expect(confirmStop).not.toHaveBeenCalled();
+  send.mockResolvedValueOnce(Response.json(binding));
+  await port.enroll!("qr", "input", () => true);
+  expect(await session.confirmStop!("stop", session.signal)).toBe("A".repeat(86));
+  await expect(session.confirmStop!("other", session.signal)).rejects.toThrow();
+  expect(session.signal.aborted).toBe(true);
+  await expect(session.confirmStop!("stop", session.signal)).rejects.toThrow();
+  expect(confirmStop).toHaveBeenCalledTimes(2);
+});

@@ -26,6 +26,8 @@ import { computerLocation } from "../../lib/computerLocation";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
+import { heldStop, type StopRecord } from "../../lib/signedStop";
+import { useApprovalPhone } from "../../components/ApprovalPhone";
 import { useApprovalDecision } from "../../lib/useApprovalDecision";
 import { radii } from "../../lib/theme";
 import { useT, errorMessage } from "../../lib/i18n";
@@ -462,6 +464,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const [explainErr, setExplainErr] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [stopBusy, setStopBusy] = useState(false);
+  const phone = useApprovalPhone();
+  const [stopRecord, setStopRecord] = useState<StopRecord | "signing" | null>(null);
   const loadInFlight = useRef(false);
   const stopInFlight = useRef(false);
   const stopRevision = useRef(0);
@@ -636,7 +640,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     const eligible = () => current() && sameVisit() && isAuthSessionCurrent(session) &&
       currentRun.current?.id === runId && isStoppableRunStatus(currentRun.current.status);
     if (!eligible()) return;
-    Alert.alert(t("runDetail.stopTitle"), t("runDetail.stopBody"), [
+    // Only when this phone holds a delivery for this run (AJS-08 b, OFF).
+    const record = heldStop(runId, session, phone);
+    Alert.alert(t("runDetail.stopTitle"), t("runDetail.stopBody") + (record ? "\n\n" + t("signedStop.prompt") : ""), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("runDetail.stop"), style: "destructive",
@@ -645,7 +651,18 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           stopInFlight.current = true;
           setStopBusy(true);
           try {
-            const result = await api.stopRun(token, runId, { canReplayAfterRefresh: eligible });
+            const stopping = api.stopRun(token, runId, { canReplayAfterRefresh: eligible });
+            // The Stop above is already on its way and never waits for the signed record.
+            if (record) {
+              setStopRecord("signing");
+              void record().then(outcome => {
+                // Not current(): a poll that lost access must not leave this line at "signing".
+                if (!mounted.current || currentScope.current !== scope || !isAuthSessionCurrent(session)) return;
+                setStopRecord(outcome);
+                if (sameVisit()) announceCommand(t(`signedStop.${outcome}`));
+              });
+            }
+            const result = await stopping;
             if (!current() || !isAuthSessionCurrent(session)) return;
             stopRevision.current++;
             if (currentRun.current?.id === runId) {
@@ -872,6 +889,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           >
             {t("runDetail.stop")}
           </Button>
+        ) : null}
+        {stopRecord ? (
+          <Text style={{ color: colors.textSecondary, marginBottom: 12 }}>{t(`signedStop.${stopRecord}`)}</Text>
         ) : null}
         {loadError && run ? (
           <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>

@@ -40,6 +40,9 @@ describe("classifyPath", () => {
 
   it("allows only the exact personal export continuation POST", () => {
     expect(classifyPath("/users/me/export/page", "POST", true)).toBe("infra");
+    expect(classifyPath("/paired-stops/v1/review", "POST", true)).toBe("infra");
+    expect(classifyPath("/paired-stops/v1/record", "POST", true)).toBe("infra");
+    expect(classifyPath("/paired-stops/v1/other", "POST", true)).toBe("unknown-write");
     expect(classifyPath("/users/me/export/page", "PATCH", true)).toBe("unknown-write");
     expect(classifyPath("/users/me/export/page/other", "POST", true)).toBe("unknown-write");
   });

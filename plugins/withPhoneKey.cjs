@@ -22,7 +22,7 @@ function android(contents, root) {
   const anchor = "PackageList(this).packages.apply {";
   const registration = "add(com.braavolabs.phonekey.PhoneKeyPackage())";
   if (contents.split(anchor).length !== 2) throw new Error("Unknown Android package list");
-  copy(path.join(root, "app/src/main/java/com/braavolabs/phonekey"), ["PhoneKeyPackage.java", "Es256.java", "ArtifactInput.java"]);
+  copy(path.join(root, "app/src/main/java/com/braavolabs/phonekey"), ["PhoneKeyPackage.java", "Es256.java", "ArtifactInput.java", "StopInput.java"]);
   return contents.includes(registration) ? contents : contents.replace(anchor, anchor + "\n          " + registration);
 }
 
@@ -30,7 +30,7 @@ module.exports = (config, options) => {
   if (options?.enabled !== true) return config;
   config = AndroidConfig.Permissions.withPermissions(config, ["android.permission.USE_BIOMETRIC"]);
   config = withInfoPlist(config, mod => {
-    mod.modResults.NSFaceIDUsageDescription = "Use Face ID to verify approvals and phone pairing signatures.";
+    mod.modResults.NSFaceIDUsageDescription = "Use Face ID to verify approvals, Stop requests and phone pairing signatures.";
     return mod;
   });
   config = withXcodeProject(config, mod => {

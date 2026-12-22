@@ -13,6 +13,8 @@ export type PhoneSession = Readonly<{
   confirmDecision?(input: string, signal: AbortSignal): Promise<string>;
   // KOD-07: the enrolled key's dedicated artifact-review.v1 signer.
   confirmArtifact?(input: string, signal: AbortSignal): Promise<string>;
+  // AJS-08 b: the enrolled key's dedicated braavo.signed-stop v1 signer.
+  confirmStop?(input: string, signal: AbortSignal): Promise<string>;
   credential?: () => Readonly<{ deviceId: string; keyId: string }> | null;
   active: () => boolean;
   handle: () => string | null;

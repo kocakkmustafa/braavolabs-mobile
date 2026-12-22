@@ -5,6 +5,8 @@ import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.os.Build;
 import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
 import android.security.keystore.*;
 import android.util.Base64;
 import com.facebook.react.ReactPackage;
@@ -125,18 +127,35 @@ public final class PhoneKeyPackage implements ReactPackage {
 
         // KOD-07: the #638 artifact-review.v1 payload only, through ArtifactInput.
         @ReactMethod public synchronized void signArtifact(String ticket, String input, String title, String cancel, Callback result) {
-            authorize(ticket, input, title, cancel, result, true);
+            authorize(ticket, input, title, cancel, result, () -> finished && ArtifactInput.valid(input, scope, id));
         }
 
         @ReactMethod public synchronized void sign(String ticket, String input, String title, String cancel, Callback result) {
-            authorize(ticket, input, title, cancel, result, false);
+            authorize(ticket, input, title, cancel, result, () -> consume(input));
         }
 
-        private void authorize(String ticket, String input, String title, String cancel, Callback result, boolean review) {
+        // AJS-08 b: braavo.signed-stop v1 only, through StopInput.
+        @ReactMethod public synchronized void signStop(String ticket, String input, String title, String cancel, Callback result) {
+            stop(ticket, input, title, cancel, result, 20);
+        }
+
+        // The Stop confirmation dialog may still hold window focus. Wait for the
+        // activity to get it back (at most 2 s); authorize then checks everything again.
+        private synchronized void stop(String ticket, String input, String title, String cancel, Callback result, int tries) {
+            Activity activity = getReactApplicationContext().getCurrentActivity();
+            if (tries > 0 && ticket.equals(id) && resumed(activity) && !activity.hasWindowFocus()) {
+                new Handler(Looper.getMainLooper()).postDelayed(() -> stop(ticket, input, title, cancel, result, tries - 1), 100);
+                return;
+            }
+            authorize(ticket, input, title, cancel, result, () -> finished && StopInput.valid(input, scope, id, System.currentTimeMillis()));
+        }
+
+        private void authorize(String ticket, String input, String title, String cancel, Callback result,
+                               java.util.function.BooleanSupplier allowed) {
             Activity activity = getReactApplicationContext().getCurrentActivity();
             if (Build.VERSION.SDK_INT < 31 || !ticket.equals(id) || prompt != null ||
                 !resumed(activity) || !activity.hasWindowFocus() || input.length() > 1152 ||
-                !(review ? finished && ArtifactInput.valid(input, scope, id) : consume(input))) {
+                !allowed.getAsBoolean()) {
                 result.invoke((Object)null);
                 return;
             }
