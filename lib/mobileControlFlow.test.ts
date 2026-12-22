@@ -899,7 +899,7 @@ describe("server-run stop source flow", () => {
       return ok({ ...run, status });
     });
     try {
-      await holdStop({ approvalId: "p16_x", ...bound }, owner, phone);
+      await holdStop({ approvalId: "p16_x", ...bound, executingRunId: null }, owner, phone);
       const shows = (f: ReturnType<typeof fixture>, key: string) =>
         f.rerender().some(n => n.type === "Text" && n.children.includes(t("signedStop." + key)));
       const f = fixture("run", { held: heldStop, phone, generation });

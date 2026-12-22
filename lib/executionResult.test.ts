@@ -177,7 +177,7 @@ describe("execution grant link", () => {
     for (const [relaySessionId, shown] of [["relay_1", true], ["relay_2", false]] as const) {
       replies({ ...recipient }, { ...await grant(), relaySessionId }, { ...recipient });
       const change = await readPairedChange(pairedId, owner, api, phone(), () => true, digest);
-      if (shown) expect(change?.delivery).toMatchObject({ runId: approvalRunId, relaySessionId });
+      if (shown) expect(change?.delivery).toMatchObject({ runId: approvalRunId, executingRunId: effect.runId, relaySessionId });
       else expect(change).toBeNull();
       send.mockReset();
     }

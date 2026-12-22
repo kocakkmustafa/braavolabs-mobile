@@ -19,12 +19,12 @@ export type StopRecord = "recorded" | "failed" | "unknown";
 // What this phone already verified about the delivery it opened (pairedReview).
 export type StopDelivery = Readonly<{
   approvalId: string; tenantId: string; userId: string; deviceId: string; keyId: string;
-  sessionId: string; runId: string; relaySessionId: string | null;
+  sessionId: string; runId: string; relaySessionId: string | null; executingRunId: string | null;
 }>;
 
-type Held = { approvalId: string; fields: StopFields | null; used: boolean };
-// Per phone session and run, in memory only. It ends with the phone session.
-const deliveries = new WeakMap<PhoneSession, Map<string, Held>>();
+type Held = { approvalId: string; fields: StopFields; used: boolean };
+// Per phone session, in memory only: the deliveries asked about and what is held for each run.
+const deliveries = new WeakMap<PhoneSession, { asked: Set<string>; runs: Map<string, Held> }>();
 // Reads the receipt of a sent record whose answer was lost, per run. The newest attempt only.
 const lost = new Map<string, () => void>();
 const REREAD_MS = [3_000, 10_000];
@@ -59,10 +59,12 @@ function post(path: "review" | "record" | "receipt", body: object, owner: AuthSe
 }
 
 // Every field must equal the phone's own verified delivery, the relay session included.
+// The run is the delivery's own or, for an execution grant, the executing run it names.
 function boundFields(raw: unknown, d: StopDelivery): StopFields | null {
   if (!exact(raw, "fields") || !exact(raw.fields, "tenantId userId deviceId keyId sessionId runId relaySessionId")) return null;
   const f = raw.fields;
-  const same = (["tenantId", "userId", "deviceId", "keyId", "sessionId", "runId", "relaySessionId"] as const).every(k => f[k] === d[k]);
+  const same = (["tenantId", "userId", "deviceId", "keyId", "sessionId", "relaySessionId"] as const).every(k => f[k] === d[k]) &&
+    (f.runId === d.runId || (d.executingRunId !== null && f.runId === d.executingRunId));
   if (!same || !Object.values(f).every(v => typeof v === "string" && id.test(v))) return null;
   return Object.freeze({ ...f }) as StopFields;
 }
@@ -71,16 +73,19 @@ function boundFields(raw: unknown, d: StopDelivery): StopFields | null {
 export async function holdStop(d: StopDelivery, owner: AuthSessionSnapshot, phone: PhoneSession): Promise<void> {
   if (!signedStopEnabled() || !phone.confirmStop || !d.relaySessionId || !live(phone, owner, d) ||
       d.userId !== owner.userId || d.tenantId !== owner.tenantId) return;
-  const runs = deliveries.get(phone) ?? new Map<string, Held>();
-  deliveries.set(phone, runs);
-  if (runs.has(d.runId)) return;
-  const held: Held = { approvalId: d.approvalId, fields: null, used: false };
-  runs.set(d.runId, held);
+  const { asked, runs } = deliveries.get(phone) ?? { asked: new Set<string>(), runs: new Map<string, Held>() };
+  deliveries.set(phone, { asked, runs });
+  if (asked.has(d.approvalId)) return;
+  asked.add(d.approvalId);
   try {
     const fields = boundFields(await post("review", { approvalId: d.approvalId }, owner, phone), d);
-    if (fields && live(phone, owner, d)) held.fields = fields;
+    if (fields && live(phone, owner, d)) {
+      // The newest delivery names the host that works now. A Stop already signed for this run stays the only one.
+      if (!runs.get(fields.runId)?.used) runs.set(fields.runId, { approvalId: d.approvalId, fields, used: false });
+      return;
+    }
   } catch { /* not held; the next open may ask again */ }
-  if (!held.fields) runs.delete(d.runId);
+  asked.delete(d.approvalId);
 }
 
 function recorded(raw: unknown, runId: string, nonce: string, expiresAtMs: number) {
@@ -136,7 +141,7 @@ export function rereadStop(runId: string) {
  */
 export function heldStop(runId: string, owner: AuthSessionSnapshot, phone: PhoneSession | null):
   ((settled?: (outcome: StopRecord) => void) => Promise<StopRecord>) | null {
-  const held = phone ? deliveries.get(phone)?.get(runId) : undefined;
+  const held = phone ? deliveries.get(phone)?.runs.get(runId) : undefined;
   const fields = held?.fields;
   if (!signedStopEnabled() || !phone?.confirmStop || !held || !fields || held.used ||
       fields.runId !== runId || !live(phone, owner, fields)) return null;

@@ -206,7 +206,7 @@ it("reads the exact change with a private authenticated POST and no legacy looku
   const result = await change();
   expect(JSON.parse(result!.text)).toMatchObject({ ...value.action, surface: "desktop", reviewOnly: true, runId: recipient.runId });
   // The signed Stop binds to exactly these verified fields.
-  expect(result!.delivery).toEqual({ ...value.fields, relaySessionId: null });
+  expect(result!.delivery).toEqual({ ...value.fields, relaySessionId: null, executingRunId: null });
   expect(Object.isFrozen(result!.delivery)).toBe(true);
   expect(send).toHaveBeenCalledTimes(3);
   const [url, options] = send.mock.calls[1];
@@ -227,7 +227,7 @@ it("takes the relay session of the review into the delivery and its binding, and
   };
   const plain = (await read({}))!;
   const named = (await read({ relaySessionId: "relay1" }))!;
-  expect(named.delivery).toEqual({ ...value.fields, relaySessionId: "relay1" });
+  expect(named.delivery).toEqual({ ...value.fields, relaySessionId: "relay1", executingRunId: null });
   expect(named.text).toBe(plain.text);
   expect(named.binding).not.toBe(plain.binding);
   for (const extra of [{ relaySessionId: "" }, { relaySessionId: 'r"' }, { relaySessionId: null }, { relaySessionId: 1 },

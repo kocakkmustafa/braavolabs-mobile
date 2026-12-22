@@ -14,8 +14,8 @@ vi.mock("expo-crypto", () => ({ getRandomBytes: (n: number) => crypto.getRandomV
 const handle = "a".repeat(64);
 const owner = { token: "synthetic", userId: "u1", tenantId: "t1", generation: 1 };
 const approvalId = "p16_e189dfc2-da00-4475-ba9f-34776bcc77e4";
-const delivery = { approvalId, tenantId: "t1", userId: "u1", deviceId: "d", keyId: "k", sessionId: "s", runId: "run1", relaySessionId: "relay1" };
-const { approvalId: _id, ...fields } = delivery;
+const delivery = { approvalId, tenantId: "t1", userId: "u1", deviceId: "d", keyId: "k", sessionId: "s", runId: "run1", relaySessionId: "relay1", executingRunId: null };
+const { approvalId: _id, executingRunId: _run, ...fields } = delivery;
 const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
 const r = (c: string) => c.repeat(32);
 const receipt = (over: object = {}) => ({ protocol: "braavo.stop-audit", version: 1, receiptRef: r("1"), actorRef: r("2"), deviceRef: r("3"),
@@ -99,6 +99,31 @@ it.each(["tenantId", "userId", "deviceId", "keyId", "sessionId", "runId", "relay
   expect(heldStop("run1", owner, phone)).toBeNull();
   expect(heldStop("other", owner, phone)).toBeNull();
   expect(confirmStop).not.toHaveBeenCalled();
+});
+
+it("holds the Stop of the executing run that an execution grant names, and of no third run", async () => {
+  const grant = { ...delivery, runId: "pex_1", executingRunId: "run1" };
+  reply({ fields });
+  await holdStop(grant, owner, phone);
+  expect(heldStop("run1", owner, phone)).not.toBeNull();
+  expect(heldStop("pex_1", owner, phone)).toBeNull();
+  phone = { ...phone };
+  reply({ fields: { ...fields, runId: "run3" } });
+  await holdStop(grant, owner, phone);
+  for (const id of ["run1", "run3", "pex_1"]) expect(heldStop(id, owner, phone)).toBeNull();
+});
+
+it("a newer delivery of the same run replaces an unused one, never a signed one", async () => {
+  await held();
+  const next = { ...delivery, approvalId: "p16_next", relaySessionId: "relay2" };
+  reply({ fields: { ...fields, relaySessionId: "relay2" } });
+  await holdStop(next, owner, phone);
+  replySaved();
+  expect(await heldStop("run1", owner, phone)!()).toBe("recorded");
+  expect(body(2)).toMatchObject({ approvalId: "p16_next", envelope: { payload: { relaySessionId: "relay2" } } });
+  reply({ fields });
+  await holdStop({ ...delivery, approvalId: "p16_third" }, owner, phone);
+  expect(heldStop("run1", owner, phone)).toBeNull();
 });
 
 it("asks and holds nothing while the review names no relay session", async () => {

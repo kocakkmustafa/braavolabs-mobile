@@ -105,7 +105,9 @@ export async function readPairedChange(...args: Parameters<typeof verifiedChange
     site,
     // The verified delivery binding, for the signed Stop record (AJS-08). Without
     // a relay session there is nothing to compare, so no Stop is held for it.
-    delivery: Object.freeze({ ...fields, relaySessionId }),
+    // An execution grant hangs on its own approval run; the run that works is the
+    // one its signed bytes name, and that is the one a person stops.
+    delivery: Object.freeze({ ...fields, relaySessionId, executingRunId: effect?.runId ?? null }),
     decide(choice: Choice, visible: () => boolean, onReceipt?: (receipt: SignedDecision) => void) {
       const live = () => visible() && current() && Date.now() < expiresAtMs;
       return submitReview(id, choice, owner, phone, live, async () => {
