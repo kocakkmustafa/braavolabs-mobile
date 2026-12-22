@@ -2,6 +2,7 @@ import { submitReview, type Choice, type VerifiedFields } from "./pairedDecision
 import type { AuthSessionSnapshot } from "./api";
 import { phoneMatches, verifyRecipient, type PhoneSession } from "./approvalRecipient";
 import { EXECUTION_TOOL, parseExecutionInput, type BoundEffect, type SignedDecision } from "./executionResult";
+import { parseSitePermission, SITE_PERMISSION_TOOL } from "./sitePermission";
 
 type Reads = Parameters<typeof verifyRecipient>[2] & {
   pairedReview(token: string, id: string, handle: string, signal: AbortSignal): Promise<unknown>;
@@ -63,7 +64,10 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
     uuid.test(scope.runId.slice(5)) && uuid.test(f.actionId) && step(action.input);
   const effect = action.toolName === EXECUTION_TOOL
     ? parseExecutionInput(action.input, { actionId: f.actionId, approvalRunId: scope.runId }) : null;
-  if (!review && !effect) return null;
+  // A site permission (ONY-06 d) asked on the phone, on such a separate run too.
+  const site = action.toolName === SITE_PERMISSION_TOOL && owner.tenantId && owner.userId ? parseSitePermission(action.input, {
+    tenantId: owner.tenantId, userId: owner.userId, companyId: scope.companyId, approvalRunId: scope.runId }) : null;
+  if (!review && !effect && !site) return null;
   const body = canonical({ v: 1, tenantId: f.tenantId, runId: f.runId, type: "SPEND", ...action });
   if (body.length > 16384 || f.actionHash !== "v1:" + await digest(body) || !live()) return null;
   // Local comparison only. No signature, receipt or execution authority.
@@ -74,23 +78,25 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
   // Only show data from the verified bytes. Escape directional controls and invisible separators.
   const { toolName, amountUsd, input } = JSON.parse(body);
   const text = JSON.stringify({
-    ...(effect ? { executionGrant: true } : { reviewOnly: true }), snapshot: "At request time", surface: data.surface,
+    ...(effect ? { executionGrant: true } : site ? { sitePermission: true } : { reviewOnly: true }), snapshot: "At request time", surface: data.surface,
     companyId: scope.companyId, pipelineId: scope.pipelineId, runId: scope.runId,
     approvalId: id, actionId: f.actionId, toolName, amountUsd, input,
   }, null, 2)
     .replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-  return { text, expiresAtMs: f.expiresAtMs, binding, effect, fields: Object.freeze({ ...f }) as VerifiedFields };
+  return { text, expiresAtMs: f.expiresAtMs, binding, effect, site, fields: Object.freeze({ ...f }) as VerifiedFields };
 }
 
 export async function readPairedChange(...args: Parameters<typeof verifiedChange>) {
   const original = await verifiedChange(...args);
   if (!original) return null;
   const [id, owner, , phone, current] = args;
-  const { text, expiresAtMs, binding, effect, fields } = original;
+  const { text, expiresAtMs, binding, effect, site, fields } = original;
   return {
     text, expiresAtMs, binding,
     // The effect the signed bytes bind (execution grant only), for the result read.
     execution: effect as BoundEffect | null,
+    // The site and duration the signed bytes allow (site permission only).
+    site,
     // The verified delivery binding, for the signed Stop record (AJS-08 b).
     delivery: fields,
     decide(choice: Choice, visible: () => boolean, onReceipt?: (receipt: SignedDecision) => void) {
