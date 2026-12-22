@@ -180,6 +180,7 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
     "expo-status-bar": { StatusBar: "StatusBar" },
     "expo-notifications": { setBadgeCountAsync: vi.fn().mockResolvedValue(undefined) },
     "../components/FindingBanner": { FindingBanner: "FindingBanner" },
+    "../components/ClosedAccountNotice": { ClosedAccountNotice: "ClosedAccountNotice" },
   };
   runInNewContext(compile("app/_layout.tsx"), {
     exports, console,
