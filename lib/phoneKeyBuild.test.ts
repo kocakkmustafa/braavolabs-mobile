@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -36,3 +36,18 @@ it("registers exactly once on both Expo templates", () => {
     expect(sources.match(/PhoneKey.m in Sources/g)).toHaveLength(1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// CI must have a JDK (the runner image does); only a developer machine without one may skip.
+const jdk = spawnSync("javac", ["-version"]).status === 0;
+it.skipIf(!jdk && !process.env.CI)("passes the native Java tests, the Android focus wait included", () => {
+  const out = mkdtempSync(join(tmpdir(), "phone-key-java-"));
+  const native = join(__dirname, "../native/phone-key");
+  try {
+    const sources = readdirSync(native, { recursive: true, encoding: "utf8" }).filter(f => f.endsWith(".java"));
+    execFileSync("javac", ["-d", out, ...sources.map(f => join(native, f))], { stdio: "pipe" });
+    const tests = sources.filter(f => /^tests.[A-Za-z0-9]+Test\.java$/.test(f)).map(f => f.slice(6, -5));
+    expect(tests.sort()).toEqual(["ArtifactInputTest", "Es256Test", "StopFocusTest", "StopInputTest"]);
+    // A failed check exits non-zero, which throws here.
+    for (const name of tests) execFileSync("java", ["-ea", "-cp", out, "com.braavolabs.phonekey." + name], { stdio: "pipe" });
+  } finally { rmSync(out, { recursive: true, force: true }); }
+}, 120_000);

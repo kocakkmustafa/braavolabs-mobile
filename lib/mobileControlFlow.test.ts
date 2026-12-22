@@ -786,6 +786,23 @@ describe("server-run stop source flow", () => {
     expect(f.announce).not.toHaveBeenCalledWith(t("status.cancelled"));
   });
 
+  it("shows a failed Stop at once while its record is pending, and the next Stop may sign", async () => {
+    let finish!: (value: string) => void;
+    const held = vi.fn(() => () => new Promise<string>(resolve => { finish = resolve; }));
+    const f = fixture("run", { held });
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await confirmation(f).onPress();
+    expect(f.alert).toHaveBeenLastCalledWith(t("common.error"), t("common.networkError"));
+    expect(f.rerender().some(n => n.children.includes(t("signedStop.signing")))).toBe(true);
+    finish("failed"); await Promise.resolve(); await Promise.resolve();
+    expect(f.rerender().some(n => n.children.includes(t("signedStop.failed")))).toBe(true);
+    stopButton(f)!.props.onPress();
+    expect(held).toHaveBeenCalledTimes(2);
+    expect(f.alert.mock.calls.at(-1)![1]).toBe(t("runDetail.stopBody") + "\n\n" + t("signedStop.prompt"));
+  });
+
   it.each(["blur", "unmount", "route", "account", "access"])("handles a record that settles after %s", async change => {
     let finish!: (value: string) => void;
     const phone = { signal: new AbortController().signal } as PhoneSession;
