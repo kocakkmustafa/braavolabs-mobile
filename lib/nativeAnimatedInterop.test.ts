@@ -308,17 +308,29 @@ describe("the section above the keyboard (useRevealAboveKeyboard) on the real Sc
     const found = nodes.filter(node => node.tagName.getText(source) === tag && node.attributes.properties.some(attr =>
       ts.isJsxSpreadAttribute(attr) && attr.expression.getText(source) === name));
     expect(found, `${path}: ${tag} with the hook's ${part}`).toHaveLength(1);
+    expect(found[0].attributes.properties.filter(ts.isJsxSpreadAttribute), path).toHaveLength(1);
     const own = found[0].attributes.properties.filter(ts.isJsxAttribute).map(attr => attr.name.getText(source));
     for (const lost of ["cssInterop", "ref", "onLayout", "onFocus", "onBlur", "onScrollBeginDrag", "className", "contentContainerClassName"]) expect(own, path).not.toContain(lost);
+    return { node: found[0].parent, source };
+  }
+  /** The nearest real element around it; fragments and conditions add no layout. */
+  function around(node: ts.Node): ts.Node {
+    let up = node.parent;
+    while (!ts.isJsxElement(up)) up = up.parent;
+    return up;
   }
 
-  it.each(["app/workflows/[id].tsx", "app/(auth)/login.tsx", "app/(auth)/register.tsx"])("%s: both refs arrive and Save is scrolled to", path => {
-    site(path, "ScrollView", "scroll");
-    site(path, "View", "section");
+  it.each(["app/workflows/[id].tsx", "app/(auth)/login.tsx", "app/(auth)/register.tsx"])("%s spreads both parts, and the section is a direct child of the scroll content", path => {
+    const scroll = site(path, "ScrollView", "scroll"), section = site(path, "View", "section");
+    // The hook takes the section's onLayout y as its place in the content.
+    expect(around(section.node).getStart(section.source)).toBe(scroll.node.getStart(scroll.source));
+  });
+
+  it("both refs arrive and the end of the section is scrolled to", () => {
     vi.useFakeTimers();
-    let hook!: Reveal;
-    const screen = mountScreen(() => React.createElement(function Probe() { hook = useRevealAboveKeyboard(); return null; }));
+    let hook!: Reveal, screen: ReturnType<typeof mountScreen> | undefined;
     try {
+      screen = mountScreen(() => React.createElement(function Probe() { hook = useRevealAboveKeyboard(); return null; }));
       const rt = runtime();
       const scroll = rt.mount(rt.element(rt.ScrollView, { ...hook.scroll })), section = rt.mount(rt.element(rt.View, { ...hook.section }));
       const scrollTo = vi.fn();
@@ -334,15 +346,17 @@ describe("the section above the keyboard (useRevealAboveKeyboard) on the real Sc
       vi.advanceTimersByTime(1000);
       expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 427 - 287, animated: true });
     } finally {
-      screen.unmount();
+      screen?.unmount();
       phone.input = undefined;
       vi.useRealTimers();
     }
   });
 
-  it("React Native's own ScrollView loses the ref of its inner view, so nothing may count on getInnerViewRef()", () => {
+  it("on Android React Native's own ScrollView loses the ref of its inner view, a View, so nothing may count on getInnerViewRef()", () => {
     const rt = runtime(), inner = vi.fn();
     expect(generate({ type: "Program", body: scrollModule }).code).toMatch(/_jsx\(NativeScrollContentView, \{[^}]*ref: this\._innerView\.getForwardingRef/);
+    expect(readFileSync(new URL("node_modules/react-native/src/private/components/scrollview/VScrollViewNativeComponents.js", repo), "utf8"))
+      .toMatch(/VScrollContentViewNativeComponent[^=]*=\s*Platform\.OS === 'android' \? View :/);
     rt.mount(rt.element(rt.View, { ref: inner, collapsable: false }));
     expect(inner).not.toHaveBeenCalled();
     for (const path of [...tsxFiles("app"), ...tsxFiles("components"), "lib/useRevealAboveKeyboard.ts"]) {
@@ -350,7 +364,7 @@ describe("the section above the keyboard (useRevealAboveKeyboard) on the real Sc
     }
   });
 
-  it("every View, ScrollView, Text and Image with a ref opts out, or the ref stays empty", () => {
+  it("every View, ScrollView, Text and Image with a written ref opts out, or the ref stays empty", () => {
     const refs: string[] = [];
     for (const path of [...tsxFiles("app"), ...tsxFiles("components")]) {
       const { source, nodes } = openings(path);
