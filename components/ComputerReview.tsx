@@ -10,16 +10,18 @@ import { useTheme } from "../lib/useTheme";
 export function ComputerReview({ review }: { review: Review }) {
   const { colors } = useTheme();
   const { op, value, x, y, app, target: { appName, windowTitle, field } } = review;
-  let marked = false;
+  const marked = [value, app, appName, windowTitle, field?.label ?? "", field?.role ?? ""].some(text => visible(text, true).some(piece => piece.mark));
   // The isolates (U+2066 … U+2069) are ours and keep a mark from turning the text around it. The same
   // signs in the text itself are marked and never drawn.
   // "order": every line left to right in the order it is typed (U+202D … U+202C), whatever its letters.
+  // Android takes the direction of a line from its first strong sign, not from the style, so a line that
+  // must run left to right starts with one (U+200E).
   const exact = (text: string, dir: "auto" | "ltr" | "order" = "auto", name = true) => (
     <Text style={{ color: colors.textPrimary, fontSize: 16, writingDirection: dir === "auto" ? "auto" : "ltr" }}>
+      {dir === "auto" ? "" : "\u200e"}
       {visible(text, name).map((piece, i) => {
-        if (!piece.mark && dir === "order") return piece.text.replace(/[^\n]+/g, line => `\u202d${line}\u202c`);
+        if (!piece.mark && dir === "order") return piece.text.replace(/[^\n]+/g, line => `\u202d${line}\u202c`).replace(/\n/g, "\n\u200e");
         if (!piece.mark) return dir === "ltr" ? `⁦${piece.text}⁩` : piece.text;
-        marked = true;
         return <Text key={i} style={{ color: colors.warning, fontWeight: "700" }}>{`⁦${piece.text}⁩`}</Text>;
       })}
     </Text>

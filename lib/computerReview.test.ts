@@ -37,8 +37,8 @@ describe("the exact text", () => {
     expect(hidden(0xfffc)).toBe(true);
   });
   it("knows a text that is read in another order than it is typed", () => {
-    for (const both of ["100\u05d0200", "pay \u0645\u0631", "\u0661\u0645"]) expect(reordered(both), both).toBe(true);
-    for (const one of ["pay 100", "\u0645\u0631\u062d\u0628\u0627", "日本 5", ""]) expect(reordered(one), one).toBe(false);
+    for (const both of ["100\u05d0200", "pay \u0645\u0631", "\u0661\u0645", "\u05d0日本\u05d1", "\u05d0 क \u05d1", "\u05d0１２\u05d1"]) expect(reordered(both), both).toBe(true);
+    for (const one of ["pay 100", "\u0645\u0631\u062d\u0628\u0627", "\u0645\u0631, \u0628\u0627!\n", "日本 5", ""]) expect(reordered(one), one).toBe(false);
   });
   it("knows every character that has no picture of its own", () => {
     const blank = /[\p{Cc}\p{Zs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}\p{Cs}]/u;
@@ -77,7 +77,7 @@ describe("the review", () => {
 type Node = { type: unknown; props: { children?: unknown; numberOfLines?: number; style?: { color?: string; writingDirection?: string } } };
 const nodes = (n: unknown): Node[] => (Array.isArray(n) ? n.flatMap(nodes) : n && typeof n === "object" ? [n as Node, ...nodes((n as Node).props.children)] : []);
 const words = (n: unknown): string => (Array.isArray(n) ? n.map(words).join("") : typeof n === "string" ? n : n && typeof n === "object" ? words((n as Node).props.children) : "");
-const bare = (n: unknown) => words(n).replace(/[⁦⁩]/g, "");
+const bare = (n: unknown) => words(n).replace(/[⁦⁩\u200e]/g, "");
 
 describe("the screen", () => {
   afterEach(() => { lang.now = "en"; });
@@ -104,6 +104,8 @@ describe("the screen", () => {
   it("shows a text whose letters run both ways a second time, in the order it is typed", () => {
     const tree = draw(review({ value: "100\u05d0200\nb" }));
     expect(words(tree)).toContain("\u202d100\u05d0200\u202c");
+    // Android: every line of it starts with a left-to-right sign, also after a mark in Hebrew text.
+    expect(words(draw(review({ value: "\u05d01\t2\n\u05d1" })))).toMatch(/\u200e\u202d\u05d01\u202c⁦[^⁩]+⁩\u202d2\u202c⁦↵⁩\n\u200e\u202d\u05d1\u202c/);
     expect(bare(tree)).toContain(computerReviewCopy("order"));
     expect(bare(draw(review()))).not.toContain(computerReviewCopy("order"));
   });
