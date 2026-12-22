@@ -28,7 +28,7 @@ export function LaunchBudgetField({ value, onChange, editable = true }: { value:
         accessibilityHint={t("launch.budgetHint")}
         placeholder="0.00"
         placeholderTextColor={colors.textMuted}
-        style={{ ...LTR_TEXT, color: colors.textPrimary, borderColor: invalid ? colors.warning : colors.glassBorder, borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 16 }}
+        style={{ ...LTR_TEXT, color: colors.textPrimary, borderColor: invalid ? colors.warning : colors.outline, borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 16 }}
       />
       <Text accessibilityRole={invalid ? "alert" : undefined} style={{ color: invalid ? colors.warning : colors.textMuted, fontSize: 12, lineHeight: 18 }}>
         {invalid ? t("launch.budgetInvalid") : t("launch.budgetHint")}

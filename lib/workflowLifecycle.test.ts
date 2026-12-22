@@ -159,6 +159,9 @@ describe("manual workflow lifecycle guards", () => {
     account.sessionGeneration++;
     expect(render().key).not.toBe(switched.key);
   });
+  it("lets the first tap on a button through while the keyboard is open", () => {
+    expect(fixture("ACTIVE").nodes.find(n => n.type === "ScrollView")!.props.keyboardShouldPersistTaps).toBe("handled");
+  });
   it.each(denied)("%j is explicitly blocked by %s", (status, key) => expect(getCompanyRunBlockKey(status)).toBe(key));
   it.each(["ACTIVE", "DRAFT"])("%s remains eligible without inventing a preview ban", status => expect(getCompanyRunBlockKey(status)).toBeNull());
 

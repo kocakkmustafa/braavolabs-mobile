@@ -32,7 +32,7 @@ vi.mock("./i18n", () => {
   return { t, useT: () => t, getLocale: () => "en" };
 });
 vi.mock("./format", () => ({ currency: (n: number) => `$${n}` }));
-vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
+vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: { glassBorder: "transparent", outline: "#5C5955" } }) }));
 vi.mock("../components/Button", () => ({ Button: "Button" }));
 vi.mock("../components/GlassCard", () => ({ GlassCard: "GlassCard" }));
 vi.mock("../components/Toggle", () => ({ Toggle: "Toggle" }));
@@ -100,7 +100,7 @@ it("mock mode refuses like the server and lists no sample pipeline", async () =>
   expect(await apiFetch("/pipelines", { token: "token" })).toEqual([]);
 });
 
-function platform(role: string, hasRoute: boolean) {
+function platform(role: string, hasRoute: boolean, first: (Response | Error)[] = []) {
   let config: Record<string, unknown> = {};
   const patches: string[] = [];
   vi.stubEnv("EXPO_PUBLIC_MOCK", "0");
@@ -108,6 +108,8 @@ function platform(role: string, hasRoute: boolean) {
     const path = new URL(url).pathname.replace("/api/v1", "");
     if (path === "/users/me") return Response.json({ id: "u", role });
     if (path === "/pipelines/p1") return Response.json({ id: "p1", trigger: "SCHEDULED", config });
+    const early = first.shift();
+    if (early) { patches.push("unclear"); if (early instanceof Error) throw early; return early; }
     if (path !== "/pipelines/p1/digest" || !hasRoute) { patches.push("404"); return Response.json({ error: "Not found" }, { status: 404 }); }
     const body = JSON.parse(String(init.body));
     patches.push(String(init.body));
@@ -125,6 +127,61 @@ it("an older server without the route: no control is ever offered and the card g
   await vi.waitFor(() => { offered.push(!!card.find("Button")); expect(card.texts()).toEqual([]); });
   expect(offered.some(Boolean)).toBe(false);
   expect(patches).toEqual(["404"]);
+});
+
+it.each([
+  ["no answer", () => new TypeError("Network request failed")],
+  ["500", () => Response.json({ error: "Internal" }, { status: 500 })],
+  ["429", () => Response.json({ error: "Too many" }, { status: 429 })],
+  ["401", () => Response.json({ error: "Unauthorized" }, { status: 401 })],
+  ["403", () => Response.json({ error: "Forbidden" }, { status: 403 })],
+  ["a 400 that is not the route's", () => Response.json({ error: "Bad request" }, { status: 400 })],
+  ["a success the route never gives", () => Response.json({})],
+])("an unclear answer (%s) is not remembered: a retry and a new read ask again", async (_name, answer) => {
+  const { patches } = platform("OWNER", true, [answer(), answer(), answer()]);
+  let card = await open("p1");
+  const unclear = () => vi.waitFor(() => expect(card.texts()).toContain("loadState.failedTitle"));
+  await unclear();
+  expect(card.find("Toggle")).toBeUndefined();
+  expect(card.texts()).toContain("digest.stateOff");
+  react.slots = [];
+  card = await open("p1"); // a second card in the same app run
+  await unclear();
+  expect(patches).toEqual(["unclear", "unclear"]);
+  card.find("Button")!.onPress();
+  expect(card.texts()).not.toContain("loadState.failedTitle");
+  await unclear();
+  await card.refresh();
+  await card.ready();
+  expect(card.texts()).not.toContain("loadState.failedTitle");
+  expect(patches).toEqual(["unclear", "unclear", "unclear", "{}"]);
+});
+
+it("after an unclear answer an older server still hides the card", async () => {
+  platform("OWNER", false, [new TypeError("Network request failed")]);
+  const card = await open("p1");
+  await vi.waitFor(() => expect(card.texts()).toContain("loadState.failedTitle"));
+  card.find("Button")!.onPress();
+  await vi.waitFor(() => expect(card.texts()).toEqual([]));
+});
+
+it("the card comes back when a later read finds the route", async () => {
+  platform("OWNER", true, [Response.json({ error: "Not found" }, { status: 404 })]);
+  const card = await open("p1");
+  await vi.waitFor(() => expect(card.texts()).toEqual([]));
+  await card.refresh();
+  await card.ready();
+});
+
+it("a stored limit stands under a visible name, in a field with a visible edge", async () => {
+  platform("OWNER", true);
+  const card = await open("p1");
+  await card.ready();
+  expect(card.texts()).not.toContain("digest.limitLabel");
+  await card.api.setPipelineDigest("token", "p1", { enabled: true, maxCostUsd: 2.5 });
+  await card.refresh();
+  expect(card.texts()).toContain("digest.limitLabel");
+  expect(card.find("TextInput")).toMatchObject({ value: "2.5", accessibilityLabel: "digest.limitLabel", style: { borderColor: "#5C5955", borderWidth: 1 } });
 });
 
 it("asks for the route once, and never for someone who may not edit", async () => {
