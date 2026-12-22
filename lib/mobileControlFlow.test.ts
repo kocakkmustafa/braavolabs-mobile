@@ -1701,6 +1701,39 @@ describe("MOB-04 server observation", () => {
   });
 });
 
+describe("MOB-06 b host line and spend-stop notice, both observation flags OFF", () => {
+  const has = (f: ReturnType<typeof fixture>, type: string) => f.rerender().some(n => n.type === type);
+  const failed = { ...run, status: "FAILED", companyId: "co-1", spendStop: { code: "SPEND_STOPPED", scope: "company", raiseCompanyId: "co-1" } };
+  it("shows both from a fresh read and drops them on blur, background, failed refresh and lease end", async () => {
+    vi.useFakeTimers();
+    try {
+      fetcher.mockResolvedValue(ok(failed));
+      const f = fixture("run");
+      expect(has(f, "RunHostLine")).toBe(false);
+      await f.load();
+      expect(has(f, "RunHostLine")).toBe(true);
+      expect(has(f, "SpendStopNotice")).toBe(true);
+      vi.advanceTimersByTime(60000);
+      expect(has(f, "RunHostLine")).toBe(false);
+      await f.load();
+      expect(has(f, "SpendStopNotice")).toBe(true);
+      f.navigation.blur();
+      expect(has(f, "RunHostLine")).toBe(false);
+      await f.load();
+      f.changeAppState("background");
+      expect(has(f, "RunHostLine")).toBe(false);
+      f.changeAppState("active");
+      await f.load();
+      expect(has(f, "RunHostLine")).toBe(true);
+      fetcher.mockRejectedValueOnce(new Error("offline"));
+      await f.load();
+      expect(has(f, "RunHostLine")).toBe(false);
+      expect(has(f, "SpendStopNotice")).toBe(false);
+      f.unmount();
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 describe("MAL-09 observations", () => {
   const row = { model: "deepseek-chat", keySource: "byok-default", payer: "tenant" };
   const evidence = { version: "run-cost-source.v1", status: "observed", sources: [row] };
