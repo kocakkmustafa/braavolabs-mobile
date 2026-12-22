@@ -9,7 +9,7 @@ import { parseUsdInput } from "./limitDecision";
  *  - "saved" needs a clear 200 in the documented shape AND a read-back that equals what was asked.
  *    Anything else (lost answer, 5xx, odd body, failed or different read-back) is "unsure".
  *  - A 404 that is not "Pipeline not found" means the server has no such route: the control is hidden.
- *    The card asks once (hasDigestRoute) before it offers the control.
+ *    The card asks first (askDigestRoute) and offers the control only after a definite yes.
  *  - Odd stored data never throws: a config that is not an object is "off" (as the server reads it),
  *    a malformed marker is "unreadable", a missing config is "unknown" (nothing is shown).
  */
@@ -151,10 +151,16 @@ export async function saveDigest(port: DigestPort, pipelineId: string, ask: Dige
 /**
  * Does the server have the digest route? The probe is the setter with an empty body: a server with
  * the route refuses it before it reads or writes anything, a server without it answers a plain 404.
- * Only that 404 says no. An unclear answer leaves the control, and saving then stays honest.
+ * Only that 404 says no, and only a refusal by the route itself says yes. Everything else (no answer, 5xx,
+ * 429, a 401 or 403 from in front of the route, a success the route never gives) is unknown: ask again later.
  */
-export async function hasDigestRoute(probe: () => Promise<unknown>): Promise<boolean> {
-  try { await probe(); return true; } catch (err) { return classifyDigestError(err).kind !== "noRoute"; }
+export async function askDigestRoute(probe: () => Promise<unknown>): Promise<"yes" | "no" | "unknown"> {
+  try { await probe(); return "unknown"; } catch (err) {
+    const answer = classifyDigestError(err);
+    if (answer.kind === "noRoute") return "no";
+    // Only words the route itself uses count: a bare 400 or 403 may come from something in front of it.
+    return answer.kind === "refused" && answer.key !== "digest.err.generic" && answer.key !== "digest.err.forbidden" ? "yes" : "unknown";
+  }
 }
 
 /**

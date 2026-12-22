@@ -366,6 +366,7 @@ const ptBR: Record<string, string> = {
   "chat.startConfirm": "“{name}” começa com o texto da caixa abaixo como entrada.",
   "chat.startNow": "Iniciar",
   "chat.startUnconfirmed": "O início não foi confirmado. A execução pode existir: verifique as execuções recentes antes de iniciar de novo.",
+  "chat.startedAway": "O fluxo de trabalho começou com o texto compartilhado.",
   "chat.promptTooLong": "As perguntas podem conter até 4000 caracteres.",
   "chat.modelEffort": "Esforço de raciocínio",
   "chat.modelEffortDefault": "Padrão do provedor",

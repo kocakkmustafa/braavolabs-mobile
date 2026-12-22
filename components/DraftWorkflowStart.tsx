@@ -4,7 +4,7 @@ import { useNavigation, useRouter } from "expo-router";
 import { api, ApiError, OfflineBlockedError, type Pipeline } from "../lib/api";
 import { RUN_COST_CONSENT_PHONE } from "../lib/decisionQueueConfig";
 import { draftRunInput } from "../lib/draftAuthority";
-import { claimDraftStart, draftStartStatus, settleDraftStart, useDraftStartStatus } from "../lib/draftStart";
+import { claimDraftStart, draftStartState, settleDraftStart, useDraftStartState } from "../lib/draftStart";
 import { errorMessage, useT } from "../lib/i18n";
 import { withOfflineFallback } from "../lib/offlineFallback";
 import { approveOffer, buildOffer, checkApproval, parseQuoteReply, type Offer } from "../lib/runCostConsent";
@@ -48,7 +48,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   const visit = useRef(0);
   /** The list is being read. A start has its own latch in lib/draftStart.ts, shared by every instance of this control. */
   const listing = useRef(false);
-  const pending = useDraftStartStatus(owner.generation) === "pending";
+  const pending = useDraftStartState(owner.generation).pending;
   const mounted = useRef(true);
   // Company names, shown when the list spans more than one: two workflows may share a name.
   const [companies, setCompanies] = useState<Record<string, string>>({});
@@ -86,7 +86,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   const open = async () => {
     const ticket = visit.current;
     const token = useAppStore.getState().token;
-    if (!token || listing.current || draftStartStatus(owner.generation) === "pending" || !here(ticket)) return;
+    if (!token || listing.current || draftStartState(owner.generation).pending || !here(ticket)) return;
     listing.current = true;
     setFeedback(null);
     setStage({ kind: "loading" });
@@ -190,7 +190,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
           : errorMessage(e, t("workflows.startRunFailed")));
       }
     } finally {
-      settleDraftStart(owner.generation, unconfirmed ? "unconfirmed" : "idle");
+      settleDraftStart(owner.generation, runId ? "acknowledged" : unconfirmed ? "unconfirmed" : sent ? "refused" : "not-sent");
     }
     const visible = here(ticket);
     // DraftStartNotice shows it in the chat. Whoever is somewhere else is told there: the run may exist.
@@ -199,7 +199,13 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
     if (!runId || !isAuthSessionCurrent(owner)) return;
     // The run exists even if the person has left the screen: the draft is used up, so it cannot start twice.
     onStarted(text);
-    if (visible) router.push(`/runs/${runId}`);
+    const openRun = () => { if (isAuthSessionCurrent(owner)) router.push(`/runs/${runId}`); };
+    if (visible) return openRun();
+    // Whoever has left is told once, with the way to the run; no screen changes by itself.
+    Alert.alert(label(row), t("chat.startedAway"), [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("approvals.openDetails"), onPress: openRun },
+    ]);
   };
 
   const link = { minHeight: 44, justifyContent: "center" } as const;

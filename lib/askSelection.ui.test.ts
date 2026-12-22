@@ -82,7 +82,7 @@ function fixture() {
   const context = {
     ...Object.fromEntries(nativeNames.map(name => [name, name])), ...selection, AbortController,
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => (key: string) => key, useLocale: () => "en", useAuthGuard: () => ({ hydrated: true, token: "t" }),
-    useReducedMotion: () => true, useDraftStartStatus: () => "idle",
+    useReducedMotion: () => true, useDraftStartState: () => ({ pending: false, unconfirmed: false }),
     useSafeAreaInsets: () => ({ bottom: 0 }), Platform: { OS: "ios" },
     useAppStore: Object.assign((select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()), { getState: app.useAppStore.getState }),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
