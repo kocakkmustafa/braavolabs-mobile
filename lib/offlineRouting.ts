@@ -92,6 +92,8 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
   if (m === "POST" && /^\/runs\/[^\s/?#\\%]+\/stop$/.test(p)) return "infra";
   // SOH-09 d: switching a digest on or off and setting its cost limit generates nothing. This route and method only.
   if (m === "PATCH" && /^\/pipelines\/[^\s/?#\\%]+\/digest$/.test(p)) return "infra";
+  // EKP-03: adding or removing one's own provider key generates nothing. This route and these methods only.
+  if ((m === "PUT" || m === "DELETE") && /^\/member-provider-keys\/[A-Za-z0-9_-]+\/[A-Z]+$/.test(p)) return "infra";
   // Existing API contract: GET/HEAD are reads. Known AI paths above still win.
   return m === "GET" || m === "HEAD" ? "infra" : "unknown-write";
 }
