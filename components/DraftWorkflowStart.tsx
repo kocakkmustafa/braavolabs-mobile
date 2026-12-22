@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Alert, Keyboard, Platform, ScrollView, Pressable, Text, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import { api, ApiError, OfflineBlockedError, type Pipeline } from "../lib/api";
@@ -11,6 +11,7 @@ import { approveOffer, buildOffer, checkApproval, parseQuoteReply, type Offer } 
 import { runCostCopy } from "../lib/runCostConsentCopy";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { acknowledgedRunId, launchBlockKey } from "../lib/templateLaunch";
+import { useAndroidKeyboard } from "../lib/useAndroidKeyboard";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 import { RunCostConsentSheet } from "./RunCostConsentSheet";
@@ -53,12 +54,10 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   // Company names, shown when the list spans more than one: two workflows may share a name.
   const [companies, setCompanies] = useState<Record<string, string>>({});
   // Android: beside an open keyboard there is little room; the control then scrolls as a whole and gives way to the text box.
-  const [keyboard, setKeyboard] = useState(false);
-  useEffect(() => {
-    if (Platform.OS !== "android") return;
-    const subscriptions = [Keyboard.addListener("keyboardDidShow", () => setKeyboard(true)), Keyboard.addListener("keyboardDidHide", () => setKeyboard(false))];
-    return () => subscriptions.forEach(s => s.remove());
-  }, []);
+  const keyboard = useAndroidKeyboard();
+  const boxRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  // A new step starts at its first sentence, not where the list was scrolled to.
+  useEffect(() => { boxRef.current?.scrollTo({ y: 0, animated: false }); }, [stage.kind]);
   const shownText = useRef(text);
   useLayoutEffect(() => { shownText.current = text; }, [text]);
 
@@ -264,7 +263,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   if (!android) return <View style={box} testID="draft-workflow-start">{content}</View>;
   // The control is the only part of the composer that may get shorter (app/chat/index.tsx): what does not fit is scrolled to.
   return (
-    <ScrollView testID="draft-workflow-start" keyboardShouldPersistTaps="handled" contentContainerStyle={box}
+    <ScrollView ref={boxRef} testID="draft-workflow-start" keyboardShouldPersistTaps="handled" contentContainerStyle={box}
       style={{ flexGrow: 0, flexShrink: 1, maxHeight: keyboard ? 176 : undefined }}>
       {content}
     </ScrollView>

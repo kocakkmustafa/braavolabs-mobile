@@ -26,7 +26,7 @@ vi.mock("expo-router", () => {
 });
 vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, selectionAsync: async () => {}, ImpactFeedbackStyle: { Light: "light" } }));
 vi.mock("react-native-svg", () => ({ Svg: "Svg", Path: "Path" }));
-vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 48 }) }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => {} } }));
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: async () => null, setItem: async () => {} } }));
 vi.mock("./useAuthGuard", () => ({ useAuthGuard: () => ({ hydrated: true, token: "t" }) }));
@@ -140,6 +140,11 @@ describe("open keyboard", () => {
     expect(composer.props.style.flexShrink).toBe(shrink);
     expect(page.find(n => n.type === "ScrollView").props.style?.flexBasis).toBe(shrink && 0);
     expect(composer.children.find(holdsInput).props.style.flexShrink).toBeUndefined();
+    expect(composer.props.style.paddingBottom).toBe(48);
+    ui.keyboard.get("keyboardDidShow")?.forEach(cb => cb());
+    // The keyboard covers the navigation bar on Android.
+    const open = (screen.all().find(n => n.type === "KeyboardAvoidingView")!.children as any[]).find(holdsInput);
+    expect(open.props.style.paddingBottom).toBe(shrink ? 14 : 48);
   });
 
   it("iOS: as before, no listener and no closing", async () => {

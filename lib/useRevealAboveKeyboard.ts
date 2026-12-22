@@ -24,8 +24,9 @@ export function useRevealAboveKeyboard() {
     // The section's own field. Compared with the field focused now: one removed while focused may never send a blur.
     let field: ReturnType<typeof TextInput.State.currentlyFocusedInput> | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const cancel = () => clearTimeout(timer);
+    const cancel = () => { clearTimeout(timer); timer = undefined; };
     const reveal = () => {
+      timer = undefined;
       const scroll = scrollRef.current, content = scroll?.getInnerViewRef();
       if (!content || !field || field !== TextInput.State.currentlyFocusedInput() || height === 0 || bottom <= height) return;
       field.measureLayout(content, (_x, top) => scroll?.scrollTo({ y: Math.max(0, Math.min(bottom - height, top - GAP)), animated: true }));
@@ -36,16 +37,25 @@ export function useRevealAboveKeyboard() {
     };
     return {
       cancel,
+      /** Whoever scrolls by hand is not moved. */
+      onScrollBeginDrag: () => cancel(),
       onScrollLayout: (e: LayoutChangeEvent) => {
         const next = e.nativeEvent.layout.height;
         const before = height;
         height = next;
         if (next < before) revealLater();
-        else if (next > before) cancel(); // The keyboard is closing.
+        else if (next > before && timer !== undefined) {
+          // A keyboard may also get a little shorter (its suggestion strip goes) without closing.
+          if (Keyboard.isVisible()) revealLater(); else cancel();
+        }
       },
       /** For the View around the section, a direct child of the scroll content. Focus events bubble up from the field. */
       section: {
-        onLayout: (e: LayoutChangeEvent) => { bottom = e.nativeEvent.layout.y + e.nativeEvent.layout.height; },
+        onLayout: (e: LayoutChangeEvent) => {
+          const before = bottom;
+          bottom = e.nativeEvent.layout.y + e.nativeEvent.layout.height;
+          if (bottom > before && Keyboard.isVisible()) revealLater(); // A message in the section pushed its end down.
+        },
         onFocus: () => { field = TextInput.State.currentlyFocusedInput(); if (Keyboard.isVisible()) revealLater(); },
         onBlur: () => { field = undefined; cancel(); },
       },

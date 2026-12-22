@@ -311,7 +311,7 @@ function WorkflowDetail({ id }: { id: string }) {
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
 
-  const { scrollRef, onScrollLayout, section: digestSection } = useRevealAboveKeyboard();
+  const { scrollRef, onScrollLayout, onScrollBeginDrag, section: digestSection } = useRevealAboveKeyboard();
   const [pipeline, setPipeline] = useState<Pipeline | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -513,6 +513,7 @@ function WorkflowDetail({ id }: { id: string }) {
       <ScrollView
         ref={scrollRef}
         onLayout={onScrollLayout}
+        onScrollBeginDrag={onScrollBeginDrag}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
         refreshControl={

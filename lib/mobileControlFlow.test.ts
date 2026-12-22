@@ -60,7 +60,7 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
-function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: unknown[]) => unknown; diagnosis?: boolean } = {}) {
+function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: unknown[]) => unknown; diagnosis?: boolean; clock?: DateConstructor } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
@@ -98,8 +98,9 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
     return { remove: () => changes.delete(fn) };
   } };
   const render = runInNewContext((opts.timed ? compiled.poll + "\n" : "") + compiled[screen], {
-    // Without Date the new context has its own real clock: it runs on under vi.useFakeTimers() and eats into every lease.
-    AbortController, setTimeout, clearTimeout, Date,
+    AbortController, setTimeout, clearTimeout,
+    // Without this the new context has its own real clock, also under vi.useFakeTimers().
+    ...(opts.clock ? { Date: opts.clock } : {}),
     AppState: appState,
     useFocusEffect: (setup: () => () => void) => {
       if (!focused) { focused = true; cleanups.push(setup()); }
@@ -1847,7 +1848,9 @@ describe("MOB-04 computer assignment", () => {
 describe("host line lease (KOD-02 b2)", () => {
   it("claims the computer only for the assignment's own ttlMs, without RUN_LOCATION", async () => {
     vi.useFakeTimers();
-    const f = fixture("run");
+    // The screen's clock stands still, so no real time is taken from the lease and only the expiry timer can end it.
+    const start = Date.now();
+    const f = fixture("run", { clock: class extends Date { static now() { return start; } } as DateConstructor });
     const sessionId = "ae51ca13-f9cb-4230-b31c-2f52db9a8035";
     const step = { id: "s", name: "Step", stepIndex: 0, status: "RUNNING", startedAt: new Date().toISOString() };
     const assignment = { sessionId, revision: 3, runId: run.id, stepId: step.id, startedAt: step.startedAt, computer: "123456abcdef", ttlMs: 2500 };
