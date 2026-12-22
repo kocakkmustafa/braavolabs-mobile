@@ -1,7 +1,7 @@
 import { Text, TextInput, View } from "react-native";
 import { parseBudgetInput } from "../lib/templateLaunch";
-import { launchCopy } from "../lib/launchBudgetCopy";
 import { LTR_TEXT } from "../lib/bidi";
+import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 
 /**
@@ -11,10 +11,11 @@ import { useTheme } from "../lib/useTheme";
  */
 export function LaunchBudgetField({ value, onChange, editable = true }: { value: string; onChange: (text: string) => void; editable?: boolean }) {
   const { colors } = useTheme();
+  const t = useT();
   const invalid = parseBudgetInput(value).kind === "invalid";
   return (
     <View style={{ gap: 6, marginBottom: 12 }}>
-      <Text style={{ color: colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 13 }}>{launchCopy("budgetLabel")}</Text>
+      <Text style={{ color: colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 13 }}>{t("launch.budgetLabel")}</Text>
       <TextInput
         value={value}
         onChangeText={onChange}
@@ -23,14 +24,14 @@ export function LaunchBudgetField({ value, onChange, editable = true }: { value:
         autoCorrect={false}
         autoCapitalize="none"
         maxLength={16}
-        accessibilityLabel={launchCopy("budgetLabel")}
-        accessibilityHint={launchCopy("budgetHint")}
+        accessibilityLabel={t("launch.budgetLabel")}
+        accessibilityHint={t("launch.budgetHint")}
         placeholder="0.00"
         placeholderTextColor={colors.textMuted}
         style={{ ...LTR_TEXT, color: colors.textPrimary, borderColor: invalid ? colors.warning : colors.glassBorder, borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 16 }}
       />
       <Text accessibilityRole={invalid ? "alert" : undefined} style={{ color: invalid ? colors.warning : colors.textMuted, fontSize: 12, lineHeight: 18 }}>
-        {invalid ? launchCopy("budgetInvalid") : launchCopy("budgetHint")}
+        {invalid ? t("launch.budgetInvalid") : t("launch.budgetHint")}
       </Text>
     </View>
   );

@@ -16,7 +16,6 @@ import { api, ApiError, type Pipeline, type PipelineCostEstimate } from "../../l
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
 import { acknowledgedRunId, launchBlockKey, parseBudgetInput } from "../../lib/templateLaunch";
-import { launchCopy } from "../../lib/launchBudgetCopy";
 import { LaunchBudgetField } from "../../components/LaunchBudgetField";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
 import { approveOffer, buildOffer, checkApproval, limitChanged, parseQuoteReply, type Offer } from "../../lib/runCostConsent";
@@ -408,7 +407,7 @@ function WorkflowDetail({ id }: { id: string }) {
     // MOB-06 b: the budget is read once, here. An invalid value never starts a run; empty means none.
     const budgetParsed = parseBudgetInput(budgetText);
     if (budgetParsed.kind === "invalid") {
-      setFeedback(launchCopy("budgetInvalid"));
+      setFeedback(t("launch.budgetInvalid"));
       return;
     }
     const budget = budgetParsed.kind === "ok" ? budgetParsed.budget : undefined;
@@ -633,7 +632,7 @@ function WorkflowDetail({ id }: { id: string }) {
                 </Text>
               </GlassCard>
             )}
-            <LaunchBudgetField value={budgetText} onChange={(text) => { setBudgetText(text); setFeedback((f) => (f === launchCopy("budgetInvalid") ? null : f)); }} editable={!running && runBlockKey === null} />
+            <LaunchBudgetField value={budgetText} onChange={(text) => { setBudgetText(text); setFeedback((f) => (f === t("launch.budgetInvalid") ? null : f)); }} editable={!running && runBlockKey === null} />
             <Button
               onPress={handleRun}
               loading={running}
