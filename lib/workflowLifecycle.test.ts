@@ -82,7 +82,7 @@ function fixture(status: unknown, opts: { locale?: Locale; consent?: string | nu
     useCallback: (callback: unknown) => callback, useEffect: vi.fn(),
     api, withOfflineFallback: fallback, errorMessage,
     Haptics: { notificationAsync: notification, NotificationFeedbackType: { Success: "success", Error: "error" } },
-    ...Object.fromEntries(["View", "Text", "ScrollView", "RefreshControl", "MeshBackground", "BackHeader", "Skeleton", "EmptyState", "GlassCard", "Icon", "StatusPill", "CostEstimateRow", "Button", "SectionHead", "PipelineStep"].map(name => [name, name])),
+    ...Object.fromEntries(["View", "Text", "ScrollView", "RefreshControl", "MeshBackground", "BackHeader", "Skeleton", "EmptyState", "GlassCard", "Icon", "StatusPill", "CostEstimateRow", "DigestCard", "Button", "SectionHead", "PipelineStep"].map(name => [name, name])),
   }) as (props: { id: string }) => Node;
   const rerender = () => { index = 0; refIndex = 0; return elements(render({ id: "p" })); };
   const nodes = rerender();

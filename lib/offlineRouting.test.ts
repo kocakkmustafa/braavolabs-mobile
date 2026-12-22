@@ -105,3 +105,18 @@ describe("routeGeneration — AI request blocking", () => {
     }
   });
 });
+
+describe("SOH-09 d digest setter", () => {
+  it("PATCH /pipelines/:id/digest generates nothing, so it is sent with AI requests blocked", () => {
+    expect(classifyPath("/pipelines/p1/digest", "PATCH", true)).toBe("infra");
+    expect(routeGeneration({ offlineMode: true, cls: classifyPath("/pipelines/p1/digest", "PATCH", true) })).toBe("cloud");
+  });
+  it("ignores a query string like every other path", () => {
+    expect(classifyPath("/pipelines/p1/digest?x=1", "PATCH", true)).toBe("infra");
+  });
+  it("matches only this route and method", () => {
+    for (const m of ["POST", "PUT", "DELETE"]) expect(classifyPath("/pipelines/p1/digest", m, true)).toBe("unknown-write");
+    for (const p of ["/pipelines/p1/digest/x", "/pipelines/digest", "/pipelines//digest", "/pipelines/p1/x/digest", "/pipelines/../digest"])
+      expect(classifyPath(p, "PATCH", true)).toBe("unknown-write");
+  });
+});

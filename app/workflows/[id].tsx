@@ -20,6 +20,7 @@ import { LaunchBudgetField } from "../../components/LaunchBudgetField";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
 import { approveOffer, buildOffer, checkApproval, limitChanged, parseQuoteReply, type Offer } from "../../lib/runCostConsent";
 import { runCostCopy } from "../../lib/runCostConsentCopy";
+import { DigestCard } from "../../components/DigestCard";
 import { RunCostConsentSheet } from "../../components/RunCostConsentSheet";
 import { createSequence, detailFailure, detailView, showStaleNotice } from "../../lib/loadState";
 
@@ -351,6 +352,8 @@ function WorkflowDetail({ id }: { id: string }) {
   }), [pipeline?.id, pipeline?.companyId, runBlockKey, aiConsentAt]);
   const activeVisit = useRef<typeof visit | null>(null);
   const blurRevision = useRef(0);
+  // When the read behind `pipeline` began (a ref, so the screen's state slots stay as they were).
+  const readStartedAt = useRef(0);
   useLayoutEffect(() => {
     activeVisit.current = visit;
     const unsubscribe = navigation.addListener("blur", () => { blurRevision.current++; });
@@ -360,9 +363,11 @@ function WorkflowDetail({ id }: { id: string }) {
   const load = useCallback(async () => {
     if (!token || !id) return;
     const ticket = sequence.next();
+    const startedAt = Date.now();
     try {
       const p = await api.getPipeline(token, id);
       if (!sequence.isLatest(ticket)) return;
+      readStartedAt.current = startedAt;
       setPipeline(p);
       setLoadFailure(null);
     } catch (e) {
@@ -623,6 +628,9 @@ function WorkflowDetail({ id }: { id: string }) {
 
             {/* ── Pre-run cost estimate (D3) — honest range ────────────── */}
             <CostEstimateRow estimate={estimate} t={t} />
+
+            {/* ── SOH-09 d: scheduled digest (owner/admin controls) ────── */}
+            {token ? <DigestCard key={pipeline.id} pipeline={pipeline} token={token} readStartedAt={readStartedAt.current} /> : null}
 
             {/* ── Arc-pill run trigger ─────────────────────────────────── */}
             {runBlockKey && (
