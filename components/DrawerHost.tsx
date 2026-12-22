@@ -17,6 +17,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
 import { useAppStore } from "../lib/store";
+import { LTR_TEXT } from "../lib/bidi";
+import { useQueueBadge } from "../lib/useQueueBadge";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { DRAWER_LIST_ITEMS, isItemActive, isRouteActive } from "../lib/drawer";
 import { initials } from "../lib/format";
@@ -121,6 +123,9 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
   const isRTL = I18nManager.isRTL;
 
   const [open, setOpen] = useState(false);
+  // MOB-08: approvals waiting for a decision (null = no badge; always null while DECISION_QUEUE_V2 is off).
+  const badge = useQueueBadge();
+  const withBadge = (label: string) => badge === null ? label : `${label}, ${t("dashboard.pendingApprovals")}: ${badge}`;
   // 0 = closed, 1 = open. Drives both the panel slide and the scrim fade.
   const anim = useRef(new Animated.Value(0)).current;
 
@@ -173,12 +178,13 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
 
   const row = (item: (typeof DRAWER_LIST_ITEMS)[number]) => {
     const active = isItemActive(pathname, item);
+    const waiting = item.key === "approvals" ? badge : null;
     return (
       <Pressable
         key={item.key}
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
-        accessibilityLabel={t(item.labelKey)}
+        accessibilityLabel={waiting === null ? t(item.labelKey) : withBadge(t(item.labelKey))}
         onPress={() => go(item.route, active)}
         style={{
           minHeight: 48,
@@ -206,6 +212,11 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
         >
           {t(item.labelKey)}
         </Text>
+        {waiting !== null && (
+          <View testID="queue-badge" style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.warning, paddingHorizontal: 8, paddingVertical: 2, marginStart: 8 }}>
+            <Text style={{ ...LTR_TEXT, fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.warning }}>{waiting}</Text>
+          </View>
+        )}
       </Pressable>
     );
   };
@@ -230,7 +241,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
           <View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t("drawer.menuA11y")}
+              accessibilityLabel={withBadge(t("drawer.menuA11y"))}
               onPress={() => setOpen(true)}
               style={{
                 width: 44,
@@ -242,6 +253,9 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
               }}
             >
               <IconMenu color={colors.textSecondary} />
+              {badge !== null && (
+                <View testID="queue-badge-dot" style={{ position: "absolute", top: 8, end: 8, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.warning }} />
+              )}
             </Pressable>
           </View>
         </View>

@@ -216,6 +216,12 @@ export function homeDecideErrorKey(e: unknown): ReturnType<typeof decideFailureK
   return decideFailureKey(decideFailureKind(e));
 }
 
+/** MOB-08 navigation badge: null when nothing waits, "99+" above 99, "n+" when the server has more rows than were read. */
+export function queueBadgeText(count: number, more: boolean): string | null {
+  if (count <= 0) return null;
+  return count > 99 ? "99+" : more ? `${count}+` : String(count);
+}
+
 /** Accessibility label for a card button: the action plus which approval it acts on. */
 export function approvalActionLabel(action: string, title: string | null | undefined): string {
   const name = (title ?? "").trim();

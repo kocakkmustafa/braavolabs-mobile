@@ -105,6 +105,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     useRef: (value: unknown) => ({ current: value }), useCallback: (fn: unknown) => fn,
     useEffect: (fn: () => unknown) => { effects.push(fn); },
     useFocusEffect: (fn: () => unknown) => { calls.focus(fn); },
+    useQueueBadge: () => null, LTR_TEXT: {},
     useDrawerChrome: () => options.chrome ?? null, DRAWER_BUTTON_INSET: 66,
     DrawerChromeContext: { Provider: "DrawerChromeProvider" }, DRAWER_LIST_ITEMS, isItemActive, isRouteActive,
     Animated: { Value, timing: calls.timing }, BackHandler: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },

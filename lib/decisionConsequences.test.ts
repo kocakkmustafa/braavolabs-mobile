@@ -89,11 +89,12 @@ describe("decisionConsequences", () => {
 
 // ── the real card source ──
 const repo = new URL("../", import.meta.url);
-const src = ts.createSourceFile("approvals.tsx", readFileSync(new URL("app/(tabs)/approvals.tsx", repo), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const compile = (name: string) => {
+  const path = name === "ConsequencesBlock" ? "components/ConsequencesBlock.tsx" : "app/(tabs)/approvals.tsx";
+  const src = ts.createSourceFile(path, readFileSync(new URL(path, repo), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const decl = src.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === name);
   if (!decl) throw Error(`Missing declaration: ${name}`);
-  return ts.transpileModule(decl.getText(src), { compilerOptions: {
+  return ts.transpileModule(decl.getText(src).replace(/^export /, ""), { compilerOptions: {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, jsxFactory: "element", jsxFragmentFactory: "Fragment",
   } }).outputText.replace(/^"use strict";\s*/, "").trim();
 };
@@ -152,7 +153,7 @@ describe("ApprovalCard gate (real source)", () => {
       Platform: { OS: "ios" }, AccessibilityInfo: {}, DECISION_QUEUE_V2: v2, NO_EXPIRY: { kind: "none" },
       approvalExpiry: () => ({ kind: "none" }), expiryAnnouncement: () => null, expiryLabel: () => null, expiryStage: () => "none",
       refreshExpiry: (e: unknown) => e, approvalActionLabel: () => "", answerCounter: () => null, ANSWER_MAX_CHARS: 4000,
-      approvalAmount: () => null, normalizeApprovalDetails: () => ({}), currency: String, timeAgo: () => "", radii: {},
+      approvalAmount: () => null, normalizeApprovalDetails: () => ({}), smallCurrency: String, timeAgo: () => "", radii: {},
       TextInput: "TextInput", Pressable: "Pressable", Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock", ConsequencesBlock: "ConsequencesBlock",
     });
     const approval = { id: "a1", status: "PENDING", type: "SPEND", description: "x", runId: "r1", createdAt: "2026-12-13T11:00:00Z", amountUsd: null, ...(props.approval as object) };

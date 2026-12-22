@@ -19,6 +19,7 @@ const JS_IMPORT_ALLOW = [/^react$/, /^react-native$/, /^expo-router$/, /^\.\.\/l
 it("pins the documented authority of the draft path", () => {
   expect(DRAFT_PATH_AUTHORITY).toEqual({
     startsJob: false, autoSend: false, intentReadOnly: true, authorizedStart: "lib/templateLaunch.ts",
+    explicitStart: "components/DraftWorkflowStart.tsx",
   });
 });
 
@@ -65,6 +66,17 @@ it("an imported draft only fills the chat input and is wired to nothing else", (
   const sends = [...chat.matchAll(/\bsend\(/g)].map(x => chat.slice(Math.max(0, x.index! - 40), x.index!));
   expect(sends.length).toBeGreaterThan(0);
   for (const before of sends) expect(before).toMatch(/onPress=\{\(\) => void $/);
+});
+
+it("the explicit start control sends only from a tap, through the launch gate, and never touches the receive path", () => {
+  const src = code(DRAFT_PATH_AUTHORITY.explicitStart);
+  expect(src).toMatch(/import \{ acknowledgedRunId, launchBlockKey \} from "\.\.\/lib\/templateLaunch"/);
+  expect(src).not.toMatch(/shareDraft"|ShareDraftControl"|useEffect/);
+  expect(src.match(/triggerRun\(/g)).toHaveLength(1);
+  // start(...) is only called from a button's onPress.
+  const starts = [...src.matchAll(/\bstart\(/g)].map(x => src.slice(Math.max(0, x.index! - 40), x.index!));
+  expect(starts).toHaveLength(1);
+  expect(starts[0]).toMatch(/onPress=\{\(\) => void $/);
 });
 
 it("receiving a draft calls apply with text only and nothing else", () => {

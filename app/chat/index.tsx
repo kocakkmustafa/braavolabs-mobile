@@ -1,4 +1,7 @@
 import { ShareDraftControl } from "../../components/ShareDraftControl";
+import { DraftStartNotice } from "../../components/DraftStartNotice";
+import { DraftWorkflowStart } from "../../components/DraftWorkflowStart";
+import { useDraftStartStatus } from "../../lib/draftStart";
 import { useTheme } from "../../lib/useTheme";
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -91,6 +94,10 @@ export default function ChatScreen() {
   modelsRef.current = models;
   const mounted = useRef(true);
   const optionsRequest = useRef<{ controller: AbortController; session: AuthSessionSnapshot; previousStatus: AskOptionsStatus } | null>(null);
+  // MOB-13: the session whose current draft came in through the share import; only that draft offers a workflow start.
+  const [sharedDraft, setSharedDraft] = useState<number | null>(null);
+  // The text of a start on its way stays as it is: no edit and no send until the start has ended.
+  const starting = useDraftStartStatus(sessionGeneration) === "pending" && sharedDraft === sessionGeneration;
   const motionState = chatMotion(busy, motionResult);
   /** Synchronous in-flight latch — `busy` state only lands after a commit, so
    *  two taps in the same frame both passed the state guard and double-spent. */
@@ -188,6 +195,7 @@ export default function ChatScreen() {
       // guarantee the old setMessages(prev => ...) functional form gave us.
       setMessages([...useAppStore.getState().chatMessages, { id: `u${now}`, role: "user", text: prompt, at: now }]);
       setDraft("");
+      setSharedDraft(null);
       setBusy(true);
       scrollToEnd();
 
@@ -294,8 +302,22 @@ export default function ChatScreen() {
   const importDraft = useCallback((text: string) => {
     if (inFlight.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
     setDraft(current => current || text);
+    setSharedDraft(sessionGeneration);
   }, [sessionGeneration]);
-  const sendDisabled = busy || convClosing || selectionBlocked || !draft.trim() || draft.trim().length > 4000;
+  // An emptied, replaced, sent or used draft is no longer a shared one.
+  const editDraft = (text: string) => {
+    setDraft(text);
+    if (!text) setSharedDraft(null);
+  };
+  const pickSuggestion = (text: string) => {
+    setDraft(text);
+    setSharedDraft(null);
+  };
+  const finishSharedStart = useCallback((text: string) => {
+    setSharedDraft(null);
+    setDraft(current => current === text ? "" : current);
+  }, []);
+  const sendDisabled = busy || starting || convClosing || selectionBlocked || !draft.trim() || draft.trim().length > 4000;
 
   return (
     <DrawerHost>
@@ -345,7 +367,7 @@ export default function ChatScreen() {
           keyboardDismissMode="interactive"
         >
           {messages.length === 0 ? (
-            <ValarEmpty onPick={setDraft} />
+            <ValarEmpty onPick={pickSuggestion} />
           ) : (
             messages.map((m) =>
               m.role === "user" ? (
@@ -431,6 +453,9 @@ export default function ChatScreen() {
         {/* Composer — pill row (comp 01) */}
         <View style={{ paddingHorizontal: 14, paddingBottom: Math.max(insets.bottom, 14), paddingTop: 4 }}>
           {token && !draft && !busy && <ShareDraftControl key={sessionGeneration} generation={sessionGeneration} apply={importDraft} />}
+          {token ? <DraftStartNotice generation={sessionGeneration} /> : null}
+          {token && sharedDraft === sessionGeneration && draft.trim() && draft.trim().length <= 4000 && !busy
+            ? <DraftWorkflowStart key={`start-${sessionGeneration}`} text={draft} onStarted={finishSharedStart} /> : null}
           {draft.trim().length > 4000 ? <Text accessibilityRole="alert" style={{ color: colors.warning, paddingBottom: 8 }}>{t("chat.promptTooLong")}</Text> : null}
           <View
             style={{
@@ -446,7 +471,8 @@ export default function ChatScreen() {
           >
             <TextInput
               value={draft}
-              onChangeText={setDraft}
+              onChangeText={editDraft}
+              editable={!starting}
               placeholder={t("chat.placeholder")}
               placeholderTextColor={colors.textFaint}
               multiline
@@ -460,7 +486,7 @@ export default function ChatScreen() {
               }}
               accessibilityLabel={t("chat.placeholder")}
             />
-            <MicButton draft={draft} onDraft={setDraft} disabled={busy} onError={(message) => Alert.alert(t("voice.dictate"), message)} />
+            <MicButton draft={draft} onDraft={setDraft} disabled={busy || starting} onError={(message) => Alert.alert(t("voice.dictate"), message)} />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("chat.send")}
