@@ -786,6 +786,23 @@ describe("server-run stop source flow", () => {
     expect(f.announce).not.toHaveBeenCalledWith(t("status.cancelled"));
   });
 
+  it("shows a failed Stop at once while its record is pending, and the next Stop may sign", async () => {
+    let finish!: (value: string) => void;
+    const held = vi.fn(() => () => new Promise<string>(resolve => { finish = resolve; }));
+    const f = fixture("run", { held });
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await confirmation(f).onPress();
+    expect(f.alert).toHaveBeenLastCalledWith(t("common.error"), t("common.networkError"));
+    expect(f.rerender().some(n => n.children.includes(t("signedStop.signing")))).toBe(true);
+    finish("failed"); await Promise.resolve(); await Promise.resolve();
+    expect(f.rerender().some(n => n.children.includes(t("signedStop.failed")))).toBe(true);
+    stopButton(f)!.props.onPress();
+    expect(held).toHaveBeenCalledTimes(2);
+    expect(f.alert.mock.calls.at(-1)![1]).toBe(t("runDetail.stopBody") + "\n\n" + t("signedStop.prompt"));
+  });
+
   it.each(["blur", "unmount", "route", "account", "access"])("handles a record that settles after %s", async change => {
     let finish!: (value: string) => void;
     const phone = { signal: new AbortController().signal } as PhoneSession;
@@ -1696,6 +1713,52 @@ describe("MOB-04 server observation", () => {
       fetcher.mockRejectedValueOnce(new Error("offline"));
       await f.load();
       expect(visible(f)).toBe(false);
+      f.unmount();
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("MOB-06 b host line and spend-stop notice, both observation flags OFF", () => {
+  const has = (f: ReturnType<typeof fixture>, type: string) => f.rerender().some(n => n.type === type);
+  const failed = { ...run, status: "FAILED", companyId: "co-1", spendStop: { code: "SPEND_STOPPED", scope: "company", raiseCompanyId: "co-1" } };
+  it("a read that started before a background trip does not light the lines when it lands after the return", async () => {
+    let release!: (v: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    const f = fixture("run");
+    const pending = f.load();
+    f.changeAppState("background");
+    f.changeAppState("active");
+    release(ok(failed));
+    await pending;
+    expect(has(f, "RunHostLine")).toBe(false);
+    expect(has(f, "SpendStopNotice")).toBe(false);
+    f.unmount();
+  });
+  it("shows both from a fresh read and drops them on blur, background, failed refresh and lease end", async () => {
+    vi.useFakeTimers();
+    try {
+      fetcher.mockResolvedValue(ok(failed));
+      const f = fixture("run");
+      expect(has(f, "RunHostLine")).toBe(false);
+      await f.load();
+      expect(has(f, "RunHostLine")).toBe(true);
+      expect(has(f, "SpendStopNotice")).toBe(true);
+      vi.advanceTimersByTime(60000);
+      expect(has(f, "RunHostLine")).toBe(false);
+      await f.load();
+      expect(has(f, "SpendStopNotice")).toBe(true);
+      f.navigation.blur();
+      expect(has(f, "RunHostLine")).toBe(false);
+      await f.load();
+      f.changeAppState("background");
+      expect(has(f, "RunHostLine")).toBe(false);
+      f.changeAppState("active");
+      await f.load();
+      expect(has(f, "RunHostLine")).toBe(true);
+      fetcher.mockRejectedValueOnce(new Error("offline"));
+      await f.load();
+      expect(has(f, "RunHostLine")).toBe(false);
+      expect(has(f, "SpendStopNotice")).toBe(false);
       f.unmount();
     } finally { vi.useRealTimers(); }
   });

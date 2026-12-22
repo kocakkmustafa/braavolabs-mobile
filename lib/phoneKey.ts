@@ -1,7 +1,7 @@
 import type { PhoneSession } from "./approvalRecipient";
 import type { ProvisionedPhone } from "./pairingEnrollment";
 import { artifactPrefix, isArtifactInput } from "./artifactSigner";
-import { isStopInput, stopPrefix } from "./stopSigner";
+import { isStopInput, StopNotAsked, stopPrefix } from "./stopSigner";
 
 type Result = (value: unknown) => void;
 export type PhoneBridge = {
@@ -10,6 +10,7 @@ export type PhoneBridge = {
   // KOD-07 dedicated operation: accepts only the #638 artifact-review.v1 input.
   signArtifact?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   // AJS-08 b dedicated operation: accepts only the braavo.signed-stop v1 input.
+  // Answers false when no prompt could be shown (the app did not have focus).
   signStop?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   close(ticket: string): void;
 };
@@ -48,8 +49,9 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
         if (done) return;
         done = true;
         signals.forEach(s => s.removeEventListener("abort", stop));
-        if (live() && !signal.aborted && typeof value === "string") resolve(value);
-        else reject(denied());
+        const usable = live() && !signal.aborted;
+        if (usable && typeof value === "string") resolve(value);
+        else reject(usable && value === false ? new StopNotAsked("Not asked") : denied());
       }
       if (!live() || signal.aborted) return stop();
       signals.forEach(s => s.addEventListener("abort", stop));

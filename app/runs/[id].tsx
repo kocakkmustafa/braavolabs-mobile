@@ -476,12 +476,17 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const [observedUntil, setObservedUntil] = useState(0);
   const observationVisit = useRef(0);
   const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // MOB-06 b: freshness of the host line and the spend-stop notice, independent of RUN_LOCATION / RUN_COST_ATTRIBUTION.
+  const [statusUntil, setStatusUntil] = useState(0);
+  const statusExpiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const invalidateObservations = useCallback(() => {
     observationVisit.current++;
     clearTimeout(expiry.current);
     clearTimeout(computerExpiry.current);
+    clearTimeout(statusExpiry.current);
     setComputerUntil(0);
     setObservedUntil(0);
+    setStatusUntil(0);
   }, []);
   const currentRun = useRef<RunDetail | null>(null);
 
@@ -490,6 +495,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     const background = (RUN_LOCATION || RUN_COST_ATTRIBUTION) ? AppState.addEventListener("change", state => {
       if (state !== "active") invalidateObservations();
     }) : null;
+    const statusBackground = AppState.addEventListener("change", state => {
+      if (state !== "active") invalidateObservations();
+    });
     const unsubscribe = navigation.addListener("blur", () => {
       invalidateObservations();
       setAnswerVisit(++blurRevision.current);
@@ -500,7 +508,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       setDraft(d => d?.id === approvalId ? null : d);
       refreshAnswers(value => value + 1);
     });
-    return () => { mounted.current = false; clearTimeout(expiry.current); clearTimeout(computerExpiry.current); background?.remove(); unsubscribe(); stopListening(); };
+    return () => { mounted.current = false; clearTimeout(expiry.current); clearTimeout(computerExpiry.current); clearTimeout(statusExpiry.current); background?.remove(); statusBackground.remove(); unsubscribe(); stopListening(); };
   }, [navigation, decisions, invalidateObservations]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -519,6 +527,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       const now = Date.now();
       // Charge network time against the server lease, including slow responses.
       const until = started + 60_000;
+      // MOB-06 b: decided before the flagged block below, which retires observations when its flags are off.
+      const statusLease = mounted.current && navigation.isFocused() && AppState.currentState === "active" &&
+        visit === observationVisit.current && r.id === id && now >= started && now < until;
       if (observing && mounted.current && navigation.isFocused() && AppState.currentState === "active" &&
           visit === observationVisit.current && r.id === id && now >= started && now < until) {
         clearTimeout(expiry.current);
@@ -529,6 +540,12 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
         setObservedUntil(until);
         expiry.current = setTimeout(() => setObservedUntil(0), until - now);
       } else invalidateObservations();
+      // MOB-06 b: the same 60 s lease and the same focus/foreground/visit rules, without the two observation flags.
+      clearTimeout(statusExpiry.current);
+      if (statusLease) {
+        setStatusUntil(until);
+        statusExpiry.current = setTimeout(() => setStatusUntil(0), until - now);
+      } else setStatusUntil(0);
       currentRun.current = r;
       setSettled(readSpend.current(r));
       setRun(r);
@@ -575,6 +592,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   }, [load]);
 
   const fresh = observedUntil > Date.now();
+  const statusFresh = statusUntil > Date.now();
   const location = RUN_LOCATION && fresh && computerUntil > Date.now() && run ? computerLocation(run) : null;
   const sources = RUN_COST_ATTRIBUTION && fresh ? observedSources(run?.costAttribution) : [];
   const isLive = run ? isLiveRunStatus(run.status) : false;
@@ -917,8 +935,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
         ) : (
           <>
             {/* MOB-06 b: observed host (absent = unknown) and the spend-stop offers, both only from a fresh server read. */}
-            {fresh ? <RunHostLine run={run} /> : null}
-            {fresh ? <SpendStopNotice run={run} onEnd={canStop ? confirmStop : undefined} /> : null}
+            {statusFresh ? <RunHostLine run={run} /> : null}
+            {statusFresh ? <SpendStopNotice run={run} onEnd={canStop ? confirmStop : undefined} /> : null}
             {RUN_LOCATION && fresh && run.status === "RUNNING" && run.executionHost === "server" ? (
               <Text style={{ color: colors.textPrimary, marginBottom: 12 }}>{t("runDetail.onServer")}</Text>
             ) : null}

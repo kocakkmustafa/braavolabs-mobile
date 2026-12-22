@@ -1,6 +1,7 @@
 import { enrollmentPort, type ProvisionedPhone } from "./pairingEnrollment";
 import { apiFetch, type AuthSessionSnapshot } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
+import { StopNotAsked } from "./stopSigner";
 
 export const PHONE_APPROVAL_SESSIONS = false;
 const MAX_AGE = 300_000;
@@ -93,7 +94,9 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
         async confirmStop(input: string, request: AbortSignal) {
           if (!valid() || !enrolled || !stopSigner) throw Error("Unavailable");
           try { return await stopSigner(input, request); }
-          catch {
+          catch (e) {
+            // A focus loss before the prompt is no refusal: the key and session stay.
+            if (e instanceof StopNotAsked) throw e;
             if (session?.signal === signal) close();
             throw Error("Unavailable");
           }

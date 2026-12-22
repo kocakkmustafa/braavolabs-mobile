@@ -1,6 +1,8 @@
 import { generateKeyPairSync, sign, verify } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { heldStop, holdStop, signedStopEnabled } from "./signedStop";
+import { createApprovalPhone } from "./approvalPhone";
+import { openPhoneKey, type PhoneBridge } from "./phoneKey";
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
 import type { PhoneSession } from "./approvalRecipient";
 
@@ -178,4 +180,50 @@ it.each(SUPPORTED_LOCALES)("has its own complete copy in %s", locale => {
     expect(text).not.toBe(keys[i]);
     if (locale !== "en") expect(text).not.toBe(english[i]);
   });
+});
+
+// The real session, key and record code over a synthetic bridge: false = no prompt was shown.
+it.each([[false, true], [null, false]])("after a native %s on Stop the key and session stay: %s", async (answer, kept) => {
+  const ticket = "c".repeat(32);
+  const hash = "a".repeat(64);
+  const ids = { deviceId: "phone:" + ticket, keyId: "key:" + ticket };
+  const signature = "A".repeat(86);
+  const bridge = {
+    open: vi.fn<PhoneBridge["open"]>((_t, _tenant, _user, done) => done("04" + "ab".repeat(64))),
+    sign: vi.fn<PhoneBridge["sign"]>((_t, _input, _title, _cancel, done) => done(signature)),
+    signStop: vi.fn<NonNullable<PhoneBridge["signStop"]>>((_t, _input, _title, _cancel, done) => done(signature)),
+    close: vi.fn(),
+  };
+  const sessions = createApprovalPhone(() => owner, () => () => {});
+  try {
+    reply({ handle }, 201);
+    expect(await sessions.start("synthetic", life.signal)).toBe(true);
+    const session = sessions.read()!;
+    const foreground = vi.fn(async () => {});
+    const key = await openPhoneKey(bridge, session, ticket, new AbortController().signal,
+      { proof: "proof", enroll: "enroll", cancel: "cancel", stop: "stop" }, foreground);
+    const port = sessions.pairing(session, key)!;
+    await key.signES256(JSON.stringify(["braavo.device-possession", 1, "ES256", hash, hash, ids.deviceId, ids.keyId, hash]), life.signal);
+    reply(ids);
+    await port.enroll!("qr", JSON.stringify(["braavo.device-pairing", 1, "ES256", "t1", "u1", hash, ids.deviceId, ids.keyId, true]), () => true);
+    expect(session.enrolled()).toBe(true);
+
+    reply({ fields: { ...fields, ...ids } });
+    await holdStop({ ...delivery, ...ids }, owner, session);
+    const requests = send.mock.calls.length;
+    bridge.signStop.mockImplementationOnce((_t, _input, _title, _cancel, done) => done(answer));
+    const record = heldStop("run1", owner, session)!;
+    expect(await record()).toBe("failed");
+    expect(send).toHaveBeenCalledTimes(requests); // Nothing signed, nothing sent.
+    expect(session.signal.aborted).toBe(!kept);
+    expect(sessions.read()).toBe(kept ? session : null);
+    expect(bridge.close).toHaveBeenCalledTimes(kept ? 0 : 1);
+    const next = heldStop("run1", owner, session);
+    if (!kept) return expect(next).toBeNull();
+    // The next Stop the person confirms can still be signed and saved, once.
+    reply({ recorded: true, receipt: receipt() });
+    expect(await next!()).toBe("recorded");
+    expect(bridge.signStop.mock.calls[0][1]).not.toBe(bridge.signStop.mock.calls[1][1]);
+    expect(heldStop("run1", owner, session)).toBeNull();
+  } finally { sessions.end(); }
 });

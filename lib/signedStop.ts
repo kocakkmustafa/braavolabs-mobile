@@ -1,7 +1,7 @@
 import { getRandomBytes } from "expo-crypto";
 import { ApiError, apiFetch, OfflineBlockedError, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
-import { STOP_MAX_MS, STOP_PROTOCOL, stopInput, type StopFields } from "./stopSigner";
+import { STOP_MAX_MS, STOP_PROTOCOL, StopNotAsked, stopInput, type StopFields } from "./stopSigner";
 
 /** Build flag, OFF. Expo inlines EXPO_PUBLIC_* at build time; only "1" turns it on. */
 export function signedStopEnabled(): boolean {
@@ -96,7 +96,8 @@ function recorded(raw: unknown, expiresAtMs: number) {
 /**
  * The one-shot signed record for this run, or null when this phone holds no
  * delivery for it. Never throws and never retries; a second call after an
- * attempt has nothing left to sign.
+ * attempt has nothing left to sign. Not being asked at all is no attempt: the
+ * next Stop the person confirms may sign.
  */
 export function heldStop(runId: string, owner: AuthSessionSnapshot, phone: PhoneSession | null): (() => Promise<StopRecord>) | null {
   const held = phone ? deliveries.get(phone)?.get(runId) : undefined;
@@ -118,6 +119,7 @@ export function heldStop(runId: string, owner: AuthSessionSnapshot, phone: Phone
       sent = true;
       return recorded(await reply, payload.expiresAtMs) ? "recorded" : "unknown";
     } catch (e) {
+      if (e instanceof StopNotAsked) held.used = false;
       // Refusals before the claim write nothing. 404 also answers a replay, which the HTTP
       // stack can cause by resending after a lost connection, so it proves nothing. Nor do
       // 503, a timeout, or a lost or odd reply.

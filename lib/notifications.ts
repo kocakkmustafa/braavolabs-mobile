@@ -398,6 +398,9 @@ export function resolveNotificationRoute(
     }
     case "company": {
       const id = safeId(data.id);
+      // SOH-09 d: a push that also names a pipeline (the digest skip notice) lands on that pipeline.
+      const pipelineId = safeId(data.pipelineId);
+      if (id && pipelineId) return `/workflows/${pipelineId}`;
       return id ? `/companies/${id}` : "/(tabs)/companies";
     }
     // Daemon chat finding (FK-14) — local notification from FindingBanner.

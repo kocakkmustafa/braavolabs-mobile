@@ -93,7 +93,9 @@ final class PhoneKey: NSObject {
     // No other operation accepts it and it accepts no decision.
     // Pattern matches lib/stopSigner.ts byte for byte.
     @objc func signStop(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
-        guard UIApplication.shared.applicationState == .active, finished, ticket == id, let key, context == nil,
+        // Not in front (Control Center, a call): nothing was asked, so false, which retires nothing.
+        if ticket == id, UIApplication.shared.applicationState != .active { result([false]); return }
+        guard finished, ticket == id, let key, context == nil,
               input.utf8.count <= 1152, input.utf8.allSatisfy({ $0 < 128 }),
               let expires = Double(input.dropLast().suffix(13)) else { result([NSNull()]); return }
         let now = Date().timeIntervalSince1970 * 1000

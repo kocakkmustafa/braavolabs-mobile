@@ -205,6 +205,9 @@ it("reads the exact change with a private authenticated POST and no legacy looku
   reply(recipient);
   const result = await change();
   expect(JSON.parse(result!.text)).toMatchObject({ ...value.action, surface: "desktop", reviewOnly: true, runId: recipient.runId });
+  // The signed Stop binds to exactly these verified fields.
+  expect(result!.delivery).toEqual(value.fields);
+  expect(Object.isFrozen(result!.delivery)).toBe(true);
   expect(send).toHaveBeenCalledTimes(3);
   const [url, options] = send.mock.calls[1];
   expect(String(url)).toMatch(new RegExp("/approvals/" + pairedId + "/paired/review$"));

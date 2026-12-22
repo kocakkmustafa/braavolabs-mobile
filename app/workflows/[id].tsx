@@ -16,11 +16,11 @@ import { api, ApiError, type Pipeline, type PipelineCostEstimate } from "../../l
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
 import { acknowledgedRunId, launchBlockKey, parseBudgetInput } from "../../lib/templateLaunch";
-import { launchCopy } from "../../lib/launchBudgetCopy";
 import { LaunchBudgetField } from "../../components/LaunchBudgetField";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
 import { approveOffer, buildOffer, checkApproval, limitChanged, parseQuoteReply, type Offer } from "../../lib/runCostConsent";
 import { runCostCopy } from "../../lib/runCostConsentCopy";
+import { DigestCard } from "../../components/DigestCard";
 import { RunCostConsentSheet } from "../../components/RunCostConsentSheet";
 import { createSequence, detailFailure, detailView, showStaleNotice } from "../../lib/loadState";
 
@@ -352,6 +352,8 @@ function WorkflowDetail({ id }: { id: string }) {
   }), [pipeline?.id, pipeline?.companyId, runBlockKey, aiConsentAt]);
   const activeVisit = useRef<typeof visit | null>(null);
   const blurRevision = useRef(0);
+  // When the read behind `pipeline` began (a ref, so the screen's state slots stay as they were).
+  const readStartedAt = useRef(0);
   useLayoutEffect(() => {
     activeVisit.current = visit;
     const unsubscribe = navigation.addListener("blur", () => { blurRevision.current++; });
@@ -361,9 +363,11 @@ function WorkflowDetail({ id }: { id: string }) {
   const load = useCallback(async () => {
     if (!token || !id) return;
     const ticket = sequence.next();
+    const startedAt = Date.now();
     try {
       const p = await api.getPipeline(token, id);
       if (!sequence.isLatest(ticket)) return;
+      readStartedAt.current = startedAt;
       setPipeline(p);
       setLoadFailure(null);
     } catch (e) {
@@ -408,7 +412,7 @@ function WorkflowDetail({ id }: { id: string }) {
     // MOB-06 b: the budget is read once, here. An invalid value never starts a run; empty means none.
     const budgetParsed = parseBudgetInput(budgetText);
     if (budgetParsed.kind === "invalid") {
-      setFeedback(launchCopy("budgetInvalid"));
+      setFeedback(t("launch.budgetInvalid"));
       return;
     }
     const budget = budgetParsed.kind === "ok" ? budgetParsed.budget : undefined;
@@ -625,6 +629,9 @@ function WorkflowDetail({ id }: { id: string }) {
             {/* ── Pre-run cost estimate (D3) — honest range ────────────── */}
             <CostEstimateRow estimate={estimate} t={t} />
 
+            {/* ── SOH-09 d: scheduled digest (owner/admin controls) ────── */}
+            {token ? <DigestCard key={pipeline.id} pipeline={pipeline} token={token} readStartedAt={readStartedAt.current} /> : null}
+
             {/* ── Arc-pill run trigger ─────────────────────────────────── */}
             {runBlockKey && (
               <GlassCard padding={13} style={{ marginBottom: 10 }}>
@@ -633,7 +640,7 @@ function WorkflowDetail({ id }: { id: string }) {
                 </Text>
               </GlassCard>
             )}
-            <LaunchBudgetField value={budgetText} onChange={(text) => { setBudgetText(text); setFeedback((f) => (f === launchCopy("budgetInvalid") ? null : f)); }} editable={!running && runBlockKey === null} />
+            <LaunchBudgetField value={budgetText} onChange={(text) => { setBudgetText(text); setFeedback((f) => (f === t("launch.budgetInvalid") ? null : f)); }} editable={!running && runBlockKey === null} />
             <Button
               onPress={handleRun}
               loading={running}

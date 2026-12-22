@@ -8,7 +8,6 @@ import { api as realApi, ApiError, OfflineBlockedError, setApiRefreshHook } from
 import { withOfflineFallback } from "./offlineFallback";
 import { getCompanyRunBlockKey } from "./companyLifecycle";
 import { acknowledgedRunId, launchBlockKey, parseBudgetInput } from "./templateLaunch";
-import { launchCopy } from "./launchBudgetCopy";
 import { createSequence, detailFailure, detailView, showStaleNotice } from "./loadState";
 
 const native = vi.hoisted(() => ({ alert: vi.fn() }));
@@ -60,7 +59,7 @@ function fixture(status: unknown, opts: { locale?: Locale; consent?: string | nu
   const api = { getPipeline: vi.fn(async () => pipeline), pipelineCostEstimate: vi.fn(), triggerRun: vi.fn(async (..._args: Parameters<typeof realApi.triggerRun>) => ({ id: "r" })) };
   const fallback = vi.fn(withOfflineFallback<unknown>);
   const render = runInNewContext(`${compiled}\nWorkflowDetail;`, {
-    exports: {}, Fragment: "Fragment", RUN_COST_CONSENT_PHONE: false, RunCostConsentSheet: "RunCostConsentSheet", LaunchBudgetField: "LaunchBudgetField", parseBudgetInput, launchCopy,
+    exports: {}, Fragment: "Fragment", RUN_COST_CONSENT_PHONE: false, RunCostConsentSheet: "RunCostConsentSheet", LaunchBudgetField: "LaunchBudgetField", parseBudgetInput,
     approveOffer: () => null, buildOffer: () => null, checkApproval: () => "mismatch", limitChanged: () => "same", parseQuoteReply: () => null,
     runCostCopy: (k: string) => k, ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey, createSequence, detailFailure, detailView, showStaleNotice,
     useRef: (v: unknown) => refs[refIndex++] ??= { current: v },
@@ -83,7 +82,7 @@ function fixture(status: unknown, opts: { locale?: Locale; consent?: string | nu
     useCallback: (callback: unknown) => callback, useEffect: vi.fn(),
     api, withOfflineFallback: fallback, errorMessage,
     Haptics: { notificationAsync: notification, NotificationFeedbackType: { Success: "success", Error: "error" } },
-    ...Object.fromEntries(["View", "Text", "ScrollView", "RefreshControl", "MeshBackground", "BackHeader", "Skeleton", "EmptyState", "GlassCard", "Icon", "StatusPill", "CostEstimateRow", "Button", "SectionHead", "PipelineStep"].map(name => [name, name])),
+    ...Object.fromEntries(["View", "Text", "ScrollView", "RefreshControl", "MeshBackground", "BackHeader", "Skeleton", "EmptyState", "GlassCard", "Icon", "StatusPill", "CostEstimateRow", "DigestCard", "Button", "SectionHead", "PipelineStep"].map(name => [name, name])),
   }) as (props: { id: string }) => Node;
   const rerender = () => { index = 0; refIndex = 0; return elements(render({ id: "p" })); };
   const nodes = rerender();

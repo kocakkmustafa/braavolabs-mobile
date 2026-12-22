@@ -151,7 +151,7 @@ describe("workflow detail wiring (MOB-06 b)", () => {
 describe("run screen mount (MOB-06 b)", () => {
   const src = readFileSync("app/runs/[id].tsx", "utf8");
   it("shows the host line and the spend-stop notice from a fresh read; ending reuses the confirmed Stop", () => {
-    expect(src).toContain("{fresh ? <RunHostLine run={run} /> : null}");
-    expect(src).toContain("{fresh ? <SpendStopNotice run={run} onEnd={canStop ? confirmStop : undefined} /> : null}");
+    expect(src).toContain("{statusFresh ? <RunHostLine run={run} /> : null}");
+    expect(src).toContain("{statusFresh ? <SpendStopNotice run={run} onEnd={canStop ? confirmStop : undefined} /> : null}");
   });
 });

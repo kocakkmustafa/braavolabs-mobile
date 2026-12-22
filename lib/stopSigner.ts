@@ -8,6 +8,9 @@ export const stopTail = /^"[A-Za-z0-9_:-]{1,200}","[A-Za-z0-9_:-]{1,200}","[A-Za
 export const STOP_PROTOCOL = "braavo.signed-stop";
 export const STOP_MAX_MS = 120_000;
 
+/** The phone could not show its prompt: nothing was asked or signed, so nothing is retired. */
+export class StopNotAsked extends Error {}
+
 export type StopFields = Readonly<{
   tenantId: string; userId: string; deviceId: string; keyId: string;
   sessionId: string; runId: string; relaySessionId: string;
