@@ -2,8 +2,9 @@ import { useCallback, useRef, useState } from "react";
 import { AppState, Platform, ScrollView, Text, View } from "react-native";
 import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { readPairedChange } from "../../lib/pairedReview";
-import { readExecutionResult, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
+import { readExecutionResult, type BoundEffect, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
 import { executionCopy } from "../../lib/executionResultCopy";
+import { forgetKeptDecision, keepDecision, readKeptDecision } from "../../lib/executionResultKeep";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { BackHeader } from "../../components/BackHeader";
@@ -85,7 +86,31 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       const ticket = visit;
       const current = () => ticket === visit && phoneMatches(phone, owner) && AppState.currentState === "active" &&
         matchesApprovalTap(id, owner, tap) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token;
+      // Shows the decision outcome and, for an execution grant, reads the result
+      // from the server (never from what was shown before). Also used when the
+      // user comes back to the screen after leaving it.
+      const showOutcome = (choice: "APPROVED" | "REJECTED", effect: BoundEffect | null | undefined, signed: SignedDecision | null) => {
+        setOutcome(choice);
+        if (!effect || !signed) return;
+        // Read only while this outcome stays on screen for the same account.
+        const shown = visit;
+        const live = () => shown === visit && AppState.currentState === "active" && isAuthSessionCurrent(owner) &&
+          getAuthSessionSnapshot().token === owner.token && !phone.signal.aborted;
+        let reading = false;
+        const check = () => {
+          if (reading || !live()) return;
+          reading = true;
+          setExecution({ result: "loading", check });
+          void readExecutionResult(effect, signed, owner.token, phone.signal).then(result => {
+            reading = false;
+            if (live()) setExecution({ result, check });
+          });
+        };
+        check();
+      };
       if (id.startsWith("p16_")) {
+        const back = readKeptDecision(id, tap, owner);
+        if (back) return showOutcome(back.choice, back.effect, back.signed);
         if (pin?.tap === tap && pin.rejected) return revoke();
         expiry = setTimeout(revoke, 10000);
         const read = () => readPairedChange(id, owner, api, phone, current, async body => {
@@ -125,24 +150,9 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               const show = ok && eligible();
               revoke();
               if (!show) return;
-              setOutcome(choice);
               const effect = review.execution, signed = box.signed;
-              if (!effect || !signed) return;
-              // Read only while this outcome stays on screen for the same account.
-              const shown = visit;
-              const live = () => shown === visit && AppState.currentState === "active" && isAuthSessionCurrent(owner) &&
-                getAuthSessionSnapshot().token === owner.token && !phone.signal.aborted;
-              let reading = false;
-              const check = () => {
-                if (reading || !live()) return;
-                reading = true;
-                setExecution({ result: "loading", check });
-                void readExecutionResult(effect, signed, owner.token, phone.signal).then(result => {
-                  reading = false;
-                  if (live()) setExecution({ result, check });
-                });
-              };
-              check();
+              if (effect && signed) keepDecision({ tap, approvalId: id, choice, effect, signed }, owner);
+              showOutcome(choice, effect, signed);
             },
           });
           const renew = () => {
@@ -186,7 +196,9 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       clear();
       setResult("missing");
     };
-    phone.signal.addEventListener("abort", revoke);
+    // The phone session ended: nothing about this decision stays on the phone.
+    const end = () => { forgetKeptDecision(); revoke(); };
+    phone.signal.addEventListener("abort", end);
     const sub = AppState.addEventListener("change", state => {
       // iOS authentication briefly goes inactive. The snapshot is already hidden.
       if (sending && (state === "active" || (state === "inactive" && Platform.OS === "ios"))) return;
@@ -194,7 +206,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       else clear();
     });
     if (AppState.currentState === "active") load();
-    return () => { phone.signal.removeEventListener("abort", revoke); off(); sub.remove(); clear(); };
+    return () => { phone.signal.removeEventListener("abort", end); off(); sub.remove(); clear(); };
   }, [id, owner, tap, phone, retry, navigation]));
 
   return (

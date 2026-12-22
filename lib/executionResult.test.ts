@@ -5,6 +5,7 @@ import { api, setAuthSessionAccessor } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
 import { compareExecution, EXECUTION_TOOL, parseExecutionInput, readExecutionResult, type BoundEffect } from "./executionResult";
 import { EXECUTION_COPY_FOR_TESTS, executionCopy } from "./executionResultCopy";
+import { forgetKeptDecision, keepDecision, readKeptDecision } from "./executionResultKeep";
 import { submitReview } from "./pairedDecision";
 import { readPairedChange } from "./pairedReview";
 
@@ -229,5 +230,130 @@ describe("copy", () => {
       }
     }
     expect(executionCopy("running")).toMatch(/not a success/);
+  });
+  it("the notice no longer says the decision does not start or stop the step, and claims nothing ran", () => {
+    for (const [locale, copy] of Object.entries(EXECUTION_COPY_FOR_TESTS)) {
+      expect(copy.notice, locale).not.toBe("");
+    }
+    const en = EXECUTION_COPY_FOR_TESTS.en.notice;
+    expect(en).not.toMatch(/does not yet/i);
+    expect(en).toMatch(/run once/);
+    expect(en).toMatch(/until the computer reports/);
+    // The Turkish and German notices say the same (spot check of two locales).
+    expect(EXECUTION_COPY_FOR_TESTS.tr.notice).toMatch(/başlamaz/);
+    expect(EXECUTION_COPY_FOR_TESTS.de.notice).toMatch(/startet er nicht/);
+  });
+});
+
+// ONY-01 whole path with an execution grant: the phone link, the signed
+// decision, the gated effect on the server and the result shown on the phone.
+// A routed synthetic server; the server state is changed between phone reads.
+describe("execution grant whole path", () => {
+  const tap = "tap-1";
+  type Server = { state: "unknown" | "settled" | "abandoned"; dispatchedAt?: number; settledAt?: number; outcome?: string };
+  async function run(choice: "APPROVED" | "REJECTED", server: Server) {
+    const value = await grant();
+    const { fields } = value;
+    const decided = Date.now();
+    send.mockImplementation(async input => {
+      const url = String(input);
+      if (url.endsWith("/recipient")) return Response.json({ ...recipient });
+      if (url.endsWith("/paired/review")) return Response.json(value);
+      if (url.endsWith("/paired/decide")) {
+        return Response.json({ success: true, approvalId: pairedId, decision: choice, actionHash: fields.actionHash });
+      }
+      if (url.endsWith("/paired/receipt")) {
+        return Response.json({ ...(choice === "APPROVED" ? receipts.approved : receipts.rejected), decision: choice, decidedAtMs: decided });
+      }
+      if (url.endsWith("/executor/v1/effects/" + effect.effectId)) {
+        const extra: Record<string, unknown> = { dispatchedAt: iso(server.dispatchedAt ?? decided - 1000) };
+        if (server.state !== "unknown") extra.settledAt = iso(server.settledAt ?? decided + 1000);
+        if (server.outcome) extra.outcome = server.outcome;
+        return Response.json(readback(server.state, extra));
+      }
+      throw new Error("Unexpected request " + url);
+    });
+    const session = { ...phone(), confirmDecision: async () => "A".repeat(86) };
+    const change = await readPairedChange(pairedId, owner, api, session, () => true, digest);
+    expect(change?.execution).toEqual(effect);
+    const box: { signed: { decision: "APPROVED" | "REJECTED"; decidedAtMs: number } | null } = { signed: null };
+    const ok = await change!.decide(choice, () => true, signed => { box.signed = signed; });
+    return { change: change!, ok, signed: box.signed, session };
+  }
+  beforeEach(() => forgetKeptDecision());
+
+  it("approve: the decision is signed, the grant effect settles after it, the phone shows success", async () => {
+    const server: Server = { state: "unknown" };
+    const { change, ok, signed, session } = await run("APPROVED", server);
+    expect(ok).toBe(true);
+    expect(signed?.decision).toBe("APPROVED");
+    // Dispatched, not settled: the phone must not claim the step ran.
+    expect(await readExecutionResult(change.execution!, signed, owner.token, session.signal)).toBe("running");
+    // The computer consumed the grant and settled after the decision.
+    server.state = "settled";
+    server.outcome = "succeeded";
+    expect(await readExecutionResult(change.execution!, signed, owner.token, session.signal)).toBe("succeeded");
+    server.outcome = "failed";
+    expect(await readExecutionResult(change.execution!, signed, owner.token, session.signal)).toBe("failed");
+  });
+  it("reject: never shown as success, even if a result later exists", async () => {
+    const server: Server = { state: "unknown" };
+    const { change, ok, signed, session } = await run("REJECTED", server);
+    expect(ok).toBe(true);
+    expect(await readExecutionResult(change.execution!, signed, owner.token, session.signal)).toBe("rejected");
+    server.state = "settled";
+    server.outcome = "succeeded";
+    expect(await readExecutionResult(change.execution!, signed, owner.token, session.signal)).toBe("conflict");
+  });
+  it("a result settled before the decision (not gated by it) is a conflict, not success", async () => {
+    const decided = Date.now();
+    const { change, signed, session } = await run("APPROVED", { state: "settled", outcome: "succeeded", settledAt: decided - 500 });
+    expect(await readExecutionResult(change.execution!, signed, owner.token, session.signal)).toBe("conflict");
+  });
+  it("leaving the screen and coming back keeps the decision and reads the result again", async () => {
+    const server: Server = { state: "unknown" };
+    const { change, signed, session } = await run("APPROVED", server);
+    keepDecision({ tap, approvalId: pairedId, choice: "APPROVED", effect: change.execution!, signed: signed! }, owner);
+    expect(await readExecutionResult(change.execution!, signed, owner.token, session.signal)).toBe("running");
+    // Blur or background, then focus again: the kept decision is found for the same tap and account.
+    const back = readKeptDecision(pairedId, tap, owner);
+    expect(back).toMatchObject({ choice: "APPROVED", effect: change.execution, signed });
+    server.state = "settled";
+    server.outcome = "succeeded";
+    // The result is read again from the server, not remembered.
+    expect(await readExecutionResult(back!.effect, back!.signed, owner.token, session.signal)).toBe("succeeded");
+    expect(JSON.stringify(back)).not.toContain(owner.token);
+  });
+});
+
+describe("kept decision", () => {
+  const entry = { tap: "tap-1", approvalId: pairedId, choice: "APPROVED" as const, effect: bound, signed: approved };
+  beforeEach(() => forgetKeptDecision());
+  it("is found only for the same link, tap and account", () => {
+    keepDecision(entry, owner);
+    expect(readKeptDecision(pairedId, "tap-1", owner)).toMatchObject({ choice: "APPROVED", effect: bound });
+    expect(readKeptDecision(pairedId, "tap-2", owner)).toBeNull();
+    expect(readKeptDecision("p16_" + "d189dfc2-da00-4475-ba9f-34776bcc77e4", "tap-1", owner)).toBeNull();
+    expect(readKeptDecision(pairedId, "tap-1", owner)).not.toBeNull();
+  });
+  it.each([
+    ["another user", { ...owner, userId: "u2" }],
+    ["another company", { ...owner, tenantId: "t2" }],
+    ["a new sign-in", { ...owner, generation: 4 }],
+  ])("is dropped for %s", (_name, other) => {
+    keepDecision(entry, owner);
+    expect(readKeptDecision(pairedId, "tap-1", other)).toBeNull();
+    expect(readKeptDecision(pairedId, "tap-1", owner)).toBeNull();
+  });
+  it("is dropped when the phone session ends", () => {
+    keepDecision(entry, owner);
+    forgetKeptDecision();
+    expect(readKeptDecision(pairedId, "tap-1", owner)).toBeNull();
+  });
+  it("a newer decision replaces the older one", () => {
+    keepDecision(entry, owner);
+    keepDecision({ ...entry, tap: "tap-2", choice: "REJECTED" }, owner);
+    expect(readKeptDecision(pairedId, "tap-1", owner)).toBeNull();
+    expect(readKeptDecision(pairedId, "tap-2", owner)?.choice).toBe("REJECTED");
   });
 });

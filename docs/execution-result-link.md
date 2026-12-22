@@ -29,11 +29,23 @@ Result shown after the decision (copy in `lib/executionResultCopy.ts`, 14 locale
   error, signed out or phone session ended. Never a result.
 
 "Check result" reads again (one read at a time) while the outcome stays on
-screen for the same account and phone session. Leaving the screen or the app
-clears the result, and the same link then stays closed (the existing pin
-rule); the result is not kept on the phone. The notice before the decision
-says the decision is recorded but does not yet start or stop the step,
-because the consume below is not wired.
+screen for the same account and phone session.
+
+Leaving the screen or the app hides the outcome (no snapshot of it), but the
+phone keeps, in memory only, the identifiers of the signed effect and the
+verified receipt (`lib/executionResultKeep.ts`): one slot, the latest tap, for
+the account that decided. Coming back to the same link shows the outcome again
+and reads the result from the server again; the earlier result is never shown
+from memory, and no token or result is kept. Another tap, another account, a new
+sign-in or the end of the phone session drops it; the same link otherwise stays
+closed (the existing pin rule).
+
+The notice before the decision exists only for an execution grant, and a grant
+exists only with `EXECUTION_GRANTS` on. There the decision gates the step: the
+executor consumes the grant once before the effect is handed to the computer
+(MOB-02 b, MOB-04 b). So the notice says: approve lets it run once, reject keeps
+it from starting, and nothing is shown as done until the computer reports it.
+Step reviews (`pr16_`) keep the review-only notice.
 
 ## Comparing the AJS-08 and MOB-04 deliveries
 
@@ -47,9 +59,6 @@ because the consume below is not wired.
 
 ## Not here
 
-- The once-only consume (`consume_execution_grant`, schema #777) is not yet
-  called by the executor route or worker, so an approval does not yet gate the
-  effect. Until it does, `succeeded` means "settled after your approval", not
-  "ran because of your approval".
-- Desktop and CLI senders of execution grants, device, live and usability
-  evidence (H, L, U).
+- The desktop executor client that consumes the grant (BIL-02 d) and the CLI
+  wiring of the grant request (EK2-04, DGR-04) are other repos.
+- Device, live and usability evidence (H, L, U): see `dogfooding.md`.
