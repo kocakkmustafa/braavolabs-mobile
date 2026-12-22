@@ -9,7 +9,7 @@ import { EXECUTION_TOOL } from "./executionResult";
 import { SUPPORTED_LOCALES } from "./localeRegistry";
 import { submitReview } from "./pairedDecision";
 import { readPairedChange } from "./pairedReview";
-import { hidden, scrollWays, visible } from "./visibleText";
+import { hidden, reordered, scrollWays, visible } from "./visibleText";
 
 const lang = vi.hoisted(() => ({ now: "en" }));
 vi.mock("react-native", () => ({ Text: "Text", View: "View", Platform: { OS: "ios" } }));
@@ -29,6 +29,16 @@ describe("the exact text", () => {
     expect(show("pay‮001​ \u{e0041}")).toBe("pay<[U+202E]>001<[U+200B]><[U+00A0]><[U+E0041]>");
     expect(show("\ud800x")).toBe("<[U+D800]>x");
     expect(show("مرحبا 👍 日本")).toBe("مرحبا 👍 日本");
+  });
+  it("keeps a name on one line and shows a pile of signs drawn over a letter", () => {
+    expect(visible("Bank\nField: Search", true)).toEqual([{ text: "Bank", mark: false }, { text: "↵", mark: true }, { text: "Field: Search", mark: false }]);
+    expect(visible("e\u0301\u0323x").every(p => !p.mark)).toBe(true);
+    expect(visible("e\u0301\u0323\u0301\u0301x").filter(p => p.mark).map(p => p.text)).toEqual(["[U+0301]", "[U+0301]"]);
+    expect(hidden(0xfffc)).toBe(true);
+  });
+  it("knows a text that is read in another order than it is typed", () => {
+    for (const both of ["100\u05d0200", "pay \u0645\u0631", "\u0661\u0645"]) expect(reordered(both), both).toBe(true);
+    for (const one of ["pay 100", "\u0645\u0631\u062d\u0628\u0627", "日本 5", ""]) expect(reordered(one), one).toBe(false);
   });
   it("knows every character that has no picture of its own", () => {
     const blank = /[\p{Cc}\p{Zs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}\p{Cs}]/u;
@@ -90,6 +100,15 @@ describe("the screen", () => {
     expect(words(tree)).not.toMatch(/[‪-‮⁧⁨]/);
     expect(bare(tree)).toContain("bank[U+202E][U+2069]");
     expect(bare(tree)).toContain("[U+2067]x");
+  });
+  it("shows a text whose letters run both ways a second time, in the order it is typed", () => {
+    const tree = draw(review({ value: "100\u05d0200\nb" }));
+    expect(words(tree)).toContain("\u202d100\u05d0200\u202c");
+    expect(bare(tree)).toContain(computerReviewCopy("order"));
+    expect(bare(draw(review()))).not.toContain(computerReviewCopy("order"));
+  });
+  it("shows the identifier of the app beside its name", () => {
+    expect(bare(draw(review()))).toContain("com.apple.Notes");
   });
   it("says so when a window or a field has no name", () => {
     const tree = bare(draw(review({ op: "key", value: "cmd+s", target: { appName: "", windowId: 3, windowTitle: "", field: null } })));
