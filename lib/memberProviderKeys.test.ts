@@ -91,7 +91,7 @@ it("names a member's key and payer only together in the run's cost sources", () 
 it("has every text in all 14 languages, with the provider's name filled in", () => {
   const screen = readFileSync(new URL("../app/settings/provider-keys.tsx", import.meta.url), "utf8");
   const keys = [...new Set([...screen.matchAll(/"((?:providerKeys)\.[A-Za-z]+)"/g)].map(m => m[1])),
-    ...["disabled", "invalid", "auth", "notMember", "rate", "failed"].map(code => `providerKeys.err.${code}`),
+    ...["disabled", "invalid", "auth", "notMember", "rate", "failed", "read"].map(code => `providerKeys.err.${code}`),
     "providerKeys.subtitle", "runDetail.memberKey", "runDetail.memberPayer"];
   expect(keys.length).toBeGreaterThan(22);
   expect(SUPPORTED_LOCALES).toHaveLength(14);
@@ -162,6 +162,12 @@ function mount(options: { on?: boolean; teams?: { id: string; name: string }[] }
     },
     type: (text: string) => ui.input()!.props.onChangeText(text),
     leave: () => { blur?.(); blur = undefined; },
+    back: async () => { render(); blur = focus!(); await settle(); },
+    /** The words inside the card of one provider. */
+    card: (name: string) => {
+      const card = render().find(n => n.type === "GlassCard" && nodes(n.props.children).some(c => c.props.children === name))!;
+      return nodes(card.props.children).flatMap(n => [n.props.children].flat().filter(c => typeof c === "string")).join(" | ");
+    },
     background: (state = "inactive") => appState?.(state),
     open: async () => { render(); blur = focus!(); await settle(); return ui; },
   };
@@ -254,6 +260,51 @@ describe("provider keys screen", () => {
     expect(JSON.stringify(ui.states)).not.toContain(KEY);
   });
 
+  it("says the result in the provider's own card", async () => {
+    const ui = await mount().open();
+    await ui.press(`Zhipu GLM: ${t("providerKeys.add")}`);
+    ui.type("two words");
+    await ui.press(t("providerKeys.save"));
+    expect(ui.card("Zhipu GLM")).toContain(t("providerKeys.err.invalid"));
+    expect(ui.words().split(t("providerKeys.err.invalid"))).toHaveLength(2);
+  });
+
+  it("shows no old list when it cannot be read after a write", async () => {
+    for (const saved of [true, false]) {
+      const ui = await mount().open();
+      await ui.press(`Groq: ${t("providerKeys.add")}`);
+      ui.type(KEY);
+      if (!saved) ui.keys.set.mockRejectedValueOnce(new MemberKeyError("failed"));
+      ui.keys.list.mockRejectedValueOnce(new MemberKeyError("failed"));
+      await ui.press(t("providerKeys.save"));
+      expect(ui.words()).toContain(t(saved ? "providerKeys.saved" : "providerKeys.err.failed"));
+      expect(ui.words()).not.toContain(t("providerKeys.none"));
+      ui.keys.list.mockResolvedValue(["GROQ"]);
+      await ui.press(t("common.retry"));
+      expect(ui.card("Groq")).toContain(t("providerKeys.added"));
+    }
+  });
+
+  it("reads the list again for somebody who left and came back during a write, and only then", async () => {
+    for (const back of [true, false]) {
+      const ui = await mount().open();
+      await ui.press(`Groq: ${t("providerKeys.add")}`);
+      ui.type(KEY);
+      let done!: () => void;
+      ui.keys.set.mockImplementationOnce(() => new Promise<undefined>(resolve => { done = () => resolve(undefined); }));
+      await ui.press(t("providerKeys.save"));
+      ui.leave();
+      if (back) await ui.back();
+      const reads = ui.keys.list.mock.calls.length;
+      ui.keys.list.mockResolvedValue(["GROQ"]);
+      done();
+      await ui.settle();
+      ui.words(); // the render that hands the loaded teams to the screen
+      expect(ui.keys.list.mock.calls.length - reads).toBe(back ? 1 : 0);
+      if (back) expect(ui.card("Groq")).toContain(t("providerKeys.added"));
+    }
+  });
+
   it("ignores an answer for an earlier sign-in or a screen that was left", async () => {
     for (const end of ["sign-in", "leave"] as const) {
       const ui = await mount().open();
@@ -273,7 +324,7 @@ describe("provider keys screen", () => {
     const ui = mount();
     ui.listCompanies.mockRejectedValueOnce(new Error("down"));
     await ui.open();
-    expect(ui.words()).toContain(t("common.networkError"));
+    expect(ui.words()).toContain(t("providerKeys.err.read"));
     ui.keys.list.mockRejectedValueOnce(new MemberKeyError("disabled"));
     await ui.press(t("common.retry"));
     expect(ui.words()).toContain(t("providerKeys.err.disabled"));
