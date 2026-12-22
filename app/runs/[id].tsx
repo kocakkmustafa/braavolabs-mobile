@@ -10,7 +10,6 @@ import {
   Alert,
   AppState,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -858,7 +857,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: colors.background }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior="padding"
       keyboardVerticalOffset={0}
     >
       <MeshBackground />

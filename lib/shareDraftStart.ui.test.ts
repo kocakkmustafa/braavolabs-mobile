@@ -6,11 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // network are synthetic. Not a device test: the Share extension and the App Group are not part of it.
 const ui = vi.hoisted(() => {
   const blur = new Set<() => void>();
-  return { focused: true, push: vi.fn(), alert: vi.fn(), blur, port: { arm: vi.fn(), take: vi.fn(), cancel: vi.fn() } };
+  return { os: "ios", keyboard: new Map<string, Set<() => void>>(), dismiss: vi.fn(), focused: true, push: vi.fn(), alert: vi.fn(), blur, port: { arm: vi.fn(), take: vi.fn(), cancel: vi.fn() } };
 });
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "Modal", "ActivityIndicator"].map(n => [n, n])),
-  Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
+  Platform: { get OS() { return ui.os; }, select: (o: any) => o[ui.os] },
+  Keyboard: { dismiss: ui.dismiss, addListener: (name: string, cb: () => void) => {
+    const set = ui.keyboard.get(name) ?? new Set();
+    ui.keyboard.set(name, set.add(cb));
+    return { remove: () => set.delete(cb) };
+  } }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: ui.alert },
   NativeModules: { BraavoShareDraft: ui.port }, useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
@@ -57,6 +62,7 @@ beforeEach(async () => {
   await useAppStore.persist.rehydrate();
   setLocale("en", { persist: false });
   ui.focused = true;
+  ui.os = "ios"; ui.keyboard.clear(); ui.dismiss.mockReset();
   ui.push.mockReset(); ui.alert.mockReset(); ui.blur.clear();
   ui.port.arm.mockReset(); ui.port.take.mockReset(); ui.port.cancel.mockReset();
   useAppStore.getState().setAuth("token-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
@@ -102,6 +108,34 @@ async function startUnanswered() {
   return async () => { lose(); await screen.settle(); };
 }
 const remount = () => { screen.unmount(); screen = mountScreen(() => createElement(ChatScreen)); };
+
+describe("open keyboard", () => {
+  it("Android: opening the list closes the keyboard; with it open again only the list gets shorter", async () => {
+    screen.unmount(); // The import is iOS only, so the control stands alone here.
+    ui.os = "android";
+    const { DraftWorkflowStart } = await import("../components/DraftWorkflowStart");
+    screen = mountScreen(() => createElement(DraftWorkflowStart, { text: SHARED, onStarted: () => {} }));
+    screen.press(t("chat.startWorkflow"));
+    expect(ui.dismiss).toHaveBeenCalledOnce();
+    await screen.settle();
+    const list = () => screen.all().find(n => n.type === "ScrollView")!.props.style.maxHeight;
+    expect(list()).toBe(220);
+    ui.keyboard.get("keyboardDidShow")!.forEach(cb => cb());
+    expect(list()).toBe(88);
+    expect(screen.button(PIPE.name)).toBeDefined();
+    expect(screen.button(t("common.cancel"))).toBeDefined();
+    ui.keyboard.get("keyboardDidHide")!.forEach(cb => cb());
+    expect(list()).toBe(220);
+  });
+
+  it("iOS: as before, no listener and no closing", async () => {
+    importShared();
+    screen.press(t("chat.startWorkflow"));
+    await screen.settle();
+    expect(ui.dismiss).not.toHaveBeenCalled();
+    expect(ui.keyboard.size).toBe(0);
+  });
+});
 
 describe("a start on its way outlives its control, SHARE_DRAFT on", () => {
   it("leaving the chat: the lost answer is told where the person is, and again in the chat", async () => {

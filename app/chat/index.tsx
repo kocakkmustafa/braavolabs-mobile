@@ -7,7 +7,6 @@ import { type ComponentRef, useCallback, useEffect, useRef, useState } from "rea
 import {
   Alert,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -323,7 +322,7 @@ export default function ChatScreen() {
     <DrawerHost>
       <KeyboardAvoidingView
         style={{ flex: 1, backgroundColor: colors.background }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
       >
         <ValarHeader trailing={<NowButton />} />
         <AskModelPicker
