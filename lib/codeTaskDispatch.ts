@@ -87,7 +87,13 @@ export function safeLabel(raw: unknown): string {
   if (typeof raw !== "string") return "";
   const clean = raw.replace(/[\p{Cc}\p{Cf}\u2028\u2029\u115f\u1160\u2800\u3164\uffa0]/gu, " ").replace(/\s+/g, " ").trim();
   const label = Array.from(clean).slice(0, 80).join("");
-  return /[\p{L}\p{N}]/u.test(label) && !/(?:[0-9a-f][\s\p{P}]*){12}/iu.test(label.normalize("NFKC")) ? label : "";
+  // Compared without combining marks and with the Cyrillic twins of a, c, d, e read as Latin; other lookalikes are not covered.
+  const plain = label.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/[асԁе]/g, (c) => ({ "а": "a", "с": "c", "ԁ": "d", "е": "e" })[c] ?? c);
+  // From the start of a word; spaced-out digits alone (a date, an IP address) are fine, 12 digits in a row are not.
+  const idLike = /\d{12}/.test(plain) ||
+    (plain.match(/(?<![\p{L}\p{N}])(?:[0-9a-f][\s\p{P}]*){12}/gu) ?? []).some((run) => /[a-f]/.test(run));
+  return /[\p{L}\p{N}]/u.test(label) && !idLike ? label : "";
 }
 
 export function planCodeTask(input: CodeTaskInput): CodeTaskPlan {

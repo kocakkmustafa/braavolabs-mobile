@@ -127,7 +127,17 @@ describe("observed machine", () => {
   ] as const)("settled steps: %s", (_name, detail, expected) => {
     expect(machineNotice(detail as RunDetail, A, "r1", false)).toEqual(expected);
   });
-  it.each(["offline", "revoked", "unverified"])("a live run whose computer is %s is a warning, not waiting", (executorState) => {
+  it("a computer that is briefly offline does not raise a warning, and does not hide an earlier proven step", () => {
+    const offline = { status: "RUNNING", executorState: "offline" };
+    expect(machineNotice(used("aaaaaaaaaaaa", offline), A, "r1", false)).toEqual(chosen);
+    expect(machineNotice(used("aaaaaaaaaaaa", { ...offline, executorSettlement: { steps: [{ stepId: "s0", status: "unknown" }] } }), A, "r1", false)).toEqual({ kind: "waiting" });
+    expect(machineNotice(used("bbbbbbbbbbbb", offline), A, "r1", false)).toMatchObject({ kind: "lastOther" });
+  });
+  it("a retry adopted by a new step row stays not confirmed (known limit)", () => {
+    const steps = [{ id: "s0", status: "FAILED" }, { id: "s1", status: "COMPLETED", output: { executor: { computer: "aaaaaaaaaaaa" } } }];
+    expect(machineNotice(used("aaaaaaaaaaaa", { steps }), A, "r1", false)).toEqual(unconfirmed);
+  });
+  it.each(["revoked", "unverified"])("a live run whose computer is %s is a warning, not waiting", (executorState) => {
     expect(machineNotice(run({ executionHost: "unknown", executionAssignment: undefined, executorState }), A, "r1", true)).toEqual(unconfirmed);
   });
   it("a step that ran elsewhere outranks a current match", () => {
@@ -262,6 +272,20 @@ describe("CodeTaskMachineLine", () => {
     expect(n.props.style.color).toBe(color);
     expect(text(n)).toContain(words);
   });
+});
+
+it("CodeTaskMachineLine shows the settled places and respects the lease", () => {
+  const Line = component("CodeTaskMachineLine");
+  const c = getPalette("light");
+  const done = (computer: string) => run({
+    status: "COMPLETED", executionHost: "unknown", steps: [{ id: "s0", status: "COMPLETED", output: { executor: { computer } } }],
+    executorSettlement: { steps: [{ stepId: "s0", status: "succeeded" }] },
+  });
+  const good = Line({ run: done("aaaaaaaaaaaa"), targetId: A, runId: "r1", live: false });
+  expect([good.props.accessibilityRole, good.props.style.color, text(good)]).toEqual([undefined, c.textPrimary, codeTaskCopy("lastMatch", { id: "aaaaaaaaaaaa" })]);
+  const bad = Line({ run: done("bbbbbbbbbbbb"), targetId: A, runId: "r1", live: false });
+  expect([bad.props.accessibilityRole, bad.props.style.color, text(bad)]).toEqual(["alert", c.warning, codeTaskCopy("lastOther", { id: "bbbbbbbbbbbb" })]);
+  expect(text(Line({ run: run(), targetId: A, runId: "r1", live: false }))).toBe(codeTaskCopy("unconfirmed"));
 });
 
 it("is not mounted on any screen and makes no request", () => {

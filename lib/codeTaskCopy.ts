@@ -25,7 +25,7 @@ const COPY: Record<Locale, Copy> = {
     other: "This run is on a different computer (ID {id}), not on the one you chose.",
     unconfirmed: "It is not confirmed which computer this run used.",
     lastMatch: "This run was seen on the computer you chose (ID {id}).",
-    lastOther: "This run was seen on a computer other than the one you chose (ID {id}).",
+    lastOther: "This run was seen on a different computer (ID {id}), not on the one you chose.",
   },
   tr: {
     title: "Bilgisayarı seçin",
@@ -101,7 +101,7 @@ const COPY: Record<Locale, Copy> = {
     other: "Dieser Lauf ist auf einem anderen Computer (Kennung {id}), nicht auf dem gewählten.",
     unconfirmed: "Es ist nicht bestätigt, welchen Computer dieser Lauf benutzt hat.",
     lastMatch: "Dieser Lauf wurde auf dem gewählten Computer gesehen (Kennung {id}).",
-    lastOther: "Dieser Lauf wurde auf einem anderen als dem gewählten Computer gesehen (Kennung {id}).",
+    lastOther: "Dieser Lauf wurde auf einem anderen Computer (Kennung {id}) gesehen, nicht auf dem gewählten.",
   },
   fr: {
     title: "Choisissez l’ordinateur",
@@ -120,7 +120,7 @@ const COPY: Record<Locale, Copy> = {
     other: "Cette exécution est sur un autre ordinateur (identifiant {id}), pas sur celui que vous avez choisi.",
     unconfirmed: "L’ordinateur utilisé par cette exécution n’est pas confirmé.",
     lastMatch: "Cette exécution a été vue sur l’ordinateur choisi (identifiant {id}).",
-    lastOther: "Cette exécution a été vue sur un autre ordinateur que celui choisi (identifiant {id}).",
+    lastOther: "Cette exécution a été vue sur un autre ordinateur (identifiant {id}), pas sur celui que vous avez choisi.",
   },
   ja: {
     title: "コンピューターを選択",
@@ -158,7 +158,7 @@ const COPY: Record<Locale, Copy> = {
     other: "هذا التشغيل على حاسوب آخر (المعرّف {id})، وليس على الذي اخترته.",
     unconfirmed: "لم يتأكد أي حاسوب استخدمه هذا التشغيل.",
     lastMatch: "شوهد هذا التشغيل على الحاسوب الذي اخترته (المعرّف {id}).",
-    lastOther: "شوهد هذا التشغيل على حاسوب آخر غير الذي اخترته (المعرّف {id}).",
+    lastOther: "شوهد هذا التشغيل على حاسوب آخر (المعرّف {id})، وليس على الذي اخترته.",
   },
   it: {
     title: "Scegli il computer",
@@ -177,7 +177,7 @@ const COPY: Record<Locale, Copy> = {
     other: "Questa esecuzione è su un altro computer (identificativo {id}), non su quello scelto.",
     unconfirmed: "Non è confermato quale computer abbia usato questa esecuzione.",
     lastMatch: "Questa esecuzione è stata vista sul computer scelto (identificativo {id}).",
-    lastOther: "Questa esecuzione è stata vista su un computer diverso da quello scelto (identificativo {id}).",
+    lastOther: "Questa esecuzione è stata vista su un altro computer (identificativo {id}), non su quello scelto.",
   },
   ko: {
     title: "컴퓨터 선택",
@@ -215,7 +215,7 @@ const COPY: Record<Locale, Copy> = {
     other: "Proses ini ada di komputer lain (pengenal {id}), bukan di komputer yang Anda pilih.",
     unconfirmed: "Belum dipastikan komputer mana yang dipakai proses ini.",
     lastMatch: "Proses ini terlihat di komputer yang Anda pilih (pengenal {id}).",
-    lastOther: "Proses ini terlihat di komputer lain, bukan yang Anda pilih (pengenal {id}).",
+    lastOther: "Proses ini terlihat di komputer lain (pengenal {id}), bukan di komputer yang Anda pilih.",
   },
   pl: {
     title: "Wybierz komputer",
@@ -234,7 +234,7 @@ const COPY: Record<Locale, Copy> = {
     other: "To uruchomienie jest na innym komputerze (identyfikator {id}), a nie na wybranym.",
     unconfirmed: "Nie potwierdzono, którego komputera użyło to uruchomienie.",
     lastMatch: "To uruchomienie widziano na wybranym komputerze (identyfikator {id}).",
-    lastOther: "To uruchomienie widziano na innym komputerze niż wybrany (identyfikator {id}).",
+    lastOther: "To uruchomienie widziano na innym komputerze (identyfikator {id}), a nie na wybranym.",
   },
   hi: {
     title: "कंप्यूटर चुनें",

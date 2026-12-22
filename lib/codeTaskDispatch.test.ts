@@ -54,10 +54,10 @@ describe("planCodeTask", () => {
   });
   it("refuses a name that shows nothing or passes for an id, before it looks at the grant", () => {
     const named = (label: string) => planCodeTask(base({ grantedComputerId: null, computers: [{ computerId: A, label, revoked: false }] }));
-    for (const label of ["ㅤ", "⠀", "---", "bbbbbbbbbbbb", "Studio Mac, ID BBBB-bbbb bbbb", "ｂ".repeat(12)]) {
+    for (const label of ["ㅤ", "⠀", "---", "bbbbbbbbbbbb", "Studio Mac, ID BBBB-bbbb bbbb", "ｂ".repeat(12), "bbbbbb️bbbbbb", "а".repeat(12)]) {
       expect(named(label), label).toEqual({ ok: false, block: "target_malformed" });
     }
-    for (const label of ["Studio Mac", "MacBook Pro 2024", "研究室のMac", "حاسوب المكتب"]) expect(named(label), label).toEqual({ ok: false, block: "no_grant" });
+    for (const label of ["Studio Mac", "MacBook Pro 2024", "Office 192.168.1.100", "Backup 2026-12-22 15:30","研究室のMac", "حاسوب المكتب"]) expect(named(label), label).toEqual({ ok: false, block: "no_grant" });
   });
   it("refuses an empty label", () => {
     expect(planCodeTask(base({ computers: [{ computerId: A, label: "  \u200b\u202e ", revoked: false }] }))).toEqual({ ok: false, block: "target_malformed" });

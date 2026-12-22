@@ -105,9 +105,10 @@ export function machineNotice(run: RunDetail | null | undefined, targetId: strin
   if (past.kind === "other") return { kind: "lastOther", seenShortId: past.computer };
   if (seen && check === "match") return { kind: "match", shortId: short };
   if (check === "wrong_host") return { kind: "server" };
-  // The server's word that the step's computer went silent, lost access or was never proven (platform OTO-06).
+  // The server's word that the step's computer lost access or was never proven (platform OTO-06). "offline" is not one of
+  // these: a healthy run passes through it between a claim, a report and the next heartbeat.
   const state = (run as { executorState?: unknown }).executorState;
-  if (check !== "pending" || state === "offline" || state === "revoked" || state === "unverified") return { kind: "unconfirmed" };
+  if (check !== "pending" || state === "revoked" || state === "unverified") return { kind: "unconfirmed" };
   if (past.kind === "chosen") return { kind: "lastMatch", shortId: short };
-  return { kind: past.kind === "none" && isLiveRunStatus(run.status) ? "waiting" : "unconfirmed" };
+  return { kind: isLiveRunStatus(run.status) ? "waiting" : "unconfirmed" };
 }
