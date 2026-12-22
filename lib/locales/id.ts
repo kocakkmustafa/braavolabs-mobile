@@ -632,6 +632,7 @@ const messages: Record<string, string> = {
   "limitRaise.done": "Batas sekarang {to}.",
   "limitRaise.failed": "Batas tidak diubah. Periksa izinmu dan coba lagi.",
   "limitRaise.unverified": "Batas baru tidak dapat diverifikasi. Periksa sebelum mencoba lagi.",
+  "limitRaise.changedTo": "Sementara itu batas diubah menjadi {limit}. Tidak ada yang disimpan; masukkan jumlah baru.",
   "limitRaise.err.unreadable": "Batas saat ini tidak dapat diverifikasi; tidak ada yang diubah.",
   "limitRaise.err.invalid-amount": "Masukkan jumlah dalam USD dengan maksimal dua desimal.",
   "limitRaise.err.not-higher": "Batas baru harus lebih tinggi dari batas saat ini.",

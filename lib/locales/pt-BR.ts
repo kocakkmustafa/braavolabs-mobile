@@ -632,6 +632,7 @@ const ptBR: Record<string, string> = {
   "limitRaise.done": "O limite agora é {to}.",
   "limitRaise.failed": "O limite não foi alterado. Verifique sua permissão e tente novamente.",
   "limitRaise.unverified": "Não foi possível verificar o novo limite. Confira antes de tentar de novo.",
+  "limitRaise.changedTo": "Enquanto isso, o limite mudou para {limit}. Nada foi salvo; informe o novo valor.",
   "limitRaise.err.unreadable": "Não foi possível verificar o limite atual; nada foi alterado.",
   "limitRaise.err.invalid-amount": "Informe um valor em USD com no máximo duas casas decimais.",
   "limitRaise.err.not-higher": "O novo limite deve ser maior que o atual.",

@@ -632,6 +632,7 @@ const messages: Record<string, string> = {
   "limitRaise.done": "Limit wynosi teraz {to}.",
   "limitRaise.failed": "Limit nie został zmieniony. Sprawdź swoje uprawnienie i spróbuj ponownie.",
   "limitRaise.unverified": "Nie udało się zweryfikować nowego limitu. Sprawdź go przed ponowną próbą.",
+  "limitRaise.changedTo": "W międzyczasie limit zmieniono na {limit}. Nic nie zapisano; podaj nową kwotę.",
   "limitRaise.err.unreadable": "Nie udało się zweryfikować obecnego limitu; nic nie zmieniono.",
   "limitRaise.err.invalid-amount": "Wpisz kwotę w USD z co najwyżej dwoma miejscami po przecinku.",
   "limitRaise.err.not-higher": "Nowy limit musi być wyższy niż obecny.",

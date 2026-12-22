@@ -632,6 +632,7 @@ const ja: Record<string, string> = {
   "limitRaise.done": "上限は {to} になりました。",
   "limitRaise.failed": "上限は変更されませんでした。権限を確認してもう一度お試しください。",
   "limitRaise.unverified": "新しい上限を確認できませんでした。再試行する前に確認してください。",
+  "limitRaise.changedTo": "その間に上限が {limit} に変更されました。何も保存されていません。新しい金額を入力してください。",
   "limitRaise.err.unreadable": "現在の上限を確認できなかったため、何も変更されていません。",
   "limitRaise.err.invalid-amount": "小数点以下2桁までのUSD金額を入力してください。",
   "limitRaise.err.not-higher": "新しい上限は現在の上限より高くする必要があります。",

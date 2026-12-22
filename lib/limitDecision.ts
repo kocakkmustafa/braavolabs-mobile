@@ -82,3 +82,10 @@ export function raiseAcknowledged(ack: unknown, plan: RaisePlan): boolean {
   const a = ack as Record<string, unknown>;
   return a.success === true && typeof a.monthlyBudgetUsd === "number" && cents(a.monthlyBudgetUsd) === cents(plan.toUsd);
 }
+
+/** The server refused the write because the limit is no longer the one the person approved against. Nothing was written. */
+export function isLimitConflict(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { status?: unknown; code?: unknown };
+  return e.status === 409 && e.code === "BUDGET_CHANGED";
+}

@@ -632,6 +632,7 @@ const messages: Record<string, string> = {
   "limitRaise.done": "सीमा अब {to} है।",
   "limitRaise.failed": "सीमा नहीं बदली गई। अपनी अनुमति जाँचें और फिर कोशिश करें।",
   "limitRaise.unverified": "नई सीमा सत्यापित नहीं हो सकी। दोबारा कोशिश करने से पहले जाँचें।",
+  "limitRaise.changedTo": "इस बीच सीमा बदलकर {limit} हो गई। कुछ सहेजा नहीं गया; नई राशि दर्ज करें।",
   "limitRaise.err.unreadable": "मौजूदा सीमा सत्यापित नहीं हो सकी; कुछ नहीं बदला गया।",
   "limitRaise.err.invalid-amount": "अधिकतम दो दशमलव के साथ USD में राशि दर्ज करें।",
   "limitRaise.err.not-higher": "नई सीमा मौजूदा सीमा से ज़्यादा होनी चाहिए।",

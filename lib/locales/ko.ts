@@ -632,6 +632,7 @@ const messages: Record<string, string> = {
   "limitRaise.done": "한도가 이제 {to}입니다.",
   "limitRaise.failed": "한도가 변경되지 않았습니다. 권한을 확인하고 다시 시도하세요.",
   "limitRaise.unverified": "새 한도를 확인할 수 없습니다. 다시 시도하기 전에 확인하세요.",
+  "limitRaise.changedTo": "그사이 한도가 {limit}(으)로 변경되었습니다. 아무것도 저장되지 않았습니다. 새 금액을 입력하세요.",
   "limitRaise.err.unreadable": "현재 한도를 확인할 수 없어 아무것도 변경되지 않았습니다.",
   "limitRaise.err.invalid-amount": "소수점 둘째 자리까지의 USD 금액을 입력하세요.",
   "limitRaise.err.not-higher": "새 한도는 현재 한도보다 높아야 합니다.",

@@ -632,6 +632,7 @@ const messages: Record<string, string> = {
   "limitRaise.done": "限额现在为 {to}。",
   "limitRaise.failed": "限额未更改。请检查你的权限后重试。",
   "limitRaise.unverified": "无法验证新的限额。请在重试前先确认。",
+  "limitRaise.changedTo": "限额在此期间已改为 {limit}。未保存任何内容，请输入新的金额。",
   "limitRaise.err.unreadable": "无法验证当前限额，未做任何更改。",
   "limitRaise.err.invalid-amount": "请输入最多两位小数的美元金额。",
   "limitRaise.err.not-higher": "新限额必须高于当前限额。",

@@ -1275,10 +1275,14 @@ export const api = {
   /** MAL-08: summary read for budget.state only (platform GET /companies/:id/summary). */
   companySummaryRaw: (token: string, companyId: string, opts?: { signal?: AbortSignal }) =>
     apiFetch<unknown>(`/companies/${encodeURIComponent(companyId)}/summary`, { token, cache: "no-store", signal: opts?.signal }),
-  /** MAL-04: raise the company monthly limit (platform PATCH /companies/:id/budget, billing:budget, audited). Callers verify the ack with lib/limitDecision. */
-  setCompanyLimit: (token: string, companyId: string, monthlyBudgetUsd: number, opts?: { canReplayAfterRefresh?: () => boolean }) =>
+  /**
+   * MAL-04: raise the company monthly limit (platform PATCH /companies/:id/budget, billing:budget, audited). Callers verify
+   * the ack with lib/limitDecision. `expectedMonthlyBudgetUsd` is the limit the person saw: when it is no longer the
+   * stored one the server writes nothing and answers 409 BUDGET_CHANGED.
+   */
+  setCompanyLimit: (token: string, companyId: string, monthlyBudgetUsd: number, expectedMonthlyBudgetUsd: number, opts?: { canReplayAfterRefresh?: () => boolean }) =>
     apiFetch<unknown>(`/companies/${encodeURIComponent(companyId)}/budget`, {
-      method: "PATCH", body: JSON.stringify({ monthlyBudgetUsd }), token, canReplayAfterRefresh: opts?.canReplayAfterRefresh,
+      method: "PATCH", body: JSON.stringify({ monthlyBudgetUsd, expectedMonthlyBudgetUsd }), token, canReplayAfterRefresh: opts?.canReplayAfterRefresh,
     }),
   companyActivity: (token: string, companyId: string, limit = 50) =>
     apiFetch<CompanyActivityFeed>(

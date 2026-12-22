@@ -3,7 +3,7 @@ import { Alert, Text, TextInput, View } from "react-native";
 import { api } from "../lib/api";
 import { useT } from "../lib/i18n";
 import {
-  approve, checkRaiseFresh, consume, parseUsdInput, planRaise, raiseAcknowledged,
+  approve, checkRaiseFresh, consume, isLimitConflict, parseUsdInput, planRaise, raiseAcknowledged,
   type Approval, type RaisePlan, type RaiseRefusal,
 } from "../lib/limitDecision";
 import { parseBudgetView, type BudgetView } from "../lib/modelAuthority";
@@ -50,22 +50,41 @@ export function LimitRaiseSection({ token, companyId }: { token: string; company
     setStep({ name: "review", plan: planned.plan });
   };
 
+  /**
+   * The limit is no longer the one that was approved: nothing was written. Show the new limit and ask for the amount
+   * again; the old amount and its approval are not carried over.
+   */
+  const askAgain = (fresh: BudgetView | null) => {
+    if (fresh) setBudget(fresh);
+    approval.current = null;
+    setText("");
+    // Without a limit there is nothing left to raise and the section goes away: say so where it can still be read.
+    if (fresh && fresh.limitUsd === null) {
+      setStep({ name: "idle" });
+      Alert.alert(t("limitRaise.title"), t("limitRaise.err.no-limit"));
+      return;
+    }
+    setStep({ name: "input" });
+    setMessage(fresh && fresh.limitUsd !== null ? t("limitRaise.changedTo", { limit: usd(fresh.limitUsd) }) : t("limitRaise.err.limitChanged"));
+  };
+
   const approveRaise = async (plan: RaisePlan) => {
     approval.current = approve(plan);
     setStep({ name: "busy" });
     const fresh = await read();
     if (!alive.current) return;
     const check = checkRaiseFresh(plan, fresh);
+    if (check === "limit-changed" || (fresh && fresh.limitUsd === null)) { askAgain(fresh); return; }
     if (check !== "ok") {
       if (fresh) setBudget(fresh);
       approval.current = null;
       setStep({ name: "input" });
-      setMessage(t(check === "limit-changed" ? "limitRaise.err.limitChanged" : check === "below-spent" ? "limitRaise.err.below-spent" : "limitRaise.err.unreadable"));
+      setMessage(t(check === "below-spent" ? "limitRaise.err.below-spent" : "limitRaise.err.unreadable"));
       return;
     }
     if (!consume(approval.current, plan)) { setStep({ name: "input" }); return; }
     try {
-      const ack = await api.setCompanyLimit(token, companyId, plan.toUsd, { canReplayAfterRefresh: () => alive.current });
+      const ack = await api.setCompanyLimit(token, companyId, plan.toUsd, plan.fromUsd, { canReplayAfterRefresh: () => alive.current });
       if (!alive.current) return;
       if (!raiseAcknowledged(ack, plan)) throw new Error("ack");
       const after = await read();
@@ -74,8 +93,13 @@ export function LimitRaiseSection({ token, companyId }: { token: string; company
       setStep({ name: "idle" });
       setText("");
       setMessage(t("limitRaise.done", { to: usd(plan.toUsd) }));
-    } catch {
+    } catch (err) {
       if (!alive.current) return;
+      if (isLimitConflict(err)) {
+        const now = await read();
+        if (alive.current) askAgain(now);
+        return;
+      }
       // The write may have landed even though the reply was lost: decide from a fresh read, never from the error.
       const after = await read();
       if (!alive.current) return;
@@ -107,7 +131,7 @@ export function LimitRaiseSection({ token, companyId }: { token: string; company
               value={text} onChangeText={setText} keyboardType="decimal-pad" autoCorrect={false}
               accessibilityLabel={t("limitRaise.amountLabel")} placeholder={t("limitRaise.amountLabel")}
               placeholderTextColor={colors.textMuted}
-              style={{ color: colors.textPrimary, borderColor: colors.glassBorder, borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 16 }}
+              style={{ color: colors.textPrimary, borderColor: colors.outline, borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 16 }}
             />
             <Button onPress={review}>{t("limitRaise.review")}</Button>
             <Button variant="ghost" onPress={() => { setStep({ name: "idle" }); setMessage(null); }}>{t("common.cancel")}</Button>

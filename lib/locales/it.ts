@@ -632,6 +632,7 @@ const messages: Record<string, string> = {
   "limitRaise.done": "Il limite ora è {to}.",
   "limitRaise.failed": "Il limite non è stato modificato. Controlla il tuo permesso e riprova.",
   "limitRaise.unverified": "Impossibile verificare il nuovo limite. Controllalo prima di riprovare.",
+  "limitRaise.changedTo": "Nel frattempo il limite è cambiato in {limit}. Nulla è stato salvato; inserisci il nuovo importo.",
   "limitRaise.err.unreadable": "Impossibile verificare il limite attuale; nulla è stato modificato.",
   "limitRaise.err.invalid-amount": "Inserisci un importo in USD con al massimo due decimali.",
   "limitRaise.err.not-higher": "Il nuovo limite deve essere superiore a quello attuale.",
