@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // MOB-08: the real shell (DrawerHost) with the real home screen in it, DECISION_QUEUE_V2 on (and once off): the queue
 // badge, the consequence text before approve or deny, and amounts under one cent. Real store, api client, translations
 // and decision path; the network and the native modules are synthetic. Not a device test.
-const ui = vi.hoisted(() => ({ v2: true, replace: vi.fn(), push: vi.fn(), alert: vi.fn() }));
+const ui = vi.hoisted(() => ({ v2: true, appState: new Set<(state: string) => void>(), replace: vi.fn(), push: vi.fn(), alert: vi.fn() }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
-  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: ui.alert }, NativeModules: {},
+  AppState: { currentState: "active", addEventListener: (_: string, cb: (state: string) => void) => { ui.appState.add(cb); return { remove: () => ui.appState.delete(cb) }; } }, Alert: { alert: ui.alert }, NativeModules: {},
   BackHandler: { addEventListener: () => ({ remove: () => {} }) }, AccessibilityInfo: {},
   Animated: { Value: class { setValue() {} interpolate() { return 0; } }, timing: () => ({ start: () => {} }) },
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
@@ -92,7 +92,7 @@ describe("queue badge, DECISION_QUEUE_V2 on", () => {
     await mount();
     expect(badge()).toEqual(["2"]);
     expect(byId("queue-badge-dot")).toHaveLength(1);
-    const spoken = t("dashboard.approvalsWaiting", { n: "2" });
+    const spoken = `${t("dashboard.pendingApprovals")}: 2`;
     expect(labels()).toContain(`${t("tab.approvals")}, ${spoken}`);
     expect(labels()).toContain(`${t("drawer.menuA11y")}, ${spoken}`);
     expect(labels()).toContain(t("tab.workflows"));
@@ -112,6 +112,19 @@ describe("queue badge, DECISION_QUEUE_V2 on", () => {
     server.badgeFails = true;
     await mount();
     expect(badgeReads().length).toBeGreaterThan(0);
+    expect(badge()).toEqual([]);
+  });
+
+  it("a later failed read takes the old number away", async () => {
+    server.rows = [row("a")];
+    await mount();
+    expect(badge()).toEqual(["1"]);
+    server.badgeFails = true;
+    const reads = badgeReads().length;
+    // Away and back: the next read starts at once.
+    for (const state of ["background", "active"]) [...ui.appState].forEach(cb => cb(state));
+    await screen.settle();
+    expect(badgeReads().length).toBeGreaterThan(reads);
     expect(badge()).toEqual([]);
   });
 
@@ -186,7 +199,7 @@ describe("home card, DECISION_QUEUE_V2 on", () => {
     server.rows = [row("a", { amountUsd: "0.0042" })];
     setLocale(locale, { persist: false });
     await mount();
-    const texts = [t("dashboard.approvalsWaiting", { n: "1" }), t("approvals.consequence.approve.spend")];
+    const texts = [`${t("dashboard.pendingApprovals")}: 1`, t("approvals.consequence.approve.spend")];
     expect(labels()).toContain(`${t("tab.approvals")}, ${texts[0]}`);
     expect(screen.texts()).toContain(texts[1]);
     setLocale("en", { persist: false });

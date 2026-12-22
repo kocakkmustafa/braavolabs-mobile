@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
 import { useAppStore } from "../lib/store";
+import { LTR_TEXT } from "../lib/bidi";
 import { useQueueBadge } from "../lib/useQueueBadge";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { DRAWER_LIST_ITEMS, isItemActive, isRouteActive } from "../lib/drawer";
@@ -124,7 +125,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
   const [open, setOpen] = useState(false);
   // MOB-08: approvals waiting for a decision (null = no badge; always null while DECISION_QUEUE_V2 is off).
   const badge = useQueueBadge();
-  const withBadge = (label: string) => badge === null ? label : `${label}, ${t("dashboard.approvalsWaiting", { n: badge })}`;
+  const withBadge = (label: string) => badge === null ? label : `${label}, ${t("dashboard.pendingApprovals")}: ${badge}`;
   // 0 = closed, 1 = open. Drives both the panel slide and the scrim fade.
   const anim = useRef(new Animated.Value(0)).current;
 
@@ -213,7 +214,7 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
         </Text>
         {waiting !== null && (
           <View testID="queue-badge" style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.warning, paddingHorizontal: 8, paddingVertical: 2, marginStart: 8 }}>
-            <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.warning }}>{waiting}</Text>
+            <Text style={{ ...LTR_TEXT, fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.warning }}>{waiting}</Text>
           </View>
         )}
       </Pressable>

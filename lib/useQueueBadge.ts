@@ -31,7 +31,7 @@ export function useQueueBadge(): string | null {
       setPage({ generation, ids: [...ids], more: nextCursor !== null });
     } catch (e) {
       if (current()) setPage(null);
-      throw e; // useFocusPoll backs off.
+      throw e; // Not a success for useFocusPoll; it asks again at its next turn.
     }
   }, [token, generation]);
   useFocusPoll(load, { intervalMs: 30000, enabled: DECISION_QUEUE_V2 });
