@@ -33,5 +33,8 @@ describe('expo-iap BuildConfig for AGP 9', () => {
     const props = app.plugins.find((x: unknown) => Array.isArray(x) && x[0] === 'expo-build-properties')[1];
     expect(props.android.compileSdkVersion).toBe(37);
     expect(props.android.buildToolsVersion).toBe('37.0.0');
+    // No store-facing change: targetSdk and app version stay as they were.
+    expect(props.android.targetSdkVersion).toBe(36);
+    expect(app.version).toBe('1.2.0');
   });
 });
