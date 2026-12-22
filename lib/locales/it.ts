@@ -342,6 +342,7 @@ const messages: Record<string, string> = {
   "chat.startPick": "Scegli un flusso di lavoro. Nulla parte finché non premi Avvia.",
   "chat.startConfirm": "“{name}” parte con il testo nella casella qui sotto come input.",
   "chat.startNow": "Avvia",
+  "chat.startUnconfirmed": "L’avvio non è stato confermato. L’esecuzione potrebbe esistere: controlla le esecuzioni recenti prima di riavviare.",
   "chat.promptTooLong": "Le domande possono contenere fino a 4000 caratteri.",
   "chat.modelEffort": "Livello di ragionamento",
   "chat.modelEffortDefault": "Predefinito del provider",

@@ -342,6 +342,7 @@ const ja: Record<string, string> = {
   "chat.startPick": "ワークフローを選択してください。「開始」を押すまで何も始まりません。",
   "chat.startConfirm": "「{name}」は下の入力欄のテキストを入力として開始します。",
   "chat.startNow": "開始",
+  "chat.startUnconfirmed": "開始を確認できませんでした。すでに実行されている可能性があります。再度開始する前に最近の実行を確認してください。",
   "chat.promptTooLong": "質問は4000文字以内で入力してください。",
   "chat.modelEffort": "推論の強度",
   "chat.modelEffortDefault": "プロバイダーの既定値",

@@ -342,6 +342,7 @@ const messages: Record<string, string> = {
   "chat.startPick": "Pilih alur kerja. Tidak ada yang dimulai sebelum Anda menekan Mulai.",
   "chat.startConfirm": "“{name}” dimulai dengan teks di kotak bawah sebagai masukan.",
   "chat.startNow": "Mulai",
+  "chat.startUnconfirmed": "Permulaan tidak terkonfirmasi. Proses mungkin sudah berjalan: periksa proses terbaru sebelum memulai lagi.",
   "chat.promptTooLong": "Pertanyaan dapat berisi hingga 4000 karakter.",
   "chat.modelEffort": "Tingkat penalaran",
   "chat.modelEffortDefault": "Default penyedia",

@@ -342,6 +342,7 @@ const messages: Record<string, string> = {
   "chat.startPick": "Wybierz przepływ pracy. Nic się nie uruchomi, dopóki nie naciśniesz Uruchom.",
   "chat.startConfirm": "„{name}” uruchomi się z tekstem z pola poniżej jako danymi wejściowymi.",
   "chat.startNow": "Uruchom",
+  "chat.startUnconfirmed": "Nie potwierdzono uruchomienia. Przebieg może już istnieć: sprawdź ostatnie przebiegi, zanim uruchomisz ponownie.",
   "chat.promptTooLong": "Pytania mogą mieć do 4000 znaków.",
   "chat.modelEffort": "Poziom rozumowania",
   "chat.modelEffortDefault": "Domyślny dostawcy",

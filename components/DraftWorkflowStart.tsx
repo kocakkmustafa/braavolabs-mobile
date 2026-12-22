@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ScrollView, Pressable, Text, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
-import { api, ApiError, type Pipeline } from "../lib/api";
+import { api, ApiError, OfflineBlockedError, type Pipeline } from "../lib/api";
 import { RUN_COST_CONSENT_PHONE } from "../lib/decisionQueueConfig";
 import { draftRunInput } from "../lib/draftAuthority";
 import { errorMessage, useT } from "../lib/i18n";
@@ -46,6 +46,9 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   // One visit: leaving the screen retires every open choice and every late reply.
   const visit = useRef(0);
   const inFlight = useRef(false);
+  const mounted = useRef(true);
+  // Company names, shown when the list spans more than one: two workflows may share a name.
+  const [companies, setCompanies] = useState<Record<string, string>>({});
   const shownText = useRef(text);
   useLayoutEffect(() => { shownText.current = text; }, [text]);
 
@@ -61,16 +64,22 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
       answer.current?.(false);
       answer.current = null;
     };
+    mounted.current = true;
     const off = navigation.addListener("blur", () => {
       retire();
       setOffer(null);
       setFeedback(null);
-      setStage({ kind: "idle" });
+      // A request still on its way keeps the control busy; its end decides what is shown.
+      if (!inFlight.current) setStage({ kind: "idle" });
     });
-    return () => { off(); retire(); };
+    return () => { mounted.current = false; off(); retire(); };
   }, [navigation]);
 
   const here = (ticket: number) => visit.current === ticket && navigation.isFocused() && isAuthSessionCurrent(owner);
+
+  /** The same person still has this control, even if the visit of the tap is over. */
+  const alive = () => mounted.current && isAuthSessionCurrent(owner);
+  const label = (row: Pipeline) => companies[row.companyId] ? `${row.name} · ${companies[row.companyId]}` : row.name;
 
   const open = async () => {
     const ticket = visit.current;
@@ -80,15 +89,20 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
     setFeedback(null);
     setStage({ kind: "loading" });
     try {
-      const rows = startable(await api.listPipelines(token));
-      if (!here(ticket)) return;
+      const [list, owners] = await Promise.all([api.listPipelines(token), api.listCompanies(token).catch(() => null)]);
+      const rows = startable(list);
+      if (!here(ticket)) {
+        if (alive()) setStage({ kind: "idle" });
+        return;
+      }
       if (!rows) throw new Error(t("common.error"));
+      const several = new Set(rows.map(r => r.companyId)).size > 1 && Array.isArray(owners);
+      setCompanies(several ? Object.fromEntries(owners.map(c => [c.id, c.name])) : {});
       setStage(rows.length ? { kind: "pick", rows } : { kind: "idle" });
       if (!rows.length) setFeedback(t("workflows.noPipelines"));
     } catch (e) {
-      if (!here(ticket)) return;
-      setStage({ kind: "idle" });
-      setFeedback(errorMessage(e, t("common.error")));
+      if (alive()) setStage({ kind: "idle" });
+      if (here(ticket)) setFeedback(errorMessage(e, t("common.error")));
     } finally {
       inFlight.current = false;
     }
@@ -110,6 +124,8 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
     setFeedback(null);
     setStage({ kind: "starting", row });
     let runId: string | null = null;
+    // True from the POST on: without a clear refusal the run may exist.
+    let sent = false;
     try {
       const outcome = await withOfflineFallback(async opts => {
         const readToken = useAppStore.getState().token;
@@ -147,18 +163,24 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
           }
           const sendToken = useAppStore.getState().token;
           if (!sendToken || !eligible()) return null;
+          sent = true;
           const run = await api.triggerRun(sendToken, row.id, draftRunInput(text), { ...opts, canReplayAfterRefresh: eligible, costConsent });
           return acknowledgedRunId(run, scope);
         } catch (e) {
+          if (e instanceof OfflineBlockedError) sent = false; // Refused on the phone, nothing left it.
           // A late offline error must not open a prompt on another screen.
-          if (!here(ticket)) return null;
+          if (!here(ticket) && !sent) return null;
           throw e;
         }
       });
       runId = outcome.ran ? outcome.result : null;
     } catch (e) {
-      if (here(ticket)) {
-        setFeedback(e instanceof ApiError && e.status === 409
+      const refused = e instanceof ApiError && e.status >= 400 && e.status < 500;
+      if (sent && !refused) {
+        // Also after leaving the screen: the person must know before starting again.
+        if (alive()) setFeedback(t("chat.startUnconfirmed"));
+      } else if (here(ticket)) {
+        setFeedback(refused && e.status === 409 && !RUN_COST_CONSENT_PHONE
           ? t("workflowDetail.companyConflict")
           : errorMessage(e, t("workflows.startRunFailed")));
       }
@@ -166,7 +188,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
       inFlight.current = false;
     }
     const visible = here(ticket);
-    if (visible) setStage(runId ? { kind: "idle" } : { kind: "confirm", row });
+    if (alive()) setStage(runId || !visible ? { kind: "idle" } : { kind: "confirm", row });
     if (!runId || !isAuthSessionCurrent(owner)) return;
     // The run exists even if the person has left the screen: the draft is used up, so it cannot start twice.
     onStarted(text);
@@ -188,7 +210,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
           <ScrollView style={{ maxHeight: 220 }} keyboardShouldPersistTaps="handled">
             {stage.rows.map(row => (
               <Pressable key={row.id} accessibilityRole="button" onPress={() => setStage({ kind: "confirm", row })} style={link}>
-                <Text style={{ color: colors.textPrimary }}>{row.name}</Text>
+                <Text style={{ color: colors.textPrimary }}>{label(row)}</Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -196,7 +218,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
         </>
       ) : (
         <>
-          <Text style={{ color: colors.textSecondary }}>{t("chat.startConfirm", { name: stage.row.name })}</Text>
+          <Text style={{ color: colors.textSecondary }}>{t("chat.startConfirm", { name: label(stage.row) })}</Text>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button loading={stage.kind === "starting"} onPress={() => void start(stage.row)}>{t("chat.startNow")}</Button>
             <Button variant="ghost" disabled={stage.kind === "starting"} onPress={() => setStage({ kind: "idle" })}>{t("common.cancel")}</Button>

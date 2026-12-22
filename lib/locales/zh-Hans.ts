@@ -342,6 +342,7 @@ const messages: Record<string, string> = {
   "chat.startPick": "选择一个工作流。按下“启动”之前不会启动任何内容。",
   "chat.startConfirm": "“{name}”将以下方输入框中的文本作为输入启动。",
   "chat.startNow": "启动",
+  "chat.startUnconfirmed": "启动未得到确认。运行可能已经存在：再次启动前请查看最近的运行。",
   "chat.promptTooLong": "问题最多可包含 4000 个字符。",
   "chat.modelEffort": "推理强度",
   "chat.modelEffortDefault": "提供商默认值",
