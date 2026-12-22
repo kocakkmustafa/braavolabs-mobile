@@ -49,8 +49,8 @@ const models = new Set([
 
 type Source = {
   model: string;
-  keySource: "byok-default" | "byok-fallback" | "unknown";
-  payer: "tenant" | "unknown";
+  keySource: "byok-default" | "byok-fallback" | "member" | "unknown";
+  payer: "tenant" | "member" | "unknown";
 };
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -65,8 +65,10 @@ export function observedSources(value: unknown): Source[] {
     if (!record(source)) return [];
     const { model, keySource, payer } = source;
     if (typeof model !== "string" || (model !== "unknown" && !models.has(model)) ||
-        (payer !== "tenant" && payer !== "unknown") ||
-        (keySource !== "byok-default" && keySource !== "byok-fallback" && keySource !== "unknown") ||
+        (payer !== "tenant" && payer !== "member" && payer !== "unknown") ||
+        (keySource !== "byok-default" && keySource !== "byok-fallback" && keySource !== "member" && keySource !== "unknown") ||
+        // EKP-03: a member's key and a member as payer only come together.
+        (keySource === "member") !== (payer === "member") ||
         (keySource === "unknown" && (payer !== "unknown" || model === "unknown"))) return [];
     rows.push({ model, keySource, payer });
   }

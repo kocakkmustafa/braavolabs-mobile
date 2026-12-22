@@ -318,6 +318,10 @@ function RootStack() {
         options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
+        name="settings/provider-keys"
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
+      />
+      <Stack.Screen
         name="settings/plans"
         options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
