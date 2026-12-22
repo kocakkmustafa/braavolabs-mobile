@@ -1,6 +1,7 @@
 import type { PhoneSession } from "./approvalRecipient";
 import type { ProvisionedPhone } from "./pairingEnrollment";
 import { artifactPrefix, isArtifactInput } from "./artifactSigner";
+import { isStopInput, stopPrefix } from "./stopSigner";
 
 type Result = (value: unknown) => void;
 export type PhoneBridge = {
@@ -8,6 +9,8 @@ export type PhoneBridge = {
   sign(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   // KOD-07 dedicated operation: accepts only the #638 artifact-review.v1 input.
   signArtifact?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
+  // AJS-08 b dedicated operation: accepts only the braavo.signed-stop v1 input.
+  signStop?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   close(ticket: string): void;
 };
 
@@ -16,7 +19,7 @@ export type NativePhone = ProvisionedPhone & { authenticating(): boolean };
 // Each registration gets fresh, unrelated identifiers. No session credential,
 // private key or serialized key reference crosses this interface.
 export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, ticket: string,
-  lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string },
+  lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string; stop?: string },
   foreground: (signal: AbortSignal) => Promise<void>): Promise<NativePhone> {
   const { userId, tenantId, generation } = session;
   let released = false;
@@ -103,6 +106,12 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
         const valid = !!bridge.signArtifact && isArtifactInput(input, artifactPrefix(tenantId, userId, deviceId, keyId));
         const title = input.endsWith('"APPROVED"]') ? "Approve plan or spec" : "Reject plan or spec";
         return confirm(valid, signal, cb => bridge.signArtifact!(ticket, input, title, labels.cancel, cb));
+      },
+      // Only braavo.signed-stop v1: no decision operation accepts it, and it accepts no decision.
+      async confirmStop(input: string, signal: AbortSignal) {
+        const { stop } = labels;
+        const valid = !!bridge.signStop && !!stop && isStopInput(input, stopPrefix(tenantId, userId, deviceId, keyId), Date.now());
+        return confirm(valid, signal, cb => bridge.signStop!(ticket, input, stop!, labels.cancel, cb));
       },
       async signES256(input: string, signal: AbortSignal) {
         if (session.enrolled() || !live() || busy || step === "done" || signal.aborted || input.length > 768 || !expected(input)) throw denied();

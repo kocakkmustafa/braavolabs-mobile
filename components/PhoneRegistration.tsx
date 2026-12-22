@@ -62,7 +62,7 @@ export function PhoneRegistration({ generation }: { generation: number }) {
       const bridge: PhoneBridge = NativeModules.BraavoPhoneKey;
       if (!bridge || (Platform.OS !== "android" && Platform.OS !== "ios")) throw new Error("Unavailable");
       const key = await openPhoneKey(bridge, session, randomUUID().replaceAll("-", ""), attempt.signal,
-        { proof: t("pair.send"), enroll: t("pair.enroll"), cancel: t("common.cancel") }, foreground);
+        { proof: t("pair.send"), enroll: t("pair.enroll"), cancel: t("common.cancel"), stop: t("signedStop.sign") }, foreground);
       if (attempt.signal.aborted || approvalPhone.read() !== session || !session.active()) return;
       ready.current = true;
       setPhone(key);

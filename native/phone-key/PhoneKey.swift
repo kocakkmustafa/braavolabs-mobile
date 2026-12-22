@@ -89,6 +89,22 @@ final class PhoneKey: NSObject {
         authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
     }
 
+    // AJS-08 b: a dedicated enrolled-key operation for braavo.signed-stop v1 only.
+    // No other operation accepts it and it accepts no decision.
+    // Pattern matches lib/stopSigner.ts byte for byte.
+    @objc func signStop(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
+        guard UIApplication.shared.applicationState == .active, finished, ticket == id, let key, context == nil,
+              input.utf8.count <= 1152, input.utf8.allSatisfy({ $0 < 128 }),
+              let expires = Double(input.dropLast().suffix(13)) else { result([NSNull()]); return }
+        let now = Date().timeIntervalSince1970 * 1000
+        let prefix = "[\"braavo.signed-stop\",1,\"ES256\",\(scope),\"phone:\(id)\",\"key:\(id)\","
+        guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/"[A-Za-z0-9_:-]{1,200}","[A-Za-z0-9_:-]{1,200}","[A-Za-z0-9_:-]{1,200}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12}\]/#) != nil,
+              expires > now, expires <= now + 120_000 else {
+            result([NSNull()]); return
+        }
+        authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
+    }
+
     private func authorize(_ ticket: String, key: SecureEnclave.P256.Signing.PrivateKey, input: String,
                            title: String, cancel: String, result: @escaping ([Any]) -> Void) {
         let auth = LAContext()

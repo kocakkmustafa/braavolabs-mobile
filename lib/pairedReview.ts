@@ -86,11 +86,13 @@ export async function readPairedChange(...args: Parameters<typeof verifiedChange
   const original = await verifiedChange(...args);
   if (!original) return null;
   const [id, owner, , phone, current] = args;
-  const { text, expiresAtMs, binding, effect } = original;
+  const { text, expiresAtMs, binding, effect, fields } = original;
   return {
     text, expiresAtMs, binding,
     // The effect the signed bytes bind (execution grant only), for the result read.
     execution: effect as BoundEffect | null,
+    // The verified delivery binding, for the signed Stop record (AJS-08 b).
+    delivery: fields,
     decide(choice: Choice, visible: () => boolean, onReceipt?: (receipt: SignedDecision) => void) {
       const live = () => visible() && current() && Date.now() < expiresAtMs;
       return submitReview(id, choice, owner, phone, live, async () => {
