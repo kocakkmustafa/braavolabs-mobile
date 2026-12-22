@@ -23,6 +23,8 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { computerLocation } from "../../lib/computerLocation";
+import { RunHostLine } from "../../components/RunHostLine";
+import { SpendStopNotice } from "../../components/SpendStopNotice";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
@@ -914,6 +916,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           />
         ) : (
           <>
+            {/* MOB-06 b: observed host (absent = unknown) and the spend-stop offers, both only from a fresh server read. */}
+            {fresh ? <RunHostLine run={run} /> : null}
+            {fresh ? <SpendStopNotice run={run} onEnd={canStop ? confirmStop : undefined} /> : null}
             {RUN_LOCATION && fresh && run.status === "RUNNING" && run.executionHost === "server" ? (
               <Text style={{ color: colors.textPrimary, marginBottom: 12 }}>{t("runDetail.onServer")}</Text>
             ) : null}
