@@ -960,8 +960,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                 {sources.map(({ model, keySource, payer }, index) => (
                   <Text key={index} style={{ color: colors.textMuted }}>
                     {model === "unknown" ? t("status.unknown") : model}
-                    {" · "}{t(keySource === "byok-default" ? "runDetail.defaultKey" : keySource === "byok-fallback" ? "runDetail.fallbackKey" : "status.unknown")}
-                    {" · "}{t(payer === "tenant" ? "runDetail.workspacePayer" : "status.unknown")}
+                    {" · "}{t(keySource === "byok-default" ? "runDetail.defaultKey" : keySource === "byok-fallback" ? "runDetail.fallbackKey" : keySource === "member" ? "runDetail.memberKey" : "status.unknown")}
+                    {" · "}{t(payer === "tenant" ? "runDetail.workspacePayer" : payer === "member" ? "runDetail.memberPayer" : "status.unknown")}
                   </Text>
                 ))}
               </View>

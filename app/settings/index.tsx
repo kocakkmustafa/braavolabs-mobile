@@ -16,6 +16,7 @@ import { initials } from "../../lib/format";
 import { useT, useLocale } from "../../lib/i18n";
 import { revokePushTokenThenLogout } from "../../lib/notifications";
 import { emergencyStopFlow } from "../../lib/emergencyStop";
+import { MEMBER_PROVIDER_KEYS } from "../../lib/memberProviderKeys";
 
 const LOCALE_LABELS: Record<string, string> = {
   en: "English",
@@ -508,6 +509,15 @@ export default function SettingsScreen() {
               subtitle={t("settings.aiDataSubtitle")}
               onPress={() => router.push("/settings/ai-data")}
             />
+            {MEMBER_PROVIDER_KEYS && (
+              <MoreRow
+                icon="vpn_key"
+                tone="cyan"
+                title={t("providerKeys.title")}
+                subtitle={t("providerKeys.subtitle")}
+                onPress={() => router.push("/settings/provider-keys")}
+              />
+            )}
             <MoreRow
               icon="language"
               tone="cyan"
