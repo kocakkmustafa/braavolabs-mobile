@@ -28,6 +28,7 @@ import { PipelineRow } from "../../components/PipelineRow";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
+import { AgentModelSection } from "../../components/AgentModelSection";
 import { LimitRaiseSection } from "../../components/LimitRaiseSection";
 import { ModelLimitsSection } from "../../components/ModelLimitsSection";
 import { useT, useLocale, errorMessage } from "../../lib/i18n";
@@ -51,6 +52,9 @@ export default function CompanyDetail() {
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [acting, setActing] = useState(false);
+  // MAL-08: a choice the limit refuses opens the raise below; a raised limit makes the model sections read again.
+  const [raiseRequest, setRaiseRequest] = useState(0);
+  const [limitRaised, setLimitRaised] = useState(0);
 
   const source = useContext(MemoryReviewContext);
   const [memoryUnavailable, setMemoryUnavailable] = useState(false);
@@ -291,8 +295,15 @@ export default function CompanyDetail() {
               </>
             )}
 
-            {token && company.id === id ? <ModelLimitsSection token={token} companyId={id} /> : null}
-            {token && company.id === id ? <LimitRaiseSection token={token} companyId={id} /> : null}
+            {token && company.id === id ? <ModelLimitsSection token={token} companyId={id} key={`limits-${id}-${limitRaised}`} /> : null}
+            {token && company.id === id ? (
+              <AgentModelSection
+                key={`agent-models-${id}`} token={token} companyId={id} refreshKey={limitRaised}
+                onRaise={() => setRaiseRequest(n => n + 1)}
+                onPause={company.status === "ACTIVE" ? () => setStatus("PAUSED") : undefined}
+              />
+            ) : null}
+            {token && company.id === id ? <LimitRaiseSection token={token} companyId={id} key={`raise-${id}`} openRequest={raiseRequest} onRaised={() => setLimitRaised(n => n + 1)} /> : null}
 
             {/* Live activity — node list */}
             {logs.length > 0 && (

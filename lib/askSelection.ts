@@ -1,7 +1,10 @@
 /** Mobile Ask's exact-single-v1 wire boundary. No native code or credentials. */
+import { parseRefusal, type ModelRefusal } from "./modelOptions";
+
 export type AskEffort = "low" | "medium" | "high";
 export interface AskSelection { provider: string; model: string; reasoningEffort?: AskEffort }
-export interface AskModelOption { provider: string; model: string; reasoningEfforts: AskEffort[] }
+/** `refusal` is there only when the options were asked for one company (MAL-08): why that company cannot use the pair now. */
+export interface AskModelOption { provider: string; model: string; reasoningEfforts: AskEffort[]; refusal?: ModelRefusal }
 export type AskOptionsStatus = "idle" | "loading" | "ready" | "unsupported" | "error";
 export interface AskChoiceState {
   owner: number;
@@ -39,15 +42,18 @@ export function askPairKey(value: Pick<AskSelection, "provider" | "model">): str
   return JSON.stringify([value.provider, value.model]);
 }
 
-export function parseAskOptions(value: unknown): { selectionContract: "exact-single-v1"; selections: AskModelOption[] } {
+export function parseAskOptions(value: unknown, companyId?: string): { selectionContract: "exact-single-v1"; selections: AskModelOption[] } {
   if (!record(value) || value.selectionContract !== "exact-single-v1") throw new AskSelectionUnsupportedError();
+  // A server that does not bind choices to a company answers without its id: those are not this company's choices.
+  if (companyId !== undefined && value.companyId !== companyId) throw new AskSelectionUnsupportedError();
   if (!Array.isArray(value.selections)) throw new AskSelectionProtocolError();
   const seen = new Set<string>();
   const selections = value.selections.map(raw => {
     if (!record(raw) || !exactText(raw.provider) || !exactText(raw.model)
       || !Array.isArray(raw.reasoningEfforts) || !raw.reasoningEfforts.every(effort)
       || new Set(raw.reasoningEfforts).size !== raw.reasoningEfforts.length) throw new AskSelectionProtocolError();
-    const option = { provider: raw.provider, model: raw.model, reasoningEfforts: [...raw.reasoningEfforts] as AskEffort[] };
+    const refusal = companyId === undefined ? null : parseRefusal(raw.refusal);
+    const option = { provider: raw.provider, model: raw.model, reasoningEfforts: [...raw.reasoningEfforts] as AskEffort[], ...(refusal ? { refusal } : {}) };
     const key = askPairKey(option);
     if (seen.has(key)) throw new AskSelectionProtocolError();
     seen.add(key);
@@ -58,7 +64,7 @@ export function parseAskOptions(value: unknown): { selectionContract: "exact-sin
 
 export function isAskSelectionAvailable(selection: AskSelection, options: AskModelOption[]): boolean {
   const option = options.find(item => item.provider === selection.provider && item.model === selection.model);
-  return Boolean(option && (selection.reasoningEffort === undefined || option.reasoningEfforts.includes(selection.reasoningEffort)));
+  return Boolean(option && !option.refusal && (selection.reasoningEffort === undefined || option.reasoningEfforts.includes(selection.reasoningEffort)));
 }
 
 export function parseSelectedAskAnswer(raw: unknown, requested: AskSelection): SelectedAskAnswer {

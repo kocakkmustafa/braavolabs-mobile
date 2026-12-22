@@ -15,5 +15,5 @@ Two separate, explicit approvals, each with a limit/state check against a fresh 
 Stop keeps its own destructive confirmation and is never part of the raise flow. Its state check is the existing `eligible()` re-check when the person presses the destructive button (same screen visit, same auth session, the polled run still stoppable), and the server refuses a run that is not stoppable (`POST /runs/:id/stop`). `planStop` and the fingerprint exist so a raise approval can never authorize a stop and the reverse (unit-tested); the two flows share no state. An extra fresh GET before the stop was tried and dropped: it adds nothing the server check does not already give, and a failed read must never block a spend-reducing stop.
 
 ## Not covered (recorded gaps, nothing invented)
-- No structured "spend stopped, raise or terminate" code on the wire (see model-authority.md gap 3), so the phone cannot open the raise prompt from a refused call; the raise is reached from the company screen.
+- The raise is reached from the company screen, from a run stopped on the limit (`SpendStopNotice`), from a model choice the limit refuses and from Ask for a company (model-authority.md). A push message does not open it.
 - Customer budget enforcement is behind `PROVIDER_SPEND_CAP` (OFF).

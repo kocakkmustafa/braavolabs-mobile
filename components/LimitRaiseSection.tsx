@@ -20,7 +20,14 @@ type Step = { name: "idle" } | { name: "input" } | { name: "review"; plan: Raise
  * a limit check before review and again against a fresh read right before the write. Stopping runs is a separate
  * approval on the run screen; raising never stops, starts or resumes anything. The server decides (billing:budget, audited).
  */
-export function LimitRaiseSection({ token, companyId }: { token: string; companyId: string }) {
+export function LimitRaiseSection({ token, companyId, openRequest = 0, onRaised }: {
+  token: string;
+  companyId: string;
+  /** Grows when another section of the screen asks for a raise: opens the amount, nothing more. */
+  openRequest?: number;
+  /** The limit is confirmed as raised. */
+  onRaised?: () => void;
+}) {
   const { colors } = useTheme();
   const t = useT();
   const [budget, setBudget] = useState<BudgetView | null | undefined>(undefined);
@@ -36,6 +43,11 @@ export function LimitRaiseSection({ token, companyId }: { token: string; company
   }, [token, companyId]);
 
   useEffect(() => { read().then(b => { if (alive.current) setBudget(b); }); }, [read]);
+
+  useEffect(() => {
+    // Never throws away an amount in review or a write on its way.
+    if (openRequest > 0) setStep(current => (current.name === "idle" ? { name: "input" } : current));
+  }, [openRequest]);
 
   const refusal = (r: RaiseRefusal) => t(`limitRaise.err.${r}`);
 
@@ -93,6 +105,7 @@ export function LimitRaiseSection({ token, companyId }: { token: string; company
       setStep({ name: "idle" });
       setText("");
       setMessage(t("limitRaise.done", { to: usd(plan.toUsd) }));
+      onRaised?.();
     } catch (err) {
       if (!alive.current) return;
       if (isLimitConflict(err)) {
@@ -108,6 +121,7 @@ export function LimitRaiseSection({ token, companyId }: { token: string; company
       if (after && after.limitUsd !== null && Math.round(after.limitUsd * 100) === Math.round(plan.toUsd * 100)) {
         setText("");
         setMessage(t("limitRaise.done", { to: usd(plan.toUsd) }));
+        onRaised?.();
       } else {
         Alert.alert(t("common.error"), t(after ? "limitRaise.failed" : "limitRaise.unverified"));
       }

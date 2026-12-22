@@ -25,6 +25,8 @@ import {
   chatConversationsEnabled, conversationTotalKey, parseConversationClosed, parseConversationId, parseConversationUsage,
   type ConversationTotal,
 } from "../../lib/chatConversation";
+import { AskCompanyPicker } from "../../components/AskCompanyPicker";
+import { askCompanyEnabled, isCompanyLimitStop, type AskCompany } from "../../lib/askCompany";
 import { AskSelectionProtocolError, AskSelectionUnsupportedError, isAskSelectionAvailable, type AskChoiceState, type AskOptionsStatus, type AskSelection } from "../../lib/askSelection";
 
 import { useLocale, useT } from "../../lib/i18n";
@@ -92,6 +94,11 @@ export default function ChatScreen() {
   const models: AskChoiceState = savedModels.owner === sessionGeneration ? savedModels : { owner: sessionGeneration, selection: null, options: [], status: "idle" };
   const modelsRef = useRef(models);
   modelsRef.current = models;
+  // MAL-08 (flag OFF): the company this session's questions are for, and whether its limit refused the last one.
+  const [savedCompany, setSavedCompany] = useState<{ owner: number; company: AskCompany; limitReached: boolean } | null>(null);
+  const askCompany = savedCompany?.owner === sessionGeneration ? savedCompany : null;
+  const askCompanyRef = useRef(askCompany);
+  askCompanyRef.current = askCompany;
   const mounted = useRef(true);
   const optionsRequest = useRef<{ controller: AbortController; session: AuthSessionSnapshot; previousStatus: AskOptionsStatus } | null>(null);
   // MOB-13: the session whose current draft came in through the share import; only that draft offers a workflow start.
@@ -150,7 +157,7 @@ export default function ChatScreen() {
     optionsRequest.current = request;
     updateModels(state => ({ ...state, status: "loading" }));
     try {
-      const result = await api.askModelOptions(session.token, { signal: request.controller.signal });
+      const result = await api.askModelOptions(session.token, { signal: request.controller.signal, companyId: askCompanyRef.current?.company.id });
       if (!mounted.current || optionsRequest.current !== request || !isAuthSessionCurrent(session)) return;
       updateModels(state => ({ ...state, options: result.selections, status: "ready" }));
     } catch (e) {
@@ -160,6 +167,16 @@ export default function ChatScreen() {
     } finally {
       if (optionsRequest.current === request) optionsRequest.current = null;
     }
+  };
+  const changeCompany = (company: AskCompany | null) => {
+    if (inFlight.current || !mounted.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
+    // The choices belong to a company: start again from the automatic model.
+    optionsRequest.current?.controller.abort();
+    optionsRequest.current = null;
+    updateModels(() => ({ owner: sessionGeneration, selection: null, options: [], status: "idle" }));
+    const next = company ? { owner: sessionGeneration, company, limitReached: false } : null;
+    askCompanyRef.current = next;
+    setSavedCompany(next);
   };
   const applyModelChoice = (selection: AskSelection | null) => {
     const session = getAuthSessionSnapshot();
@@ -186,6 +203,7 @@ export default function ChatScreen() {
         return;
       }
 
+      const companyId = askCompanyRef.current?.company.id;
       setReceipt(null);
       inFlight.current = session;
       Haptics.selectionAsync();
@@ -213,9 +231,10 @@ export default function ChatScreen() {
           }
         }
         const raw = choice
-          ? await api.selectedCascade(token, prompt, choice, conversationId)
-          : await api.cascade(token, prompt, conversationId);
+          ? await api.selectedCascade(token, prompt, choice, conversationId, companyId)
+          : await api.cascade(token, prompt, conversationId, companyId);
         if (!isAuthSessionCurrent(session)) return;
+        if (companyId) setSavedCompany(current => current && { ...current, limitReached: false });
         const response = toAssistantMessage(raw, Date.now(), t("chat.emptyAnswer"));
         setMessages([
           ...useAppStore.getState().chatMessages,
@@ -231,9 +250,12 @@ export default function ChatScreen() {
         const at = Date.now();
         // Closed elsewhere (409), gone (404) or refused by a server with the flag off (400): forget the id so the next send opens a fresh one.
         if (conversationId && e instanceof ApiError && (e.status === 409 || e.status === 404 || e.status === 400)) setConv(null);
+        const limitStop = isCompanyLimitStop(e, companyId);
+        if (limitStop) setSavedCompany(current => current && { ...current, limitReached: true });
         const text2 =
           e instanceof OfflineBlockedError
             ? t("chat.errOfflineBlocked")
+            : limitStop ? t("askCompany.limitReached", { company: askCompanyRef.current?.company.name ?? "" })
             : choice && e instanceof AskSelectionProtocolError ? t("chat.modelProtocol")
             : choice && e instanceof ApiError && e.status === 404 ? t("chat.modelUnsupported")
             : choice && e instanceof ApiError && e.status === 400 ? t("chat.modelStale")
@@ -248,10 +270,10 @@ export default function ChatScreen() {
         setMessages([...useAppStore.getState().chatMessages, response]);
         if (mounted.current) {
           setMotionResult(response);
-          if (choice) {
+          if (choice || limitStop) {
             setDraft(current => current.trim() ? current : prompt);
-            if (e instanceof ApiError && e.status === 404) updateModels(state => ({ ...state, status: "unsupported" }));
-            rediscover = e instanceof ApiError && e.status === 400;
+            if (choice && e instanceof ApiError && e.status === 404) updateModels(state => ({ ...state, status: "unsupported" }));
+            rediscover = choice !== null && e instanceof ApiError && e.status === 400;
           }
         }
       } finally {
@@ -326,6 +348,12 @@ export default function ChatScreen() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ValarHeader trailing={<NowButton />} />
+        {askCompanyEnabled() && token ? (
+          <AskCompanyPicker
+            key={`company-${sessionGeneration}`} token={token} busy={busy}
+            company={askCompany?.company ?? null} limitReached={askCompany?.limitReached ?? false} onChange={changeCompany}
+          />
+        ) : null}
         <AskModelPicker
           key={sessionGeneration}
           selection={models.selection}
