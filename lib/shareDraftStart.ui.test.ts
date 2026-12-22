@@ -167,6 +167,11 @@ describe("a start on its way outlives its control, SHARE_DRAFT on", () => {
     remount();
     expect(input().props.value).toBe("");
     expect(screen.texts()).toContain(t("chat.startUnconfirmed"));
+    const notice = () => screen.all().find(n => n.props.testID === "draft-start-unconfirmed")!;
+    expect(notice().type).toBe("View");
+    ui.os = "android"; // There it gives way to the text box beside an open keyboard.
+    remount();
+    expect([notice().type, notice().props.style]).toEqual(["ScrollView", { flexGrow: 0, flexShrink: 1 }]);
     screen.press(t("workflows.recentRuns"));
     expect(ui.push).toHaveBeenCalledExactlyOnceWith("/(tabs)/workflows");
     expect(screen.texts()).not.toContain(t("chat.startUnconfirmed"));
