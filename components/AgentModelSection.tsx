@@ -27,7 +27,7 @@ type Step =
 export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, onPause }: {
   token: string;
   companyId: string;
-  /** Changes after the limit was raised: the choices are read again. */
+  /** Grows after a refresh or another limit: the choices are read again. */
   refreshKey?: number;
   onRaise: () => void;
   onPause?: () => void;
@@ -43,12 +43,20 @@ export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, o
   const writing = useRef(false);
   /** Only the newest read may fill the screen. */
   const reads = useRef(0);
+  /** The server has the switch: until it has answered once, nothing is shown, also no failure. */
+  const known = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const read = useCallback(async () => parseModelOptions(await api.companyModelOptions(token, companyId), companyId), [token, companyId]);
   const show = useCallback((view: ModelOptionsView) => {
     reads.current += 1;
+    known.current = true;
     setState({ status: "ready", view });
+    // The agent in hand is gone: do not leave the others without their control.
+    setStep(step => {
+      const id = step.name === "edit" ? step.agentId : step.name === "review" ? step.plan.agentId : null;
+      return id !== null && !view.agents.some(a => a.id === id) ? { name: "idle" } : step;
+    });
     if (!limitBlocks(view)) setStopped(false);
   }, []);
   const load = useCallback(async () => {
@@ -58,7 +66,7 @@ export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, o
       if (alive.current && reads.current === mine) show(view);
     } catch (err) {
       if (!alive.current || reads.current !== mine) return;
-      setState({ status: err instanceof ApiError && err.status === 404 ? "hidden" : "error" });
+      setState({ status: err instanceof ApiError && err.status === 404 || !known.current ? "hidden" : "error" });
     }
   }, [read, show]);
   useEffect(() => { void load(); }, [load, refreshKey]);
@@ -87,13 +95,14 @@ export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, o
       let landed = false;
       try {
         landed = modelChangeAcknowledged(
-          await api.setAgentModel(token, companyId, plan.agentId, plan.to, { canReplayAfterRefresh: () => alive.current }), plan);
+          await api.setAgentModel(token, companyId, plan.agentId, plan.to, plan.from, { canReplayAfterRefresh: () => alive.current }), plan);
       } catch (err) { refused = refusedWrite(err); }
       // Without a clear answer the write may still have landed: a fresh read decides, never the error.
       const after = await read().catch(() => null);
       if (!alive.current) return;
       if (after) show(after);
       if (refused === "budget") { setStopped(true); done(t("agentModel.refusal.budget")); return; }
+      if (refused === "changed") { done(t("agentModel.changed")); return; }
       if (refused !== null) { done(t(`agentModel.refusal.${refused}`)); return; }
       if (landed || (after && agentHas(after, plan.agentId, plan.to))) {
         done(t("agentModel.done", { agent: plan.agentName, to: nameOf(plan.to.model, plan.to.effort) }));
@@ -112,7 +121,7 @@ export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, o
       accessibilityState={{ checked, disabled: !!why }} disabled={!!why} onPress={onPress}
       style={{ minHeight: 48, justifyContent: "center", paddingVertical: 8, paddingHorizontal: 12 }}
     >
-      <Text style={{ color: checked ? colors.primary : why ? colors.textMuted : colors.textPrimary, fontSize: 14 }}>{label}</Text>
+      <Text style={{ color: checked ? colors.primary : why ? colors.textMuted : colors.textPrimary, fontSize: 14 }}>{`${checked ? "●" : "○"}  ${label}`}</Text>
       {why ? <Text style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{why}</Text> : null}
     </Pressable>
   );
@@ -177,7 +186,7 @@ export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, o
                 <Button variant="ghost" onPress={() => setStep({ name: "idle" })}>{t("common.cancel")}</Button>
               </View>
             ) : null}
-            {step.name === "busy" && step.agentId === agent.id ? <Text style={muted}>{t("limitRaise.checking")}</Text> : null}
+            {step.name === "busy" && step.agentId === agent.id ? <Text style={muted}>{t("agentModel.saving")}</Text> : null}
             {view.canChange && step.name === "idle" ? (
               <Button
                 variant="ghost"

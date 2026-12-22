@@ -1,25 +1,30 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { api } from "../lib/api";
-import { askCompanies, type AskCompany } from "../lib/askCompany";
+import { api, ApiError } from "../lib/api";
+import { askCompanies, type AskCompany, type AskCompanyNote } from "../lib/askCompany";
+import { AskSelectionUnsupportedError } from "../lib/askSelection";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 
 /**
  * MAL-08: which company a question is for (flag EXPO_PUBLIC_ASK_COMPANY). A change applies at once; the screen then
- * goes back to the automatic model, because the choices are those of the company. `limitReached`: the last question was
- * refused by this company's limit, so the way to raise it is offered (the company screen has its own approval).
+ * goes back to the automatic model, because the choices are those of the company. A company is taken only after the
+ * server has answered for it, so a server that would ignore it never looks bound. `note`: the last question was refused
+ * by the company's limit (the way to raise it is offered; that screen has its own approval) or the company is gone.
  */
-export function AskCompanyPicker({ token, company, busy, limitReached, onChange }: {
-  token: string; company: AskCompany | null; busy: boolean; limitReached: boolean; onChange: (company: AskCompany | null) => void;
+export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise }: {
+  token: string; company: AskCompany | null; busy: boolean; note: AskCompanyNote; onChange: (company: AskCompany | null) => void;
+  /** The person goes to raise the limit: the note was about the question before it. */
+  onRaise: () => void;
 }) {
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<AskCompany[] | "loading" | "error">("loading");
+  const [problem, setProblem] = useState<string | null>(null);
   const alive = useRef(true);
   const reads = useRef(0);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -29,14 +34,32 @@ export function AskCompanyPicker({ token, company, busy, limitReached, onChange 
     const next = await api.listCompanies(token).then(askCompanies, () => "error" as const);
     if (alive.current && reads.current === mine) setList(next);
   };
+  const pick = async (value: AskCompany | null) => {
+    setProblem(null);
+    if (value === null) { reads.current += 1; setOpen(false); if (company) onChange(null); return; }
+    const mine = ++reads.current;
+    const before = list;
+    setList("loading");
+    try {
+      await api.askModelOptions(token, { companyId: value.id });
+      if (!alive.current || reads.current !== mine) return;
+      setOpen(false);
+      if (company?.id !== value.id) onChange(value);
+    } catch (err) {
+      if (!alive.current || reads.current !== mine) return;
+      setList(before);
+      setProblem(err instanceof AskSelectionUnsupportedError ? "askCompany.unsupported"
+        : err instanceof ApiError && err.status === 404 ? "askCompany.gone" : "askCompany.loadFailed");
+    }
+  };
   const label = company?.name ?? t("askCompany.none");
   const row = (key: string, name: string, checked: boolean, value: AskCompany | null) => (
     <Pressable
       key={key} accessibilityRole="radio" accessibilityLabel={name} accessibilityState={{ checked, disabled: busy }} disabled={busy}
-      onPress={() => { setOpen(false); if (!checked) onChange(value); }}
+      onPress={() => void pick(value)}
       style={{ minHeight: 48, justifyContent: "center", paddingHorizontal: 12 }}
     >
-      <Text style={{ color: checked ? colors.primary : colors.textPrimary, fontSize: 14 }}>{name}</Text>
+      <Text style={{ color: checked ? colors.primary : colors.textPrimary, fontSize: 14 }}>{`${checked ? "●" : "○"}  ${name}`}</Text>
     </Pressable>
   );
   return (
@@ -44,25 +67,27 @@ export function AskCompanyPicker({ token, company, busy, limitReached, onChange 
       <Pressable
         accessibilityRole="button" accessibilityLabel={`${t("askCompany.label")}: ${label}`}
         accessibilityState={{ expanded: open, disabled: busy }} disabled={busy}
-        onPress={() => { setOpen(!open); if (!open) void load(); }}
+        onPress={() => { setProblem(null); setOpen(!open); if (open) reads.current += 1; else void load(); }}
         style={{ minHeight: 44, justifyContent: "center", opacity: busy ? 0.5 : 1 }}
       >
         <Text style={{ color: colors.textMuted, fontFamily: "Inter_400Regular", fontSize: 12 }}>{t("askCompany.label")}</Text>
         <Text numberOfLines={2} style={{ color: colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 13 }}>{label}</Text>
       </Pressable>
       {open ? (
-        <View>
+        <ScrollView style={{ maxHeight: 260 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
           {row("none", t("askCompany.none"), company === null, null)}
           {list === "loading" ? <Text style={{ color: colors.textMuted, padding: 12 }}>{t("common.loading")}</Text> : null}
           {list === "error" ? <Text accessibilityRole="alert" style={{ color: colors.warning, padding: 12 }}>{t("askCompany.loadFailed")}</Text> : null}
           {list === "error" ? <Button variant="ghost" onPress={() => void load()}>{t("common.retry")}</Button> : null}
           {Array.isArray(list) ? list.map(c => row(c.id, c.name, company?.id === c.id, c)) : null}
-        </View>
+          {problem ? <Text accessibilityRole="alert" style={{ color: colors.warning, padding: 12 }}>{t(problem)}</Text> : null}
+        </ScrollView>
       ) : null}
-      {company && limitReached ? (
+      {note === "gone" && !open ? <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{t("askCompany.gone")}</Text> : null}
+      {company && note === "limit" ? (
         <View style={{ gap: 6 }}>
           <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{t("askCompany.limitReached", { company: company.name })}</Text>
-          <Button variant="ghost" onPress={() => router.push(`/companies/${encodeURIComponent(company.id)}`)}>{t("launch.raiseAction")}</Button>
+          <Button variant="ghost" onPress={() => { onRaise(); router.push(`/companies/${encodeURIComponent(company.id)}`); }}>{t("launch.raiseAction")}</Button>
         </View>
       ) : null}
     </View>

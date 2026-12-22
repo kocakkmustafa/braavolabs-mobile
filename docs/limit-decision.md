@@ -3,7 +3,7 @@
 Two separate, explicit approvals, each with a limit/state check against a fresh server read right before the write. Mobile decides nothing: the server enforces (`PATCH /companies/:id/budget` needs `billing:budget` and is audited; `POST /runs/:id/stop` checks the run state).
 
 ## Raise (company screen, `components/LimitRaiseSection.tsx`, `lib/limitDecision.ts`)
-1. Shown only when a limit is set and the budget read succeeded (no limit = nothing to raise; unreadable = fail closed).
+1. Shown only when a limit is set and the budget read succeeded (no limit = nothing to raise; unreadable = fail closed). When another section asked for the raise, the reason and a retry are shown instead of nothing. A month without a costed run (`spentUsd: null`) counts as nothing spent, so a limit of 0 can be raised. The budget is read again on refresh and whenever the raise is asked for.
 2. Limit check (`planRaise`): valid cent amount, strictly above the current limit, strictly above what is already spent, at most 1,000,000 USD (server maximum). Limit 0 (paid calls off by policy) can be raised explicitly; server-side enforcement of customer limits is still flag-gated (below).
 3. Review screen with exact from / to / spent, then a separate "Approve raise to X" press. The approval is bound to company, from and to amounts, one-shot (`consume`).
 4. Right before the write the budget is read again (`checkRaiseFresh`): changed limit, unreadable or new limit not above spend → nothing is written, the person re-reviews.

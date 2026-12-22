@@ -7,6 +7,8 @@ export function askCompanyEnabled(): boolean {
 }
 
 export interface AskCompany { id: string; name: string }
+/** Why the last question was not answered: the company's limit, or the person lost the company. */
+export type AskCompanyNote = "limit" | "gone" | null;
 
 /** GET /companies: only what can be asked for. Paused companies stay: a question is not a run. */
 export function askCompanies(raw: unknown): AskCompany[] {

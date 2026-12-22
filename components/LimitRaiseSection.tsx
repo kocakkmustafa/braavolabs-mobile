@@ -3,10 +3,10 @@ import { Alert, Text, TextInput, View } from "react-native";
 import { api } from "../lib/api";
 import { useT } from "../lib/i18n";
 import {
-  approve, checkRaiseFresh, consume, isLimitConflict, parseUsdInput, planRaise, raiseAcknowledged,
+  approve, checkRaiseFresh, consume, isLimitConflict, parseRaiseBudget, parseUsdInput, planRaise, raiseAcknowledged,
   type Approval, type RaisePlan, type RaiseRefusal,
 } from "../lib/limitDecision";
-import { parseBudgetView, type BudgetView } from "../lib/modelAuthority";
+import type { BudgetView } from "../lib/modelAuthority";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
@@ -20,13 +20,15 @@ type Step = { name: "idle" } | { name: "input" } | { name: "review"; plan: Raise
  * a limit check before review and again against a fresh read right before the write. Stopping runs is a separate
  * approval on the run screen; raising never stops, starts or resumes anything. The server decides (billing:budget, audited).
  */
-export function LimitRaiseSection({ token, companyId, openRequest = 0, onRaised }: {
+export function LimitRaiseSection({ token, companyId, openRequest = 0, refreshKey = 0, onLimitChanged }: {
   token: string;
   companyId: string;
-  /** Grows when another section of the screen asks for a raise: opens the amount, nothing more. */
+  /** Grows when another section of the screen asks for a raise: reads the budget again and opens the amount. */
   openRequest?: number;
-  /** The limit is confirmed as raised. */
-  onRaised?: () => void;
+  /** Grows when the screen is refreshed: the budget is read again. */
+  refreshKey?: number;
+  /** Another limit than before is in force: raised here, or found changed by somebody else. */
+  onLimitChanged?: () => void;
 }) {
   const { colors } = useTheme();
   const t = useT();
@@ -36,23 +38,44 @@ export function LimitRaiseSection({ token, companyId, openRequest = 0, onRaised 
   const [message, setMessage] = useState<string | null>(null);
   const approval = useRef<Approval | null>(null);
   const alive = useRef(true);
+  /** One write at a time, also for two presses within one frame. */
+  const writing = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const read = useCallback(async (): Promise<BudgetView | null> => {
-    try { return parseBudgetView(await api.companySummaryRaw(token, companyId), companyId); } catch { return null; }
+    try { return parseRaiseBudget(await api.companySummaryRaw(token, companyId), companyId); } catch { return null; }
   }, [token, companyId]);
 
-  useEffect(() => { read().then(b => { if (alive.current) setBudget(b); }); }, [read]);
+  // A failed read never replaces a known budget here: the check right before a write reads again and fails closed.
+  const reread = useCallback(() => read().then(b => { if (alive.current) setBudget(old => b ?? old ?? null); }), [read]);
+  useEffect(() => { void reread(); }, [reread, refreshKey]);
 
   useEffect(() => {
     // Never throws away an amount in review or a write on its way.
-    if (openRequest > 0) setStep(current => (current.name === "idle" ? { name: "input" } : current));
-  }, [openRequest]);
+    if (openRequest === 0) return;
+    void reread();
+    setMessage(null);
+    setStep(current => (current.name === "idle" ? { name: "input" } : current));
+  }, [openRequest, reread]);
 
   const refusal = (r: RaiseRefusal) => t(`limitRaise.err.${r}`);
 
   // A limit that is not set has nothing to raise, and an unreadable one is not offered (fail closed).
-  if (budget === undefined || budget === null || budget.limitUsd === null || budget.spentUsd === null) return null;
+  if (budget === undefined || budget === null || budget.limitUsd === null || budget.spentUsd === null) {
+    // Somebody asked for the raise or is in the middle of one: say why it is not there instead of showing nothing.
+    if (budget === undefined || step.name === "idle") return null;
+    return (
+      <View accessibilityLabel={t("limitRaise.title")}>
+        <SectionHead title={t("limitRaise.title")} />
+        <GlassCard style={{ marginBottom: 16, gap: 10 }}>
+          <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 13, lineHeight: 20 }}>
+            {t(budget !== null && budget.limitUsd === null ? "limitRaise.err.no-limit" : "limitRaise.err.unreadable")}
+          </Text>
+          <Button variant="ghost" onPress={() => void reread()}>{t("common.retry")}</Button>
+        </GlassCard>
+      </View>
+    );
+  }
 
   const review = () => {
     const planned = planRaise(companyId, budget, parseUsdInput(text));
@@ -67,7 +90,7 @@ export function LimitRaiseSection({ token, companyId, openRequest = 0, onRaised 
    * again; the old amount and its approval are not carried over.
    */
   const askAgain = (fresh: BudgetView | null) => {
-    if (fresh) setBudget(fresh);
+    if (fresh) { setBudget(fresh); onLimitChanged?.(); }
     approval.current = null;
     setText("");
     // Without a limit there is nothing left to raise and the section goes away: say so where it can still be read.
@@ -81,6 +104,11 @@ export function LimitRaiseSection({ token, companyId, openRequest = 0, onRaised 
   };
 
   const approveRaise = async (plan: RaisePlan) => {
+    if (writing.current) return;
+    writing.current = true;
+    try { await raise(plan); } finally { writing.current = false; }
+  };
+  const raise = async (plan: RaisePlan) => {
     approval.current = approve(plan);
     setStep({ name: "busy" });
     const fresh = await read();
@@ -105,7 +133,7 @@ export function LimitRaiseSection({ token, companyId, openRequest = 0, onRaised 
       setStep({ name: "idle" });
       setText("");
       setMessage(t("limitRaise.done", { to: usd(plan.toUsd) }));
-      onRaised?.();
+      onLimitChanged?.();
     } catch (err) {
       if (!alive.current) return;
       if (isLimitConflict(err)) {
@@ -121,7 +149,7 @@ export function LimitRaiseSection({ token, companyId, openRequest = 0, onRaised 
       if (after && after.limitUsd !== null && Math.round(after.limitUsd * 100) === Math.round(plan.toUsd * 100)) {
         setText("");
         setMessage(t("limitRaise.done", { to: usd(plan.toUsd) }));
-        onRaised?.();
+        onLimitChanged?.();
       } else {
         Alert.alert(t("common.error"), t(after ? "limitRaise.failed" : "limitRaise.unverified"));
       }

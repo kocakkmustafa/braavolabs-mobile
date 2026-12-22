@@ -52,9 +52,9 @@ export default function CompanyDetail() {
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [acting, setActing] = useState(false);
-  // MAL-08: a choice the limit refuses opens the raise below; a raised limit makes the model sections read again.
+  // MAL-08: a choice the limit refuses opens the raise below; a refresh or another limit makes the money sections read again.
   const [raiseRequest, setRaiseRequest] = useState(0);
-  const [limitRaised, setLimitRaised] = useState(0);
+  const [moneyRead, setMoneyRead] = useState(0);
 
   const source = useContext(MemoryReviewContext);
   const [memoryUnavailable, setMemoryUnavailable] = useState(false);
@@ -97,6 +97,7 @@ export default function CompanyDetail() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    setMoneyRead(n => n + 1);
     await load();
     setRefreshing(false);
   }, [load]);
@@ -295,15 +296,15 @@ export default function CompanyDetail() {
               </>
             )}
 
-            {token && company.id === id ? <ModelLimitsSection token={token} companyId={id} key={`limits-${id}-${limitRaised}`} /> : null}
+            {token && company.id === id ? <ModelLimitsSection token={token} companyId={id} key={`limits-${id}-${moneyRead}`} /> : null}
             {token && company.id === id ? (
               <AgentModelSection
-                key={`agent-models-${id}`} token={token} companyId={id} refreshKey={limitRaised}
+                key={`agent-models-${id}`} token={token} companyId={id} refreshKey={moneyRead}
                 onRaise={() => setRaiseRequest(n => n + 1)}
                 onPause={company.status === "ACTIVE" ? () => setStatus("PAUSED") : undefined}
               />
             ) : null}
-            {token && company.id === id ? <LimitRaiseSection token={token} companyId={id} key={`raise-${id}`} openRequest={raiseRequest} onRaised={() => setLimitRaised(n => n + 1)} /> : null}
+            {token && company.id === id ? <LimitRaiseSection token={token} companyId={id} key={`raise-${id}`} openRequest={raiseRequest} refreshKey={moneyRead} onLimitChanged={() => setMoneyRead(n => n + 1)} /> : null}
 
             {/* Live activity — node list */}
             {logs.length > 0 && (

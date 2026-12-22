@@ -2,7 +2,7 @@
 // each with a limit/state check against a fresh server read right before it is committed.
 // Pure decisions only. The server stays the authority (PATCH /companies/:id/budget needs billing:budget,
 // POST /runs/:id/stop checks the run state); the phone never decides that spend is allowed.
-import type { BudgetView } from "./modelAuthority";
+import { parseBudgetView, type BudgetView } from "./modelAuthority";
 import { isStoppableRunStatus } from "./runStatus";
 
 /** Mirrors the platform MAX_MONTHLY_BUDGET_USD. A raise above it would be refused by the server anyway. */
@@ -10,6 +10,15 @@ export const MAX_LIMIT_USD = 1_000_000;
 
 const cents = (n: number) => Math.round(n * 100);
 const centAligned = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+
+/**
+ * The budget as the raise needs it. The server answers `spentUsd: null` for a month without a costed run: nothing is
+ * spent, so the limit can be raised. Any other unreadable amount stays unreadable (fail closed).
+ */
+export function parseRaiseBudget(raw: unknown, companyId: string): BudgetView {
+  const view = parseBudgetView(raw, companyId);
+  return (raw as { budget: { spentUsd?: unknown } }).budget.spentUsd === null ? { ...view, spentUsd: 0 } : view;
+}
 
 /** "12", "12.5", "12,50" → 12.5. Anything else (signs, exponents, 3+ decimals, spaces inside) → null. */
 export function parseUsdInput(text: string): number | null {

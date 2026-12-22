@@ -1289,10 +1289,13 @@ export const api = {
   /** MAL-08: what may be chosen per agent and why not (platform GET /companies/:id/models/options; 404 while its switch is off). Parse with lib/modelOptions. */
   companyModelOptions: (token: string, companyId: string) =>
     apiFetch<unknown>(`/companies/${encodeURIComponent(companyId)}/models/options`, { token, cache: "no-store" }),
-  /** MAL-08: model and effort of one agent. The server checks role, provider, team policy and limit again (402, 403, 422). */
-  setAgentModel: (token: string, companyId: string, agentId: string, choice: { model: string; effort: "low" | "medium" | "high" | null }, opts?: { canReplayAfterRefresh?: () => boolean }) =>
+  /** MAL-08: model and effort of one agent. `from` is what the person saw: another stored model or level answers 409 AGENT_CHANGED. The server checks role, provider, team policy and limit again (402, 403, 422). */
+  setAgentModel: (token: string, companyId: string, agentId: string, choice: { model: string; effort: "low" | "medium" | "high" | null }, from: { model: string | null; effort: "low" | "medium" | "high" | null }, opts?: { canReplayAfterRefresh?: () => boolean }) =>
     apiFetch<unknown>(`/companies/${encodeURIComponent(companyId)}/agents/${encodeURIComponent(agentId)}`, {
-      method: "PATCH", body: JSON.stringify({ model: choice.model, reasoningEffort: choice.effort }), token, canReplayAfterRefresh: opts?.canReplayAfterRefresh,
+      method: "PATCH", body: JSON.stringify({
+        model: choice.model, reasoningEffort: choice.effort,
+        expected: { ...(from.model !== null ? { model: from.model } : {}), reasoningEffort: from.effort },
+      }), token, canReplayAfterRefresh: opts?.canReplayAfterRefresh,
     }),
   companyActivity: (token: string, companyId: string, limit = 50) =>
     apiFetch<CompanyActivityFeed>(

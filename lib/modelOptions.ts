@@ -114,10 +114,11 @@ export function modelChangeAcknowledged(ack: unknown, plan: ModelPlan): boolean 
 }
 
 /** A refused write. "budget" is the one a higher limit lifts; null = no clear refusal, so decide from a fresh read. */
-export function refusedWrite(err: unknown): "budget" | "no-permission" | "unavailable" | null {
+export function refusedWrite(err: unknown): "budget" | "no-permission" | "unavailable" | "changed" | null {
   if (!err || typeof err !== "object") return null;
   const e = err as { status?: unknown; code?: unknown };
   if (e.status === 402 && e.code === "SPEND_STOPPED") return "budget";
+  if (e.status === 409 && e.code === "AGENT_CHANGED") return "changed";
   if (e.status === 403) return "no-permission";
   if (e.status === 422 && e.code === "MODEL_NOT_AVAILABLE") return "unavailable";
   return null;

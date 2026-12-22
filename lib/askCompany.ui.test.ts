@@ -39,7 +39,7 @@ const PAIR = { provider: "SYNTHETIC", model: "paid" };
 const LOCAL = { provider: "OLLAMA", model: "local" };
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
 /** `binds`: the server ties choices to a company (its switch is on). */
-let server: { over: boolean; binds: boolean };
+let server: { over: boolean; binds: boolean; gone: boolean };
 let requests: { method: string; path: string; body: any }[];
 let screen: ReturnType<typeof mountScreen>;
 const last = () => requests.at(-1)!;
@@ -53,13 +53,14 @@ beforeEach(async () => {
   useAppStore.getState().setAuth("token-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
   useAppStore.getState().setAiConsentAt("2026-01-01T00:00:00Z");
   useAppStore.getState().setChatMessages([]);
-  server = { over: false, binds: true };
+  server = { over: false, binds: true, gone: false };
   requests = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
     const body = init.body ? JSON.parse(init.body) : undefined;
     requests.push({ method: init.method ?? "GET", path, body });
     if (path === "/companies") return reply([{ id: "co-1", name: "Acme", status: "ACTIVE" }, { id: "co-9", name: "Old", status: "ARCHIVED" }]);
+    if (server.gone && (path.includes("companyId=") || body?.companyId)) return reply({ error: "Company not found" }, 404);
     if (path.startsWith("/research/cascade/options")) {
       const bound = server.binds && path.includes("companyId=co-1");
       return reply({
@@ -83,6 +84,7 @@ async function pickCompany() {
   screen.press(companyButton(t("askCompany.none")));
   await screen.settle();
   screen.press("Acme");
+  await screen.settle();
 }
 const input = () => screen.all().find(n => n.type === "TextInput")!;
 async function ask(text: string) {
@@ -98,6 +100,7 @@ describe("Ask for one company", () => {
     await screen.settle();
     expect(screen.button("Old")).toBeUndefined();
     screen.press("Acme");
+    await screen.settle();
     expect(screen.button(companyButton("Acme"))).toBeDefined();
     await ask("first");
     expect(last()).toEqual({ method: "POST", path: "/research/cascade", body: { prompt: "first", companyId: "co-1" } });
@@ -112,6 +115,8 @@ describe("Ask for one company", () => {
     expect(input().props.value).toBe("expensive");
     screen.press(t("launch.raiseAction"));
     expect(ui.push).toHaveBeenCalledWith("/companies/co-1");
+    // The note was about that question: back from the company screen it does not claim the limit still stands.
+    expect(screen.button(t("launch.raiseAction"))).toBeUndefined();
 
     screen.press(modelButton());
     await screen.settle();
@@ -135,14 +140,26 @@ describe("Ask for one company", () => {
     expect(screen.button(modelButton())).toBeDefined();
   });
 
-  it("choices a server does not tie to the company are not offered as the company's", async () => {
+  it("a server that would ignore the company is not taken as bound to it", async () => {
     server.binds = false;
     open();
     await pickCompany();
-    screen.press(modelButton());
-    await screen.settle();
-    expect(screen.texts()).toContain(t("chat.modelUnsupported"));
-    expect(screen.button("SYNTHETIC · paid")).toBeUndefined();
+    expect(screen.texts()).toContain(t("askCompany.unsupported"));
+    expect(screen.button(companyButton(t("askCompany.none")))).toBeDefined();
+    await ask("whole workspace");
+    expect(last().body).toEqual({ prompt: "whole workspace" });
+  });
+
+  it("a company that is gone is let go: the question comes back and the next one is for the workspace", async () => {
+    open();
+    await pickCompany();
+    server.gone = true;
+    await ask("late");
+    expect(screen.texts()).toContain(t("askCompany.gone"));
+    expect(input().props.value).toBe("late");
+    expect(screen.button(companyButton(t("askCompany.none")))).toBeDefined();
+    await ask("late");
+    expect(last().body).toEqual({ prompt: "late" });
   });
 
   it("the company of one session is gone in the next", async () => {

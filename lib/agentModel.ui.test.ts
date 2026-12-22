@@ -42,13 +42,13 @@ const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, head
 const EFFORTS: Record<string, string[]> = { "model-a": [], "model-b": ["low", "high"] };
 type Agent = { id: string; name: string; model: string; reasoningEffort: string | null };
 let server: {
-  on: boolean; canChange: boolean; status: string; limit: number; spent: number; agents: Agent[];
+  on: boolean; canChange: boolean; status: string; limit: number | null; spent: number | null; agents: Agent[];
   /** Runs when a model write arrives, before the server judges it. */
-  race: () => void; loseAnswer: boolean; down: boolean;
+  race: () => void; loseAnswer: boolean; down: boolean; moneyDown: boolean;
 };
 let writes: { path: string; body: any }[];
 let screen: ReturnType<typeof mountScreen>;
-const over = () => server.spent >= server.limit;
+const over = () => server.limit !== null && (server.spent ?? 0) >= server.limit;
 const budget = () => ({ state: over() ? "over" : "ok", limitUsd: server.limit, spentUsd: server.spent });
 
 async function open() { screen = mountScreen(() => createElement(CompanyDetail)); await screen.settle(); await screen.settle(); }
@@ -59,7 +59,7 @@ beforeEach(async () => {
   ui.alert.mockReset();
   writes = [];
   server = {
-    on: true, canChange: true, status: "ACTIVE", limit: 10, spent: 2, race: () => {}, loseAnswer: false, down: false,
+    on: true, canChange: true, status: "ACTIVE", limit: 10, spent: 2, race: () => {}, loseAnswer: false, down: false, moneyDown: false,
     agents: [{ id: "ag-1", name: "Researcher", model: "model-a", reasoningEffort: null }, { id: "ag-2", name: "Writer", model: "model-b", reasoningEffort: "high" }],
   };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
@@ -70,7 +70,7 @@ beforeEach(async () => {
     if (method === "GET") {
       if (path === "/companies/co-1") return reply({ id: "co-1", slug: "co", name: "Acme", description: null, status: server.status, primitives: [], agents: server.agents, pipelines: [] });
       if (path.startsWith("/companies/co-1/activity-feed")) return reply({ items: [], nextCursor: null });
-      if (path === "/companies/co-1/summary") return reply({ companyId: "co-1", budget: budget() });
+      if (path === "/companies/co-1/summary") return server.moneyDown ? reply({ error: "down" }, 500) : reply({ companyId: "co-1", budget: budget() });
       if (path === "/companies/co-1/models") return reply({ models: [], generatedAt: "2026-12-22T00:00:00Z" });
       if (path === "/companies/co-1/models/options") {
         if (server.down) return reply({ error: "down" }, 500);
@@ -85,12 +85,16 @@ beforeEach(async () => {
     if (method === "PATCH" && path.startsWith("/companies/co-1/agents/")) {
       server.race();
       const agent = server.agents.find(a => path.endsWith(`/${a.id}`))!;
+      const { expected, ...fields } = body;
+      if ((expected?.model !== undefined && expected.model !== agent.model) || (expected?.reasoningEffort !== undefined && expected.reasoningEffort !== agent.reasoningEffort)) {
+        return reply({ error: "changed", code: "AGENT_CHANGED" }, 409);
+      }
       if (!server.canChange) return reply({ error: "Forbidden", code: "MODEL_CHANGE_FORBIDDEN" }, 403);
       if (over() && !(body.model === agent.model && body.reasoningEffort === null)) {
         return reply({ error: "Spend limit reached", code: "SPEND_STOPPED", details: { scope: "company", raiseCompanyId: "co-1" } }, 402);
       }
       if (body.reasoningEffort && !EFFORTS[body.model]?.includes(body.reasoningEffort)) return reply({ error: "no", code: "MODEL_NOT_AVAILABLE", details: { reason: "effort" } }, 422);
-      Object.assign(agent, body);
+      Object.assign(agent, fields);
       if (server.loseAnswer) throw new TypeError("Network request failed");
       return reply(agent);
     }
@@ -110,6 +114,69 @@ const change = (agent: string) => screen.press(`${t("agentModel.change")}: ${age
 async function approve() { screen.press(t("agentModel.approve")); await screen.settle(); await screen.settle(); }
 const agentWrites = () => writes.filter(w => w.path.includes("/agents/"));
 
+async function refresh() {
+  const pulled = screen.all().map(n => n.props.refreshControl).find(Boolean) as any;
+  await pulled.props.onRefresh();
+  await screen.settle(); await screen.settle();
+}
+const amount = (text: string) => screen.all().find(n => n.type === "TextInput")!.props.onChangeText(text);
+async function raiseTo(usd: number) {
+  amount(String(usd));
+  screen.press(t("limitRaise.review"));
+  screen.press(t("limitRaise.approve", { to: `$${usd.toFixed(2)}` }));
+  await screen.settle(); await screen.settle();
+}
+
+describe("the raise a refused choice asks for", () => {
+  it("a limit of 0 in a month without spend can be raised", async () => {
+    server.limit = 0; server.spent = null;
+    await open();
+    screen.press(t("launch.raiseAction"));
+    await screen.settle();
+    await raiseTo(5);
+    expect(writes).toEqual([{ path: "/companies/co-1/budget", body: { monthlyBudgetUsd: 5, expectedMonthlyBudgetUsd: 0 } }]);
+    expect(says("agentModel.limitNotice")).toBe(false);
+  });
+
+  it("a budget that cannot be read says so, and the raise opens once it can", async () => {
+    server.spent = 10; server.moneyDown = true;
+    await open();
+    expect(says("limitRaise.err.unreadable")).toBe(false);
+    screen.press(t("launch.raiseAction"));
+    await screen.settle();
+    expect(says("limitRaise.err.unreadable")).toBe(true);
+    server.moneyDown = false;
+    screen.press(t("common.retry"));
+    await screen.settle();
+    await raiseTo(20);
+    expect(server.limit).toBe(20);
+  });
+
+  it("a limit somebody else raised is in force here after a refresh", async () => {
+    server.spent = 10;
+    await open();
+    server.limit = 50;
+    await refresh();
+    expect(says("agentModel.limitNotice")).toBe(false);
+    expect(says("limitRaise.current", { limit: "$50.00", spent: "$10.00" })).toBe(true);
+  });
+
+  it("a limit somebody else raised during the approval is shown, and the choices are read again", async () => {
+    server.spent = 10;
+    await open();
+    screen.press(t("launch.raiseAction"));
+    await screen.settle();
+    amount("30");
+    screen.press(t("limitRaise.review"));
+    server.limit = 40;
+    screen.press(t("limitRaise.approve", { to: "$30.00" }));
+    await screen.settle(); await screen.settle();
+    expect(writes).toEqual([]);
+    expect(says("limitRaise.changedTo", { limit: "$40.00" })).toBe(true);
+    expect(says("agentModel.limitNotice")).toBe(false);
+  });
+});
+
 describe("choosing the model and the effort of an agent on the company screen", () => {
   it("model and level are reviewed, approved separately and written once; the screen shows what the server now has", async () => {
     await open();
@@ -120,7 +187,7 @@ describe("choosing the model and the effort of an agent on the company screen", 
     expect(says("agentModel.summary", { agent: "Researcher", from: "model-a · Provider default", to: "model-b · High" })).toBe(true);
     expect(writes).toEqual([]);
     await approve();
-    expect(writes).toEqual([{ path: "/companies/co-1/agents/ag-1", body: { model: "model-b", reasoningEffort: "high" } }]);
+    expect(writes).toEqual([{ path: "/companies/co-1/agents/ag-1", body: { model: "model-b", reasoningEffort: "high", expected: { model: "model-a", reasoningEffort: null } } }]);
     expect(says("agentModel.done", { agent: "Researcher", to: "model-b · High" })).toBe(true);
     expect(screen.texts().filter(x => x === "model-b · High")).toHaveLength(2);
   });
@@ -132,7 +199,7 @@ describe("choosing the model and the effort of an agent on the company screen", 
     expect(screen.button(t("chat.modelEffort.high"))).toBeUndefined();
     screen.press(t("agentModel.review"));
     await approve();
-    expect(agentWrites()[0]!.body).toEqual({ model: "model-a", reasoningEffort: null });
+    expect(agentWrites()[0]!.body).toEqual({ model: "model-a", reasoningEffort: null, expected: { model: "model-b", reasoningEffort: "high" } });
   });
 
   it("somebody changed the agent meanwhile: nothing is written", async () => {
@@ -144,6 +211,25 @@ describe("choosing the model and the effort of an agent on the company screen", 
     await approve();
     expect(writes).toEqual([]);
     expect(says("agentModel.changed")).toBe(true);
+  });
+
+  it("somebody changed the agent between the last read and the write: the server refuses and their choice stays", async () => {
+    await open();
+    change("Researcher");
+    screen.press("model-b");
+    screen.press(t("agentModel.review"));
+    server.race = () => { server.agents[0]!.reasoningEffort = "low"; };
+    await approve();
+    expect(server.agents[0]).toMatchObject({ model: "model-a", reasoningEffort: "low" });
+    expect(says("agentModel.changed")).toBe(true);
+  });
+
+  it("an agent that is gone while its choice is open does not block the others", async () => {
+    await open();
+    change("Researcher");
+    server.agents.shift();
+    await refresh();
+    expect(screen.button(`${t("agentModel.change")}: Writer`)).toBeDefined();
   });
 
   it("the limit is reached at the write: the refusal opens the raise on this screen, and after it the choice goes through", async () => {
@@ -161,7 +247,6 @@ describe("choosing the model and the effort of an agent on the company screen", 
     screen.press(t("launch.raiseAction"));
     screen.all().find(n => n.type === "TextInput")!.props.onChangeText("30");
     screen.press(t("limitRaise.review"));
-    // The section read the budget when the screen opened: it asks again when the approval finds it changed.
     screen.press(t("limitRaise.approve", { to: "$30.00" }));
     await screen.settle(); await screen.settle();
     expect(writes.at(-1)).toEqual({ path: "/companies/co-1/budget", body: { monthlyBudgetUsd: 30, expectedMonthlyBudgetUsd: 10 } });
@@ -229,7 +314,7 @@ describe("choosing the model and the effort of an agent on the company screen", 
     expect(says("agentModel.refusal.no-permission")).toBe(true);
   });
 
-  it("a server without the switch shows no model choice at all; a failed read says so and can be repeated", async () => {
+  it("a server without the switch shows no model choice, nor does a failed first read; a later failed read says so and can be repeated", async () => {
     server.on = false;
     await open();
     expect(says("agentModel.title")).toBe(false);
@@ -237,6 +322,12 @@ describe("choosing the model and the effort of an agent on the company screen", 
     screen.unmount();
     server.on = true; server.down = true;
     await open();
+    expect(says("agentModel.title")).toBe(false);
+    server.down = false;
+    await refresh();
+    expect(says("agentModel.title")).toBe(true);
+    server.down = true;
+    await refresh();
     expect(says("agentModel.loadFailed")).toBe(true);
     server.down = false;
     screen.press(t("common.retry"));
@@ -247,7 +338,7 @@ describe("choosing the model and the effort of an agent on the company screen", 
 
   it("the texts exist in every language", async () => {
     await open();
-    for (const key of ["agentModel.title", "agentModel.limitNotice", "agentModel.pauseBody", "askCompany.loadFailed"]) {
+    for (const key of ["agentModel.title", "agentModel.limitNotice", "agentModel.pauseBody", "agentModel.saving", "askCompany.loadFailed", "askCompany.unsupported", "askCompany.gone"]) {
       const seen = new Set<string>();
       for (const locale of SUPPORTED_LOCALES) { setLocale(locale, { persist: false }); seen.add(t(key)); }
       expect(seen.size, key).toBe(SUPPORTED_LOCALES.length);
