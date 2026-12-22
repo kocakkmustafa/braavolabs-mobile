@@ -37,7 +37,7 @@ vi.mock("../components/Icon", () => ({ Icon: () => null }));
 
 import ChatScreen from "../app/chat/index";
 import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
-import { claimDraftStart, draftStartStatus, settleDraftStart } from "./draftStart";
+import { claimDraftStart, draftStartState, settleDraftStart } from "./draftStart";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
 
@@ -71,7 +71,7 @@ beforeEach(async () => {
     if (method === "POST" && path === "/pipelines/pipe-1/run") return server.run();
     if (path === "/companies") return server.companies ? reply(server.companies) : reply({ error: "down" }, 500);
     if (path === "/pipelines") return reply(server.list);
-    if (path === "/pipelines/pipe-1") return reply(server.fresh);
+    if (path === "/pipelines/pipe-1") return server.fresh ? reply(server.fresh) : reply({ error: "down" }, 500);
     return reply({ error: "unexpected" }, 500);
   }));
   screen = mountScreen(() => createElement(ChatScreen));
@@ -156,14 +156,74 @@ describe("a start on its way outlives its control, SHARE_DRAFT on", () => {
     expect(screen.texts()).not.toContain(t("chat.startUnconfirmed"));
   });
 
+  it("a retry that is never sent keeps the earlier warning; a clearly refused and an acknowledged one end it", async () => {
+    const warned = () => screen.texts().includes(t("chat.startUnconfirmed"));
+    const retry = async () => { screen.press(t("chat.startNow")); await screen.settle(); };
+    const lose = await startUnanswered();
+    await lose();
+    expect(warned()).toBe(true);
+    const fresh = server.fresh;
+    server.fresh = { ...PIPE, company: { status: "PAUSED" } }; // Launch block.
+    await retry();
+    expect(posts()).toHaveLength(1);
+    expect(warned()).toBe(true);
+    server.fresh = null; // The check itself fails.
+    await retry();
+    expect(posts()).toHaveLength(1);
+    expect(warned()).toBe(true);
+    server.fresh = fresh;
+    useAppStore.getState().setOfflineMode(true); // Offline block, cloud run declined.
+    ui.alert.mockImplementationOnce((_title: string, _body: string, buttons: any[]) => buttons[0].onPress());
+    await retry();
+    useAppStore.getState().setOfflineMode(false);
+    expect(ui.alert).toHaveBeenCalledOnce();
+    expect(posts()).toHaveLength(1);
+    expect(warned()).toBe(true);
+    server.run = () => reply({ error: "conflict" }, 409);
+    await retry();
+    expect(posts()).toHaveLength(2);
+    expect(warned()).toBe(false);
+  });
+
+  it("an acknowledged retry ends the earlier warning", async () => {
+    const run = server.run;
+    const lose = await startUnanswered();
+    await lose();
+    server.run = run;
+    screen.press(t("chat.startNow"));
+    await screen.settle();
+    expect(ui.push).toHaveBeenCalledExactlyOnceWith("/runs/run-1");
+    expect(screen.texts()).not.toContain(t("chat.startUnconfirmed"));
+  });
+
+  it("a start that succeeds after the person has left is told once, with the way to the run", async () => {
+    let answer = () => {};
+    const run = server.run;
+    server.run = () => new Promise(resolve => { answer = () => resolve(run()); });
+    importShared();
+    await choose();
+    screen.press(t("chat.startNow"));
+    await screen.settle();
+    remount();
+    ui.focused = false;
+    answer();
+    await screen.settle();
+    expect(ui.push).not.toHaveBeenCalled(); // No screen changes by itself.
+    expect(ui.alert).toHaveBeenCalledOnce();
+    const [title, body, buttons] = ui.alert.mock.calls[0];
+    expect([title, body]).toEqual([PIPE.name, t("chat.startedAway")]);
+    buttons.find((b: any) => b.text === t("approvals.openDetails")).onPress();
+    expect(ui.push).toHaveBeenCalledExactlyOnceWith("/runs/run-1");
+  });
+
   it("one claim per session; a late end of an old session changes nothing", () => {
     expect(claimDraftStart(901)).toBe(true);
     expect(claimDraftStart(901)).toBe(false);
     expect(claimDraftStart(902)).toBe(true);
     settleDraftStart(901, "unconfirmed");
-    expect(draftStartStatus(902)).toBe("pending");
-    expect(draftStartStatus(901)).toBe("idle");
-    settleDraftStart(902, "idle");
+    expect(draftStartState(902)).toMatchObject({ pending: true, unconfirmed: false });
+    expect(draftStartState(901)).toMatchObject({ pending: false, unconfirmed: false });
+    settleDraftStart(902, "not-sent");
   });
 });
 
@@ -340,8 +400,8 @@ describe("shared draft to an explicit workflow start, SHARE_DRAFT on", () => {
   });
 });
 
-it.each(SUPPORTED_LOCALES)("%s has the five start texts, translated", locale => {
-  const keys = ["chat.startWorkflow", "chat.startPick", "chat.startConfirm", "chat.startNow", "chat.startUnconfirmed"];
+it.each(SUPPORTED_LOCALES)("%s has the six start texts, translated", locale => {
+  const keys = ["chat.startWorkflow", "chat.startPick", "chat.startConfirm", "chat.startNow", "chat.startUnconfirmed", "chat.startedAway"];
   setLocale("en", { persist: false });
   const en = keys.map(k => t(k));
   setLocale(locale, { persist: false });
