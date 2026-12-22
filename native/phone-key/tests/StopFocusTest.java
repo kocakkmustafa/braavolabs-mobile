@@ -140,8 +140,15 @@ public final class StopFocusTest {
         t = new StopFocusTest();
         t.activity.focused = false;
         List<Object> decision = t.results;
-        t.phone.sign(ID, "x", "Approve", "Cancel", a -> decision.add(a[0]));
+        String uuid = "403e6e5c-9ad6-46e2-b643-6f244f89bb32";
+        String approve = input().replace("signed-stop", "signed-approval").replaceAll("\"run\".*", "\"pr16_" + uuid + "\",\"p16_" + uuid +
+            "\",\"" + uuid + "\",\"v1:" + "a".repeat(64) + "\",\"" + ID + "\",1797590000000,\"APPROVED\"]");
+        t.phone.sign(ID, approve, "Approve", "Cancel", a -> decision.add(a[0]));
         t.only(DENIED, true, "decision without focus");
+        check(BiometricPrompt.count == 0, "no decision prompt without focus");
+        t.activity.focused = true; // The same input does prompt with focus, so only focus denied it.
+        t.phone.sign(ID, approve, "Approve", "Cancel", a -> decision.add(a[0]));
+        check(BiometricPrompt.count == 1, "decision prompt with focus");
 
         // A retired or foreign ticket stays a denial and never prompts.
         t = new StopFocusTest();
