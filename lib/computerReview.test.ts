@@ -4,7 +4,7 @@ import { ComputerReview } from "../components/ComputerReview";
 import { api } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
 import { parseComputerReview, splitReview } from "./computerReview";
-import { computerReviewCopy, type ComputerReviewKey } from "./computerReviewCopy";
+import { computerReviewCopy, KEYS } from "./computerReviewCopy";
 import { EXECUTION_TOOL } from "./executionResult";
 import { SUPPORTED_LOCALES } from "./localeRegistry";
 import { submitReview } from "./pairedDecision";
@@ -100,13 +100,12 @@ describe("the screen", () => {
     const text = bare(draw(scroll({ value: "7,-300" })));
     expect(text).toContain("300");
     expect(text).toContain("12, 34");
-    const keys: ComputerReviewKey[] = ["typeTitle", "keyTitle", "scrollTitle", "notice", "text", "keys", "scroll", "app", "window", "field", "role", "point", "noTitle", "noField", "marks", "down", "up", "right", "left"];
-    const all = keys.map(k => computerReviewCopy(k));
+    const all = KEYS.map(k => computerReviewCopy(k));
     expect(all.every(v => v.trim())).toBe(true);
     for (const way of ["down", "up", "right", "left"] as const) expect(computerReviewCopy(way, 41)).toMatch(/41/);
     if (locale !== "en") {
       lang.now = "en";
-      expect(all.filter((v, i) => v === computerReviewCopy(keys[i])).length).toBeLessThan(4); // "Text", "App" are the same word in some
+      expect(all.filter((v, i) => v === computerReviewCopy(KEYS[i])).length).toBeLessThan(4); // "Text", "App" are the same word in some
     }
   });
 });

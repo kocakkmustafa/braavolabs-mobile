@@ -24,7 +24,7 @@ export function ComputerReview({ review }: { review: Review }) {
   );
   const plain = (text: string) => <Text style={{ color: colors.textPrimary, fontSize: 16 }}>{text}</Text>;
   const ways = op === "scroll" ? scrollWays(value) : null;
-  const rows: Array<[ComputerReviewKey, ReactElement]> = [
+  const rows: [ComputerReviewKey, ReactElement][] = [
     [op === "type" ? "text" : op === "key" ? "keys" : "scroll",
       ways ? plain(ways.map(w => copy(w.way, w.by)).join(" · ")) : exact(value, op === "type" ? "auto" : "ltr")],
     ["app", appName ? exact(appName) : exact(app, "ltr")],

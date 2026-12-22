@@ -4,9 +4,6 @@ import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRoute
 import { readPairedChange } from "../../lib/pairedReview";
 import { readExecutionResult, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
 import { executionCopy } from "../../lib/executionResultCopy";
-import { computerReviewCopy } from "../../lib/computerReviewCopy";
-import type { ComputerReview as Review } from "../../lib/computerReview";
-import { ComputerReview } from "../../components/ComputerReview";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { BackHeader } from "../../components/BackHeader";
@@ -20,6 +17,9 @@ import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppSt
 import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { useTheme } from "../../lib/useTheme";
 import { useT } from "../../lib/i18n";
+import { computerReviewCopy } from "../../lib/computerReviewCopy";
+import type { ComputerReview as Review } from "../../lib/computerReview";
+import { ComputerReview } from "../../components/ComputerReview";
 
 export default function ApprovalRoute() {
   const { id, tap } = useLocalSearchParams();

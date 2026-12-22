@@ -45,11 +45,11 @@ export function visible(value: string): Piece[] {
 
 export type Way = "down" | "up" | "right" | "left";
 /** "dx,dy" of a scroll in words. Null: not a scroll that moves, so show the value itself. */
-export function scrollWays(value: string): Array<{ way: Way; by: number }> | null {
+export function scrollWays(value: string): { way: Way; by: number }[] | null {
   const found = /^(-?\d{1,4}),(-?\d{1,4})$/.exec(value);
   if (!found) return null;
   const [dx, dy] = [Number(found[1]), Number(found[2])];
-  const ways: Array<{ way: Way; by: number }> = [];
+  const ways: { way: Way; by: number }[] = [];
   if (dy) ways.push({ way: dy > 0 ? "down" : "up", by: Math.abs(dy) });
   if (dx) ways.push({ way: dx > 0 ? "right" : "left", by: Math.abs(dx) });
   return ways.length ? ways : null;

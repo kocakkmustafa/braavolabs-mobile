@@ -1,7 +1,7 @@
 import { getLocale, type Locale } from "./i18n";
 
 // BIL-02 e copy, kept apart from lib/i18n.ts (other branches change it). Every locale has every key.
-const KEYS = [
+export const KEYS = [
   "typeTitle", "keyTitle", "scrollTitle", "notice", "text", "keys", "scroll", "app",
   "window", "field", "role", "point", "noTitle", "noField", "marks", "down",
   "up", "right", "left",
