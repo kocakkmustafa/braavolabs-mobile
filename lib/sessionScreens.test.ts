@@ -69,7 +69,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     exports: {} as Record<string, () => unknown>,
     element: (type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }), gradients: { brand: ["a", "b", "c"] } }),
-    useAuthGuard: () => ({ hydrated: true, token: "t" }),
+    useAuthGuard: () => ({ hydrated: true, token: "t" }), useDraftStartStatus: () => "idle",
     useT: () => (key: string) => key, useLocale: () => "en",
     useSafeAreaInsets: () => ({ bottom: 0 }),
     useRouter: () => ({ replace, push: vi.fn() }),
@@ -102,7 +102,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, initials,
     ...Object.fromEntries(["DrawerHost", "KeyboardAvoidingView", "BackHeader", "View", "Text", "BrandMascot", "ScrollView",
       "ReportOutputRow", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "TextInput", "Pressable", "IconSend", "MeshBackground", "TrustedDevices", "EmailVerifyBanner", "GlassCard",
-      "LinearGradient", "Icon", "Switch", "MoreRow", "Button", "AskModelPicker", "ShareDraftControl", "DraftWorkflowStart", "MicButton", "SpeakButton"].map(value => [value, value])),
+      "LinearGradient", "Icon", "Switch", "MoreRow", "Button", "AskModelPicker", "ShareDraftControl", "DraftWorkflowStart", "DraftStartNotice", "MicButton", "SpeakButton"].map(value => [value, value])),
   };
   runInNewContext(name === "ChatScreen" ? chatCode : settingsCode, context);
   const rerender = () => {

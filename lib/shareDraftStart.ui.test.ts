@@ -37,6 +37,7 @@ vi.mock("../components/Icon", () => ({ Icon: () => null }));
 
 import ChatScreen from "../app/chat/index";
 import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
+import { claimDraftStart, draftStartStatus, settleDraftStart } from "./draftStart";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
 
@@ -48,6 +49,7 @@ let requests: { method: string; path: string; body: any }[];
 let screen: ReturnType<typeof mountScreen>;
 
 const posts = () => requests.filter(r => r.method === "POST");
+const byId = (id: string) => screen.all().some(n => n.props.testID === id);
 const input = () => screen.all().find(n => n.type === "TextInput")!;
 const type = (text: string) => { input().props.onChangeText(text); screen.all(); };
 
@@ -67,7 +69,7 @@ beforeEach(async () => {
     const method = init.method ?? "GET";
     requests.push({ method, path, body: init.body ? JSON.parse(init.body) : undefined });
     if (method === "POST" && path === "/pipelines/pipe-1/run") return server.run();
-    if (path === "/companies") return reply(server.companies);
+    if (path === "/companies") return server.companies ? reply(server.companies) : reply({ error: "down" }, 500);
     if (path === "/pipelines") return reply(server.list);
     if (path === "/pipelines/pipe-1") return reply(server.fresh);
     return reply({ error: "unexpected" }, 500);
@@ -87,6 +89,83 @@ async function choose() {
   await screen.settle();
   screen.press(PIPE.name);
 }
+
+/** Starts, and leaves the POST unanswered. The returned call loses the answer. */
+async function startUnanswered() {
+  let lose = () => {};
+  server.run = () => new Promise((_, reject) => { lose = () => reject(new TypeError("Network request failed")); });
+  importShared();
+  await choose();
+  screen.press(t("chat.startNow"));
+  await screen.settle();
+  expect(posts()).toHaveLength(1);
+  return async () => { lose(); await screen.settle(); };
+}
+const remount = () => { screen.unmount(); screen = mountScreen(() => createElement(ChatScreen)); };
+
+describe("a start on its way outlives its control, SHARE_DRAFT on", () => {
+  it("leaving the chat: the lost answer is told where the person is, and again in the chat", async () => {
+    const lose = await startUnanswered();
+    remount(); // Left through the drawer or back, and opened again.
+    ui.focused = false;
+    await lose();
+    expect(ui.alert).toHaveBeenCalledExactlyOnceWith(t("common.error"), t("chat.startUnconfirmed"));
+    ui.focused = true;
+    remount();
+    expect(input().props.value).toBe("");
+    expect(screen.texts()).toContain(t("chat.startUnconfirmed"));
+    screen.press(t("workflows.recentRuns"));
+    expect(ui.push).toHaveBeenCalledExactlyOnceWith("/(tabs)/workflows");
+    expect(screen.texts()).not.toContain(t("chat.startUnconfirmed"));
+  });
+
+  it("Send and the text box are closed while a start is on its way, and open again after it", async () => {
+    const lose = await startUnanswered();
+    expect(() => screen.press(t("chat.send"))).toThrow("disabled");
+    expect(input().props.editable).toBe(false);
+    await lose();
+    expect(screen.button(t("chat.send"))!.props.disabled).toBe(false);
+    expect(input().props.editable).toBe(true);
+    expect(input().props.value).toBe(SHARED);
+    expect(screen.texts()).toContain(t("chat.startUnconfirmed"));
+  });
+
+  it.each([["one space", " "], ["over 4000 characters", "x".repeat(4001)]])("the draft becomes %s and comes back: the new control cannot start a second run", async (_name, value) => {
+    const lose = await startUnanswered();
+    type(value);
+    expect(byId("draft-workflow-start")).toBe(false);
+    type(SHARED);
+    expect(byId("draft-workflow-start")).toBe(true);
+    expect(screen.button(t("chat.startWorkflow"))).toBeUndefined();
+    expect(() => screen.press(t("common.loading"))).toThrow("disabled");
+    screen.button(t("common.loading"))!.props.onPress(); // Even a tap that gets through does nothing.
+    await screen.settle();
+    expect(requests.filter(r => r.path === "/pipelines")).toHaveLength(1);
+    await lose();
+    expect(posts()).toHaveLength(1);
+    expect(ui.alert).toHaveBeenCalledOnce();
+    expect(screen.texts()).toContain(t("chat.startUnconfirmed"));
+  });
+
+  it("another account sees neither the pending start nor its warning", async () => {
+    const lose = await startUnanswered();
+    useAppStore.getState().setAuth("token-B", "tenant-B", { id: "B", email: "b@example.invalid", name: "B" });
+    expect(input().props.editable).toBe(true);
+    await lose();
+    expect(ui.alert).not.toHaveBeenCalled();
+    expect(screen.texts()).not.toContain(t("chat.startUnconfirmed"));
+  });
+
+  it("one claim per session; a late end of an old session changes nothing", () => {
+    expect(claimDraftStart(901)).toBe(true);
+    expect(claimDraftStart(901)).toBe(false);
+    expect(claimDraftStart(902)).toBe(true);
+    settleDraftStart(901, "unconfirmed");
+    expect(draftStartStatus(902)).toBe("pending");
+    expect(draftStartStatus(901)).toBe("idle");
+    settleDraftStart(902, "idle");
+  });
+});
 
 describe("shared draft to an explicit workflow start, SHARE_DRAFT on", () => {
   it("receive, import, choose, start: one run with the shared text, after the last tap only", async () => {
@@ -204,6 +283,17 @@ describe("shared draft to an explicit workflow start, SHARE_DRAFT on", () => {
     await screen.settle();
     expect(screen.texts()).toContain(t("workflowDetail.companyConflict"));
     expect(screen.texts()).not.toContain(t("chat.startUnconfirmed"));
+  });
+
+  it.each([["fails", null], ["misses one", [{ id: "co-1", name: "First" }]]])("several companies and a company read that %s: the error, no list", async (_name, companies) => {
+    server.companies = companies;
+    server.list = [PIPE, { ...PIPE, id: "pipe-2", companyId: "co-2" }];
+    importShared();
+    screen.press(t("chat.startWorkflow"));
+    await screen.settle();
+    expect(screen.texts()).not.toContain(t("chat.startPick"));
+    expect(screen.all().some(n => n.props.accessibilityRole === "alert")).toBe(true);
+    expect(screen.button(t("chat.startWorkflow"))).toBeDefined();
   });
 
   it("workflows of several companies carry the company name", async () => {

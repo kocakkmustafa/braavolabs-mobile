@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ScrollView, Pressable, Text, View } from "react-native";
+import { Alert, ScrollView, Pressable, Text, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import { api, ApiError, OfflineBlockedError, type Pipeline } from "../lib/api";
 import { RUN_COST_CONSENT_PHONE } from "../lib/decisionQueueConfig";
 import { draftRunInput } from "../lib/draftAuthority";
+import { claimDraftStart, draftStartStatus, settleDraftStart, useDraftStartStatus } from "../lib/draftStart";
 import { errorMessage, useT } from "../lib/i18n";
 import { withOfflineFallback } from "../lib/offlineFallback";
 import { approveOffer, buildOffer, checkApproval, parseQuoteReply, type Offer } from "../lib/runCostConsent";
@@ -45,7 +46,9 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   const answer = useRef<((ok: boolean) => void) | null>(null);
   // One visit: leaving the screen retires every open choice and every late reply.
   const visit = useRef(0);
-  const inFlight = useRef(false);
+  /** The list is being read. A start has its own latch in lib/draftStart.ts, shared by every instance of this control. */
+  const listing = useRef(false);
+  const pending = useDraftStartStatus(owner.generation) === "pending";
   const mounted = useRef(true);
   // Company names, shown when the list spans more than one: two workflows may share a name.
   const [companies, setCompanies] = useState<Record<string, string>>({});
@@ -69,8 +72,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
       retire();
       setOffer(null);
       setFeedback(null);
-      // A request still on its way keeps the control busy; its end decides what is shown.
-      if (!inFlight.current) setStage({ kind: "idle" });
+      setStage({ kind: "idle" });
     });
     return () => { mounted.current = false; off(); retire(); };
   }, [navigation]);
@@ -84,8 +86,8 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   const open = async () => {
     const ticket = visit.current;
     const token = useAppStore.getState().token;
-    if (!token || inFlight.current || !here(ticket)) return;
-    inFlight.current = true;
+    if (!token || listing.current || draftStartStatus(owner.generation) === "pending" || !here(ticket)) return;
+    listing.current = true;
     setFeedback(null);
     setStage({ kind: "loading" });
     try {
@@ -96,21 +98,24 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
         return;
       }
       if (!rows) throw new Error(t("common.error"));
-      const several = new Set(rows.map(r => r.companyId)).size > 1 && Array.isArray(owners);
-      setCompanies(several ? Object.fromEntries(owners.map(c => [c.id, c.name])) : {});
+      const several = new Set(rows.map(r => r.companyId)).size > 1;
+      const names: Record<string, string> = several && Array.isArray(owners) ? Object.fromEntries(owners.map(c => [c.id, c.name])) : {};
+      // Without the names the text could start in the wrong company: no list then.
+      if (several && !rows.every(r => names[r.companyId])) throw new Error(t("common.error"));
+      setCompanies(names);
       setStage(rows.length ? { kind: "pick", rows } : { kind: "idle" });
       if (!rows.length) setFeedback(t("workflows.noPipelines"));
     } catch (e) {
       if (alive()) setStage({ kind: "idle" });
       if (here(ticket)) setFeedback(errorMessage(e, t("common.error")));
     } finally {
-      inFlight.current = false;
+      listing.current = false;
     }
   };
 
   const start = async (row: Pipeline) => {
     const ticket = visit.current;
-    if (inFlight.current || !here(ticket) || !text.trim() || text !== shownText.current) return;
+    if (!here(ticket) || !text.trim() || text !== shownText.current) return;
     // Apple 5.1.2(i): explicit consent before a run can send workspace data to an AI provider.
     const consent = useAppStore.getState().aiConsentAt;
     if (!consent) {
@@ -120,12 +125,13 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
     const scope = { pipelineId: row.id, companyId: row.companyId };
     // Only the text that was on screen at the tap may start, and only while nothing about the tap has changed.
     const eligible = () => here(ticket) && shownText.current === text && useAppStore.getState().aiConsentAt === consent;
-    inFlight.current = true;
+    if (!claimDraftStart(owner.generation)) return;
     setFeedback(null);
     setStage({ kind: "starting", row });
     let runId: string | null = null;
     // True from the POST on: without a clear refusal the run may exist.
     let sent = false;
+    let unconfirmed = false;
     try {
       const outcome = await withOfflineFallback(async opts => {
         const readToken = useAppStore.getState().token;
@@ -177,17 +183,18 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
     } catch (e) {
       const refused = e instanceof ApiError && e.status >= 400 && e.status < 500;
       if (sent && !refused) {
-        // Also after leaving the screen: the person must know before starting again.
-        if (alive()) setFeedback(t("chat.startUnconfirmed"));
+        unconfirmed = true;
       } else if (here(ticket)) {
         setFeedback(refused && e.status === 409 && !RUN_COST_CONSENT_PHONE
           ? t("workflowDetail.companyConflict")
           : errorMessage(e, t("workflows.startRunFailed")));
       }
     } finally {
-      inFlight.current = false;
+      settleDraftStart(owner.generation, unconfirmed ? "unconfirmed" : "idle");
     }
     const visible = here(ticket);
+    // DraftStartNotice shows it in the chat. Whoever is somewhere else is told there: the run may exist.
+    if (unconfirmed && !visible && isAuthSessionCurrent(owner)) Alert.alert(t("common.error"), t("chat.startUnconfirmed"));
     if (alive()) setStage(runId || !visible ? { kind: "idle" } : { kind: "confirm", row });
     if (!runId || !isAuthSessionCurrent(owner)) return;
     // The run exists even if the person has left the screen: the draft is used up, so it cannot start twice.
@@ -200,9 +207,9 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
     <View style={{ gap: 6, paddingBottom: 8 }} testID="draft-workflow-start">
       <RunCostConsentSheet offer={offer} onApprove={() => answerOffer(true)} onCancel={() => answerOffer(false)} />
       {feedback !== null && <Text accessibilityRole="alert" style={{ color: colors.warning }}>{feedback}</Text>}
-      {stage.kind === "idle" || stage.kind === "loading" ? (
-        <Pressable accessibilityRole="button" disabled={stage.kind === "loading"} onPress={() => void open()} style={link}>
-          <Text style={{ color: colors.primary }}>{t(stage.kind === "loading" ? "common.loading" : "chat.startWorkflow")}</Text>
+      {(pending && stage.kind !== "starting") || stage.kind === "idle" || stage.kind === "loading" ? (
+        <Pressable accessibilityRole="button" disabled={pending || stage.kind === "loading"} onPress={() => void open()} style={link}>
+          <Text style={{ color: colors.primary }}>{t(pending || stage.kind === "loading" ? "common.loading" : "chat.startWorkflow")}</Text>
         </Pressable>
       ) : stage.kind === "pick" ? (
         <>
