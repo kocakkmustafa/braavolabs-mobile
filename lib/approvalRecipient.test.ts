@@ -206,13 +206,33 @@ it("reads the exact change with a private authenticated POST and no legacy looku
   const result = await change();
   expect(JSON.parse(result!.text)).toMatchObject({ ...value.action, surface: "desktop", reviewOnly: true, runId: recipient.runId });
   // The signed Stop binds to exactly these verified fields.
-  expect(result!.delivery).toEqual(value.fields);
+  expect(result!.delivery).toEqual({ ...value.fields, relaySessionId: null });
   expect(Object.isFrozen(result!.delivery)).toBe(true);
   expect(send).toHaveBeenCalledTimes(3);
   const [url, options] = send.mock.calls[1];
   expect(String(url)).toMatch(new RegExp("/approvals/" + pairedId + "/paired/review$"));
   expect(options).toMatchObject({ method: "POST", body: "{}", cache: "no-store", redirect: "error",
     headers: { "X-Braavo-Pairing-Handle": handle } });
+});
+
+it("takes the relay session of the review into the delivery and its binding, and no other extra key", async () => {
+  const value = await review();
+  const read = async (extra: object) => {
+    reply(recipient);
+    reply({ ...value, ...extra });
+    reply(recipient);
+    const result = await change();
+    send.mockReset();
+    return result;
+  };
+  const plain = (await read({}))!;
+  const named = (await read({ relaySessionId: "relay1" }))!;
+  expect(named.delivery).toEqual({ ...value.fields, relaySessionId: "relay1" });
+  expect(named.text).toBe(plain.text);
+  expect(named.binding).not.toBe(plain.binding);
+  for (const extra of [{ relaySessionId: "" }, { relaySessionId: 'r"' }, { relaySessionId: null }, { relaySessionId: 1 },
+    { relaySessionId: "r".repeat(201) }, { relaySessionId: "relay1", runId: "x" }, { other: "relay1" }])
+    expect(await read(extra)).toBeNull();
 });
 
 it.each(["device", "key", "hash", "input", "user", "expiry", "surface", "recheck", "revoked"])("hides paired changes on %s mismatch", async fault => {

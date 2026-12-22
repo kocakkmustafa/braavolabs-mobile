@@ -1,6 +1,7 @@
 import { generateKeyPairSync, sign, verify } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { heldStop, holdStop, signedStopEnabled } from "./signedStop";
+import { heldStop, holdStop, rereadStop, signedStopEnabled } from "./signedStop";
+import { noteStop, onStopOutcome, stopOutcome } from "./stopOutcome";
 import { createApprovalPhone } from "./approvalPhone";
 import { openPhoneKey, type PhoneBridge } from "./phoneKey";
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
@@ -13,9 +14,8 @@ vi.mock("expo-crypto", () => ({ getRandomBytes: (n: number) => crypto.getRandomV
 const handle = "a".repeat(64);
 const owner = { token: "synthetic", userId: "u1", tenantId: "t1", generation: 1 };
 const approvalId = "p16_e189dfc2-da00-4475-ba9f-34776bcc77e4";
-const delivery = { approvalId, tenantId: "t1", userId: "u1", deviceId: "d", keyId: "k", sessionId: "s", runId: "run1" };
-const { approvalId: _id, ...bound } = delivery;
-const fields = { ...bound, relaySessionId: "relay1" };
+const delivery = { approvalId, tenantId: "t1", userId: "u1", deviceId: "d", keyId: "k", sessionId: "s", runId: "run1", relaySessionId: "relay1" };
+const { approvalId: _id, ...fields } = delivery;
 const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
 const r = (c: string) => c.repeat(32);
 const receipt = (over: object = {}) => ({ protocol: "braavo.stop-audit", version: 1, receiptRef: r("1"), actorRef: r("2"), deviceRef: r("3"),
@@ -27,6 +27,16 @@ let life: AbortController;
 let confirmStop: ReturnType<typeof vi.fn<(input: string, signal: AbortSignal) => Promise<string>>>;
 let phone: PhoneSession;
 const reply = (data: unknown, status = 200) => send.mockResolvedValueOnce(Response.json(data, { status }));
+// The server's own answer: it names the run and nonce of the attempt it is asked about.
+const attempted = (init?: RequestInit) => {
+  const sent = JSON.parse(String(init!.body));
+  return { runId: "run1", nonce: sent.nonce ?? sent.envelope.payload.nonce };
+};
+const replySaved = (over: (attempt: { runId: string; nonce: string }) => object = () => ({})) =>
+  send.mockImplementationOnce(async (_url, init) =>
+    Response.json({ recorded: true, receipt: receipt(), attempt: attempted(init), ...over(attempted(init)) }));
+const calls = (op: string) => send.mock.calls.filter(([url]) => String(url).endsWith("/paired-stops/v1/" + op)).length;
+const settle = async () => { for (let i = 0; i < 50; i++) await Promise.resolve(); };
 const body = (call: number) => JSON.parse(String(send.mock.calls[call][1]!.body));
 
 beforeEach(() => {
@@ -39,7 +49,7 @@ beforeEach(() => {
   phone = { userId: "u1", tenantId: "t1", generation: 1, signal: life.signal, enrolled: () => true, active: () => !life.signal.aborted,
     handle: () => handle, credential: () => ({ deviceId: "d", keyId: "k" }), confirmStop };
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { life.abort(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 async function held() {
   reply({ fields });
@@ -59,7 +69,7 @@ it("signs and submits the exact contract envelope once and accepts only the rece
   const record = await held();
   expect(String(send.mock.calls[0][0])).toMatch(/\/paired-stops\/v1\/review$/);
   expect(body(0)).toEqual({ approvalId });
-  reply({ recorded: true, receipt: receipt() });
+  replySaved();
   const before = Date.now();
   expect(await record()).toBe("recorded");
   const [url, options] = send.mock.calls[1];
@@ -83,12 +93,18 @@ it("signs and submits the exact contract envelope once and accepts only the rece
   expect(send).toHaveBeenCalledTimes(2);
 });
 
-it.each(["tenantId", "userId", "deviceId", "keyId", "sessionId", "runId"])("holds nothing when the reviewed %s differs from the delivery", async key => {
+it.each(["tenantId", "userId", "deviceId", "keyId", "sessionId", "runId", "relaySessionId"])("holds nothing when the reviewed %s differs from the delivery", async key => {
   reply({ fields: { ...fields, [key]: "other" } });
   await holdStop(delivery, owner, phone);
   expect(heldStop("run1", owner, phone)).toBeNull();
   expect(heldStop("other", owner, phone)).toBeNull();
   expect(confirmStop).not.toHaveBeenCalled();
+});
+
+it("asks and holds nothing while the review names no relay session", async () => {
+  await holdStop({ ...delivery, relaySessionId: null }, owner, phone);
+  expect(send).not.toHaveBeenCalled();
+  expect(heldStop("run1", owner, phone)).toBeNull();
 });
 
 it.each([{ fields: { ...fields, extra: "x" } }, { fields, extra: true }, { fields: { ...fields, relaySessionId: 'x"' } },
@@ -116,7 +132,7 @@ it("uses a fresh nonce for every attempt", async () => {
   for (let i = 0; i < 3; i++) {
     phone = { ...phone };
     const record = await held();
-    reply({ recorded: true, receipt: receipt() });
+    replySaved();
     await record();
     nonces.add(body(send.mock.calls.length - 1).envelope.payload.nonce);
   }
@@ -147,7 +163,7 @@ it.each([404, 408, 500, 503, 201])("reports status %i as unknown and never retri
   const record = await held();
   reply({ recorded: true, receipt: receipt() }, status);
   expect(await record()).toBe("unknown");
-  expect(send).toHaveBeenCalledTimes(2);
+  expect(calls("record")).toBe(1);
 });
 
 it("reports a lost reply as unknown", async () => {
@@ -155,17 +171,113 @@ it("reports a lost reply as unknown", async () => {
 });
 
 it.each([
-  ["no receipt", () => ({ recorded: true })], ["not recorded", () => ({ recorded: false, receipt: receipt() })],
-  ["extra key", () => ({ recorded: true, receipt: receipt(), stopped: true })], ["extra receipt key", () => ({ recorded: true, receipt: receipt({ email: "x" }) })],
-  ["decision receipt", () => ({ recorded: true, receipt: receipt({ protocol: "braavo.decision-audit", decision: "APPROVED" }) })],
-  ["same sessions", () => ({ recorded: true, receipt: receipt({ phoneSessionRef: r("4") }) })],
-  ["bad scope", () => ({ recorded: true, receipt: receipt({ scope: {} }) })],
-  ["older receipt", () => ({ recorded: true, receipt: receipt({ decidedAtMs: Date.now() - 120000 }) })],
-  ["late receipt", () => ({ recorded: true, receipt: receipt({ decidedAtMs: Date.now() + 120000 }) })],
-])("never claims success for %s", async (_name, value) => {
+  ["no attempt", () => ({ attempt: undefined })], ["another run", a => ({ attempt: { ...a, runId: "run2" } })],
+  ["another nonce", a => ({ attempt: { ...a, nonce: "0".repeat(32) } })], ["extra attempt key", a => ({ attempt: { ...a, stopped: true } })],
+  ["no receipt", () => ({ receipt: undefined })], ["not recorded", () => ({ recorded: false })],
+  ["extra key", () => ({ stopped: true })], ["extra receipt key", () => ({ receipt: receipt({ email: "x" }) })],
+  ["decision receipt", () => ({ receipt: receipt({ protocol: "braavo.decision-audit", decision: "APPROVED" }) })],
+  ["same sessions", () => ({ receipt: receipt({ phoneSessionRef: r("4") }) })],
+  ["bad scope", () => ({ receipt: receipt({ scope: {} }) })],
+  ["older receipt", () => ({ receipt: receipt({ decidedAtMs: Date.now() - 120000 }) })],
+  ["late receipt", () => ({ receipt: receipt({ decidedAtMs: Date.now() + 120000 }) })],
+] as [string, (attempt: { runId: string; nonce: string }) => object][])("never claims success for %s", async (_name, over) => {
   const record = await held();
-  reply(value());
+  replySaved(over); // the answer
+  replySaved(over); // the same fault in the later read
   expect(await record()).toBe("unknown");
+  await settle();
+  expect(calls("receipt")).toBe(1);
+  expect(stopOutcome(owner, "run1")).toBe("unknown");
+});
+
+it("finds a lost receipt again, at once, without sending the record twice", async () => {
+  const record = await held();
+  const heard: string[] = [];
+  const seen: unknown[] = [];
+  const stop = onStopOutcome(() => seen.push(stopOutcome(owner, "run1")));
+  send.mockRejectedValueOnce(new Error("lost"));
+  replySaved();
+  expect(await record(outcome => heard.push(outcome))).toBe("unknown");
+  await vi.waitFor(() => expect(heard).toEqual(["unknown", "recorded"]));
+  stop();
+  expect(seen).toEqual(["signing", "unknown", "recorded"]);
+  const { nonce } = body(1).envelope.payload;
+  expect(String(send.mock.calls[2][0])).toMatch(/\/paired-stops\/v1\/receipt$/);
+  expect(body(2)).toEqual({ approvalId, nonce });
+  expect(send.mock.calls[2][1]).toMatchObject({ method: "POST", cache: "no-store", redirect: "error",
+    headers: { Authorization: "Bearer synthetic", "X-Braavo-Pairing-Handle": handle } });
+  rereadStop("run1"); // nothing left to read
+  await settle();
+  expect(calls("record")).toBe(1);
+  expect(calls("receipt")).toBe(1);
+});
+
+it("reads again after 3 s, 10 s and on request, one read at a time, and a 404 stays unknown", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const record = await held();
+  send.mockImplementation(async () => Response.json({ error: "Not found" }, { status: 404 }));
+  expect(await record()).toBe("unknown");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(calls("receipt")).toBe(1);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(calls("receipt")).toBe(2);
+  await vi.advanceTimersByTimeAsync(7000);
+  expect(calls("receipt")).toBe(3);
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(calls("receipt")).toBe(3);
+  expect(stopOutcome(owner, "run1")).toBe("unknown");
+  rereadStop("run2");
+  let answer!: (r: Response) => void;
+  send.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+  rereadStop("run1");
+  rereadStop("run1");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(calls("receipt")).toBe(4);
+  answer(Response.json({ recorded: true, receipt: receipt(), attempt: { runId: "run1", nonce: body(1).envelope.payload.nonce } }));
+  await vi.waitFor(() => expect(stopOutcome(owner, "run1")).toBe("recorded"));
+  expect(calls("record")).toBe(1);
+});
+
+it("reads nothing once the phone session has ended", async () => {
+  const record = await held();
+  expect(await record()).toBe("unknown");
+  await vi.waitFor(() => expect(calls("receipt")).toBe(1));
+  life.abort();
+  rereadStop("run1");
+  await settle();
+  expect(calls("receipt")).toBe(1);
+  expect(stopOutcome(owner, "run1")).toBe("unknown");
+});
+
+it("reads nothing after a refusal: that attempt has no record", async () => {
+  const record = await held();
+  reply({ error: "no" }, 403);
+  expect(await record()).toBe("failed");
+  rereadStop("run1");
+  await settle();
+  expect(calls("receipt")).toBe(0);
+});
+
+it("a second press on a used Stop cannot replace the saved outcome", async () => {
+  const record = await held();
+  replySaved();
+  expect(await record()).toBe("recorded");
+  expect(await record()).toBe("failed");
+  expect(stopOutcome(owner, "run1")).toBe("recorded");
+});
+
+it("shows outcomes only to the sign-in that made them", () => {
+  const newer = { ...owner, userId: "u9", generation: 90 };
+  noteStop({ ...owner, generation: 80 }, "run1", "recorded");
+  expect(stopOutcome({ ...owner, generation: 80, token: "rotated" }, "run1")).toBe("recorded");
+  expect(stopOutcome({ ...owner, generation: 80 }, "run2")).toBeNull();
+  for (const other of [newer, { ...owner, generation: 81 }, { ...owner, generation: 80, tenantId: "t2" }, { ...owner, generation: 80, token: null }])
+    expect(stopOutcome(other, "run1")).toBeNull();
+  noteStop(newer, "run7", "signing");
+  noteStop({ ...owner, generation: 80 }, "run1", "unknown"); // late answer of the earlier sign-in
+  expect(stopOutcome(newer, "run7")).toBe("signing");
+  expect(stopOutcome(newer, "run1")).toBeNull();
+  expect(stopOutcome({ ...owner, generation: 80 }, "run1")).toBeNull();
 });
 
 it.each(SUPPORTED_LOCALES)("has its own complete copy in %s", locale => {
@@ -221,7 +333,7 @@ it.each([[false, true], [null, false]])("after a native %s on Stop the key and s
     const next = heldStop("run1", owner, session);
     if (!kept) return expect(next).toBeNull();
     // The next Stop the person confirms can still be signed and saved, once.
-    reply({ recorded: true, receipt: receipt() });
+    replySaved();
     expect(await next!()).toBe("recorded");
     expect(bridge.signStop.mock.calls[0][1]).not.toBe(bridge.signStop.mock.calls[1][1]);
     expect(heldStop("run1", owner, session)).toBeNull();

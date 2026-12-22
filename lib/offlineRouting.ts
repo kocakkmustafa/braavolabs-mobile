@@ -64,6 +64,7 @@ const INFRA_MUTATIONS = new Set([
   // Signed record of a Stop request; the Stop itself is infra too (below).
   "POST /paired-stops/v1/review",
   "POST /paired-stops/v1/record",
+  "POST /paired-stops/v1/receipt", // Read only. Keep the ids out of the URL.
 ]);
 
 // Company IDs occupy one literal segment. Reject URL-reinterpretable segments

@@ -173,6 +173,15 @@ describe("execution grant link", () => {
     expect(shown).toMatchObject({ executionGrant: true, toolName: EXECUTION_TOOL, runId: approvalRunId, input: { effect } });
     expect(shown.reviewOnly).toBeUndefined();
   });
+  it("takes only the relay session that the signed bytes name", async () => {
+    for (const [relaySessionId, shown] of [["relay_1", true], ["relay_2", false]] as const) {
+      replies({ ...recipient }, { ...await grant(), relaySessionId }, { ...recipient });
+      const change = await readPairedChange(pairedId, owner, api, phone(), () => true, digest);
+      if (shown) expect(change?.delivery).toMatchObject({ runId: approvalRunId, relaySessionId });
+      else expect(change).toBeNull();
+      send.mockReset();
+    }
+  });
   it("refuses an execution grant on a pr16_ review run", async () => {
     const runId = "pr16_" + actionId;
     const value = await grant(EXECUTION_TOOL, input(), runId);
