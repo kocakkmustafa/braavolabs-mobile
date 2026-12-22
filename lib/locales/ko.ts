@@ -295,6 +295,8 @@ const messages: Record<string, string> = {
   "pair.phoneVerify": "승인 알림을 위한 비밀번호 확인",
   "pair.phoneActive": "휴대전화 세션은 최대 5분 동안 유효합니다. 별도로 페어링해야 합니다.",
   "pair.reviewOnly": "검토 결과만 기록됩니다. 작업은 실행되지 않습니다.",
+  "pair.siteOnce": "컴퓨터의 에이전트가 {site}을(를) 한 번 읽으려고 합니다.",
+  "pair.siteTask": "컴퓨터의 에이전트가 이 작업이 끝날 때까지(최대 24시간) {site}의 페이지를 읽으려고 합니다. 컴퓨터에서 언제든지 종료할 수 있습니다.",
   "pair.enroll": "컴퓨터에서 승인했습니다. 휴대폰 등록",
   "pair.enrolled": "이 세션에 휴대폰이 등록되었습니다",
   "pair.prepare": "보안 전화 키 준비",

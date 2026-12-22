@@ -295,6 +295,8 @@ const ptBR: Record<string, string> = {
   "pair.phoneVerify": "Verificar senha para notificações de aprovação",
   "pair.phoneActive": "Sessão do telefone ativa por até 5 minutos. Ainda é necessário parear.",
   "pair.reviewOnly": "Apenas sua decisão será registrada. Nenhuma ação será executada.",
+  "pair.siteOnce": "Um agente no seu computador pede para ler {site} uma única vez.",
+  "pair.siteTask": "Um agente no seu computador pede para ler páginas de {site} até o fim desta tarefa, no máximo 24 horas. Você pode encerrar isso no computador a qualquer momento.",
   "pair.enroll": "Aprovei no computador. Registrar telefone",
   "pair.enrolled": "Telefone registrado para esta sessão",
   "pair.prepare": "Preparar chave segura do telefone",

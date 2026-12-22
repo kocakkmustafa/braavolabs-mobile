@@ -44,7 +44,7 @@ vi.mock("./approvalRecipient", async importOriginal => ({
 vi.mock("./api", () => ({ api: {} }));
 vi.mock("./useDisclosureLink", () => ({ useDisclosureLink: () => ({ isCurrentVisit: () => true }) }));
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
-vi.mock("./i18n", () => ({ getLocale: () => "en", useT: () => (k: string) => k }));
+vi.mock("./i18n", () => ({ getLocale: () => "en", useT: () => (k: string) => k, t: (k: string, v?: { site?: string }) => (v?.site ? `${k} ${v.site}` : k) }));
 vi.mock("../app/(tabs)/approvals", () => ({ ApprovalCard: "ApprovalCard" }));
 vi.mock("../components/Button", () => ({ Button: "Button" }));
 vi.mock("../components/BackHeader", () => ({ BackHeader: "BackHeader" }));
@@ -224,6 +224,7 @@ it("asks for a site permission in words and drops them with the decision", async
   try {
     await Promise.resolve();
     const [notice, approve] = render(1).props.children;
+    expect(notice.props.children).toContain("pair.siteTask");
     expect(notice.props.children).toContain("https://example.org");
     expect(notice.props.children).not.toContain("pair.reviewOnly");
     await approve.props.onPress();
