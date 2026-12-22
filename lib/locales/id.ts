@@ -14,6 +14,7 @@ const messages: Record<string, string> = {
   "digest.hint": "Ringkasan berjalan paling banyak sekali sehari dan berhenti di batas biayanya.",
   "digest.save": "Simpan",
   "digest.readOnly": "Hanya pemilik atau admin yang dapat mengubah ringkasan.",
+  "digest.roleUnread": "Peran Anda tidak dapat dibaca, jadi kontrol disembunyikan.",
   "digest.err.tooFrequent": "Tugas ini berjalan lebih dari sekali sehari. Ringkasan memerlukan jadwal dengan satu waktu per hari.",
   "digest.err.ceiling": "Batas biaya hilang atau tidak diizinkan. Masukkan jumlah atau kosongkan.",
   "digest.err.managerLock": "Ringkasan dengan batas biaya tidak dapat memakai agen manajer selama kunci pengeluaran nonaktif.",

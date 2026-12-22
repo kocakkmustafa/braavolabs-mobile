@@ -146,3 +146,8 @@ export async function saveDigest(port: DigestPort, pipelineId: string, ask: Dige
   if (state === null) return { kind: "unsure", reason: "readback", state: null };
   return stateMatches(state, ask) ? { kind: "saved", state } : { kind: "unsure", reason: "differs", state };
 }
+
+/** A read that started at or before the end of the last save may predate it; only later reads are trusted. */
+export function isStaleRead(readStartedAt: number, lastSaveEnd: number): boolean {
+  return !(readStartedAt > lastSaveEnd);
+}

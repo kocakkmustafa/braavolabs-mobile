@@ -14,6 +14,7 @@ const messages: Record<string, string> = {
   "digest.hint": "Podsumowanie uruchamia się najwyżej raz dziennie i zatrzymuje się na limicie kosztów.",
   "digest.save": "Zapisz",
   "digest.readOnly": "Podsumowanie może zmienić tylko właściciel lub administrator.",
+  "digest.roleUnread": "Nie można odczytać Twojej roli, więc elementy sterujące są ukryte.",
   "digest.err.tooFrequent": "To zadanie uruchamia się częściej niż raz dziennie. Podsumowanie wymaga harmonogramu z jedną porą dnia.",
   "digest.err.ceiling": "Brakuje limitu kosztów lub jest niedozwolony. Wpisz kwotę lub zostaw puste.",
   "digest.err.managerLock": "Podsumowanie z limitem kosztów nie może używać agenta menedżera, gdy blokada wydatków jest wyłączona.",

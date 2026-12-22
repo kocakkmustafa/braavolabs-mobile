@@ -6,7 +6,7 @@ import { currency } from "./format";
 
 const KEYS = [
   "title", "stateOff", "stateOnNoLimit", "stateOnLimit", "stateUnreadable", "saved", "toggle", "limitLabel", "limitInvalid", "hint",
-  "save", "readOnly", "err.tooFrequent", "err.ceiling", "err.managerLock", "err.forbidden", "err.notScheduled", "err.playbook",
+  "save", "readOnly", "roleUnread", "err.tooFrequent", "err.ceiling", "err.managerLock", "err.forbidden", "err.notScheduled", "err.playbook",
   "err.busy", "err.notFound", "err.generic", "err.unsure", "err.unsureNoRead",
 ].map((k) => `digest.${k}`);
 

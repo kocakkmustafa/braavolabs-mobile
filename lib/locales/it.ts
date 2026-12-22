@@ -14,6 +14,7 @@ const messages: Record<string, string> = {
   "digest.hint": "Un riepilogo viene eseguito al massimo una volta al giorno e si ferma al limite di costo.",
   "digest.save": "Salva",
   "digest.readOnly": "Solo un proprietario o un amministratore può modificare il riepilogo.",
+  "digest.roleUnread": "Non è stato possibile leggere il tuo ruolo, quindi i controlli sono nascosti.",
   "digest.err.tooFrequent": "Questo lavoro viene eseguito più di una volta al giorno. Un riepilogo richiede una pianificazione con un solo orario al giorno.",
   "digest.err.ceiling": "Il limite di costo manca o non è consentito. Inserisci un importo o lascia vuoto.",
   "digest.err.managerLock": "Un riepilogo con limite di costo non può usare un agente manager finché il blocco della spesa è disattivato.",

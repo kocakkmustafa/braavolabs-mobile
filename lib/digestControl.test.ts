@@ -120,3 +120,14 @@ describe("saveDigest", () => {
     expect(p.calls).toEqual(["patch"]);
   });
 });
+
+import { isStaleRead } from "./digestControl";
+describe("refresh order against a save", () => {
+  it("a refresh that started before the save ended is refused, a later one is taken", () => {
+    const saveEnd = 1000;
+    expect(isStaleRead(900, saveEnd)).toBe(true);   // read old config, arrives after the read-back
+    expect(isStaleRead(1000, saveEnd)).toBe(true);  // same millisecond: not trusted
+    expect(isStaleRead(1001, saveEnd)).toBe(false);
+    expect(isStaleRead(5, 0)).toBe(false);          // no save yet
+  });
+});

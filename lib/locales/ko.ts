@@ -14,6 +14,7 @@ const messages: Record<string, string> = {
   "digest.hint": "요약은 하루에 한 번까지만 실행되며 비용 한도에서 멈춥니다.",
   "digest.save": "저장",
   "digest.readOnly": "요약은 소유자 또는 관리자만 변경할 수 있습니다.",
+  "digest.roleUnread": "역할을 읽을 수 없어 조작이 숨겨졌습니다.",
   "digest.err.tooFrequent": "이 작업은 하루에 여러 번 실행됩니다. 요약에는 하루 한 번의 시각으로 된 일정이 필요합니다.",
   "digest.err.ceiling": "비용 한도가 없거나 허용되지 않습니다. 금액을 입력하거나 비워 두세요.",
   "digest.err.managerLock": "지출 잠금이 꺼져 있는 동안에는 비용 한도가 있는 요약이 관리자 에이전트를 사용할 수 없습니다.",

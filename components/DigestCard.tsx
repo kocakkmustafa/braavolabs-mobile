@@ -5,7 +5,7 @@ import { useT } from "../lib/i18n";
 import { currency } from "../lib/format";
 import { useTheme } from "../lib/useTheme";
 import {
-  canEditDigest, parseCeilingInput, readDigestState, saveDigest, type DigestState, type SaveResult,
+  canEditDigest, isStaleRead, parseCeilingInput, readDigestState, saveDigest, type DigestState, type SaveResult,
 } from "../lib/digestControl";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
@@ -16,11 +16,11 @@ import { Toggle } from "./Toggle";
  * else only the state. What is shown after a save is what the server reads back, not what was typed.
  * A server without the route (404) hides the control.
  */
-export function DigestCard({ pipeline, token }: { pipeline: Pipeline; token: string }) {
+export function DigestCard({ pipeline, token, readStartedAt }: { pipeline: Pipeline; token: string; /** When the read that produced `pipeline` was started (ms). */ readStartedAt: number }) {
   const { colors } = useTheme();
   const t = useT();
   const [state, setState] = useState<DigestState>(() => readDigestState(pipeline));
-  const [role, setRole] = useState<string | null>(null);
+  const [role, setRole] = useState<string | null | undefined>(undefined); // undefined = loading, null = could not be read
   const [enabled, setEnabled] = useState(state.kind === "on");
   const [text, setText] = useState(state.kind === "on" && state.maxCostUsd !== null ? String(state.maxCostUsd) : "");
   const [busy, setBusy] = useState(false);
@@ -28,6 +28,7 @@ export function DigestCard({ pipeline, token }: { pipeline: Pipeline; token: str
   const [hidden, setHidden] = useState(false);
   const alive = useRef(true);
   const inFlight = useRef(false);
+  const lastSaveEnd = useRef(0);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     let live = true;
@@ -41,11 +42,13 @@ export function DigestCard({ pipeline, token }: { pipeline: Pipeline; token: str
   useEffect(() => {
     // A refresh that lands while a save is running is ignored: the save ends with its own server read.
     if (inFlight.current) return;
+    // A read that started before the last save ended may carry the old value: never let it overwrite the read-back.
+    if (isStaleRead(readStartedAt, lastSaveEnd.current)) return;
     const next = readDigestState({ config });
     setNotice(null);
     setState(next); setEnabled(next.kind === "on");
     setText(next.kind === "on" && next.maxCostUsd !== null ? String(next.maxCostUsd) : "");
-  }, [config]);
+  }, [config, readStartedAt]);
 
   const adopt = useCallback((next: DigestState) => {
     setState(next);
@@ -54,7 +57,10 @@ export function DigestCard({ pipeline, token }: { pipeline: Pipeline; token: str
   }, []);
 
   if (hidden || state.kind === "unknown") return null;
-  const editable = canEditDigest(role) && (pipeline.trigger ?? "").toUpperCase() === "SCHEDULED";
+  const scheduled = (pipeline.trigger ?? "").toUpperCase() === "SCHEDULED";
+  // Only a scheduled job can be a digest: no card on one that is not (and is not marked), a plain note on a marked one.
+  if (!scheduled && state.kind !== "on") return null;
+  const editable = canEditDigest(role) && scheduled;
 
   const describe = (s: DigestState): string => {
     if (s.kind === "off") return t("digest.stateOff");
@@ -75,6 +81,7 @@ export function DigestCard({ pipeline, token }: { pipeline: Pipeline; token: str
       pipeline.id, { enabled, maxCostUsd: ceiling },
     );
     inFlight.current = false;
+    lastSaveEnd.current = Date.now();
     if (!alive.current) return;
     setBusy(false);
     if (result.kind === "noRoute") { setHidden(true); return; }
@@ -109,7 +116,9 @@ export function DigestCard({ pipeline, token }: { pipeline: Pipeline; token: str
           <Button onPress={onSave} loading={busy} disabled={busy}>{t("digest.save")}</Button>
         </View>
       ) : (
-        <Text style={{ color: colors.textFaint, fontSize: 11, lineHeight: 16 }}>{t("digest.readOnly")}</Text>
+        <Text style={{ color: colors.textFaint, fontSize: 11, lineHeight: 16 }}>
+          {!scheduled ? t("digest.err.notScheduled") : role === undefined ? "" : role === null ? t("digest.roleUnread") : t("digest.readOnly")}
+        </Text>
       )}
       {notice ? <Text accessibilityRole="alert" style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18 }}>{notice}</Text> : null}
     </GlassCard>

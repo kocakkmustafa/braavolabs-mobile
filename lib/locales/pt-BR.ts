@@ -14,6 +14,7 @@ const ptBR: Record<string, string> = {
   "digest.hint": "Um resumo roda no máximo uma vez por dia e para no limite de custo.",
   "digest.save": "Salvar",
   "digest.readOnly": "Somente um proprietário ou administrador pode alterar o resumo.",
+  "digest.roleUnread": "Não foi possível ler seu papel, então os controles estão ocultos.",
   "digest.err.tooFrequent": "Esta tarefa roda mais de uma vez por dia. Um resumo precisa de um agendamento com um único horário do dia.",
   "digest.err.ceiling": "O limite de custo está faltando ou não é permitido. Informe um valor ou deixe vazio.",
   "digest.err.managerLock": "Um resumo com limite de custo não pode usar um agente gerente enquanto o bloqueio de gastos está desligado.",

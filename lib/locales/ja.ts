@@ -14,6 +14,7 @@ const ja: Record<string, string> = {
   "digest.hint": "ダイジェストは1日1回までで、コスト上限で停止します。",
   "digest.save": "保存",
   "digest.readOnly": "ダイジェストを変更できるのはオーナーまたは管理者のみです。",
+  "digest.roleUnread": "ロールを読み取れなかったため、操作は非表示です。",
   "digest.err.tooFrequent": "このジョブは1日に複数回実行されます。ダイジェストには1日1回の時刻のスケジュールが必要です。",
   "digest.err.ceiling": "コスト上限がないか、許可されていません。金額を入力するか空欄にしてください。",
   "digest.err.managerLock": "支出ロックがオフの間は、コスト上限付きのダイジェストでマネージャーエージェントは使えません。",

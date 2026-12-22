@@ -90,6 +90,8 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
   // Stopping existing work does not generate AI output. Keep this available
   // while new AI requests are blocked; no per-request cloud override is needed.
   if (m === "POST" && /^\/runs\/[^\s/?#\\%]+\/stop$/.test(p)) return "infra";
+  // SOH-09 d: switching a digest on or off and setting its cost limit generates nothing. This route and method only.
+  if (m === "PATCH" && /^\/pipelines\/[^\s/?#\\%]+\/digest$/.test(p)) return "infra";
   // Existing API contract: GET/HEAD are reads. Known AI paths above still win.
   return m === "GET" || m === "HEAD" ? "infra" : "unknown-write";
 }

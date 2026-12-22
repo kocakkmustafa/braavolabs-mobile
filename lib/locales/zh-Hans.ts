@@ -14,6 +14,7 @@ const messages: Record<string, string> = {
   "digest.hint": "摘要每天最多运行一次，并在达到成本上限时停止。",
   "digest.save": "保存",
   "digest.readOnly": "只有所有者或管理员可以更改摘要。",
+  "digest.roleUnread": "无法读取你的角色，因此已隐藏控制项。",
   "digest.err.tooFrequent": "此任务每天运行不止一次。摘要需要每天只有一个时间点的计划。",
   "digest.err.ceiling": "成本上限缺失或不被允许。请输入金额或留空。",
   "digest.err.managerLock": "支出锁关闭时，设有成本上限的摘要不能使用经理代理。",
