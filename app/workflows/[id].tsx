@@ -313,8 +313,6 @@ function WorkflowDetail({ id }: { id: string }) {
   const [refreshing, setRefreshing] = useState(false);
   const [running, setRunning] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
-  // MOB-06 b: optional per-launch job budget text (USD); parsed strictly when Run is pressed.
-  const [budgetText, setBudgetText] = useState("");
   // Controls staggered step-list animation; flips true after data loads.
   const [stepsVisible, setStepsVisible] = useState(false);
   // Pre-run cost ESTIMATE (D3) — advisory, never blocks Run.
@@ -329,6 +327,8 @@ function WorkflowDetail({ id }: { id: string }) {
   const triggerInFlight = useRef(false);
   // MAL-02: the cost offer awaiting the person's answer (flag RUN_COST_CONSENT_PHONE, OFF).
   const [costOffer, setCostOffer] = useState<Offer | null>(null);
+  // MOB-06 b: optional per-launch job budget text (USD); parsed strictly when Run is pressed.
+  const [budgetText, setBudgetText] = useState("");
   const costAnswer = useRef<((ok: boolean) => void) | null>(null);
   const askCost = (offer: Offer) => new Promise<boolean>((resolve) => {
     costAnswer.current?.(false);

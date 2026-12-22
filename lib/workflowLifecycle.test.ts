@@ -7,7 +7,8 @@ import { SUPPORTED_LOCALES, setLocale, t, errorMessage, type Locale } from "./i1
 import { api as realApi, ApiError, OfflineBlockedError, setApiRefreshHook } from "./api";
 import { withOfflineFallback } from "./offlineFallback";
 import { getCompanyRunBlockKey } from "./companyLifecycle";
-import { acknowledgedRunId, launchBlockKey } from "./templateLaunch";
+import { acknowledgedRunId, launchBlockKey, parseBudgetInput } from "./templateLaunch";
+import { launchCopy } from "./launchBudgetCopy";
 import { createSequence, detailFailure, detailView, showStaleNotice } from "./loadState";
 
 const native = vi.hoisted(() => ({ alert: vi.fn() }));
@@ -59,7 +60,7 @@ function fixture(status: unknown, opts: { locale?: Locale; consent?: string | nu
   const api = { getPipeline: vi.fn(async () => pipeline), pipelineCostEstimate: vi.fn(), triggerRun: vi.fn(async (..._args: Parameters<typeof realApi.triggerRun>) => ({ id: "r" })) };
   const fallback = vi.fn(withOfflineFallback<unknown>);
   const render = runInNewContext(`${compiled}\nWorkflowDetail;`, {
-    exports: {}, Fragment: "Fragment", RUN_COST_CONSENT_PHONE: false, RunCostConsentSheet: "RunCostConsentSheet",
+    exports: {}, Fragment: "Fragment", RUN_COST_CONSENT_PHONE: false, RunCostConsentSheet: "RunCostConsentSheet", LaunchBudgetField: "LaunchBudgetField", parseBudgetInput, launchCopy,
     approveOffer: () => null, buildOffer: () => null, checkApproval: () => "mismatch", limitChanged: () => "same", parseQuoteReply: () => null,
     runCostCopy: (k: string) => k, ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey, createSequence, detailFailure, detailView, showStaleNotice,
     useRef: (v: unknown) => refs[refIndex++] ??= { current: v },
