@@ -121,3 +121,17 @@ describe("SOH-09 d digest setter", () => {
       expect(classifyPath(p, "PATCH", true)).toBe("unknown-write");
   });
 });
+
+describe("MAL-08 limit and agent settings of a company", () => {
+  it("generate nothing, so they are sent with AI requests blocked", () => {
+    expect(classifyPath("/companies/c1/budget", "PATCH", true)).toBe("infra");
+    expect(classifyPath("/companies/c1/agents/a1", "PATCH", true)).toBe("infra");
+  });
+  it("match only these routes and methods", () => {
+    for (const [m, p] of [
+      ["POST", "/companies/c1/budget"], ["PATCH", "/companies/c1/budget/x"], ["PATCH", "/companies/budget/x/y"], ["POST", "/companies/c1/agents"],
+      ["POST", "/companies/c1/agents/compose"], ["PATCH", "/companies/c1/agents/a1/x"], ["PATCH", "/companies/c1/agents/.."],
+      ["PATCH", "/companies/c1/agents"], ["POST", "/companies/c1/resume"], ["POST", "/companies/c1/pause"], ["PATCH", "/companies/c1/model-mode"],
+    ] as const) expect(classifyPath(p, m, true), `${m} ${p}`).toBe("unknown-write");
+  });
+});

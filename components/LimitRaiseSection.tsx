@@ -3,10 +3,10 @@ import { Alert, Text, TextInput, View } from "react-native";
 import { api } from "../lib/api";
 import { useT } from "../lib/i18n";
 import {
-  approve, checkRaiseFresh, consume, parseUsdInput, planRaise, raiseAcknowledged,
+  approve, checkRaiseFresh, consume, isLimitConflict, parseRaiseBudget, parseUsdInput, planRaise, raiseAcknowledged,
   type Approval, type RaisePlan, type RaiseRefusal,
 } from "../lib/limitDecision";
-import { parseBudgetView, type BudgetView } from "../lib/modelAuthority";
+import type { BudgetView } from "../lib/modelAuthority";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
@@ -20,7 +20,16 @@ type Step = { name: "idle" } | { name: "input" } | { name: "review"; plan: Raise
  * a limit check before review and again against a fresh read right before the write. Stopping runs is a separate
  * approval on the run screen; raising never stops, starts or resumes anything. The server decides (billing:budget, audited).
  */
-export function LimitRaiseSection({ token, companyId }: { token: string; companyId: string }) {
+export function LimitRaiseSection({ token, companyId, openRequest = 0, refreshKey = 0, onLimitChanged }: {
+  token: string;
+  companyId: string;
+  /** Grows when another section of the screen asks for a raise: reads the budget again and opens the amount. */
+  openRequest?: number;
+  /** Grows when the screen is refreshed: the budget is read again. */
+  refreshKey?: number;
+  /** Another limit than before is in force: raised here, or found changed by somebody else. */
+  onLimitChanged?: () => void;
+}) {
   const { colors } = useTheme();
   const t = useT();
   const [budget, setBudget] = useState<BudgetView | null | undefined>(undefined);
@@ -29,18 +38,44 @@ export function LimitRaiseSection({ token, companyId }: { token: string; company
   const [message, setMessage] = useState<string | null>(null);
   const approval = useRef<Approval | null>(null);
   const alive = useRef(true);
+  /** One write at a time, also for two presses within one frame. */
+  const writing = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const read = useCallback(async (): Promise<BudgetView | null> => {
-    try { return parseBudgetView(await api.companySummaryRaw(token, companyId), companyId); } catch { return null; }
+    try { return parseRaiseBudget(await api.companySummaryRaw(token, companyId), companyId); } catch { return null; }
   }, [token, companyId]);
 
-  useEffect(() => { read().then(b => { if (alive.current) setBudget(b); }); }, [read]);
+  // A failed read never replaces a known budget here: the check right before a write reads again and fails closed.
+  const reread = useCallback(() => read().then(b => { if (alive.current) setBudget(old => b ?? old ?? null); }), [read]);
+  useEffect(() => { void reread(); }, [reread, refreshKey]);
+
+  useEffect(() => {
+    // Never throws away an amount in review or a write on its way.
+    if (openRequest === 0) return;
+    void reread();
+    setMessage(null);
+    setStep(current => (current.name === "idle" ? { name: "input" } : current));
+  }, [openRequest, reread]);
 
   const refusal = (r: RaiseRefusal) => t(`limitRaise.err.${r}`);
 
   // A limit that is not set has nothing to raise, and an unreadable one is not offered (fail closed).
-  if (budget === undefined || budget === null || budget.limitUsd === null || budget.spentUsd === null) return null;
+  if (budget === undefined || budget === null || budget.limitUsd === null || budget.spentUsd === null) {
+    // Somebody asked for the raise or is in the middle of one: say why it is not there instead of showing nothing.
+    if (budget === undefined || step.name === "idle") return null;
+    return (
+      <View accessibilityLabel={t("limitRaise.title")}>
+        <SectionHead title={t("limitRaise.title")} />
+        <GlassCard style={{ marginBottom: 16, gap: 10 }}>
+          <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 13, lineHeight: 20 }}>
+            {t(budget !== null && budget.limitUsd === null ? "limitRaise.err.no-limit" : "limitRaise.err.unreadable")}
+          </Text>
+          <Button variant="ghost" onPress={() => void reread()}>{t("common.retry")}</Button>
+        </GlassCard>
+      </View>
+    );
+  }
 
   const review = () => {
     const planned = planRaise(companyId, budget, parseUsdInput(text));
@@ -50,22 +85,46 @@ export function LimitRaiseSection({ token, companyId }: { token: string; company
     setStep({ name: "review", plan: planned.plan });
   };
 
+  /**
+   * The limit is no longer the one that was approved: nothing was written. Show the new limit and ask for the amount
+   * again; the old amount and its approval are not carried over.
+   */
+  const askAgain = (fresh: BudgetView | null) => {
+    if (fresh) { setBudget(fresh); onLimitChanged?.(); }
+    approval.current = null;
+    setText("");
+    // Without a limit there is nothing left to raise and the section goes away: say so where it can still be read.
+    if (fresh && fresh.limitUsd === null) {
+      setStep({ name: "idle" });
+      Alert.alert(t("limitRaise.title"), t("limitRaise.err.no-limit"));
+      return;
+    }
+    setStep({ name: "input" });
+    setMessage(fresh && fresh.limitUsd !== null ? t("limitRaise.changedTo", { limit: usd(fresh.limitUsd) }) : t("limitRaise.err.limitChanged"));
+  };
+
   const approveRaise = async (plan: RaisePlan) => {
+    if (writing.current) return;
+    writing.current = true;
+    try { await raise(plan); } finally { writing.current = false; }
+  };
+  const raise = async (plan: RaisePlan) => {
     approval.current = approve(plan);
     setStep({ name: "busy" });
     const fresh = await read();
     if (!alive.current) return;
     const check = checkRaiseFresh(plan, fresh);
+    if (check === "limit-changed" || (fresh && fresh.limitUsd === null)) { askAgain(fresh); return; }
     if (check !== "ok") {
       if (fresh) setBudget(fresh);
       approval.current = null;
       setStep({ name: "input" });
-      setMessage(t(check === "limit-changed" ? "limitRaise.err.limitChanged" : check === "below-spent" ? "limitRaise.err.below-spent" : "limitRaise.err.unreadable"));
+      setMessage(t(check === "below-spent" ? "limitRaise.err.below-spent" : "limitRaise.err.unreadable"));
       return;
     }
     if (!consume(approval.current, plan)) { setStep({ name: "input" }); return; }
     try {
-      const ack = await api.setCompanyLimit(token, companyId, plan.toUsd, { canReplayAfterRefresh: () => alive.current });
+      const ack = await api.setCompanyLimit(token, companyId, plan.toUsd, plan.fromUsd, { canReplayAfterRefresh: () => alive.current });
       if (!alive.current) return;
       if (!raiseAcknowledged(ack, plan)) throw new Error("ack");
       const after = await read();
@@ -74,8 +133,14 @@ export function LimitRaiseSection({ token, companyId }: { token: string; company
       setStep({ name: "idle" });
       setText("");
       setMessage(t("limitRaise.done", { to: usd(plan.toUsd) }));
-    } catch {
+      onLimitChanged?.();
+    } catch (err) {
       if (!alive.current) return;
+      if (isLimitConflict(err)) {
+        const now = await read();
+        if (alive.current) askAgain(now);
+        return;
+      }
       // The write may have landed even though the reply was lost: decide from a fresh read, never from the error.
       const after = await read();
       if (!alive.current) return;
@@ -84,6 +149,7 @@ export function LimitRaiseSection({ token, companyId }: { token: string; company
       if (after && after.limitUsd !== null && Math.round(after.limitUsd * 100) === Math.round(plan.toUsd * 100)) {
         setText("");
         setMessage(t("limitRaise.done", { to: usd(plan.toUsd) }));
+        onLimitChanged?.();
       } else {
         Alert.alert(t("common.error"), t(after ? "limitRaise.failed" : "limitRaise.unverified"));
       }
@@ -107,7 +173,7 @@ export function LimitRaiseSection({ token, companyId }: { token: string; company
               value={text} onChangeText={setText} keyboardType="decimal-pad" autoCorrect={false}
               accessibilityLabel={t("limitRaise.amountLabel")} placeholder={t("limitRaise.amountLabel")}
               placeholderTextColor={colors.textMuted}
-              style={{ color: colors.textPrimary, borderColor: colors.glassBorder, borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 16 }}
+              style={{ color: colors.textPrimary, borderColor: colors.outline, borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 16 }}
             />
             <Button onPress={review}>{t("limitRaise.review")}</Button>
             <Button variant="ghost" onPress={() => { setStep({ name: "idle" }); setMessage(null); }}>{t("common.cancel")}</Button>
