@@ -5,20 +5,26 @@ import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
 const plugin = require('../plugins/withLibraryBuildConfig.cjs');
-const key = 'android.defaults.buildfeatures.buildconfig';
+const base = 'apply plugin: "expo-root-project"\n';
 
-describe('library BuildConfig default for expo-iap', () => {
-  it('adds the property once and keeps other properties', () => {
-    const base = [{ type: 'property', key: 'org.gradle.jvmargs', value: '-Xmx2g' }];
+describe('expo-iap BuildConfig for AGP 9', () => {
+  it('appends one block scoped to expo-iap and keeps the file', () => {
     const result = plugin.applyLibraryBuildConfig(base);
-    expect(result).toContainEqual(base[0]);
-    expect(result.filter((x: { key?: string }) => x.key === key)).toEqual([{ type: 'property', key, value: 'true' }]);
-    expect(plugin.applyLibraryBuildConfig(result)).toEqual(result);
+    expect(result.startsWith(base.trimEnd())).toBe(true);
+    expect(result).toContain("sp.name == 'expo-iap'");
+    expect(result).toContain('sp.android.buildFeatures.buildConfig = true');
+    expect(result).not.toContain('android.defaults.buildfeatures');
   });
 
-  it('replaces a conflicting value', () => {
-    const result = plugin.applyLibraryBuildConfig([{ type: 'property', key, value: 'false' }]);
-    expect(result).toEqual([{ type: 'property', key, value: 'true' }]);
+  it('is deterministic across repeated prebuilds', () => {
+    const once = plugin.applyLibraryBuildConfig(base);
+    expect(plugin.applyLibraryBuildConfig(once)).toBe(once);
+  });
+
+  it('rejects malformed or duplicate markers', () => {
+    const once = plugin.applyLibraryBuildConfig(base);
+    expect(() => plugin.applyLibraryBuildConfig(once + once)).toThrow('markers');
+    expect(() => plugin.applyLibraryBuildConfig(once.replace('// @generated end', '// end'))).toThrow('markers');
   });
 
   it('is registered once, and Android compileSdk matches Expo 58 (37)', () => {

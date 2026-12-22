@@ -1,6 +1,12 @@
 # Dependency compatibility patches
 
-Only one patch remains after the Expo SDK 58 / React Native 0.88 upgrade (BRA-103).
+Two patches remain after the Expo SDK 58 / React Native 0.88 upgrade (BRA-103).
+
+`expo-speech-recognition@3.1.3.patch` (MOB-BUILD): Expo modules core 58 changed
+`Promise.resolver` to a JavaScriptValue closure, so the iOS module no longer compiled
+(`ExpoSpeechRecognitionModule.swift`, six permission calls). The patch passes
+`promise.legacyResolver`, the documented bridge for `EXPromiseResolveBlock`. Remove it
+when expo-speech-recognition is upgraded to a release built for SDK 58 (58.x exists).
 
 `postcss-selector-parser@7.1.6.patch` computes the keyframes-percentage test once per
 word instead of once per class marker, which keeps digit-prefixed flat selectors

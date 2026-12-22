@@ -1,17 +1,41 @@
-const { withGradleProperties } = require('expo/config-plugins');
+const { withProjectBuildGradle } = require('expo/config-plugins');
 
-// AGP 9 no longer generates BuildConfig for library modules by default, but
-// expo-iap 4.x (ExpoIapLog.kt) still reads BuildConfig.DEBUG. Restore the old default.
-const KEY = 'android.defaults.buildfeatures.buildconfig';
+// AGP 9 no longer generates BuildConfig for library modules by default and rejects the
+// old global default property, but expo-iap 4.x (ExpoIapLog.kt) still reads
+// BuildConfig.DEBUG. Enable BuildConfig for that one library only.
+const BEGIN = '// @generated begin braavo-expo-iap-buildconfig';
+const END = '// @generated end braavo-expo-iap-buildconfig';
+const BLOCK = `${BEGIN}
+subprojects { sp ->
+  if (sp.name == 'expo-iap') {
+    sp.plugins.withId('com.android.library') {
+      sp.android.buildFeatures.buildConfig = true
+    }
+  }
+}
+${END}`;
 
-function applyLibraryBuildConfig(properties) {
-  const rest = properties.filter((item) => !(item.type === 'property' && item.key === KEY));
-  return [...rest, { type: 'property', key: KEY, value: 'true' }];
+function applyLibraryBuildConfig(contents) {
+  const begins = contents.split(BEGIN).length - 1;
+  const ends = contents.split(END).length - 1;
+  if (begins !== ends || begins > 1) {
+    throw new Error('expo-iap BuildConfig block has malformed or duplicate markers.');
+  }
+  if (begins === 1) {
+    const start = contents.indexOf(BEGIN);
+    const stop = contents.indexOf(END);
+    if (stop < start) throw new Error('expo-iap BuildConfig block has malformed or duplicate markers.');
+    return contents.slice(0, start) + BLOCK + contents.slice(stop + END.length);
+  }
+  return `${contents.replace(/\s*$/, '')}\n\n${BLOCK}\n`;
 }
 
 function withLibraryBuildConfig(config) {
-  return withGradleProperties(config, (mod) => {
-    mod.modResults = applyLibraryBuildConfig(mod.modResults);
+  return withProjectBuildGradle(config, (mod) => {
+    if (mod.modResults.language !== 'groovy') {
+      throw new Error('expo-iap BuildConfig fix requires the Groovy root build.gradle.');
+    }
+    mod.modResults.contents = applyLibraryBuildConfig(mod.modResults.contents);
     return mod;
   });
 }
