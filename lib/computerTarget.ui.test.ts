@@ -315,8 +315,11 @@ describe("everything else stays as it was", () => {
     expect(says("codeTask.title")).toBe(true);
     choose("Laptop", "bbbbbbbbbbbb");
     server.computerTask = false;
+    ui.spoken.length = 0;
     await run();
     expect(says("codeTask.changed")).toBe(true);
+    // Heard as well, although the workflow is no longer a computer task.
+    expect(ui.spoken).toContain(t("codeTask.changed"));
     expect(starts()).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Platform, Text, TextInput, View } from "react-native";
+import { I18nManager, Platform, Text, TextInput, View } from "react-native";
 import { announceCommand } from "../lib/announceCommand";
 import { LTR_TEXT } from "../lib/bidi";
 import { computerRows } from "../lib/codeTaskChoice";
@@ -24,8 +24,8 @@ export function ComputerTargetSection({ target, disabled }: { target: ComputerTa
       {work ? (
         <View style={{ gap: 6, marginBottom: 12 }}>
           <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 13 }}>{t("codeTask.workTitle")}</Text>
-          {/* Whole, never cut: this is what the start agrees to. */}
-          <Text selectable style={{ ...LTR_TEXT, textAlign: "left", color: colors.textSecondary, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 12, lineHeight: 18 }}>{work.text}</Text>
+          {/* Whole, never cut: this is what the start agrees to. React Native swaps left and right in a right-to-left layout. */}
+          <Text selectable style={{ ...LTR_TEXT, textAlign: I18nManager.isRTL ? "right" : "left", color: colors.textSecondary, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 12, lineHeight: 18 }}>{work.text}</Text>
         </View>
       ) : null}
       <CodeTaskPicker computers={computers} choice={choice} onChange={setChoice} disabled={disabled} />
@@ -81,7 +81,7 @@ function ComputerNameForm({ computerId, shortId, rename, disabled }: {
         placeholderTextColor={colors.textMuted}
         style={{ color: colors.textPrimary, borderColor: problem ? colors.warning : colors.outline, borderWidth: 1, borderRadius: 10, minHeight: 48, padding: 10, fontSize: 16 }}
       />
-      {problem ? <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{t(`codeTask.${problem}`)}</Text> : null}
+      {problem ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{t(`codeTask.${problem}`)}</Text> : null}
       <Button variant="ghost" onPress={() => { void save(); }} loading={busy} disabled={disabled || !text.trim()}>{t("codeTask.nameSave")}</Button>
     </View>
   );

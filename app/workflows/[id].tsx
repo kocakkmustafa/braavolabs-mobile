@@ -23,7 +23,7 @@ import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
 import { acknowledgedRunId, launchBlockKey, parseBudgetInput } from "../../lib/templateLaunch";
 import { LaunchBudgetField } from "../../components/LaunchBudgetField";
 import { ComputerTargetSection } from "../../components/ComputerTargetSection";
-import { blockKey as targetBlockKey, isComputerTask, refusalKey, taskWork } from "../../lib/computerTarget";
+import { blockKey as targetBlockKey, computerTargetEnabled, isComputerTask, refusalKey, taskWork } from "../../lib/computerTarget";
 import { useComputerTarget } from "../../lib/useComputerTarget";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
 import { approveOffer, buildOffer, checkApproval, limitChanged, parseQuoteReply, type Offer } from "../../lib/runCostConsent";
@@ -408,8 +408,10 @@ function WorkflowDetail({ id }: { id: string }) {
   // KOD-02: which computer, for a workflow the server calls a computer task (EXPO_PUBLIC_COMPUTER_TARGET, OFF).
   const target = useComputerTarget(pipeline, token);
   const reloadTarget = target.reload;
-  // What stopped a start on a computer is read out: it stands below the button, away from the reader's place (iOS has no live region).
-  const speakFeedback = target.active && Platform.OS === "ios";
+  // What stopped a start is read out: it stands below the button, away from the reader's place. iOS has no live region. Asked of the
+  // switch, not of the workflow: "this is no longer a computer task" must be heard too.
+  const speaks = computerTargetEnabled();
+  const speakFeedback = speaks && Platform.OS === "ios";
   useEffect(() => { if (speakFeedback && feedback) announceCommand(feedback); }, [speakFeedback, feedback]);
 
   const onRefresh = useCallback(async () => {
@@ -701,7 +703,7 @@ function WorkflowDetail({ id }: { id: string }) {
                 </Text>
               </GlassCard>
             )}
-            {target.active ? <ComputerTargetSection target={{ ...target, setChoice: (next) => { target.setChoice(next); setFeedback((f) => (f === t("codeTask.chooseFirst") || f === t("codeTask.gone") ? null : f)); } }} disabled={running || runBlockKey !== null} /> : null}
+            {target.active ? <ComputerTargetSection target={{ ...target, setChoice: (next) => { target.setChoice(next); setFeedback((f) => (["codeTask.chooseFirst", "codeTask.gone", "codeTask.listUnavailable"].some((key) => f === t(key)) ? null : f)); } }} disabled={running || runBlockKey !== null} /> : null}
             <LaunchBudgetField value={budgetText} onChange={(text) => { setBudgetText(text); setFeedback((f) => (f === t("launch.budgetInvalid") ? null : f)); }} editable={!running && runBlockKey === null} />
             <Button
               onPress={handleRun}
@@ -730,6 +732,7 @@ function WorkflowDetail({ id }: { id: string }) {
               >
                 <Icon name="info" size={18} color={colors.primary} />
                 <Text
+                  accessibilityLiveRegion={speaks ? "polite" : undefined}
                   style={{
                     flex: 1,
                     fontSize: 12,
