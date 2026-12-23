@@ -50,6 +50,7 @@ const INFRA_MUTATIONS = new Set([
   "POST /auth/github/mobile",
   "POST /auth/refresh",
   "POST /auth/logout",
+  "POST /auth/pairing-session", // The password step of a phone session.
   "POST /devices/push-token",
   "DELETE /devices/push-token",
   "DELETE /devices/push-session",

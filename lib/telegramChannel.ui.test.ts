@@ -248,6 +248,62 @@ describe("when a part fails or comes late", () => {
   });
 });
 
+describe("after the second review", () => {
+  const plan1 = async () => {
+    await signIn();
+    screen.press(c("review"));
+    await screen.settle();
+  };
+  it("an answer that was seen does not come back on the next visit", async () => {
+    await plan1();
+    screen.press(c("confirm"));
+    await screen.settle();
+    expect(screen.texts()).toContain(c("started"));
+    screen.unmount();
+    screen = mountScreen(() => createElement(TelegramScreen));
+    await screen.settle();
+    expect(screen.texts()).not.toContain(c("started"));
+  });
+  it("a plan stays open when the list is read again", async () => {
+    await plan1();
+    front("active");
+    await screen.settle();
+    expect(screen.button(c("confirm"))).toBeDefined();
+    expect(sent("/jobs/plan")).toHaveLength(1);
+  });
+  it("a reading that works does not remove what another request said", async () => {
+    await signIn();
+    linkAnswer = () => reply({ error: "one_company_required" }, 409);
+    screen.press(c("getCode"));
+    front("active");
+    await screen.settle();
+    expect(screen.texts()).toContain(c("err.company"));
+  });
+  it("an access token that ran out asks for the password again and sends no second yes", async () => {
+    await plan1();
+    let renewed = false;
+    const plain = globalThis.fetch as unknown as (url: string, init?: any) => Promise<unknown>;
+    vi.stubGlobal("fetch", async (url: string, init: any = {}) => {
+      if (String(url).endsWith("/auth/refresh")) {
+        renewed = true;
+        return reply({ token: "renewed-A", refreshToken: randomUUID() });
+      }
+      if (!renewed) {
+        requests.push({ path: String(url).replace(/^.*\/api\/v1/, ""), method: init.method ?? "GET", body: undefined, headers: new Headers(init.headers) });
+        return reply({ error: "Unauthorized" }, 401);
+      }
+      return plain(url, init);
+    });
+    useAppStore.setState({ refreshToken: randomUUID() });
+    screen.press(c("confirm"));
+    await screen.settle();
+    await screen.settle();
+    expect(screen.texts()).toContain(c("err.password"));
+    expect(screen.texts()).toContain(c("verify"));
+    expect(sent("/telegram/v1/confirm")).toHaveLength(1);
+  });
+});
+
 describe("jobs", () => {
   it("starts only after the plan was shown and confirmed, bound to that message and plan", async () => {
     await signIn();

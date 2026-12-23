@@ -50,25 +50,26 @@ export function TelegramPanel({ generation }: { generation: number }) {
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [shown, setShown] = useState<{ job: WaitingJob; plan: JobPlan | null } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; error: boolean; reading?: boolean } | null>(null);
   /** One number per visit of the screen: a late answer for an earlier one is dropped. */
   const visit = useRef(0);
   const sending = useRef(false);
   /** A refresh was asked for while another request ran: it follows that one. */
   const again = useRef(false);
+  const focused = useRef(false);
   const stored = useSyncExternalStore(watchOutcome, readOutcome, readOutcome);
   const outcome = stored?.generation === generation ? stored : null;
 
   const faultText = (fault: TelegramFault) => fault === "blocked" ? t("chat.errOfflineBlocked") : telegramCopy(`err.${fault}`);
   const outcomeText = outcome && (outcome.fault ? faultText(outcome.fault) : telegramCopy("started"));
-  const say = (text: string, error = false) => {
-    setNotice({ text, error });
+  const say = (text: string, error = false, reading = false) => {
+    setNotice({ text, error, reading });
     // Android reads the live region below.
     if (Platform.OS === "ios") announceCommand(text);
   };
 
   /** One request at a time. `done` and `failed` run only while this visit and sign-in are still current. */
-  async function run<T>(work: (owner: AuthSessionSnapshot, current: () => boolean) => Promise<T>, done: (value: T) => void, failed?: () => void, quiet = false) {
+  async function run<T>(work: (owner: AuthSessionSnapshot, current: () => boolean) => Promise<T>, done: (value: T) => void, failed?: () => void, reading = false, quiet = false) {
     const owner = getAuthSessionSnapshot();
     if (sending.current || !owner.token || owner.generation !== generation) return;
     const mine = visit.current;
@@ -81,7 +82,7 @@ export function TelegramPanel({ generation }: { generation: number }) {
       if (current()) done(value);
     } catch (e) {
       if (current()) {
-        say(faultText(e instanceof TelegramError ? e.code : "failed"), true);
+        say(faultText(e instanceof TelegramError ? e.code : "failed"), true, reading);
         failed?.();
       }
     } finally {
@@ -94,6 +95,7 @@ export function TelegramPanel({ generation }: { generation: number }) {
     }
   }
 
+  const heard = useRef(outcome);
   /** `quiet`: not asked for by a tap, so what the screen says now stays. */
   const refresh = (quiet: boolean) => {
     if (sending.current) { again.current = true; return; }
@@ -110,13 +112,15 @@ export function TelegramPanel({ generation }: { generation: number }) {
       catch (e) { if (!phone.active()) return null; throw e; }
     }, value => {
       setWaiting(value);
-      setNotice(n => n?.error ? null : n);
-    }, () => setWaiting(null), quiet);
+      // Reading works again. What another request said stays: it may not have been seen yet.
+      setNotice(n => n?.reading ? null : n);
+    }, () => setWaiting(null), true, quiet);
   };
 
   const refreshRef = useRef(() => refresh(true));
-  refreshRef.current = () => refresh(true);
+  refreshRef.current = () => { if (focused.current) refresh(true); };
   useFocusEffect(useCallback(() => {
+    focused.current = true;
     refreshRef.current();
     const sub = AppState.addEventListener("change", state => {
       // The code links a chat to this account: not in an app-switcher picture. Coming back from Telegram reads again.
@@ -125,6 +129,9 @@ export function TelegramPanel({ generation }: { generation: number }) {
     });
     return () => {
       sub.remove();
+      focused.current = false;
+      // Seen on this visit: it must not stand above the next job.
+      if (heard.current && heard.current === readOutcome()) setOutcome(null);
       visit.current++;
       again.current = false;
       setNotice(null);
@@ -145,11 +152,10 @@ export function TelegramPanel({ generation }: { generation: number }) {
     if (phone) refreshRef.current();
   }, [phone]);
   // The answer to a yes, also when it comes after the person left and came back: said, and the list is read again.
-  const heard = useRef(outcome);
   useEffect(() => {
     if (heard.current === outcome) return;
     heard.current = outcome;
-    if (!outcomeText) return;
+    if (!outcomeText || !focused.current) return;
     if (Platform.OS === "ios") announceCommand(outcomeText);
     setShown(null);
     refreshRef.current();
@@ -176,7 +182,7 @@ export function TelegramPanel({ generation }: { generation: number }) {
   const confirm = (session: PhoneSession, job: WaitingJob, approved: JobPlan) => {
     if (Date.now() >= job.confirmBefore) {
       setShown(null);
-      setWaiting(w => w && { ...w, jobs: w.jobs.filter(j => j !== job) });
+      setWaiting(w => w && { ...w, jobs: w.jobs.filter(j => j.updateId !== job.updateId) });
       say(telegramCopy("err.closed"), true);
       return;
     }
@@ -190,7 +196,7 @@ export function TelegramPanel({ generation }: { generation: number }) {
       if (isAuthSessionCurrent(owner)) setOutcome({ generation, fault });
     }, () => {
       setShown(null);
-      setWaiting(w => w && { ...w, jobs: w.jobs.filter(j => j !== job) });
+      setWaiting(w => w && { ...w, jobs: w.jobs.filter(j => j.updateId !== job.updateId) });
     });
   };
   const decide = (ask: WaitingDecision) => {
@@ -237,7 +243,7 @@ export function TelegramPanel({ generation }: { generation: number }) {
           {waiting.jobs.map(job => (
             <GlassCard key={job.updateId} style={{ gap: 10 }}>
               <Text style={primary}>{shownText(job.message)}</Text>
-              {shown?.job !== job
+              {shown?.job.updateId !== job.updateId
                 ? <Button variant="ghost" disabled={busy} onPress={() => void plan(job)}
                   accessibilityLabel={`${telegramCopy("review")}: ${Array.from(shownText(job.message)).slice(0, 80).join("")}`}>{telegramCopy("review")}</Button>
                 : !shown.plan ? <Text style={muted}>{telegramCopy("notJob")}</Text>

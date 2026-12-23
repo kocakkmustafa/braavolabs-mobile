@@ -44,6 +44,7 @@ const EN: Copy = {
   "err.unavailable": "This is not available for your account right now.",
   "err.closed": "This message is no longer open. If you already confirmed it, look at your runs.",
   "err.unconfirmed": "It is not confirmed that the job started. Look at your runs before you ask again.",
+  "err.password": "This was not done. Enter your password again, then repeat it.",
   "err.failed": "This did not work. Try again.",
 };
 
@@ -83,6 +84,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "Bu özellik şu an hesabın için kullanılamıyor.",
     "err.closed": "Bu mesaj artık açık değil. Daha önce onayladıysan çalışmalarına bak.",
     "err.unconfirmed": "İşin başladığı doğrulanamadı. Yeniden istemeden önce çalışmalarına bak.",
+    "err.password": "Bu yapılmadı. Parolanı yeniden gir, sonra tekrarla.",
     "err.failed": "Bu işlem olmadı. Yeniden dene.",
   },
   "es-419": {
@@ -119,6 +121,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "Esto no está disponible para tu cuenta en este momento.",
     "err.closed": "Este mensaje ya no está abierto. Si ya lo confirmaste, revisa tus ejecuciones.",
     "err.unconfirmed": "No se confirmó que el trabajo haya empezado. Revisa tus ejecuciones antes de pedirlo de nuevo.",
+    "err.password": "Esto no se hizo. Ingresa tu contraseña de nuevo y repítelo.",
     "err.failed": "No funcionó. Inténtalo de nuevo.",
   },
   "pt-BR": {
@@ -155,6 +158,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "Isto não está disponível para sua conta no momento.",
     "err.closed": "Esta mensagem não está mais aberta. Se você já a confirmou, veja suas execuções.",
     "err.unconfirmed": "Não foi confirmado que o trabalho começou. Veja suas execuções antes de pedir de novo.",
+    "err.password": "Isto não foi feito. Digite sua senha novamente e repita.",
     "err.failed": "Não funcionou. Tente de novo.",
   },
   de: {
@@ -191,6 +195,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "Das ist für dein Konto gerade nicht verfügbar.",
     "err.closed": "Diese Nachricht ist nicht mehr offen. Falls du sie schon bestätigt hast, sieh bei deinen Läufen nach.",
     "err.unconfirmed": "Es ist nicht bestätigt, dass der Auftrag gestartet ist. Sieh bei deinen Läufen nach, bevor du erneut fragst.",
+    "err.password": "Das wurde nicht ausgeführt. Gib dein Passwort erneut ein und wiederhole es.",
     "err.failed": "Das hat nicht geklappt. Versuche es erneut.",
   },
   fr: {
@@ -227,6 +232,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "Ceci n'est pas disponible pour votre compte pour le moment.",
     "err.closed": "Ce message n'est plus ouvert. Si vous l'avez déjà confirmé, consultez vos exécutions.",
     "err.unconfirmed": "Le lancement de la tâche n'est pas confirmé. Consultez vos exécutions avant de redemander.",
+    "err.password": "Cela n'a pas été fait. Saisissez à nouveau votre mot de passe, puis recommencez.",
     "err.failed": "Cela n'a pas fonctionné. Réessayez.",
   },
   ja: {
@@ -263,6 +269,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "現在、あなたのアカウントでは利用できません。",
     "err.closed": "このメッセージはもう受け付けていません。すでに確認した場合は、実行を確認してください。",
     "err.unconfirmed": "ジョブが開始されたか確認できていません。もう一度依頼する前に実行を確認してください。",
+    "err.password": "実行されませんでした。パスワードをもう一度入力してから、やり直してください。",
     "err.failed": "うまくいきませんでした。もう一度お試しください。",
   },
   ar: {
@@ -299,6 +306,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "هذا غير متاح لحسابك الآن.",
     "err.closed": "لم تعد هذه الرسالة مفتوحة. إذا كنت قد أكدتها من قبل، فراجع عمليات التشغيل.",
     "err.unconfirmed": "لم يتأكد بدء المهمة. راجع عمليات التشغيل قبل أن تطلب مرة أخرى.",
+    "err.password": "لم يتم تنفيذ ذلك. أدخل كلمة المرور مجددًا ثم أعد المحاولة.",
     "err.failed": "لم ينجح ذلك. حاول مرة أخرى.",
   },
   it: {
@@ -335,6 +343,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "Al momento non è disponibile per il tuo account.",
     "err.closed": "Questo messaggio non è più aperto. Se lo hai già confermato, controlla le tue esecuzioni.",
     "err.unconfirmed": "Non è confermato che il lavoro sia iniziato. Controlla le tue esecuzioni prima di chiederlo di nuovo.",
+    "err.password": "Operazione non eseguita. Inserisci di nuovo la password e ripeti.",
     "err.failed": "Non ha funzionato. Riprova.",
   },
   ko: {
@@ -371,6 +380,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "지금은 이 계정에서 사용할 수 없습니다.",
     "err.closed": "이 메시지는 더 이상 열려 있지 않습니다. 이미 확인했다면 실행 목록을 살펴보세요.",
     "err.unconfirmed": "작업이 시작되었는지 확인되지 않았습니다. 다시 요청하기 전에 실행 목록을 살펴보세요.",
+    "err.password": "실행되지 않았습니다. 비밀번호를 다시 입력한 뒤 다시 시도하세요.",
     "err.failed": "실패했습니다. 다시 시도하세요.",
   },
   id: {
@@ -407,6 +417,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "Ini belum tersedia untuk akun Anda saat ini.",
     "err.closed": "Pesan ini sudah tidak terbuka. Jika Anda sudah mengonfirmasinya, periksa daftar proses Anda.",
     "err.unconfirmed": "Belum dipastikan bahwa pekerjaan dimulai. Periksa daftar proses Anda sebelum meminta lagi.",
+    "err.password": "Ini belum dilakukan. Masukkan kata sandi lagi, lalu ulangi.",
     "err.failed": "Tidak berhasil. Coba lagi.",
   },
   pl: {
@@ -443,6 +454,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "Ta funkcja nie jest teraz dostępna dla Twojego konta.",
     "err.closed": "Ta wiadomość nie jest już otwarta. Jeśli została już potwierdzona, sprawdź swoje uruchomienia.",
     "err.unconfirmed": "Nie potwierdzono, że zadanie się rozpoczęło. Sprawdź swoje uruchomienia, zanim poprosisz ponownie.",
+    "err.password": "Tego nie wykonano. Wpisz ponownie hasło i powtórz.",
     "err.failed": "Nie udało się. Spróbuj ponownie.",
   },
   hi: {
@@ -479,6 +491,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "यह अभी आपके खाते के लिए उपलब्ध नहीं है।",
     "err.closed": "यह संदेश अब खुला नहीं है। यदि आप पहले ही पुष्टि कर चुके हैं, तो अपने रन देखें।",
     "err.unconfirmed": "यह पक्का नहीं है कि काम शुरू हुआ। फिर से अनुरोध करने से पहले अपने रन देखें।",
+    "err.password": "यह नहीं किया गया। अपना पासवर्ड फिर से डालें, फिर दोहराएँ।",
     "err.failed": "यह नहीं हो सका। फिर से प्रयास करें।",
   },
   "zh-Hans": {
@@ -515,6 +528,7 @@ const COPY: Record<Locale, Copy> = {
     "err.unavailable": "你的账户目前无法使用此功能。",
     "err.closed": "此消息已不再开放。如果你已确认过，请查看你的运行记录。",
     "err.unconfirmed": "尚未确认任务已启动。再次请求前请先查看你的运行记录。",
+    "err.password": "操作未执行。请重新输入密码，然后再试一次。",
     "err.failed": "操作未成功。请重试。",
   },
 };

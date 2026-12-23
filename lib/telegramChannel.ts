@@ -23,8 +23,9 @@ const DECIDE_MARGIN_MS = 15_000;
  * unavailable: refused without a reason (channel off, phone session gone, not the owner).
  * company: the account does not own exactly one company. closed: the message is no longer open.
  * unconfirmed: a start was sent and may have happened. blocked: the setting that blocks AI requests; nothing left the phone.
+ * password: the sign-in was renewed, which ended the phone session; nothing was done.
  */
-export type TelegramFault = "auth" | "company" | "rate" | "unavailable" | "closed" | "unconfirmed" | "blocked" | "failed";
+export type TelegramFault = "auth" | "company" | "rate" | "unavailable" | "closed" | "unconfirmed" | "blocked" | "password" | "failed";
 export class TelegramError extends Error {
   constructor(readonly code: TelegramFault) {
     super(code);
@@ -67,11 +68,18 @@ async function asPhone(path: string, body: object, expectedStatus: number, owner
   const { token } = owner;
   if (!token || !handle || handle === token || phone.userId !== owner.userId || phone.tenantId !== owner.tenantId ||
       phone.generation !== owner.generation) throw new TelegramError("unavailable");
-  return apiFetch<unknown>("/telegram/v1" + path, {
-    token, signal: phone.signal, method: "POST", body: JSON.stringify(body), timeoutMs,
-    cache: "no-store", redirect: "error", expectedStatus, skipAuthRefresh: true,
-    headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
-  });
+  try {
+    return await apiFetch<unknown>("/telegram/v1" + path, {
+      token, signal: phone.signal, method: "POST", body: JSON.stringify(body), timeoutMs,
+      cache: "no-store", redirect: "error", expectedStatus, skipAuthRefresh: true,
+      headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
+    });
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
+    // The access token ran out. An ordinary read renews it (or says that the sign-in is over); this request is not repeated.
+    await telegram.link(token);
+    throw new TelegramError("password");
+  }
 }
 
 function parsePlan(raw: unknown): JobPlan | null {
