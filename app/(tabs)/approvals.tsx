@@ -402,7 +402,7 @@ export default function ApprovalsScreen() {
     // Same keyboard handling as the run screen: the answer field of a question card must stay visible.
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: colors.background }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior="padding"
       keyboardVerticalOffset={0}
     >
       <MeshBackground />

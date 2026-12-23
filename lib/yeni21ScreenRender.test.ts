@@ -82,7 +82,7 @@ function harness() {
 }
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 0)); };
 const colors = new Proxy({}, { get: () => "#000" });
-const stubs = Object.fromEntries(["View", "Text", "Pressable", "ScrollView", "RefreshControl", "MeshBackground", "Header", "BackHeader",
+const stubs = Object.fromEntries(["View", "Text", "Pressable", "ScrollView", "KeyboardAvoidingView", "RefreshControl", "MeshBackground", "Header", "BackHeader",
   "Icon", "GlassCard", "Button", "StatusPill", "Skeleton", "EmptyState", "SectionHead", "AnimatedView", "ArcNode", "PipelineStep",
   "CostEstimateRow", "DigestCard", "RunCostConsentSheet", "Fragment"].map(n => [n, n]));
 const run = (code: string, ctx: Props) => runInNewContext(code, { exports: {}, element, ...stubs, ...ctx });
@@ -208,7 +208,7 @@ async function renderDetail(getPipeline: () => Promise<unknown>, mutate: Mutate 
   const get = vi.fn(getPipeline);
   const Screen = run(`${mutate(compile(detailSource))}\nWorkflowDetail;`, {
     ...h.hooks, useTheme: () => ({ colors }), useT: () => t,
-    useRouter: () => ({ push: vi.fn() }), useNavigation: vi.fn(),
+    useRouter: () => ({ push: vi.fn() }), useNavigation: vi.fn(), Platform: { OS: "android" }, useRevealAboveKeyboard: () => ({ section: {} }),
     getAuthSessionSnapshot: () => ({ token: "tok" }), useLayoutEffect: vi.fn(), useMemo: (init: () => unknown) => init(),
     useAppStore: (sel: (s: unknown) => unknown) => sel({ token: "tok", aiConsentAt: null, setConsentSheetVisible: vi.fn() }),
     api: { getPipeline: get, pipelineCostEstimate: vi.fn(async () => null), triggerRun: vi.fn() },
