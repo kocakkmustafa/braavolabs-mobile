@@ -390,15 +390,147 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(composer(f)!.value).toBe("keep me");
   });
 
-  it("reuses the whole command when the same action is retried after an unknown result", async () => {
+  it.each(["no answer", "503"])("reuses the whole command for an immediate retry in the same turn after %s", async failure => {
     const f = await live([signal({ type: "turn", turnId: "turn-1" })]);
-    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    if (failure === "503") fetcher.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: "unconfirmed" }) });
+    else fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
     await steer(f);
-    expect(shown(f)).toBe(t("companion.commandUnknown"));
-    await page(f, [signal({ type: "turn", turnId: "turn-2" })]);
+    if (failure === "no answer") expect(shown(f)).toBe(t("companion.commandUnknown"));
+    await page(f, [signal({ type: "turn", turnId: "turn-1" })]);
     relayOn();
     await composer(f)!.onSend();
+    expect(bodies()).toHaveLength(2);
     expect(bodies()[1]).toEqual(bodies()[0]);
+  });
+
+  it("sends the same words as a new command once the turn moved on or the server refused them", async () => {
+    const f = await live([signal({ type: "turn", turnId: "turn-1" })]);
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await steer(f, "yes");
+    await page(f, [signal({ type: "turn", turnId: "turn-2" })]);
+    fetcher.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: "refused" }) });
+    await composer(f)!.onSend();
+    relayOn();
+    await composer(f)!.onSend();
+    expect(bodies().map(b => b.turnId)).toEqual(["turn-1", "turn-2", "turn-2"]);
+    expect(new Set(bodies().map(b => b.commandId)).size).toBe(3);
+  });
+
+  it("reuses an id only within a short window after the failure", () => {
+    const failed = { command: protocol.trackedCommand({ type: "steer", message: "yes" }, "turn-1", null), at: 1_000_000 };
+    const again = (at: number, turnId: string | null = "turn-1", message = "yes") =>
+      protocol.trackedCommand({ type: "steer", message }, turnId, failed, at);
+    expect(again(1_000_000 + protocol.STEER_RETRY_WINDOW_MS)).toBe(failed.command);
+    for (const other of [again(1_000_001 + protocol.STEER_RETRY_WINDOW_MS), again(1_000_001, "turn-2"), again(1_000_001, null), again(1_000_001, "turn-1", "no")]) {
+      expect(other.commandId).not.toBe(failed.command.commandId);
+    }
+    expect(protocol.trackedCommand({ type: "kill" }, null, failed, 1_000_001).commandId).not.toBe(failed.command.commandId);
+  });
+
+  it("says that the words were already sent when the server knows the command", async () => {
+    const f = await live();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await steer(f, "yes");
+    fetcher.mockImplementationOnce(async (_url: string, init: { body: string }) =>
+      ok({ success: true, commandId: JSON.parse(init.body).commandId, duplicate: true }));
+    await composer(f)!.onSend();
+    expect(shown(f)).toBe(t("companion.receipt.duplicate"));
+    expect(f.announce).toHaveBeenLastCalledWith(t("companion.receipt.duplicate"));
+  });
+
+  it("gives every Stop tap a new id, also after an unconfirmed one", async () => {
+    const f = await live();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await stop(f);
+    relayOn();
+    await stop(f);
+    expect(bodies().map(b => b.type)).toEqual(["kill", "kill"]);
+    expect(bodies()[1].commandId).not.toBe(bodies()[0].commandId);
+  });
+
+  it("does not track commands for a daemon chat, which sends no receipts", async () => {
+    const f = fixture("companion", { receipts: true });
+    vi.mocked(api.listRelaySessions).mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", label: "Braavo chat · mac", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
+    await page(f, [signal({ type: "turn", turnId: "turn-1" })]);
+    await page(f);
+    expect(urls().at(-1)).not.toContain("include");
+    fetcher.mockResolvedValueOnce(ok({ success: true }));
+    await steer(f);
+    fetcher.mockResolvedValueOnce(ok({ success: true }));
+    await stop(f);
+    expect(bodies()).toEqual([{ type: "steer", message: "go" }, { type: "kill" }]);
+    expect(shown(f)).toBe(t("companion.commandRequested"));
+  });
+
+  it("keeps the message of a newer command when an older receipt arrives late", async () => {
+    const f = await live();
+    relayOn();
+    await steer(f, "one");
+    relayOn();
+    await steer(f, "two");
+    const [one, two] = bodies().map(b => b.commandId);
+    const late = (commandId: string, outcome: string) => page(f, [signal({ type: "command-receipt", commandId, outcome })]);
+    await late(one, "refused_busy");
+    expect(shown(f)).toBe(t("companion.receipt.waiting"));
+    expect(f.announce).not.toHaveBeenCalledWith(t("companion.receipt.refused_busy"));
+    await late(two, "written");
+    expect(shown(f)).toBe(t("companion.receipt.written"));
+  });
+
+  it("still shows a steer's receipt when a later Stop could not be sent", async () => {
+    const f = await live();
+    relayOn();
+    await steer(f);
+    const steerId = bodies()[0].commandId;
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await stop(f);
+    await page(f, [signal({ type: "command-receipt", commandId: steerId, outcome: "written" })]);
+    expect(shown(f)).toBe(t("companion.receipt.written"));
+  });
+
+  it("holds the next steer until the computer answered, then names the turn the first one opened", async () => {
+    const f = await live([signal({ type: "turn", turnId: "turn-1" })]);
+    relayOn();
+    await steer(f, "one");
+    await steer(f, "two");
+    expect(bodies()).toHaveLength(1);
+    expect(composer(f)!.busy).toBe(true);
+    expect(composer(f)!.value).toBe("two");
+    expect(shown(f)).toBe(t("companion.receipt.waiting"));
+    // The receipt can be posted before the turn event: it names the current turn too.
+    await page(f, [receipt("written", { turnId: "turn-2" })]);
+    expect(composer(f)!.busy).toBe(false);
+    relayOn();
+    await composer(f)!.onSend();
+    expect(bodies()[1]).toMatchObject({ message: "two", turnId: "turn-2" });
+  });
+
+  it("does not let a receipt take back a newer turn event", async () => {
+    const f = await live([signal({ type: "turn", turnId: "turn-1" })]);
+    relayOn();
+    await steer(f, "one");
+    await page(f, [signal({ type: "turn", turnId: "turn-3" }), receipt("written", { turnId: "turn-2" })]);
+    relayOn();
+    await steer(f, "two");
+    expect(bodies()[1].turnId).toBe("turn-3");
+  });
+
+  it("allows the next steer after a bounded wait without an answer, still for the turn it knows; Stop never waits", async () => {
+    const f = await live([signal({ type: "turn", turnId: "turn-1" })]);
+    relayOn();
+    await steer(f, "one");
+    for (let i = 0; i < 4; i++) {
+      expect(composer(f)!.busy).toBe(true);
+      await page(f);
+    }
+    expect(composer(f)!.busy).toBe(false);
+    relayOn();
+    await steer(f, "two");
+    expect(bodies()[1]).toMatchObject({ message: "two", turnId: "turn-1" });
+    expect(composer(f)!.busy).toBe(true);
+    relayOn();
+    await stop(f);
+    expect(bodies()[2].type).toBe("kill");
   });
 
   it("says the Stop was sent once the computer says so, polling on although the session ended", async () => {
@@ -454,9 +586,16 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(shown(f)).toBe(t("companion.commandRequested"));
   });
 
+  it.each(SUPPORTED_LOCALES)("%s: write_failed does not claim that nothing was delivered", locale => {
+    setLocale(locale, { persist: false });
+    const refused = t("companion.receipt.refused_busy").split(/\s*[:：]/)[0]!;
+    expect(t("companion.receipt.refused_invalid").startsWith(refused)).toBe(true);
+    expect(t("companion.receipt.write_failed").startsWith(refused)).toBe(false);
+  });
+
   it.each(SUPPORTED_LOCALES)("%s: every receipt text is present", locale => {
     setLocale(locale, { persist: false });
-    const keys = ["waiting", ...protocol.COMMAND_OUTCOMES].map(k => `companion.receipt.${k}`);
+    const keys = ["waiting", "duplicate", ...protocol.COMMAND_OUTCOMES].map(k => `companion.receipt.${k}`);
     expect(new Set(keys.map(k => t(k))).size).toBe(keys.length);
     for (const key of keys) expect(t(key)).not.toBe(key);
     if (locale !== "en") {

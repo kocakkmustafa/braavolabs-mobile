@@ -884,13 +884,14 @@ const messages: Record<string, string> = {
   "companion.commandUnknown": "Wynik jest nieznany. Sprawdź sesję lokalną przed ponowieniem.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Wysłano do komputera, czekamy na odpowiedź. Jeszcze nie potwierdzono.",
+  "companion.receipt.duplicate": "Wysłano już wcześniej do komputera. Nie wysłano po raz drugi.",
   "companion.receipt.written": "Przekazano do programu na komputerze. Wykonanie nie jest potwierdzone.",
   "companion.receipt.signalled": "Wysłano zatrzymanie. Zakończenie nie jest potwierdzone.",
   "companion.receipt.refused_stale_turn": "Nie dostarczono: komputer przeszedł już do kolejnej tury. Sprawdź ostatnią aktywność i wyślij ponownie, jeśli nadal chcesz.",
   "companion.receipt.refused_not_running": "Nie dostarczono: nic nie działa, co mogłoby to odebrać. Sprawdź sesję na komputerze.",
   "companion.receipt.refused_busy": "Nie dostarczono: komputer jest zajęty. Odczekaj chwilę i spróbuj ponownie.",
   "companion.receipt.refused_invalid": "Nie dostarczono: komputer nie mógł odczytać tego polecenia. Zaktualizuj aplikację i narzędzie na komputerze, a potem spróbuj ponownie.",
-  "companion.receipt.write_failed": "Nie dostarczono: komputer nie mógł zapisać do programu. Sprawdź sesję na komputerze.",
+  "companion.receipt.write_failed": "Nie udało się potwierdzić dostarczenia. Program mógł to otrzymać. Sprawdź sesję na komputerze, zanim wyślesz ponownie.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Czat z Twoim komputerem",
   "relayChat.sectionDesc": "Rozmawia z demonem Braavo na Twoim komputerze. Odpowiada przy użyciu Twoich własnych kluczy lub modeli lokalnych.",

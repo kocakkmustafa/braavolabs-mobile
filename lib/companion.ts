@@ -134,7 +134,7 @@ export type CommandOutcome = typeof COMMAND_OUTCOMES[number];
 
 export type RelaySignal =
   | { type: "turn"; turnId: string | null }
-  | { type: "command-receipt"; commandId: string; outcome: CommandOutcome };
+  | { type: "command-receipt"; commandId: string; outcome: CommandOutcome; turnId?: string };
 
 /** The turn and receipt events of a poll page, in order. They are opt-in and never rendered in the feed. */
 export function relaySignals(events: readonly unknown[] | undefined | null): RelaySignal[] {
@@ -143,7 +143,7 @@ export function relaySignals(events: readonly unknown[] | undefined | null): Rel
     if (!isRec(v)) continue;
     if (v.type === "turn" && (v.turnId === null || isStr(v.turnId))) out.push({ type: "turn", turnId: v.turnId });
     else if (v.type === "command-receipt" && isStr(v.commandId) && (COMMAND_OUTCOMES as readonly unknown[]).includes(v.outcome)) {
-      out.push({ type: "command-receipt", commandId: v.commandId, outcome: v.outcome as CommandOutcome });
+      out.push({ type: "command-receipt", commandId: v.commandId, outcome: v.outcome as CommandOutcome, ...(isStr(v.turnId) ? { turnId: v.turnId } : {}) });
     }
   }
   return out;
@@ -153,15 +153,23 @@ export type TrackedCommand =
   | { type: "steer"; message: string; commandId: string; turnId?: string }
   | { type: "kill"; commandId: string };
 
-/** A new action gets a new id; a retry of an unconfirmed one (same words) is the same command again. */
+/** A steer whose send got no HTTP answer or a 503, and when that happened. */
+export type FailedSteer = { command: Extract<TrackedCommand, { type: "steer" }>; at: number };
+export const STEER_RETRY_WINDOW_MS = 60_000;
+
+/**
+ * Every action gets a new id. Only the same words, in the same turn, right after
+ * their send failed are that command again; the same words later are meant anew.
+ * A Stop is always new: a reused id would be swallowed as a repeat of the old one.
+ */
 export function trackedCommand(
   command: Extract<ControlCommand, { type: "steer" | "kill" }>,
   turnId: string | null,
-  unconfirmed: readonly TrackedCommand[],
+  failed: FailedSteer | null,
+  now = Date.now(),
 ): TrackedCommand {
-  const retry = unconfirmed.find(c => c.type === command.type &&
-    (c.type !== "steer" || (command.type === "steer" && c.message === command.message)));
-  if (retry) return retry;
+  if (failed && command.type === "steer" && failed.command.message === command.message &&
+    (failed.command.turnId ?? null) === turnId && now - failed.at <= STEER_RETRY_WINDOW_MS) return failed.command;
   // Unique, not secret: the relay only uses it to tell one action from another.
   const commandId = `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12).padEnd(10, "0")}`;
   return command.type === "kill" ? { type: "kill", commandId }

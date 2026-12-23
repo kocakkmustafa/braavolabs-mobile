@@ -884,13 +884,14 @@ const ja: Record<string, string> = {
   "companion.commandUnknown": "結果を確認できません。再試行する前にローカルセッションを確認してください。",
   // MOB-07 command receipts
   "companion.receipt.waiting": "パソコンに送信し、応答を待っています。まだ確認できていません。",
+  "companion.receipt.duplicate": "すでにパソコンに送信済みです。二重には送信していません。",
   "companion.receipt.written": "パソコン上のプログラムに渡しました。実行されたかは確認できていません。",
   "companion.receipt.signalled": "停止を送信しました。終了したかは確認できていません。",
   "companion.receipt.refused_stale_turn": "届いていません：パソコンは別のターンに進んでいます。最新のアクティビティを確認し、必要であればもう一度送信してください。",
   "companion.receipt.refused_not_running": "届いていません：受け取る実行中の処理がありません。パソコンでセッションを確認してください。",
   "companion.receipt.refused_busy": "届いていません：パソコンが処理中です。少し待ってからもう一度お試しください。",
   "companion.receipt.refused_invalid": "届いていません：パソコンがこのコマンドを読み取れませんでした。アプリとパソコンのツールを更新してから、もう一度お試しください。",
-  "companion.receipt.write_failed": "届いていません：パソコンがプログラムに書き込めませんでした。パソコンでセッションを確認してください。",
+  "companion.receipt.write_failed": "届いたかどうかを確認できませんでした。プログラムが受け取っている可能性があります。もう一度送信する前に、パソコンでセッションを確認してください。",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "コンピューターとチャット",
   "relayChat.sectionDesc": "お使いのコンピューター上のBraavoデーモンと対話します。ご自身のキーまたはローカルモデルで回答します。",

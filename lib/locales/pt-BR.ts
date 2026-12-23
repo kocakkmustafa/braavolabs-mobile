@@ -884,13 +884,14 @@ const ptBR: Record<string, string> = {
   "companion.commandUnknown": "O resultado é desconhecido. Verifique a sessão local antes de tentar novamente.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Enviado ao computador, aguardando resposta. Ainda não confirmado.",
+  "companion.receipt.duplicate": "Já tinha sido enviado ao computador. Não foi enviado uma segunda vez.",
   "companion.receipt.written": "Entregue ao programa no computador. Não há confirmação de que foi executado.",
   "companion.receipt.signalled": "Parada enviada. Não há confirmação de que terminou.",
   "companion.receipt.refused_stale_turn": "Não entregue: o computador já passou para outra rodada. Veja a atividade recente e envie de novo se ainda quiser.",
   "companion.receipt.refused_not_running": "Não entregue: não há nada em execução para receber. Verifique a sessão no computador.",
   "companion.receipt.refused_busy": "Não entregue: o computador está ocupado. Aguarde um momento e tente de novo.",
   "companion.receipt.refused_invalid": "Não entregue: o computador não conseguiu ler este comando. Atualize o app e a ferramenta do computador e tente de novo.",
-  "companion.receipt.write_failed": "Não entregue: o computador não conseguiu escrever no programa. Verifique a sessão no computador.",
+  "companion.receipt.write_failed": "Não foi possível confirmar a entrega. O programa pode ter recebido. Verifique a sessão no computador antes de enviar de novo.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Converse com seu computador",
   "relayChat.sectionDesc": "Conversa com o daemon do Braavo no seu computador. Ele responde com suas próprias chaves ou modelos locais.",
