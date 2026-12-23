@@ -101,6 +101,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     api: client.api, ApiError: client.ApiError, OfflineBlockedError: client.OfflineBlockedError,
     MEMBER_PROVIDER_KEYS: false,
     scopeStopEnabled: () => false,
+    telegramChannelEnabled: () => false,
     SessionChangedError: client.SessionChangedError, isCanonicalPaidPlan: client.isCanonicalPaidPlan,
     chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, ...askCompany, initials,
     ...Object.fromEntries(["DrawerHost", "KeyboardAvoidingView", "BackHeader", "View", "Text", "BrandMascot", "ScrollView",

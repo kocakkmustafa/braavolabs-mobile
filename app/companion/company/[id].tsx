@@ -13,6 +13,8 @@ import {
   sanitizeSessionEvents,
   shouldStopPolling,
   steerCommand,
+  companionScopeKey,
+  stopsOnTheWay,
   type PanelSnapshotAgent,
 } from "../../../lib/companion";
 import {
@@ -109,6 +111,9 @@ function CompanyPanelScreen() {
   const [local, setLocal] = useState<LocalChatEntry[]>(() => (sessionId ? getSent(sessionId) : []));
   const [notice, setNotice] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [, redraw] = useState(0);
+  useEffect(() => stopsOnTheWay.watch(() => redraw(n => n + 1)), []);
+  const stopKey = companionScopeKey(owner, sessionId);
   const afterRef = useRef(0);
   const pollingRef = useRef(false);
   const sendingRef = useRef(false);
@@ -208,7 +213,8 @@ function CompanyPanelScreen() {
   };
 
   const runAction = async (action: CompanyAction) => {
-    const valid = () => current() && confirmed !== null && confirmed === revision.current && !closed.current;
+    const valid = () => current() && confirmed !== null && confirmed === revision.current && !closed.current &&
+      !stopsOnTheWay.has(stopKey);
     if (!token || !sessionId || !snapshot || sendingRef.current || !hydrated || !valid() ||
         getSent(sessionId).at(-1)?.id !== local.at(-1)?.id) return;
     const text = companyCommandText(action);
@@ -251,7 +257,7 @@ function CompanyPanelScreen() {
       if (canSend()) goToChat();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
-      const unconfirmed = e instanceof ApiError && e.status === 0;
+      const unconfirmed = e instanceof ApiError && (e.status === 0 || e.status >= 500); // may have arrived
       updateSent(sessionId, (prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
       if (mounted.current && e instanceof ApiError && [403, 404].includes(e.status)) {
         retire();
@@ -275,7 +281,7 @@ function CompanyPanelScreen() {
     </View>
   );
 
-  const actionsDisabled = sending || ended || !snapshot || !hydrated || confirmed === null;
+  const actionsDisabled = sending || stopsOnTheWay.has(stopKey) || ended || !snapshot || !hydrated || confirmed === null;
 
   const agentRow = (agent: PanelSnapshotAgent) => {
     const mark = agentStatusMark(agent.status);
