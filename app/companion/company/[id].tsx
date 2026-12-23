@@ -257,7 +257,7 @@ function CompanyPanelScreen() {
       if (canSend()) goToChat();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
-      const unconfirmed = e instanceof ApiError && e.status === 0;
+      const unconfirmed = e instanceof ApiError && (e.status === 0 || e.status >= 500); // may have arrived
       updateSent(sessionId, (prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
       if (mounted.current && e instanceof ApiError && [403, 404].includes(e.status)) {
         retire();
