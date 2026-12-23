@@ -448,6 +448,29 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(bodies()[1].commandId).not.toBe(bodies()[0].commandId);
   });
 
+  it.each([true, false])("sends a Stop while a steer is still on its way (receipts %s)", async receipts => {
+    const f = await live([], receipts);
+    let finish!: (value: unknown) => void;
+    fetcher.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    composer(f)!.onChange("go");
+    const sending = composer(f)!.onSend();
+    relayOn();
+    await stop(f);
+    expect(bodies().map(b => b.type)).toEqual(["steer", "kill"]);
+    finish(ok({ success: true }));
+    await sending;
+  });
+
+  it("sends a confirmed Stop although a poll failed while the question was open", async () => {
+    const f = await live();
+    f.rerender().find(n => n.type === "Pressable" && n.props.accessibilityLabel === t("companion.kill"))!.props.onPress();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await f.load();
+    relayOn();
+    await f.alert.mock.calls.at(-1)![2].find((b: { style: string }) => b.style === "destructive").onPress();
+    expect(bodies().map(b => b.type)).toEqual(["kill"]);
+  });
+
   it("does not track commands for a daemon chat, which sends no receipts", async () => {
     const f = fixture("companion", { receipts: true });
     vi.mocked(api.listRelaySessions).mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", label: "Braavo chat · mac", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });

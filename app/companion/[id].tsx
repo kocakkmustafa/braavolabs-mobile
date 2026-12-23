@@ -352,6 +352,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const [metadata, setMetadata] = useState<RelaySession | null>(null);
   const [terminal, setTerminal] = useState(false);
   const actionInFlight = useRef(false);
+  // A Stop never waits behind another command: it has its own lock.
+  const stopInFlight = useRef(false);
   const controlEpoch = useRef(0);
   const controlFresh = useRef(false);
   const sessionAvailable = useRef(false);
@@ -561,7 +563,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     return error instanceof ApiError && error.status === 0 ? t("companion.commandUnknown") : errorMessage(error);
   };
   const dispatch = async (command: ControlCommand) => {
-    if (!token || !sessionId || !current() || actionInFlight.current || (command.type === "steer" && steerWait.current)) return;
+    if (!token || !sessionId || !current() ||
+      (command.type === "kill" ? stopInFlight : actionInFlight).current || (command.type === "steer" && steerWait.current)) return;
     const owner = getAuthSessionSnapshot();
     const revision = controlEpoch.current;
     const started = visit.current;
@@ -572,7 +575,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       (command.type !== "steer" || (latest.current === draft && !!aiConsentAt &&
         aiConsentAt === useAppStore.getState().aiConsentAt));
     if (owner.token !== token || !canSend()) return;
-    actionInFlight.current = true;
+    const lock = command.type === "kill" ? stopInFlight : actionInFlight;
+    lock.current = true;
     if (command.type === "kill") setKillBusy(true);
     if (command.type === "steer") {
       setSteerBusy(true);
@@ -651,7 +655,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       } else Alert.alert(t("common.error"), message);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
-      actionInFlight.current = false;
+      lock.current = false;
       if (valid() && command.type === "steer") setSteerBusy(false);
       if (valid() && command.type === "kill") setKillBusy(false);
     }
@@ -675,11 +679,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     if (!current() || !isLive || !navigation.isFocused() || !useAppStore.getState().approvalsOnPhone) return;
     const started = visit.current;
     const owner = getAuthSessionSnapshot();
-    const revision = controlEpoch.current;
     Alert.alert(t("companion.killTitle"), t("companion.killBody"), [
       { text: t("common.cancel"), style: "cancel" },
-      { text: t("companion.kill"), style: "destructive", onPress: () => current() && started === visit.current && isAuthSessionCurrent(owner) &&
-        revision === controlEpoch.current ? dispatch(killCommand()) : undefined },
+      { text: t("companion.kill"), style: "destructive", onPress: () => current() && started === visit.current && isAuthSessionCurrent(owner)
+        ? dispatch(killCommand()) : undefined },
     ]);
   };
 
