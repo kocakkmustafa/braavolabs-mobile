@@ -34,9 +34,9 @@ import { DrawerExtras, DrawerSettingsButton } from "./DrawerExtras";
  * destination can mount the same host. Text-first drawer: plain rows,
  * hairline dividers, one accent, no framed cards.
  *
- * RTL: lib/i18n.ts flips I18nManager.forceRTL for Arabic (effective after an
- * app restart, like every other RTL surface in this app — see
- * `language.rtlNote`). Flexbox rows mirror automatically; native labels use
+ * RTL: lib/i18n.ts flips I18nManager.forceRTL for Arabic (iOS: effective after an
+ * app restart, see `language.rtlNote`; Android turns the layout at once, so the
+ * direction used here comes from lib/layoutDirection.ts). Flexbox rows mirror automatically; native labels use
  * explicit leading alignment while web keeps its default. The floating
  * button's screen-edge anchor and the panel's slide
  * transform are physical values RN does NOT mirror on its own, so both are
