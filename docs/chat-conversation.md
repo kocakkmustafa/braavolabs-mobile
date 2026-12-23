@@ -15,5 +15,5 @@ with it off the chat screen and the request bodies are exactly as before.
   requests the close call is blocked too (unknown-write rule); the line then says that the chat was not
   closed, that its total is not known, and which setting to turn off.
 - One total on the screen: once the server has answered, the "cost and tokens unknown" line above it goes.
-  It stays while the chat is open and after a failed close.
+  It stays while the chat is open and after a failed close. A blocked close says itself that the total is not known.
 - Code: `lib/chatConversation.ts` (flag, parsers), `lib/api.ts` (3 calls + optional id), `app/chat/index.tsx`.
