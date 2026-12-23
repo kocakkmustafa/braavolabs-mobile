@@ -923,10 +923,10 @@ const messages: Record<string, string> = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "Inviato. Il computer non ha ancora risposto.",
   "companion.receipt.duplicate": "Già inviato in precedenza, non una seconda volta. Il computer non ha ancora risposto.",
-  "companion.receipt.no_answer": "Nessuna risposta dal computer. Potrebbe essere offline, oppure braavo lì è troppo vecchio per rispondere. Controlla la sessione sul posto.",
+  "companion.receipt.no_answer": "Nessuna risposta dal computer. Potrebbe essere offline, oppure la sua versione di braavo potrebbe essere troppo vecchia per rispondere. Controlla la sessione sul computer.",
   "companion.receipt.written": "Consegnato al programma sul computer. L'esecuzione non è confermata.",
   "companion.receipt.signalled": "Arresto inviato. La conclusione non è confermata.",
-  "companion.receipt.refused_stale_turn": "Non consegnato: il computer è passato a un altro turno. Controlla l'attività recente e invialo di nuovo se lo vuoi ancora.",
+  "companion.receipt.refused_stale_turn": "Non consegnato: il turno a cui era destinato è già finito. Controlla l'attività recente e invialo di nuovo se lo vuoi ancora.",
   "companion.receipt.refused_not_running": "Non consegnato: non c'è nulla in esecuzione che possa riceverlo. Controlla la sessione sul computer.",
   "companion.receipt.refused_busy": "Non consegnato: il computer è occupato. Attendi un momento e riprova.",
   "companion.receipt.refused_invalid": "Non consegnato: il computer non ha potuto usare questo testo. Scrivilo su una sola riga semplice, senza caratteri speciali.",

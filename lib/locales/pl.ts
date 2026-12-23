@@ -926,7 +926,7 @@ const messages: Record<string, string> = {
   "companion.receipt.no_answer": "Brak odpowiedzi z komputera. Może być offline albo braavo jest na nim zbyt stare, by odpowiedzieć. Sprawdź tam sesję.",
   "companion.receipt.written": "Przekazano do programu na komputerze. Wykonanie nie jest potwierdzone.",
   "companion.receipt.signalled": "Wysłano zatrzymanie. Zakończenie nie jest potwierdzone.",
-  "companion.receipt.refused_stale_turn": "Nie dostarczono: komputer przeszedł już do kolejnej tury. Sprawdź ostatnią aktywność i wyślij ponownie, jeśli nadal chcesz.",
+  "companion.receipt.refused_stale_turn": "Nie dostarczono: tura, do której to było skierowane, już się zakończyła. Sprawdź ostatnią aktywność i wyślij ponownie, jeśli nadal chcesz.",
   "companion.receipt.refused_not_running": "Nie dostarczono: nic nie działa, co mogłoby to odebrać. Sprawdź sesję na komputerze.",
   "companion.receipt.refused_busy": "Nie dostarczono: komputer jest zajęty. Odczekaj chwilę i spróbuj ponownie.",
   "companion.receipt.refused_invalid": "Nie dostarczono: komputer nie mógł użyć tego tekstu. Napisz go w jednym zwykłym wierszu, bez znaków specjalnych.",

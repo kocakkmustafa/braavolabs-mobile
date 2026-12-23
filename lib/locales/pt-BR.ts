@@ -926,7 +926,7 @@ const ptBR: Record<string, string> = {
   "companion.receipt.no_answer": "Sem resposta do computador. Ele pode estar offline, ou o braavo nele pode ser antigo demais para responder. Verifique a sessão lá.",
   "companion.receipt.written": "Entregue ao programa no computador. Não há confirmação de que foi executado.",
   "companion.receipt.signalled": "Parada enviada. Não há confirmação de que terminou.",
-  "companion.receipt.refused_stale_turn": "Não entregue: o computador já passou para outra rodada. Veja a atividade recente e envie de novo se ainda quiser.",
+  "companion.receipt.refused_stale_turn": "Não entregue: a rodada a que se destinava já terminou. Veja a atividade recente e envie de novo se ainda quiser.",
   "companion.receipt.refused_not_running": "Não entregue: não há nada em execução para receber. Verifique a sessão no computador.",
   "companion.receipt.refused_busy": "Não entregue: o computador está ocupado. Aguarde um momento e tente de novo.",
   "companion.receipt.refused_invalid": "Não entregue: o computador não conseguiu usar este texto. Escreva em uma única linha simples, sem caracteres especiais.",

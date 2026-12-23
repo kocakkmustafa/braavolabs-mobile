@@ -926,7 +926,7 @@ const messages: Record<string, string> = {
   "companion.receipt.no_answer": "Tidak ada jawaban dari komputer. Mungkin sedang offline, atau versi braavo di sana terlalu lama untuk menjawab. Periksa sesinya di sana.",
   "companion.receipt.written": "Diberikan ke program di komputer. Belum dipastikan sudah dijalankan.",
   "companion.receipt.signalled": "Penghentian terkirim. Belum dipastikan sudah berakhir.",
-  "companion.receipt.refused_stale_turn": "Tidak tersampaikan: komputer sudah beralih ke giliran lain. Periksa aktivitas terbaru, lalu kirim lagi jika masih ingin.",
+  "companion.receipt.refused_stale_turn": "Tidak tersampaikan: giliran yang dituju sudah selesai. Periksa aktivitas terbaru, lalu kirim lagi jika masih ingin.",
   "companion.receipt.refused_not_running": "Tidak tersampaikan: tidak ada yang berjalan untuk menerimanya. Periksa sesi di komputer Anda.",
   "companion.receipt.refused_busy": "Tidak tersampaikan: komputer sedang sibuk. Tunggu sebentar, lalu coba lagi.",
   "companion.receipt.refused_invalid": "Tidak tersampaikan: komputer tidak dapat memakai teks ini. Tulis dalam satu baris biasa tanpa karakter khusus.",

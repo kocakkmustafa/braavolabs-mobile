@@ -388,6 +388,19 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(shown(f)).toBe(t("companion.receipt.written"));
   });
 
+  it("does not speak of an older message's silence while a Stop is on its way", async () => {
+    const f = await live();
+    relayOn();
+    await steer(f);
+    let settle!: () => void;
+    fetcher.mockReturnValueOnce(new Promise(resolve => { settle = () => resolve(ok({ success: true })); }));
+    const pending = stop(f);
+    for (let i = 0; i < 9; i++) await page(f);
+    expect(shown(f)).toBe(t("companion.receipt.waiting"));
+    settle();
+    await pending;
+  });
+
   it("does not bring the silence of an older message up again over new words", async () => {
     const f = await live();
     relayOn();

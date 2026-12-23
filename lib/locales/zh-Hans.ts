@@ -926,7 +926,7 @@ const messages: Record<string, string> = {
   "companion.receipt.no_answer": "电脑没有回复。它可能已离线，或其中的 braavo 版本过旧而无法回复。请在电脑上检查会话。",
   "companion.receipt.written": "已交给电脑上的程序。尚未确认是否已执行。",
   "companion.receipt.signalled": "已发送停止指令。尚未确认是否已结束。",
-  "companion.receipt.refused_stale_turn": "未送达：电脑已进入另一轮。请查看最新动态，如仍需要请重新发送。",
+  "companion.receipt.refused_stale_turn": "未送达：它所针对的那一轮已经结束。请查看最新动态，如仍需要请重新发送。",
   "companion.receipt.refused_not_running": "未送达：没有正在运行的任务可接收。请在电脑上检查会话。",
   "companion.receipt.refused_busy": "未送达：电脑正忙。请稍候再试。",
   "companion.receipt.refused_invalid": "未送达：电脑无法使用这段文字。请写成一行普通文字，不要使用特殊字符。",

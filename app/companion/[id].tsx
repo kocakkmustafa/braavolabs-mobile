@@ -631,7 +631,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     const tracked = sendsReceipts(metadata) && (command.type === "steer" || command.type === "kill")
       ? trackedCommand(command, turn.current, failedSteer.current) : null;
     const order = ++lastOrder.current;
-    if (stopping) stoppedOrder.current = order;
+    if (stopping) {
+      stoppedOrder.current = order;
+      quiet.current = null;
+    }
     // Listed before sending: the receipt may be polled before the answer arrives.
     const sent = tracked && { command: tracked, order, answered: false, draft };
     if (sent) awaiting.current.set(sent.command.commandId, sent);
