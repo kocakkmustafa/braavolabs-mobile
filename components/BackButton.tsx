@@ -1,4 +1,4 @@
-import { I18nManager, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Icon } from "./Icon";
 import { useTheme } from "../lib/useTheme";
@@ -36,7 +36,7 @@ export function BackButton({ onPress }: BackButtonProps) {
           justifyContent: "center",
         }}
       >
-        <Icon name={I18nManager.isRTL ? "chevron_right" : "chevron_left"} size={22} color={colors.textSecondary} />
+        <Icon name="chevron_left" size={22} color={colors.textSecondary} />
       </View>
     </Pressable>
   );

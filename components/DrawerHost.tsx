@@ -3,7 +3,6 @@ import { ReactNode, createContext, useContext, useEffect, useRef, useState } fro
 import {
   Animated,
   BackHandler,
-  I18nManager,
   Platform,
   Pressable,
   ScrollView,
@@ -15,7 +14,8 @@ import { usePathname, useRouter } from "expo-router";
 import { Svg, Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../lib/useTheme";
-import { useT } from "../lib/i18n";
+import { useLocale, useT } from "../lib/i18n";
+import { layoutIsRtl } from "../lib/layoutDirection";
 import { useAppStore } from "../lib/store";
 import { LTR_TEXT } from "../lib/bidi";
 import { useQueueBadge } from "../lib/useQueueBadge";
@@ -117,10 +117,9 @@ export function DrawerHost({ children, side = "left" }: DrawerHostProps) {
   const reduceMotionPref = useAppStore((s) => s.reduceMotionPref);
   const osReduced = useReducedMotion();
   const motionOff = osReduced || reduceMotionPref;
-  // A plain (non-subscribed) read: RTL only takes effect after a restart
-  // (Expo Router rehydrates layout once — see lib/i18n.ts), so it cannot
-  // change mid-session and never needs to trigger a re-render on its own.
-  const isRTL = I18nManager.isRTL;
+  // Read at every drawing, and drawn again when the language changes: on Android the layout turns at once, while
+  // `I18nManager.isRTL` keeps the value of the start (see lib/layoutDirection.ts).
+  const isRTL = layoutIsRtl(useLocale());
 
   const [open, setOpen] = useState(false);
   // MOB-08: approvals waiting for a decision (null = no badge; always null while DECISION_QUEUE_V2 is off).

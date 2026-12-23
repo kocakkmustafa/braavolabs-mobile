@@ -372,6 +372,10 @@ export default function ChatScreen() {
     const { usd, calls } = convResult.total;
     return t(key, { usd, calls, n: calls }); // n picks the plural form
   })();
+  // The total comes in below the long chat: bring it into view when it appears.
+  useEffect(() => {
+    if (convTotalText !== null) requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+  }, [convTotalText]);
   // Android reads the live region below; iOS has none and is told once per result.
   useEffect(() => {
     if (Platform.OS === "ios" && convTotalText !== null) announceCommand(convTotalText);
@@ -455,6 +459,8 @@ export default function ChatScreen() {
           style={Platform.OS === "android" ? { flexBasis: 0 } : undefined}
           contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 18, gap: 18 }}
           keyboardDismissMode="interactive"
+          // With the keyboard open the first tap on a control inside (Close chat and show total, Retry) must reach it, not only close the keyboard.
+          keyboardShouldPersistTaps="handled"
         >
           {messages.length === 0 ? (
             <ValarEmpty onPick={pickSuggestion} />

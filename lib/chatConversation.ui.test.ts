@@ -156,4 +156,22 @@ describe("Chat total on the chat screen", () => {
     await screen.settle();
     expect(requests.at(-1)!.body).toEqual({ prompt: "after a week", conversationId: ID2 });
   });
+
+  it("the first tap with the keyboard open reaches the close control", async () => {
+    open();
+    await ask("first");
+    const scroll = screen.all().find(n => n.type === "ScrollView")!;
+    expect(scroll.props.keyboardShouldPersistTaps).toBe("handled");
+  });
+
+  it("the total is brought into view when it appears, not before", async () => {
+    const frame = vi.fn(() => 0);
+    vi.stubGlobal("requestAnimationFrame", frame);
+    open();
+    await ask("first");
+    const before = frame.mock.calls.length;
+    await close();
+    expect(screen.texts()).toContain("Chat total: $0.0123 (2 calls)");
+    expect(frame.mock.calls.length).toBe(before + 1);
+  });
 });
