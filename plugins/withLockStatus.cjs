@@ -1,4 +1,4 @@
-const { withInfoPlist, withXcodeProject } = require("expo/config-plugins");
+const { withAppDelegate, withInfoPlist, withXcodeProject } = require("expo/config-plugins");
 const fs = require("node:fs");
 const path = require("node:path");
 const name = "BraavoStatus";
@@ -40,10 +40,38 @@ function syncVersions(objects, target, config) {
   }
 }
 
+const CLASS = "class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {\n";
+const PUSH = `${CLASS}  // Braavolabs lock status: a push in the background is the signal to read the counts again.
+  public override func application(
+    _ application: UIApplication,
+    didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    super.application(
+      application, didReceiveRemoteNotification: userInfo,
+      fetchCompletionHandler: LockBridge.pushArrived(completionHandler))
+  }
+
+`;
+
+function receivePush(contents) {
+  if (contents.includes(PUSH)) return contents;
+  if (contents.split(CLASS).length !== 2 || contents.includes("didReceiveRemoteNotification")) {
+    throw new Error("Lock status needs the unmodified Expo 58 AppDelegate.");
+  }
+  return contents.replace(CLASS, () => PUSH);
+}
+
 module.exports = (config, options) => {
   if (options?.enabled !== true) return config;
   config = withInfoPlist(config, mod => {
     mod.modResults.NSSupportsLiveActivities = true;
+    const modes = mod.modResults.UIBackgroundModes ?? [];
+    if (!modes.includes("remote-notification")) mod.modResults.UIBackgroundModes = [...modes, "remote-notification"];
+    return mod;
+  });
+  config = withAppDelegate(config, mod => {
+    mod.modResults.contents = receivePush(mod.modResults.contents);
     return mod;
   });
   return withXcodeProject(config, mod => {
@@ -52,3 +80,4 @@ module.exports = (config, options) => {
   });
 };
 module.exports.configure = configure;
+module.exports.receivePush = receivePush;

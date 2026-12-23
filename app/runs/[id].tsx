@@ -25,6 +25,8 @@ import { computerLocation } from "../../lib/computerLocation";
 import { RunHostLine } from "../../components/RunHostLine";
 import { RunExecutorLine } from "../../components/RunExecutorLine";
 import { SpendStopNotice } from "../../components/SpendStopNotice";
+import { RunReceipts } from "../../components/RunReceipts";
+import { receiptsSettling } from "../../lib/receiptCoverage";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
@@ -474,6 +476,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const loadInFlight = useRef(false);
   const stopInFlight = useRef(false);
   const stopRevision = useRef(0);
+  const settleReads = useRef(0);
   const [computerUntil, setComputerUntil] = useState(0);
   const computerExpiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [observedUntil, setObservedUntil] = useState(0);
@@ -602,7 +605,16 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   }, [load]);
 
   // Completion-based, foreground/focus-bound polling; no overlapping reads.
-  useFocusPoll(load, { intervalMs: 4000, enabled: Boolean(run && isLiveRunStatus(run.status)) });
+  // MAL-03: after a stop or the end, at most 15 more answers until the receipts are settled too. A failed read
+  // does not count, so a lost connection does not leave the screen on its error.
+  const settling = !!run && receiptsSettling(id, run) && settleReads.current < 15;
+  useFocusPoll(async signal => {
+    const before = currentRun.current;
+    await load(signal);
+    const now = currentRun.current;
+    if (now && isLiveRunStatus(now.status)) settleReads.current = 0;
+    else if (now && before && now !== before && !isLiveRunStatus(before.status)) settleReads.current++;
+  }, { intervalMs: 4000, enabled: Boolean(run && (isLiveRunStatus(run.status) || settling)) });
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -1138,6 +1150,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                 <Text selectable style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{settled}</Text>
               </GlassCard>
             ) : null}
+
+            {token && !loadError && run.id === id ? <RunReceipts runId={id} detail={run} /> : null}
 
             {/* ── Burn meter (D3): live spend vs budget bar ── */}
             {cost != null ? (

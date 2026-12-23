@@ -1,4 +1,5 @@
 import { runSpend } from "./runSpend";
+import { receiptsSettling } from "./receiptCoverage";
 import { computerLocation } from "./computerLocation";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import { observedSources } from "./costSources";
@@ -141,7 +142,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
       load = fn; pollEnabled = opts.enabled ?? true;
       return { refresh: () => fn().catch(() => {}) };
     },
-    runSpend, observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
+    runSpend, receiptsSettling, observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
     computerLocation, RUN_LOCATION: opts.location ?? false,
     phoneMatches, useApprovalPhone: () => opts.phone ?? null, noteRunStatus, onStopOutcome, stopOutcome, rereadStop: opts.reread ?? rereadStop,
     // A synthetic record goes through the real store, as in signedStop.ts.
@@ -164,7 +165,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
       "KeyboardAvoidingView", "MeshBackground", "Pressable", "Icon", "StatusDot", "BrandMascot", "EventRow", "CompanionSteerComposer",
-      "RunChat", "RunHostLine", "RunExecutorLine", "SpendStopNotice", "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
+      "RunChat", "RunHostLine", "RunExecutorLine", "SpendStopNotice", "RunReceipts", "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
@@ -228,6 +229,35 @@ describe("mobile disconnect/reconnect source flows", () => {
     expect(fetcher.mock.calls.map(([url]) => String(url).split("after=")[1])).toEqual(["0", "1", "1"]);
     expect(f.rerender().filter(n => n.type === "EventRow").map(n => n.props.event.seq)).toEqual([1, 2]);
     expect(f.pollEnabled()).toBe(false);
+  });
+
+  it("run: receipts stand for the read run only, and a stopped run is read again until they settle", async () => {
+    const f = fixture("run");
+    const open = { version: "run-receipts.v1", runId: run.id, status: "partial", pending: 1, match: { status: "pending" } };
+    const ended = { ...run, status: "CANCELLED", receiptUsage: open };
+    fetcher.mockResolvedValueOnce(ok(ended)); await f.load();
+    const shown = f.rerender().find(n => n.type === "RunReceipts");
+    expect(shown?.props).toMatchObject({ runId: run.id, detail: { receiptUsage: open } });
+    expect(f.pollEnabled()).toBe(true);
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect")); await f.load();
+    expect(f.rerender().some(n => n.type === "RunReceipts")).toBe(false);
+    fetcher.mockImplementation(async () => ok({ ...ended })); // every answer is its own object, as parsed JSON is
+    for (let n = 0; n < 14; n++) { await f.load(); f.rerender(); }
+    // A lost connection uses up none of the reads, so the screen comes back by itself.
+    for (let n = 0; n < 20; n++) { fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect")); await f.load(); f.rerender(); }
+    expect(f.pollEnabled()).toBe(true);
+    await f.load();
+    expect(f.rerender().some(n => n.type === "RunReceipts")).toBe(true);
+    expect(f.pollEnabled()).toBe(false); // a hold can stay open for a day: not for ever
+  });
+
+  it("run: settled receipts, or none, end the polling with the run", async () => {
+    for (const receiptUsage of [undefined, { version: "run-receipts.v1", runId: run.id, status: "partial", pending: 0, match: { status: "matched" } }]) {
+      const f = fixture("run");
+      fetcher.mockResolvedValueOnce(ok({ ...run, status: "COMPLETED", receiptUsage })); await f.load();
+      f.rerender();
+      expect(f.pollEnabled()).toBe(false);
+    }
   });
 
   it("a real run 404 retains the localized not-found reason", async () => {

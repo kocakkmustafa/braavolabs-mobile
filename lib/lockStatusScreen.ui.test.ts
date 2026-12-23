@@ -1,0 +1,197 @@
+import { createElement, useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// MOB-11: the real home screen with the real lock status control and LOCK_STATUS on: opt in, leave the app, a push
+// while the phone is locked. The network and the native lock screen module are synthetic. Not a device test.
+const ui = vi.hoisted(() => ({
+  phase: "active", watchers: new Set<(state: string) => void>(), wake: null as null | (() => void), started: false, shown: [] as unknown[], cleared: 0, on: true,
+}));
+const bridge = vi.hoisted(() => ({
+  publishChecked: (active: number, pending: number, _a: string, _p: string, _start: boolean, done: (ok: boolean) => void) => { ui.started = true; ui.shown.push({ active, pending }); done(true); },
+  clear: () => { if (ui.started) ui.cleared++; ui.started = false; ui.wake = null; },
+  // The rule of LockBridge.swift, not its code: a refresh needs the background and a shown activity (fresh or stale).
+  beginRefreshV1: (done: (ticket: string | null) => void) => done(ui.phase !== "background" ? null : ui.started ? "ticket" : ""),
+  refreshV1: (_ticket: string, active: number, pending: number, done: (ok: boolean) => void) => { ui.shown.push({ active, pending }); done(true); },
+  cancelRefreshV1: () => {},
+  waitForWakeV1: (run: () => void) => { ui.wake = run; },
+}));
+vi.mock("react-native", () => ({
+  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image"].map(n => [n, n])),
+  Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
+  AppState: { get currentState() { return ui.phase; }, addEventListener: (_: string, cb: (state: string) => void) => { ui.watchers.add(cb); return { remove: () => ui.watchers.delete(cb) }; } },
+  Alert: { alert: () => {} }, NativeModules: { BraavoStatus: bridge }, AccessibilityInfo: {},
+  useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
+}));
+vi.mock("expo-router", () => {
+  const navigation = { isFocused: () => true, addListener: () => () => {} };
+  const router = { push: () => {}, replace: () => {} };
+  return { useNavigation: () => navigation, useRouter: () => router, useFocusEffect: (cb: () => void) => useEffect(cb, [cb]) };
+});
+vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, selectionAsync: async () => {}, notificationAsync: async () => {},
+  ImpactFeedbackStyle: { Light: "light", Medium: "medium" }, NotificationFeedbackType: { Success: "success", Error: "error" } }));
+vi.mock("expo-linear-gradient", () => ({ LinearGradient: "LinearGradient" }));
+vi.mock("react-native-svg", () => ({ Svg: "Svg", Path: "Path" }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => {} } }));
+vi.mock("./secureStorage", () => ({ secureStorage: { getItem: async () => null, setItem: async () => {} } }));
+vi.mock("./useReducedMotion", () => ({ useReducedMotion: () => true }));
+vi.mock("./safeOpenUrl", () => ({ openExternalUrl: async () => {} }));
+vi.mock("./lockStatus", async original => ({ ...await original<typeof import("./lockStatus")>(), get LOCK_STATUS() { return ui.on; } }));
+vi.mock("../components/NativeAnimated", () => ({ AnimatedView: "AnimatedView" }));
+vi.mock("../components/MeshBackground", () => ({ MeshBackground: () => null }));
+vi.mock("../components/Header", () => ({ Header: () => null }));
+vi.mock("../components/Skeleton", () => ({ Skeleton: () => null }));
+vi.mock("../components/StatusDot", () => ({ StatusDot: () => null }));
+vi.mock("../components/Icon", () => ({ Icon: () => null }));
+
+import DashboardScreen from "../app/(tabs)/index";
+import { setLocale } from "./i18n";
+import { mountScreen } from "./screenMount";
+import { useAppStore } from "./store";
+
+const reply = (body: unknown, status = 200, headers = {}) => ({ ok: status < 300, status, headers: new Headers(headers), json: async () => body, text: async () => JSON.stringify(body) });
+let waiting: string[], cut: boolean, down: false | number, reads: number, hold: null | Promise<void>;
+let screen: ReturnType<typeof mountScreen>;
+const toggle = () => screen.all().find(n => n.type === "Switch");
+async function go(phase: string) { ui.phase = phase; [...ui.watchers].forEach(cb => cb(phase)); await screen.settle(); }
+async function push() { const run = ui.wake; ui.wake = null; run?.(); await screen.settle(); }
+async function optIn() {
+  screen = mountScreen(() => createElement(DashboardScreen));
+  await screen.settle();
+  // A read that began before the choice does not count.
+  await new Promise(done => setTimeout(done, 5));
+  toggle()!.props.onValueChange(true);
+  await screen.settle();
+}
+
+beforeEach(async () => {
+  await useAppStore.persist.rehydrate();
+  setLocale("en", { persist: false });
+  useAppStore.getState().setAuth("session-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
+  Object.assign(ui, { phase: "active", wake: null, started: false, shown: [], cleared: 0, on: true });
+  ui.watchers.clear();
+  waiting = ["a"]; cut = down = false; reads = 0; hold = null;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const path = String(url).replace(/^.*\/api\/v1/, "");
+    if (down) return reply({ error: "down" }, down);
+    if (path.startsWith("/approvals")) {
+      reads++;
+      const rows = waiting;
+      await hold;
+      return reply(rows.map(id => ({ id, runId: `run-${id}`, type: "SPEND", status: "PENDING", description: id, amountUsd: null, createdAt: "2026-01-01T00:00:00Z", metadata: {}, details: { risk: "low", reversible: true } })),
+        200, cut ? { "X-Result-Truncated": "true" } : {});
+    }
+    if (path === "/dashboard/health") return reply({ activeRuns: 1, pendingApprovals: waiting.length });
+    if (path.startsWith("/dashboard/runs")) return reply({ runs: [], total: 0 });
+    if (path === "/companies") return reply([{ id: "co-1", name: "Synthetic", status: "ACTIVE" }]);
+    return reply({ error: "not part of this test" }, 500);
+  }));
+});
+afterEach(() => { screen.unmount(); vi.unstubAllGlobals(); });
+
+describe("lock screen numbers, LOCK_STATUS on", () => {
+  it("follow the phone into the background and every push on the locked phone", async () => {
+    await optIn();
+    expect(ui.shown).toEqual([{ active: 1, pending: 1 }]);
+    waiting = ["a", "b"];
+    await go("background");
+    expect(ui.shown.at(-1)).toEqual({ active: 1, pending: 2 });
+    waiting = ["a", "b", "c"];
+    await push();
+    expect(ui.shown.at(-1)).toEqual({ active: 1, pending: 3 });
+    waiting = ["c"];
+    await push();
+    expect(ui.shown.at(-1)).toEqual({ active: 1, pending: 1 });
+    expect(ui.cleared).toBe(0);
+    await go("active");
+    expect(toggle()!.props.value).toBe(true);
+    expect(ui.cleared).toBe(0);
+  });
+
+  it("a push after the app came back, or without the opt-in, reads nothing for the lock screen", async () => {
+    await optIn();
+    await go("background");
+    const late = ui.wake!;
+    await go("active");
+    const shown = ui.shown.length;
+    late();
+    await screen.settle();
+    expect(ui.shown).toHaveLength(shown);
+    toggle()!.props.onValueChange(false);
+    await screen.settle();
+    await go("background");
+    expect(ui.wake).toBeNull();
+  });
+
+  it.each(["cut", "down"])("numbers that are not known end the display (%s)", async why => {
+    await optIn();
+    await go("background");
+    expect(ui.cleared).toBe(0);
+    if (why === "cut") cut = true; else down = 500;
+    const shown = ui.shown.length;
+    await push();
+    expect(ui.shown).toHaveLength(shown);
+    expect(ui.cleared).toBe(1);
+    expect(ui.wake).toBeNull();
+  });
+
+  it("a push during a read is followed by one more read", async () => {
+    await optIn();
+    await go("background");
+    let open!: () => void;
+    hold = new Promise(done => { open = done; });
+    waiting = ["a", "b"];
+    await push();
+    waiting = ["a", "b", "c"];
+    await push();
+    await push();
+    const before = reads;
+    hold = null;
+    open();
+    await screen.settle();
+    expect(ui.shown.at(-1)).toEqual({ active: 1, pending: 3 });
+    expect(reads).toBe(before + 1);
+    expect(ui.cleared).toBe(0);
+  });
+
+  it("a sign-in that ran out on the locked phone publishes nothing and keeps the choice", async () => {
+    await optIn();
+    await go("background");
+    const shown = ui.shown.length;
+    down = 401;
+    await push();
+    expect(ui.shown).toHaveLength(shown);
+    expect(ui.cleared).toBe(0);
+    down = false;
+    waiting = ["a", "b"];
+    await push();
+    expect(ui.shown.at(-1)).toEqual({ active: 1, pending: 2 });
+  });
+
+  it("signing out on the locked phone ends it", async () => {
+    await optIn();
+    await go("background");
+    useAppStore.getState().setAuth("session-B", "tenant-B", { id: "B", email: "b@example.invalid", name: "B" });
+    await screen.settle();
+    expect(ui.cleared).toBeGreaterThan(0);
+    expect(ui.wake).toBeNull();
+  });
+
+  it("a cut list cannot be switched on", async () => {
+    cut = true;
+    screen = mountScreen(() => createElement(DashboardScreen));
+    await screen.settle();
+    expect(toggle()!.props.disabled).toBe(true);
+    expect(ui.shown).toEqual([]);
+  });
+
+  it("switch off: no control, no background read", async () => {
+    ui.on = false;
+    screen = mountScreen(() => createElement(DashboardScreen));
+    await screen.settle();
+    expect(toggle()).toBeUndefined();
+    const before = reads;
+    await go("background");
+    expect(reads).toBe(before);
+  });
+});
