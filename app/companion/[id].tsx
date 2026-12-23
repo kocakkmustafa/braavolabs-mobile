@@ -431,6 +431,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     sent.answered = true;
     const { command, order } = sent;
     awaiting.current.delete(signal.commandId);
+    let unkept = "";
     if (failedSteer.current?.command.commandId === signal.commandId) failedSteer.current = null;
     if (steerWait.current?.commandId === signal.commandId) endSteerWait();
     if (command.type === "kill") {
@@ -448,13 +449,15 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         // Not used: keep the words for a deliberate resend; never retarget them by itself.
         staleCommand.current = command.commandId;
         if (!latest.current.text) setText(command.message);
+        // Other words stand in the field: the notice names the ones it is about, so they are neither lost nor mixed up.
+        if (latest.current.text !== command.message) unkept = ` “${command.message}”`;
       }
     }
     // A late answer to an older command never replaces what is said about a newer one.
     if (order < shownOrder.current) return;
     shownOrder.current = order;
     quiet.current = null;
-    const message = t(`companion.receipt.${signal.outcome}`);
+    const message = t(`companion.receipt.${signal.outcome}`) + unkept;
     setReceiptTone(signal.outcome === "written" || signal.outcome === "signalled" ? "success" : "danger");
     setSteerMsg(message);
     announceCommand(message);

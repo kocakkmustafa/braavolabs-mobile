@@ -767,6 +767,16 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(shown(f)).toBe(t("companion.receipt.written"));
   });
 
+  it.each([["two", ""], ["one", "a new draft"]])("a refusal names its words when others stand in the field (%s, draft %j)", async (named, draft) => {
+    const f = await live();
+    const sent = draft ? ["one"] : ["one", "two"];
+    for (const words of sent) { relayOn(); await steer(f, words); }
+    if (draft) composer(f)!.onChange(draft);
+    await page(f, bodies().map(b => signal({ type: "command-receipt", commandId: b.commandId, outcome: "refused_expired" })));
+    expect(composer(f)!.value).toBe(draft || "one");
+    expect(shown(f)).toBe(`${t("companion.receipt.refused_expired")} “${named}”`);
+  });
+
   it("still shows a steer's receipt when a later Stop could not be sent", async () => {
     const f = await live();
     relayOn();
