@@ -1,4 +1,6 @@
 import { runSpend } from "./runSpend";
+import { computerTargetEnabled } from "./computerTarget";
+import { receiptsSettling } from "./receiptCoverage";
 import { computerLocation } from "./computerLocation";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import { observedSources } from "./costSources";
@@ -141,7 +143,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
       load = fn; pollEnabled = opts.enabled ?? true;
       return { refresh: () => fn().catch(() => {}) };
     },
-    runSpend, observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
+    runSpend, receiptsSettling, observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
     computerLocation, RUN_LOCATION: opts.location ?? false,
     phoneMatches, useApprovalPhone: () => opts.phone ?? null, noteRunStatus, onStopOutcome, stopOutcome, rereadStop: opts.reread ?? rereadStop,
     // A synthetic record goes through the real store, as in signedStop.ts.
@@ -156,7 +158,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
       };
     },
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
-    companionMotion, companionMotionStatus, runMotion, currency,
+    companionMotion, companionMotionStatus, runMotion, currency, computerTargetEnabled,
     RELAY_RECEIPTS: opts.receipts ?? false,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
     withOfflineFallback, useApprovalDecision, checkAnswer, decideFailureKind, ANSWER_MAX_CHARS,
@@ -164,7 +166,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
       "KeyboardAvoidingView", "MeshBackground", "Pressable", "Icon", "StatusDot", "BrandMascot", "EventRow", "CompanionSteerComposer",
-      "RunChat", "RunHostLine", "SpendStopNotice", "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
+      "RunChat", "RunHostLine", "CodeTaskMachineLine", "SpendStopNotice", "RunReceipts", "SavePlaybookSection", "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
@@ -228,6 +230,35 @@ describe("mobile disconnect/reconnect source flows", () => {
     expect(fetcher.mock.calls.map(([url]) => String(url).split("after=")[1])).toEqual(["0", "1", "1"]);
     expect(f.rerender().filter(n => n.type === "EventRow").map(n => n.props.event.seq)).toEqual([1, 2]);
     expect(f.pollEnabled()).toBe(false);
+  });
+
+  it("run: receipts stand for the read run only, and a stopped run is read again until they settle", async () => {
+    const f = fixture("run");
+    const open = { version: "run-receipts.v1", runId: run.id, status: "partial", pending: 1, match: { status: "pending" } };
+    const ended = { ...run, status: "CANCELLED", receiptUsage: open };
+    fetcher.mockResolvedValueOnce(ok(ended)); await f.load();
+    const shown = f.rerender().find(n => n.type === "RunReceipts");
+    expect(shown?.props).toMatchObject({ runId: run.id, detail: { receiptUsage: open } });
+    expect(f.pollEnabled()).toBe(true);
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect")); await f.load();
+    expect(f.rerender().some(n => n.type === "RunReceipts")).toBe(false);
+    fetcher.mockImplementation(async () => ok({ ...ended })); // every answer is its own object, as parsed JSON is
+    for (let n = 0; n < 14; n++) { await f.load(); f.rerender(); }
+    // A lost connection uses up none of the reads, so the screen comes back by itself.
+    for (let n = 0; n < 20; n++) { fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect")); await f.load(); f.rerender(); }
+    expect(f.pollEnabled()).toBe(true);
+    await f.load();
+    expect(f.rerender().some(n => n.type === "RunReceipts")).toBe(true);
+    expect(f.pollEnabled()).toBe(false); // a hold can stay open for a day: not for ever
+  });
+
+  it("run: settled receipts, or none, end the polling with the run", async () => {
+    for (const receiptUsage of [undefined, { version: "run-receipts.v1", runId: run.id, status: "partial", pending: 0, match: { status: "matched" } }]) {
+      const f = fixture("run");
+      fetcher.mockResolvedValueOnce(ok({ ...run, status: "COMPLETED", receiptUsage })); await f.load();
+      f.rerender();
+      expect(f.pollEnabled()).toBe(false);
+    }
   });
 
   it("a real run 404 retains the localized not-found reason", async () => {
@@ -332,7 +363,7 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(shown(f)).toBe(t("companion.receipt.waiting"));
     expect(composer(f)!.value).toBe("");
     expect(f.announce).toHaveBeenLastCalledWith(t("companion.receipt.waiting"));
-    // No receipt: it stays "sent, not confirmed".
+    // No receipt yet: still "not answered".
     await page(f);
     await page(f);
     expect(shown(f)).toBe(t("companion.receipt.waiting"));
@@ -349,7 +380,7 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(bodies()[0].commandId).not.toBe(bodies()[1].commandId);
   });
 
-  it.each(["written", "refused_not_running", "refused_busy", "refused_invalid", "write_failed"])("says and announces the %s receipt", async outcome => {
+  it.each(protocol.COMMAND_OUTCOMES.filter(o => o !== "signalled" && o !== "refused_stale_turn"))("says and announces the %s receipt", async outcome => {
     const f = await live();
     relayOn();
     await steer(f);
@@ -358,7 +389,56 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(message).not.toBe(`companion.receipt.${outcome}`);
     expect(shown(f)).toBe(message);
     expect(f.announce).toHaveBeenLastCalledWith(message);
-    expect(composer(f)!.value).toBe("");
+    // Words that were not used are kept, to be changed or sent again on purpose.
+    expect(composer(f)!.value).toBe(outcome.startsWith("refused_") ? "go" : "");
+  });
+
+  it.each([true, false])("clears the words on a written receipt when the server's answer was lost, unless they were changed (%s)", async changed => {
+    const f = await live();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await steer(f);
+    expect(composer(f)!.value).toBe("go");
+    if (changed) composer(f)!.onChange("something else");
+    await page(f, [receipt("written")]);
+    expect(composer(f)!.value).toBe(changed ? "something else" : "");
+    expect(shown(f)).toBe(t("companion.receipt.written"));
+  });
+
+  it("says after 8 quiet polls that the computer does not answer; a late receipt still replaces that", async () => {
+    const f = await live();
+    relayOn();
+    await steer(f);
+    for (let i = 0; i < 7; i++) await page(f);
+    expect(shown(f)).toBe(t("companion.receipt.waiting"));
+    await page(f);
+    expect(shown(f)).toBe(t("companion.receipt.no_answer"));
+    expect(f.announce).toHaveBeenLastCalledWith(t("companion.receipt.no_answer"));
+    await page(f, [receipt("written")]);
+    expect(shown(f)).toBe(t("companion.receipt.written"));
+    await page(f);
+    expect(shown(f)).toBe(t("companion.receipt.written"));
+  });
+
+  it("does not speak of an older message's silence while a Stop is on its way", async () => {
+    const f = await live();
+    relayOn();
+    await steer(f);
+    let settle!: () => void;
+    fetcher.mockReturnValueOnce(new Promise(resolve => { settle = () => resolve(ok({ success: true })); }));
+    const pending = stop(f);
+    for (let i = 0; i < 9; i++) await page(f);
+    expect(shown(f)).toBe(t("companion.receipt.waiting"));
+    settle();
+    await pending;
+  });
+
+  it("does not bring the silence of an older message up again over new words", async () => {
+    const f = await live();
+    relayOn();
+    await steer(f);
+    composer(f)!.onChange("next");
+    for (let i = 0; i < 9; i++) await page(f);
+    expect(shown(f)).toBeFalsy();
   });
 
   it("keeps the text after a stale turn and sends it again only on purpose, as a new command", async () => {
@@ -621,6 +701,13 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
       expect(shown(f)).toBe(t("companion.commandRequested"));
     });
 
+    it("speaks of the Stop, not of the sign-in, when it is refused with 401", async () => {
+      const f = await live([], receipts);
+      fetcher.mockResolvedValueOnce(answer(401));
+      await askStop(f)();
+      expect(alerts(f)).toEqual([t("companion.stopNotSent")]);
+    });
+
     it("says that the result is unknown when an unconfirmed answer comes after leaving", async () => {
       const f = await live([], receipts);
       const reply = held(), pending = askStop(f)();
@@ -790,7 +877,7 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     for (let i = 0; i < 8; i++) await page(f, [], true);
     f.rerender();
     expect(f.pollEnabled()).toBe(false);
-    expect(shown(f)).toBe(t("companion.receipt.waiting"));
+    expect(shown(f)).toBe(t("companion.receipt.no_answer"));
   });
 
   it("keeps today's text when the server switch is off", async () => {
@@ -823,13 +910,15 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
   it.each(SUPPORTED_LOCALES)("%s: write_failed does not claim that nothing was delivered", locale => {
     setLocale(locale, { persist: false });
     const refused = t("companion.receipt.refused_busy").split(/\s*[:：]/)[0]!;
-    expect(t("companion.receipt.refused_invalid").startsWith(refused)).toBe(true);
+    for (const outcome of protocol.COMMAND_OUTCOMES) {
+      if (outcome.startsWith("refused_")) expect(t(`companion.receipt.${outcome}`).startsWith(refused)).toBe(true);
+    }
     expect(t("companion.receipt.write_failed").startsWith(refused)).toBe(false);
   });
 
   it.each(SUPPORTED_LOCALES)("%s: every receipt text is present", locale => {
     setLocale(locale, { persist: false });
-    const keys = ["waiting", "duplicate", ...protocol.COMMAND_OUTCOMES].map(k => `companion.receipt.${k}`);
+    const keys = ["waiting", "duplicate", "no_answer", ...protocol.COMMAND_OUTCOMES].map(k => `companion.receipt.${k}`);
     expect(new Set(keys.map(k => t(k))).size).toBe(keys.length);
     for (const key of keys) expect(t(key)).not.toBe(key);
     if (locale !== "en") {
@@ -2135,6 +2224,16 @@ describe("MOB-03 daemon chat recovery", () => {
     expect(f.alert).toHaveBeenCalledExactlyOnceWith(t("common.error"), t(text));
   });
 
+  it.each([[503, true], [429, false]])("a message answered with %i is unconfirmed: %s", async (status, unconfirmed) => {
+    const f = chat();
+    f.read.mockResolvedValue(page);
+    await f.load();
+    f.post.mockRejectedValueOnce(new ApiError(status, "busy"));
+    f.button()!.props.onPress();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(f.sent().at(-1)).toMatchObject({ failed: true, unconfirmed });
+  });
+
   it("says a lost Stop also when the chat was closed for this account meanwhile", async () => {
     const f = chat();
     f.read.mockResolvedValueOnce(running).mockRejectedValueOnce(new ApiError(404, "gone"));
@@ -2627,6 +2726,21 @@ describe("host line lease (KOD-02 b2)", () => {
       expect(line()).toBeDefined();
       expect(line()?.props.computerLive).toBe(false);
     } finally { f.unmount(); vi.useRealTimers(); }
+  });
+});
+
+describe("a run started for one computer (KOD-02)", () => {
+  const targetComputerId = "11111111-2222-4333-8444-aaaaaaaaaaaa";
+  afterEach(() => vi.unstubAllEnvs());
+  it.each([["1", targetComputerId, true], ["1", undefined, false], ["", targetComputerId, false]])("switch %j, target %s: line %s", async (flag, target, shown) => {
+    vi.stubEnv("EXPO_PUBLIC_COMPUTER_TARGET", flag);
+    const f = fixture("run");
+    try {
+      fetcher.mockResolvedValueOnce(ok({ ...run, targetComputerId: target }));
+      await f.load();
+      const line = f.rerender().find(n => n.type === "CodeTaskMachineLine");
+      expect(line?.props).toEqual(shown ? expect.objectContaining({ targetId: targetComputerId, runId: run.id, live: false }) : undefined);
+    } finally { f.unmount(); }
   });
 });
 

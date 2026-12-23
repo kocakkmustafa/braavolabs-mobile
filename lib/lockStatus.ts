@@ -9,6 +9,8 @@ export type LockBridge = {
   beginRefreshV1?(result: (ticket: string | null) => void): void;
   refreshV1?(ticket: string, active: number, pending: number, result: (ok: boolean | null) => void): void;
   cancelRefreshV1?(): void;
+  /** Calls back once when a push reaches the app in the background. A new call replaces the last one; `clear` forgets it. */
+  waitForWakeV1?(result: () => void): void;
   clear(): void;
 };
 
@@ -36,7 +38,10 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
   let enabledAt: number | null = null;
   let started = false;
   let request: AbortController | undefined;
+  // A push during a running read: that read may have missed what the push is about.
+  let again: (() => void) | undefined;
   function cancelRefresh() {
+    again = undefined;
     if (!request) return;
     request.abort();
     request = undefined;
@@ -45,6 +50,7 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
     bridge.cancelRefreshV1?.();
   }
   function stop() {
+    again = undefined;
     request?.abort();
     request = undefined;
     waiting = false;
@@ -58,9 +64,16 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
   return {
     stop,
     cancelRefresh,
-    // Only a confirmed foreground activity can receive a single transition refresh.
-    background(eligible: () => boolean, read: (signal: AbortSignal) => Promise<Pick<LockSample, "active" | "pending">>) {
-      if (destination !== "lock" || !started || waiting || request || !eligible() ||
+    // A push that reaches the app in the background is only the signal to read again: nothing in it is used.
+    onWake(run: () => void) {
+      if (destination !== "lock" || !started || !bridge.waitForWakeV1) return;
+      bridge.waitForWakeV1(run);
+    },
+    // `read` answers null when it may not read now (the sign-in ran out): the old numbers turn into a dash by themselves.
+    // Only a confirmed foreground activity can receive a refresh: one on the way to the background, one for each push there.
+    background(eligible: () => boolean, read: (signal: AbortSignal) => Promise<Pick<LockSample, "active" | "pending"> | null>) {
+      if (request) { again = () => this.background(eligible, read); return; }
+      if (destination !== "lock" || !started || waiting || !eligible() ||
           !bridge.beginRefreshV1 || !bridge.refreshV1 || !bridge.cancelRefreshV1) return;
       const controller = new AbortController();
       request = controller;
@@ -69,7 +82,11 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
       const valid = () => version === revision && eligible() && Date.now() >= start && Date.now() - start < 15_000;
       function complete(ok: boolean | null) {
         if (version !== revision) return;
-        if (ok === null || (ok === true && valid())) cancelRefresh();
+        if (ok === null || (ok === true && valid())) {
+          const next = ok ? again : undefined;
+          cancelRefresh();
+          next?.();
+        }
         else { stop(); notify("denied"); }
       }
       timer = setTimeout(() => complete(false), 15_000);
@@ -78,7 +95,9 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
           try {
             if (ticket === null) return complete(null);
             if (!ticket || !valid()) return complete(false);
-            const { active, pending } = await read(controller.signal);
+            const numbers = await read(controller.signal);
+            if (!numbers) return complete(valid() ? null : false);
+            const { active, pending } = numbers;
             if (!valid() || !Number.isSafeInteger(active) || active < 0 ||
                 !Number.isSafeInteger(pending) || pending < 0) return complete(false);
             if (!active && !pending) { stop(); notify("off"); return; }

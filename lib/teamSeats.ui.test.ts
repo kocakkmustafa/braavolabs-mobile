@@ -40,6 +40,10 @@ let server: {
   late: boolean; offline: (path: string) => boolean; foreign: boolean; inactive: boolean;
   /** Apple does not tell the server the number right now. */
   uncounted: boolean;
+  /** What a check of an old purchase answers instead, with its status. */
+  check: { status: number; body?: object } | null;
+  unrecorded: boolean;
+  purchases?: number;
   /** A plan below Team, or one bought elsewhere. */
   paid: { effectiveTier: string | null; provider: string | null; hasManualReview?: boolean } | null;
 };
@@ -48,7 +52,7 @@ let other: boolean, visit: boolean, busy: boolean[];
 let screen: ReturnType<typeof mountScreen> | null;
 
 const seatsAnswer = () => server.manages ? {
-  state: server.tier, capacity: server.capacity, stripeQuantity: server.stripe,
+  state: server.tier, capacity: server.capacity, stripeQuantity: server.stripe, unrecordedPlan: server.unrecorded, teamPurchases: server.purchases ?? (server.tier === "not-team" ? 0 : 1),
   members: server.members.map(id => ({ id, email: `${id}@example.invalid`, name: id, role: "MEMBER", seat: id === "A" ? "active" : "none", purchaser: id === server.buyer })),
 } : { state: server.tier, capacity: server.capacity };
 const count = () => { server.tier = "team-active"; server.capacity = store.seats; server.buyer = "A"; };
@@ -59,7 +63,7 @@ beforeEach(async () => {
   useAppStore.getState().setAuth(randomUUID(), "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
   ui.resume = []; ui.said = []; heldOutcomes.clear();
   store = { chains: [], seats: 0, answer: null, bought: [], finished: [], unreadable: false };
-  server = { off: false, manages: true, tier: "not-team", capacity: 0, members: ["A", "B", "C"], buyer: null, stripe: null, late: false, offline: () => false, foreign: false, inactive: false, uncounted: false, paid: null };
+  server = { off: false, manages: true, tier: "not-team", capacity: 0, members: ["A", "B", "C"], buyer: null, stripe: null, late: false, offline: () => false, foreign: false, inactive: false, uncounted: false, check: null, unrecorded: false, paid: null };
   requests = []; other = false; visit = true; busy = []; screen = null;
   ui.native = {
     supported: true,
@@ -81,6 +85,7 @@ beforeEach(async () => {
     if (server.offline(path)) throw new TypeError("Network request failed");
     if (path === "/billing/iap/verify") {
       if (server.foreign) return reply({ error: "This purchase belongs to a different account" }, 409);
+      if (server.check) return reply(server.check.body ?? { error: "no" }, server.check.status);
       const { productId } = JSON.parse(init.body);
       const chain = store.chains.find(c => c.productId === productId)!;
       if (!chain.active || server.inactive) return reply({ outcome: "inactive", providerStatus: "inactive", receiptTier: null, effectiveTier: null, expiresAt: null });
@@ -454,6 +459,48 @@ describe("Buying", () => {
     expect(store.bought).toEqual([]);
   });
 
+  it("an old purchase the server never accepts leads to support, a passing fault does not", async () => {
+    store.chains = [{ transactionId: "700", productId: MONTHLY, active: false }];
+    const s = await open();
+    const buy = async (check: typeof server.check, offline = false) => {
+      server.check = check; server.offline = path => offline && path === "/billing/iap/verify";
+      s.press("Buy seats");
+      await s.settle();
+      return (["not-checked", "check-failed"] as const).filter(o => s.texts().includes(outcome(o))).join();
+    };
+    // Refused for this purchase, or a plan only support can place: at once.
+    for (const status of [400, 404, 422]) expect(await buy({ status })).toBe("check-failed");
+    const review = { outcome: "manual_review", providerStatus: "active", receiptTier: null, effectiveTier: null, expiresAt: null };
+    expect(await buy({ status: 200, body: review })).toBe("check-failed");
+    // No connection, or too many requests, however often.
+    store.chains = [{ transactionId: "701", productId: MONTHLY, active: false }];
+    for (let i = 0; i < 3; i++) { expect(await buy(null, true)).toBe("not-checked"); expect(await buy({ status: 429 })).toBe("not-checked"); }
+    // An answer nobody can read, and a fault of the server: once is a bad moment, twice on the same purchase is not.
+    expect(await buy({ status: 200, body: { outcome: "?" } })).toBe("not-checked");
+    expect(await buy({ status: 502 })).toBe("check-failed");
+    expect(store.bought).toEqual([]);
+    // Once the check works, the purchase goes on.
+    expect(await buy(null)).toBe("");
+    expect(store.bought).toHaveLength(1);
+  });
+
+  it("two purchases that give Team: their sum is no number of either, so nothing is offered", async () => {
+    owned(1); server.capacity = 2; server.buyer = null; server.purchases = 2;
+    const s = await open();
+    expect(s.texts()).toContain(t("teamSeats.blocked.unclear"));
+    expect(s.button("Change number of seats")).toBeUndefined();
+  });
+
+  it("a paid plan the server cannot name is not doubled, also when it is found right before buying", async () => {
+    const s = await open();
+    server.unrecorded = true;
+    s.press("Buy seats");
+    await s.settle();
+    expect(store.bought).toEqual([]);
+    expect(s.texts()).toEqual(expect.arrayContaining([outcome("changed"), t("teamSeats.blocked.paid")]));
+    expect(s.button("Buy seats")).toBeUndefined();
+  });
+
   it("seats bought elsewhere in the meantime: nothing is bought on an old number", async () => {
     owned(4);
     const s = await open();
@@ -502,8 +549,8 @@ describe("Buying", () => {
 
 it("every language has words for every line", () => {
   const lines = ["title", "buy", "change", "tooFew", "fewerNote", "changeNote", "countAgain", "needsUpdate", "notForSale", "loadFailed", "unknown",
-    ...["elsewhere", "buyer", "unlinked", "grace", "unclear"].map(k => `blocked.${k}`),
-    ...["done", "counting", "unconfirmed", "unlinked", "pending", "unknown", "refused", "changed", "not-checked", "other-account"].map(k => `outcome.${k}`)];
+    ...["elsewhere", "paid", "buyer", "unlinked", "grace", "unclear"].map(k => `blocked.${k}`),
+    ...["done", "counting", "unconfirmed", "unlinked", "pending", "unknown", "refused", "changed", "not-checked", "check-failed", "other-account"].map(k => `outcome.${k}`)];
   const all = SUPPORTED_LOCALES.map(locale => { setLocale(locale, { persist: false }); return lines.map(k => t(`teamSeats.${k}` as any)); });
   setLocale("en", { persist: false });
   expect(all).toHaveLength(14);

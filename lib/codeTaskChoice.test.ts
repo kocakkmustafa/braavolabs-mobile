@@ -24,7 +24,8 @@ afterEach(() => setLocale("en", { persist: false }));
 
 // KOD-02 b2: the texts are `codeTask.*` in lib/i18n.ts and lib/locales/*, read through t().
 const KEYS: CodeTaskKey[] = ["title", "listUnavailable", "listEmpty", "rowId", "rowRevoked", "rowUnsafe", "gone",
-  "confirmPrompt", "confirmAction", "confirmed", "match", "waiting", "server", "other", "unconfirmed", "lastMatch", "lastOther"];
+  "confirmPrompt", "confirmAction", "confirmed", "match", "waiting", "server", "other", "unconfirmed", "lastMatch", "lastOther",
+  "rowUnnamed", "nameHelp", "nameLabel", "namePlaceholder", "nameSave", "nameRefused", "nameFailed", "approveLater", "chooseFirst", "changed", "ownerRequired", "startThere"];
 function inLocale<R>(locale: Locale, read: () => R): R {
   const before = getLocale();
   setLocale(locale, { persist: false });
@@ -65,16 +66,14 @@ describe("choice", () => {
     expect(readChoice([laptop], settled)).toEqual({ kind: "gone" });
     expect(readChoice(two, settled)).toMatchObject({ kind: "picked", confirmed: false });
   });
-  it("feeds the gate: only a confirmed choice with a grant for that computer passes", () => {
+  it("feeds the gate: only a confirmed choice passes", () => {
     const pipeline = { id: "p1", companyId: "c1", company: { status: "ACTIVE" }, name: "t", steps: [] } as unknown as Pipeline;
-    const plan = (c: ComputerChoice, granted: string | null) =>
-      planCodeTask({ fresh: pipeline, scope: { pipelineId: "p1", companyId: "c1" }, computers: two, grantedComputerId: granted, ...c });
+    const plan = (c: ComputerChoice) =>
+      planCodeTask({ fresh: pipeline, scope: { pipelineId: "p1", companyId: "c1" }, computers: two, ...c });
     const picked = pickComputer(NO_CHOICE, A), confirmed = confirmComputer(picked, "aaaaaaaaaaaa");
-    expect(plan(NO_CHOICE, A)).toEqual({ ok: false, block: "no_target" });
-    expect(plan(picked, A)).toEqual({ ok: false, block: "not_acknowledged" });
-    expect(plan(confirmed, null)).toEqual({ ok: false, block: "no_grant" });
-    expect(plan(confirmed, B)).toEqual({ ok: false, block: "grant_other_computer" });
-    expect(plan(confirmed, A)).toMatchObject({ ok: true, computerId: A });
+    expect(plan(NO_CHOICE)).toEqual({ ok: false, block: "no_target" });
+    expect(plan(picked)).toEqual({ ok: false, block: "not_acknowledged" });
+    expect(plan(confirmed)).toMatchObject({ ok: true, computerId: A });
   });
 });
 
@@ -89,6 +88,11 @@ describe("rows", () => {
     expect(computerRows([mac, clash])!.map((r) => r.usable)).toEqual([false, false]);
     expect(computerRows([{ ...mac, revoked: true }])).toEqual([{ usable: false, reason: "revoked", label: "Studio Mac", shortId: "aaaaaaaaaaaa" }]);
     expect(computerRows([{ computerId: A, label: "x" }])).toEqual([{ usable: false, reason: "unsafe", label: "x", shortId: "aaaaaaaaaaaa" }]);
+    const nameless = { ...mac, label: "" };
+    expect(computerRows([nameless, laptop])).toMatchObject([{ usable: false, reason: "unnamed", label: "", shortId: "aaaaaaaaaaaa" }, { usable: true }]);
+    // A name would not make these usable.
+    expect(computerRows([nameless, { ...clash, label: "" }])).toMatchObject([{ reason: "unsafe" }, { reason: "unsafe" }]);
+    expect(computerRows([{ ...nameless, revoked: true }])).toMatchObject([{ reason: "revoked" }]);
     expect(computerRows([null, { computerId: 5 }, { computerId: "x", revoked: false }] as unknown as EnrolledComputer[]))
       .toEqual(Array(3).fill({ usable: false, reason: "unsafe", label: "", shortId: null }));
   });
@@ -152,6 +156,10 @@ describe("observed machine", () => {
   });
   it.each(["revoked", "unverified"])("a live run whose computer is %s is a warning, not waiting", (executorState) => {
     expect(machineNotice(run({ executionHost: "unknown", executionAssignment: undefined, executorState }), A, "r1", true)).toEqual(unconfirmed);
+  });
+  it.each(["revoked", "unverified"])("a current match on a computer the server calls %s is no good news", (executorState) => {
+    expect(machineNotice(run({ executorState }), A, "r1", true)).toEqual(unconfirmed);
+    expect(machineNotice(run({ executorState }), B, "r1", true)).toEqual({ kind: "other", seenShortId: "aaaaaaaaaaaa" });
   });
   it("a step that ran elsewhere outranks a current match", () => {
     const mixed = run({
@@ -310,13 +318,15 @@ it("CodeTaskMachineLine shows the settled places and respects the lease", () => 
   expect(text(Line({ run: run(), targetId: A, runId: "r1", live: false }))).toBe(codeTaskCopy("unconfirmed"));
 });
 
-it("is not mounted on any screen and makes no request", () => {
-  const own = new Set(["CodeTaskPicker.tsx", "CodeTaskMachineLine.tsx"]);
+it("is mounted only behind the switch, and makes no request of its own", () => {
+  const users: Record<string, string[]> = { CodeTaskPicker: ["ComputerTargetSection.tsx"], CodeTaskMachineLine: ["runs/[id].tsx"], ComputerTargetSection: ["workflows/[id].tsx"] };
+  const found: Record<string, string[]> = { CodeTaskPicker: [], CodeTaskMachineLine: [], ComputerTargetSection: [] };
   for (const dir of ["../app/", "../components/"]) {
-    const files = readdirSync(new URL(dir, import.meta.url), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f) && !own.has(f));
+    const files = readdirSync(new URL(dir, import.meta.url), { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f));
     expect(files.length).toBeGreaterThan(10);
-    for (const f of files) expect(/codeTask(Choice|Spoken|Dispatch)|CodeTask(Picker|MachineLine)/.test(readFileSync(`${fileURLToPath(new URL(dir, import.meta.url))}${f}`, "utf8")), f).toBe(false);
+    for (const f of files) for (const name of Object.keys(found)) if (readFileSync(`${fileURLToPath(new URL(dir, import.meta.url))}${f}`, "utf8").includes(`<${name}`)) found[name].push(f);
   }
+  expect(found).toEqual(users);
   for (const file of ["./codeTaskChoice.ts", "./codeTaskSpoken.ts", "../components/CodeTaskPicker.tsx", "../components/CodeTaskMachineLine.tsx"]) {
     expect(readFileSync(new URL(file, import.meta.url), "utf8")).not.toMatch(/fetch\(|apiFetch|\bapi\.|import \{[^}]*\} from "[^"]*\/api"/);
   }

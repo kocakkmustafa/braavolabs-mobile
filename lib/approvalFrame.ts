@@ -20,7 +20,7 @@ const bindingKeys = [
   "localTaskId", "localActionId", "computerId", "connectionId", "sessionId", "assignmentRunId",
   "stepId", "attemptMs", "assignmentRevision", "revision", "windowId", "capturedAtMs",
   "expiresAtMs", "grantExpiresAtMs", "bundleId", "actionHash", "pngSha256", "x", "y",
-  "pointsWidth", "pointsHeight", "op",
+  "pointsWidth", "pointsHeight", "op", "windowTitle", "background",
 ];
 
 function exact(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
