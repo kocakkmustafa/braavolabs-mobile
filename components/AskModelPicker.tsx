@@ -10,6 +10,8 @@ interface Props {
   selection: AskSelection | null;
   options: AskModelOption[];
   status: AskOptionsStatus;
+  /** Why the choices went away while the sheet was open: the company they belonged to was let go. */
+  lost?: string | null;
   busy: boolean;
   onLoad: () => void;
   onCancelLoad: () => void;
@@ -17,7 +19,7 @@ interface Props {
 }
 
 /** Draft choices stay inside the sheet until Apply; Cancel never changes mode. */
-export function AskModelPicker({ selection, options, status, busy, onLoad, onCancelLoad, onApply }: Props) {
+export function AskModelPicker({ selection, options, status, lost = null, busy, onLoad, onCancelLoad, onApply }: Props) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
   const t = useT();
@@ -75,7 +77,8 @@ export function AskModelPicker({ selection, options, status, busy, onLoad, onCan
                 );
               }) : null}
               {note ? <Text accessibilityRole="alert" style={{ color: colors.warning, lineHeight: 20, paddingVertical: 10 }}>{note}</Text> : null}
-              {(status === "error" || status === "unsupported" || stale) ? <Button variant="ghost" onPress={onLoad}>{t("common.retry")}</Button> : null}
+              {open && lost && status === "idle" ? <Text accessibilityRole="alert" style={{ color: colors.warning, lineHeight: 20, paddingVertical: 10 }}>{lost}</Text> : null}
+              {(status === "error" || status === "unsupported" || stale || lost && status === "idle") ? <Button variant="ghost" onPress={onLoad}>{t("common.retry")}</Button> : null}
               {status === "ready" && draft && draftOption ? (
                 <View style={{ paddingTop: 10 }}>
                   <Text style={{ color: colors.textMuted, marginBottom: 8 }}>{t("chat.modelEffort")}</Text>

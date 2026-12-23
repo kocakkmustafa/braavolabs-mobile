@@ -1,7 +1,7 @@
 import { generateKeyPairSync, sign, verify } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { heldStop, holdStop, rereadStop, signedStopEnabled } from "./signedStop";
-import { noteStop, onStopOutcome, stopOutcome } from "./stopOutcome";
+import { noteRunStatus, noteStop, onStopOutcome, stopOutcome } from "./stopOutcome";
 import { createApprovalPhone } from "./approvalPhone";
 import { openPhoneKey, type PhoneBridge } from "./phoneKey";
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
@@ -328,6 +328,40 @@ it("a second press on a used Stop cannot replace the saved outcome", async () =>
   expect(await record()).toBe("recorded");
   expect(await record()).toBe("failed");
   expect(stopOutcome(owner, "run1")).toBe("recorded");
+});
+
+it("a receipt found after the run works again tells nobody", async () => {
+  const record = await held();
+  vi.useFakeTimers();
+  const settled = vi.fn();
+  expect(await record(settled)).toBe("unknown");
+  noteRunStatus(owner, "run1", "CANCELLED", Date.now());
+  noteRunStatus(owner, "run1", "RUNNING", Date.now() + 1);
+  replySaved();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(stopOutcome(owner, "run1")).toBeNull();
+  expect(settled).toHaveBeenCalledExactlyOnceWith("unknown");
+});
+
+it("an outcome is over when its run ended and works again, also for a late answer, until the next Stop", () => {
+  const who = { ...owner, generation: 70 };
+  noteStop(who, "run1", "unknown");
+  noteRunStatus(who, "run1", "RUNNING", Date.now() + 1000);
+  expect(stopOutcome(who, "run1")).toBe("unknown"); // never seen to have ended
+  noteRunStatus(who, "run1", "CANCELLED");
+  noteRunStatus(who, "run1", "RUNNING", Date.now() - 1000); // asked before the end was known
+  noteRunStatus(who, "run1", "SOMETHING_NEW", Date.now() + 1000);
+  noteRunStatus({ ...who, userId: "u9" }, "run1", "RUNNING", Date.now() + 1000);
+  noteRunStatus(who, "run2", "RUNNING", Date.now() + 1000);
+  expect(stopOutcome(who, "run1")).toBe("unknown");
+  noteRunStatus(who, "run1", "RUNNING", Date.now() + 1000);
+  expect(stopOutcome(who, "run1")).toBeNull();
+  expect(noteStop(who, "run1", "recorded")).toBe(false);
+  expect(stopOutcome(who, "run1")).toBeNull();
+  expect(noteStop(who, "run1", "signing")).toBe(true);
+  noteStop(who, "run1", "failed");
+  noteRunStatus(who, "run1", "RUNNING", Date.now() + 1000);
+  expect(stopOutcome(who, "run1")).toBe("failed");
 });
 
 it("shows outcomes only to the sign-in that made them", () => {

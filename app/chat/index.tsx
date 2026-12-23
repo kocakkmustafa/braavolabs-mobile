@@ -409,6 +409,7 @@ export default function ChatScreen() {
           selection={models.selection}
           options={models.options}
           status={models.status}
+          lost={askCompany && !askCompany.company && (askCompany.note === "gone" || askCompany.note === "unsupported") ? t(`askCompany.${askCompany.note}`) : null}
           busy={busy}
           onLoad={() => void loadModelOptions()}
           onCancelLoad={cancelModelOptions}

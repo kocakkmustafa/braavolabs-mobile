@@ -316,6 +316,23 @@ describe("Ask for one company", () => {
     expect(screen.texts()).toContain(t("askCompany.unsupported"));
   });
 
+  it.each(["gone", "unsupported"] as const)("the open model sheet says why only Automatic is left when the company is %s, and can load again", async why => {
+    open();
+    await pickCompany();
+    if (why === "gone") server.gone = true; else server.binds = false;
+    screen.press(modelButton());
+    await screen.settle();
+    const reason = t(`askCompany.${why}`);
+    const shown = (inSheet = screen.all()) => inSheet.filter(n => n.type === "Text" && n.props.accessibilityRole === "alert" && n.props.children === reason).length;
+    expect(shown()).toBe(2); // under the company control and in the sheet
+    expect(screen.texts()).not.toContain("SYNTHETIC · paid");
+    screen.press(t("common.retry")); // now for the workspace
+    await screen.settle();
+    expect(last().path).toBe("/research/cascade/options");
+    expect(screen.texts()).toContain("SYNTHETIC · paid");
+    expect(shown()).toBe(1);
+  });
+
   it("back from a raise Send opens by itself; a failed read changes nothing", async () => {
     open();
     await pickCompany();

@@ -183,7 +183,8 @@ export function heldStop(runId: string, owner: AuthSessionSnapshot, phone: Phone
   return async settled => {
     if (known.used.has(runId)) return "failed"; // An earlier attempt owns the outcome.
     known.used.add(runId);
-    const tell = (outcome: StopRecord) => { noteStop(owner, runId, outcome); settled?.(outcome); };
+    // An answer that came after the run worked again is about the Stop before it: nobody is told.
+    const tell = (outcome: StopRecord) => { if (noteStop(owner, runId, outcome)) settled?.(outcome); };
     noteStop(owner, runId, "signing");
     const outcome = await attempt();
     tell(outcome);
