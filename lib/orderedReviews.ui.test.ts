@@ -92,7 +92,7 @@ describe("reading", () => {
   it("shows everything the signature covers, cut and hidden values named as such", async () => {
     view = { ...view, input: text("Hello", { length: 9000, cut: true, redacted: true }) };
     await open();
-    for (const part of ["Send the offer", "writer", "Hello", "remember", "Write politely", "email", "crm · s1 · Reads contacts", "P · m1", '"tone": "short"', "Ada", "Cy", "Bo", "b".repeat(64)])
+    for (const part of ["Send the offer", "writer", "Hello", "remember", "Write politely", "email", "crm · s1 · CRM / sales · Reads contacts", "P · m1", '"tone": "short"', "Ada", "Cy", "Bo", "b".repeat(64)])
       expect(shown()).toContain(part);
     expect(shown()).toContain(t("orderedReviews.cut", { shown: 5, total: 9000 }));
     expect(says("redacted")).toBe(true);
