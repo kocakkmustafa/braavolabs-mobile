@@ -1,10 +1,12 @@
+import type { AuthSessionSnapshot } from "./api";
 import type { BoundEffect, SignedDecision } from "./executionResult";
+import type { PostWatch, ReadReceipt } from "./pairedDecision";
 
 // ONY-01: the life of one phone decision, outside the screen. The approval
 // screen only draws what this module says, so that leaving and coming back
 // (also by Back and a new tap on the same notification) never loses the
-// decision, never shows "link failed" while the answer is still on its way, and
-// never lets the decision be made twice.
+// decision, never shows "link failed" while the answer is still on its way or
+// was lost, and never lets the decision be made twice.
 //
 // In memory only. A record is tied to the approval, the account (user, company,
 // sign-in generation) and the phone session; it is dropped when that phone
@@ -16,11 +18,16 @@ type Who = Readonly<{ userId: string | null; tenantId: string | null; generation
 type PhoneLike = Readonly<{ signal: AbortSignal }>;
 
 export type DecisionView =
-  | Readonly<{ state: "none" }> // nothing known: the screen goes its normal way
+  | Readonly<{ state: "none" }> // nothing was sent: the screen goes its normal way
   | Readonly<{ state: "pending"; choice: Choice }> // sent, answer not in yet: say so, no buttons
+  // Sent, but whether it arrived is not known: say so. lookUpDecision reads its receipt.
+  | Readonly<{ state: "unknown"; choice: Choice; looking: boolean }>
   | Readonly<{ state: "done"; choice: Choice; effect: BoundEffect | null; signed: SignedDecision | null }>;
 
-type Entry = { approvalId: string; who: Who; phone: PhoneLike; view: DecisionView; listeners: Set<(view: DecisionView) => void> };
+type Entry = {
+  approvalId: string; who: Who; phone: PhoneLike; choice: Choice; effect: BoundEffect | null;
+  view: DecisionView; read: ReadReceipt | null; listeners: Set<(view: DecisionView) => void>;
+};
 const records = new Map<string, Entry>();
 const NONE: DecisionView = Object.freeze({ state: "none" });
 
@@ -46,13 +53,14 @@ function find(approvalId: string, owner: Who, phone: PhoneLike): Entry | null {
   return record.phone === phone ? record : null;
 }
 
-// Marks a decision as on its way. Returns null when one already exists for this
-// approval and phone session: a decision is never made twice.
-function begin(approvalId: string, choice: Choice, owner: Who, phone: PhoneLike): Entry | null {
+// Reserves the decision before it is signed. It counts as on its way only from the
+// POST on: until then nothing was sent, and leaving the screen stops it. Returns
+// null when one already exists for this approval and phone session: a decision is never made twice.
+function begin(approvalId: string, choice: Choice, effect: BoundEffect | null, owner: Who, phone: PhoneLike): Entry | null {
   if (find(approvalId, owner, phone)) return null;
   const old = records.get(approvalId);
   if (old) drop(old);
-  const record: Entry = { approvalId, who: whoOf(owner), phone, view: Object.freeze({ state: "pending", choice }), listeners: new Set() };
+  const record: Entry = { approvalId, who: whoOf(owner), phone, choice, effect, view: NONE, read: null, listeners: new Set() };
   records.set(approvalId, record);
   // The end of the phone session (sign-out, unpairing) removes the record itself.
   phone.signal.addEventListener("abort", () => drop(record), { once: true });
@@ -60,7 +68,7 @@ function begin(approvalId: string, choice: Choice, owner: Who, phone: PhoneLike)
   return record;
 }
 
-function finish(record: Entry, view: DecisionView) {
+function tell(record: Entry, view: DecisionView) {
   if (records.get(record.approvalId) !== record) return;
   record.view = view;
   for (const listener of [...record.listeners]) listener(view);
@@ -68,39 +76,54 @@ function finish(record: Entry, view: DecisionView) {
 
 export type VisitHandle = Readonly<{ view: DecisionView; stop(): void }>;
 
-// A visit to the approval screen. `onChange` is told when a pending decision
-// settles (done) or turns out not to have happened (none).
+// A visit to the approval screen. `onChange` is told when a sent decision settles
+// (done), stays without an answer (unknown) or did not happen (none).
 export function visitDecision(approvalId: string, owner: Who, phone: PhoneLike, onChange: (view: DecisionView) => void): VisitHandle {
   const record = find(approvalId, owner, phone);
-  if (!record) return { view: NONE, stop() {} };
+  // Reserved but not sent: only the visit that asked can still send it, so there is nothing to follow.
+  if (!record || record.view.state === "none") return { view: NONE, stop() {} };
   record.listeners.add(onChange);
   return { view: record.view, stop() { record.listeners.delete(onChange); } };
 }
 
+// Asks the server what became of a decision whose answer was lost. One read at a
+// time; it reads the receipt and never decides. Nothing found leaves it unknown.
+export async function lookUpDecision(approvalId: string, owner: AuthSessionSnapshot, phone: PhoneLike): Promise<void> {
+  const record = find(approvalId, owner, phone);
+  if (!record?.read || record.view.state !== "unknown" || record.view.looking) return;
+  const { choice, effect } = record;
+  tell(record, Object.freeze({ state: "unknown", choice, looking: true }));
+  const signed = await record.read(owner).catch(() => null);
+  tell(record, Object.freeze(signed ? { state: "done", choice, effect, signed } : { state: "unknown", choice, looking: false }));
+}
+
 type Reviewed = Readonly<{
   execution: BoundEffect | null;
-  decide(choice: Choice, visible: () => boolean, onReceipt?: (receipt: SignedDecision) => void): Promise<boolean>;
+  decide(choice: Choice, visible: () => boolean, onReceipt?: (receipt: SignedDecision) => void, watch?: PostWatch): Promise<boolean>;
 }>;
 
 // Makes the decision. `visible` stops it only before the POST (the screen is
 // still there and the grant not expired); `here` says whether this very visit is
-// still on screen afterwards, which decides only whether the outcome is drawn.
+// still on screen afterwards, which decides only whether what is known is drawn.
 // The record is settled either way, so a later visit sees it.
 export async function submitDecision(args: {
   id: string; owner: Who; phone: PhoneLike; review: Reviewed; choice: Choice;
   visible: () => boolean; here: () => boolean;
 }): Promise<{ ok: boolean; show: boolean; signed: SignedDecision | null }> {
   const { id, owner, phone, review, choice } = args;
-  const record = begin(id, choice, owner, phone);
+  const record = begin(id, choice, review.execution, owner, phone);
   if (!record) return { ok: false, show: false, signed: null };
   const box: { signed: SignedDecision | null } = { signed: null };
-  // Step reviews decide exactly as before; only an execution grant hands on its receipt.
-  const ok = await (review.execution
-    ? review.decide(choice, args.visible, signed => { box.signed = signed; })
-    : review.decide(choice, args.visible)).catch(() => false);
-  if (ok) finish(record, Object.freeze({ state: "done", choice, effect: review.execution, signed: box.signed }));
+  // Only an execution grant hands on its receipt: a step review has no result to match.
+  const ok = await review.decide(choice, args.visible, review.execution ? signed => { box.signed = signed; } : undefined, {
+    sent(read) { record.read = read; tell(record, Object.freeze({ state: "pending", choice })); },
+    refused() { record.read = null; },
+  }).catch(() => false);
+  if (ok) tell(record, Object.freeze({ state: "done", choice, effect: review.execution, signed: box.signed }));
+  // It went out and no receipt came back, so it may be decided: not "failed", and never sent again.
+  else if (record.read) tell(record, Object.freeze({ state: "unknown", choice, looking: false }));
   else drop(record);
-  return { ok, show: ok && args.here(), signed: box.signed };
+  return { ok, show: record.view.state !== "none" && args.here(), signed: box.signed };
 }
 
 export function forgetAllDecisions(): void {

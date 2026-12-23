@@ -4,7 +4,7 @@ import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRoute
 import { readPairedChange } from "../../lib/pairedReview";
 import { readExecutionResult, type BoundEffect, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
 import { executionCopy } from "../../lib/executionResultCopy";
-import { submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
+import { lookUpDecision, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { BackHeader } from "../../components/BackHeader";
@@ -51,8 +51,9 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const [change, setChange] = useState<string | null>(null);
   const [action, setAction] = useState<{ submit(choice: "APPROVED" | "REJECTED"): void } | null>(null);
   const [outcome, setOutcome] = useState<"APPROVED" | "REJECTED" | null>(null);
-  // A decision of this approval is on its way (this or an earlier visit sent it).
-  const [inFlight, setInFlight] = useState<"APPROVED" | "REJECTED" | null>(null);
+  // A decision of this approval was sent (by this or an earlier visit) and is on its way,
+  // or its answer was lost: then `check` looks it up.
+  const [inFlight, setInFlight] = useState<{ state: "pending" | "unknown"; looking: boolean; check(): void } | null>(null);
   // ONY-01: an execution grant's result, matched to the signed effect and receipt.
   const [executesOnce, setExecutesOnce] = useState(false);
   // ONY-06: the site permission the signed bytes ask for.
@@ -118,14 +119,21 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         // A decision of this approval may be on its way, or done from an earlier visit.
         const apply = (view: DecisionView) => {
           if (ticket !== visit) return;
-          if (view.state === "pending") { setInFlight(view.choice); return; }
+          if (view.state === "pending" || view.state === "unknown") {
+            setInFlight({ state: view.state, looking: view.state === "unknown" && view.looking,
+              check: () => { if (current()) void lookUpDecision(id, owner, phone); } });
+            return;
+          }
           if (view.state === "done") { setInFlight(null); showOutcome(view.choice, view.effect, view.signed); return; }
           revoke();
         };
         const earlier = visitDecision(id, owner, phone, apply);
         if (earlier.view.state !== "none") {
           stopVisit = earlier.stop;
-          return apply(earlier.view);
+          apply(earlier.view);
+          // A visit to a lost answer asks once by itself; after that the person asks.
+          if (earlier.view.state === "unknown") void lookUpDecision(id, owner, phone);
+          return;
         }
         if (pin?.tap === tap && pin.rejected) return revoke();
         expiry = setTimeout(revoke, 10000);
@@ -163,8 +171,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               const done = await submitDecision({ id, owner, phone, review, choice, visible: eligible, here });
               if (ticket !== visit) return;
               revoke();
-              if (!done.show) return;
-              showOutcome(choice, review.execution, done.signed);
+              // The record now says what is known: the outcome, or that the answer was lost.
+              if (done.show) load();
             },
           });
           const renew = () => {
@@ -228,7 +236,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             {t(outcome === "APPROVED" ? "approvals.approved" : "approvals.rejected")}
           </Text>
         ) : inFlight ? (
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{executionCopy("sending")}</Text>
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{executionCopy(inFlight.state === "pending" ? "sending" : "unknown")}</Text>
         ) : change !== null ? (
           <Text style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{change}</Text>
         ) : typeof result === "string" ? (
@@ -254,6 +262,9 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <Button variant="primary" onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
         </>}
+        {!outcome && inFlight?.state === "unknown" && (inFlight.looking
+          ? <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{t("common.loading")}</Text>
+          : <Button variant="primary" onPress={() => { if (isCurrentVisit()) inFlight.check(); }}>{executionCopy("check")}</Button>)}
         {result === "error" && <Button variant="primary" onPress={() => { if (isCurrentVisit()) setRetry(n => n + 1); }}>{t("common.retry")}</Button>}
         <Button variant="ghost" onPress={() => { if (isCurrentVisit()) router.replace("/(tabs)/approvals"); }}>{t("tab.approvals")}</Button>
         {outcome && execution && <>

@@ -5,7 +5,7 @@ import { api, setAuthSessionAccessor } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
 import { compareExecution, EXECUTION_TOOL, parseExecutionInput, readExecutionResult, type BoundEffect } from "./executionResult";
 import { EXECUTION_COPY_FOR_TESTS, executionCopy } from "./executionResultCopy";
-import { forgetAllDecisions, submitDecision, visitDecision, type DecisionView } from "./approvalDecisionFlow";
+import { forgetAllDecisions, lookUpDecision, submitDecision, visitDecision, type DecisionView } from "./approvalDecisionFlow";
 import { submitReview } from "./pairedDecision";
 import { readPairedChange } from "./pairedReview";
 
@@ -301,7 +301,7 @@ describe("leaving the screen while the decision is on its way", () => {
 // back until released). The screen only draws what a visit is told.
 describe("approval screen flow: leaving and coming back", () => {
   const gate = () => { let open!: () => void; const wait = new Promise<void>(r => { open = r; }); return { open, wait }; };
-  async function world(opts: { holdPost?: boolean; holdReceipt?: boolean } = {}) {
+  async function world(opts: { holdPost?: boolean; holdReceipt?: boolean; signing?: Promise<void> } = {}) {
     forgetAllDecisions();
     const value = await grant();
     const { fields } = value;
@@ -311,6 +311,7 @@ describe("approval screen flow: leaving and coming back", () => {
     if (!opts.holdReceipt) receipt.open();
     const calls = { decide: 0, receipt: 0 };
     let state: "unknown" | "settled" = "unknown";
+    let instead: (() => Response | Promise<Response>) | undefined, noReceipt = false;
     send.mockImplementation(async input => {
       const url = String(input);
       if (url.endsWith("/recipient")) return Response.json({ ...recipient });
@@ -318,11 +319,13 @@ describe("approval screen flow: leaving and coming back", () => {
       if (url.endsWith("/paired/decide")) {
         calls.decide++;
         await post.wait;
+        if (instead) return instead();
         return Response.json({ success: true, approvalId: pairedId, decision: "APPROVED", actionHash: fields.actionHash });
       }
       if (url.endsWith("/paired/receipt")) {
         calls.receipt++;
         await receipt.wait;
+        if (noReceipt) return Response.json({}, { status: 500 });
         return Response.json({ ...receipts.approved, decision: "APPROVED", decidedAtMs: decided });
       }
       if (url.endsWith("/executor/v1/effects/" + effect.effectId)) {
@@ -332,7 +335,7 @@ describe("approval screen flow: leaving and coming back", () => {
       }
       throw new Error("Unexpected request " + url);
     });
-    const session = { ...phone(), confirmDecision: async () => "A".repeat(86) };
+    const session = { ...phone(), confirmDecision: async () => { await opts.signing; return "A".repeat(86); } };
     const account = { ...owner };
     const change = (await readPairedChange(pairedId, account, api, session, () => true, digest))!;
     expect(change.execution).toEqual(effect);
@@ -340,7 +343,9 @@ describe("approval screen flow: leaving and coming back", () => {
     const sent = submitDecision({ id: pairedId, owner: account, phone: session, review: change, choice: "APPROVED",
       visible: () => onScreen.here, here: () => onScreen.here });
     const until = async (n: () => number, to: number) => { for (let i = 0; i < 200 && n() < to; i++) await new Promise(r => setTimeout(r, 5)); };
-    return { post, receipt, calls, session, account, change, onScreen, sent, until, settle: () => { state = "settled"; } };
+    return { post, receipt, calls, session, account, change, onScreen, sent, until, settle: () => { state = "settled"; },
+      answer: (reply: () => Response | Promise<Response>) => { instead = reply; post.open(); },
+      breakReceipt: () => { noReceipt = true; receipt.open(); } };
   }
   const visit = (w: { account: typeof owner; session: PhoneSession }, who = w.account, phoneArg: PhoneSession = w.session) => {
     const seen: DecisionView[] = [];
@@ -429,15 +434,101 @@ describe("approval screen flow: leaving and coming back", () => {
     await w.sent;
     expect(visit(w, w.account, phone()).first.state).toBe("none");
   });
-  it("a decision that failed leaves no record, so a visit shows the normal closed link", async () => {
+  // Everything the server or the network can answer to a POST that went out.
+  async function lost(reply: () => Response | Promise<Response>, receipt: () => Response) {
     const w = await world({ holdPost: true });
     await w.until(() => w.calls.decide, 1);
     w.onScreen.here = false;
     const back = visit(w);
-    send.mockReset().mockRejectedValue(new Error("down"));
-    w.post.open();
+    const urls: string[] = [];
+    send.mockReset().mockImplementation(async input => { urls.push(String(input)); return receipt(); });
+    w.answer(reply);
     expect((await w.sent).ok).toBe(false);
-    expect(back.seen).toEqual([{ state: "none" }]);
+    return { ...w, back, urls };
+  }
+  const seenBy = (w: { back: { seen: DecisionView[] } }) => w.back.seen.map(v => v.state);
+  const down = () => Response.json({ error: "Not found" }, { status: 404 });
+  it.each([
+    ["no answer", () => Promise.reject(new Error("down"))],
+    ["404, which a repeated POST also gets", down],
+    ["500", () => Response.json({}, { status: 500 })],
+    ["a reply that is not JSON", () => new Response("<html>")],
+    ["another decision in the reply", () => Response.json({ success: true, approvalId: pairedId, decision: "REJECTED", actionHash: "x" })],
+  ])("a POST with %s: not known, and the look-up finds the receipt without a second decision", async (_name, reply) => {
+    const w = await lost(reply, down);
+    expect(seenBy(w)).toEqual(["unknown"]);
+    expect(visit(w).first).toEqual({ state: "unknown", choice: "APPROVED", looking: false });
+    await lookUpDecision(pairedId, w.account, w.session);
+    expect(visit(w).first).toMatchObject({ state: "unknown", looking: false });
+    send.mockReset().mockImplementation(async input => { w.urls.push(String(input)); return Response.json({ ...receipts.approved, decidedAtMs: Date.now() }); });
+    await lookUpDecision(pairedId, w.account, w.session);
+    expect(visit(w).first).toMatchObject({ state: "done", choice: "APPROVED", effect, signed: { decision: "APPROVED" } });
+    expect(w.urls.filter(u => !u.endsWith("/approvals/paired/receipt"))).toEqual([]);
+    const again = await submitDecision({ id: pairedId, owner: w.account, phone: w.session, review: w.change, choice: "REJECTED",
+      visible: () => true, here: () => true });
+    expect(again.ok).toBe(false);
+    expect(w.calls.decide).toBe(1);
+  });
+  it("an accepted POST whose receipt cannot be read is not known either", async () => {
+    const w = await world({ holdReceipt: true });
+    await w.until(() => w.calls.receipt, 1);
+    w.onScreen.here = false;
+    const back = visit(w);
+    send.mockReset().mockImplementation(async () => down());
+    w.breakReceipt();
+    expect((await w.sent).ok).toBe(false);
+    expect(back.seen).toEqual([{ state: "unknown", choice: "APPROVED", looking: false }]);
+  });
+  it.each([401, 403, 426, 429])("a POST turned away with %s decided nothing: no record", async status => {
+    const w = await lost(() => Response.json({}, { status }), down);
+    expect(seenBy(w)).toEqual(["none"]);
+    expect(visit(w).first.state).toBe("none");
+  });
+  it("a receipt for the other decision, or one after the expiry, leaves it not known", async () => {
+    const w = await lost(down, () => Response.json({ ...receipts.rejected, decidedAtMs: Date.now() }));
+    await lookUpDecision(pairedId, w.account, w.session);
+    expect(visit(w).first.state).toBe("unknown");
+    send.mockReset().mockImplementation(async () => Response.json({ ...receipts.approved, decidedAtMs: w.change.expiresAtMs }));
+    await lookUpDecision(pairedId, w.account, w.session);
+    expect(visit(w).first.state).toBe("unknown");
+  });
+  it("looks up with the token of now, and another account cannot look", async () => {
+    const w = await lost(down, down);
+    send.mockReset().mockImplementation(async () => Response.json({ ...receipts.approved, decidedAtMs: Date.now() }));
+    await lookUpDecision(pairedId, { ...w.account, token: "rotated" }, w.session);
+    expect(new Headers(send.mock.calls[0][1]?.headers).get("Authorization")).toBe("Bearer rotated");
+    expect(visit(w).first.state).toBe("done");
+    const other = await lost(down, down);
+    send.mockReset();
+    await lookUpDecision(pairedId, { ...other.account, userId: "u2" }, other.session);
+    expect(send).not.toHaveBeenCalled();
+    expect(visit(other).first.state).toBe("none");
+  });
+  it("sign-out while looking keeps nothing", async () => {
+    const w = await lost(down, down);
+    send.mockReset().mockImplementation(async () => { controller.abort(); return Response.json({ ...receipts.approved, decidedAtMs: Date.now() }); });
+    await lookUpDecision(pairedId, w.account, w.session);
+    expect(visit(w).first.state).toBe("none");
+  });
+  it("is on its way only from the POST on: not while the person signs", async () => {
+    const signing = gate();
+    const w = await world({ holdPost: true, signing: signing.wait });
+    expect(visit(w).first.state).toBe("none");
+    expect(w.calls.decide).toBe(0);
+    signing.open();
+    await w.until(() => w.calls.decide, 1);
+    expect(visit(w).first).toEqual({ state: "pending", choice: "APPROVED" });
+    w.post.open();
+    await w.sent;
+  });
+  it("left while signing: nothing is sent and nothing is kept", async () => {
+    const signing = gate();
+    const w = await world({ signing: signing.wait });
+    w.onScreen.here = false;
+    signing.open();
+    expect(await w.sent).toEqual({ ok: false, show: false, signed: null });
+    expect(w.calls).toEqual({ decide: 0, receipt: 0 });
+    expect(visit(w).first.state).toBe("none");
   });
 });
 

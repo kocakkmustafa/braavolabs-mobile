@@ -36,15 +36,24 @@ phone knows about a decision lives outside the screen, in memory only
 (`lib/approvalDecisionFlow.ts`): tied to the approval, the account (user,
 company, sign-in generation) and the phone session, not to the tap. A new visit
 of the same approval, also by Back and a new tap on the same notification, sees
-one of three things: nothing (the normal path), "your decision is on its way"
-(no buttons; the outcome then appears here when the receipt arrives) or the
-outcome. The result is read from the server again each time it is shown; no
+one of four things: nothing (the normal path), "your decision is on its way"
+(only from the decide POST on; no buttons; the outcome then appears here when
+the receipt arrives), "it is not known whether it arrived" or the outcome. The result is read from the server again each time it is shown; no
 token and no result is kept. The record removes itself when its phone session
 ends (sign-out, unpairing), is never shown to another account, sign-in or phone
 session, and a second decision for the same approval and phone session is
 refused. Up to the decide POST the screen may stop the decision; after it only
 account (including the sign-in generation), token, pairing and identity may.
 A receipt arriving after the grant expiry with the screen open is shown too.
+
+Not known: the POST went out and no matching receipt could be read (no answer,
+404, 5xx, an odd reply, or an accepted POST whose receipt read failed). 404 is
+not a refusal here: the server gives it for every reason, also to a POST that
+the HTTP stack repeated after the first one had arrived. The screen never says
+"link failed" for this and offers "Check result", which reads the receipt again
+with the account's present token, one read at a time; each new visit reads once
+by itself. The decision is never sent again. Only 400, 401, 403, 426 and 429 to
+the POST, or a phone that is set to offline, mean that nothing was decided.
 
 The notice before the decision exists only for an execution grant, and a grant
 exists only with `EXECUTION_GRANTS` on. There the decision gates the step: the
