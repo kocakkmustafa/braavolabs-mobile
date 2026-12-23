@@ -87,7 +87,7 @@ export default function ChatScreen() {
   const convRef = useRef<{ gen: number; id: string } | null>(null);
   const [convOpenGen, setConvOpenGen] = useState<number | null>(null);
   const [convClosing, setConvClosing] = useState(false);
-  const [convResult, setConvResult] = useState<{ gen: number; total: ConversationTotal | "failed" | "offline"; partial?: boolean } | null>(null);
+  const [convResult, setConvResult] = useState<{ gen: number; total: ConversationTotal | "failed" | "offline"; own?: ReadonlySet<string> } | null>(null);
   // The messages that belong to a server conversation, by its id. Messages outlive a restart and a closed chat, this does not.
   const convMessages = useRef<{ id: string; messages: Set<string> }>({ id: "", messages: new Set() });
   const setConv = (next: { gen: number; id: string } | null) => { convRef.current = next; setConvOpenGen(next ? next.gen : null); };
@@ -365,9 +365,7 @@ export default function ChatScreen() {
       );
       // A newer conversation may have started meanwhile: its row must not sit next to this total.
       if (isAuthSessionCurrent(session) && convRef.current === null) {
-        const own = convMessages.current;
-        const partial = useAppStore.getState().chatMessages.some(m => m.role !== "error" && !(own.id === open.id && own.messages.has(m.id)));
-        setConvResult({ gen: open.gen, total: usage, partial });
+        setConvResult({ gen: open.gen, total: usage, own: convMessages.current.id === open.id ? convMessages.current.messages : new Set() });
       }
     } catch (e) {
       if (isAuthSessionCurrent(session)) setConvResult({ gen: open.gen, total: e instanceof OfflineBlockedError ? "offline" : "failed" });
@@ -381,7 +379,8 @@ export default function ChatScreen() {
     if (typeof convResult.total === "string" || convResult.total.kind !== "total") return t(key);
     const { usd, calls } = convResult.total;
     const total = t(key, { usd, calls, n: calls }); // n picks the plural form
-    return convResult.partial ? `${total}\n${t("chat.convPartial")}` : total;
+    // Decided at every drawing: another chat screen or a question that never left may add messages under a total that is already shown.
+    return messages.some(m => m.role !== "error" && !convResult.own?.has(m.id)) ? `${total}\n${t("chat.convPartial")}` : total;
   })();
   // A failed close says nothing about the total, so there the unknown total stays.
   const usageLine = chatUsageLine(t, sessionGeneration, messages[messages.length - 1], busy || offlineMode || !token ? null : receipt,

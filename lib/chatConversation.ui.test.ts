@@ -169,6 +169,17 @@ describe("Chat total on the chat screen", () => {
     expect(shown()).not.toContain(t("chat.totalUnknown"));
   });
 
+  it("messages that come under a total already shown, from another chat screen, are seen as well", async () => {
+    open();
+    await ask("first");
+    await close();
+    expect(screen.texts()).toContain("Chat total: $0.0123 (2 calls)");
+    const now = useAppStore.getState().chatMessages;
+    useAppStore.getState().setChatMessages([...now, { id: "u9", role: "user", text: "on the other screen", at: 9 }, { id: "a9", role: "assistant", text: "answer", at: 10 }]);
+    await screen.settle();
+    expect(screen.texts()).toContain(PART);
+  });
+
   it("an answer whose question fell off the list is seen as well, an old error line is not", async () => {
     useAppStore.getState().setChatMessages([{ id: "e1", role: "error", text: "no connection", at: 1 }]);
     open();
