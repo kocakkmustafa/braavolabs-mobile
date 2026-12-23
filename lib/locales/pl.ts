@@ -352,6 +352,7 @@ const messages: Record<string, string> = {
   "chat.convClose": "Zamknij czat i pokaż sumę",
   "chat.convTotal": "Suma czatu: {usd} (wywołań: {calls})",
   "chat.convUnknown": "Suma czatu: nieznana. Kosztu nie udało się potwierdzić.",
+  "chat.convPartial": "Nie wszystkie wiadomości powyżej są ujęte w tej sumie.",
   "chat.convFailed": "Nie udało się zamknąć czatu. Spróbuj ponownie.",
   "chat.convOffline": "Czat nie został zamknięty, a jego suma nie jest znana: Twoje ustawienie blokuje żądania AI. Wyłącz „Blokuj nowe żądania AI” w Ustawieniach, a potem zamknij go ponownie.",
   "chat.lastReply": "Ostatnia odpowiedź {usd}",

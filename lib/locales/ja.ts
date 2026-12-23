@@ -352,6 +352,7 @@ const ja: Record<string, string> = {
   "chat.convClose": "チャットを閉じて合計を表示",
   "chat.convTotal": "チャットの合計: {usd}（{calls}件の呼び出し）",
   "chat.convUnknown": "チャットの合計: 不明。費用は確認できませんでした。",
+  "chat.convPartial": "上のメッセージのすべてがこの合計に含まれているわけではありません。",
   "chat.convFailed": "チャットを閉じられませんでした。もう一度お試しください。",
   "chat.convOffline": "設定でAIリクエストがブロックされているため、チャットは閉じられておらず、合計は不明です。設定の「新しいAIリクエストをブロック」をオフにしてから、もう一度閉じてください。",
   "chat.lastReply": "最後の返信 {usd}",

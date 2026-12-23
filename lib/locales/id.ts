@@ -352,6 +352,7 @@ const messages: Record<string, string> = {
   "chat.convClose": "Tutup obrolan dan tampilkan total",
   "chat.convTotal": "Total obrolan: {usd} ({calls} panggilan)",
   "chat.convUnknown": "Total obrolan: tidak diketahui. Biaya tidak dapat dipastikan.",
+  "chat.convPartial": "Tidak semua pesan di atas termasuk dalam total ini.",
   "chat.convFailed": "Obrolan tidak dapat ditutup. Coba lagi.",
   "chat.convOffline": "Obrolan tidak ditutup dan totalnya tidak diketahui: pengaturan Anda memblokir permintaan AI. Matikan “Blokir permintaan AI baru” di Pengaturan, lalu tutup lagi.",
   "chat.lastReply": "Balasan terakhir {usd}",

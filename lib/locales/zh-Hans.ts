@@ -352,6 +352,7 @@ const messages: Record<string, string> = {
   "chat.convClose": "关闭聊天并显示总计",
   "chat.convTotal": "聊天总计：{usd}（{calls} 次调用）",
   "chat.convUnknown": "聊天总计：未知。费用无法确认。",
+  "chat.convPartial": "上方的消息并未全部计入此总额。",
   "chat.convFailed": "无法关闭聊天，请重试。",
   "chat.convOffline": "聊天未关闭，总计未知：您的设置阻止了 AI 请求。请在“设置”中关闭“阻止新的 AI 请求”，然后再次关闭聊天。",
   "chat.lastReply": "最后一条回复 {usd}",

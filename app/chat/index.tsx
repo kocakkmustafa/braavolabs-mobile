@@ -87,7 +87,9 @@ export default function ChatScreen() {
   const convRef = useRef<{ gen: number; id: string } | null>(null);
   const [convOpenGen, setConvOpenGen] = useState<number | null>(null);
   const [convClosing, setConvClosing] = useState(false);
-  const [convResult, setConvResult] = useState<{ gen: number; total: ConversationTotal | "failed" | "offline" } | null>(null);
+  const [convResult, setConvResult] = useState<{ gen: number; total: ConversationTotal | "failed" | "offline"; partial?: boolean } | null>(null);
+  // The messages that belong to a server conversation, by its id. Messages outlive a restart and a closed chat, this does not.
+  const convMessages = useRef<{ id: string; messages: Set<string> }>({ id: "", messages: new Set() });
   const setConv = (next: { gen: number; id: string } | null) => { convRef.current = next; setConvOpenGen(next ? next.gen : null); };
   // Only a result observed here can celebrate; restored history stays quiet.
   const [motionResult, setMotionResult] = useState<ChatMessage | null>(null);
@@ -260,6 +262,10 @@ export default function ChatScreen() {
             const id = await api.openChatConversation(token).then(parseConversationId, () => null);
             if (id) { conversationId = id; setConv({ gen: session.generation, id }); }
           }
+          if (conversationId) {
+            if (convMessages.current.id !== conversationId) convMessages.current = { id: conversationId, messages: new Set() };
+            convMessages.current.messages.add(`u${now}`);
+          }
         }
         const raw = choice
           ? await api.selectedCascade(token, prompt, choice, conversationId, companyId)
@@ -267,6 +273,7 @@ export default function ChatScreen() {
         if (!isAuthSessionCurrent(session)) return;
         if (companyId) setSavedCompany(current => current && { ...current, note: null });
         const response = toAssistantMessage(raw, Date.now(), t("chat.emptyAnswer"));
+        if (conversationId) convMessages.current.messages.add(response.id);
         setMessages([
           ...useAppStore.getState().chatMessages,
           response,
@@ -357,7 +364,11 @@ export default function ChatScreen() {
         (): ConversationTotal => ({ kind: "unknown", reason: "unreadable" }),
       );
       // A newer conversation may have started meanwhile: its row must not sit next to this total.
-      if (isAuthSessionCurrent(session) && convRef.current === null) setConvResult({ gen: open.gen, total: usage });
+      if (isAuthSessionCurrent(session) && convRef.current === null) {
+        const own = convMessages.current;
+        const partial = useAppStore.getState().chatMessages.some(m => m.role !== "error" && !(own.id === open.id && own.messages.has(m.id)));
+        setConvResult({ gen: open.gen, total: usage, partial });
+      }
     } catch (e) {
       if (isAuthSessionCurrent(session)) setConvResult({ gen: open.gen, total: e instanceof OfflineBlockedError ? "offline" : "failed" });
     } finally {
@@ -369,7 +380,8 @@ export default function ChatScreen() {
     const key = conversationTotalKey(convResult.total);
     if (typeof convResult.total === "string" || convResult.total.kind !== "total") return t(key);
     const { usd, calls } = convResult.total;
-    return t(key, { usd, calls, n: calls }); // n picks the plural form
+    const total = t(key, { usd, calls, n: calls }); // n picks the plural form
+    return convResult.partial ? `${total}\n${t("chat.convPartial")}` : total;
   })();
   // A failed close says nothing about the total, so there the unknown total stays.
   const usageLine = chatUsageLine(t, sessionGeneration, messages[messages.length - 1], busy || offlineMode || !token ? null : receipt,

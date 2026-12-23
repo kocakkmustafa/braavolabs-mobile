@@ -352,6 +352,7 @@ const messages: Record<string, string> = {
   "chat.convClose": "Chiudi la chat e mostra il totale",
   "chat.convTotal": "Totale della chat: {usd} ({calls} chiamate)",
   "chat.convUnknown": "Totale della chat: sconosciuto. Il costo non è stato confermato.",
+  "chat.convPartial": "Non tutti i messaggi qui sopra sono inclusi in questo totale.",
   "chat.convFailed": "Impossibile chiudere la chat. Riprova.",
   "chat.convOffline": "La chat non è stata chiusa e il suo totale non è noto: la tua impostazione blocca le richieste AI. Disattiva “Blocca nuove richieste AI” nelle Impostazioni, poi chiudila di nuovo.",
   "chat.lastReply": "Ultima risposta {usd}",

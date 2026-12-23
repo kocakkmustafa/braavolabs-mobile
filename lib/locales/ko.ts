@@ -352,6 +352,7 @@ const messages: Record<string, string> = {
   "chat.convClose": "채팅 닫고 합계 보기",
   "chat.convTotal": "채팅 합계: {usd} (호출 {calls}회)",
   "chat.convUnknown": "채팅 합계: 알 수 없음. 비용을 확인하지 못했습니다.",
+  "chat.convPartial": "위의 모든 메시지가 이 합계에 포함된 것은 아닙니다.",
   "chat.convFailed": "채팅을 닫지 못했습니다. 다시 시도해 주세요.",
   "chat.convOffline": "채팅이 닫히지 않았고 합계를 알 수 없습니다. 설정에서 AI 요청이 차단되어 있습니다. 설정에서 “새 AI 요청 차단”을 끈 다음 다시 닫으세요.",
   "chat.lastReply": "마지막 답변 {usd}",

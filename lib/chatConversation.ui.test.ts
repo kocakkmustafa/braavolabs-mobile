@@ -157,6 +157,48 @@ describe("Chat total on the chat screen", () => {
     expect(screen.button(t("chat.convClose"))).toBeDefined();
   });
 
+  const PART = "Chat total: $0.0123 (2 calls)\nNot every message above is counted in this total.";
+
+  it("messages from before a restart are not in the total, and it says so", async () => {
+    useAppStore.getState().setChatMessages([{ id: "u1", role: "user", text: "yesterday", at: 1 }, { id: "a2", role: "assistant", text: "answer", at: 2 }]);
+    open();
+    await ask("first");
+    await close();
+    expect(screen.texts()).toContain(PART);
+    expect(native.announce).toHaveBeenCalledWith(PART);
+    expect(shown()).not.toContain(t("chat.totalUnknown"));
+  });
+
+  it("an answer whose question fell off the list is seen as well, an old error line is not", async () => {
+    useAppStore.getState().setChatMessages([{ id: "e1", role: "error", text: "no connection", at: 1 }]);
+    open();
+    await ask("first");
+    await close();
+    expect(screen.texts()).toContain("Chat total: $0.0123 (2 calls)");
+    screen.unmount();
+    useAppStore.getState().setChatMessages([{ id: "a2", role: "assistant", text: "answer", at: 2 }]);
+    open();
+    await ask("second");
+    await close();
+    expect(screen.texts()).toContain(PART);
+  });
+
+  it("a first question that went without an id, and a chat closed earlier, are not in the total", async () => {
+    server.opened = [undefined as unknown as string, ID, ID2];
+    open();
+    await ask("without an id");
+    await ask("with one");
+    expect(requests.filter(r => r.path === "/research/cascade").map(r => r.body.conversationId)).toEqual([undefined, ID]);
+    await close();
+    expect(screen.texts()).toContain(PART);
+    useAppStore.getState().setChatMessages([]);
+    await ask("alone");
+    await close();
+    expect(screen.texts()).toContain("Chat total: $0.0123 (2 calls)");
+    await ask("one more after a close");
+    expect(shown()).toContain(t("chat.totalUnknown"));
+  });
+
   it("a conversation the server closed meanwhile gives the typed question back and the next send opens a new one", async () => {
     open();
     await ask("first");

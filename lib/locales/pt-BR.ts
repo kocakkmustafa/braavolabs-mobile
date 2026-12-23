@@ -352,6 +352,7 @@ const ptBR: Record<string, string> = {
   "chat.convClose": "Fechar o chat e mostrar o total",
   "chat.convTotal": "Total do chat: {usd} ({calls} chamadas)",
   "chat.convUnknown": "Total do chat: desconhecido. Não foi possível confirmar o custo.",
+  "chat.convPartial": "Nem todas as mensagens acima estão incluídas neste total.",
   "chat.convFailed": "Não foi possível fechar o chat. Tente novamente.",
   "chat.convOffline": "O chat não foi fechado e o total não é conhecido: sua configuração bloqueia solicitações de IA. Desative “Bloquear novas solicitações de IA” nas Configurações e feche-o de novo.",
   "chat.lastReply": "Última resposta {usd}",
