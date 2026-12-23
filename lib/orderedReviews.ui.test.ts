@@ -40,7 +40,7 @@ const card = (o: object = {}) => ({
   step: { name: "Send the offer", agentRole: "writer", config: { tone: "short" } }, agent: { systemPrompt: "Write politely", tools: ["email"], model: "m1" },
   companyName: "Acme", inputFrom: ["Research"], input: text("Hello\nworld"), memory: [{ key: "plan", ...text("remember") }],
   models: { mode: null, autoSelection: false, localEngine: false, ownerProviders: [], providers: [{ provider: "P", model: "m1", endpoint: null }] },
-  connectors: [{ name: "crm", description: "Reads contacts", server: "s1", parameters: text("which contact") }], earlierAttempts: [], requester: { userId: "B", name: "Bo" },
+  connectors: [{ name: "crm", title: "CRM / sales", description: "Reads contacts", server: "s1", parameters: text("which contact") }], earlierAttempts: [], requester: { userId: "B", name: "Bo" },
   reviewers: [{ userId: "A", name: "Ada", decision: null, at: null }, { userId: "C", name: "Cy", decision: null, at: null }], ...o });
 const extra = { runStatus: "WAITING_APPROVAL", state: "waiting", outdated: false, changed: false, myTurn: true, expiresAt: UNTIL };
 const fields = (decision: string, o: object = {}) => ({ tenantId: "tenant-A", userId: "A", deviceId: "phone:1", keyId: "key:1", sessionId: "origin", runId: "run1",
@@ -119,6 +119,7 @@ describe("reading", () => {
       connectors: [{ ...view.connectors[0], parameters: text("which contact", { sha256: "e".repeat(64) }) }] };
     await open();
     expect(shown()).toContain("which contact");
+    expect(shown()).toContain("CRM / sales");
     expect(shown()).toContain(`${t("orderedReviews.modelsOwner")} ANTHROPIC`);
     expect(shown().split(t("orderedReviews.fingerprint")).length - 1).toBe(1);
     expect(says("changed")).toBe(false);

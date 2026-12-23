@@ -216,7 +216,7 @@ function Body({ review }: { review: ReviewView }) {
         {lines(agentFacts(agent), say("none"))}
       </Section>
       <Section title={say("tools")}>{lines(Array.isArray(agent.tools) ? agent.tools.map(String) : [], say("none"))}</Section>
-      <Section title={say("connectors")}>{lines(review.connectors.map(c => `${c.name} · ${c.server} · ${c.description}`), say("none"))}</Section>
+      <Section title={say("connectors")}>{lines(review.connectors.map(c => `${c.name} · ${c.server} · ${c.title} · ${c.description}`), say("none"))}</Section>
       {review.connectors.map((c, i) => <View key={i}>{value(`${say("connectors")}: ${c.name}`, c.parameters)}</View>)}
       <Section title={say("models")}>{lines(facts, say("modelsNone"))}</Section>
       <Section title={say("settings")}><Exact text={asText(step.config)} /></Section>
