@@ -7,7 +7,7 @@ const native = vi.hoisted(() => ({ announce: vi.fn(), platform: { OS: "ios", sel
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "Modal", "ActivityIndicator"].map(n => [n, n])),
   Platform: native.platform, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
-  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: () => {} }, NativeModules: {},
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: () => {} }, NativeModules: {}, Keyboard: { addListener: () => ({ remove: () => {} }) },
   AccessibilityInfo: { announceForAccessibility: native.announce, isReduceMotionEnabled: async () => true, addEventListener: () => ({ remove: () => {} }) },
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));

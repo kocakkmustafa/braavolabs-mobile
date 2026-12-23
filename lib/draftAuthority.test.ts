@@ -71,7 +71,14 @@ it("an imported draft only fills the chat input and is wired to nothing else", (
 it("the explicit start control sends only from a tap, through the launch gate, and never touches the receive path", () => {
   const src = code(DRAFT_PATH_AUTHORITY.explicitStart);
   expect(src).toMatch(/import \{ acknowledgedRunId, launchBlockKey \} from "\.\.\/lib\/templateLaunch"/);
-  expect(src).not.toMatch(/shareDraft"|ShareDraftControl"|useEffect/);
+  expect(src).not.toMatch(/shareDraft"|ShareDraftControl"/);
+  // The one effect only scrolls the control to its top, and the keyboard hook only sets its own flag; none may start anything.
+  expect(src.match(/\buseEffect\(/g)).toHaveLength(1);
+  expect(src).toContain("useEffect(() => { boxRef.current?.scrollTo({ y: 0, animated: false }); }, [stage.kind]);");
+  const hook = code("lib/useAndroidKeyboard.ts");
+  expect(hook.match(/^import .*$/gm)).toEqual(['import { useEffect, useState } from "react";', 'import { Keyboard, Platform } from "react-native";']);
+  expect(hook.match(/\buseEffect\(/g)).toHaveLength(1);
+  expect(hook).toMatch(/useEffect\(\(\) => \{\s*if \(Platform\.OS !== "android"\) return;\s*const subscriptions = \[Keyboard\.addListener/);
   expect(src.match(/triggerRun\(/g)).toHaveLength(1);
   // start(...) is only called from a button's onPress.
   const starts = [...src.matchAll(/\bstart\(/g)].map(x => src.slice(Math.max(0, x.index! - 40), x.index!));

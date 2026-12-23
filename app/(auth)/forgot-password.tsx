@@ -2,7 +2,6 @@ import { useTheme } from "../../lib/useTheme";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   Text,
   View,
@@ -48,7 +47,7 @@ export default function ForgotPasswordScreen() {
       <MeshBackground />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
       >
         <ScrollView
           contentContainerStyle={{
