@@ -7,7 +7,9 @@ export const SHOWS = { "X-Braavo-Shows": "computer.input.v1" } as const;
 
 export type ComputerReview = Readonly<{
   app: string; op: "type" | "key" | "scroll"; value: string; x: number | null; y: number | null;
-  target: Readonly<{ appName: string; windowId: number; windowTitle: string; field: Readonly<{ role: string; label: string }> | null }>;
+  target: Readonly<{ appName: string; windowId: number; windowTitle: string; field: Readonly<{ role: string; label: string }> | null;
+    /** BIL-07: only when the input reaches the app without bringing it to the front. */
+    background?: true }>;
 }>;
 
 function exact(value: unknown, keys: string): value is Record<string, unknown> {
@@ -20,8 +22,11 @@ const count = (v: unknown): v is number => typeof v === "number" && Number.isSaf
 
 /** Null for anything but the exact shape: a part this version cannot show must not be approved here. */
 export function parseComputerReview(input: unknown): ComputerReview | null {
+  const behind = !!input && typeof input === "object" && "target" in input && !!input.target && typeof input.target === "object" &&
+    Object.prototype.hasOwnProperty.call(input.target, "background");
   if (!exact(input, "app kind op target value x y") || input.kind !== "computer.input.v1" || !text(input.app) || !input.app ||
-      !text(input.value) || !input.value || !exact(input.target, "appName field windowId windowTitle")) return null;
+      !text(input.value) || !input.value || !exact(input.target, "appName field windowId windowTitle" + (behind ? " background" : "")) ||
+      (behind && input.target.background !== true)) return null;
   const { app, op, value, x, y, target: { appName, windowId, windowTitle, field } } = input as { app: string; value: string } & Record<string, unknown> & { target: Record<string, unknown> };
   if (!text(appName) || !text(windowTitle) || !count(windowId) || windowId === 0) return null;
   if (field !== null && (!exact(field, "label role") || !text(field.role) || !field.role || !text(field.label))) return null;
@@ -29,7 +34,7 @@ export function parseComputerReview(input: unknown): ComputerReview | null {
   const point = count(x) && count(y), nowhere = x === null && y === null;
   if (!(op === "type" ? nowhere && field !== null : op === "key" ? nowhere : op === "scroll" && point && field === null)) return null;
   return Object.freeze({ app, op: op as ComputerReview["op"], value, x: x as number | null, y: y as number | null,
-    target: Object.freeze({ appName, windowId, windowTitle, field: field as { role: string; label: string } | null }) });
+    target: Object.freeze({ appName, windowId, windowTitle, field: field as { role: string; label: string } | null, ...(behind ? { background: true as const } : {}) }) });
 }
 
 /** The grant without its review, for the parser of the effect it binds. */

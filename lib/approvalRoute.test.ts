@@ -47,6 +47,7 @@ vi.mock("./useDisclosureLink", () => ({ useDisclosureLink: () => ({ isCurrentVis
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
 vi.mock("./i18n", () => ({ getLocale: () => "en", useT: () => (k: string) => k, t: (k: string, v?: { site?: string }) => (v?.site ? `${k} ${v.site}` : k) }));
 vi.mock("../app/(tabs)/approvals", () => ({ ApprovalCard: "ApprovalCard" }));
+vi.mock("../components/ComputerClick", () => ({ ComputerClick: "ComputerClick" }));
 vi.mock("../components/Button", () => ({ Button: "Button" }));
 vi.mock("../components/BackHeader", () => ({ BackHeader: "BackHeader" }));
 
@@ -256,6 +257,47 @@ it("shows what the computer will do above the details, says what a yes means, an
     expect(render().props.children).toBe("approvals.approved");
     expect(JSON.stringify(ui.state)).not.toContain("private");
   } finally { leave(); ui.id = "a"; }
+});
+
+// BIL-05
+it("takes no yes to a click before its picture is on the screen, and always a no", async () => {
+  const click = { app: "a.b", windowTitle: "private title", actionHash: "v1:x" };
+  for (const choice of ["APPROVED", "REJECTED"]) {
+    ui.state = [];
+    ui.id = "p16_" + "f".repeat(36);
+    ui.tap = bindApprovalTap(ui.id, ui.owner);
+    ui.phone = { ...ui.phone!, confirmDecision: vi.fn() };
+    const decide = vi.fn(async (_choice, eligible) => eligible());
+    ui.paired.mockReset().mockResolvedValue({ text: "details", binding: "pin", expiresAtMs: Date.now() + 60000, decide, execution: null, click });
+    render();
+    const leave = ui.focus();
+    try {
+      await Promise.resolve();
+      const [question, details] = render().props.children;
+      expect(question.type).toBe("ComputerClick");
+      expect(question.props.click).toBe(click);
+      expect(details.props.children).toBe("details");
+      let [notice, approve, reject] = render(1).props.children;
+      expect(notice.props.children).toContain("only for this place");
+      expect(approve.props.disabled).toBe(true);
+      await approve.props.onPress();
+      expect(decide).not.toHaveBeenCalled();
+      if (choice === "APPROVED") {
+        question.props.onShown(true);
+        const early = render(1).props.children[1];
+        expect(early.props.disabled).toBe(false);
+        question.props.onShown(false); // the picture is gone again; a press that was on its way does nothing
+        await early.props.onPress();
+        expect(decide).not.toHaveBeenCalled();
+        question.props.onShown(true);
+        [, approve, reject] = render(1).props.children;
+        await approve.props.onPress();
+      } else await reject.props.onPress();
+      expect(decide).toHaveBeenCalledExactlyOnceWith(choice, expect.any(Function), undefined, expect.anything());
+      expect(render().props.children).toBe(choice === "APPROVED" ? "approvals.approved" : "approvals.rejected");
+      expect(JSON.stringify(ui.state)).not.toContain("private title");
+    } finally { leave(); ui.id = "a"; }
+  }
 });
 
 it("allows only the refocused snapshot to decide and retires both buttons immediately", async () => {
