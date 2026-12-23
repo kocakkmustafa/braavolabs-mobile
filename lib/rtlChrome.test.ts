@@ -6,7 +6,7 @@ import ts from "typescript";
 import { DRAWER_LIST_ITEMS, isItemActive, isRouteActive } from "./drawer";
 import { initials } from "./format";
 import { LOCALE_OPTIONS } from "./localeRegistry";
-import { layoutIsRtl } from "./layoutDirection";
+import { directionWaits, layoutIsRtl } from "./layoutDirection";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 
 vi.mock("react-native", () => ({
@@ -92,6 +92,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     element: (type: string, nodeProps: Props | null, ...children: unknown[]): Element => ({ type, props: nodeProps ?? {}, children }),
     Fragment: "Fragment", useTheme: () => ({ colors, gradients: { brand: ["a", "b", "c"] } }),
     layoutIsRtl: (locale: Locale) => layoutIsRtl(locale, mode.os, mode.rtl),
+    directionWaits: (locale: Locale) => directionWaits(locale, mode.os, mode.rtl),
     useT: () => t, useLocale: () => mode.locale, setLocale: calls.setLocale,
     useLocalePersistenceFailed: () => false, LOCALE_OPTIONS,
     useNavigation: () => ({}),

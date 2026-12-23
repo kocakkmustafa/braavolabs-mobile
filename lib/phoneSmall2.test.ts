@@ -7,7 +7,7 @@ vi.mock("react-native", () => ({ Platform: { OS: "ios" }, I18nManager: { isRTL: 
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) } }));
 
 import { iconMirrorStyle } from "./iconDirection";
-import { layoutIsRtl } from "./layoutDirection";
+import { directionWaits, layoutIsRtl } from "./layoutDirection";
 
 const root = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -115,10 +115,10 @@ describe("drawer direction", () => {
     // Started in Arabic on an English phone, then English chosen: the start value is old.
     expect([layoutIsRtl("en", "android", true, "en_US"), layoutIsRtl("ar", "android", true, "en_US")]).toEqual([false, true]);
   });
-  it.each(["iw_IL", "he_IL", "fa_IR", "ur_PK", "ar_EG", "pa_PK_#Arab", "az__#Arab"])("Android: a right-to-left device (%s) stays right to left in every app language", (device) => {
+  it.each(["iw_IL", "he_IL", "fa_IR", "ur_PK", "ar_EG", "pa_PK_#Arab", "az__#Arab", "ar_EG_#u-nu-latn", "fa_IR_#u-nu-latn", "uz_AF_#Arab-u-nu-latn", "mzn_IR", "lrc_IR"])("Android: a right-to-left device (%s) stays right to left in every app language", (device) => {
     for (const locale of ["en", "tr", "ar"] as const) expect(layoutIsRtl(locale, "android", true, device), locale).toBe(true);
   });
-  it.each(["en_US", "tr_TR", "pa_IN", "zh_CN_#Hans", "ks_IN_#Deva", "", undefined])("Android: another device (%s) follows the app language", (device) => {
+  it.each(["en_US", "tr_TR", "pa_IN", "zh_CN_#Hans", "ks_IN_#Deva", "en_US_#u-nu-arab", "", undefined])("Android: another device (%s) follows the app language", (device) => {
     expect([layoutIsRtl("en", "android", true, device), layoutIsRtl("ar", "android", false, device)]).toEqual([false, true]);
   });
   it("Android: the device language is read from the native constants", () => {
@@ -128,6 +128,15 @@ describe("drawer direction", () => {
   });
   it("iOS: the layout stays as started until the next start", () => {
     expect([layoutIsRtl("ar", "ios", false), layoutIsRtl("en", "ios", true)]).toEqual([false, true]);
+  });
+  it("the note to start the app again: only while the start and the chosen language differ", () => {
+    expect([directionWaits("ar", "ios", false), directionWaits("ar", "ios", true), directionWaits("en", "ios", false), directionWaits("en", "ios", true)])
+      .toEqual([true, false, false, true]);
+    const manager = I18nManager as unknown as { getConstants?: () => unknown };
+    manager.getConstants = () => ({ localeIdentifier: "iw_IL" });
+    // A right-to-left phone started right to left: nothing waits, whatever language the app speaks.
+    try { expect([directionWaits("en", "android", true), directionWaits("ar", "android", true)]).toEqual([false, false]); } finally { delete manager.getConstants; }
+    expect([directionWaits("en", "android", true), directionWaits("ar", "android", false)]).toEqual([true, true]);
   });
   it("DrawerHost reads it at drawing time through the language hook", () => {
     const source = read("components/DrawerHost.tsx");
