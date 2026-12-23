@@ -2,6 +2,7 @@ import { ShareDraftControl } from "../../components/ShareDraftControl";
 import { DraftStartNotice } from "../../components/DraftStartNotice";
 import { DraftWorkflowStart } from "../../components/DraftWorkflowStart";
 import { useDraftStartState } from "../../lib/draftStart";
+import { announceCommand } from "../../lib/announceCommand";
 import { useAndroidKeyboard } from "../../lib/useAndroidKeyboard";
 import { useTheme } from "../../lib/useTheme";
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
@@ -87,7 +88,7 @@ export default function ChatScreen() {
   const convRef = useRef<{ gen: number; id: string } | null>(null);
   const [convOpenGen, setConvOpenGen] = useState<number | null>(null);
   const [convClosing, setConvClosing] = useState(false);
-  const [convResult, setConvResult] = useState<{ gen: number; total: ConversationTotal | "failed" } | null>(null);
+  const [convResult, setConvResult] = useState<{ gen: number; total: ConversationTotal | "failed" | "offline" } | null>(null);
   const setConv = (next: { gen: number; id: string } | null) => { convRef.current = next; setConvOpenGen(next ? next.gen : null); };
   // Only a result observed here can celebrate; restored history stays quiet.
   const [motionResult, setMotionResult] = useState<ChatMessage | null>(null);
@@ -314,7 +315,8 @@ export default function ChatScreen() {
         setMessages([...useAppStore.getState().chatMessages, response]);
         if (mounted.current) {
           setMotionResult(response);
-          if (choice || companyId) {
+          // The server closed the conversation (unused for days): the question comes back. Normally no model was asked yet.
+          if (choice || companyId || (conversationId && e instanceof ApiError && e.status === 409)) {
             setDraft(current => current.trim() ? current : prompt);
             if (choice && !companyGone && !conversationLost && e instanceof ApiError && e.status === 404) updateModels(state => ({ ...state, status: "unsupported" }));
             lostCompany = companyGone ? "gone" : unbound ? "unsupported" : null;
@@ -337,7 +339,7 @@ export default function ChatScreen() {
         }
       }
     },
-    [aiConsentAt, busy, companyPending, setConsentSheetVisible, setMessages, t, token, sessionGeneration],
+    [aiConsentAt, busy, companyPending, convClosing, setConsentSheetVisible, setMessages, t, token, sessionGeneration],
   );
 
   const closeConversation = useCallback(async () => {
@@ -345,6 +347,7 @@ export default function ChatScreen() {
     const session = getAuthSessionSnapshot();
     if (!open || !token || inFlight.current || convClosing || session.token !== token || open.gen !== session.generation) return;
     setConvClosing(true);
+    setConvResult(null);
     try {
       const closed = await api.closeChatConversation(token, open.id);
       if (!isAuthSessionCurrent(session)) return;
@@ -356,8 +359,8 @@ export default function ChatScreen() {
       );
       // A newer conversation may have started meanwhile: its row must not sit next to this total.
       if (isAuthSessionCurrent(session) && convRef.current === null) setConvResult({ gen: open.gen, total: usage });
-    } catch {
-      if (isAuthSessionCurrent(session)) setConvResult({ gen: open.gen, total: "failed" });
+    } catch (e) {
+      if (isAuthSessionCurrent(session)) setConvResult({ gen: open.gen, total: e instanceof OfflineBlockedError ? "offline" : "failed" });
     } finally {
       setConvClosing(false);
     }
@@ -365,10 +368,14 @@ export default function ChatScreen() {
   const convTotalText = (() => {
     if (!convResult || convResult.gen !== sessionGeneration) return null;
     const key = conversationTotalKey(convResult.total);
-    return convResult.total !== "failed" && convResult.total.kind === "total"
-      ? t(key, { usd: convResult.total.usd, calls: String(convResult.total.calls) })
-      : t(key);
+    if (typeof convResult.total === "string" || convResult.total.kind !== "total") return t(key);
+    const { usd, calls } = convResult.total;
+    return t(key, { usd, calls, n: calls }); // n picks the plural form
   })();
+  // Android reads the live region below; iOS has none and is told once per result.
+  useEffect(() => {
+    if (Platform.OS === "ios" && convTotalText !== null) announceCommand(convTotalText);
+  }, [convResult, convTotalText]);
   const selectionBlocked = models.selection !== null && (models.status !== "ready" || !isAskSelectionAvailable(models.selection, models.options));
   const importDraft = useCallback((text: string) => {
     if (inFlight.current || getAuthSessionSnapshot().generation !== sessionGeneration) return;
