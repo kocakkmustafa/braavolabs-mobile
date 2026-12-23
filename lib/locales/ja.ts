@@ -1073,6 +1073,7 @@ const ja: Record<string, string> = {
   "orderedReviews.progress": "署名 {done} / {total}",
   "orderedReviews.openUntil": "期限: {time}",
   "orderedReviews.outdated": "このレビューの発行後に変更がありました。もう署名できません。新しい実行を開始してください。",
+  "orderedReviews.changed": "ここに表示されている内容は、このレビューの終了後に変更されました。署名された内容と完全には一致しません。",
   "orderedReviews.stateWaiting": "署名待ち",
   "orderedReviews.stateApproved": "承認済み",
   "orderedReviews.stateRejected": "却下済み",

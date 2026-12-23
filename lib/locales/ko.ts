@@ -1073,6 +1073,7 @@ const messages: Record<string, string> = {
   "orderedReviews.progress": "{total}명 중 {done}명 서명",
   "orderedReviews.openUntil": "기한: {time}",
   "orderedReviews.outdated": "이 검토가 발행된 뒤 변경된 내용이 있습니다. 더 이상 서명할 수 없으니 새 실행을 시작하세요.",
+  "orderedReviews.changed": "여기에 표시된 내용은 이 검토가 끝난 뒤 변경되었습니다. 서명된 내용과 정확히 같지 않습니다.",
   "orderedReviews.stateWaiting": "서명 대기 중",
   "orderedReviews.stateApproved": "승인됨",
   "orderedReviews.stateRejected": "거부됨",

@@ -39,10 +39,10 @@ const card = (o: object = {}) => ({
   runId: "run1", stepIndex: 1, position: 0, reviewerCount: 2, attempt: 1,
   step: { name: "Send the offer", agentRole: "writer", config: { tone: "short" } }, agent: { systemPrompt: "Write politely", tools: ["email"], model: "m1" },
   companyName: "Acme", inputFrom: ["Research"], input: text("Hello\nworld"), memory: [{ key: "plan", ...text("remember") }],
-  models: { mode: null, autoSelection: false, localEngine: false, ownerPays: false, providers: [{ provider: "P", model: "m1", endpoint: null }] },
-  connectors: [{ name: "crm", description: "Reads contacts", server: "s1" }], earlierAttempts: [], requester: { userId: "B", name: "Bo" },
+  models: { mode: null, autoSelection: false, localEngine: false, ownerProviders: [], providers: [{ provider: "P", model: "m1", endpoint: null }] },
+  connectors: [{ name: "crm", description: "Reads contacts", server: "s1", parameters: text("which contact") }], earlierAttempts: [], requester: { userId: "B", name: "Bo" },
   reviewers: [{ userId: "A", name: "Ada", decision: null, at: null }, { userId: "C", name: "Cy", decision: null, at: null }], ...o });
-const extra = { runStatus: "WAITING_APPROVAL", state: "waiting", outdated: false, myTurn: true, expiresAt: UNTIL };
+const extra = { runStatus: "WAITING_APPROVAL", state: "waiting", outdated: false, changed: false, myTurn: true, expiresAt: UNTIL };
 const fields = (decision: string, o: object = {}) => ({ tenantId: "tenant-A", userId: "A", deviceId: "phone:1", keyId: "key:1", sessionId: "origin", runId: "run1",
   approvalId: "ordered-review:" + ID, actionId: "step:1:0", actionHash: "v1:" + "a".repeat(64), nonce: ID.replace(/-/g, ""), expiresAtMs: Date.parse(UNTIL), decision, ...o });
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
@@ -104,6 +104,37 @@ describe("reading", () => {
     expect(shown()).toContain("[U+202E]");
     expect(shown()).toContain("[U+200B]");
     expect(shown()).not.toContain("‮");
+  });
+
+  it("marks them in names and labels too", async () => {
+    const odd = "a‮b";
+    view = { ...view, companyName: odd, step: { ...view.step, name: odd, agentRole: odd }, inputFrom: [odd], memory: [{ key: odd, ...text("remember") }], requester: { userId: "B", name: odd } };
+    await open();
+    expect(shown()).not.toContain("‮");
+    expect(shown().split("[U+202E]").length - 1).toBeGreaterThanOrEqual(6);
+  });
+
+  it("shows a tool's parameters and whose keys pay, gives a hidden value no fingerprint, and says when an ended review shows something else", async () => {
+    view = { ...view, models: { ...view.models, ownerProviders: ["ANTHROPIC"] }, input: text("Hello", { redacted: true, sha256: null }), memory: [],
+      connectors: [{ ...view.connectors[0], parameters: text("which contact", { sha256: "e".repeat(64) }) }] };
+    await open();
+    expect(shown()).toContain("which contact");
+    expect(shown()).toContain(`${t("orderedReviews.modelsOwner")} ANTHROPIC`);
+    expect(shown().split(t("orderedReviews.fingerprint")).length - 1).toBe(1);
+    expect(says("changed")).toBe(false);
+    screen.unmount();
+    view = { ...card(), ...extra, state: "used", myTurn: false, changed: true };
+    await open();
+    expect(says("changed")).toBe(true);
+  });
+
+  it("never draws one session's card for the next one", async () => {
+    await open();
+    expect(shown()).toContain("Send the offer");
+    view = { status: 500, ok: false, headers: new Headers(), json: () => new Promise(() => {}), text: () => new Promise(() => {}) };
+    useAppStore.getState().setAuth("session-B", "tenant-B", { id: "B", email: "b@example.invalid", name: "B" });
+    await screen.settle();
+    expect(shown()).not.toContain("Send the offer");
   });
 
   it("shows no card when a part is missing, and says so when the review is not theirs", async () => {
@@ -222,14 +253,32 @@ describe("signing", () => {
     }
   });
 
+  it("settles a lost answer with a later card when the first one fails, and drops it when the person is asked again", async () => {
+    answer = "lost";
+    await open();
+    const { onPress } = screen.button(t("orderedReviews.approve"))!.props;
+    confirm.mockImplementationOnce(async () => { queueMicrotask(() => { fail = true; }); return signature; });
+    let fail = false;
+    const inner = fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: any) => fail && String(url).endsWith("/view") ? reply({ error: "x" }, 500) : inner(url, init));
+    onPress(); await screen.settle();
+    expect(says("signUnknown")).toBe(true);
+    fail = false;
+    screen.press(t("common.retry")); await screen.settle();
+    expect(says("signed")).toBe(true);
+    view = { ...card({ attempt: 2 }), ...extra };
+    ui.change!("active"); await screen.settle();
+    for (const key of ["signed", "signUnknown", "signFailed"]) expect(says(key)).toBe(false);
+  });
+
   it("does not take another attempt, person or choice for this signature", () => {
     const before = parseReviewView({ ...card(), ...extra });
     const signed = [{ userId: "A", name: "Ada", decision: "APPROVED", at: UNTIL }, card().reviewers[1]];
     const now = (o: object) => parseReviewView({ ...card(), ...extra, reviewers: signed, ...o });
     expect(settleOutcome("unknown", "APPROVED", before, now({}))).toBe("signed");
     expect(settleOutcome("unknown", "REJECTED", before, now({}))).toBe("unknown");
-    expect(settleOutcome("unknown", "APPROVED", before, now({ attempt: 2 }))).toBe("unknown");
-    expect(settleOutcome("unknown", "APPROVED", before, now({ stepIndex: 2 }))).toBe("unknown");
+    expect(settleOutcome("unknown", "APPROVED", before, now({ attempt: 2 }))).toBeNull();
+    expect(settleOutcome("unknown", "APPROVED", before, now({ stepIndex: 2 }))).toBeNull();
     expect(settleOutcome("unknown", "APPROVED", before, now({ reviewers: [{ ...signed[0], userId: "Z" }, signed[1]] }))).toBe("unknown");
     expect(settleOutcome("failed", "APPROVED", before, now({}))).toBe("failed");
   });
@@ -237,10 +286,15 @@ describe("signing", () => {
 
 describe("the list and the way in", () => {
   it("lists what waits and opens it", async () => {
+    list.items[0] = { ...list.items[0], runStatus: "PAUSED", requester: true };
     screen = mountScreen(() => createElement(OrderedReviewList)); await screen.settle();
     expect(shown()).toContain("Acme · Sales");
     expect(says("yourTurn")).toBe(true);
-    screen.press(`Send the offer · Acme · Sales · ${t("orderedReviews.yourTurn")}`);
+    // The label replaces what is drawn inside for a screen reader, so it says all of it.
+    const row = screen.all().find(n => String(n.props.accessibilityLabel).startsWith("Send the offer"))!;
+    for (const part of [t("orderedReviews.progress", { done: 0, total: 2 }), t("orderedReviews.paused"), t("orderedReviews.youAnswer"), t("orderedReviews.yourTurn")])
+      expect(row.props.accessibilityLabel).toContain(part);
+    screen.press(row.props.accessibilityLabel);
     expect(ui.push).toHaveBeenCalledWith({ pathname: "/reviews/[runId]", params: { runId: "run1" } });
   });
 

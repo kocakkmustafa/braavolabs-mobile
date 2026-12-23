@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { AppState, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { AppState, Pressable, RefreshControl, ScrollView, Text, View, type TextStyle } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { ApiError } from "../lib/api";
 import { formatDate, useLocale, useT } from "../lib/i18n";
@@ -24,11 +24,14 @@ type Read<D> = (token: string, signal: AbortSignal) => Promise<D>;
 /** Loads on focus, on a pull and when the app comes back. In the background nothing is kept: it could be old by then. */
 function useReviewData<D>(read: Read<D>) {
   const token = useAppStore(s => s.token);
-  const [load, setLoad] = useState<Load<D>>({ status: "loading" });
+  const [held, setHeld] = useState<{ token: string | null; load: Load<D> }>({ token: null, load: { status: "loading" } });
+  // What one session read is never drawn for the next one.
+  const load: Load<D> = held.token === token ? held.load : { status: "loading" };
   const pending = useRef<AbortController | null>(null);
   const reload = useCallback(async (): Promise<D | null> => {
     pending.current?.abort();
     if (!token) return null;
+    const setLoad = (next: Load<D>) => setHeld({ token, load: next });
     const request = pending.current = new AbortController();
     const session = getAuthSessionSnapshot();
     const mine = () => !request.signal.aborted && isAuthSessionCurrent(session);
@@ -46,11 +49,11 @@ function useReviewData<D>(read: Read<D>) {
   useFocusEffect(useCallback(() => {
     void reload();
     const sub = AppState.addEventListener("change", state => {
-      if (state === "background") { pending.current?.abort(); setLoad({ status: "loading" }); }
+      if (state === "background") { pending.current?.abort(); setHeld({ token, load: { status: "loading" } }); }
       else if (state === "active") void reload();
     });
     return () => { sub.remove(); pending.current?.abort(); };
-  }, [reload]));
+  }, [reload, token]));
   return { load, reload };
 }
 
@@ -60,10 +63,10 @@ const useTime = () => {
 };
 
 /** The text as it is. A character that shows nothing or turns the text around it is drawn as a marked sign. */
-function Exact({ text }: { text: string }) {
+function Exact({ text, style, header }: { text: string; style?: TextStyle; header?: boolean }) {
   const { colors } = useTheme();
   return (
-    <Text style={{ color: colors.textPrimary, fontSize: 14, lineHeight: 20, writingDirection: "auto" }}>
+    <Text accessibilityRole={header ? "header" : undefined} style={[{ color: colors.textPrimary, fontSize: 14, lineHeight: 20, writingDirection: "auto" }, style]}>
       {visible(text).map((piece, i) => {
         if (!piece.mark || piece.text === "↵") return piece.mark ? null : piece.text;
         if (piece.text === "␣") return " ";
@@ -78,7 +81,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   const { colors } = useTheme();
   return (
     <View style={{ gap: 6 }}>
-      <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontSize: 15, fontWeight: "700" }}>{title}</Text>
+      <Exact header text={title} style={{ color: colors.textPrimary, fontSize: 15, fontWeight: "700" }} />
       {children}
     </View>
   );
@@ -119,11 +122,13 @@ function Row({ row, onPress }: { row: ReviewRow; onPress: () => void }) {
   const name = row.stepName ?? `${t("orderedReviews.step")} ${row.stepIndex + 1}`;
   return (
     <Pressable cssInterop={false} accessibilityRole="button" onPress={onPress}
-      accessibilityLabel={[name, row.companyName, row.pipelineName, row.myTurn ? t("orderedReviews.yourTurn") : ""].filter(Boolean).join(" · ")}>
+      accessibilityLabel={[name, row.companyName, row.pipelineName, t("orderedReviews.progress", { done: row.position, total: row.reviewerCount }),
+        row.expiresAt ? t("orderedReviews.openUntil", { time: time(row.expiresAt) }) : "", row.runStatus === "PAUSED" ? t("orderedReviews.paused") : "",
+        row.myTurn ? t("orderedReviews.yourTurn") : "", row.requester ? t("orderedReviews.youAnswer") : ""].filter(Boolean).join(" · ")}>
       <GlassCard>
         <View style={{ gap: 4 }}>
-          <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: "700" }}>{name}</Text>
-          <Text style={small}>{row.companyName} · {row.pipelineName}</Text>
+          <Exact text={name} style={{ color: colors.textPrimary, fontSize: 16, fontWeight: "700" }} />
+          <Exact text={`${row.companyName} · ${row.pipelineName}`} style={small} />
           <Text style={small}>{t("orderedReviews.progress", { done: row.position, total: row.reviewerCount })}</Text>
           {row.expiresAt ? <Text style={small}>{t("orderedReviews.openUntil", { time: time(row.expiresAt) })}</Text> : null}
           {row.runStatus === "PAUSED" ? <Text style={small}>{t("orderedReviews.paused")}</Text> : null}
@@ -166,11 +171,11 @@ function Body({ review }: { review: ReviewView }) {
     : <View style={{ gap: 4 }}>{items.map((line, i) => <Exact key={i} text={line} />)}</View>;
   const value = (title: string, shown: Shown, from?: string) => (
     <Section title={title}>
-      {from ? <Text style={small}>{from}</Text> : null}
+      {from ? <Exact text={from} style={small} /> : null}
       {shown.cut ? <Text style={strong}>{say("cut", { shown: shown.text.length, total: shown.length })}</Text> : null}
       {shown.redacted ? <Text style={strong}>{say("redacted")}</Text> : null}
       <Exact text={shown.text} />
-      <Text style={small}>{say("fingerprint")}: {`⁦${shown.sha256}⁩`}</Text>
+      {shown.sha256 ? <Text style={small}>{say("fingerprint")}: {`⁦${shown.sha256}⁩`}</Text> : null}
     </Section>
   );
   const name = (p: { name: string | null }) => p.name ?? say("unknownPerson");
@@ -179,7 +184,7 @@ function Body({ review }: { review: ReviewView }) {
     ...(models.localEngine ? [say("modelsLocal")] : []),
     ...models.providers.map(p => [p.provider, p.model, p.endpoint].filter(Boolean).join(" · ")),
     ...(models.autoSelection ? [say("modelsAuto")] : []),
-    ...(models.ownerPays ? [say("modelsOwner")] : []),
+    ...(models.ownerProviders.length ? [`${say("modelsOwner")} ${models.ownerProviders.join(", ")}`] : []),
   ];
   return (
     <>
@@ -187,6 +192,7 @@ function Body({ review }: { review: ReviewView }) {
         <Text style={strong}>{say(review.outdated ? "outdated" : STATE[review.state])}</Text>
         <Text style={small}>{say("progress", { done: signedCount(review.reviewers), total: review.reviewerCount })}</Text>
         {review.expiresAt && !review.outdated ? <Text style={small}>{say("openUntil", { time: time(review.expiresAt) })}</Text> : null}
+        {review.changed ? <Text style={strong}>{say("changed")}</Text> : null}
         {review.state === "waiting" && review.runStatus === "PAUSED" ? <Text style={{ color: colors.textPrimary }}>{say("paused")}</Text> : null}
         {review.myTurn && !review.outdated ? <Text style={strong}>{say("yourTurn")}</Text> : null}
       </View>
@@ -198,10 +204,10 @@ function Body({ review }: { review: ReviewView }) {
       <Section title={say("reviewers")}>
         {lines(review.reviewers.map((r, i) => `${i + 1}. ${name(r)} · ${r.decision === null ? say("notSigned")
           : say(r.decision === "APPROVED" ? "approvedAt" : "rejectedAt", { time: r.at ? time(r.at) : "—" })}`), say("none"))}
-        <Text style={small}>{say("requester")}: {name(review.requester)}</Text>
+        <Exact text={`${say("requester")}: ${name(review.requester)}`} style={small} />
       </Section>
       <Section title={`${say("step")}: ${step.name}`}>
-        <Text style={small}>{review.companyName} · {say("role")}: {step.agentRole}</Text>
+        <Exact text={`${review.companyName} · ${say("role")}: ${step.agentRole}`} style={small} />
       </Section>
       {value(say("input"), review.input, review.inputFrom.length ? say("inputFrom", { steps: review.inputFrom.join(", ") }) : say("inputRun"))}
       {review.memory.map(m => <View key={m.key}>{value(say("memory", { name: m.key }), m)}</View>)}
@@ -211,6 +217,7 @@ function Body({ review }: { review: ReviewView }) {
       </Section>
       <Section title={say("tools")}>{lines(Array.isArray(agent.tools) ? agent.tools.map(String) : [], say("none"))}</Section>
       <Section title={say("connectors")}>{lines(review.connectors.map(c => `${c.name} · ${c.server} · ${c.description}`), say("none"))}</Section>
+      {review.connectors.map((c, i) => <View key={i}>{value(`${say("connectors")}: ${c.name}`, c.parameters)}</View>)}
       <Section title={say("models")}>{lines(facts, say("modelsNone"))}</Section>
       <Section title={say("settings")}><Exact text={asText(step.config)} /></Section>
     </>
@@ -222,7 +229,7 @@ export function OrderedReviewPage({ runId }: { runId: string }) {
   const t = useT(), router = useRouter(), phone = useApprovalPhone();
   const read = useCallback<Read<ReviewView>>((token, signal) => loadReview(token, runId, signal), [runId]);
   const { load, reload } = useReviewData(read);
-  const [outcome, setOutcome] = useState<SignOutcome | null>(null);
+  const [answer, setAnswer] = useState<{ result: SignOutcome; decision: ReviewDecision; shown: ReviewView } | null>(null);
   const [signing, setSigning] = useState<ReviewDecision | null>(null);
   // A ref, not state: two presses in the same frame must not ask for two signatures.
   const lock = useRef(false);
@@ -237,13 +244,12 @@ export function OrderedReviewPage({ runId }: { runId: string }) {
     if (lock.current || !here || here.signal.aborted) return;
     lock.current = true;
     setSigning(decision);
-    setOutcome(null);
+    setAnswer(null);
     try {
       const result = await signReview(shown, decision, session, phone, here.signal);
       if (!isAuthSessionCurrent(session)) return;
-      setOutcome(result);
-      const now = await reload();
-      if (now) setOutcome(settleOutcome(result, decision, shown, now));
+      setAnswer({ result, decision, shown });
+      await reload();
     } finally {
       lock.current = false;
       setSigning(null);
@@ -251,6 +257,8 @@ export function OrderedReviewPage({ runId }: { runId: string }) {
   };
 
   const review = load.status === "ready" ? load.data : null;
+  // Asked of every card that is read, not only of the first one after the answer: that one can fail too.
+  const outcome = !answer ? null : review ? settleOutcome(answer.result, answer.decision, answer.shown, review) : answer.result;
   const mine = review && review.state === "waiting" && review.myTurn && !review.outdated;
   const ready = canSign(phone, getAuthSessionSnapshot());
   return (

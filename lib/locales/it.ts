@@ -1073,6 +1073,7 @@ const messages: Record<string, string> = {
   "orderedReviews.progress": "{done} firme su {total}",
   "orderedReviews.openUntil": "Aperta fino a {time}",
   "orderedReviews.outdated": "Qualcosa è cambiato dopo l’emissione di questa revisione. Non può più essere firmata; avvia una nuova esecuzione.",
+  "orderedReviews.changed": "Ciò che è mostrato qui è cambiato dopo la fine di questa revisione. Non è esattamente ciò che è stato firmato.",
   "orderedReviews.stateWaiting": "In attesa di firme",
   "orderedReviews.stateApproved": "Approvata",
   "orderedReviews.stateRejected": "Rifiutata",

@@ -1073,6 +1073,7 @@ const messages: Record<string, string> = {
   "orderedReviews.progress": "{total} में से {done} हस्ताक्षर हुए",
   "orderedReviews.openUntil": "{time} तक खुली है",
   "orderedReviews.outdated": "इस समीक्षा के जारी होने के बाद कुछ बदल गया। अब इस पर हस्ताक्षर नहीं हो सकते; नया रन शुरू करें।",
+  "orderedReviews.changed": "यहाँ दिखाई गई सामग्री इस समीक्षा के समाप्त होने के बाद बदल गई। यह ठीक वही नहीं है जिस पर हस्ताक्षर हुए थे।",
   "orderedReviews.stateWaiting": "हस्ताक्षर की प्रतीक्षा में",
   "orderedReviews.stateApproved": "स्वीकृत",
   "orderedReviews.stateRejected": "अस्वीकृत",

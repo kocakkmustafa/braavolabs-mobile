@@ -1073,6 +1073,7 @@ const messages: Record<string, string> = {
   "orderedReviews.progress": "Podpisy: {done} z {total}",
   "orderedReviews.openUntil": "Otwarte do {time}",
   "orderedReviews.outdated": "Coś się zmieniło po wydaniu tego przeglądu. Nie można go już podpisać; rozpocznij nowe uruchomienie.",
+  "orderedReviews.changed": "To, co tu widać, zmieniło się po zakończeniu tego przeglądu. Nie jest to dokładnie to, co podpisano.",
   "orderedReviews.stateWaiting": "Czeka na podpisy",
   "orderedReviews.stateApproved": "Zatwierdzono",
   "orderedReviews.stateRejected": "Odrzucono",

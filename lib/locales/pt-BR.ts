@@ -1073,6 +1073,7 @@ const ptBR: Record<string, string> = {
   "orderedReviews.progress": "{done} de {total} assinaturas",
   "orderedReviews.openUntil": "Aberta até {time}",
   "orderedReviews.outdated": "Algo mudou depois que esta revisão foi emitida. Ela não pode mais ser assinada; inicie uma nova execução.",
+  "orderedReviews.changed": "O que aparece aqui mudou depois que esta revisão terminou. Não é exatamente o que foi assinado.",
   "orderedReviews.stateWaiting": "Aguardando assinaturas",
   "orderedReviews.stateApproved": "Aprovada",
   "orderedReviews.stateRejected": "Rejeitada",

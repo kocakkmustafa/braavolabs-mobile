@@ -1073,6 +1073,7 @@ const messages: Record<string, string> = {
   "orderedReviews.progress": "{done} dari {total} sudah ditandatangani",
   "orderedReviews.openUntil": "Terbuka sampai {time}",
   "orderedReviews.outdated": "Ada yang berubah setelah tinjauan ini diterbitkan. Tinjauan tidak dapat ditandatangani lagi; mulai proses baru.",
+  "orderedReviews.changed": "Yang ditampilkan di sini berubah setelah tinjauan ini berakhir. Isinya tidak sama persis dengan yang ditandatangani.",
   "orderedReviews.stateWaiting": "Menunggu tanda tangan",
   "orderedReviews.stateApproved": "Disetujui",
   "orderedReviews.stateRejected": "Ditolak",

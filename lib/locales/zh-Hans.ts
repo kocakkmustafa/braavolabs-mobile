@@ -1073,6 +1073,7 @@ const messages: Record<string, string> = {
   "orderedReviews.progress": "已签名 {done}/{total}",
   "orderedReviews.openUntil": "有效期至 {time}",
   "orderedReviews.outdated": "此审核发出后内容有变化，已无法签名；请开始新的运行。",
+  "orderedReviews.changed": "此处显示的内容在审核结束后已变更，与所签名的内容不完全一致。",
   "orderedReviews.stateWaiting": "等待签名",
   "orderedReviews.stateApproved": "已批准",
   "orderedReviews.stateRejected": "已拒绝",

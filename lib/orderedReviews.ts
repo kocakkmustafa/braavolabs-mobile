@@ -31,7 +31,7 @@ export async function loadReview(token: string, runId: string, signal: AbortSign
 
 /** The part of a view that a card to sign carries too. */
 function same(card: ReviewCard, shown: ReviewView) {
-  const { runStatus: _run, state: _state, outdated: _old, myTurn: _turn, expiresAt: _end, ...rest } = shown;
+  const { runStatus: _run, state: _state, outdated: _old, changed: _changed, myTurn: _turn, expiresAt: _end, ...rest } = shown;
   return JSON.stringify(card) === JSON.stringify(rest);
 }
 
@@ -94,8 +94,10 @@ export async function signReview(shown: ReviewView, decision: ReviewDecision, ow
 }
 
 /** What a fresh read says about a signature whose answer was lost. */
-export function settleOutcome(outcome: SignOutcome, decision: ReviewDecision, before: ReviewView, now: ReviewView): SignOutcome {
-  if (outcome !== "unknown" || now.runId !== before.runId || now.stepIndex !== before.stepIndex || now.attempt !== before.attempt) return outcome;
+export function settleOutcome(outcome: SignOutcome, decision: ReviewDecision, before: ReviewView, now: ReviewView): SignOutcome | null {
+  // The same person can be asked again later: that answer was for the review before.
+  if (now.runId !== before.runId || now.stepIndex !== before.stepIndex || now.attempt !== before.attempt) return null;
+  if (outcome !== "unknown") return outcome;
   const mine = now.reviewers[before.position];
   // Not there yet: the request may still be on its way, so "nothing was recorded" is not said.
   return mine?.decision === decision && mine.userId === before.reviewers[before.position]?.userId ? "signed" : outcome;
