@@ -1,5 +1,8 @@
 import { validTarget } from "./approvalTarget";
 
+/** The server's mark on an unpaged list that holds more rows than it sent. */
+export const listCut = (headers: { get(name: string): string | null }) => headers.get("X-Result-Truncated") !== null;
+
 /**
  * MOB-11: the lock-screen pending count may never exceed what the
  * authenticated PENDING approval list (the list an approval push resolves
@@ -7,12 +10,12 @@ import { validTarget } from "./approvalTarget";
  * aggregate health counter alone, or a malformed list never feeds the lock
  * screen. Returns null when the list cannot be trusted; the caller then
  * publishes nothing. Rows past expiresAt (device clock) are not counted: the
- * count may understate, never overstate. The list is the unpaged default read; if the
- * server truncates it the count is the visible page, again never an overstatement. This is state binding only: it is not push delivery
- * (BRA-047) and carries no approval content, ids or tokens out of the app.
+ * count may understate, never overstate. The list is the unpaged default read; when the
+ * server says it cut that list, the number is not known and nothing is published. This is state binding only: it
+ * carries no approval content, ids or tokens out of the app.
  */
-export function boundPendingCount(healthPending: unknown, rows: unknown, now: number): number | null {
-  if (!Number.isSafeInteger(healthPending) || (healthPending as number) < 0 || !Array.isArray(rows)) return null;
+export function boundPendingCount(healthPending: unknown, rows: unknown, now: number, cut: boolean): number | null {
+  if (cut || !Number.isSafeInteger(healthPending) || (healthPending as number) < 0 || !Array.isArray(rows)) return null;
   const seen = new Set<string>();
   let expired = 0;
   for (const row of rows) {
