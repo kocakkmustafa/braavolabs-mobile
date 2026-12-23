@@ -1,3 +1,4 @@
+import { ACCOUNT_CLOSED, showClosedAccount } from "./closedAccount";
 import { launchBudget, type LaunchBudget } from "./templateLaunch";
 /**
  * Braavolabs REST client. Mirrors packages/ui/lib/api.ts from the web
@@ -394,6 +395,15 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         assertOwner();
+        if (body.code === ACCOUNT_CLOSED) {
+          const pass = body.details?.closedAccountToken;
+          if (typeof pass === "string") showClosedAccount(pass);
+          else if (session?.token && token) {
+            // Closed while this session was open. The refused refresh ends the session.
+            showClosedAccount(null);
+            void tryRefreshOnce(session, token).catch(() => {});
+          }
+        }
         throw new ApiError(res.status, body.error ?? `API error: ${res.status}`, typeof body.code === "string" ? body.code : undefined);
       }
       onResponseHeaders?.(res.headers);
@@ -1756,6 +1766,25 @@ export const api = {
       cache: "no-store",
       headers: { "Cache-Control": "no-store" },
       redirect: "error",
+    }),
+  // The two calls a closed account may make. The pass is no session: no refresh, no owner check.
+  closedAccountExport: (pass: string, signal: AbortSignal, cursor?: string) =>
+    apiFetch<unknown>(cursor ? "/users/me/export/page" : "/users/me/export?paged=1", {
+      token: pass,
+      skipAuthRefresh: true,
+      signal,
+      method: cursor ? "POST" : "GET",
+      body: cursor ? JSON.stringify({ cursor }) : undefined,
+      cache: "no-store",
+      headers: { "Cache-Control": "no-store" },
+      redirect: "error",
+    }),
+  deleteClosedAccount: (pass: string) =>
+    apiFetch<{ success: boolean; appleAccessRemovalRequired?: boolean }>("/users/me", {
+      method: "DELETE",
+      body: JSON.stringify({ confirm: "DELETE" }),
+      token: pass,
+      skipAuthRefresh: true,
     }),
   // deleteAccount mirrors the web's DELETE /users/me. Apple App Store
   // Guideline 5.1.1(v) requires this surface in-app or the build is

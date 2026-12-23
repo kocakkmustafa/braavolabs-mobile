@@ -199,6 +199,17 @@ const EN: Dict = {
   "empty.alreadySubscribed": "Already subscribed — open web",
   // ── Added 2026-05-24 (new mobile UI strings) ──
   "auth.commandCenterSubtitle": "Sign in to your command center",
+  "auth.adultsOnly": "Braavolabs is only for people aged 18 and over.",
+  "closedAccount.title": "Account closed",
+  "closedAccount.body": "This account is closed because Braavolabs is only for people aged 18 and over. You can still download your data and delete your account.",
+  "closedAccount.signInFirst": "Sign in to download your data or delete your account.",
+  "closedAccount.delete": "Delete my account",
+  "closedAccount.deleteConfirm": "Delete your account and your data for good? This cannot be undone.",
+  "closedAccount.deleteYes": "Yes, delete",
+  "closedAccount.deleting": "Deleting…",
+  "closedAccount.failed": "That did not work. Please try again.",
+  "closedAccount.expired": "Your time for this step has run out. Sign in again to continue.",
+  "closedAccount.back": "Back to sign in",
   "auth.createOne": "Create one",
   "workflows.runs": "Runs this month",
   "workflows.success": "Success this month",
@@ -1278,6 +1289,17 @@ const TR: Dict = {
   "empty.alreadySubscribed": "Zaten abonesin — web panelini aç",
   // ── Added 2026-05-24 (new mobile UI strings) ──
   "auth.commandCenterSubtitle": "Komuta merkezine giriş yap",
+  "auth.adultsOnly": "Braavolabs yalnızca 18 yaş ve üzeri kişiler içindir.",
+  "closedAccount.title": "Hesap kapatıldı",
+  "closedAccount.body": "Braavolabs yalnızca 18 yaş ve üzeri kişiler için olduğundan bu hesap kapatıldı. Verilerini indirebilir ve hesabını silebilirsin.",
+  "closedAccount.signInFirst": "Verilerini indirmek ya da hesabını silmek için giriş yap.",
+  "closedAccount.delete": "Hesabımı sil",
+  "closedAccount.deleteConfirm": "Hesabın ve verilerin kalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
+  "closedAccount.deleteYes": "Evet, sil",
+  "closedAccount.deleting": "Siliniyor…",
+  "closedAccount.failed": "Bu işlem olmadı. Lütfen tekrar dene.",
+  "closedAccount.expired": "Bu adım için süren doldu. Devam etmek için yeniden giriş yap.",
+  "closedAccount.back": "Girişe dön",
   "auth.createOne": "Hesap oluştur",
   "workflows.runs": "Bu ay çalıştırma",
   "workflows.success": "Bu ay başarı",
@@ -2357,6 +2379,17 @@ const ES: Dict = {
   "empty.alreadySubscribed": "Ya suscrito — abrir web",
   // ── Added 2026-05-24 (new mobile UI strings) ──
   "auth.commandCenterSubtitle": "Inicia sesión en tu centro de control",
+  "auth.adultsOnly": "Braavolabs es solo para personas de 18 años o más.",
+  "closedAccount.title": "Cuenta cerrada",
+  "closedAccount.body": "Esta cuenta está cerrada porque Braavolabs es solo para personas de 18 años o más. Todavía puedes descargar tus datos y eliminar tu cuenta.",
+  "closedAccount.signInFirst": "Inicia sesión para descargar tus datos o eliminar tu cuenta.",
+  "closedAccount.delete": "Eliminar mi cuenta",
+  "closedAccount.deleteConfirm": "¿Eliminar tu cuenta y tus datos para siempre? Esto no se puede deshacer.",
+  "closedAccount.deleteYes": "Sí, eliminar",
+  "closedAccount.deleting": "Eliminando…",
+  "closedAccount.failed": "No funcionó. Inténtalo de nuevo.",
+  "closedAccount.expired": "Se acabó el tiempo para este paso. Inicia sesión de nuevo para continuar.",
+  "closedAccount.back": "Volver a iniciar sesión",
   "auth.createOne": "Crear una cuenta",
   "workflows.runs": "Ejecuciones este mes",
   "workflows.success": "Éxito este mes",
@@ -3436,6 +3469,17 @@ const DE: Dict = {
   "empty.alreadySubscribed": "Bereits abonniert — Web öffnen",
   // ── Added 2026-05-24 (new mobile UI strings) ──
   "auth.commandCenterSubtitle": "Melde dich in deiner Befehlszentrale an",
+  "auth.adultsOnly": "Braavolabs ist nur für Personen ab 18 Jahren.",
+  "closedAccount.title": "Konto geschlossen",
+  "closedAccount.body": "Dieses Konto ist geschlossen, weil Braavolabs nur für Personen ab 18 Jahren ist. Du kannst deine Daten weiterhin herunterladen und dein Konto löschen.",
+  "closedAccount.signInFirst": "Melde dich an, um deine Daten herunterzuladen oder dein Konto zu löschen.",
+  "closedAccount.delete": "Mein Konto löschen",
+  "closedAccount.deleteConfirm": "Dein Konto und deine Daten endgültig löschen? Das kann nicht rückgängig gemacht werden.",
+  "closedAccount.deleteYes": "Ja, löschen",
+  "closedAccount.deleting": "Wird gelöscht…",
+  "closedAccount.failed": "Das hat nicht geklappt. Bitte versuche es erneut.",
+  "closedAccount.expired": "Die Zeit für diesen Schritt ist abgelaufen. Melde dich erneut an, um fortzufahren.",
+  "closedAccount.back": "Zurück zur Anmeldung",
   "auth.createOne": "Konto erstellen",
   "workflows.runs": "Läufe diesen Monat",
   "workflows.success": "Erfolg diesen Monat",
@@ -4515,6 +4559,17 @@ const FR: Dict = {
   "empty.alreadySubscribed": "Déjà abonné — ouvrir le web",
   // ── Added 2026-05-24 (new mobile UI strings) ──
   "auth.commandCenterSubtitle": "Connectez-vous à votre centre de commande",
+  "auth.adultsOnly": "Braavolabs est réservé aux personnes de 18 ans et plus.",
+  "closedAccount.title": "Compte fermé",
+  "closedAccount.body": "Ce compte est fermé, car Braavolabs est réservé aux personnes de 18 ans et plus. Vous pouvez toujours télécharger vos données et supprimer votre compte.",
+  "closedAccount.signInFirst": "Connectez-vous pour télécharger vos données ou supprimer votre compte.",
+  "closedAccount.delete": "Supprimer mon compte",
+  "closedAccount.deleteConfirm": "Supprimer définitivement votre compte et vos données ? Cette action est irréversible.",
+  "closedAccount.deleteYes": "Oui, supprimer",
+  "closedAccount.deleting": "Suppression…",
+  "closedAccount.failed": "Cela n’a pas fonctionné. Veuillez réessayer.",
+  "closedAccount.expired": "Le temps prévu pour cette étape est écoulé. Reconnectez-vous pour continuer.",
+  "closedAccount.back": "Retour à la connexion",
   "auth.createOne": "Créer un compte",
   "workflows.runs": "Exécutions ce mois-ci",
   "workflows.success": "Réussite ce mois-ci",
@@ -5594,6 +5649,17 @@ const AR: Dict = {
   "empty.alreadySubscribed": "مشترك بالفعل — افتح الويب",
   // ── Added 2026-05-24 (new mobile UI strings) ──
   "auth.commandCenterSubtitle": "سجّل الدخول إلى مركز القيادة",
+  "auth.adultsOnly": "Braavolabs مخصص لمن بلغوا 18 عامًا فأكثر فقط.",
+  "closedAccount.title": "الحساب مغلق",
+  "closedAccount.body": "أُغلق هذا الحساب لأن Braavolabs مخصص لمن بلغوا 18 عامًا فأكثر. لا يزال بإمكانك تنزيل بياناتك وحذف حسابك.",
+  "closedAccount.signInFirst": "سجّل الدخول لتنزيل بياناتك أو حذف حسابك.",
+  "closedAccount.delete": "حذف حسابي",
+  "closedAccount.deleteConfirm": "هل تريد حذف حسابك وبياناتك نهائيًا؟ لا يمكن التراجع عن ذلك.",
+  "closedAccount.deleteYes": "نعم، احذف",
+  "closedAccount.deleting": "جارٍ الحذف…",
+  "closedAccount.failed": "لم ينجح ذلك. يُرجى المحاولة مرة أخرى.",
+  "closedAccount.expired": "انتهى الوقت المخصص لهذه الخطوة. سجّل الدخول مرة أخرى للمتابعة.",
+  "closedAccount.back": "العودة إلى تسجيل الدخول",
   "auth.createOne": "أنشئ حسابًا",
   "workflows.runs": "تشغيلات هذا الشهر",
   "workflows.success": "نجاح هذا الشهر",
@@ -6704,7 +6770,9 @@ export function t(key: string, vars?: Record<string, string | number>): string {
  * (invalid credentials) before reaching this — it's intentionally
  * mapped to the generic server message here as a safe fallback.
  */
-export function messageForApiStatus(status: number): string {
+export function messageForApiStatus(status: number, code?: string): string {
+  // The closed-account notice says the rest.
+  if (code === "ACCOUNT_CLOSED") return t("closedAccount.title");
   // 0 → our synthetic timeout / network-failure status (api.ts).
   if (status === 0) return t("common.networkError");
   if (status === 401) return t("login.invalidCredentials");
@@ -6737,7 +6805,7 @@ export function errorMessage(err: unknown, fallback?: string): string {
     "status" in err &&
     typeof (err as { status?: unknown }).status === "number"
   ) {
-    return messageForApiStatus((err as { status: number }).status);
+    return messageForApiStatus((err as { status: number }).status, (err as { code?: string }).code);
   }
   return fallback ?? t("common.serverError");
 }
