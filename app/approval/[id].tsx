@@ -9,7 +9,7 @@ import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermissio
 import { ApprovalCard } from "../(tabs)/approvals";
 import { externalControlView } from "../../lib/externalAutomation";
 import { externalCopy } from "../../lib/externalAutomationCopy";
-import { decisionKey, readDecision } from "../../lib/externalDecisionState";
+import { decisionKey, useDecision } from "../../lib/externalDecisionState";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
 import { APPROVAL_PUSH_DETAIL, matchesApprovalTap, validTarget } from "../../lib/approvalTarget";
@@ -240,7 +240,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   }, [id, owner, tap, phone, retry, navigation]));
 
   // MOB-14: a control decided on this screen says what became of it, or that it is on its way, once its card is gone.
-  const control = result === "missing" ? readDecision(decisionKey(owner.generation, id)) : null;
+  const decision = useDecision(decisionKey(owner.generation, id));
+  const control = result === "missing" ? decision : null;
   const settledControl = control?.k === "done" ? (control.r === "refused" ? null : control.r) : control?.k === "sending" || control?.k === "checking" ? "sending" : null;
 
   return (

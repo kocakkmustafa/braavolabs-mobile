@@ -91,8 +91,9 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
         if (final.state === "not_recorded" && out.conflict) final = { state: out.conflict === "expired" ? "expired" : "refused" };
       } else final = out;
       settle(final);
-      // The list is read again whatever the answer: a refused review comes back fresh. The note is kept outside the card.
-      settled.current();
+      // The list is read again after every known answer: a refused review comes back fresh. The note is kept outside the
+      // card. An unknown result keeps its card, because only the card can check it.
+      if (final.state !== "uncertain") settled.current();
     } finally { if (busy()) setPhase(sent ? { k: "done", r: "uncertain" } : { k: "idle" }); }
   };
 

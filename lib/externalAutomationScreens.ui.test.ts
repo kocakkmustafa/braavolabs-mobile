@@ -70,7 +70,7 @@ const health = (id: string, verdict: string) => ({
 });
 
 let row: any, decide: () => unknown, connections: unknown, verdicts: Record<string, string>;
-let posts: any[], paths: string[];
+let posts: any[], paths: string[], readable: boolean;
 let screen: ReturnType<typeof mountScreen>;
 const text = (n: Drawn | string): string => (typeof n === "string" ? n : n.children.map(text).join("|"));
 const page = () => screen.all().filter(n => n.type === "Text").map(text);
@@ -89,14 +89,14 @@ beforeEach(async () => {
   ui.tap = bindApprovalTap("ap-1", getAuthSessionSnapshot());
   ui.phone = { signal: new AbortController().signal };
   Object.defineProperty(ui, "row", { configurable: true, get: () => row });
-  row = pinned("PAUSE"); connections = []; verdicts = {};
+  row = pinned("PAUSE"); connections = []; verdicts = {}; readable = true;
   decide = () => { row = { ...row, status: posts.at(-1).decision, controlReview: undefined }; return reply({ success: true, decision: posts.at(-1).decision }); };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
     paths.push(path);
     if (path === "/approvals/ap-1/decide") { posts.push(JSON.parse(init.body)); return decide(); }
     if (path.startsWith("/approvals/ap-1")) return reply(row);
-    if (path.startsWith("/approvals")) return reply(row.status === "PENDING" ? [row] : []);
+    if (path.startsWith("/approvals")) return readable ? reply(row.status === (/[?&]status=(\w+)/.exec(path)?.[1] ?? "PENDING") ? [row] : []) : reply({ error: "down" }, 500);
     if (path === "/external-connections") return connections === "down" ? reply({ error: "down" }, 500) : reply(connections);
     const asked = /^\/external-connections\/([^/]+)\/health$/.exec(path)?.[1];
     if (asked) return verdicts[asked] ? reply(health(asked, verdicts[asked]!)) : reply({ error: "down" }, 500);
@@ -169,6 +169,18 @@ describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScree
     expect(posts).toHaveLength(1);
     // The server still shows it waiting: the person may decide again.
     expect(sees(c("approve"))).toBe(true);
+  });
+
+  it("recorded, but neither the reply nor the look came through: the card stays and can be checked", async () => {
+    decide = () => { row = { ...row, status: "APPROVED", controlReview: undefined }; readable = false; throw new TypeError("Network request failed"); };
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect(sees(c("uncertain"))).toBe(true);
+    expect(page()).toContain(c("check"));
+    readable = true;
+    await tap(c("check"));
+    expect(posts).toHaveLength(1);
+    expect(ui.said.at(-1)).toBe(c("approved"));
   });
 
   it("a card redrawn while the decision is on its way offers no second one", async () => {
