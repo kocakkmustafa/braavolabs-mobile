@@ -46,6 +46,7 @@ const ptBR: Record<string, string> = {
   "launch.hostComputer": "Seu computador",
   "launch.hostServer": "Servidor na nuvem",
   "launch.hostUnknown": "Desconhecido (não informado)",
+  "launch.hostAsleep": "Seu computador entrou em repouso: {time}. Ele não está trabalhando nesta etapa agora.",
   "launch.stopTitle": "Limite de gastos atingido",
   "launch.stopBody": "Esta execução parou porque um limite de gastos foi atingido.",
   "launch.stopNoAction": "Nenhuma forma de continuar é oferecida para este limite.",

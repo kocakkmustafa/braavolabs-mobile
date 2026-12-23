@@ -46,6 +46,7 @@ const messages: Record<string, string> = {
   "launch.hostComputer": "Twój komputer",
   "launch.hostServer": "Serwer w chmurze",
   "launch.hostUnknown": "Nieznane (nie zgłoszono)",
+  "launch.hostAsleep": "Komputer przeszedł w stan uśpienia: {time}. Teraz nie pracuje nad tym krokiem.",
   "launch.stopTitle": "Osiągnięto limit wydatków",
   "launch.stopBody": "To uruchomienie zatrzymało się, bo osiągnięto limit wydatków.",
   "launch.stopNoAction": "Dla tego limitu nie ma opcji kontynuowania.",
