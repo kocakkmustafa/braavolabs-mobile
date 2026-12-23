@@ -8,6 +8,7 @@ import { COMMAND_KEYS, commandReviewCopy } from "./commandReviewCopy";
 import { SHOWS } from "./computerReview";
 import { computerReviewCopy } from "./computerReviewCopy";
 import { EXECUTION_TOOL } from "./executionResult";
+import examples from "./fixtures/remote-command.v1.json";
 import { SUPPORTED_LOCALES } from "./localeRegistry";
 import { submitReview } from "./pairedDecision";
 import { readPairedChange } from "./pairedReview";
@@ -30,6 +31,13 @@ describe("the review of a command", () => {
       ssh({ command: "ssh deploy@build.example " + "a".repeat(4000) }), docker("rm")]) expect(parseCommandReview(bad), JSON.stringify(bad)).toBeNull();
     const { target: _t, ...without } = ssh();
     expect(parseCommandReview(without)).toBeNull();
+  });
+  // The examples the platform and the computer check: whatever they accept, the phone can show.
+  it("shows every command the platform lets through", () => {
+    expect(examples.accepted.length).toBeGreaterThan(5);
+    for (const { remote, target, command } of examples.accepted) {
+      expect(parseCommandReview({ kind: "computer.command.v1", remote, target, command }), command).toEqual({ remote, target, command });
+    }
   });
   it("knows a server, a running container and a new one", () => {
     expect([ssh(), docker("exec"), docker("run")].map(r => commandPlace(parseCommandReview(r)!))).toEqual(["ssh", "exec", "run"]);
