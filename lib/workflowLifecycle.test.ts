@@ -60,6 +60,7 @@ function fixture(status: unknown, opts: { locale?: Locale; consent?: string | nu
   const fallback = vi.fn(withOfflineFallback<unknown>);
   const render = runInNewContext(`${compiled}\nWorkflowDetail;`, {
     exports: {}, performance, Platform: { OS: "android" }, useRevealAboveKeyboard: () => ({ section: {} }), setTimeout: vi.fn(), Fragment: "Fragment", RUN_COST_CONSENT_PHONE: false, RunCostConsentSheet: "RunCostConsentSheet", LaunchBudgetField: "LaunchBudgetField", parseBudgetInput,
+    ComputerTargetSection: "ComputerTargetSection", isComputerTask: () => false, useComputerTarget: () => ({ active: false, reload: async () => {} }),
     approveOffer: () => null, buildOffer: () => null, checkApproval: () => "mismatch", limitChanged: () => "same", parseQuoteReply: () => null,
     runCostCopy: (k: string) => k, ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey, createSequence, detailFailure, detailView, showStaleNotice,
     useRef: (v: unknown) => refs[refIndex++] ??= { current: v },

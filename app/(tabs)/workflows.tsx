@@ -6,6 +6,7 @@ import * as Haptics from "expo-haptics";
 import { useNavigation, useRouter } from "expo-router";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, type Pipeline, type Run } from "../../lib/api";
+import { isComputerTask } from "../../lib/computerTarget";
 import { acknowledgedRunId, launchBlockKey } from "../../lib/templateLaunch";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
@@ -249,6 +250,11 @@ function WorkflowsScreen() {
             const blockKey = launchBlockKey(fresh, { pipelineId: id, companyId });
             if (blockKey !== null) {
               Alert.alert(t("common.error"), t(blockKey));
+              return null;
+            }
+            // KOD-02: the computer is chosen on the workflow's own screen; nothing starts from this list.
+            if (isComputerTask(fresh)) {
+              router.push(`/workflows/${id}`);
               return null;
             }
             const run = await api.triggerRun(sendToken, id, undefined, { ...opts, canReplayAfterRefresh: eligible });

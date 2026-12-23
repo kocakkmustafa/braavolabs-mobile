@@ -10,11 +10,11 @@ const pipe = (o: Partial<Pipeline> = {}) =>
 const base = (o: Partial<CodeTaskInput> = {}): CodeTaskInput => ({
   fresh: pipe(), scope: { pipelineId: "p1", companyId: "c1" },
   computers: [{ computerId: A, label: "Studio Mac", revoked: false }, { computerId: B, label: "Laptop", revoked: false }],
-  targetId: A, grantedComputerId: A, acknowledgedShortId: "aaaaaaaaaaaa", ...o,
+  targetId: A, acknowledgedShortId: "aaaaaaaaaaaa", ...o,
 });
 
 describe("planCodeTask", () => {
-  it("admits one listed, granted, acknowledged computer", () => {
+  it("admits one listed, acknowledged computer", () => {
     expect(planCodeTask(base())).toEqual({ ok: true, computerId: A, label: "Studio Mac", shortId: "aaaaaaaaaaaa" });
   });
   it("blocks on company scope first", () => {
@@ -22,7 +22,7 @@ describe("planCodeTask", () => {
       ok: false, block: { reason: "scope", key: "workflowDetail.companyPaused" } });
     expect(planCodeTask(base({ fresh: null }))).toMatchObject({ ok: false, block: { reason: "scope" } });
   });
-  it("refuses with no server list (the state on main today)", () => {
+  it("refuses with no server list", () => {
     for (const computers of [null, undefined, []]) expect(planCodeTask(base({ computers }))).toEqual({ ok: false, block: "no_computers" });
   });
   it("refuses a missing, malformed, unlisted, revoked or ambiguous target", () => {
@@ -40,10 +40,6 @@ describe("planCodeTask", () => {
     expect(planCodeTask(base({ targetId: A.toUpperCase() }))).toEqual({ ok: false, block: "target_malformed" });
     expect(planCodeTask(null as unknown as CodeTaskInput)).toMatchObject({ ok: false });
   });
-  it("needs a grant bound to the same computer", () => {
-    expect(planCodeTask(base({ grantedComputerId: null }))).toEqual({ ok: false, block: "no_grant" });
-    expect(planCodeTask(base({ grantedComputerId: B }))).toEqual({ ok: false, block: "grant_other_computer" });
-  });
   it("needs the user to confirm this machine's short id", () => {
     expect(planCodeTask(base({ acknowledgedShortId: null }))).toEqual({ ok: false, block: "not_acknowledged" });
     expect(planCodeTask(base({ acknowledgedShortId: "bbbbbbbbbbbb" }))).toEqual({ ok: false, block: "not_acknowledged" });
@@ -52,12 +48,16 @@ describe("planCodeTask", () => {
     const r = planCodeTask(base({ computers: [{ computerId: A, label: "Mac\u202e\n\u200bPro  x", revoked: false }] }));
     expect(r).toMatchObject({ ok: true, label: "Mac Pro x" });
   });
-  it("refuses a name that shows nothing or passes for an id, before it looks at the grant", () => {
-    const named = (label: string) => planCodeTask(base({ grantedComputerId: null, computers: [{ computerId: A, label, revoked: false }] }));
-    for (const label of ["ㅤ", "⠀", "---", "bbbbbbbbbbbb", "Studio Mac, ID BBBB-bbbb bbbb", "ｂ".repeat(12), "bbbbbb️bbbbbb", "а".repeat(12)]) {
+  it("refuses a name that shows nothing or passes for an id, before it looks at the confirmation", () => {
+    const named = (label: string) => planCodeTask(base({ acknowledgedShortId: null, computers: [{ computerId: A, label, revoked: false }] }));
+    for (const label of ["ㅤ", "⠀", "---", "bbbbbbbbbbbb", "Studio Mac, ID BBBB-bbbb bbbb", "ｂ".repeat(12), "bbbbbb️bbbbbb", "а".repeat(12),
+      // An id behind a date, a year, an address or a time, also spaced out or right after another match.
+      "Backup 2024-12-22 1234abcd5678", "PC 2026 12345678abcd", "2026 12 3456 78abcd90ef12", "10.0.0.1 aaaa bbbb cccc", "15:30 1234-abcd-5678",
+      "2024-12-221234abcd5678", "x1 1234abcd5678", "123456789012"]) {
       expect(named(label), label).toEqual({ ok: false, block: "target_malformed" });
     }
-    for (const label of ["Studio Mac", "MacBook Pro 2024", "Office 192.168.1.100", "Backup 2026-12-22 15:30","研究室のMac", "حاسوب المكتب"]) expect(named(label), label).toEqual({ ok: false, block: "no_grant" });
+    for (const label of ["Studio Mac", "MacBook Pro 2024", "Office 192.168.1.100", "Backup 2026-12-22 15:30", "研究室のMac", "حاسوب المكتب",
+      "Ada 192.168.1.10", "Cafe 2024-12-22", "Cafe 22.12.2024", "Dad 12/22/2024", "Bea 2024-12-22 15:30:10", "Ada 10.0.0.1 2024-12-22"]) expect(named(label), label).toEqual({ ok: false, block: "not_acknowledged" });
   });
   it("refuses an empty label", () => {
     expect(planCodeTask(base({ computers: [{ computerId: A, label: "  \u200b\u202e ", revoked: false }] }))).toEqual({ ok: false, block: "target_malformed" });
@@ -96,7 +96,7 @@ describe("misc", () => {
   it("short ids and authority are pinned", () => {
     expect(shortComputerId(A)).toBe("aaaaaaaaaaaa");
     expect(shortComputerId("nope")).toBeNull();
-    expect(CODE_TASK_AUTHORITY.spendAuthority).toBe("none");
+    expect(CODE_TASK_AUTHORITY).toMatchObject({ spendAuthority: "none", grantAfterDispatch: true });
   });
   it("makes no network call", () => {
     expect(readFileSync(new URL("./codeTaskDispatch.ts", import.meta.url), "utf8")).not.toMatch(/fetch\(|apiFetch|api\./);

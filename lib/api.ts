@@ -1018,6 +1018,8 @@ export interface Pipeline {
   pipelineType?: string | null;
   /** Raw JSON config of GET /pipelines/:id. Read only through lib/digestControl (odd stored data stays "unreadable"). */
   config?: unknown;
+  /** KOD-02: true when this workflow runs on one of the person's computers. Absent while the server's switch is off. */
+  computerTask?: boolean;
   /** ISO timestamp of the last run, or null if it has never run. */
   lastRunAt?: string | null;
   /** Optional schedule policy fields. Only compare fresh responses from both lists. */
@@ -1065,6 +1067,11 @@ export interface RunDetail {
   executionHost?: "server" | "unknown" | "computer";
   executionAssignment?: unknown;
   workSessionUsage?: unknown;
+  /** KOD-02: the computer this run was started for; sent to the run's owner only. */
+  targetComputerId?: string;
+  companyId?: string;
+  /** MAL-04 p: set on a run that FAILED on a reached spending limit. Read only through lib/spendStop.ts. */
+  spendStop?: { code: "SPEND_STOPPED"; scope: string; raiseCompanyId: string | null } | null;
   id: string;
   status: string;
   costUsd?: number | string | null;
@@ -1366,6 +1373,24 @@ export const api = {
       forceCloud: opts?.forceCloud,
       canReplayAfterRefresh: opts?.canReplayAfterRefresh,
     }),
+  /** KOD-02: a run for one of the person's own computers. Its own URL: a server without it answers 404 instead of running anywhere. */
+  runOnComputer: (
+    token: string, pipelineId: string, targetComputerId: string,
+    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean; budget?: LaunchBudget | null;
+      costConsent?: { quoteId: string; upperBoundUsd: string | null } },
+  ) =>
+    apiFetch<Run & { targetComputerId?: unknown }>(`/pipelines/${encodeURIComponent(pipelineId)}/run-on-computer`, {
+      method: "POST",
+      body: JSON.stringify({ targetComputerId, budget: launchBudget(opts?.budget), ...(opts?.costConsent ? { costConsent: opts.costConsent } : {}) }),
+      token,
+      forceCloud: opts?.forceCloud,
+      canReplayAfterRefresh: opts?.canReplayAfterRefresh,
+    }),
+  /** KOD-02: the person's own computers, raw. lib/computerTarget.ts parseComputers reads it. */
+  listComputers: (token: string, opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean }) =>
+    apiFetch<unknown>("/executor/v1/computers", { token, cache: "no-store", forceCloud: opts?.forceCloud, canReplayAfterRefresh: opts?.canReplayAfterRefresh }),
+  nameComputer: (token: string, computerId: string, name: string) =>
+    apiFetch<unknown>(`/executor/v1/computers/${encodeURIComponent(computerId)}`, { method: "PATCH", body: JSON.stringify({ name }), token }),
   // MAL-02 pre-run cost quote (read only; no run, no spend). Returned raw: lib/runCostConsent.ts parseQuoteReply
   // validates it, and anything else is refused.
   costQuote: (token: string, pipelineId: string, opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean; budget?: LaunchBudget | null }) =>

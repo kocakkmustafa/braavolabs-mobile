@@ -78,7 +78,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
   };
   const fallback = vi.fn(withOfflineFallback);
   const render = runInNewContext(compiled + "\nWorkflowsScreen;", {
-    exports: {}, Fragment: "Fragment", ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey,
+    exports: {}, Fragment: "Fragment", ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey, isComputerTask: (p: any) => p?.computerTask === true,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) =>
       ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: {}, gradients: { brand: ["#111", "#222"] } }),
@@ -142,6 +142,14 @@ const denied = [
 beforeEach(() => { native.alert.mockReset(); setLocale("en", { persist: false }); });
 
 describe("workflow list quick-run lifecycle", () => {
+  it("a computer task opens its own screen and starts nothing (KOD-02)", async () => {
+    const f = fixture("ACTIVE");
+    f.api.getPipeline.mockImplementation(async (_token: string, id: string) => ({ ...f.fresh, id, computerTask: true }));
+    await f.press();
+    expect(f.api.triggerRun).not.toHaveBeenCalled();
+    expect(f.push).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^\/workflows\/./));
+  });
+
   it.each(["blur", "withdrawal", "renewal", "unchanged"])("revalidates a one-off cloud confirmation before a 401 replay after %s", async change => {
     const f = fixture("ACTIVE");
     f.api.triggerRun.mockImplementation(realApi.triggerRun);

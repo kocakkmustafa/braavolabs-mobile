@@ -215,6 +215,7 @@ async function renderDetail(getPipeline: () => Promise<unknown>, mutate: Mutate 
     createSequence, detailFailure, detailView, showStaleNotice, getCompanyRunBlockKey,
     ApiError: class extends Error { constructor(public status: number) { super("api"); } },
     withOfflineFallback: vi.fn(), errorMessage: () => "", Haptics: {}, performance, setTimeout: () => 0,
+    useComputerTarget: () => ({ active: false, reload: async () => {} }),
   }) as (props: { id: string }) => unknown;
   const draw = () => { h.begin(); const tree = Screen({ id: "p1" }); h.end(); return tree; };
   draw();

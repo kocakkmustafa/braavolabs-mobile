@@ -20,6 +20,9 @@ import { useRevealAboveKeyboard } from "../../lib/useRevealAboveKeyboard";
 import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
 import { acknowledgedRunId, launchBlockKey, parseBudgetInput } from "../../lib/templateLaunch";
 import { LaunchBudgetField } from "../../components/LaunchBudgetField";
+import { ComputerTargetSection } from "../../components/ComputerTargetSection";
+import { blockKey as targetBlockKey, isComputerTask, refusalKey } from "../../lib/computerTarget";
+import { useComputerTarget } from "../../lib/useComputerTarget";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
 import { approveOffer, buildOffer, checkApproval, limitChanged, parseQuoteReply, type Offer } from "../../lib/runCostConsent";
 import { runCostCopy } from "../../lib/runCostConsentCopy";
@@ -400,12 +403,16 @@ function WorkflowDetail({ id }: { id: string }) {
     return () => { cancelled = true; };
   }, [token, id]);
 
+  // KOD-02: which computer, for a workflow the server calls a computer task (EXPO_PUBLIC_COMPUTER_TARGET, OFF).
+  const target = useComputerTarget(pipeline, token);
+  const reloadTarget = target.reload;
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     setStepsVisible(false);
-    await load();
+    await Promise.all([load(), reloadTarget()]);
     setRefreshing(false);
-  }, [load]);
+  }, [load, reloadTarget]);
 
   const handleRun = async () => {
     const revision = blurRevision.current;
@@ -444,6 +451,22 @@ function WorkflowDetail({ id }: { id: string }) {
             setFeedback(t(blockKey));
             return null;
           }
+          // KOD-02: nothing is sent when the workflow became a computer task, or stopped being one, since the person looked.
+          if (isComputerTask(fresh) !== target.active) {
+            setPipeline(fresh);
+            setFeedback(t("codeTask.changed"));
+            return null;
+          }
+          let computerId: string | null = null;
+          if (target.active) {
+            const plan = await target.plan(sendToken, fresh, { pipelineId: id, companyId: visit.companyId }, { ...opts, canReplayAfterRefresh: eligible });
+            if (!eligible()) return null;
+            if (!plan?.ok) {
+              setFeedback(t(plan ? targetBlockKey(plan.block) : "codeTask.listUnavailable"));
+              return null;
+            }
+            computerId = plan.computerId;
+          }
           let costConsent: { quoteId: string; upperBoundUsd: string | null } | undefined;
           let shown: Offer | null = null;
           if (RUN_COST_CONSENT_PHONE) {
@@ -463,8 +486,18 @@ function WorkflowDetail({ id }: { id: string }) {
           if (!sendToken2 || !eligible()) return null;
           let run;
           try {
-            run = await api.triggerRun(sendToken2, id, undefined, { ...opts, canReplayAfterRefresh: eligible, costConsent, budget });
+            if (computerId !== null) {
+              const sent = await api.runOnComputer(sendToken2, id, computerId, { ...opts, canReplayAfterRefresh: eligible, costConsent, budget });
+              if (sent?.targetComputerId !== computerId) throw new Error("Invalid computer acknowledgement");
+              run = sent;
+            } else run = await api.triggerRun(sendToken2, id, undefined, { ...opts, canReplayAfterRefresh: eligible, costConsent, budget });
           } catch (e) {
+            const refusal = computerId !== null && e instanceof ApiError ? refusalKey(e) : null;
+            if (refusal !== null) {
+              if (eligible()) setFeedback(t(refusal));
+              void reloadTarget();
+              return null;
+            }
             // A refused start is never resent on its own. If the limit moved, say so; the person starts again and sees the new limit.
             if (costConsent && shown && e instanceof ApiError && (e.status === 409 || e.status === 400)) {
               const again = await api.costQuote(sendToken2, id, { ...opts, canReplayAfterRefresh: eligible, budget }).then((r) => parseQuoteReply(r, id), () => null);
@@ -652,6 +685,7 @@ function WorkflowDetail({ id }: { id: string }) {
                 </Text>
               </GlassCard>
             )}
+            {target.active ? <ComputerTargetSection target={target} disabled={running || runBlockKey !== null} /> : null}
             <LaunchBudgetField value={budgetText} onChange={(text) => { setBudgetText(text); setFeedback((f) => (f === t("launch.budgetInvalid") ? null : f)); }} editable={!running && runBlockKey === null} />
             <Button
               onPress={handleRun}

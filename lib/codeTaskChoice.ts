@@ -29,7 +29,7 @@ export function confirmComputer(choice: ComputerChoice, shownShortId: string): C
 
 export type ComputerRow =
   | { usable: true; computerId: string; label: string; shortId: string }
-  | { usable: false; reason: "revoked" | "unsafe"; label: string; shortId: string | null };
+  | { usable: false; reason: "revoked" | "unnamed" | "unsafe"; label: string; shortId: string | null };
 
 /** One row per listed entry, in the server's order. `null` = the list was not read, which is not the same as an empty list. */
 export function computerRows(list: readonly EnrolledComputer[] | null | undefined): ComputerRow[] | null {
@@ -38,8 +38,11 @@ export function computerRows(list: readonly EnrolledComputer[] | null | undefine
     const id: unknown = c?.computerId;
     const target = checkTarget(list, typeof id === "string" ? id : null);
     if (target.ok) return { usable: true, computerId: target.computerId, label: target.label, shortId: target.shortId };
-    return { usable: false, reason: c?.revoked === true ? "revoked" : "unsafe", label: safeLabel(c?.label),
-      shortId: typeof id === "string" ? shortComputerId(id) : null };
+    const shortId = typeof id === "string" ? shortComputerId(id) : null;
+    // Only the name is missing: with one, the same entry would be usable. The person can give it one.
+    const unnamed = c?.revoked === false && c.label === "" &&
+      checkTarget(list.map((other) => (other === c ? { ...c, label: "x" } : other)), c.computerId).ok;
+    return { usable: false, reason: c?.revoked === true ? "revoked" : unnamed ? "unnamed" : "unsafe", label: safeLabel(c?.label), shortId };
   });
 }
 
@@ -98,17 +101,19 @@ export function machineNotice(run: RunDetail | null | undefined, targetId: strin
   const short = shortComputerId(targetId);
   // A different run or a malformed target says nothing about where THIS run is.
   if (!run || !short || !expectedRunId || run.id !== expectedRunId) return { kind: "unconfirmed" };
+  // The server's word that the step's computer lost access or was never proven (platform OTO-06) outranks every reading. It never
+  // sends either together with a live assignment today (scheduled-host.ts, verifiedHost); if it ever does, that is no good news.
+  // "offline" is not one of these: a healthy run passes through it between a claim, a report and the next heartbeat.
+  const state = (run as { executorState?: unknown }).executorState;
+  const doubted = state === "revoked" || state === "unverified";
   const check = verifyObservedMachine(run, targetId, expectedRunId);
   const seen = live ? computerLocation(run) : null;
   if (seen && check === "other_computer") return { kind: "other", seenShortId: seen.computer };
   const past = settledOn(run, short);
   if (past.kind === "other") return { kind: "lastOther", seenShortId: past.computer };
-  if (seen && check === "match") return { kind: "match", shortId: short };
+  if (seen && check === "match" && !doubted) return { kind: "match", shortId: short };
   if (check === "wrong_host") return { kind: "server" };
-  // The server's word that the step's computer lost access or was never proven (platform OTO-06). "offline" is not one of
-  // these: a healthy run passes through it between a claim, a report and the next heartbeat.
-  const state = (run as { executorState?: unknown }).executorState;
-  if (check !== "pending" || state === "revoked" || state === "unverified") return { kind: "unconfirmed" };
+  if (check !== "pending" || doubted) return { kind: "unconfirmed" };
   if (past.kind === "chosen") return { kind: "lastMatch", shortId: short };
   return { kind: isLiveRunStatus(run.status) ? "waiting" : "unconfirmed" };
 }

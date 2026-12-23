@@ -22,6 +22,8 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { computerLocation } from "../../lib/computerLocation";
+import { computerTargetEnabled } from "../../lib/computerTarget";
+import { CodeTaskMachineLine } from "../../components/CodeTaskMachineLine";
 import { RunHostLine } from "../../components/RunHostLine";
 import { SpendStopNotice } from "../../components/SpendStopNotice";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
@@ -950,6 +952,10 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           <>
             {/* MOB-06 b: observed host (absent = unknown) and the spend-stop offers, both only from a fresh server read. */}
             {statusFresh ? <RunHostLine run={run} computerLive={hostComputerUntil > Date.now()} /> : null}
+            {/* KOD-02: a run started for one computer says whether it was seen there. */}
+            {statusFresh && computerTargetEnabled() && typeof run.targetComputerId === "string" ? (
+              <CodeTaskMachineLine run={run} targetId={run.targetComputerId} runId={id} live={hostComputerUntil > Date.now()} />
+            ) : null}
             {statusFresh ? <SpendStopNotice run={run} onEnd={canStop ? confirmStop : undefined} /> : null}
             {RUN_LOCATION && fresh && run.status === "RUNNING" && run.executionHost === "server" ? (
               <Text style={{ color: colors.textPrimary, marginBottom: 12 }}>{t("runDetail.onServer")}</Text>
