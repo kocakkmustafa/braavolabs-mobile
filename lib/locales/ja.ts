@@ -1068,7 +1068,7 @@ const ja: Record<string, string> = {
   "receipt.coverage.unpriced": "価格不明の呼び出し: {count}",
   "receipt.coverage.tokens": "そのトークン: 入力 {input} / 出力 {output}",
   "receipt.coverage.tokensUnknown": "そのトークン: 不明",
-  "receipt.coverage.tools": "有料ツールの請求: {count}",
+  "receipt.coverage.tools": "有料ツールの呼び出し: {count}",
   "receipt.coverage.outside": "控え外のコスト: {amount}",
   "receipt.coverage.outsideUnknown": "控え外のコスト: まだ不明",
   "receipt.coverage.unavailable": "カバー状況を取得できません",

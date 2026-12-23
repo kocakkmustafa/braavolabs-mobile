@@ -1068,7 +1068,7 @@ const messages: Record<string, string> = {
   "receipt.coverage.unpriced": "अज्ञात कीमत वाले कॉल: {count}",
   "receipt.coverage.tokens": "उनके टोकन: {input} इनपुट / {output} आउटपुट",
   "receipt.coverage.tokensUnknown": "उनके टोकन: अज्ञात",
-  "receipt.coverage.tools": "सशुल्क टूल शुल्क: {count}",
+  "receipt.coverage.tools": "सशुल्क टूल कॉल: {count}",
   "receipt.coverage.outside": "रसीदों से बाहर लागत: {amount}",
   "receipt.coverage.outsideUnknown": "रसीदों से बाहर लागत: अभी अज्ञात",
   "receipt.coverage.unavailable": "कवरेज उपलब्ध नहीं",

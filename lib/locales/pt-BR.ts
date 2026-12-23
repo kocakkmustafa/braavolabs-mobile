@@ -1068,7 +1068,7 @@ const ptBR: Record<string, string> = {
   "receipt.coverage.unpriced": "Chamadas sem preço conhecido: {count}",
   "receipt.coverage.tokens": "Seus tokens: {input} de entrada / {output} de saída",
   "receipt.coverage.tokensUnknown": "Seus tokens: desconhecidos",
-  "receipt.coverage.tools": "Cobranças de ferramentas pagas: {count}",
+  "receipt.coverage.tools": "Chamadas a ferramentas pagas: {count}",
   "receipt.coverage.outside": "Custo fora dos comprovantes: {amount}",
   "receipt.coverage.outsideUnknown": "Custo fora dos comprovantes: ainda não conhecido",
   "receipt.coverage.unavailable": "Cobertura indisponível",

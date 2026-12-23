@@ -1068,7 +1068,7 @@ const messages: Record<string, string> = {
   "receipt.coverage.unpriced": "가격을 알 수 없는 호출: {count}",
   "receipt.coverage.tokens": "해당 토큰: 입력 {input} / 출력 {output}",
   "receipt.coverage.tokensUnknown": "해당 토큰: 알 수 없음",
-  "receipt.coverage.tools": "유료 도구 청구: {count}",
+  "receipt.coverage.tools": "유료 도구 호출: {count}",
   "receipt.coverage.outside": "확인서 밖 비용: {amount}",
   "receipt.coverage.outsideUnknown": "확인서 밖 비용: 아직 알 수 없음",
   "receipt.coverage.unavailable": "범위 정보를 가져올 수 없습니다",

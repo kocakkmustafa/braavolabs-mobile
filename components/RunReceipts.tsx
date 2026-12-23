@@ -16,8 +16,11 @@ export function RunReceipts({ runId, detail }: { runId: string; detail: unknown 
   const say: typeof t = (key, values) => t(key, rtl && values
     ? Object.fromEntries(Object.entries(values).map(([name, value]) => [name, `\u2068${value}\u2069`])) : values);
   // An indented line belongs to the one above it: one text, so a screen reader says both together.
-  const lines = receiptLines(runId, detail, say).reduce<string[]>((all, line) =>
-    line.startsWith(" ") && all.length ? [...all.slice(0, -1), all[all.length - 1] + "\n" + line] : [...all, line], []);
+  const lines: string[] = [];
+  for (const line of receiptLines(runId, detail, say)) {
+    if (line.startsWith(" ") && lines.length) lines[lines.length - 1] += "\n" + line;
+    else lines.push(line);
+  }
   if (!lines.length) return null;
   // In a mirrored layout React Native swaps left and right for text too, so "left" is then the right-hand side.
   const direction = { writingDirection: rtl ? "rtl" : "ltr", textAlign: rtl !== I18nManager.isRTL ? "right" : "left" } as const;

@@ -1068,7 +1068,7 @@ const messages: Record<string, string> = {
   "receipt.coverage.unpriced": "Chiamate senza prezzo noto: {count}",
   "receipt.coverage.tokens": "I loro token: {input} in ingresso / {output} in uscita",
   "receipt.coverage.tokensUnknown": "I loro token: sconosciuti",
-  "receipt.coverage.tools": "Addebiti di strumenti a pagamento: {count}",
+  "receipt.coverage.tools": "Chiamate a strumenti a pagamento: {count}",
   "receipt.coverage.outside": "Costo fuori dalle ricevute: {amount}",
   "receipt.coverage.outsideUnknown": "Costo fuori dalle ricevute: non ancora noto",
   "receipt.coverage.unavailable": "Copertura non disponibile",
