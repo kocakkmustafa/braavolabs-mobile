@@ -147,6 +147,7 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
     useLayoutEffect: (fn: () => void) => fn(),
     MEMORY_CONSENT_PREVIEW: options.memory ?? MEMORY_CONSENT_PREVIEW, MemoryConsent: "MemoryConsent",
     Fragment: "Fragment", BrandMascot: "BrandMascot", COMPANY_MASCOT: options.mascot ?? COMPANY_MASCOT,
+    Platform: { OS: "ios" }, useRevealAboveKeyboard: () => ({ scroll: {}, section: {} }),
     useTheme: () => ({ colors }), useT: () => t, useLocale: () => getLocale(),
     useWindowDimensions: () => ({ fontScale: options.fontScale ?? 1 }),
     useState: () => {
@@ -162,7 +163,7 @@ function renderDetail(status: unknown, options: { locale?: (typeof SUPPORTED_LOC
     Haptics: { notificationAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Warning: "warning", Error: "error" } },
     OfflineBlockedError: class extends Error {},
     errorMessage: (_error: unknown, fallback: string) => fallback,
-    ...Object.fromEntries(["View", "Text", "ScrollView", "RefreshControl", "MeshBackground", "BackHeader", "StatusDot", "Skeleton", "EmptyState", "GlassCard", "Pill", "SectionHead", "AgentCard", "ActivityNode", "Button", "PipelineRow", "ModelLimitsSection", "AgentModelSection", "LimitRaiseSection"].map(name => [name, name])),
+    ...Object.fromEntries(["View", "Text", "KeyboardAvoidingView", "ScrollView", "RefreshControl", "MeshBackground", "BackHeader", "StatusDot", "Skeleton", "EmptyState", "GlassCard", "Pill", "SectionHead", "AgentCard", "ActivityNode", "Button", "PipelineRow", "ModelLimitsSection", "AgentModelSection", "LimitRaiseSection"].map(name => [name, name])),
   }) as () => Node;
   const nodes = elements(render());
   const header = nodes.find(node => node.type === "BackHeader");

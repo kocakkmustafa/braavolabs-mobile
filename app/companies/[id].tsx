@@ -8,8 +8,9 @@ import { MEMORY_CONSENT_PREVIEW } from "../../lib/memoryConsent";
 import { BrandMascot } from "../../components/BrandMascot";
 import { COMPANY_MASCOT } from "../../lib/brandMotion";
 import { useTheme } from "../../lib/useTheme";
+import { useRevealAboveKeyboard } from "../../lib/useRevealAboveKeyboard";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Alert, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
@@ -152,6 +153,7 @@ export default function CompanyDetail() {
     );
   };
 
+  const { scroll: limitScroll, section: limitSection } = useRevealAboveKeyboard();
   const isActive = company?.status === "ACTIVE";
   const presentation = getCompanyPresentation(company?.status);
   const agentCount = company?.agents?.length ?? 0;
@@ -201,7 +203,13 @@ export default function CompanyDetail() {
         }
       />
 
+      {/* The number pad for the new limit must not cover the field or its button. Android's edge-to-edge window does not get
+          shorter by itself; iOS adds the room below the content and brings the field into view. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
       <ScrollView
+        {...limitScroll}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingBottom: 40,
@@ -304,7 +312,11 @@ export default function CompanyDetail() {
                 onPause={company.status === "ACTIVE" ? () => setStatus("PAUSED") : undefined}
               />
             ) : null}
-            {token && company.id === id ? <LimitRaiseSection token={token} companyId={id} key={`raise-${id}`} openRequest={raiseRequest} refreshKey={moneyRead} onLimitChanged={() => setMoneyRead(n => n + 1)} /> : null}
+            {token && company.id === id ? (
+              <View {...limitSection}>
+                <LimitRaiseSection token={token} companyId={id} key={`raise-${id}`} openRequest={raiseRequest} refreshKey={moneyRead} onLimitChanged={() => setMoneyRead(n => n + 1)} />
+              </View>
+            ) : null}
 
             {/* Live activity — node list */}
             {logs.length > 0 && (
@@ -383,6 +395,7 @@ export default function CompanyDetail() {
           </>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }
