@@ -414,7 +414,7 @@ function DaemonChatScreen() {
       if (canAct()) void refresh();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
-      const unconfirmed = e instanceof ApiError && e.status === 0;
+      const unconfirmed = e instanceof ApiError && (e.status === 0 || e.status >= 500); // may have arrived
       setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
       if (!canAct() || before !== stops.current) return;
       setNotice(unconfirmed ? t("companion.commandUnknown") : errorMessage(e, t("relayChat.sendFailed")));
@@ -453,7 +453,7 @@ function DaemonChatScreen() {
       const failure = e instanceof ApiError ? e.status : null;
       // Without an answer it may have arrived; a 404 is also what an already ended session answers.
       const unknown = failure === 0 || failure === 404 || (failure ?? 0) >= 500;
-      if (unknown || !current() || closed.current) stopLost(t(unknown ? "companion.commandUnknown" : "companion.stopNotSent"));
+      if (unknown || failure === 401 || !current() || closed.current) stopLost(t(unknown ? "companion.commandUnknown" : "companion.stopNotSent"));
       else setNotice(canStop() ? errorMessage(e, t("relayChat.stopFailed")) : t("relayChat.stopFailed"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {

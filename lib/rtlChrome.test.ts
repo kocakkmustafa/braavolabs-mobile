@@ -117,6 +117,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     MEMBER_PROVIDER_KEYS: false,
     scopeStopEnabled: () => false,
     telegramChannelEnabled: () => false,
+    externalAutomationEnabled: () => false,
     isCanonicalPaidPlan: (plan: unknown) => plan === "TEAM",
     revokePushTokenThenLogout: calls.revokeLogout, openExternalUrl: calls.openExternal,
     initials, radii: { sm: 10 }, Constants: { expoConfig: { version: "1.0.4" } },
