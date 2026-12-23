@@ -15,13 +15,23 @@ State binding only, behind the existing `LOCK_STATUS` OFF flag.
 
 - Dashboard: rows the app already settled or marked EXPIRED are filtered before the check; a non-list body gives no sample.
   The background read validates the raw list and fails closed (stops the activity, shows the unavailable text).
-- The list read is unpaged; the platform may cap it (about 100 rows, `X-Result-Truncated`). The count can then
-  understate (visible page), never overstate. The header is not read.
+- The list read is unpaged; the platform may cap it (100 rows, `X-Result-Truncated`). A cut list has no known count:
+  nothing is published, and a background read fails closed.
 - Expiry uses the device clock, so a fast clock can understate the count; it never overstates.
 - After a decision the count may lag one 15 s poll (pre-existing).
 
+## Locked phone
+
+- Every approval push also wakes the app (`_contentAvailable`, server switch `LOCK_STATUS_WAKE`, OFF). With the plugin
+  on, the AppDelegate hands the wake to `LockBridge.pushArrived`; it calls the one waiting `waitForWakeV1` callback and the
+  screen reads the counts again through the same checks as on the way to the background. The push is only the signal:
+  nothing in it is read.
+- It works while the person opted in on this visit, the home screen was in front when the phone was locked, and the app
+  is still in memory. Otherwise the numbers turn into a dash after 45 seconds, as before. iOS decides whether a wake arrives.
+- A decision made elsewhere sends no push of its own; the old number turns into a dash.
+- Not used: an ActivityKit push token. It needs a sender with Apple's own push key next to the present Expo one.
+
 ## Not done here (waits separately)
 
-BRA-047 device delivery: a suspended/locked phone receiving the approval push and the lock-screen state
-updating from it. Needs the sender, push credentials and a real device (H/U). Also open: signed build parity,
+A real phone receiving the push while locked (needs push credentials, BRA-047, and a build with the plugin on). Also open: signed build parity,
 real device denial/expiry/cancellation, locked use. No live provider call was made.

@@ -20,7 +20,33 @@ final class LockBridge: NSObject {
     private var refresh: (ticket: String, id: String, started: Date)?
     private var tasks: [String: UIBackgroundTaskIdentifier] = [:]
 
+    // One waiting call at most, on the main queue like everything here.
+    private static var waiter: (([Any]) -> Void)?
+    private static var finishPush: (() -> Void)?
+
+    @objc func waitForWakeV1(_ result: @escaping ([Any]) -> Void) { Self.waiter = result }
+
+    /// A push reached the app. Returns the handler to give to the other receivers. While the lock screen is being
+    /// refreshed the system's own handler waits for it, at most 20 seconds. Nothing of the push is read.
+    static func pushArrived(_ done: @escaping (UIBackgroundFetchResult) -> Void) -> (UIBackgroundFetchResult) -> Void {
+        guard UIApplication.shared.applicationState == .background, let call = waiter else { return done }
+        waiter = nil
+        finishPush?()
+        var open = true
+        let finish = {
+            guard open else { return }
+            open = false
+            done(.newData)
+        }
+        finishPush = finish
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: finish)
+        call([])
+        return { _ in }
+    }
+
     private func releaseTask(_ ticket: String) {
+        Self.finishPush?()
+        Self.finishPush = nil
         if let task = tasks.removeValue(forKey: ticket) {
             UIApplication.shared.endBackgroundTask(task)
         }
@@ -86,6 +112,7 @@ final class LockBridge: NSObject {
     @objc func clear() {
         let ticket = refresh?.ticket
         refresh = nil
+        Self.waiter = nil
         enqueue(nil) { _ in
             if let ticket { self.releaseTask(ticket) }
         }

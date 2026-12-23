@@ -9,6 +9,8 @@ export type LockBridge = {
   beginRefreshV1?(result: (ticket: string | null) => void): void;
   refreshV1?(ticket: string, active: number, pending: number, result: (ok: boolean | null) => void): void;
   cancelRefreshV1?(): void;
+  /** Calls back once when a push reaches the app in the background. A new call replaces the last one; `clear` forgets it. */
+  waitForWakeV1?(result: () => void): void;
   clear(): void;
 };
 
@@ -58,7 +60,12 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
   return {
     stop,
     cancelRefresh,
-    // Only a confirmed foreground activity can receive a single transition refresh.
+    // A push that reaches the app in the background is only the signal to read again: nothing in it is used.
+    onWake(run: () => void) {
+      if (destination !== "lock" || !started || !bridge.waitForWakeV1) return;
+      bridge.waitForWakeV1(run);
+    },
+    // Only a confirmed foreground activity can receive a refresh: one on the way to the background, one for each push there.
     background(eligible: () => boolean, read: (signal: AbortSignal) => Promise<Pick<LockSample, "active" | "pending">>) {
       if (destination !== "lock" || !started || waiting || request || !eligible() ||
           !bridge.beginRefreshV1 || !bridge.refreshV1 || !bridge.cancelRefreshV1) return;
