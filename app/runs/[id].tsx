@@ -29,7 +29,7 @@ import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type 
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
 import { heldStop, rereadStop } from "../../lib/signedStop";
-import { onStopOutcome, stopOutcome } from "../../lib/stopOutcome";
+import { noteRunStatus, onStopOutcome, stopOutcome } from "../../lib/stopOutcome";
 import { useApprovalPhone } from "../../components/ApprovalPhone";
 import { useApprovalDecision } from "../../lib/useApprovalDecision";
 import { radii } from "../../lib/theme";
@@ -536,6 +536,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       const r = await api.getRun(token, id, { signal });
       // A read started before a successful stop cannot restore live controls.
       if (!valid()) return;
+      // An old Stop outcome does not stand under a run that works again.
+      if (r.id === id) noteRunStatus(owner, id, r.status, started);
       const now = Date.now();
       // Charge network time against the server lease, including slow responses.
       const until = started + 60_000;
@@ -695,6 +697,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                 announceCommand(t(`signedStop.${outcome}`));
             });
             const result = await stopping;
+            if (isAuthSessionCurrent(session)) noteRunStatus(session, runId, result.status);
             if (!current() || !isAuthSessionCurrent(session)) return;
             stopRevision.current++;
             if (currentRun.current?.id === runId) {
