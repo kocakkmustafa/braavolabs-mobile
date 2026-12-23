@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // limit 402 SPEND_STOPPED, compare-and-set of the limit. Not a device test.
 const ui = vi.hoisted(() => ({ alert: vi.fn() }));
 vi.mock("react-native", () => ({
-  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "ActivityIndicator"].map(n => [n, n])),
+  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "ActivityIndicator", "KeyboardAvoidingView"].map(n => [n, n])),
+  Keyboard: { isVisible: () => false },
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   Alert: { alert: ui.alert }, useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
