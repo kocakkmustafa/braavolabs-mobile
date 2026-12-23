@@ -377,10 +377,13 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const [decidedActionIds, setDecidedActionIds] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState({ text: "" });
   const latest = useRef(draft);
+  // The command shown as "not answered yet", and how many more polls until its silence is said.
+  const quiet = useRef<{ commandId: string; polls: number } | null>(null);
   const edit = (text: string) => {
     latest.current = { text };
     setDraft(latest.current);
     setSteerMsg(null);
+    quiet.current = null;
   };
   const [steerBusy, setSteerBusy] = useState(false);
   const [steerMsg, setSteerMsg] = useState<string | null>(null);
@@ -394,7 +397,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   // the steer whose send just failed (an immediate retry reuses it), and which
   // command the message on screen is about.
   const turn = useRef<string | null>(null);
-  const awaiting = useRef(new Map<string, { command: TrackedCommand; order: number; answered: boolean }>());
+  const awaiting = useRef(new Map<string, { command: TrackedCommand; order: number; answered: boolean; draft: { text: string } }>());
   const failedSteer = useRef<FailedSteer | null>(null);
   const lastOrder = useRef(0);
   const shownOrder = useRef(0);
@@ -439,8 +442,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       const stale = signal.outcome === "refused_stale_turn";
       // The receipt names the turn after handling, unless a newer turn event was already seen.
       if (command.turnId && turn.current === command.turnId && (stale || signal.turnId)) turn.current = signal.turnId ?? null;
-      if (stale) {
-        // Keep the words for a deliberate resend; never retarget them by itself.
+      // Arrived, although the server's answer did not: the same words must not be sent twice.
+      if (signal.outcome === "written" && latest.current === sent.draft) setText("");
+      if (signal.outcome.startsWith("refused_")) {
+        // Not used: keep the words for a deliberate resend; never retarget them by itself.
         staleCommand.current = command.commandId;
         if (!latest.current.text) setText(command.message);
       }
@@ -448,6 +453,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     // A late answer to an older command never replaces what is said about a newer one.
     if (order < shownOrder.current) return;
     shownOrder.current = order;
+    quiet.current = null;
     const message = t(`companion.receipt.${signal.outcome}`);
     setReceiptTone(signal.outcome === "written" || signal.outcome === "signalled" ? "success" : "danger");
     setSteerMsg(message);
@@ -465,6 +471,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     latest.current = { text: "" };
     setDraft(latest.current);
     setSteerMsg(null);
+    quiet.current = null;
     turn.current = null;
     awaiting.current.clear();
     failedSteer.current = null;
@@ -498,6 +505,15 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       }
       afterRef.current = nextPollAfter(afterRef.current, result);
       if (sendsReceipts(session)) relaySignals(result.events).forEach(onSignal);
+      if (quiet.current && --quiet.current.polls <= 0) {
+        const silent = awaiting.current.has(quiet.current.commandId);
+        quiet.current = null;
+        if (silent) {
+          setReceiptTone("danger");
+          setSteerMsg(t("companion.receipt.no_answer"));
+          announceCommand(t("companion.receipt.no_answer"));
+        }
+      }
       const wait = steerWait.current;
       if (wait && (turn.current !== wait.turnId || --wait.polls <= 0)) endSteerWait();
       // A Stop ends the session before the computer answers: poll a few more times for its receipt.
@@ -610,13 +626,14 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     if (command.type === "steer") {
       setSteerBusy(true);
       setSteerMsg(null);
+      quiet.current = null;
     }
     const tracked = sendsReceipts(metadata) && (command.type === "steer" || command.type === "kill")
       ? trackedCommand(command, turn.current, failedSteer.current) : null;
     const order = ++lastOrder.current;
     if (stopping) stoppedOrder.current = order;
     // Listed before sending: the receipt may be polled before the answer arrives.
-    const sent = tracked && { command: tracked, order, answered: false };
+    const sent = tracked && { command: tracked, order, answered: false, draft };
     if (sent) awaiting.current.set(sent.command.commandId, sent);
     if (command.type === "steer") {
       failedSteer.current = null;
@@ -663,6 +680,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       if (!decision) {
         shownOrder.current = order;
         setReceiptTone(received ? "textMuted" : null);
+        quiet.current = received ? { commandId: tracked.commandId, polls: 8 } : null; // about 20 s
         setSteerMsg(message);
       }
       announceCommand(message);
@@ -679,7 +697,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       // Held back by a Stop: nothing was lost, the words and the question are still there.
       const notify = canSend() && !heldByStop;
       const failure = e instanceof ApiError ? e.status : null;
-      if (stopping && (!notify || failure === 404)) {
+      if (stopping && (!notify || failure === 404 || failure === 401)) { // a 401 text speaks of the sign-in, not of the Stop
         // Over already: a refused Stop changes nothing, and the feed stays.
         if (failure === 404 && sessionOver.current) return;
         // Left, switched off or access lost meanwhile. Without an answer it may still have arrived, and a 404
@@ -699,6 +717,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       if (command.type === "steer") {
         setReceiptTone(null);
         setSteerMsg(message);
+        quiet.current = null;
         announceCommand(message);
       } else Alert.alert(t("common.error"), message);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
