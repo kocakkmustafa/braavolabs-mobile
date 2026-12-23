@@ -24,5 +24,6 @@ it("gives the native prompts their own translated titles, the Stop title include
   await tree.props.children[1].props.onPress();
   expect(ui.open).toHaveBeenCalledExactlyOnceWith(ui.bridge, ui.session, "403e6e5c9ad646e2b6436f244f89bb32", expect.any(AbortSignal), {
     proof: "text of pair.send", enroll: "text of pair.enroll", cancel: "text of common.cancel", stop: "text of signedStop.sign",
+    approve: "text of approvals.approve", reject: "text of approvals.reject",
   }, expect.any(Function));
 });

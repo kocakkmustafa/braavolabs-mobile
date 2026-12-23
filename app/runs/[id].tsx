@@ -27,7 +27,8 @@ import { SpendStopNotice } from "../../components/SpendStopNotice";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
-import { heldStop, type StopRecord } from "../../lib/signedStop";
+import { heldStop, rereadStop } from "../../lib/signedStop";
+import { noteRunStatus, onStopOutcome, stopOutcome } from "../../lib/stopOutcome";
 import { useApprovalPhone } from "../../components/ApprovalPhone";
 import { useApprovalDecision } from "../../lib/useApprovalDecision";
 import { radii } from "../../lib/theme";
@@ -466,7 +467,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const [loadError, setLoadError] = useState<string | null>(null);
   const [stopBusy, setStopBusy] = useState(false);
   const phone = useApprovalPhone();
-  const [stopRecord, setStopRecord] = useState<StopRecord | "signing" | null>(null);
+  // Kept outside the screen, so leaving it does not lose the line (AJS-08).
+  const [, refreshStopRecord] = useState(0);
+  const stopRecord = stopOutcome(getAuthSessionSnapshot(), id);
   const loadInFlight = useRef(false);
   const stopInFlight = useRef(false);
   const stopRevision = useRef(0);
@@ -501,7 +504,11 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     }) : null;
     const statusBackground = AppState.addEventListener("change", state => {
       if (state !== "active") invalidateObservations();
+      else rereadStop(id);
     });
+    const stopRecords = onStopOutcome(() => refreshStopRecord(value => value + 1));
+    const refocused = navigation.addListener("focus", () => rereadStop(id));
+    rereadStop(id);
     const unsubscribe = navigation.addListener("blur", () => {
       invalidateObservations();
       setAnswerVisit(++blurRevision.current);
@@ -512,8 +519,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       setDraft(d => d?.id === approvalId ? null : d);
       refreshAnswers(value => value + 1);
     });
-    return () => { mounted.current = false; clearTimeout(expiry.current); clearTimeout(computerExpiry.current); clearTimeout(statusExpiry.current); clearTimeout(hostComputerExpiry.current); background?.remove(); statusBackground.remove(); unsubscribe(); stopListening(); };
-  }, [navigation, decisions, invalidateObservations]);
+    return () => { mounted.current = false; clearTimeout(expiry.current); clearTimeout(computerExpiry.current); clearTimeout(statusExpiry.current); clearTimeout(hostComputerExpiry.current); background?.remove(); statusBackground.remove(); stopRecords(); refocused(); unsubscribe(); stopListening(); };
+  }, [id, navigation, decisions, invalidateObservations]);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!token || !id || loadInFlight.current) return;
@@ -528,6 +535,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       const r = await api.getRun(token, id, { signal });
       // A read started before a successful stop cannot restore live controls.
       if (!valid()) return;
+      // An old Stop outcome does not stand under a run that works again.
+      if (r.id === id) noteRunStatus(owner, id, r.status, started);
       const now = Date.now();
       // Charge network time against the server lease, including slow responses.
       const until = started + 60_000;
@@ -682,16 +691,12 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           try {
             const stopping = api.stopRun(token, runId, { canReplayAfterRefresh: eligible });
             // The Stop above is already on its way and never waits for the signed record.
-            if (record) {
-              setStopRecord("signing");
-              void record().then(outcome => {
-                // Not current(): a poll that lost access must not leave this line at "signing".
-                if (!mounted.current || currentScope.current !== scope || !isAuthSessionCurrent(session)) return;
-                setStopRecord(outcome);
-                if (sameVisit()) announceCommand(t(`signedStop.${outcome}`));
-              });
-            }
+            if (record) void record(outcome => {
+              if (mounted.current && currentScope.current === scope && isAuthSessionCurrent(session) && sameVisit())
+                announceCommand(t(`signedStop.${outcome}`));
+            });
             const result = await stopping;
+            if (isAuthSessionCurrent(session)) noteRunStatus(session, runId, result.status);
             if (!current() || !isAuthSessionCurrent(session)) return;
             stopRevision.current++;
             if (currentRun.current?.id === runId) {
