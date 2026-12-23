@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, type ComponentRef } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { Redirect } from "expo-router";
 import { BackHeader } from "../../components/BackHeader";
@@ -13,7 +13,7 @@ import { useTheme } from "../../lib/useTheme";
 export default function TelegramScreen() {
   const { colors } = useTheme();
   const generation = useAppStore(s => s.sessionGeneration);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const toMessage = useCallback(() => scroll.current?.scrollTo({ y: 0, animated: false }), []);
   if (!telegramChannelEnabled()) return <Redirect href="/settings" />;
   return (
@@ -21,7 +21,7 @@ export default function TelegramScreen() {
       <MeshBackground />
       <BackHeader title={telegramCopy("title")} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
-      <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
+      <ScrollView ref={scroll} cssInterop={false} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
         <TelegramPanel key={generation} generation={generation} onMessage={toMessage} />
       </ScrollView>
       </KeyboardAvoidingView>
