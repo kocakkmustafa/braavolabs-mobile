@@ -82,7 +82,7 @@ it.each(["taken back", "expired", "left the screen"])("no longer shown: %s", asy
   draw();
   expect(onShown).toHaveBeenLastCalledWith(true);
   if (why === "taken back") { ui.load = async () => null; await wait(8000); }
-  if (why === "expired") { ui.left = 0; await wait(60_000); }
+  if (why === "expired") { ui.left = 0; await wait(60_000); expect(ui.dirty).toBe(true); } // by itself, no touch needed
   if (why === "left the screen") ui.blur();
   expect(draw()).toBeUndefined();
   expect(onShown).toHaveBeenLastCalledWith(false);
