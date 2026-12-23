@@ -2,6 +2,7 @@ import { submitReview, type Choice, type PostWatch, type VerifiedFields } from "
 import type { AuthSessionSnapshot } from "./api";
 import { phoneMatches, verifyRecipient, type PhoneSession } from "./approvalRecipient";
 import { EXECUTION_TOOL, parseExecutionInput, type BoundEffect, type SignedDecision } from "./executionResult";
+import { parseComputerReview, splitReview } from "./computerReview";
 import { parseSitePermission, SITE_PERMISSION_TOOL } from "./sitePermission";
 
 type Reads = Parameters<typeof verifyRecipient>[2] & {
@@ -65,8 +66,13 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
   // on a separate server-created approval run that binds exactly one effect.
   const review = action.toolName === "pipeline.step.review.v1" && scope.runId.startsWith("pr16_") &&
     uuid.test(scope.runId.slice(5)) && uuid.test(f.actionId) && step(action.input);
+  // The grant of a text, keys or a scroll also carries what the person must read (BIL-02 e). A review
+  // this version cannot show in full is no review: nothing is shown and nothing can be approved.
+  const { grant, review: asked } = splitReview(action.toolName === EXECUTION_TOOL ? action.input : null);
+  const computer = asked === undefined ? null : parseComputerReview(asked);
+  if (asked !== undefined && !computer) return null;
   const effect = action.toolName === EXECUTION_TOOL
-    ? parseExecutionInput(action.input, { actionId: f.actionId, approvalRunId: scope.runId }) : null;
+    ? parseExecutionInput(grant, { actionId: f.actionId, approvalRunId: scope.runId }) : null;
   // A site permission (ONY-06 d) asked on the phone, on such a separate run too.
   const site = action.toolName === SITE_PERMISSION_TOOL && owner.tenantId && owner.userId ? parseSitePermission(action.input, {
     tenantId: owner.tenantId, userId: owner.userId, companyId: scope.companyId, approvalRunId: scope.runId }) : null;
@@ -85,10 +91,12 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
   const text = JSON.stringify({
     ...(effect ? { executionGrant: true } : site ? { sitePermission: true } : { reviewOnly: true }), snapshot: "At request time", surface: data.surface,
     companyId: scope.companyId, pipelineId: scope.pipelineId, runId: scope.runId,
-    approvalId: id, actionId: f.actionId, toolName, amountUsd, input,
+    approvalId: id, actionId: f.actionId, toolName, amountUsd,
+    // Shown in full above the details, with its invisible characters marked.
+    input: computer ? splitReview(input).grant : input,
   }, null, 2)
     .replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-  return { text, expiresAtMs: f.expiresAtMs, binding, effect, site, fields: Object.freeze({ ...f }) as VerifiedFields,
+  return { text, expiresAtMs: f.expiresAtMs, binding, effect, site, computer: computer && parseComputerReview(splitReview(input).review), fields: Object.freeze({ ...f }) as VerifiedFields,
     relaySessionId: relay ? data.relaySessionId as string : null };
 }
 
@@ -96,13 +104,15 @@ export async function readPairedChange(...args: Parameters<typeof verifiedChange
   const original = await verifiedChange(...args);
   if (!original) return null;
   const [id, owner, , phone, current] = args;
-  const { text, expiresAtMs, binding, effect, site, fields, relaySessionId } = original;
+  const { text, expiresAtMs, binding, effect, site, computer, fields, relaySessionId } = original;
   return {
     text, expiresAtMs, binding,
     // The effect the signed bytes bind (execution grant only), for the result read.
     execution: effect as BoundEffect | null,
     // The site and duration the signed bytes allow (site permission only).
     site,
+    // What the computer will type, press or scroll (readable execution grant only).
+    computer,
     // The verified delivery binding, for the signed Stop record (AJS-08). Without
     // a relay session there is nothing to compare, so no Stop is held for it.
     // An execution grant hangs on its own approval run; the run that works is the

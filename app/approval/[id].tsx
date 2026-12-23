@@ -18,6 +18,9 @@ import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppSt
 import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { useTheme } from "../../lib/useTheme";
 import { useT } from "../../lib/i18n";
+import { computerReviewCopy } from "../../lib/computerReviewCopy";
+import type { ComputerReview as Review } from "../../lib/computerReview";
+import { ComputerReview } from "../../components/ComputerReview";
 
 export default function ApprovalRoute() {
   const { id, tap } = useLocalSearchParams();
@@ -58,6 +61,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const [executesOnce, setExecutesOnce] = useState(false);
   // ONY-06: the site permission the signed bytes ask for.
   const [site, setSite] = useState<SitePermission | null>(null);
+  // BIL-02 e: what the computer will type, press or scroll, to read before the yes.
+  const [computer, setComputer] = useState<Review | null>(null);
   const [execution, setExecution] = useState<{ result: ExecutionResult | "loading"; check(): void } | null>(null);
   const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
   useFocusEffect(useCallback(() => {
@@ -77,6 +82,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setInFlight(null);
       setExecutesOnce(false);
       setSite(null);
+      setComputer(null);
       setExecution(null);
       clearTimeout(expiry);
       clearTimeout(renewal);
@@ -149,6 +155,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             pin.rejected = true;
             return revoke();
           }
+          setComputer(review.computer ?? null);
           setChange(review.text);
           // OFF by default. Asked here, not at Stop: a host end revokes the delivery.
           void holdStop(review.delivery, owner, phone);
@@ -239,7 +246,10 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           </Text>
         ) : inFlight ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{executionCopy(inFlight.state === "pending" ? "sending" : "unknown")}</Text>
-        ) : change !== null ? (
+        ) : change !== null && computer ? <>
+          <ComputerReview review={computer} />
+          <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{change}</Text>
+        </> : change !== null ? (
           <Text style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{change}</Text>
         ) : typeof result === "string" ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
@@ -260,7 +270,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             }} />
         )}
         {change !== null && action && <>
-          <Text style={{ color: colors.textPrimary }}>{site ? sitePermissionCopy(site) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
+          <Text style={{ color: colors.textPrimary }}>{computer ? computerReviewCopy("notice") : site ? sitePermissionCopy(site) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
           <Button variant="primary" onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
         </>}
