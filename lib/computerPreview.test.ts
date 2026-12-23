@@ -109,6 +109,8 @@ const proof: Binding = {
   pointsWidth: 16,
   pointsHeight: 10,
   op: "click",
+  windowTitle: "List",
+  background: false,
 };
 const card: Approval = {
   id: proof.approvalId,
@@ -180,12 +182,27 @@ it("requires independent proof, secure transport and exact synthetic bytes", () 
     { serverNowMs: 12000 },
     { requestStarted: Infinity },
     { current: () => ({ ...proof, x: 16 }) },
+    { current: () => ({ ...proof, windowTitle: 5 as never }) },
+    { current: () => ({ ...proof, background: "no" as never }) },
   ])
     expect(openComputerPreview({ ...source, ...patch }, card, owner)).toBeNull();
   expect(source.take).not.toHaveBeenCalled();
   png[0] ^= 1;
   expect(openComputerPreview(source, card, owner)).toBeNull();
   expect(png.some(Boolean)).toBe(false);
+});
+it("draws only the picture of the click the person is asked about", () => {
+  const { app, windowId, windowTitle, x, y, pointsWidth, pointsHeight, background, pngSha256, actionHash } = { ...proof, app: proof.bundleId };
+  const click = { app, windowId, windowTitle, x, y, pointsWidth, pointsHeight, background, pngSha256, actionHash };
+  const { source } = setup();
+  ui.source = source;
+  ComputerPreview({ card, expects: click });
+  const dispose = ui.effect();
+  expect(JSON.stringify(ComputerPreview({ card, expects: click }))).toContain("Circle");
+  for (const key of Object.keys(click)) {
+    expect(ComputerPreview({ card, expects: { ...click, [key]: "other" } }), key).toBeNull();
+  }
+  (dispose as () => void)();
 });
 it.each(["cancel", "pair", "blur", "background", "inactive", "expire", "session", "revision"])(
   "drops preview on %s",

@@ -18,6 +18,15 @@ describe("MOB-11 native target", () => {
     expect(plugin(config)).toBe(config);
   });
 
+  it("hands a background push to the bridge, once, and refuses an AppDelegate it does not know", () => {
+    const { receivePush } = require("../plugins/withLockStatus.cjs");
+    const template = execFileSync("tar", ["xOf", "node_modules/expo/template.tgz", "package/ios/HelloWorld/AppDelegate.swift"], { encoding: "utf8" });
+    const once = receivePush(template);
+    expect(once.split("LockBridge.pushArrived(completionHandler)")).toHaveLength(2);
+    expect(receivePush(once)).toBe(once);
+    expect(() => receivePush(template.replace("ExpoReactNativeFactoryProvider", "Other"))).toThrow("AppDelegate");
+  });
+
   it("embeds one extension and keeps widget and host sources separate", () => {
     const { configure } = require("../plugins/withLockStatus.cjs");
     const xcode = require("xcode");

@@ -6,6 +6,7 @@ import { Svg, Rect, Circle } from "react-native-svg";
 import { getAuthSessionSnapshot, useAppStore } from "../lib/store";
 import { openComputerPreview, type SyntheticReview } from "../lib/computerPreview";
 import { loadApprovalFrame } from "../lib/approvalFrame";
+import { sameClick, type ClickView } from "../lib/computerClick";
 import { APPROVAL_FRAMES } from "../lib/decisionQueueConfig";
 import { api } from "../lib/api";
 import { approvalPhone, useApprovalPhone } from "./ApprovalPhone";
@@ -20,7 +21,13 @@ const sha256 = async (bytes: Uint8Array) =>
   Array.from(new Uint8Array(await digest(CryptoDigestAlgorithm.SHA256, new Uint8Array(bytes))))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
-export function ComputerPreview({ card }: { card: Approval }) {
+// How often the picture is asked for: the computer can give it only after the phone opened the question.
+// Often only on the screen of that click: the list shares the server's limit of the account with it.
+const MISSING_MS = 2500;
+const SHOWN_MS = 8000;
+/** `expects`: the click the signed bytes name. A picture of anything else is not drawn, and the words
+ * around it are the caller's. `onShown` says whether the picture is on the screen. */
+export function ComputerPreview({ card, expects, onShown }: { card: Approval; expects?: ClickView; onShown?: (shown: boolean) => void }) {
   const harness = useContext(ComputerReview);
   const [fetched, setFetched] = useState<SyntheticReview | null>(null);
   // BIL-05: flag OFF => never fetches. The frame is read again every few
@@ -28,15 +35,14 @@ export function ComputerPreview({ card }: { card: Approval }) {
   // discards the image; a later success shows the new one. Card object
   // identity changes (list refresh) reload it, since a source is single use.
   const phoneSession = useApprovalPhone();
+  const often = !!expects;
   useEffect(() => {
     setFetched(null);
     if (!APPROVAL_FRAMES || harness || card.status !== "PENDING") return;
     const stop = new AbortController();
     let shown = false;
-    let busy = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const read = async () => {
-      if (busy || stop.signal.aborted) return;
-      busy = true;
       const s = await loadApprovalFrame({
         approvalId: card.id,
         owner: getAuthSessionSnapshot,
@@ -45,7 +51,6 @@ export function ComputerPreview({ card }: { card: Approval }) {
         sha256,
         signal: stop.signal,
       });
-      busy = false;
       if (stop.signal.aborted) return;
       if (!s) {
         shown = false;
@@ -54,15 +59,15 @@ export function ComputerPreview({ card }: { card: Approval }) {
         shown = true;
         setFetched(s);
       }
+      timer = setTimeout(read, shown || !often ? SHOWN_MS : MISSING_MS);
     };
     read();
-    const timer = setInterval(read, 8000);
     return () => {
       stop.abort();
-      clearInterval(timer);
+      clearTimeout(timer);
       setFetched(null);
     };
-  }, [harness, card, phoneSession]);
+  }, [harness, card, phoneSession, often]);
   const source = harness ?? fetched;
   const navigation = useNavigation();
   const { colors } = useTheme();
@@ -72,6 +77,7 @@ export function ComputerPreview({ card }: { card: Approval }) {
     card: Approval;
     preview: Preview;
   } | null>(null);
+  const [loaded, setLoaded] = useState<Preview | null>(null); // the picture the system has drawn
   useLayoutEffect(() => {
     set(null);
     if (!source || !navigation.isFocused() || AppState.currentState !== "active") return;
@@ -114,27 +120,35 @@ export function ComputerPreview({ card }: { card: Approval }) {
     state.source === source &&
     state.card === card &&
     state.preview.remaining() &&
+    (!expects || sameClick(expects, state.preview)) &&
     navigation.isFocused() &&
     AppState.currentState === "active"
       ? state.preview
       : null;
+  const drawn = !!p?.uri && loaded === p;
+  useEffect(() => { onShown?.(drawn); }, [drawn, onShown]);
+  useEffect(() => () => onShown?.(false), [onShown]);
+  if (!p && expects) return null; // the caller says that it waits
   if (!p)
     return <Text style={{ color: colors.textSecondary }}>{t("drafts.previewUnavailable")}</Text>;
   return (
     <View pointerEvents="none">
-      <Text style={{ color: colors.textPrimary }}>
-        {t("approvals.previewOnly")} · {p.bundle} #{p.window} · ({p.x}, {p.y})
-      </Text>
+      {!expects && <Text style={{ color: colors.textPrimary }}>
+        {t("approvals.previewOnly")} · {p.app} #{p.windowId} · ({p.x}, {p.y})
+      </Text>}
       {p.uri ? (
-        <View style={{ width: 240, height: (240 * p.pointsHeight) / p.pointsWidth }}>
+        <View style={{ width: expects ? "100%" : 240, aspectRatio: p.pointsWidth / p.pointsHeight }}>
           <Image
             source={{ uri: p.uri, cache: "reload" }}
-            style={{ width: 240, height: (240 * p.pointsHeight) / p.pointsWidth }}
+            style={{ width: "100%", height: "100%" }}
+            resizeMode="stretch"
+            onLoad={() => setLoaded(p)}
+            onError={() => setLoaded(null)}
             accessibilityIgnoresInvertColors
           />
           <Svg
-            width={240}
-            height={(240 * p.pointsHeight) / p.pointsWidth}
+            width="100%"
+            height="100%"
             viewBox={`0 0 ${p.pointsWidth} ${p.pointsHeight}`}
             style={{ position: "absolute" }}
           >
