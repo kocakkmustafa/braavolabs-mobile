@@ -9,7 +9,7 @@ const ui = vi.hoisted(() => ({
 const bridge = vi.hoisted(() => ({
   publishChecked: (active: number, pending: number, _a: string, _p: string, _start: boolean, done: (ok: boolean) => void) => { ui.started = true; ui.shown.push({ active, pending }); done(true); },
   clear: () => { if (ui.started) ui.cleared++; ui.started = false; ui.wake = null; },
-  // As in LockBridge.swift: a refresh needs the background and a shown activity.
+  // The rule of LockBridge.swift, not its code: a refresh needs the background and a shown activity (fresh or stale).
   beginRefreshV1: (done: (ticket: string | null) => void) => done(ui.phase !== "background" ? null : ui.started ? "ticket" : ""),
   refreshV1: (_ticket: string, active: number, pending: number, done: (ok: boolean) => void) => { ui.shown.push({ active, pending }); done(true); },
   cancelRefreshV1: () => {},
@@ -50,7 +50,7 @@ import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
 
 const reply = (body: unknown, status = 200, headers = {}) => ({ ok: status < 300, status, headers: new Headers(headers), json: async () => body, text: async () => JSON.stringify(body) });
-let waiting: string[], cut: boolean, down: boolean, reads: number;
+let waiting: string[], cut: boolean, down: false | number, reads: number, hold: null | Promise<void>;
 let screen: ReturnType<typeof mountScreen>;
 const toggle = () => screen.all().find(n => n.type === "Switch");
 async function go(phase: string) { ui.phase = phase; [...ui.watchers].forEach(cb => cb(phase)); await screen.settle(); }
@@ -70,13 +70,15 @@ beforeEach(async () => {
   useAppStore.getState().setAuth("session-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
   Object.assign(ui, { phase: "active", wake: null, started: false, shown: [], cleared: 0, on: true });
   ui.watchers.clear();
-  waiting = ["a"]; cut = down = false; reads = 0;
+  waiting = ["a"]; cut = down = false; reads = 0; hold = null;
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
-    if (down) return reply({ error: "down" }, 500);
+    if (down) return reply({ error: "down" }, down);
     if (path.startsWith("/approvals")) {
       reads++;
-      return reply(waiting.map(id => ({ id, runId: `run-${id}`, type: "SPEND", status: "PENDING", description: id, amountUsd: null, createdAt: "2026-01-01T00:00:00Z", metadata: {}, details: { risk: "low", reversible: true } })),
+      const rows = waiting;
+      await hold;
+      return reply(rows.map(id => ({ id, runId: `run-${id}`, type: "SPEND", status: "PENDING", description: id, amountUsd: null, createdAt: "2026-01-01T00:00:00Z", metadata: {}, details: { risk: "low", reversible: true } })),
         200, cut ? { "X-Result-Truncated": "true" } : {});
     }
     if (path === "/dashboard/health") return reply({ activeRuns: 1, pendingApprovals: waiting.length });
@@ -114,7 +116,7 @@ describe("lock screen numbers, LOCK_STATUS on", () => {
     const shown = ui.shown.length;
     late();
     await screen.settle();
-    expect(ui.shown.length).toBeLessThanOrEqual(shown + 1); // the ordinary read of the open screen
+    expect(ui.shown).toHaveLength(shown);
     toggle()!.props.onValueChange(false);
     await screen.settle();
     await go("background");
@@ -125,11 +127,53 @@ describe("lock screen numbers, LOCK_STATUS on", () => {
     await optIn();
     await go("background");
     expect(ui.cleared).toBe(0);
-    if (why === "cut") cut = true; else down = true;
+    if (why === "cut") cut = true; else down = 500;
     const shown = ui.shown.length;
     await push();
     expect(ui.shown).toHaveLength(shown);
     expect(ui.cleared).toBe(1);
+    expect(ui.wake).toBeNull();
+  });
+
+  it("a push during a read is followed by one more read", async () => {
+    await optIn();
+    await go("background");
+    let open!: () => void;
+    hold = new Promise(done => { open = done; });
+    waiting = ["a", "b"];
+    await push();
+    waiting = ["a", "b", "c"];
+    await push();
+    await push();
+    const before = reads;
+    hold = null;
+    open();
+    await screen.settle();
+    expect(ui.shown.at(-1)).toEqual({ active: 1, pending: 3 });
+    expect(reads).toBe(before + 1);
+    expect(ui.cleared).toBe(0);
+  });
+
+  it("a sign-in that ran out on the locked phone publishes nothing and keeps the choice", async () => {
+    await optIn();
+    await go("background");
+    const shown = ui.shown.length;
+    down = 401;
+    await push();
+    expect(ui.shown).toHaveLength(shown);
+    expect(ui.cleared).toBe(0);
+    down = false;
+    waiting = ["a", "b"];
+    await push();
+    expect(ui.shown.at(-1)).toEqual({ active: 1, pending: 2 });
+  });
+
+  it("signing out on the locked phone ends it", async () => {
+    await optIn();
+    await go("background");
+    useAppStore.getState().setAuth("session-B", "tenant-B", { id: "B", email: "b@example.invalid", name: "B" });
+    await screen.settle();
+    expect(ui.cleared).toBeGreaterThan(0);
     expect(ui.wake).toBeNull();
   });
 

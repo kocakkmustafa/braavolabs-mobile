@@ -19,6 +19,13 @@ final class LockBridge: NSObject {
 
     private var refresh: (ticket: String, id: String, started: Date)?
     private var tasks: [String: UIBackgroundTaskIdentifier] = [:]
+    // The push each refresh answers. One that arrives during a refresh waits for the next one.
+    private var pushes: [String: () -> Void] = [:]
+
+    // After its staleDate (45 seconds) an activity is .stale, still on the lock screen, and an update renews it.
+    private static func isShown(_ activity: Activity<LockStatus>) -> Bool {
+        activity.activityState == .active || activity.activityState == .stale
+    }
 
     // One waiting call at most, on the main queue like everything here.
     private static var waiter: (([Any]) -> Void)?
@@ -44,9 +51,18 @@ final class LockBridge: NSObject {
         return { _ in }
     }
 
+    // A reload of the JavaScript side leaves no call behind that nobody answers.
+    @objc func invalidate() {
+        DispatchQueue.main.async { Self.waiter = nil; Self.endPush() }
+    }
+
+    private static func endPush() {
+        finishPush?()
+        finishPush = nil
+    }
+
     private func releaseTask(_ ticket: String) {
-        Self.finishPush?()
-        Self.finishPush = nil
+        pushes.removeValue(forKey: ticket)?()
         if let task = tasks.removeValue(forKey: ticket) {
             UIApplication.shared.endBackgroundTask(task)
         }
@@ -59,10 +75,11 @@ final class LockBridge: NSObject {
     }
 
     @objc func beginRefreshV1(_ result: @escaping ([Any]) -> Void) {
-        guard UIApplication.shared.applicationState == .background else { result([NSNull()]); return }
+        guard UIApplication.shared.applicationState == .background else { Self.endPush(); result([NSNull()]); return }
         guard refresh == nil,
               ActivityAuthorizationInfo().areActivitiesEnabled,
-              let activity = Activity<LockStatus>.activities.first, activity.activityState == .active else {
+              let activity = Activity<LockStatus>.activities.first, Self.isShown(activity) else {
+            Self.endPush()
             result([""])
             return
         }
@@ -71,8 +88,10 @@ final class LockBridge: NSObject {
             if self?.refresh?.ticket == ticket { self?.clear() }
             self?.releaseTask(ticket)
         }
-        guard task != .invalid else { result([""]); return }
+        guard task != .invalid else { Self.endPush(); result([""]); return }
         tasks[ticket] = task
+        pushes[ticket] = Self.finishPush
+        Self.finishPush = nil
         refresh = (ticket, activity.id, Date())
         result([ticket])
     }
@@ -98,14 +117,14 @@ final class LockBridge: NSObject {
                   UIApplication.shared.applicationState == .background,
                   ActivityAuthorizationInfo().areActivitiesEnabled,
                   let activity = Activity<LockStatus>.activities.first(where: { $0.id == current.id }),
-                  activity.activityState == .active,
+                  Self.isShown(activity),
                   let runs = Int(exactly: active), let approvals = Int(exactly: pending),
                   runs >= 0, approvals >= 0, runs > 0 || approvals > 0 else { return }
             let old = activity.content.state
             let state = LockStatus.ContentState(active: runs, pending: approvals,
                 activeLabel: old.activeLabel, pendingLabel: old.pendingLabel)
             await activity.update(ActivityContent(state: state, staleDate: current.started.addingTimeInterval(45)))
-            confirmed = self.refresh?.ticket == ticket && activity.activityState == .active
+            confirmed = self.refresh?.ticket == ticket && Self.isShown(activity)
         }
     }
 
@@ -115,6 +134,7 @@ final class LockBridge: NSObject {
         Self.waiter = nil
         enqueue(nil) { _ in
             if let ticket { self.releaseTask(ticket) }
+            Self.endPush()
         }
     }
 
@@ -136,7 +156,7 @@ final class LockBridge: NSObject {
             let content = ActivityContent(state: state, staleDate: deadline)
             if let first = activities.first {
                 await first.update(content)
-                confirmed = first.activityState == .active
+                confirmed = Self.isShown(first)
                 for extra in activities.dropFirst() { await extra.end(nil, dismissalPolicy: .immediate) }
             } else if start {
                 let activity = try? Activity.request(attributes: LockStatus(), content: content, pushType: nil)

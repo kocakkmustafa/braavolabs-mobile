@@ -18,6 +18,7 @@ State binding only, behind the existing `LOCK_STATUS` OFF flag.
 - The list read is unpaged; the platform may cap it (100 rows, `X-Result-Truncated`). A cut list has no known count:
   nothing is published, and a background read fails closed.
 - Expiry uses the device clock, so a fast clock can understate the count; it never overstates.
+- The same rule for a cut list holds for the Watch and Shortcut numbers (own switches, OFF): above the cap they turn off.
 - After a decision the count may lag one 15 s poll (pre-existing).
 
 ## Locked phone
@@ -28,6 +29,10 @@ State binding only, behind the existing `LOCK_STATUS` OFF flag.
   nothing in it is read.
 - It works while the person opted in on this visit, the home screen was in front when the phone was locked, and the app
   is still in memory. Otherwise the numbers turn into a dash after 45 seconds, as before. iOS decides whether a wake arrives.
+- A push that comes while a read is running is followed by one more read, because the running one may have missed it.
+- When the sign-in token ran out on the locked phone, nothing is renewed there: the numbers turn into a dash and come back
+  when the app is opened. Every other failed read ends the display.
+- An app that iOS ended while locked cannot take its display away; it shows dashes until the home screen opens or iOS removes it.
 - A decision made elsewhere sends no push of its own; the old number turns into a dash.
 - Not used: an ActivityKit push token. It needs a sender with Apple's own push key next to the present Expo one.
 

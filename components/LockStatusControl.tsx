@@ -3,7 +3,7 @@ import { AppState, NativeModules, Platform, Switch, Text, View } from "react-nat
 import { useNavigation } from "expo-router";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
-import { apiFetch, type HealthData } from "../lib/api";
+import { ApiError, apiFetch, type HealthData } from "../lib/api";
 import { getAuthSessionSnapshot } from "../lib/store";
 import { boundPendingCount, listCut } from "../lib/lockPending";
 import { createLockFeed, LOCK_STATUS, SHORTCUT_STATUS, WATCH_STATUS, type LockBridge, type LockSample } from "../lib/lockStatus";
@@ -68,7 +68,12 @@ function Control({ generation, sample, refresh, bridge, destination }: Props & {
           apiFetch<HealthData>("/dashboard/health", options),
           apiFetch<{ runs: unknown[] }>("/dashboard/runs?limit=1&offset=0", options),
           apiFetch<unknown[]>("/approvals?status=PENDING", { ...options, onResponseHeaders: headers => { cut = listCut(headers); } }),
-        ]);
+        ]).catch(error => {
+          // The sign-in token ran out while the phone was locked. It is renewed when the app is in front again.
+          if (error instanceof ApiError && error.status === 401) return [null, null, null] as const;
+          throw error;
+        });
+        if (!metrics) return null;
         if (!Array.isArray(runs?.runs) || !Array.isArray(approvals)) throw new Error("Status unavailable");
         const pending = boundPendingCount(metrics.pendingApprovals, approvals, Date.now(), cut);
         if (pending === null) throw new Error("Status unavailable");
