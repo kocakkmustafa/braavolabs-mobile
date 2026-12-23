@@ -340,7 +340,7 @@ const ptBR: Record<string, string> = {
   "chat.desktopNudge": "Precisa de ferramentas, arquivos ou uma sessão longa? Abra o aplicativo para computador — aqui você tem a versão de bolso.",
   "chat.convClose": "Fechar o chat e mostrar o total",
   "chat.convTotal": "Total do chat: {usd} ({calls} chamadas)",
-  "chat.convUnknown": "Total do chat: desconhecido. O custo ainda não pôde ser confirmado.",
+  "chat.convUnknown": "Total do chat: desconhecido. Não foi possível confirmar o custo.",
   "chat.convFailed": "Não foi possível fechar o chat. Tente novamente.",
   "chat.emptyAnswer": "O modelo retornou uma resposta vazia. Tente reformular a pergunta.",
   "chat.errNoProvider": "Ainda não há uma chave de provedor de IA configurada para seu espaço de trabalho. Configure-a nas configurações do espaço de trabalho na web e tente novamente.",

@@ -340,7 +340,7 @@ const messages: Record<string, string> = {
   "chat.desktopNudge": "需要工具、文件或长会话？请打开桌面应用，这里是便携界面。",
   "chat.convClose": "关闭聊天并显示总计",
   "chat.convTotal": "聊天总计：{usd}（{calls} 次调用）",
-  "chat.convUnknown": "聊天总计：未知。费用暂时无法确认。",
+  "chat.convUnknown": "聊天总计：未知。费用无法确认。",
   "chat.convFailed": "无法关闭聊天，请重试。",
   "chat.emptyAnswer": "模型返回了空回答，请尝试换个问法。",
   "chat.errNoProvider": "工作区尚未配置 AI 提供商密钥。请在网页端的工作区设置中配置，然后重试。",
