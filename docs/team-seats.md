@@ -20,13 +20,17 @@ over-the-air update cannot add it. An older binary says that a newer version is 
   With an older SDK the module builds and answers "not supported".
 - `com.braavolabs.team.monthly` and `com.braavolabs.team.yearly`, for sale as group purchases, in the same subscription
   group as the Individual plan. No price is in this repository.
+- In App Store Connect: invitations hosted by the developer. The server does not count a group whose invitations Apple
+  hosts.
 
 ## The order of a purchase
 
 1. The person picks a number between 2 and 100. The total is the store's price for that number.
 2. Every subscription this Apple account ever had in the app goes to `POST /billing/iap/verify`. A new purchase
    continues the old chain, so a chain of another Braavolabs account must stop the purchase before any charge.
-3. The seats are read again. When the number or the plan changed since the screen was drawn, nothing is bought.
+3. The plan and the seats are read again; for a change the server asks the store for the count of this moment. Nothing
+   is bought when that count cannot be read, when the chosen total is not more than it, or when the workspace already
+   pays for a plan that this Apple account cannot replace.
 4. The App Store sheet. `seats` is the total after the purchase, not the number added.
 5. The transaction goes to `POST /billing/iap/verify`. It is finished only after the server confirmed a Team plan.
 6. The seats are read once more. "Confirmed" appears only when the server counts at least the number asked for.
@@ -41,17 +45,20 @@ Fewer seats: only in the App Store's own subscription settings, from the next re
 | `counting` | yes, number not there yet | Count again |
 | `unconfirmed` | yes, the server did not confirm | Restore purchases |
 | `unlinked` | yes, but the chain belongs to another account | contact support |
-| `pending` | waits for approval | seats show after approval |
+| `pending` | waits for approval | come back later; a first purchase needs Restore purchases, added seats arrive alone |
 | `unknown` | nobody can say | look at the App Store subscriptions |
 | `cancelled`, `refused`, `changed`, `not-checked`, `other-account` | no | |
 
 After the five outcomes from `counting` to `unknown` the buy button stays locked until "Count again" has read the
-server and the store. A refund reaches the server from Apple; the card shows the server's state.
+server and the store, also when the person leaves the screen. A refund reaches the server
+from Apple; the card shows the server's state.
 
 ## Known edges
 
 - A chain that is missing from the local StoreKit history is not seen in step 2. The server then refuses in step 5
   (`unlinked`).
+- A restart of the app forgets that lock. A purchase that still waits for approval is then not known to the phone, and a
+  second request is possible.
 - `capacity` is the sum of all subscriptions of the workspace. The card therefore offers a change only when the one
   buyer is the person on this phone and the plan was not bought on the web.
 - A pre-check by `verify` also links an own subscription that was not linked yet. That is what a restore does too.

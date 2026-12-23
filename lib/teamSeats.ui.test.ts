@@ -23,7 +23,7 @@ import { TeamSeatsCard } from "../components/TeamSeatsCard";
 import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
-import type { SeatOutcome } from "./teamSeats";
+import { heldOutcomes, type SeatOutcome } from "./teamSeats";
 
 const MONTHLY = "com.braavolabs.team.monthly", YEARLY = "com.braavolabs.team.yearly";
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
@@ -38,6 +38,10 @@ let server: {
   off: boolean; manages: boolean; tier: string; capacity: number | null; members: string[]; buyer: string | null; stripe: number | null;
   /** The count the server has not asked the store for yet. */
   late: boolean; offline: (path: string) => boolean; foreign: boolean; inactive: boolean;
+  /** Apple does not tell the server the number right now. */
+  uncounted: boolean;
+  /** A plan below Team, or one bought elsewhere. */
+  paid: { effectiveTier: string; provider: string } | null;
 };
 let requests: string[];
 let other: boolean, visit: boolean, busy: boolean[];
@@ -53,9 +57,9 @@ beforeEach(async () => {
   await useAppStore.persist.rehydrate();
   setLocale("en", { persist: false });
   useAppStore.getState().setAuth(randomUUID(), "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
-  ui.resume = []; ui.said = [];
+  ui.resume = []; ui.said = []; heldOutcomes.clear();
   store = { chains: [], seats: 0, answer: null, bought: [], finished: [], unreadable: false };
-  server = { off: false, manages: true, tier: "not-team", capacity: 0, members: ["A", "B", "C"], buyer: null, stripe: null, late: false, offline: () => false, foreign: false, inactive: false };
+  server = { off: false, manages: true, tier: "not-team", capacity: 0, members: ["A", "B", "C"], buyer: null, stripe: null, late: false, offline: () => false, foreign: false, inactive: false, uncounted: false, paid: null };
   requests = []; other = false; visit = true; busy = []; screen = null;
   ui.native = {
     supported: true,
@@ -83,8 +87,14 @@ beforeEach(async () => {
       if (!server.late) count(); else { server.tier = "team-active"; server.buyer = "A"; }
       return reply({ outcome: "granted", providerStatus: "active", receiptTier: "TEAM", effectiveTier: "TEAM", expiresAt: new Date(Date.now() + 86_400_000).toISOString() });
     }
+    if (path === "/billing/iap/entitlement") {
+      return reply(server.paid ?? (server.tier === "not-team" ? { effectiveTier: null, provider: null } : { effectiveTier: "TEAM", provider: "apple" }));
+    }
     if (!path.startsWith("/billing/seats") || server.off) return reply({ error: "Not found" }, 404);
-    if (path === "/billing/seats/refresh" && !server.late && server.tier !== "not-team") count();
+    if (path === "/billing/seats/refresh") {
+      if (!server.late && !server.uncounted && server.tier !== "not-team" && server.buyer) count();
+      return reply({ unread: server.uncounted ? 1 : 0, ...seatsAnswer() });
+    }
     return reply(seatsAnswer());
   }));
 });
@@ -108,6 +118,7 @@ describe("What the card offers", () => {
     expect(s.texts()).toEqual(expect.arrayContaining(["Seats: 3", "Total per month: ¤21", "Price per seat: ¤7"]));
     s.press("One seat more");
     expect(s.texts()).toContain("Total per month: ¤28");
+    expect(ui.said).toEqual(["Seats: 4. Total per month: ¤28"]);
     s.press("One seat fewer"); s.press("One seat fewer");
     expect(s.texts()).toContain(t("teamSeats.tooFew", { members: 3 }));
     expect(() => s.press("One seat fewer")).toThrow(/disabled/);
@@ -161,6 +172,8 @@ describe("What the card offers", () => {
   it.each([
     ["elsewhere", "bought on the web", () => { owned(4); server.stripe = 4; server.buyer = null; }],
     ["elsewhere", "another Apple account", () => { owned(4); store.chains = []; }],
+    ["elsewhere", "Individual paid on the web", () => { server.paid = { effectiveTier: "INDIVIDUAL", provider: "stripe" }; }],
+    ["elsewhere", "Individual paid by another Apple account", () => { server.paid = { effectiveTier: "INDIVIDUAL", provider: "apple" }; }],
     ["elsewhere", "an old Team plan", () => { owned(4); server.tier = "team-legacy"; server.buyer = null; }],
     ["buyer", "a colleague bought it", () => { owned(4); server.buyer = "B"; }],
     ["unlinked", "not linked yet", () => { store.chains = [{ transactionId: "800", productId: YEARLY, active: true }]; }],
@@ -181,6 +194,47 @@ describe("What the card offers", () => {
   });
 });
 
+it("an Individual plan of this same Apple account can move up to Team", async () => {
+  server.paid = { effectiveTier: "INDIVIDUAL", provider: "apple" };
+  store.chains = [{ transactionId: "600", productId: "com.braavolabs.individual.monthly", active: true }];
+  expect((await open()).button("Buy seats")).toBeDefined();
+});
+
+describe("A number the server does not know for sure", () => {
+  it("unknown: no change is offered until it is counted", async () => {
+    owned(4); server.capacity = null; server.uncounted = true;
+    const s = await open();
+    expect(s.texts()).toContain(t("teamSeats.unknown"));
+    expect(s.button("Change number of seats")).toBeUndefined();
+    server.uncounted = false;
+    s.press("Count again");
+    await s.settle();
+    expect(s.texts()).toContain("Seats: 5");
+  });
+
+  it("an old number: the lock stays while the store cannot be asked, and nothing is bought on it", async () => {
+    owned(3);
+    const s = await open();
+    server.late = server.uncounted = true;
+    s.press("Change number of seats");
+    await s.settle();
+    expect(s.texts()).toContain(outcome("not-checked"));
+    expect(store.bought).toEqual([]);
+
+    // Bought, and only then the store stops answering our server.
+    server.uncounted = false;
+    s.press("Change number of seats");
+    await s.settle();
+    expect(s.texts()).toContain(outcome("counting"));
+    server.uncounted = true;
+    s.press("Count again");
+    await s.settle();
+    expect(s.texts()).toContain(outcome("counting"));
+    expect(() => s.press("Change number of seats")).toThrow(/disabled/);
+    expect(store.bought).toHaveLength(1);
+  });
+});
+
 describe("Buying", () => {
   it("counts only what the server confirms, then finishes the sale", async () => {
     const s = await open();
@@ -189,7 +243,7 @@ describe("Buying", () => {
     expect(store.bought).toEqual([{ productId: MONTHLY, seats: 4 }]);
     expect(store.finished).toEqual(["900"]);
     expect(s.texts()).toEqual(expect.arrayContaining(["Bought: 4 · In use: 1", outcome("done")]));
-    expect(ui.said).toEqual([outcome("done")]);
+    expect(ui.said.slice(1)).toEqual([outcome("done")]);
     expect(busy).toEqual([true, false]);
   });
 
@@ -232,7 +286,51 @@ describe("Buying", () => {
     await s.settle();
   });
 
-  it("an approved purchase shows when the person comes back", async () => {
+  it("leaving the screen does not open the buy button again; another account is not held by it", async () => {
+    store.answer = "pending";
+    const s = await open();
+    s.press("Buy seats");
+    await s.settle();
+    s.unmount();
+    const back = await open();
+    expect(back.texts()).toContain(outcome("pending"));
+    expect(() => back.press("Buy seats")).toThrow(/disabled/);
+    back.unmount();
+    useAppStore.getState().setAuth(randomUUID(), "tenant-B", { id: "B", email: "b@example.invalid", name: "B" });
+    expect((await open()).texts()).not.toContain(outcome("pending"));
+  });
+
+  it("the screen is left while the store asks: the warning waits for the return", async () => {
+    let answer!: (sale: unknown) => void;
+    ui.native.purchase = () => new Promise(done => { answer = done; });
+    const s = await open();
+    s.press("Buy seats");
+    await s.settle();
+    s.unmount();
+    answer({ outcome: "unknown" });
+    await new Promise(done => setTimeout(done, 5));
+    expect((await open()).texts()).toContain(outcome("unknown"));
+  });
+
+  it("a first purchase approved later is not linked by itself: the card asks for a restore, and after it the warning goes", async () => {
+    store.answer = "pending";
+    const s = await open();
+    s.press("Buy seats");
+    await s.settle();
+    store.chains = [{ transactionId: "901", productId: MONTHLY, active: true }];
+    ui.resume.forEach(f => f("active"));
+    await s.settle();
+    expect(s.texts()).toEqual(expect.arrayContaining([t("teamSeats.blocked.unlinked"), outcome("pending")]));
+    other = true;
+    s.all();
+    store.seats = 3; count();
+    other = false;
+    await s.settle();
+    expect(s.texts()).toContain("Bought: 3 · In use: 1");
+    expect(s.texts()).not.toContain(outcome("pending"));
+  });
+
+  it("seats added to a linked plan and approved later show when the person comes back", async () => {
     store.answer = "pending";
     const s = await open();
     s.press("Buy seats");

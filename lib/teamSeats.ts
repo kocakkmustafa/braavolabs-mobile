@@ -26,6 +26,8 @@ export interface SeatView {
   /** The number bought on the web, or null. */
   stripeQuantity: number | null;
   members: { id: string; seat: "active" | "suspended" | "none"; purchaser: boolean }[];
+  /** After asking for a new count: subscriptions the server could not read. Their number is an old one. */
+  unread: number;
 }
 
 /** GET /billing/seats. null = this person may not manage seats, so nothing is offered. */
@@ -34,15 +36,16 @@ export function parseSeatView(raw: unknown): SeatView | null {
   const count = (n: unknown) => n === null || (Number.isSafeInteger(n) && (n as number) >= 0);
   if (!STATES.includes(v.state) || !count(v.capacity)) throw new Error("Unreadable seats");
   if (v.members === undefined) return null;
-  if (!count(v.stripeQuantity) || !Array.isArray(v.members) || !v.members.every((m: any) =>
+  const unread = v.unread ?? 0;
+  if (!Number.isSafeInteger(unread) || !count(v.stripeQuantity) || !Array.isArray(v.members) || !v.members.every((m: any) =>
     m && typeof m.id === "string" && ["active", "suspended", "none"].includes(m.seat) && typeof m.purchaser === "boolean")) {
     throw new Error("Unreadable seats");
   }
-  return { state: v.state, capacity: v.capacity, stripeQuantity: v.stripeQuantity,
+  return { state: v.state, capacity: v.capacity, stripeQuantity: v.stripeQuantity, unread,
     members: v.members.map((m: any) => ({ id: m.id, seat: m.seat, purchaser: m.purchaser })) };
 }
 
-export type SeatBlock = "elsewhere" | "buyer" | "unlinked" | "grace" | "unclear";
+export type SeatBlock = "elsewhere" | "buyer" | "unlinked" | "grace" | "unclear" | "uncounted";
 export type SeatChoice =
   | { kind: "buy"; products: readonly string[]; min: number; suggested: number }
   | { kind: "change"; products: readonly string[]; min: number; suggested: number }
@@ -51,13 +54,28 @@ export type SeatChoice =
 const isTeam = (productId: string) =>
   (TEAM_SEAT_PRODUCTS as readonly string[]).includes(productId) || legacyRestorePlanForProduct(productId) === "TEAM";
 
-/** What this person can do with this Apple account. A second subscription beside a paid one is never offered. */
-export function seatChoice(view: SeatView, chains: readonly StoreChain[], userId: string): SeatChoice {
+export interface PaidPlan { tier: string; provider: string | null }
+/** The plan this workspace pays for now, whoever bought it and wherever; null = none. */
+export async function readPaidPlan(token: string): Promise<PaidPlan | null> {
+  const now = await api.getIapEntitlement(token) as { effectiveTier?: unknown; provider?: unknown } | null;
+  if (now?.effectiveTier === null) return null;
+  if (typeof now?.effectiveTier !== "string") throw new Error("Unreadable plan");
+  return { tier: now.effectiveTier, provider: typeof now.provider === "string" ? now.provider : null };
+}
+
+/**
+ * What this person can do with this Apple account. A second subscription beside a paid one is never offered; only an
+ * Individual plan of this same Apple account can be replaced by the store.
+ */
+export function seatChoice(view: SeatView, chains: readonly StoreChain[], userId: string, paid: PaidPlan | null): SeatChoice {
   const blocked = (reason: SeatBlock): SeatChoice => ({ kind: "blocked", reason });
   const own = chains.filter(c => c.active && isTeam(c.productId));
   const buyers = view.members.filter(m => m.purchaser);
   if (view.state === "not-team") {
     if (own.length) return blocked("unlinked");
+    const ownIndividual = paid?.tier === "INDIVIDUAL" && paid.provider === "apple" &&
+      chains.some(c => c.active && legacyRestorePlanForProduct(c.productId) === "INDIVIDUAL");
+    if (paid && !ownIndividual) return blocked("elsewhere");
     return { kind: "buy", products: TEAM_SEAT_PRODUCTS, min: MIN_SEATS,
       suggested: Math.min(MAX_SEATS, Math.max(MIN_SEATS, view.members.length)) };
   }
@@ -68,7 +86,9 @@ export function seatChoice(view: SeatView, chains: readonly StoreChain[], userId
   if (view.state === "team-grace") return blocked("grace");
   const productId = own[0]!.productId;
   if (!(TEAM_SEAT_PRODUCTS as readonly string[]).includes(productId)) return blocked("unclear");
-  const min = Math.max(MIN_SEATS, (view.capacity ?? 0) + 1);
+  // The store wants the new total, so the total of now must be known.
+  if (view.capacity === null) return blocked("uncounted");
+  const min = Math.max(MIN_SEATS, view.capacity + 1);
   return { kind: "change", products: [productId], min, suggested: min };
 }
 
@@ -77,6 +97,11 @@ export type SeatOutcome =
   | "unconfirmed" | "unlinked"                // the store took the purchase, the server has not confirmed it / refused to link it
   | "pending" | "unknown"                     // waits for approval / nobody can say
   | "cancelled" | "refused" | "changed" | "not-checked" | "other-account"; // nothing was bought
+
+/** After these the store may hold a purchase of ours: buying again waits until the person had the seats counted anew. */
+export const HOLD: readonly SeatOutcome[] = ["counting", "unconfirmed", "unlinked", "pending", "unknown"];
+/** Per account, so that leaving the screen does not open the buy button again. */
+export const heldOutcomes = new Map<string, SeatOutcome>();
 
 export interface SeatPurchase {
   token: string;
@@ -111,9 +136,13 @@ export async function purchaseTeamSeats(input: SeatPurchase): Promise<{ outcome:
         checkDispatch();
         if (!isIapVerifyResponse(known) || known.outcome === "manual_review") return nothing("not-checked");
       }
-      view = parseSeatView(await api.teamSeats(token));
+      const paid = await readPaidPlan(token);
       checkDispatch();
-      const choice = view && seatChoice(view, chains, userId);
+      // A change names the new total, so it needs a count of this moment; an old number could be below the real one.
+      view = parseSeatView(await (kind === "change" ? api.refreshTeamSeats(token) : api.teamSeats(token)));
+      checkDispatch();
+      if (view?.unread) return nothing("not-checked", view);
+      const choice = view && seatChoice(view, chains, userId, paid);
       if (!choice || choice.kind === "blocked" || choice.kind !== kind || !choice.products.includes(productId) ||
           !Number.isSafeInteger(seats) || seats < choice.min || seats > MAX_SEATS) return nothing("changed", view);
     } catch {

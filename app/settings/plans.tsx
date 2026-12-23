@@ -261,12 +261,13 @@ export default function PlansScreen() {
     feedback: PlanFeedback | null;
   }>({ owner: sessionGeneration, loadingId: null, restoring: false, feedback: null });
   // Hide the previous account's feedback in the first render, before effects.
-  const { loadingId, restoring, feedback } = operationState.owner === sessionGeneration
+  const { loadingId: planLoadingId, restoring, feedback } = operationState.owner === sessionGeneration
     ? operationState
     : { loadingId: null, restoring: false, feedback: null };
-  // EK4-04: a seat purchase and the buttons of this screen share one native sheet.
+  // EK4-04: a seat purchase shares the one native sheet, so it holds the buttons of this screen like a plan purchase.
   const seatsShown = teamSeatsEnabled(Platform.OS);
   const [seatsBusy, setSeatsBusy] = useState(false);
+  const loadingId = seatsBusy ? "team-seats" : planLoadingId;
   const navigation = useNavigation();
   const mounted = useRef(true);
   const [visit, setVisit] = useState(0);
@@ -433,7 +434,7 @@ export default function PlansScreen() {
     }
   };
 
-  const restoreDisabled = seatsBusy || restoring || loadingId !== null || status !== "READY";
+  const restoreDisabled = restoring || loadingId !== null || status !== "READY";
   const priceSummary =
     status === "READY" ? authoritativePriceSummary(packages) : null;
   const view = plansEmptyState({
@@ -613,7 +614,7 @@ export default function PlansScreen() {
               key={pkg.identifier}
               pkg={pkg}
               loading={loadingId === pkg.identifier}
-              disabled={seatsBusy || restoring || loadingId !== null}
+              disabled={restoring || loadingId !== null}
               onPress={() => onPurchase(pkg)}
             />
           ))}
@@ -621,7 +622,7 @@ export default function PlansScreen() {
         {seatsShown && (
           <TeamSeatsCard
             key={sessionGeneration}
-            otherOperation={restoring || loadingId !== null}
+            otherOperation={restoring || planLoadingId !== null}
             onBusy={setSeatsBusy}
             isCurrentVisit={isCurrentVisit}
           />

@@ -36,8 +36,8 @@ describe("The server's answer", () => {
 
 it("a big team is offered at most what the App Store sells, a lone owner at least a group", () => {
   const members = Array.from({ length: 140 }, (_, i) => ({ id: String(i), seat: "none", purchaser: false }));
-  expect(seatChoice(parseSeatView(view({ members }))!, [], "0")).toMatchObject({ kind: "buy", suggested: 100 });
-  expect(seatChoice(parseSeatView(view())!, [], "A")).toMatchObject({ kind: "buy", suggested: 2 });
+  expect(seatChoice(parseSeatView(view({ members }))!, [], "0", null)).toMatchObject({ kind: "buy", suggested: 100 });
+  expect(seatChoice(parseSeatView(view())!, [], "A", null)).toMatchObject({ kind: "buy", suggested: 2 });
 });
 
 describe("The store module", () => {

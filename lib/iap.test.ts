@@ -41,6 +41,7 @@ iapMock.emitPurchaseError = (value: unknown) => {
   if (!purchaseErrorCallback) throw new Error("purchaseErrorListener is not attached");
   purchaseErrorCallback(value as PurchaseErrorFixture);
 };
+vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
 vi.mock("expo-iap", () => iapMock);
 // Android sales are off in the shipped build (lib/iapConfig.ts); these tests keep
 // exercising the dormant Android purchase paths, so they run with the switch on.

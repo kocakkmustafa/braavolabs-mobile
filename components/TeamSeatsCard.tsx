@@ -5,7 +5,7 @@ import { api, ApiError } from "../lib/api";
 import { useT } from "../lib/i18n";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import {
-  MAX_SEATS, parseSeatView, purchaseTeamSeats, seatChoice, TEAM_SEAT_PRODUCTS,
+  HOLD, heldOutcomes, MAX_SEATS, parseSeatView, purchaseTeamSeats, readPaidPlan, seatChoice, TEAM_SEAT_PRODUCTS,
   type SeatChoice, type SeatOutcome, type SeatView,
 } from "../lib/teamSeats";
 import { readSeatOffers, readStoreChains, seatStoreSupported, type SeatOffer } from "../lib/teamSeatsNative";
@@ -18,8 +18,6 @@ type Loaded =
   | { kind: "ready"; view: SeatView; choice: SeatChoice | null; offers: SeatOffer[] };
 
 const QUIET: SeatOutcome[] = ["done", "cancelled"];
-/** After these the store may hold a purchase of ours: buying again waits until the seats were read anew by hand. */
-const HOLD: SeatOutcome[] = ["counting", "unconfirmed", "unlinked", "pending", "unknown"];
 
 /** EK4-04: number of Team seats, on the plans screen. The numbers are the server's, the prices the store's. */
 export function TeamSeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
@@ -33,12 +31,12 @@ export function TeamSeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
   const [seats, setSeats] = useState<number | null>(null);
   const [productId, setProductId] = useState<string | null>(null);
   const [busy, setBusy] = useState<"buy" | "count" | null>(null);
-  const [outcome, setOutcome] = useState<SeatOutcome | null>(null);
+  const [outcome, setOutcome] = useState<SeatOutcome | null>(() => heldOutcomes.get(getAuthSessionSnapshot().userId ?? "") ?? null);
   const running = useRef(false);
   const read = useRef(0);
   const mounted = useRef(true);
 
-  /** Reads the server and the store. `count`: the server asks the store for the number again. */
+  /** Reads the server and the store. `count`: the server asks the store again; true only when it got every number. */
   const load = async (count = false) => {
     const session = getAuthSessionSnapshot();
     const mine = ++read.current;
@@ -50,7 +48,7 @@ export function TeamSeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
       if (!view) next = { kind: "hidden" };
       else if (!seatStoreSupported()) next = { kind: "ready", view, choice: null, offers: [] };
       else {
-        const choice = seatChoice(view, await readStoreChains(), session.userId);
+        const choice = seatChoice(view, await readStoreChains(), session.userId, await readPaidPlan(session.token));
         next = { kind: "ready", view, choice, offers: choice.kind === "blocked" ? [] : await readSeatOffers(choice.products) };
       }
     } catch (error) {
@@ -58,7 +56,7 @@ export function TeamSeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
     }
     if (!current()) return false;
     setLoaded(next);
-    return next.kind === "ready";
+    return next.kind === "ready" && next.view.unread === 0;
   };
 
   useEffect(() => {
@@ -69,10 +67,13 @@ export function TeamSeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
     return () => { mounted.current = false; state.remove(); onBusy(false); };
   }, []);
 
-  // A restore on this screen may have linked a subscription.
+  // A restore on this screen may have linked a subscription, also the one a warning is about.
   const wasOther = useRef(otherOperation);
   useEffect(() => {
-    if (wasOther.current && !otherOperation) void load();
+    if (wasOther.current && !otherOperation) {
+      if (outcome && HOLD.includes(outcome)) void countAgain();
+      else void load();
+    }
     wasOther.current = otherOperation;
   }, [otherOperation]);
 
@@ -88,8 +89,17 @@ export function TeamSeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
   };
 
   const countAgain = () => run("count", async () => {
-    if (await load(true)) setOutcome(null);
+    if (!(await load(true))) return;
+    heldOutcomes.delete(getAuthSessionSnapshot().userId ?? "");
+    setOutcome(null);
   });
+
+  const total = (offer: SeatOffer, wanted: number) =>
+    t(offer.period === "monthly" ? "teamSeats.totalMonth" : "teamSeats.totalYear", { total: offer.totals[wanted - 1]! });
+  const pick = (offer: SeatOffer, wanted: number) => {
+    setSeats(wanted);
+    announceCommand(`${t("teamSeats.number", { seats: wanted })}. ${total(offer, wanted)}`);
+  };
 
   const buy = (choice: "buy" | "change", offer: SeatOffer, wanted: number) => run("buy", async () => {
     const session = getAuthSessionSnapshot();
@@ -106,6 +116,7 @@ export function TeamSeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
       // Left before the store was asked, or another store action was running: nothing was bought.
       return;
     }
+    if (HOLD.includes(result)) heldOutcomes.set(session.userId, result);
     if (!mounted.current || !isAuthSessionCurrent(session)) return;
     setOutcome(result);
     setSeats(null);
@@ -149,7 +160,8 @@ export function TeamSeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
   const offer = offers.find(o => o.productId === productId) ?? offers[0];
   let sale: ReactNode = null;
   if (!choice) sale = line(t("teamSeats.needsUpdate"));
-  else if (choice.kind === "blocked") sale = line(t(`teamSeats.blocked.${choice.reason}`));
+  // Not counted: the line above and "Count again" below say it.
+  else if (choice.kind === "blocked") sale = choice.reason === "uncounted" ? null : line(t(`teamSeats.blocked.${choice.reason}`));
   else if (!offer || choice.min > Math.min(MAX_SEATS, offer.totals.length)) sale = line(t("teamSeats.notForSale"));
   else {
     const max = Math.min(MAX_SEATS, offer.totals.length);
@@ -169,13 +181,13 @@ export function TeamSeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
           </View>
         )}
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
-          <Button variant="ghost" disabled={locked || wanted <= choice.min} accessibilityLabel={t("teamSeats.fewer")} onPress={() => setSeats(wanted - 1)}>−</Button>
-          <Text accessibilityLiveRegion="polite" style={{ fontSize: 17, color: colors.textPrimary, fontFamily: "Inter_600SemiBold" }}>
+          <Button variant="ghost" disabled={locked || wanted <= choice.min} accessibilityLabel={t("teamSeats.fewer")} onPress={() => pick(offer, wanted - 1)}>−</Button>
+          <Text style={{ fontSize: 17, color: colors.textPrimary, fontFamily: "Inter_600SemiBold" }}>
             {t("teamSeats.number", { seats: wanted })}
           </Text>
-          <Button variant="ghost" disabled={locked || wanted >= max} accessibilityLabel={t("teamSeats.more")} onPress={() => setSeats(wanted + 1)}>+</Button>
+          <Button variant="ghost" disabled={locked || wanted >= max} accessibilityLabel={t("teamSeats.more")} onPress={() => pick(offer, wanted + 1)}>+</Button>
         </View>
-        {line(t(offer.period === "monthly" ? "teamSeats.totalMonth" : "teamSeats.totalYear", { total: offer.totals[wanted - 1]! }), true)}
+        {line(total(offer, wanted), true)}
         {offer.tiers.map(tier => (
           <View key={tier.from}>
             {line(offer.tiers.length === 1 ? t("teamSeats.perSeat", { price: tier.price }) : t("teamSeats.perSeatFrom", { from: tier.from, price: tier.price }))}
