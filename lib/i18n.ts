@@ -32,6 +32,7 @@ import ZH_HANS from "./locales/zh-Hans";
 import { SUPPORTED_LOCALES, resolveLocale, type Locale } from "./localeRegistry";
 import { pluralMessage } from "./localePlural";
 export { SUPPORTED_LOCALES, resolveLocale, type Locale } from "./localeRegistry";
+import { connectPhoneText } from "./phoneProofCopy";
 import { setFormatLocaleAccessor } from "./format";
 import { setRequestLocaleAccessor } from "./requestLocale";
 import { I18nManager, Platform } from "react-native";
@@ -6899,6 +6900,8 @@ export function t(key: string, vars?: Record<string, string | number>): string {
 export function messageForApiStatus(status: number, code?: string): string {
   // The closed-account notice says the rest.
   if (code === "ACCOUNT_CLOSED") return t("closedAccount.title");
+  const connect = connectPhoneText(code);
+  if (connect) return connect;
   // 0 → our synthetic timeout / network-failure status (api.ts).
   if (status === 0) return t("common.networkError");
   if (status === 401) return t("login.invalidCredentials");

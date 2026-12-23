@@ -8,6 +8,7 @@ import { useT } from "../lib/i18n";
 import { PhoneRegistration } from "./PhoneRegistration";
 import { PHONE_APPROVAL_SESSIONS } from "../lib/approvalPhone";
 import { APPROVAL_PUSH_DETAIL } from "../lib/approvalTarget";
+import { PhoneProofStep } from "./PhoneProofStep";
 import { ApprovalPhonePanel } from "./ApprovalPhonePanel";
 import { Input } from "./Input";
 import { Button } from "./Button";
@@ -19,6 +20,7 @@ export function TrustedDevices({ generation }: { generation: number }) {
       {PHONE_APPROVAL_SESSIONS && APPROVAL_PUSH_DETAIL &&
         <ApprovalPhonePanel key={`approval-phone-${generation}`} generation={generation} />}
       {PHONE_APPROVAL_SESSIONS && APPROVAL_PUSH_DETAIL && <PhoneRegistration key={generation} generation={generation} />}
+      {PHONE_APPROVAL_SESSIONS && APPROVAL_PUSH_DETAIL && <PhoneProofStep key={`phone-proof-${generation}`} quiet />}
       <Panel key={`devices-${generation}`} generation={generation} />
     </>
   );

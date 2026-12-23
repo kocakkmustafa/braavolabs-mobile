@@ -5,6 +5,7 @@ import type { AuthSessionSnapshot } from "../lib/api";
 import { advanceBuilder, type Draft } from "../lib/companyBuilder";
 import { builderCopy } from "../lib/companyBuilderCopy";
 import { useLocale, useT } from "../lib/i18n";
+import { connectPhoneText } from "../lib/phoneProofCopy";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { useTheme } from "../lib/useTheme";
 import { Input } from "./Input";
@@ -17,7 +18,7 @@ export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapsho
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Draft>();
   const [text, setText] = useState("");
-  const [notice, setNotice] = useState<"retry" | "created">();
+  const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const generation = useRef(0);
@@ -58,13 +59,13 @@ export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapsho
       setText("");
       if (!result) {
         setOpen(false);
-        setNotice("created");
+        setNotice(created);
         onCreated();
       }
-    } catch {
+    } catch (e) {
       setDraft(undefined);
       if (draft) setText("");
-      setNotice("retry");
+      setNotice(connectPhoneText((e as { code?: unknown } | null)?.code) ?? retry);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -72,7 +73,7 @@ export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapsho
   }
 
   return <View style={{ gap: 10, marginBottom: 12 }}>
-    {notice && <Text accessibilityRole="alert" style={style}>{notice === "retry" ? retry : created}</Text>}
+    {notice && <Text accessibilityRole="alert" style={style}>{notice}</Text>}
     {!open ? <Button title={start} onPress={() => { setOpen(true); setNotice(undefined); }} /> : <>
       {ready ? <>
         <Text style={style}>{draft.companySpec.name}</Text>

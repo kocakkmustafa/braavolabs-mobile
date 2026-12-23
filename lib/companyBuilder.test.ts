@@ -104,6 +104,7 @@ function screen() {
     "../lib/companyBuilder": { advanceBuilder },
     "../lib/companyBuilderCopy": { builderCopy },
     "../lib/i18n": { useLocale: () => "tr", useT: () => (key: string) => key },
+    "../lib/phoneProofCopy": { connectPhoneText: (code: unknown) => code === "CALLER_IDENTITY_REQUIRED" ? "connect" : null },
     "../lib/store": { getAuthSessionSnapshot: () => ({ token: "token" }), isAuthSessionCurrent: () => ownerCurrent },
     "../lib/useTheme": { useTheme: () => ({ colors: {} }) },
     "./Input": {},
@@ -219,4 +220,12 @@ it.each([undefined, [], [{ ...steps[0], name: "" }], [{ ...steps[0], agentRole: 
   [{ ...steps[0], order: "2" }]])("blocks incomplete step previews %j", async invalid => {
   send.mockResolvedValueOnce({ ...ready, companySpec: { ...spec, pipelines: [{ ...job, steps: invalid }] } });
   await expect(advanceBuilder("token", "Daily news", current)).rejects.toThrow();
+});
+
+it("says how to connect this phone when the server asks for its proof, and does not send again", async () => {
+  const ui = screen();
+  send.mockRejectedValueOnce({ status: 403, code: "CALLER_IDENTITY_REQUIRED" });
+  await ui.button("Önizle").onPress();
+  expect(ui.render().find(n => n.accessibilityRole === "alert").children).toBe("connect");
+  expect(send).toHaveBeenCalledTimes(1);
 });
