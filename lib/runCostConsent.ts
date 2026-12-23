@@ -11,7 +11,7 @@
 // - The server decides. A refused start (409/400) never resends on its own: the quote is read again; if the limit moved the person is told and starts again (the new limit is shown on that next start).
 
 export const RUN_COST_QUOTE_VERSION = "run-cost-quote.v1";
-/** How long one approval stays usable on the phone. The server has no expiry; the phone adds one. */
+/** How long one approval stays usable on the phone. The server's `validUntil`, when sent, can only shorten it. */
 export const APPROVAL_TTL_MS = 120_000;
 
 export type CostStatus = "verified" | "unverified" | "unbounded";
@@ -23,6 +23,8 @@ export interface RunCostQuote {
   taskBudgetUsd: string | null;
   unverifiedReasons: string[];
   quoteId: string;
+  /** The server's own expiry of this quote (epoch ms); null when it sends none. */
+  validUntil: number | null;
 }
 export interface QuoteReply { quote: RunCostQuote; consentRequired: boolean }
 export interface CostConsent { quoteId: string; upperBoundUsd: string | null }
@@ -30,6 +32,17 @@ export interface CostConsent { quoteId: string; upperBoundUsd: string | null }
 const DECIMAL = /^\d{1,12}\.\d{6}$/;
 const QUOTE_ID = /^[0-9a-f]{64}$/;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+/** A full ISO time with a zone as epoch ms, else null. Some engines roll "02-30" over to March; that is refused here. */
+function isoTime(v: unknown): number | null {
+  const m = typeof v === "string" ? ISO_TIME.exec(v) : null;
+  if (!m) return null;
+  const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (day.getUTCMonth() !== Number(m[2]) - 1 || day.getUTCDate() !== Number(m[3])) return null;
+  const at = Date.parse(m[0]);
+  return Number.isFinite(at) ? at : null;
+}
 
 /** Strict read of the server reply for `pipelineId`. Anything else is null (fail closed). */
 export function parseQuoteReply(raw: unknown, pipelineId: string): QuoteReply | null {
@@ -44,6 +57,8 @@ export function parseQuoteReply(raw: unknown, pipelineId: string): QuoteReply | 
   if (!Array.isArray(q.unverifiedReasons) || q.unverifiedReasons.length > 20 ||
     q.unverifiedReasons.some((r) => typeof r !== "string" || r.length === 0 || r.length > 80)) return null;
   const reasons = q.unverifiedReasons as string[];
+  const validUntil = q.validUntil === undefined ? null : isoTime(q.validUntil);
+  if (q.validUntil !== undefined && validUntil === null) return null;
   // Status and amounts must agree; a verified limit always has a value, nothing else does.
   if (q.status === "verified" && (upper === null || reasons.length !== 0 || budget !== upper)) return null;
   if (q.status !== "verified" && upper !== null) return null;
@@ -52,7 +67,7 @@ export function parseQuoteReply(raw: unknown, pipelineId: string): QuoteReply | 
   return {
     consentRequired: raw.consentRequired,
     quote: { pipelineId, status: q.status, upperBoundUsd: upper as string | null, taskBudgetUsd: budget as string | null,
-      unverifiedReasons: [...reasons], quoteId: q.quoteId },
+      unverifiedReasons: [...reasons], quoteId: q.quoteId, validUntil },
   };
 }
 
@@ -96,11 +111,12 @@ export function approveOffer(offer: Offer): Approval {
 }
 
 export type ApprovalCheck = "ok" | "expired" | "mismatch";
-/** Right before sending: the approval is for this pipeline, fresh (counted from when the offer was shown), and still equals the offer shown. */
+/** Right before sending: the approval is for this pipeline, fresh (counted from when the offer was shown, and not past the server's expiry), and still equals the offer shown. */
 export function checkApproval(a: Approval, offer: Offer, pipelineId: string, now: number): ApprovalCheck {
   if (a.pipelineId !== pipelineId || a.quoteId !== offer.quote.quoteId || a.pipelineId !== offer.quote.pipelineId ||
     a.consent.quoteId !== offer.quote.quoteId || a.consent.upperBoundUsd !== offer.quote.upperBoundUsd) return "mismatch";
   if (!(now >= a.at) || now - a.at > APPROVAL_TTL_MS) return "expired";
+  if (offer.quote.validUntil !== null && now > offer.quote.validUntil) return "expired";
   return "ok";
 }
 
@@ -108,6 +124,18 @@ export function checkApproval(a: Approval, offer: Offer, pipelineId: string, now
 export function limitChanged(shown: RunCostQuote, fresh: RunCostQuote | null): "changed" | "same" | "unreadable" {
   if (fresh === null) return "unreadable";
   return fresh.quoteId === shown.quoteId && fresh.upperBoundUsd === shown.upperBoundUsd ? "same" : "changed";
+}
+
+/** The approval recorded with a run. `amount` null = approved without a verified limit, never an amount or zero. */
+export interface RunApproval { amount: string | null; at: number }
+/** Strict read of `costConsent` on GET /runs/:id. Absent, null or malformed is null: nothing is claimed then. */
+export function readRunApproval(raw: unknown): RunApproval | null {
+  if (!isObj(raw)) return null;
+  const at = isoTime(raw.consentedAt);
+  if (at === null) return null;
+  if (raw.status === "unverified" || raw.status === "unbounded") return { amount: null, at };
+  if (raw.status !== "verified" || typeof raw.upperBoundUsd !== "string" || !DECIMAL.test(raw.upperBoundUsd)) return null;
+  return { amount: formatUsd(raw.upperBoundUsd), at };
 }
 
 export type ReasonKey = "spend-cap-off" | "google" | "deepseek" | "custom" | "local" | "proxy" | "unknownProvider" | "other";

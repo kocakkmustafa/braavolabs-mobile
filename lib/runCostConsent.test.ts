@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, setAuthSessionAccessor } from "./api";
+import { api, ApiError, setAuthSessionAccessor } from "./api";
 import {
-  APPROVAL_TTL_MS, approveOffer, buildOffer, checkApproval, formatUsd, limitChanged, parseQuoteReply, reasonKey,
+  APPROVAL_TTL_MS, approveOffer, buildOffer, checkApproval, formatUsd, limitChanged, parseQuoteReply, readRunApproval, reasonKey,
 } from "./runCostConsent";
-import { RUN_COST_COPY_FOR_TESTS, runCostCopy } from "./runCostConsentCopy";
+import { consentUnsupportedText, RUN_COST_COPY_FOR_TESTS, runCostCopy } from "./runCostConsentCopy";
 import { RUN_COST_CONSENT_PHONE } from "./decisionQueueConfig";
 
 vi.mock("./i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
@@ -84,6 +84,52 @@ describe("MAL-02 phone cost consent", () => {
     const a = approveOffer(o);
     expect(checkApproval(a, o, PID, 1000 + APPROVAL_TTL_MS + 1)).toBe("expired");
     expect(checkApproval(a, o, PID, 999)).toBe("expired");
+  });
+
+  it("expires at the server's validUntil or after 120 s, whichever comes first", () => {
+    const shownAt = Date.parse("2026-12-23T10:00:00Z");
+    const check = (validUntil: string, after: number) => {
+      const o = buildOffer(parseQuoteReply(reply(q({ validUntil })), PID)!.quote, shownAt);
+      return checkApproval(approveOffer(o), o, PID, shownAt + after);
+    };
+    expect(check("2026-12-23T10:00:30.000Z", 30_000)).toBe("ok");
+    expect(check("2026-12-23T10:00:30.000Z", 30_001)).toBe("expired");
+    expect(check("2026-12-23T13:00:30+03:00", 30_001)).toBe("expired");
+    expect(check("2026-12-23T10:08:00Z", APPROVAL_TTL_MS)).toBe("ok");
+    expect(check("2026-12-23T10:08:00Z", APPROVAL_TTL_MS + 1)).toBe("expired");
+    expect(parseQuoteReply(reply(), PID)!.quote.validUntil).toBeNull();
+  });
+
+  it.each([null, "", "soon", 1798020000000, "2026-12-23", "2026-12-23T10:00:00", "2026-02-30T10:00:00Z", "2026-13-01T10:00:00Z", "2026-12-23T25:00:00Z", {}])(
+    "refuses a quote with the malformed validUntil %j", validUntil => {
+      expect(parseQuoteReply(reply(q({ validUntil })), PID)).toBeNull();
+    });
+
+  it("reads the approval recorded with a run; an unknown limit is never an amount", () => {
+    const consentedAt = "2026-12-23T10:00:00.000Z", at = Date.parse(consentedAt);
+    const read = (o: Record<string, unknown>) => readRunApproval({ status: "verified", upperBoundUsd: "12.500000", taskBudgetUsd: "12.500000", consentedAt, ...o });
+    expect(read({})).toEqual({ amount: "$12.50", at });
+    expect(read({ upperBoundUsd: "0.000000" })).toEqual({ amount: "$0.00", at });
+    expect(read({ status: "unverified", upperBoundUsd: null })).toEqual({ amount: null, at });
+    expect(read({ status: "unbounded", upperBoundUsd: null, taskBudgetUsd: null })).toEqual({ amount: null, at });
+    for (const bad of [{ upperBoundUsd: null }, { upperBoundUsd: 12.5 }, { status: "ok" }, { consentedAt: null }, { consentedAt: "today" }]) expect(read(bad)).toBeNull();
+    for (const none of [null, undefined, "x", []]) expect(readRunApproval(none)).toBeNull();
+  });
+
+  it("names the missing consent only for that 409, in either field", () => {
+    expect(consentUnsupportedText(new ApiError(409, "conflict", "cost-consent-required"))).toBe(runCostCopy("phoneTooOld"));
+    expect(consentUnsupportedText(new ApiError(409, "cost-consent-required"))).toBe(runCostCopy("phoneTooOld"));
+    for (const e of [new ApiError(409, "conflict"), new ApiError(400, "x", "cost-consent-required"), new ApiError(409, "x", "cost-consent-stale"), null, "x"]) {
+      expect(consentUnsupportedText(e)).toBeNull();
+    }
+  });
+
+  it("copy: the recorded approval names its date, and an amount only when there is one", () => {
+    for (const [loc, c] of Object.entries(RUN_COST_COPY_FOR_TESTS)) {
+      expect(c.approvedUpTo.match(/\{\w+\}/g)?.sort(), loc).toEqual(["{amount}", "{date}"]);
+      expect(c.approvedNoLimit.match(/\{\w+\}/g), loc).toEqual(["{date}"]);
+      if (loc !== "en") for (const k of ["phoneTooOld", "approvedUpTo", "approvedNoLimit"] as const) expect(c[k], loc).not.toBe(RUN_COST_COPY_FOR_TESTS.en[k]);
+    }
   });
 
   it("refuses an approval that does not match the offer or the pipeline", () => {

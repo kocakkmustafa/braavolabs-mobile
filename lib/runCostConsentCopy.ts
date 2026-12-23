@@ -1,3 +1,4 @@
+import { RUN_COST_CONSENT_PHONE } from "./decisionQueueConfig";
 import { getLocale, type Locale } from "./i18n";
 import type { ReasonKey } from "./runCostConsent";
 
@@ -6,6 +7,7 @@ export type CostCopyKey =
   | "title" | "labelVerified" | "labelUnverified" | "labelUnbounded" | "unknown"
   | "noteVerified" | "noteUnverified" | "noteUnbounded" | "reasonsHead"
   | "approve" | "cancel" | "changed" | "expired" | "unreadable"
+  | "phoneTooOld" | "approvedUpTo" | "approvedNoLimit"
   | `reason.${ReasonKey}`;
 type Copy = Record<CostCopyKey, string>;
 
@@ -24,6 +26,9 @@ const EN: Copy = {
   changed: "The cost limit changed. Review the new limit and approve again.",
   expired: "The approval expired. Review the limit again.",
   unreadable: "The cost limit cannot be read, so the run was not started.",
+  phoneTooOld: "This version of the app cannot confirm the cost limit yet. Nothing was started.",
+  approvedUpTo: "Cost approved up to {amount} on {date}",
+  approvedNoLimit: "Cost approved without a verified limit on {date}",
   "reason.spend-cap-off": "The spending cap is off, so the budget is only checked between steps.",
   "reason.google": "Google thinking tokens are not counted.",
   "reason.deepseek": "DeepSeek output may pass its token limit.",
@@ -51,6 +56,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "Maliyet sınırı değişti. Yeni sınırı gözden geçirip yeniden onayla.",
     expired: "Onayın süresi doldu. Sınırı yeniden gözden geçir.",
     unreadable: "Maliyet sınırı okunamadı, bu yüzden çalıştırma başlatılmadı.",
+    phoneTooOld: "Uygulamanın bu sürümü maliyet sınırını henüz onaylayamıyor. Hiçbir şey başlatılmadı.",
+    approvedUpTo: "Maliyet onayı: en fazla {amount} · {date}",
+    approvedNoLimit: "Maliyet, doğrulanmış bir sınır olmadan onaylandı · {date}",
     "reason.spend-cap-off": "Harcama sınırı kapalı; bütçe yalnız adımlar arasında denetlenir.",
     "reason.google": "Google düşünme jetonları sayılmıyor.",
     "reason.deepseek": "DeepSeek çıktısı jeton sınırını aşabilir.",
@@ -75,6 +83,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "El límite de costo cambió. Revisa el nuevo límite y aprueba de nuevo.",
     expired: "La aprobación venció. Revisa el límite de nuevo.",
     unreadable: "No se puede leer el límite de costo, así que la ejecución no se inició.",
+    phoneTooOld: "Esta versión de la app todavía no puede confirmar el límite de costo. No se inició nada.",
+    approvedUpTo: "Costo aprobado hasta {amount} el {date}",
+    approvedNoLimit: "Costo aprobado sin un límite verificado el {date}",
     "reason.spend-cap-off": "El tope de gasto está apagado; el presupuesto solo se revisa entre pasos.",
     "reason.google": "Los tokens de razonamiento de Google no se cuentan.",
     "reason.deepseek": "La salida de DeepSeek puede superar su límite de tokens.",
@@ -99,6 +110,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "O limite de custo mudou. Revise o novo limite e aprove de novo.",
     expired: "A aprovação expirou. Revise o limite de novo.",
     unreadable: "Não foi possível ler o limite de custo, então a execução não foi iniciada.",
+    phoneTooOld: "Esta versão do app ainda não consegue confirmar o limite de custo. Nada foi iniciado.",
+    approvedUpTo: "Custo aprovado até {amount} em {date}",
+    approvedNoLimit: "Custo aprovado sem um limite verificado em {date}",
     "reason.spend-cap-off": "O teto de gastos está desligado; o orçamento só é conferido entre as etapas.",
     "reason.google": "Os tokens de raciocínio do Google não são contados.",
     "reason.deepseek": "A saída do DeepSeek pode passar do limite de tokens.",
@@ -123,6 +137,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "Das Kostenlimit hat sich geändert. Prüfe das neue Limit und gib erneut frei.",
     expired: "Die Freigabe ist abgelaufen. Prüfe das Limit erneut.",
     unreadable: "Das Kostenlimit ist nicht lesbar, daher wurde der Lauf nicht gestartet.",
+    phoneTooOld: "Diese App-Version kann das Kostenlimit noch nicht bestätigen. Es wurde nichts gestartet.",
+    approvedUpTo: "Kosten bis {amount} freigegeben am {date}",
+    approvedNoLimit: "Kosten ohne geprüfte Obergrenze freigegeben am {date}",
     "reason.spend-cap-off": "Die Ausgabengrenze ist aus; das Budget wird nur zwischen den Schritten geprüft.",
     "reason.google": "Googles Denk-Tokens werden nicht gezählt.",
     "reason.deepseek": "Die DeepSeek-Ausgabe kann das Token-Limit überschreiten.",
@@ -147,6 +164,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "La limite de coût a changé. Examinez la nouvelle limite et approuvez à nouveau.",
     expired: "L'approbation a expiré. Examinez à nouveau la limite.",
     unreadable: "La limite de coût est illisible, l'exécution n'a donc pas démarré.",
+    phoneTooOld: "Cette version de l'application ne peut pas encore confirmer la limite de coût. Rien n'a été lancé.",
+    approvedUpTo: "Coût approuvé jusqu'à {amount} le {date}",
+    approvedNoLimit: "Coût approuvé sans plafond vérifié le {date}",
     "reason.spend-cap-off": "Le plafond de dépenses est désactivé ; le budget n'est vérifié qu'entre les étapes.",
     "reason.google": "Les jetons de réflexion de Google ne sont pas comptés.",
     "reason.deepseek": "La sortie de DeepSeek peut dépasser sa limite de jetons.",
@@ -171,6 +191,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "コスト上限が変わりました。新しい上限を確認して、もう一度承認してください。",
     expired: "承認の期限が切れました。上限をもう一度確認してください。",
     unreadable: "コスト上限を読み取れないため、実行は開始されませんでした。",
+    phoneTooOld: "このバージョンのアプリでは、まだコスト上限を承認できません。何も開始されていません。",
+    approvedUpTo: "{date}に{amount}までのコストを承認済み",
+    approvedNoLimit: "{date}に検証済みの上限なしでコストを承認済み",
     "reason.spend-cap-off": "支出上限がオフのため、予算はステップの合間にしか確認されません。",
     "reason.google": "Googleの思考トークンは数えられません。",
     "reason.deepseek": "DeepSeekの出力がトークン上限を超えることがあります。",
@@ -195,6 +218,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "تغيّر حد التكلفة. راجع الحد الجديد ووافق مرة أخرى.",
     expired: "انتهت صلاحية الموافقة. راجع الحد مرة أخرى.",
     unreadable: "تعذّرت قراءة حد التكلفة، لذلك لم يبدأ التشغيل.",
+    phoneTooOld: "لا يمكن لهذا الإصدار من التطبيق تأكيد حد التكلفة بعد. لم يبدأ أي شيء.",
+    approvedUpTo: "تمت الموافقة على تكلفة تصل إلى {amount} بتاريخ {date}",
+    approvedNoLimit: "تمت الموافقة على التكلفة دون حد مُتحقَّق منه بتاريخ {date}",
     "reason.spend-cap-off": "سقف الإنفاق متوقف، لذا تُفحص الميزانية بين الخطوات فقط.",
     "reason.google": "رموز التفكير في Google لا تُحتسب.",
     "reason.deepseek": "قد يتجاوز مخرج DeepSeek حد الرموز.",
@@ -219,6 +245,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "Il limite di costo è cambiato. Controlla il nuovo limite e approva di nuovo.",
     expired: "L'approvazione è scaduta. Controlla di nuovo il limite.",
     unreadable: "Il limite di costo non è leggibile, quindi l'esecuzione non è partita.",
+    phoneTooOld: "Questa versione dell'app non può ancora confermare il limite di costo. Non è stato avviato nulla.",
+    approvedUpTo: "Costo approvato fino a {amount} in data {date}",
+    approvedNoLimit: "Costo approvato senza un limite verificato in data {date}",
     "reason.spend-cap-off": "Il tetto di spesa è spento; il budget è controllato solo tra i passaggi.",
     "reason.google": "I token di ragionamento di Google non vengono contati.",
     "reason.deepseek": "L'output di DeepSeek può superare il limite di token.",
@@ -243,6 +272,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "비용 한도가 바뀌었습니다. 새 한도를 확인하고 다시 승인하세요.",
     expired: "승인이 만료되었습니다. 한도를 다시 확인하세요.",
     unreadable: "비용 한도를 읽을 수 없어 실행을 시작하지 않았습니다.",
+    phoneTooOld: "이 앱 버전에서는 아직 비용 한도를 승인할 수 없습니다. 아무것도 시작되지 않았습니다.",
+    approvedUpTo: "{date}에 최대 {amount}까지 비용 승인됨",
+    approvedNoLimit: "{date}에 검증된 한도 없이 비용 승인됨",
     "reason.spend-cap-off": "지출 상한이 꺼져 있어 예산은 단계 사이에만 확인됩니다.",
     "reason.google": "Google 사고 토큰은 집계되지 않습니다.",
     "reason.deepseek": "DeepSeek 출력이 토큰 한도를 넘을 수 있습니다.",
@@ -267,6 +299,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "Batas biaya berubah. Tinjau batas baru lalu setujui lagi.",
     expired: "Persetujuan kedaluwarsa. Tinjau batasnya lagi.",
     unreadable: "Batas biaya tidak bisa dibaca, jadi proses tidak dimulai.",
+    phoneTooOld: "Versi aplikasi ini belum bisa mengonfirmasi batas biaya. Tidak ada yang dimulai.",
+    approvedUpTo: "Biaya disetujui hingga {amount} pada {date}",
+    approvedNoLimit: "Biaya disetujui tanpa batas terverifikasi pada {date}",
     "reason.spend-cap-off": "Batas pengeluaran mati; anggaran hanya diperiksa di antara langkah.",
     "reason.google": "Token berpikir Google tidak dihitung.",
     "reason.deepseek": "Keluaran DeepSeek dapat melewati batas token.",
@@ -291,6 +326,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "Limit kosztów się zmienił. Sprawdź nowy limit i zatwierdź ponownie.",
     expired: "Zatwierdzenie wygasło. Sprawdź limit ponownie.",
     unreadable: "Nie można odczytać limitu kosztów, więc uruchomienie nie wystartowało.",
+    phoneTooOld: "Ta wersja aplikacji nie może jeszcze potwierdzić limitu kosztów. Nic nie zostało uruchomione.",
+    approvedUpTo: "Zatwierdzono koszt do {amount} · {date}",
+    approvedNoLimit: "Zatwierdzono koszt bez zweryfikowanego limitu · {date}",
     "reason.spend-cap-off": "Limit wydatków jest wyłączony; budżet jest sprawdzany tylko między krokami.",
     "reason.google": "Tokeny myślenia Google nie są liczone.",
     "reason.deepseek": "Wynik DeepSeek może przekroczyć limit tokenów.",
@@ -315,6 +353,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "लागत सीमा बदल गई है। नई सीमा देखें और फिर से मंज़ूर करें।",
     expired: "मंज़ूरी की अवधि खत्म हो गई। सीमा फिर से देखें।",
     unreadable: "लागत सीमा पढ़ी नहीं जा सकी, इसलिए रन शुरू नहीं हुआ।",
+    phoneTooOld: "ऐप का यह वर्शन अभी लागत सीमा की पुष्टि नहीं कर सकता। कुछ भी शुरू नहीं हुआ।",
+    approvedUpTo: "{date} को {amount} तक की लागत मंज़ूर की गई",
+    approvedNoLimit: "{date} को सत्यापित सीमा के बिना लागत मंज़ूर की गई",
     "reason.spend-cap-off": "खर्च सीमा बंद है, इसलिए बजट सिर्फ़ चरणों के बीच जाँचा जाता है।",
     "reason.google": "Google के सोचने वाले टोकन गिने नहीं जाते।",
     "reason.deepseek": "DeepSeek का आउटपुट टोकन सीमा पार कर सकता है।",
@@ -339,6 +380,9 @@ const COPY: Record<Locale, Copy> = {
     changed: "费用上限已变化。请查看新的上限并再次批准。",
     expired: "批准已过期。请重新查看上限。",
     unreadable: "无法读取费用上限，因此未启动运行。",
+    phoneTooOld: "此版本的应用还无法确认费用上限。未启动任何内容。",
+    approvedUpTo: "已于 {date} 批准最高 {amount} 的费用",
+    approvedNoLimit: "已于 {date} 批准费用，但没有已验证的上限",
     "reason.spend-cap-off": "支出上限已关闭，预算只在步骤之间检查。",
     "reason.google": "Google 的思考令牌不被计数。",
     "reason.deepseek": "DeepSeek 的输出可能超过令牌上限。",
@@ -352,5 +396,15 @@ const COPY: Record<Locale, Copy> = {
 
 export function runCostCopy(key: CostCopyKey, locale: Locale = getLocale()): string {
   return (COPY[locale] ?? EN)[key];
+}
+/**
+ * The server demands a consent this build cannot give yet (flag OFF): an honest text instead of the company conflict.
+ * Null for every other failure. The contract does not say which field of the 409 carries the code, so `code` and
+ * `error` (the message of an ApiError) are both read.
+ */
+export function consentUnsupportedText(e: unknown): string | null {
+  if (RUN_COST_CONSENT_PHONE || typeof e !== "object" || e === null) return null;
+  const { status, code, message } = e as { status?: unknown; code?: unknown; message?: unknown };
+  return status === 409 && (code === "cost-consent-required" || message === "cost-consent-required") ? runCostCopy("phoneTooOld") : null;
 }
 export const RUN_COST_COPY_FOR_TESTS = COPY;
