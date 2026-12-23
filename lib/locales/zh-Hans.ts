@@ -934,6 +934,7 @@ const messages: Record<string, string> = {
   "companion.receipt.refused_settings": "未送达：电脑上的程序未确认安全设置，因此此会话不接收来自手机的消息。请检查其设置，然后重新启动会话。",
   "companion.receipt.refused_not_steerable": "未送达：正在运行的任务不接收消息。请等它完成后再发送。",
   "companion.receipt.refused_program": "未送达：电脑上的程序返回了错误。请在电脑上检查会话。",
+  "companion.receipt.refused_expired": "未送达：10 分钟内无法连接到您的电脑，消息已过期。如仍需要，请重新发送。",
   "companion.receipt.write_failed": "无法确认是否送达。程序可能已经收到。请先在电脑上检查会话，再决定是否重新发送。",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "与您的电脑聊天",

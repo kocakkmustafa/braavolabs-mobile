@@ -934,6 +934,7 @@ const ja: Record<string, string> = {
   "companion.receipt.refused_settings": "届いていません：パソコンのプログラムから安全な設定になっているという確認が得られなかったため、このセッションはスマートフォンからのメッセージを受け付けません。設定を確認し、セッションを開始し直してください。",
   "companion.receipt.refused_not_steerable": "届いていません：実行中の作業はメッセージを受け付けません。終わるのを待ってから、もう一度送信してください。",
   "companion.receipt.refused_program": "届いていません：パソコンのプログラムがエラーを返しました。パソコンでセッションを確認してください。",
+  "companion.receipt.refused_expired": "届いていません：10分間パソコンに接続できなかったため、メッセージの有効期限が切れました。まだ必要な場合は、もう一度送信してください。",
   "companion.receipt.write_failed": "届いたかどうかを確認できませんでした。プログラムが受け取っている可能性があります。もう一度送信する前に、パソコンでセッションを確認してください。",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "コンピューターとチャット",

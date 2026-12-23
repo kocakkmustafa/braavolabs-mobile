@@ -130,6 +130,8 @@ export const COMMAND_OUTCOMES = [
   "written", "signalled", "refused_stale_turn", "refused_not_running",
   "refused_busy", "refused_invalid", "write_failed",
   "refused_redacted", "refused_settings", "refused_not_steerable", "refused_program",
+  // Told by the relay: the computer did not take it within 10 minutes.
+  "refused_expired",
 ] as const;
 export type CommandOutcome = typeof COMMAND_OUTCOMES[number];
 
