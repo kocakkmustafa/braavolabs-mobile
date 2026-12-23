@@ -882,6 +882,15 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "릴레이가 요청을 수락했습니다. 로컬 결과는 아직 확인되지 않았습니다.",
   "companion.historyLimited": "최근 활동만 표시합니다(최대 500개 이벤트). 이전 이벤트는 여기에 표시되지 않습니다. 로컬 컴퓨터를 확인하세요.",
   "companion.commandUnknown": "결과를 알 수 없습니다. 다시 시도하기 전에 로컬 세션을 확인하세요.",
+  // MOB-07 command receipts
+  "companion.receipt.waiting": "컴퓨터로 보냈으며 응답을 기다리는 중입니다. 아직 확인되지 않았습니다.",
+  "companion.receipt.written": "컴퓨터의 프로그램에 전달했습니다. 실행되었는지는 확인되지 않았습니다.",
+  "companion.receipt.signalled": "중지를 보냈습니다. 종료되었는지는 확인되지 않았습니다.",
+  "companion.receipt.refused_stale_turn": "전달되지 않음: 컴퓨터가 이미 다른 턴으로 넘어갔습니다. 최근 활동을 확인한 뒤 여전히 원하면 다시 보내세요.",
+  "companion.receipt.refused_not_running": "전달되지 않음: 받을 수 있는 실행 중인 작업이 없습니다. 컴퓨터에서 세션을 확인하세요.",
+  "companion.receipt.refused_busy": "전달되지 않음: 컴퓨터가 사용 중입니다. 잠시 후 다시 시도하세요.",
+  "companion.receipt.refused_invalid": "전달되지 않음: 컴퓨터가 이 명령을 읽지 못했습니다. 앱과 컴퓨터 도구를 업데이트한 뒤 다시 시도하세요.",
+  "companion.receipt.write_failed": "전달되지 않음: 컴퓨터가 프로그램에 쓰지 못했습니다. 컴퓨터에서 세션을 확인하세요.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "내 컴퓨터와 채팅",
   "relayChat.sectionDesc": "컴퓨터의 Braavo 데몬과 대화합니다. 사용자의 키 또는 로컬 모델로 답합니다.",

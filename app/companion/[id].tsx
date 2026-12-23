@@ -30,6 +30,12 @@ import {
   sanitizeSessionEvents,
   shouldStopPolling,
   steerCommand,
+  RELAY_RECEIPTS,
+  RELAY_RECEIPT_EVENTS,
+  relaySignals,
+  trackedCommand,
+  type RelaySignal,
+  type TrackedCommand,
 } from "../../lib/companion";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -220,12 +226,15 @@ function CompanionSteerComposer({
   onSend,
   busy,
   feedback,
+  tone,
 }: {
   value: string;
   onChange: (v: string) => void;
   onSend: () => void;
   busy: boolean;
   feedback: string | null;
+  /** Set for command receipts; other feedback keeps its own two colours. */
+  tone?: "textMuted" | "success" | "danger";
 }) {
   const { colors } = useTheme();
   const t = useT();
@@ -245,7 +254,7 @@ function CompanionSteerComposer({
           style={{
             fontFamily: "Inter_400Regular",
             fontSize: 11,
-            color: feedback === t("companion.commandRequested") ? colors.success : colors.danger,
+            color: tone ? colors[tone] : feedback === t("companion.commandRequested") ? colors.success : colors.danger,
             marginBottom: 6,
             paddingHorizontal: 4,
           }}
@@ -367,6 +376,44 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const [killBusy, setKillBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const afterRef = useRef(0);
+  // Command receipts (RELAY_RECEIPTS, `cli` sessions): the turn the computer
+  // last named, the commands still unanswered, and those whose send has no
+  // known result (the same action again reuses them).
+  const turn = useRef<string | null>(null);
+  const awaiting = useRef(new Map<string, TrackedCommand>());
+  const unconfirmed = useRef<TrackedCommand[]>([]);
+  const staleCommand = useRef<string | null>(null);
+  const stopPolls = useRef(0);
+  const [awaitingStop, setAwaitingStop] = useState(false);
+  const [receiptTone, setReceiptTone] = useState<"textMuted" | "success" | "danger" | null>(null);
+
+  const setText = (text: string) => {
+    latest.current = { text };
+    setDraft(latest.current);
+  };
+  const onSignal = (signal: RelaySignal) => {
+    if (signal.type === "turn") {
+      turn.current = signal.turnId;
+      return;
+    }
+    const command = awaiting.current.get(signal.commandId);
+    if (!command) return;
+    awaiting.current.delete(signal.commandId);
+    unconfirmed.current = unconfirmed.current.filter(c => c.commandId !== signal.commandId);
+    if (command.type === "kill") {
+      stopPolls.current = 0;
+      setAwaitingStop(false);
+    } else if (signal.outcome === "refused_stale_turn") {
+      // Keep the words for a deliberate resend; never retarget them by itself.
+      staleCommand.current = command.commandId;
+      if (turn.current === command.turnId) turn.current = null;
+      if (!latest.current.text) setText(command.message);
+    }
+    const message = t(`companion.receipt.${signal.outcome}`);
+    setReceiptTone(signal.outcome === "written" || signal.outcome === "signalled" ? "success" : "danger");
+    setSteerMsg(message);
+    announceCommand(message);
+  };
 
   const retireSession = useCallback(() => {
     sessionAvailable.current = false;
@@ -379,6 +426,11 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     latest.current = { text: "" };
     setDraft(latest.current);
     setSteerMsg(null);
+    turn.current = null;
+    awaiting.current.clear();
+    unconfirmed.current = [];
+    stopPolls.current = 0;
+    setAwaitingStop(false);
   }, []);
 
   const poll = useCallback(async (signal?: AbortSignal) => {
@@ -388,19 +440,26 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     const epoch = controlEpoch.current;
     const valid = () => current() && epoch === controlEpoch.current && isAuthSessionCurrent(owner) && !signal?.aborted;
     try {
-      const result = await api.pollRelayEvents(token, sessionId, afterRef.current, { signal });
+      // Before the first list answer the surface is unknown: opt in, or the replayed turn is lost.
+      const include = RELAY_RECEIPTS && metadata?.surface !== "desktop" ? RELAY_RECEIPT_EVENTS : undefined;
+      const result = await api.pollRelayEvents(token, sessionId, afterRef.current, include ? { signal, include } : { signal });
       if (!valid()) return;
       // Navigation query strings are never trusted as private metadata.
       let status = metadata?.status;
+      let surface = metadata?.surface;
       if (!metadata) {
         const list = await api.listRelaySessions(token, { signal });
         if (!valid()) return;
         const found = list.sessions.find(session => session.sessionId === sessionId);
         if (!found) throw new ApiError(404, "Session unavailable");
         status = found.status;
+        surface = found.surface;
         setMetadata(found);
       }
       afterRef.current = nextPollAfter(afterRef.current, result);
+      if (RELAY_RECEIPTS && surface === "cli") relaySignals(result.events).forEach(onSignal);
+      // A Stop ends the session before the computer answers: poll a few more times for its receipt.
+      if (result.ended && stopPolls.current > 0 && --stopPolls.current === 0) setAwaitingStop(false);
       // Unknown or malformed event types (a newer relay/daemon) are skipped,
       // as are opt-in types this feed does not render; the cursor above still
       // moves past them.
@@ -439,7 +498,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   // stops (and cleans up its interval) on blur, background, unmount, or once
   // `ended` flips true (enabled goes false -> useFocusPoll tears the timer
   // down — see lib/useFocusPoll.ts).
-  useFocusPoll(poll, { intervalMs: POLL_INTERVAL_MS, enabled: Boolean(sessionId) && !ended && !terminal });
+  useFocusPoll(poll, { intervalMs: POLL_INTERVAL_MS, enabled: Boolean(sessionId) && (!ended || awaitingStop) && !terminal });
 
   // Live status: prefer the latest `status` event seen in the stream; fall
   // back to the status the list screen had at navigation time (there is no
@@ -490,25 +549,59 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       setSteerBusy(true);
       setSteerMsg(null);
     }
+    const tracked = RELAY_RECEIPTS && metadata?.surface === "cli" && (command.type === "steer" || command.type === "kill")
+      ? trackedCommand(command, turn.current, unconfirmed.current) : null;
+    // Listed before sending: the receipt may be polled before the answer arrives.
+    if (tracked) awaiting.current.set(tracked.commandId, tracked);
+    const answered = () => tracked !== null && !awaiting.current.has(tracked.commandId);
+    const forgetUnconfirmed = () => { unconfirmed.current = unconfirmed.current.filter(c => c.type !== command.type); };
     try {
       const outcome = await withOfflineFallback((opts) => {
         if (!canSend()) throw new Error("Command no longer available");
-        return api.sendRelayCommand(token, sessionId, command, { ...opts, canReplayAfterRefresh: canSend });
+        return api.sendRelayCommand(token, sessionId, tracked ?? command, { ...opts, canReplayAfterRefresh: canSend });
       });
       if (!outcome.ran || !valid()) return;
       if (outcome.result?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
-      const notify = canSend();
-      if (command.type === "steer" && latest.current === draft) edit("");
+      // No commandId in the answer: the relay has receipts off.
+      const received = tracked !== null && outcome.result.commandId === tracked.commandId;
+      const receipted = received && answered();
+      // A Stop ends the session, possibly before this answer: still say that it was sent.
+      const notify = received && command.type === "kill" && !receipted
+        ? navigation.isFocused() && started === visit.current : canSend();
+      if (tracked) {
+        forgetUnconfirmed();
+        if (!received) awaiting.current.delete(tracked.commandId);
+      }
+      if (command.type === "steer" && latest.current === draft && !(receipted && staleCommand.current === tracked!.commandId)) {
+        // The receipt's message is already on screen; clearing must not take it away.
+        if (receipted) setText("");
+        else edit("");
+      }
       if (command.type === "approve" || command.type === "reject") {
         setDecidedActionIds(prev => new Set([...prev, command.actionId].slice(-500)));
       }
-      if (!notify) return;
+      if (received && !receipted && command.type === "kill") {
+        stopPolls.current = 8;
+        setAwaitingStop(true);
+      }
+      if (!notify || receipted) return;
       const decision = command.type === "approve" || command.type === "reject";
-      const message = t(decision ? "companion.decisionSent" : "companion.commandRequested");
-      if (!decision) setSteerMsg(message);
+      const message = t(decision ? "companion.decisionSent" : received ? "companion.receipt.waiting" : "companion.commandRequested");
+      if (!decision) {
+        setReceiptTone(received ? "textMuted" : null);
+        setSteerMsg(message);
+      }
       announceCommand(message);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
+      if (tracked) {
+        // The computer already answered: that is the truth, not the lost server answer.
+        if (answered()) return;
+        forgetUnconfirmed();
+        // Without a refusal from the server the command may still arrive: keep its id for a retry.
+        if (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) unconfirmed.current.push(tracked);
+        else awaiting.current.delete(tracked.commandId);
+      }
       const notify = canSend();
       // A vetoed refresh can surface the original 401. A real denial still
       // retires private data even if the originating draft or visit changed.
@@ -516,6 +609,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       const message = commandError(e);
       if (!notify) return;
       if (command.type === "steer") {
+        setReceiptTone(null);
         setSteerMsg(message);
         announceCommand(message);
       } else Alert.alert(t("common.error"), message);
@@ -672,7 +766,9 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       )}
 
       <Text accessibilityRole="text" style={{ color: colors.textMuted, paddingHorizontal: 16, paddingBottom: 8 }}>{t("companion.historyLimited")}</Text>
-      {steerMsg && !controlsFresh ? <Text accessibilityRole="alert">{steerMsg}</Text> : null}
+      {steerMsg && !controlsFresh ? (
+        <Text accessibilityRole="alert" style={receiptTone ? { color: colors[receiptTone], paddingHorizontal: 16 } : undefined}>{steerMsg}</Text>
+      ) : null}
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: isLive ? 16 : 40 }}
         keyboardShouldPersistTaps="handled"
@@ -718,6 +814,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
           onSend={sendSteer}
           busy={steerBusy}
           feedback={steerMsg}
+          tone={receiptTone ?? undefined}
         />
       ) : null}
     </KeyboardAvoidingView>

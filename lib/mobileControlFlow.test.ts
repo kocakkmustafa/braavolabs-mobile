@@ -64,7 +64,7 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
 let signIns = 0; // Stop outcomes outlive the run screen, so every run fixture is a sign-in of its own.
-function fixture(screen: keyof typeof screens, opts: { generation?: number; reread?: (runId: string) => void; costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: any[]) => unknown; diagnosis?: boolean } = {}) {
+function fixture(screen: keyof typeof screens, opts: { generation?: number; reread?: (runId: string) => void; costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: any[]) => unknown; diagnosis?: boolean; receipts?: boolean } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
@@ -157,6 +157,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     },
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency,
+    RELAY_RECEIPTS: opts.receipts ?? false,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
     withOfflineFallback, useApprovalDecision, checkAnswer, decideFailureKind, ANSWER_MAX_CHARS,
     Haptics: { selectionAsync: vi.fn(), notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
@@ -286,6 +287,183 @@ describe("mobile failed commands give visible feedback", () => {
     expect(f.rerender().find(n => n.type === "TextInput")?.props.value).toBe("synthetic answer");
     expect(f.notification).not.toHaveBeenCalledWith("success");
     expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ decision: "APPROVED", note: "synthetic answer" });
+  });
+});
+
+describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
+  type Fixture = ReturnType<typeof fixture>;
+  let seq = 0;
+  const signal = (body: Record<string, unknown>) => ({ sessionId: "fixture-session", seq: ++seq, ts: "2026-10-16T00:00:00Z", ...body });
+  const page = async (f: Fixture, events: Array<{ seq: number }> = [], ended = false) => {
+    fetcher.mockResolvedValueOnce(ok({ events, lastSeq: seq, ended }));
+    f.rerender();
+    await f.load();
+  };
+  /** The server receipt: echoes the commandId of the request, like a relay with its switch on. */
+  const relayOn = () => fetcher.mockImplementationOnce(async (_url: string, init: { body: string }) =>
+    ok({ success: true, commandId: JSON.parse(init.body).commandId, duplicate: false }));
+  const composer = (f: Fixture) => f.rerender().find(n => n.type === "CompanionSteerComposer")?.props;
+  const shown = (f: Fixture) => composer(f)?.feedback ??
+    f.rerender().find(n => n.type === "Text" && n.props.accessibilityRole === "alert")?.children[0];
+  const bodies = () => fetcher.mock.calls.filter(c => c[1]?.method === "POST").map(c => JSON.parse(c[1].body));
+  const urls = () => fetcher.mock.calls.filter(c => c[1]?.method !== "POST").map(c => String(c[0]));
+  const steer = async (f: Fixture, text = "go") => {
+    composer(f)!.onChange(text);
+    await composer(f)!.onSend();
+  };
+  const stop = async (f: Fixture) => {
+    f.rerender().find(n => n.type === "Pressable" && n.props.accessibilityLabel === t("companion.kill"))!.props.onPress();
+    await f.alert.mock.calls.at(-1)![2].find((b: { style: string }) => b.style === "destructive").onPress();
+  };
+  const live = async (events: Array<{ seq: number }> = [], receipts = true) => {
+    const f = fixture("companion", { receipts });
+    await page(f, events);
+    return f;
+  };
+  const receipt = (outcome: string, extra: Record<string, unknown> = {}) =>
+    signal({ type: "command-receipt", commandId: bodies().at(-1).commandId, outcome, ...extra });
+
+  it("opts into turn and receipt events, sends both ids and says it is waiting", async () => {
+    const f = await live([signal({ type: "turn", turnId: "turn-1" })]);
+    expect(urls()[0]).toContain("include=turn%2Ccommand-receipt");
+    relayOn();
+    await steer(f);
+    expect(bodies()).toEqual([{ type: "steer", message: "go", commandId: expect.stringMatching(/^[A-Za-z0-9_-]{8,64}$/), turnId: "turn-1" }]);
+    expect(shown(f)).toBe(t("companion.receipt.waiting"));
+    expect(composer(f)!.value).toBe("");
+    expect(f.announce).toHaveBeenLastCalledWith(t("companion.receipt.waiting"));
+    // No receipt: it stays "sent, not confirmed".
+    await page(f);
+    await page(f);
+    expect(shown(f)).toBe(t("companion.receipt.waiting"));
+  });
+
+  it("sends no turnId before a turn event named one, or after the turn closed, and a new id per action", async () => {
+    const f = await live();
+    relayOn();
+    await steer(f, "one");
+    await page(f, [signal({ type: "turn", turnId: "turn-1" }), signal({ type: "turn", turnId: null })]);
+    relayOn();
+    await steer(f, "two");
+    expect(bodies().map(b => "turnId" in b)).toEqual([false, false]);
+    expect(bodies()[0].commandId).not.toBe(bodies()[1].commandId);
+  });
+
+  it.each(["written", "refused_not_running", "refused_busy", "refused_invalid", "write_failed"])("says and announces the %s receipt", async outcome => {
+    const f = await live();
+    relayOn();
+    await steer(f);
+    await page(f, [receipt(outcome)]);
+    const message = t(`companion.receipt.${outcome}`);
+    expect(message).not.toBe(`companion.receipt.${outcome}`);
+    expect(shown(f)).toBe(message);
+    expect(f.announce).toHaveBeenLastCalledWith(message);
+    expect(composer(f)!.value).toBe("");
+  });
+
+  it("keeps the text after a stale turn and sends it again only on purpose, as a new command", async () => {
+    const f = await live([signal({ type: "turn", turnId: "turn-1" })]);
+    relayOn();
+    await steer(f, "keep me");
+    await page(f, [signal({ type: "turn", turnId: "turn-2" }), receipt("refused_stale_turn", { turnId: "turn-2" })]);
+    expect(shown(f)).toBe(t("companion.receipt.refused_stale_turn"));
+    expect(composer(f)!.value).toBe("keep me");
+    expect(bodies()).toHaveLength(1);
+    relayOn();
+    await composer(f)!.onSend();
+    expect(bodies()[1]).toMatchObject({ message: "keep me", turnId: "turn-2" });
+    expect(bodies()[1].commandId).not.toBe(bodies()[0].commandId);
+  });
+
+  it("keeps the text when the stale receipt arrives before the server answer", async () => {
+    const f = await live([signal({ type: "turn", turnId: "turn-1" })]);
+    let answer!: () => void;
+    fetcher.mockImplementationOnce((_url: string, init: { body: string }) => new Promise(resolve => {
+      answer = () => resolve(ok({ success: true, commandId: JSON.parse(init.body).commandId, duplicate: false }));
+    }));
+    composer(f)!.onChange("keep me");
+    const sending = composer(f)!.onSend();
+    await page(f, [receipt("refused_stale_turn")]);
+    answer();
+    await sending;
+    expect(shown(f)).toBe(t("companion.receipt.refused_stale_turn"));
+    expect(composer(f)!.value).toBe("keep me");
+  });
+
+  it("reuses the whole command when the same action is retried after an unknown result", async () => {
+    const f = await live([signal({ type: "turn", turnId: "turn-1" })]);
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await steer(f);
+    expect(shown(f)).toBe(t("companion.commandUnknown"));
+    await page(f, [signal({ type: "turn", turnId: "turn-2" })]);
+    relayOn();
+    await composer(f)!.onSend();
+    expect(bodies()[1]).toEqual(bodies()[0]);
+  });
+
+  it("says the Stop was sent once the computer says so, polling on although the session ended", async () => {
+    const f = await live();
+    relayOn();
+    await stop(f);
+    expect(bodies()).toEqual([{ type: "kill", commandId: expect.any(String) }]);
+    expect(shown(f)).toBe(t("companion.receipt.waiting"));
+    await page(f, [], true);
+    f.rerender();
+    expect(f.pollEnabled()).toBe(true);
+    await page(f, [receipt("signalled")], true);
+    expect(shown(f)).toBe(t("companion.receipt.signalled"));
+    expect(f.announce).toHaveBeenLastCalledWith(t("companion.receipt.signalled"));
+    f.rerender();
+    expect(f.pollEnabled()).toBe(false);
+  });
+
+  it("stops polling an ended session after a bounded wait for the Stop receipt", async () => {
+    const f = await live();
+    relayOn();
+    await stop(f);
+    for (let i = 0; i < 8; i++) await page(f, [], true);
+    f.rerender();
+    expect(f.pollEnabled()).toBe(false);
+    expect(shown(f)).toBe(t("companion.receipt.waiting"));
+  });
+
+  it("keeps today's text when the server switch is off", async () => {
+    const f = await live();
+    fetcher.mockResolvedValueOnce(ok({ success: true }));
+    await steer(f);
+    expect(shown(f)).toBe(t("companion.commandRequested"));
+    expect(composer(f)!.value).toBe("");
+  });
+
+  it.each(["flag off", "desktop session"])("%s: request bodies are unchanged and nothing opts in", async mode => {
+    const f = fixture("companion", { receipts: mode !== "flag off" });
+    if (mode === "desktop session") {
+      vi.mocked(api.listRelaySessions).mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "desktop", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
+    }
+    await page(f, [signal({ type: "turn", turnId: "turn-1" })]);
+    await page(f, [signal({ type: "turn", turnId: "turn-1" })]);
+    fetcher.mockResolvedValueOnce(ok({ success: true }));
+    await steer(f);
+    fetcher.mockResolvedValueOnce(ok({ success: true }));
+    await stop(f);
+    expect(fetcher.mock.calls.filter(c => c[1]?.method === "POST").map(c => c[1].body)).toEqual([
+      '{"type":"steer","message":"go"}', '{"type":"kill"}',
+    ]);
+    expect(urls().at(-1)).not.toContain("include");
+    if (mode === "flag off") expect(urls().join()).not.toContain("include");
+    expect(shown(f)).toBe(t("companion.commandRequested"));
+  });
+
+  it.each(SUPPORTED_LOCALES)("%s: every receipt text is present", locale => {
+    setLocale(locale, { persist: false });
+    const keys = ["waiting", ...protocol.COMMAND_OUTCOMES].map(k => `companion.receipt.${k}`);
+    expect(new Set(keys.map(k => t(k))).size).toBe(keys.length);
+    for (const key of keys) expect(t(key)).not.toBe(key);
+    if (locale !== "en") {
+      const translated = t(keys[0]!);
+      setLocale("en", { persist: false });
+      expect(translated).not.toBe(t(keys[0]!));
+    }
   });
 });
 

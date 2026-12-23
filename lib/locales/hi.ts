@@ -882,6 +882,15 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "रिले ने अनुरोध स्वीकार किया। स्थानीय नतीजे की पुष्टि अभी नहीं हुई है।",
   "companion.historyLimited": "केवल हाल की गतिविधि (अधिकतम 500 घटनाएँ)। पिछली घटनाएँ यहाँ नहीं दिखतीं; स्थानीय कंप्यूटर जाँचें।",
   "companion.commandUnknown": "नतीजा अज्ञात है। फिर कोशिश करने से पहले स्थानीय सत्र जाँचें।",
+  // MOB-07 command receipts
+  "companion.receipt.waiting": "कंप्यूटर को भेजा गया, उसके जवाब की प्रतीक्षा है। अभी पुष्टि नहीं हुई।",
+  "companion.receipt.written": "कंप्यूटर के प्रोग्राम को दे दिया गया। यह चला, इसकी पुष्टि नहीं हुई।",
+  "companion.receipt.signalled": "रोकने का अनुरोध भेजा गया। यह समाप्त हुआ, इसकी पुष्टि नहीं हुई।",
+  "companion.receipt.refused_stale_turn": "नहीं पहुँचा: कंप्यूटर अगले चरण पर जा चुका है। ताज़ा गतिविधि देखें और अगर अब भी चाहें तो फिर भेजें।",
+  "companion.receipt.refused_not_running": "नहीं पहुँचा: इसे लेने के लिए कुछ चल नहीं रहा। अपने कंप्यूटर पर सत्र जाँचें।",
+  "companion.receipt.refused_busy": "नहीं पहुँचा: कंप्यूटर व्यस्त है। थोड़ा रुककर फिर कोशिश करें।",
+  "companion.receipt.refused_invalid": "नहीं पहुँचा: कंप्यूटर यह कमांड पढ़ नहीं सका। ऐप और कंप्यूटर टूल अपडेट करके फिर कोशिश करें।",
+  "companion.receipt.write_failed": "नहीं पहुँचा: कंप्यूटर प्रोग्राम में लिख नहीं सका। अपने कंप्यूटर पर सत्र जाँचें।",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "अपने कंप्यूटर से चैट करें",
   "relayChat.sectionDesc": "आपके कंप्यूटर पर चल रहे Braavo डेमन से बात करता है। यह आपकी अपनी कुंजियों या लोकल मॉडल से जवाब देता है।",

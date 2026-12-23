@@ -943,6 +943,15 @@ const EN: Dict = {
   "companion.historyLimited": "Recent activity only (up to 500 events). Earlier events are not shown here; check the local computer.",
 
   "companion.commandUnknown": "The result is unknown. Check the local session before retrying.",
+  // MOB-07 command receipts
+  "companion.receipt.waiting": "Sent to the computer, waiting for its answer. Not confirmed yet.",
+  "companion.receipt.written": "Given to the program on the computer. Not confirmed that it ran.",
+  "companion.receipt.signalled": "Stop sent. Not confirmed that it ended.",
+  "companion.receipt.refused_stale_turn": "Not delivered: the computer has moved on to another turn. Check the latest activity, then send it again if you still want to.",
+  "companion.receipt.refused_not_running": "Not delivered: nothing is running to receive it. Check the session on your computer.",
+  "companion.receipt.refused_busy": "Not delivered: the computer is busy. Wait a moment, then try again.",
+  "companion.receipt.refused_invalid": "Not delivered: the computer could not read this command. Update the app and the computer tool, then try again.",
+  "companion.receipt.write_failed": "Not delivered: the computer could not write to the program. Check the session on your computer.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Chat with your computer",
   "relayChat.sectionDesc": "Talks to the Braavo daemon on your computer. It answers with your own keys or local models.",
@@ -1955,6 +1964,15 @@ const TR: Dict = {
   "companion.historyLimited": "Yalnız son etkinlikler gösterilir (en fazla 500 olay). Önceki olaylar burada gösterilmez; yerel bilgisayarı kontrol edin.",
 
   "companion.commandUnknown": "Sonuç bilinmiyor. Tekrar denemeden önce yerel oturumu kontrol edin.",
+  // MOB-07 command receipts
+  "companion.receipt.waiting": "Bilgisayara gönderildi, yanıtı bekleniyor. Henüz doğrulanmadı.",
+  "companion.receipt.written": "Bilgisayardaki programa verildi. Çalıştığı doğrulanmadı.",
+  "companion.receipt.signalled": "Durdurma gönderildi. Bittiği doğrulanmadı.",
+  "companion.receipt.refused_stale_turn": "İletilmedi: bilgisayar başka bir tura geçti. Son etkinliğe bakın, hâlâ istiyorsanız yeniden gönderin.",
+  "companion.receipt.refused_not_running": "İletilmedi: bunu alacak çalışan bir şey yok. Bilgisayarınızdaki oturumu kontrol edin.",
+  "companion.receipt.refused_busy": "İletilmedi: bilgisayar meşgul. Biraz bekleyip yeniden deneyin.",
+  "companion.receipt.refused_invalid": "İletilmedi: bilgisayar bu komutu okuyamadı. Uygulamayı ve bilgisayar aracını güncelleyip yeniden deneyin.",
+  "companion.receipt.write_failed": "İletilmedi: bilgisayar programa yazamadı. Bilgisayarınızdaki oturumu kontrol edin.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Bilgisayarınla sohbet",
   "relayChat.sectionDesc": "Bilgisayarındaki Braavo daemon'una bağlanır. Kendi anahtarların veya yerel modellerinle yanıt verir.",
@@ -2967,6 +2985,15 @@ const ES: Dict = {
   "companion.historyLimited": "Solo se muestra la actividad reciente (hasta 500 eventos). Los eventos anteriores no se muestran aquí; revisa la computadora local.",
 
   "companion.commandUnknown": "Se desconoce el resultado. Revisa la sesión local antes de reintentar.",
+  // MOB-07 command receipts
+  "companion.receipt.waiting": "Enviado a la computadora, esperando su respuesta. Aún sin confirmar.",
+  "companion.receipt.written": "Entregado al programa de la computadora. No está confirmado que se haya ejecutado.",
+  "companion.receipt.signalled": "Detención enviada. No está confirmado que haya terminado.",
+  "companion.receipt.refused_stale_turn": "No se entregó: la computadora ya pasó a otro turno. Revisa la actividad reciente y vuelve a enviarlo si aún quieres.",
+  "companion.receipt.refused_not_running": "No se entregó: no hay nada en ejecución que lo reciba. Revisa la sesión en tu computadora.",
+  "companion.receipt.refused_busy": "No se entregó: la computadora está ocupada. Espera un momento y vuelve a intentarlo.",
+  "companion.receipt.refused_invalid": "No se entregó: la computadora no pudo leer este comando. Actualiza la app y la herramienta de la computadora y vuelve a intentarlo.",
+  "companion.receipt.write_failed": "No se entregó: la computadora no pudo escribir en el programa. Revisa la sesión en tu computadora.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Chatea con tu ordenador",
   "relayChat.sectionDesc": "Habla con el daemon de Braavo en tu ordenador. Responde con tus propias claves o modelos locales.",
@@ -3979,6 +4006,15 @@ const DE: Dict = {
   "companion.historyLimited": "Nur die letzten Aktivitäten (bis zu 500 Ereignisse). Frühere Ereignisse werden hier nicht angezeigt; prüfen Sie den lokalen Computer.",
 
   "companion.commandUnknown": "Das Ergebnis ist unbekannt. Prüfen Sie vor einem erneuten Versuch die lokale Sitzung.",
+  // MOB-07 command receipts
+  "companion.receipt.waiting": "An den Computer gesendet, Antwort steht aus. Noch nicht bestätigt.",
+  "companion.receipt.written": "An das Programm auf dem Computer übergeben. Nicht bestätigt, dass es ausgeführt wurde.",
+  "companion.receipt.signalled": "Stopp gesendet. Nicht bestätigt, dass es beendet ist.",
+  "companion.receipt.refused_stale_turn": "Nicht zugestellt: Der Computer ist bereits bei einem anderen Durchlauf. Prüfe die letzte Aktivität und sende es erneut, wenn du das noch möchtest.",
+  "companion.receipt.refused_not_running": "Nicht zugestellt: Es läuft nichts, das es empfangen kann. Prüfe die Sitzung auf deinem Computer.",
+  "companion.receipt.refused_busy": "Nicht zugestellt: Der Computer ist beschäftigt. Warte kurz und versuche es erneut.",
+  "companion.receipt.refused_invalid": "Nicht zugestellt: Der Computer konnte diesen Befehl nicht lesen. Aktualisiere die App und das Computer-Tool und versuche es erneut.",
+  "companion.receipt.write_failed": "Nicht zugestellt: Der Computer konnte nicht in das Programm schreiben. Prüfe die Sitzung auf deinem Computer.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Mit deinem Computer chatten",
   "relayChat.sectionDesc": "Spricht mit dem Braavo-Daemon auf deinem Computer. Er antwortet mit deinen eigenen Schlüsseln oder lokalen Modellen.",
@@ -4991,6 +5027,15 @@ const FR: Dict = {
   "companion.historyLimited": "Activité récente uniquement (500 événements maximum). Les événements antérieurs ne sont pas affichés ici ; vérifiez l’ordinateur local.",
 
   "companion.commandUnknown": "Le résultat est inconnu. Vérifiez la session locale avant de réessayer.",
+  // MOB-07 command receipts
+  "companion.receipt.waiting": "Envoyé à l'ordinateur, en attente de sa réponse. Pas encore confirmé.",
+  "companion.receipt.written": "Transmis au programme sur l'ordinateur. Son exécution n'est pas confirmée.",
+  "companion.receipt.signalled": "Arrêt envoyé. La fin n'est pas confirmée.",
+  "companion.receipt.refused_stale_turn": "Non remis : l'ordinateur est passé à un autre tour. Consultez l'activité récente, puis renvoyez-le si vous le souhaitez toujours.",
+  "companion.receipt.refused_not_running": "Non remis : rien n'est en cours pour le recevoir. Vérifiez la session sur votre ordinateur.",
+  "companion.receipt.refused_busy": "Non remis : l'ordinateur est occupé. Patientez un instant, puis réessayez.",
+  "companion.receipt.refused_invalid": "Non remis : l'ordinateur n'a pas pu lire cette commande. Mettez à jour l'application et l'outil sur l'ordinateur, puis réessayez.",
+  "companion.receipt.write_failed": "Non remis : l'ordinateur n'a pas pu écrire dans le programme. Vérifiez la session sur votre ordinateur.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Discuter avec votre ordinateur",
   "relayChat.sectionDesc": "Communique avec le daemon Braavo sur votre ordinateur. Il répond avec vos propres clés ou des modèles locaux.",
@@ -6003,6 +6048,15 @@ const AR: Dict = {
   "companion.historyLimited": "يُعرض النشاط الأخير فقط (حتى 500 حدث). لا تُعرض الأحداث السابقة هنا؛ تحقق من الكمبيوتر المحلي.",
 
   "companion.commandUnknown": "النتيجة غير معروفة. تحقق من الجلسة المحلية قبل إعادة المحاولة.",
+  // MOB-07 command receipts
+  "companion.receipt.waiting": "أُرسل إلى الحاسوب وننتظر رده. لم يتأكد بعد.",
+  "companion.receipt.written": "سُلّم إلى البرنامج على الحاسوب. لم يتأكد تنفيذه.",
+  "companion.receipt.signalled": "أُرسل طلب الإيقاف. لم يتأكد انتهاؤه.",
+  "companion.receipt.refused_stale_turn": "لم يُسلَّم: انتقل الحاسوب إلى دورة أخرى. راجع أحدث نشاط ثم أعد الإرسال إذا كنت لا تزال تريد ذلك.",
+  "companion.receipt.refused_not_running": "لم يُسلَّم: لا يوجد شيء قيد التشغيل لاستلامه. تحقق من الجلسة على حاسوبك.",
+  "companion.receipt.refused_busy": "لم يُسلَّم: الحاسوب مشغول. انتظر قليلاً ثم أعد المحاولة.",
+  "companion.receipt.refused_invalid": "لم يُسلَّم: تعذّر على الحاسوب قراءة هذا الأمر. حدّث التطبيق وأداة الحاسوب ثم أعد المحاولة.",
+  "companion.receipt.write_failed": "لم يُسلَّم: تعذّر على الحاسوب الكتابة إلى البرنامج. تحقق من الجلسة على حاسوبك.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "تحدّث مع حاسوبك",
   "relayChat.sectionDesc": "يتواصل مع خدمة Braavo على حاسوبك. تجيب باستخدام مفاتيحك الخاصة أو النماذج المحلية.",

@@ -882,6 +882,15 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "中继已接受请求，本地结果尚未确认。",
   "companion.historyLimited": "仅显示最近活动（最多 500 个事件）。更早的事件不会显示在此处，请检查本地计算机。",
   "companion.commandUnknown": "结果未知。重试前请检查本地会话。",
+  // MOB-07 command receipts
+  "companion.receipt.waiting": "已发送到电脑，正在等待回复。尚未确认。",
+  "companion.receipt.written": "已交给电脑上的程序。尚未确认是否已执行。",
+  "companion.receipt.signalled": "已发送停止指令。尚未确认是否已结束。",
+  "companion.receipt.refused_stale_turn": "未送达：电脑已进入另一轮。请查看最新动态，如仍需要请重新发送。",
+  "companion.receipt.refused_not_running": "未送达：没有正在运行的任务可接收。请在电脑上检查会话。",
+  "companion.receipt.refused_busy": "未送达：电脑正忙。请稍候再试。",
+  "companion.receipt.refused_invalid": "未送达：电脑无法读取此命令。请更新应用和电脑端工具后重试。",
+  "companion.receipt.write_failed": "未送达：电脑无法写入程序。请在电脑上检查会话。",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "与您的电脑聊天",
   "relayChat.sectionDesc": "与您电脑上的 Braavo 守护进程对话。它会使用您自己的密钥或本地模型作答。",

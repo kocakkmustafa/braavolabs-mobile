@@ -117,10 +117,56 @@ export interface RelayEventsPoll {
 }
 
 export type ControlCommand =
-  | { type: "steer"; message: string }
+  | { type: "steer"; message: string; commandId?: string; turnId?: string }
   | { type: "approve"; actionId: string }
   | { type: "reject"; actionId: string }
-  | { type: "kill" };
+  | { type: "kill"; commandId?: string };
+
+// ─── Relay commands v2 (command receipts) ───────────────────────────────────
+// Build flag, OFF unless exactly "1". Off: no ids are sent and nothing opts in.
+export const RELAY_RECEIPTS = process.env.EXPO_PUBLIC_RELAY_RECEIPTS === "1";
+export const RELAY_RECEIPT_EVENTS = ["turn", "command-receipt"] as const;
+export const COMMAND_OUTCOMES = [
+  "written", "signalled", "refused_stale_turn", "refused_not_running",
+  "refused_busy", "refused_invalid", "write_failed",
+] as const;
+export type CommandOutcome = typeof COMMAND_OUTCOMES[number];
+
+export type RelaySignal =
+  | { type: "turn"; turnId: string | null }
+  | { type: "command-receipt"; commandId: string; outcome: CommandOutcome };
+
+/** The turn and receipt events of a poll page, in order. They are opt-in and never rendered in the feed. */
+export function relaySignals(events: readonly unknown[] | undefined | null): RelaySignal[] {
+  const out: RelaySignal[] = [];
+  for (const v of Array.isArray(events) ? events : []) {
+    if (!isRec(v)) continue;
+    if (v.type === "turn" && (v.turnId === null || isStr(v.turnId))) out.push({ type: "turn", turnId: v.turnId });
+    else if (v.type === "command-receipt" && isStr(v.commandId) && (COMMAND_OUTCOMES as readonly unknown[]).includes(v.outcome)) {
+      out.push({ type: "command-receipt", commandId: v.commandId, outcome: v.outcome as CommandOutcome });
+    }
+  }
+  return out;
+}
+
+export type TrackedCommand =
+  | { type: "steer"; message: string; commandId: string; turnId?: string }
+  | { type: "kill"; commandId: string };
+
+/** A new action gets a new id; a retry of an unconfirmed one (same words) is the same command again. */
+export function trackedCommand(
+  command: Extract<ControlCommand, { type: "steer" | "kill" }>,
+  turnId: string | null,
+  unconfirmed: readonly TrackedCommand[],
+): TrackedCommand {
+  const retry = unconfirmed.find(c => c.type === command.type &&
+    (c.type !== "steer" || (command.type === "steer" && c.message === command.message)));
+  if (retry) return retry;
+  // Unique, not secret: the relay only uses it to tell one action from another.
+  const commandId = `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12).padEnd(10, "0")}`;
+  return command.type === "kill" ? { type: "kill", commandId }
+    : { type: "steer", message: command.message, commandId, ...(turnId ? { turnId } : {}) };
+}
 
 // ─── Wire validation — unknown / malformed events are dropped, never rendered ──
 

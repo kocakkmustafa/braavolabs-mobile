@@ -1635,7 +1635,8 @@ export const api = {
     command: ControlCommand,
     opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean },
   ) =>
-    apiFetch<{ success: boolean }>(`/relay/sessions/${sessionId}/commands`, {
+    // `commandId` comes back only from a relay with command receipts on.
+    apiFetch<{ success: boolean; commandId?: string; duplicate?: boolean }>(`/relay/sessions/${sessionId}/commands`, {
       method: "POST",
       body: JSON.stringify(command),
       token,
