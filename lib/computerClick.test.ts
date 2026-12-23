@@ -16,7 +16,7 @@ vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: { warning: "mark" } })
 vi.mock("./i18n", async original => ({ ...await original<object>(), getLocale: () => "en" }));
 
 const actionId = randomUUID(), id = "p16_" + randomUUID(), handle = "b".repeat(64), runId = "pex_" + randomUUID();
-const owner = { userId: "u1", tenantId: "t1", generation: 3, token: "synthetic" };
+const owner = { userId: "u1", tenantId: "t1", generation: 3, token: randomUUID() };
 const recipient = { approvalId: id, runId, pipelineId: "p1", companyId: "c1" };
 const digest = async (text: string) => createHash("sha256").update(text).digest("hex");
 const sort = (v: any): any => (Array.isArray(v) ? v.map(sort) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sort(v[k])])) : v);
@@ -105,7 +105,7 @@ describe("the phone link of a click", () => {
     expect(change).toMatchObject({ execution: null, computer: null, site: null });
     expect(change!.text).not.toContain("New message");
     expect(change!.delivery.executingRunId).toBe("run_1");
-    expect(new Headers(send.mock.calls[1][1]!.headers).get("X-Braavo-Shows")).toBe("computer.input.v1");
+    expect(new Headers(send.mock.calls[1][1]!.headers).get("X-Braavo-Shows")).toBe("computer.input.v1, computer.click.v1");
   });
   it("refuses another title or picture than the signed one, and another relay session", async () => {
     for (const over of [{ windowTitle: "Other" }, { pngSha256: "d".repeat(64) }, { background: true }]) {
@@ -119,5 +119,6 @@ describe("the phone link of a click", () => {
   it("shows nothing to approve while this build cannot show the picture", async () => {
     ui.frames = false;
     expect(await read(await answer())).toBeNull();
+    expect(new Headers(send.mock.calls[1][1]!.headers).get("X-Braavo-Shows")).toBe("computer.input.v1"); // so the server says "update"
   });
 });

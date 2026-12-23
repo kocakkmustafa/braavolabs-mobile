@@ -22,6 +22,7 @@ const sha256 = async (bytes: Uint8Array) =>
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 // How often the picture is asked for: the computer can give it only after the phone opened the question.
+// Often only on the screen of that click: the list shares the server's limit of the account with it.
 const MISSING_MS = 2500;
 const SHOWN_MS = 8000;
 /** `expects`: the click the signed bytes name. A picture of anything else is not drawn, and the words
@@ -34,6 +35,7 @@ export function ComputerPreview({ card, expects, onShown }: { card: Approval; ex
   // discards the image; a later success shows the new one. Card object
   // identity changes (list refresh) reload it, since a source is single use.
   const phoneSession = useApprovalPhone();
+  const often = !!expects;
   useEffect(() => {
     setFetched(null);
     if (!APPROVAL_FRAMES || harness || card.status !== "PENDING") return;
@@ -57,7 +59,7 @@ export function ComputerPreview({ card, expects, onShown }: { card: Approval; ex
         shown = true;
         setFetched(s);
       }
-      timer = setTimeout(read, shown ? SHOWN_MS : MISSING_MS);
+      timer = setTimeout(read, shown || !often ? SHOWN_MS : MISSING_MS);
     };
     read();
     return () => {
@@ -65,7 +67,7 @@ export function ComputerPreview({ card, expects, onShown }: { card: Approval; ex
       clearTimeout(timer);
       setFetched(null);
     };
-  }, [harness, card, phoneSession]);
+  }, [harness, card, phoneSession, often]);
   const source = harness ?? fetched;
   const navigation = useNavigation();
   const { colors } = useTheme();

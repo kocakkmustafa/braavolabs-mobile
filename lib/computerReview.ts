@@ -2,8 +2,11 @@
 // effect-review.ts, "Readable review" in execution-grant.md). It is a part of the execution grant, so
 // the signed action hash covers every character of it. It may be private: it is only drawn.
 
-/** Sent with the review read and the decision. Without it the server gives and takes neither. */
-export const SHOWS = { "X-Braavo-Shows": "computer.input.v1" } as const;
+import { APPROVAL_FRAMES } from "./decisionQueueConfig";
+
+/** What this version shows, sent with the review read and the decision. Without its name here the server
+ * gives and takes neither. A click is named only by a build that can show its picture. */
+export const SHOWS = { get "X-Braavo-Shows"() { return APPROVAL_FRAMES ? "computer.input.v1, computer.click.v1" : "computer.input.v1"; } };
 
 export type ComputerReview = Readonly<{
   app: string; op: "type" | "key" | "scroll"; value: string; x: number | null; y: number | null;
