@@ -233,7 +233,7 @@ export function DraftWorkflowStart({ text, onStarted, onStep }: { text: string; 
       ) : stage.kind === "pick" && keyboard ? (
         // Cancel stands beside the sentence, so it stays in view however little room is left; the rows scroll with the control.
         <>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
             <Text style={{ flex: 1, color: colors.textSecondary }}>{t("chat.startPick")}</Text>
             {cancel}
           </View>
@@ -248,13 +248,15 @@ export function DraftWorkflowStart({ text, onStarted, onStep }: { text: string; 
           {cancel}
         </>
       ) : (
-        // Beside the keyboard the buttons come first: they stay in view, the sentence scrolls with the control.
-        <View style={{ flexDirection: keyboard ? "column-reverse" : "column", gap: 6 }}>
-          <Text style={{ color: colors.textSecondary }}>{t("chat.startConfirm", { name: label(stage.row) })}</Text>
-          <View style={{ flexDirection: "row", gap: 8 }}>
+        // Beside the keyboard: what is started, then the buttons, then the sentence. Start never stands there without a name.
+        <View style={{ gap: 6 }}>
+          {keyboard ? <Text key="name" numberOfLines={2} style={{ color: colors.textPrimary }}>{label(stage.row)}</Text>
+            : <Text key="sentence" style={{ color: colors.textSecondary }}>{t("chat.startConfirm", { name: label(stage.row) })}</Text>}
+          <View key="buttons" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             <Button loading={stage.kind === "starting"} onPress={() => void start(stage.row)}>{t("chat.startNow")}</Button>
             <Button variant="ghost" disabled={stage.kind === "starting"} onPress={() => setStage({ kind: "idle" })}>{t("common.cancel")}</Button>
           </View>
+          {keyboard ? <Text key="below" style={{ color: colors.textSecondary }}>{t("chat.startConfirm", { name: label(stage.row) })}</Text> : null}
         </View>
       )}
     </>

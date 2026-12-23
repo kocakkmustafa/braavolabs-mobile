@@ -239,6 +239,8 @@ export default function ChatScreen() {
       setMessages([...useAppStore.getState().chatMessages, { id: `u${now}`, role: "user", text: prompt, at: now }]);
       setDraft("");
       setSharedDraft(null);
+      // What was said about the last question is over; said again, it is seen again.
+      setSavedCompany(current => current?.note ? { ...current, note: null } : current);
       setBusy(true);
       scrollToEnd();
 

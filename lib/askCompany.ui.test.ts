@@ -166,6 +166,34 @@ describe("Ask for one company", () => {
     keyboard("keyboardDidHide");
     expect(screen.texts()).toContain(t("askCompany.limitReached", { company: "Acme" }));
     expect(screen.button(t("launch.raiseAction"))).toBeDefined();
+
+    // The same refusal again, and a company that is gone: each closes the keyboard, so neither stays unseen.
+    keyboard("keyboardDidShow");
+    ui.dismiss.mockClear();
+    await ask("expensive again");
+    expect(ui.dismiss).toHaveBeenCalled();
+    server.over = false;
+    server.gone = true;
+    ui.dismiss.mockClear();
+    await ask("late");
+    expect(ui.dismiss).toHaveBeenCalled();
+    keyboard("keyboardDidHide");
+    expect(screen.texts()).toContain(t("askCompany.gone"));
+  });
+
+  it("a pick that fails beside an open keyboard closes it, so the reason is seen", async () => {
+    const keyboard = (name: string) => ui.keyboard.get(name)!.forEach(run => run());
+    open();
+    screen.press(companyButton(t("askCompany.none")));
+    await screen.settle();
+    server.gone = true;
+    screen.press("Acme");
+    keyboard("keyboardDidShow");
+    ui.dismiss.mockClear();
+    await screen.settle();
+    expect(ui.dismiss).toHaveBeenCalledTimes(1);
+    keyboard("keyboardDidHide");
+    expect(screen.texts()).toContain(t("askCompany.gone"));
   });
 
   it("another company starts again from the automatic model", async () => {

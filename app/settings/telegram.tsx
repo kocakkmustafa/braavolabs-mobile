@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { Redirect } from "expo-router";
 import { BackHeader } from "../../components/BackHeader";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -20,9 +20,11 @@ export default function TelegramScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
       <BackHeader title={telegramCopy("title")} />
-      <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
+      <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
         <TelegramPanel key={generation} generation={generation} onMessage={toMessage} />
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

@@ -129,12 +129,14 @@ describe("open keyboard", () => {
     expect(screen.button(PIPE.name)).toBeDefined();
     ui.keyboard.get("keyboardDidHide")!.forEach(cb => cb());
     expect(lists()).toHaveLength(2);
-    // The last step: Start and Cancel are drawn above the sentence while the keyboard is open.
+    // The last step: beside the keyboard the name stands first, then Start and Cancel, then the sentence.
     screen.press(PIPE.name);
-    const step = () => screen.all().find(n => n.type === "View" && String(n.props.style?.flexDirection).startsWith("column"))!.props.style.flexDirection;
-    expect(step()).toBe("column");
+    const sentence = t("chat.startConfirm", { name: PIPE.name });
+    const order = () => [PIPE.name, t("chat.startNow"), t("common.cancel"), sentence].map(line => screen.texts().indexOf(line));
+    expect(order()[3]).toBeLessThan(order()[1]);
     ui.keyboard.get("keyboardDidShow")!.forEach(cb => cb());
-    expect(step()).toBe("column-reverse");
+    expect(order()[0]).toBeGreaterThan(-1);
+    expect(order()).toEqual([...order()].sort((a, b) => a - b));
     expect(screen.button(t("chat.startNow"))).toBeDefined();
   });
 

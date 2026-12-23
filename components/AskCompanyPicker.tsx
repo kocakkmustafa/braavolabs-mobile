@@ -31,8 +31,6 @@ export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise
   const [open, setOpen] = useState(false);
   // Beside an open keyboard the room belongs to the text box: the list and the notes wait until it is closed.
   const keyboard = useKeyboardOpen();
-  const limited = company !== null && note === "limit";
-  useEffect(() => { if (limited) Keyboard.dismiss(); }, [limited]); // The way to raise it must be seen.
   const [list, setList] = useState<AskCompany[] | "loading" | "error">("loading");
   const [problem, setProblem] = useState<string | null>(null);
   const alive = useRef(true);
@@ -43,10 +41,16 @@ export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise
   const returned = useRef(onReturn);
   returned.current = onReturn;
   const shown = useRef(false);
+  const focused = useRef(false);
   useFocusEffect(useCallback(() => {
+    focused.current = true;
     if (shown.current) returned.current();
     shown.current = true;
+    return () => { focused.current = false; };
   }, []));
+  // What is said here must be seen, before the next question goes out: the keyboard makes room, on this screen only.
+  const said = problem ?? note;
+  useEffect(() => { if (said && focused.current) Keyboard.dismiss(); }, [said]);
   const load = async () => {
     const mine = ++reads.current;
     setList("loading");

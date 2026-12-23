@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The server is synthetic and keeps the platform's contract of /telegram/v1. Not a device test.
 const ui = vi.hoisted(() => ({ appState: new Set<(state: string) => void>(), push: vi.fn(), open: vi.fn(async (_url: string) => true), signing: true }));
 vi.mock("react-native", () => ({
-  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "ActivityIndicator"].map(n => [n, n])),
+  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "ActivityIndicator"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { currentState: "active", addEventListener: (_: string, cb: (state: string) => void) => { ui.appState.add(cb); return { remove: () => ui.appState.delete(cb) }; } },
   AccessibilityInfo: { announceForAccessibility: () => {} }, NativeModules: {},
