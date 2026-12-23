@@ -392,16 +392,28 @@ describe("decisions", () => {
     expect(chatAsk(id, getAuthSessionSnapshot(), "REJECTED")).toBeNull();
     expect(requests.some(r => r.path.includes("decide"))).toBe(false);
   });
-  it.each(["ended here", "ended in the chat"])("a review that was opened from the chat is an ordinary one once the link is %s", async where => {
+  it.each(["ended here", "ended in the chat", "replaced by a new one"])("a review that was opened from the chat is an ordinary one once the link is %s", async where => {
     linked = true; jobs = []; decisions = [ask()];
     await signIn();
     screen.press(c("decide"));
     const { tap } = ui.push.mock.calls[0][0].params;
     if (where === "ended here") screen.press(c("unlink"));
-    else { linked = false; screen.press(c("refresh")); }
+    else {
+      if (where === "ended in the chat") linked = false;
+      else decisions = [];
+      screen.press(c("refresh"));
+    }
     await screen.settle();
     expect(chatAsk(id, getAuthSessionSnapshot(), "APPROVED")).toBeNull();
     expect(matchesApprovalTap(id, getAuthSessionSnapshot(), tap)).toBe(true);
+  });
+  it("a request that still waits stays with its review after a refresh", async () => {
+    linked = true; jobs = []; decisions = [ask()];
+    await signIn();
+    screen.press(c("decide"));
+    screen.press(c("refresh"));
+    await screen.settle();
+    expect(chatAsk(id, getAuthSessionSnapshot(), "APPROVED")).toBe("72");
   });
   it("sends a phone that cannot sign to the approvals", async () => {
     ui.signing = false;

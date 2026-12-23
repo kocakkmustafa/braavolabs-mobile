@@ -106,10 +106,15 @@ export function TelegramPanel({ generation }: { generation: number }) {
       setLink(now);
       // The bot took the code: it is spent.
       if (now) setCode(null);
-      else endChatAsk();
+      // A new link knows nothing of what was asked for through the old one.
+      if (!now || (link && link.linkedAt !== now.linkedAt)) endChatAsk();
       // Renewing the sign-in above ends the phone session. That is no refusal: the screen asks for the password again.
       if (!phone?.active()) return null;
-      try { return await telegram.waiting(owner, phone); }
+      try {
+        const open = await telegram.waiting(owner, phone);
+        if (current()) endChatAsk(open.decisions.map(d => d.updateId));
+        return open;
+      }
       catch (e) { if (!phone.active()) return null; throw e; }
     }, value => {
       setWaiting(value);
