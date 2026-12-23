@@ -109,10 +109,10 @@ type Reviewed = Readonly<{
 export async function submitDecision(args: {
   id: string; owner: Who; phone: PhoneLike; review: Reviewed; choice: Choice;
   visible: () => boolean; here: () => boolean;
-}): Promise<{ ok: boolean; show: boolean; signed: SignedDecision | null }> {
+}): Promise<{ ok: boolean; known: boolean; show: boolean; signed: SignedDecision | null }> {
   const { id, owner, phone, review, choice } = args;
   const record = begin(id, choice, review.execution, owner, phone);
-  if (!record) return { ok: false, show: false, signed: null };
+  if (!record) return { ok: false, known: false, show: false, signed: null };
   const box: { signed: SignedDecision | null } = { signed: null };
   // Only an execution grant hands on its receipt: a step review has no result to match.
   const ok = await review.decide(choice, args.visible, review.execution ? signed => { box.signed = signed; } : undefined, {
@@ -123,7 +123,8 @@ export async function submitDecision(args: {
   // It went out and no receipt came back, so it may be decided: not "failed", and never sent again.
   else if (record.read) tell(record, Object.freeze({ state: "unknown", choice, looking: false }));
   else drop(record);
-  return { ok, show: record.view.state !== "none" && args.here(), signed: box.signed };
+  const known = record.view.state !== "none"; // sent: the outcome, or that it is not known
+  return { ok, known, show: known && args.here(), signed: box.signed };
 }
 
 export function forgetAllDecisions(): void {

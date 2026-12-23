@@ -5,7 +5,7 @@ import ApprovalRoute from "../app/approval/[id]";
 import { executionCopy } from "./executionResultCopy";
 
 const ui = vi.hoisted(() => ({
-  id: "a", tap: null as string | null,
+  id: "a", app: "active", tap: null as string | null,
   owner: { userId: "u", tenantId: "t", generation: 1, token: "synthetic" },
   decisions: null as unknown as ReturnType<typeof createTabDecisions>,
   phone: null as import("./approvalRecipient").PhoneSession | null,
@@ -21,8 +21,8 @@ vi.mock("react", () => ({
   },
 }));
 vi.mock("react-native", () => ({
-  ScrollView: "ScrollView", Text: "Text", View: "View",
-  AppState: { currentState: "active", addEventListener: (_: string, fn: typeof ui.change) => {
+  ScrollView: "ScrollView", Text: "Text", View: "View", Platform: { OS: "ios" },
+  AppState: { get currentState() { return ui.app; }, addEventListener: (_: string, fn: typeof ui.change) => {
     ui.change = fn; return { remove() {} };
   } },
 }));
@@ -347,6 +347,20 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     render(2).props.onPress();
     await tick();
     expect(text()).toBe("approvals.approved");
+    expect(w.decide).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])("an answer that comes while iOS holds the app inactive never draws a failed link (answered: %s)", async ok => {
+    const w = await approve();
+    ui.app = "inactive";
+    try {
+      ui.change("inactive");
+      await w.answer(ok);
+      expect(text()).toBe("common.loading");
+    } finally { ui.app = "active"; }
+    ui.change("active");
+    await tick();
+    expect(text()).toBe(ok ? "approvals.approved" : executionCopy("unknown"));
     expect(w.decide).toHaveBeenCalledTimes(1);
   });
 

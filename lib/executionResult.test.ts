@@ -1,7 +1,7 @@
 import receipts from "./auditReceipt.fixture.json";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, setAuthSessionAccessor } from "./api";
+import { api, setAuthSessionAccessor, setOfflineModeAccessor } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
 import { compareExecution, EXECUTION_TOOL, parseExecutionInput, readExecutionResult, type BoundEffect } from "./executionResult";
 import { EXECUTION_COPY_FOR_TESTS, executionCopy } from "./executionResultCopy";
@@ -391,7 +391,7 @@ describe("approval screen flow: leaving and coming back", () => {
     expect(visit(w).first).toMatchObject({ state: "done" });
     const again = await submitDecision({ id: pairedId, owner: w.account, phone: w.session, review: w.change, choice: "REJECTED",
       visible: () => true, here: () => true });
-    expect(again).toEqual({ ok: false, show: false, signed: null });
+    expect(again).toEqual({ ok: false, known: false, show: false, signed: null });
     expect(w.calls).toEqual({ decide: 1, receipt: 1 });
   });
   it("a receipt arriving with the screen still open is shown", async () => {
@@ -463,11 +463,13 @@ describe("approval screen flow: leaving and coming back", () => {
     send.mockReset().mockImplementation(async input => { w.urls.push(String(input)); return Response.json({ ...receipts.approved, decidedAtMs: Date.now() }); });
     await lookUpDecision(pairedId, w.account, w.session);
     expect(visit(w).first).toMatchObject({ state: "done", choice: "APPROVED", effect, signed: { decision: "APPROVED" } });
-    expect(w.urls.filter(u => !u.endsWith("/approvals/paired/receipt"))).toEqual([]);
     const again = await submitDecision({ id: pairedId, owner: w.account, phone: w.session, review: w.change, choice: "REJECTED",
       visible: () => true, here: () => true });
     expect(again.ok).toBe(false);
     expect(w.calls.decide).toBe(1);
+    // `urls` holds every request after the first POST: receipts only.
+    expect(w.urls.length).toBeGreaterThan(1);
+    expect(w.urls.filter(u => !u.endsWith("/approvals/paired/receipt"))).toEqual([]);
   });
   it("an accepted POST whose receipt cannot be read is not known either", async () => {
     const w = await world({ holdReceipt: true });
@@ -479,10 +481,25 @@ describe("approval screen flow: leaving and coming back", () => {
     expect((await w.sent).ok).toBe(false);
     expect(back.seen).toEqual([{ state: "unknown", choice: "APPROVED", looking: false }]);
   });
-  it.each([401, 403, 426, 429])("a POST turned away with %s decided nothing: no record", async status => {
+  it.each([400, 401, 403, 426, 429])("a POST turned away with %s decided nothing: no record", async status => {
     const w = await lost(() => Response.json({}, { status }), down);
     expect(seenBy(w)).toEqual(["none"]);
     expect(visit(w).first.state).toBe("none");
+  });
+  it("a phone set to offline right before the POST sent nothing: the attempt is taken back", async () => {
+    const { fields } = await grant();
+    const session = { ...phone(), confirmDecision: async () => "A".repeat(86) };
+    const watch = { sent: vi.fn(), refused: vi.fn() };
+    let reads = 0;
+    try {
+      expect(await submitReview(pairedId, "APPROVED", { ...owner }, session, () => true, async () => {
+        if (++reads === 2) setOfflineModeAccessor(() => true);
+        return fields;
+      }, undefined, watch)).toBe(false);
+    } finally { setOfflineModeAccessor(null); }
+    expect(watch.sent).toHaveBeenCalledTimes(1);
+    expect(watch.refused).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
   });
   it("a receipt for the other decision, or one after the expiry, leaves it not known", async () => {
     const w = await lost(down, () => Response.json({ ...receipts.rejected, decidedAtMs: Date.now() }));
@@ -526,7 +543,7 @@ describe("approval screen flow: leaving and coming back", () => {
     const w = await world({ signing: signing.wait });
     w.onScreen.here = false;
     signing.open();
-    expect(await w.sent).toEqual({ ok: false, show: false, signed: null });
+    expect(await w.sent).toEqual({ ok: false, known: false, show: false, signed: null });
     expect(w.calls).toEqual({ decide: 0, receipt: 0 });
     expect(visit(w).first.state).toBe("none");
   });

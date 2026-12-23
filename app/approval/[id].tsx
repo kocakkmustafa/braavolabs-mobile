@@ -170,9 +170,11 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               const here = () => current() && navigation.isFocused();
               const done = await submitDecision({ id, owner, phone, review, choice, visible: eligible, here });
               if (ticket !== visit) return;
-              revoke();
+              if (!done.known) return revoke();
               // The record now says what is known: the outcome, or that the answer was lost.
+              // While the app is inactive nothing is drawn; coming back to the front loads it.
               if (done.show) load();
+              else clear();
             },
           });
           const renew = () => {

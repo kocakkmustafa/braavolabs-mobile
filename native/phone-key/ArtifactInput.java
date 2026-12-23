@@ -1,7 +1,7 @@
 package com.braavolabs.phonekey;
 
 // KOD-07: the #638 artifact-review.v1 signing input only, after enrollment.
-// PhoneKey.consume keeps the #213 pr16_/p16_ shape; neither accepts the other.
+// PhoneKey.consume keeps its own pr16_ or pex_ run with a p16_ approval; neither accepts the other.
 // Same pattern as lib/artifactSigner.ts and PhoneKey.swift (checked by test).
 final class ArtifactInput {
     static final String TAIL = "\"[A-Za-z0-9_:-]{1,200}\",\"(?!pr16_)[A-Za-z0-9_:-]{1,200}\",\"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\",\"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\",\"v1:[a-f0-9]{64}\",\"[A-Za-z0-9_-]{32}\",[1-9][0-9]{12},\"(APPROVED|REJECTED)\"\\]";

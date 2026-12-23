@@ -49,10 +49,13 @@ A receipt arriving after the grant expiry with the screen open is shown too.
 Not known: the POST went out and no matching receipt could be read (no answer,
 404, 5xx, an odd reply, or an accepted POST whose receipt read failed). 404 is
 not a refusal here: the server gives it for every reason, also to a POST that
-the HTTP stack repeated after the first one had arrived. The screen never says
-"link failed" for this and offers "Check result", which reads the receipt again
-with the account's present token, one read at a time; each new visit reads once
-by itself. The decision is never sent again. Only 400, 401, 403, 426 and 429 to
+the HTTP stack repeated after the first one had arrived. While the phone session
+lasts the screen never says "link failed" for this and offers "Check result",
+which reads the receipt again, one read at a time; it also reads once by itself
+when the answer is lost and on each new visit. The end of the phone session
+(sign-out, unpairing, its time limit, a refreshed access token) removes this
+record too; the server then answers nothing for the old link, and the decision
+still cannot be made twice. The decision is never sent again. Only 400, 401, 403, 426 and 429 to
 the POST, or a phone that is set to offline, mean that nothing was decided.
 
 The notice before the decision exists only for an execution grant, and a grant
@@ -62,6 +65,12 @@ executor consumes the grant once before the effect is handed to the computer
 permission) and that nothing is shown as done until the computer reports it. It
 never says the step ran or did not run; only the readback does.
 Step reviews (`pr16_`) keep the review-only notice.
+
+The phone key signs a paired decision only for a `p16_` approval on a `pr16_`
+run (step review) or a `pex_` run (the approval run that the server makes for
+one computer step or one site permission), the same pattern in `lib/phoneKey.ts`,
+`PhoneKey.swift` and `PhoneKeyPackage.java`. The prompt for a `pex_` run says
+"Approve" or "Reject" in the user's language, never "review only".
 
 ## Comparing the AJS-08 and MOB-04 deliveries
 

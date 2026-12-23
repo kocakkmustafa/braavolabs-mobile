@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { openPhoneKey, type PhoneBridge } from "./phoneKey";
+import { readFileSync } from "node:fs";
+import { decisionTail, openPhoneKey, type PhoneBridge } from "./phoneKey";
 
 it("signs the artifact-review.v1 payload only through the dedicated native operation", async () => {
   let enrolled = false;
@@ -34,6 +35,38 @@ it("signs the artifact-review.v1 payload only through the dedicated native opera
   expect(signArtifact).toHaveBeenCalledTimes(2);
   f.session.abort();
   await expect(key.confirmArtifact!(artifact("run"), f.action.signal)).rejects.toThrow();
+});
+
+// ONY-01: an execution grant hangs on the server's own approval run (pex_), never on the working run.
+it("signs the decision of an execution grant and names it as an approval, not as a review", async () => {
+  let enrolled = false;
+  const f = setup(() => enrolled);
+  const key = await openPhoneKey(f.native, {
+    userId: "user", tenantId: "tenant", generation: 1, active: () => !f.session.signal.aborted,
+    enrolled: () => enrolled, handle: () => null, signal: f.session.signal,
+  }, ticket, f.life.signal, { proof: "proof", enroll: "enroll", cancel: "cancel", approve: "allow", reject: "refuse" }, f.foreground);
+  const id = "403e6e5c-9ad6-46e2-b643-6f244f89bb32";
+  const input = (run: string, decision = "APPROVED") => JSON.stringify(["braavo.signed-approval", 1, "ES256", "tenant", "user", ...binding,
+    "origin", run, "p16_" + id, id, "v1:" + digest, ticket, 1797590000000, decision]);
+  await key.signES256(proof, f.action.signal);
+  await key.signES256(enroll, f.action.signal);
+  enrolled = true;
+  f.native.sign.mockClear();
+  for (const bad of ["run_exec_1", id, "pex_short", "pexx_" + id, "PEX_" + id, "xpex_" + id])
+    await expect(key.confirmDecision!(input(bad), f.action.signal)).rejects.toThrow();
+  expect(f.native.sign).not.toHaveBeenCalled();
+  for (const [run, choice] of [["pex_", "APPROVED"], ["pex_", "REJECTED"], ["pr16_", "APPROVED"], ["pr16_", "REJECTED"]])
+    expect(await key.confirmDecision!(input(run + id, choice), f.action.signal)).toBe(raw);
+  expect(f.native.sign.mock.calls.map(call => call[2])).toEqual(["allow", "refuse", "Approve review only", "Reject review"]);
+});
+
+it("keeps the decision pattern identical on both platforms", () => {
+  const body = decisionTail.source.slice(1, -1);
+  const read = (file: string) => readFileSync(new URL("../native/phone-key/" + file, import.meta.url), "utf8");
+  const swift = read("PhoneKey.swift");
+  expect(swift.slice(swift.indexOf("func sign(")).match(/wholeMatch\(of: #\/(.*?)\/#\)/)?.[1]).toBe(body);
+  const java = read("PhoneKeyPackage.java").match(/\.matches\("(.*pr16.*)"\);/);
+  expect(java?.[1].replace(/\\(["\\])/g, "$1")).toBe(body);
 });
 
 it("denies artifact signing when the native module lacks the dedicated operation", async () => {

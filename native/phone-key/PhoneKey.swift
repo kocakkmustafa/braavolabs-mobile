@@ -52,7 +52,8 @@ final class PhoneKey: NSObject {
         let fields = input.components(separatedBy: "\"")
         if finished {
             let prefix = "[\"braavo.signed-approval\",1,\"ES256\",\(scope),\(binding),"
-            guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/"[A-Za-z0-9_:-]{1,200}","pr16_[0-9a-f-]{36}","p16_[0-9a-f-]{36}","[0-9a-f-]{36}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]/#) != nil else {
+            // pr16_: a step review. pex_: the server's own approval run of one computer step or site permission.
+            guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/"[A-Za-z0-9_:-]{1,200}","(?:pr16|pex)_[0-9a-f-]{36}","p16_[0-9a-f-]{36}","[0-9a-f-]{36}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]/#) != nil else {
                 result([NSNull()]); return
             }
         } else if let intent, fields.count == 15,
@@ -77,7 +78,7 @@ final class PhoneKey: NSObject {
     }
 
     // KOD-07: a dedicated enrolled-key operation for the #638 artifact-review.v1
-    // payload only. sign keeps the #213 pr16_/p16_ shape; neither accepts the other.
+    // payload only. sign keeps its own pr16_ or pex_ run with a p16_ approval; neither accepts the other.
     // Pattern matches lib/artifactSigner.ts byte for byte.
     @objc func signArtifact(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
         guard UIApplication.shared.applicationState == .active, finished, ticket == id, let key, context == nil,

@@ -105,7 +105,8 @@ public final class PhoneKeyPackage implements ReactPackage {
             String binding = "\"phone:" + id + "\",\"key:" + id + "\"";
             if (finished) {
                 String prefix = "[\"braavo.signed-approval\",1,\"ES256\"," + scope + "," + binding + ",";
-                return input.startsWith(prefix) && input.substring(prefix.length()).matches("\"[A-Za-z0-9_:-]{1,200}\",\"pr16_[0-9a-f-]{36}\",\"p16_[0-9a-f-]{36}\",\"[0-9a-f-]{36}\",\"v1:[a-f0-9]{64}\",\"[A-Za-z0-9_-]{32}\",[1-9][0-9]{12},\"(APPROVED|REJECTED)\"\\]");
+                // pr16_: a step review. pex_: the server's own approval run of one computer step or site permission.
+                return input.startsWith(prefix) && input.substring(prefix.length()).matches("\"[A-Za-z0-9_:-]{1,200}\",\"(?:pr16|pex)_[0-9a-f-]{36}\",\"p16_[0-9a-f-]{36}\",\"[0-9a-f-]{36}\",\"v1:[a-f0-9]{64}\",\"[A-Za-z0-9_-]{32}\",[1-9][0-9]{12},\"(APPROVED|REJECTED)\"\\]");
             }
             String[] fields = input.split("\"", -1);
             if (intent != null && fields.length == 15 && fields[11].matches("[a-f0-9]{64}") && fields[13].matches("[a-f0-9]{64}") &&
