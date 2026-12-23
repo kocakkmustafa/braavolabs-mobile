@@ -41,6 +41,7 @@ import { mdToText } from "../../lib/markdown";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { ReportOutputRow } from "../../components/ReportOutput";
+import { SavePlaybookSection } from "../../components/SavePlaybookSection";
 import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
 import { Button } from "../../components/Button";
@@ -1257,6 +1258,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                 ))}
               </View>
             )}
+
+            {token ? <SavePlaybookSection token={token} runId={run.id} status={run.status} /> : null}
 
             {/* Report objectionable AI output (Apple 1.2 / Play AI-GC) */}
             <ReportOutputRow target={`run:${run.id}`} />

@@ -8,6 +8,7 @@ import { api as realApi, ApiError, OfflineBlockedError, setApiRefreshHook, setOf
 import { getCompanyRunBlockKey } from "./companyLifecycle";
 import { acknowledgedRunId, launchBlockKey } from "./templateLaunch";
 import { withOfflineFallback } from "./offlineFallback";
+import { PLAYBOOKS_PHONE } from "./decisionQueueConfig";
 
 const native = vi.hoisted(() => ({ alert: vi.fn() }));
 vi.mock("react-native", () => ({
@@ -81,6 +82,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
     exports: {}, Fragment: "Fragment", ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey, isComputerTask: (p: any) => p?.computerTask === true,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) =>
       ({ type, props: props ?? {}, children }),
+    PLAYBOOKS_PHONE,
     useTheme: () => ({ colors: {}, gradients: { brand: ["#111", "#222"] } }),
     useT: () => t, useRouter: () => ({ push }),
     useAppStore: Object.assign((selector: (s: unknown) => unknown) => selector(getState()), { getState }),
