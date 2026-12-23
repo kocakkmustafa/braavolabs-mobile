@@ -4,6 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   Animated,
   Easing,
+  KeyboardAvoidingView,
+  Platform,
   RefreshControl,
   ScrollView,
   Text,
@@ -14,6 +16,7 @@ import * as Haptics from "expo-haptics";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
+import { useRevealAboveKeyboard } from "../../lib/useRevealAboveKeyboard";
 import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
 import { acknowledgedRunId, launchBlockKey, parseBudgetInput } from "../../lib/templateLaunch";
 import { LaunchBudgetField } from "../../components/LaunchBudgetField";
@@ -308,6 +311,7 @@ function WorkflowDetail({ id }: { id: string }) {
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
   const setConsentSheetVisible = useAppStore((s) => s.setConsentSheetVisible);
 
+  const { scroll: digestScroll, section: digestSection } = useRevealAboveKeyboard();
   const [pipeline, setPipeline] = useState<Pipeline | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -504,7 +508,10 @@ function WorkflowDetail({ id }: { id: string }) {
       />
 
       <RunCostConsentSheet offer={costOffer} onApprove={() => answerCost(true)} onCancel={() => answerCost(false)} />
+      {/* The edge-to-edge window does not get shorter for the keyboard on Android; iOS stays as it was. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
       <ScrollView
+        {...digestScroll}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
         refreshControl={
@@ -631,7 +638,11 @@ function WorkflowDetail({ id }: { id: string }) {
             <CostEstimateRow estimate={estimate} t={t} />
 
             {/* ── SOH-09 d: scheduled digest (owner/admin controls) ────── */}
-            {token ? <DigestCard key={pipeline.id} pipeline={pipeline} token={token} readStartedAt={readStartedAt.current} /> : null}
+            {token ? (
+              <View {...digestSection}>
+                <DigestCard key={pipeline.id} pipeline={pipeline} token={token} readStartedAt={readStartedAt.current} />
+              </View>
+            ) : null}
 
             {/* ── Arc-pill run trigger ─────────────────────────────────── */}
             {runBlockKey && (
@@ -711,6 +722,7 @@ function WorkflowDetail({ id }: { id: string }) {
           </>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

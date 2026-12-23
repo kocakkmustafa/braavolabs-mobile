@@ -6,11 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // network are synthetic. Not a device test: the Share extension and the App Group are not part of it.
 const ui = vi.hoisted(() => {
   const blur = new Set<() => void>();
-  return { focused: true, push: vi.fn(), alert: vi.fn(), blur, port: { arm: vi.fn(), take: vi.fn(), cancel: vi.fn() } };
+  return { os: "ios", keyboard: new Map<string, Set<() => void>>(), dismiss: vi.fn(), focused: true, push: vi.fn(), alert: vi.fn(), blur, port: { arm: vi.fn(), take: vi.fn(), cancel: vi.fn() } };
 });
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "Modal", "ActivityIndicator"].map(n => [n, n])),
-  Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
+  Platform: { get OS() { return ui.os; }, select: (o: any) => o[ui.os] },
+  Keyboard: { dismiss: ui.dismiss, addListener: (name: string, cb: () => void) => {
+    const set = ui.keyboard.get(name) ?? new Set();
+    ui.keyboard.set(name, set.add(cb));
+    return { remove: () => set.delete(cb) };
+  } }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: ui.alert },
   NativeModules: { BraavoShareDraft: ui.port }, useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
@@ -21,7 +26,7 @@ vi.mock("expo-router", () => {
 });
 vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, selectionAsync: async () => {}, ImpactFeedbackStyle: { Light: "light" } }));
 vi.mock("react-native-svg", () => ({ Svg: "Svg", Path: "Path" }));
-vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 48 }) }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => {} } }));
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: async () => null, setItem: async () => {} } }));
 vi.mock("./useAuthGuard", () => ({ useAuthGuard: () => ({ hydrated: true, token: "t" }) }));
@@ -57,6 +62,7 @@ beforeEach(async () => {
   await useAppStore.persist.rehydrate();
   setLocale("en", { persist: false });
   ui.focused = true;
+  ui.os = "ios"; ui.keyboard.clear(); ui.dismiss.mockReset();
   ui.push.mockReset(); ui.alert.mockReset(); ui.blur.clear();
   ui.port.arm.mockReset(); ui.port.take.mockReset(); ui.port.cancel.mockReset();
   useAppStore.getState().setAuth("token-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
@@ -103,6 +109,53 @@ async function startUnanswered() {
 }
 const remount = () => { screen.unmount(); screen = mountScreen(() => createElement(ChatScreen)); };
 
+describe("open keyboard", () => {
+  it("Android: opening the list closes the keyboard; with it open again the control scrolls as a whole, Cancel on top", async () => {
+    screen.unmount(); // The import is iOS only, so the control stands alone here.
+    ui.os = "android";
+    const { DraftWorkflowStart } = await import("../components/DraftWorkflowStart");
+    screen = mountScreen(() => createElement(DraftWorkflowStart, { text: SHARED, onStarted: () => {} }));
+    screen.press(t("chat.startWorkflow"));
+    expect(ui.dismiss).toHaveBeenCalledOnce();
+    await screen.settle();
+    const lists = () => screen.all().filter(n => n.type === "ScrollView").map(n => n.props.style);
+    expect(lists()).toEqual([{ flexGrow: 0, flexShrink: 1, maxHeight: undefined }, { maxHeight: 220 }]);
+    ui.keyboard.get("keyboardDidShow")!.forEach(cb => cb());
+    expect(lists()).toEqual([{ flexGrow: 0, flexShrink: 1, maxHeight: 176 }]);
+    const words = screen.texts();
+    expect(words.indexOf(t("common.cancel"))).toBeGreaterThan(-1);
+    expect(words.indexOf(t("common.cancel"))).toBeLessThan(words.indexOf(PIPE.name));
+    expect(screen.button(PIPE.name)).toBeDefined();
+    ui.keyboard.get("keyboardDidHide")!.forEach(cb => cb());
+    expect(lists()).toHaveLength(2);
+  });
+
+  it.each([["android", 1], ["ios", undefined]])("on %s: which part of the composer gives way to the text box", (os, shrink) => {
+    screen.unmount();
+    ui.os = os as string;
+    screen = mountScreen(() => createElement(ChatScreen));
+    const holdsInput = (n: any): boolean => n.type === "TextInput" || (n.children ?? []).some(holdsInput);
+    const page = screen.all().find(n => n.type === "KeyboardAvoidingView")!.children as any[];
+    const composer = page.find(holdsInput);
+    expect(composer.props.style.flexShrink).toBe(shrink);
+    expect(page.find(n => n.type === "ScrollView").props.style?.flexBasis).toBe(shrink && 0);
+    expect(composer.children.find(holdsInput).props.style.flexShrink).toBeUndefined();
+    expect(composer.props.style.paddingBottom).toBe(48);
+    ui.keyboard.get("keyboardDidShow")?.forEach(cb => cb());
+    // The keyboard covers the navigation bar on Android.
+    const open = (screen.all().find(n => n.type === "KeyboardAvoidingView")!.children as any[]).find(holdsInput);
+    expect(open.props.style.paddingBottom).toBe(shrink ? 14 : 48);
+  });
+
+  it("iOS: as before, no listener and no closing", async () => {
+    importShared();
+    screen.press(t("chat.startWorkflow"));
+    await screen.settle();
+    expect(ui.dismiss).not.toHaveBeenCalled();
+    expect(ui.keyboard.size).toBe(0);
+  });
+});
+
 describe("a start on its way outlives its control, SHARE_DRAFT on", () => {
   it("leaving the chat: the lost answer is told where the person is, and again in the chat", async () => {
     const lose = await startUnanswered();
@@ -114,6 +167,11 @@ describe("a start on its way outlives its control, SHARE_DRAFT on", () => {
     remount();
     expect(input().props.value).toBe("");
     expect(screen.texts()).toContain(t("chat.startUnconfirmed"));
+    const notice = () => screen.all().find(n => n.props.testID === "draft-start-unconfirmed")!;
+    expect(notice().type).toBe("View");
+    ui.os = "android"; // There it gives way to the text box beside an open keyboard.
+    remount();
+    expect([notice().type, notice().props.style]).toEqual(["ScrollView", { flexGrow: 0, flexShrink: 1 }]);
     screen.press(t("workflows.recentRuns"));
     expect(ui.push).toHaveBeenCalledExactlyOnceWith("/(tabs)/workflows");
     expect(screen.texts()).not.toContain(t("chat.startUnconfirmed"));
