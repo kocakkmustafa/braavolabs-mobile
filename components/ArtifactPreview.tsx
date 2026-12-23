@@ -1,19 +1,22 @@
-import { createContext, useContext, useLayoutEffect, useState } from "react";
-import { AppState, Button, Text, View } from "react-native";
+import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { AppState, Button, Platform, Text, View } from "react-native";
 import { useNavigation } from "expo-router";
 import { getAuthSessionSnapshot } from "../lib/store";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import { remaining, verifyPreview, type Card, type ReviewSource } from "../lib/artifactPreview";
-
+import { draftReviewCopy } from "../lib/draftReviewCopy";
+import { hidden } from "../lib/visibleText";
 import { openArtifact, type ArtifactGrant } from "../lib/artifactDecision";
 import type { ApprovalDecision } from "../lib/approvalDecision";
 
-// No provider until the server can supply an authenticated current review.
+// Provided by DraftReviewPanel alone, from the authenticated phone session.
 export const ArtifactSource = createContext<ReviewSource | ArtifactGrant | null>(null);
 type Verified = NonNullable<Awaited<ReturnType<typeof verifyPreview>>>;
+/** `onSending`: the person answered. `onAnswer`: what the server confirmed, null when it is not known; also after this view is gone. */
+type Answering = { onSending?: () => void; onAnswer?: (decision: ApprovalDecision | null) => void };
 
-export function ArtifactPreview({ card }: { card: Card }) {
+export function ArtifactPreview({ card, ...answering }: { card: Card } & Answering) {
   const context = useContext(ArtifactSource);
   const grant = context && "phone" in context ? context : null;
   const source = context && "response" in context ? context : null;
@@ -50,7 +53,7 @@ export function ArtifactPreview({ card }: { card: Card }) {
     };
   }, [source, navigation, card]);
 
-  if (grant) return <SignedReview grant={grant} card={card} />;
+  if (grant) return <SignedReview grant={grant} card={card} {...answering} />;
   const preview = source && result?.source === source && remaining(source, card, getAuthSessionSnapshot())
     ? result.preview : null;
   if (!preview) return <Text style={{ color: colors.textSecondary }}>{t("drafts.previewUnavailable")}</Text>;
@@ -66,14 +69,21 @@ export function ArtifactPreview({ card }: { card: Card }) {
   );
 }
 
+// The digest covers characters that show nothing. Lines and tabs stay as they are; the rest is named in its place.
+const shown = (text: string) => Array.from(text, char => {
+  const code = char.codePointAt(0)!;
+  return char === "\n" || char === "\t" || !hidden(code) ? char : `[U+${code.toString(16).toUpperCase().padStart(4, "0")}]`;
+}).join("");
+
 type Review = NonNullable<Awaited<ReturnType<typeof openArtifact>>>;
 type Phase = "ready" | "sending" | "unknown" | ApprovalDecision;
 
-function SignedReview({ grant, card }: { grant: ArtifactGrant; card: Card }) {
+function SignedReview({ grant, card, onSending, onAnswer }: { grant: ArtifactGrant; card: Card } & Answering) {
   const navigation = useNavigation();
   const { colors } = useTheme();
   const t = useT();
   const [state, set] = useState<{ grant: ArtifactGrant; card: Card; review: Review; phase: Phase } | null>(null);
+  const signing = useRef(false);
   useLayoutEffect(() => {
     if (!navigation.isFocused() || AppState.currentState !== "active") return;
     const view = new AbortController();
@@ -85,7 +95,10 @@ function SignedReview({ grant, card }: { grant: ArtifactGrant; card: Card }) {
       set(null);
     };
     const off = navigation.addListener("blur", clear);
-    const background = AppState.addEventListener("change", status => { if (status !== "active") clear(); });
+    const background = AppState.addEventListener("change", status => {
+      // Face ID makes iOS inactive for a moment. The app shield covers the text meanwhile.
+      if (status !== "active" && !(signing.current && status === "inactive" && Platform.OS === "ios")) clear();
+    });
     const ms = remaining({ ...grant, response: null }, card, getAuthSessionSnapshot());
     timer = setTimeout(clear, ms);
     void openArtifact(grant, card, getAuthSessionSnapshot, view.signal).then(review => {
@@ -108,17 +121,21 @@ function SignedReview({ grant, card }: { grant: ArtifactGrant; card: Card }) {
   const submit = async (choice: ApprovalDecision) => {
     if (phase !== "ready" || !review.canSubmit() || !navigation.isFocused() || AppState.currentState !== "active") return;
     // decide consumes the grant synchronously before another press can run.
+    signing.current = true;
+    onSending?.();
     const pending = review.decide(choice);
     set(prev => prev?.review === review ? { ...prev, phase: "sending" } : prev);
     const receipt = await pending;
+    signing.current = false;
+    onAnswer?.(receipt?.decision ?? null);
     if (review.live()) set(prev => prev?.review === review ? { ...prev, phase: receipt?.decision ?? "unknown" } : prev);
   };
   return (
     <View style={{ gap: 8, marginTop: 12 }}>
-      <Text accessibilityRole="header" style={{ color: colors.textPrimary }}>{preview.kind}</Text>
+      <Text accessibilityRole="header" style={{ color: colors.textPrimary }}>{draftReviewCopy(preview.kind === "PLAN" ? "plan" : "spec")}</Text>
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{preview.revision}</Text>
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>SHA-256 {preview.digest}</Text>
-      <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{preview.text}</Text>
+      <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{shown(preview.text)}</Text>
       {phase === "ready" ? <>
         <Button title={t("approvals.approve")} onPress={() => void submit("APPROVED")} />
         <Button title={t("approvals.reject")} onPress={() => void submit("REJECTED")} />

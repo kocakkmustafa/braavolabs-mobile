@@ -27,6 +27,8 @@ export type ReviewSource = Readonly<{
   signal: AbortSignal;
 }>;
 
+/** The platform's longest review (reviewTtlMs), which ends with the pairing session. */
+const MAX_TTL_MS = 300_000;
 export function remaining(source: ReviewSource, card: Card, owner: Owner): number {
   const { expected: e, signal, serverNowMs, requestStarted } = source;
   const elapsed = performance.now() - requestStarted;
@@ -38,7 +40,7 @@ export function remaining(source: ReviewSource, card: Card, owner: Owner): numbe
       !Number.isSafeInteger(serverNowMs) || serverNowMs <= 0 || !Number.isSafeInteger(e.expiresAtMs) ||
       !Number.isFinite(requestStarted) || requestStarted < 0 || !Number.isFinite(elapsed) || elapsed < 0) return 0;
   const ttl = e.expiresAtMs - serverNowMs;
-  return ttl > 60_000 ? 0 : Math.max(0, ttl - Math.ceil(elapsed));
+  return ttl > MAX_TTL_MS ? 0 : Math.max(0, ttl - Math.ceil(elapsed));
 }
 
 export async function verifyPreview(source: ReviewSource, card: Card, owner: () => Owner) {

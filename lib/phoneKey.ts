@@ -25,7 +25,7 @@ export type NativePhone = ProvisionedPhone & { authenticating(): boolean };
 export const decisionTail = /^"[A-Za-z0-9_:-]{1,200}","(?:pr16|pex)_[0-9a-f-]{36}","p16_[0-9a-f-]{36}","[0-9a-f-]{36}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]$/;
 
 export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, ticket: string,
-  lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string; stop?: string; approve?: string; reject?: string },
+  lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string; stop?: string; approve?: string; reject?: string; approveDraft?: string; rejectDraft?: string },
   foreground: (signal: AbortSignal) => Promise<void>): Promise<NativePhone> {
   const { userId, tenantId, generation } = session;
   let released = false;
@@ -114,7 +114,7 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
       // Separate from confirmDecision which keeps its own shape (decisionTail) only.
       async confirmArtifact(input: string, signal: AbortSignal) {
         const valid = !!bridge.signArtifact && isArtifactInput(input, artifactPrefix(tenantId, userId, deviceId, keyId));
-        const title = input.endsWith('"APPROVED"]') ? "Approve plan or spec" : "Reject plan or spec";
+        const title = input.endsWith('"APPROVED"]') ? labels.approveDraft ?? "Approve plan or spec" : labels.rejectDraft ?? "Reject plan or spec";
         return confirm(valid, signal, cb => bridge.signArtifact!(ticket, input, title, labels.cancel, cb));
       },
       // Only braavo.signed-stop v1: no decision operation accepts it, and it accepts no decision.
