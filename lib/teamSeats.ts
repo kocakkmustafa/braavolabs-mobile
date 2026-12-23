@@ -26,6 +26,8 @@ export interface SeatView {
   /** The number bought on the web, or null. */
   stripeQuantity: number | null;
   members: { id: string; seat: "active" | "suspended" | "none"; purchaser: boolean }[];
+  /** The workspace pays for a plan that GET /billing/iap/entitlement does not name. */
+  unrecordedPlan: boolean;
   /** After asking for a new count: subscriptions the server could not read. Their number is an old one. */
   unread: number;
 }
@@ -37,15 +39,15 @@ export function parseSeatView(raw: unknown): SeatView | null {
   if (!STATES.includes(v.state) || !count(v.capacity)) throw new Error("Unreadable seats");
   if (v.members === undefined) return null;
   const unread = v.unread ?? 0;
-  if (!Number.isSafeInteger(unread) || !count(v.stripeQuantity) || !Array.isArray(v.members) || !v.members.every((m: any) =>
+  if (!Number.isSafeInteger(unread) || !count(v.stripeQuantity) || typeof v.unrecordedPlan !== "boolean" || !Array.isArray(v.members) || !v.members.every((m: any) =>
     m && typeof m.id === "string" && ["active", "suspended", "none"].includes(m.seat) && typeof m.purchaser === "boolean")) {
     throw new Error("Unreadable seats");
   }
-  return { state: v.state, capacity: v.capacity, stripeQuantity: v.stripeQuantity, unread,
+  return { state: v.state, capacity: v.capacity, stripeQuantity: v.stripeQuantity, unrecordedPlan: v.unrecordedPlan, unread,
     members: v.members.map((m: any) => ({ id: m.id, seat: m.seat, purchaser: m.purchaser })) };
 }
 
-export type SeatBlock = "elsewhere" | "buyer" | "unlinked" | "grace" | "unclear" | "uncounted";
+export type SeatBlock = "elsewhere" | "paid" | "buyer" | "unlinked" | "grace" | "unclear" | "uncounted";
 export type SeatChoice =
   | { kind: "buy"; products: readonly string[]; min: number; suggested: number }
   | { kind: "change"; products: readonly string[]; min: number; suggested: number }
@@ -74,6 +76,7 @@ export function seatChoice(view: SeatView, chains: readonly StoreChain[], userId
   const buyers = view.members.filter(m => m.purchaser);
   if (view.state === "not-team") {
     if (own.length) return blocked("unlinked");
+    if (view.unrecordedPlan) return blocked("paid");
     const ownIndividual = paid?.tier === "INDIVIDUAL" && paid.provider === "apple" &&
       chains.some(c => c.active && legacyRestorePlanForProduct(c.productId) === "INDIVIDUAL");
     if (paid && !ownIndividual) return blocked("elsewhere");
@@ -97,12 +100,27 @@ export type SeatOutcome =
   | "done" | "counting"                       // bought and confirmed by the server; "counting" = the new number is not there yet
   | "unconfirmed" | "unlinked"                // the store took the purchase, the server has not confirmed it / refused to link it
   | "pending" | "unknown"                     // waits for approval / nobody can say
-  | "cancelled" | "refused" | "changed" | "not-checked" | "other-account"; // nothing was bought
+  | "cancelled" | "refused" | "changed" | "not-checked" | "check-failed" | "other-account"; // nothing was bought
 
 /** After these the store may hold a purchase of ours: buying again waits until the person had the seats counted anew. */
 export const HOLD: readonly SeatOutcome[] = ["counting", "unconfirmed", "unlinked", "pending", "unknown"];
 /** Per account, so that leaving the screen does not open the buy button again. */
 export const heldOutcomes = new Map<string, SeatOutcome>();
+
+/** Old purchases the server could not check at the last try, per account. */
+const failedChecks = new Set<string>();
+/**
+ * Trying later helps when nobody answered or the server had a bad moment. It does not when the server refused this
+ * purchase, or fails on the same one again: then only support can help.
+ */
+function checkFailure(error: unknown, chainKey: string): SeatOutcome {
+  const status = error instanceof ApiError ? error.status : 0;
+  if (status === 409) return "other-account";
+  if (status < 400 || [401, 408, 425, 429].includes(status)) return "not-checked";
+  const again = failedChecks.has(chainKey);
+  failedChecks.add(chainKey);
+  return status < 500 || again ? "check-failed" : "not-checked";
+}
 
 export interface SeatPurchase {
   token: string;
@@ -127,15 +145,17 @@ export async function purchaseTeamSeats(input: SeatPurchase): Promise<{ outcome:
       const chains = await readStoreChains();
       checkDispatch();
       for (const chain of chains) {
+        const chainKey = `${userId}:${chain.transactionId}`;
         let known: unknown;
         try {
           known = await api.verifyIap(token, { provider: "apple", receipt: chain.transactionId, productId: chain.productId });
         } catch (error) {
           checkDispatch();
-          return nothing(error instanceof ApiError && error.status === 409 ? "other-account" : "not-checked");
+          return nothing(checkFailure(error, chainKey));
         }
         checkDispatch();
-        if (!isIapVerifyResponse(known) || known.outcome === "manual_review") return nothing("not-checked");
+        if (!isIapVerifyResponse(known) || known.outcome === "manual_review") return nothing("check-failed");
+        failedChecks.delete(chainKey);
       }
       const paid = await readPaidPlan(token);
       checkDispatch();

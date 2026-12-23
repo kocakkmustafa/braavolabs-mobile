@@ -47,6 +47,7 @@ Fewer seats: only in the App Store's own subscription settings, from the next re
 | `unlinked` | yes, but the chain belongs to another account | contact support |
 | `pending` | waits for approval | come back later; a first purchase needs Restore purchases, added seats arrive alone |
 | `unknown` | nobody can say | look at the App Store subscriptions |
+| `check-failed` | no; the server refused to check an earlier purchase, or failed on the same one twice in a row | contact support |
 | `cancelled`, `refused`, `changed`, `not-checked`, `other-account` | no | |
 
 After the five outcomes from `counting` to `unknown` the buy button stays locked until "Count again" has read the
@@ -61,8 +62,8 @@ from Apple; the card shows the server's state.
   second request is possible.
 - `capacity` is the sum of all subscriptions of the workspace. The card therefore offers a change only when the one
   buyer is the person on this phone and the plan was not bought on the web.
-- An old paying workspace without rows in the server's ledger looks unpaid here. Check on the server that there is none
-  before the switch goes on.
+- A workspace can pay for a plan the server's ledger has no row of. The server says so (`unrecordedPlan`), and nothing is
+  sold beside it. A server that does not send this field shows no card content, only "could not be loaded".
 - A pre-check by `verify` also links an own subscription that was not linked yet. That is what a restore does too.
 
 ## Checks
