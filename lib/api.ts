@@ -102,7 +102,7 @@ export type {
   ControlCommand,
 } from "./companion";
 
-const API_BASE =
+export const API_BASE =
   process.env.EXPO_PUBLIC_API_URL ?? "https://api.braavolabs.com/api/v1";
 
 const MOCK_MODE = process.env.EXPO_PUBLIC_MOCK === "1";
@@ -271,6 +271,16 @@ export function setOfflineModeAccessor(accessor: OfflineModeAccessor | null) {
   offlineModeAccessor = accessor;
 }
 
+/** EK1-06: one attempt of a request, as it goes out. */
+export type CallerRequest = Readonly<{ method: string; path: string; body: string | null; token: string }>;
+type CallerSigner = (request: CallerRequest) => Promise<string | null>;
+let callerSigner: CallerSigner | null = null;
+
+/** Wired at start only while EXPO_PUBLIC_PHONE_PROOF is on (components/PhoneInstallation.ts). */
+export function setCallerSigner(signer: CallerSigner | null) {
+  callerSigner = signer;
+}
+
 // In-flight refresh promise so concurrent 401s share a single refresh
 // round-trip instead of hammering /auth/refresh from every screen.
 let inflightRefresh: {
@@ -365,11 +375,23 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   const doFetch = async (accessToken: string | null | undefined): Promise<Response> => {
     assertOwner();
     assertRouting();
-    if (controller.signal.aborted) { const error = new Error("Request aborted"); error.name = "AbortError"; throw error; }
+    const assertOpen = () => {
+      if (controller.signal.aborted) { const error = new Error("Request aborted"); error.name = "AbortError"; throw error; }
+    };
+    assertOpen();
+    // Made here and never earlier: a proof belongs to one attempt. Without one the request goes as always.
+    let proof: string | null = null;
+    if (callerSigner && accessToken && (rest.method ?? "GET") !== "GET" && (rest.body == null || typeof rest.body === "string")) {
+      proof = await callerSigner({ method: rest.method!, path, body: rest.body ?? null, token: accessToken }).catch(() => null);
+      assertOwner();
+      assertRouting();
+      assertOpen();
+    }
     return fetch(`${API_BASE}${path}`, {
       headers: localizedRequestHeaders(headers, requestLocale, {
         "Content-Type": "application/json",
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(proof ? { "x-braavo-caller": proof } : {}),
       }),
       ...rest,
       signal: controller.signal,

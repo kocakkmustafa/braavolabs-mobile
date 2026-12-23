@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { createApprovalPhone, PHONE_APPROVAL_SESSIONS } from "./approvalPhone";
 import { setApiRefreshHook } from "./api";
+import { StopNotAsked } from "./stopSigner";
 
 vi.mock("./i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
 const send = vi.fn<typeof fetch>();
@@ -170,4 +171,27 @@ it("exposes the enrolled key's Stop signer only after enrollment and retires it 
   expect(session.signal.aborted).toBe(true);
   await expect(session.confirmStop!("stop", session.signal)).rejects.toThrow();
   expect(confirmStop).toHaveBeenCalledTimes(2);
+});
+
+it("exposes the enrolled key's vouching for the lasting key only after enrollment, and keeps the session when nothing was asked", async () => {
+  const { phone, owner } = setup();
+  send.mockResolvedValueOnce(Response.json({ handle }, { status: 201 }));
+  expect(await phone.start("synthetic", form().signal)).toBe(true);
+  const session = phone.read()!;
+  const binding = { deviceId: "device", keyId: "key" };
+  const confirmInstallation = vi.fn(async (input: string, _title: string) => input === "own" ? "A".repeat(86)
+    : Promise.reject(input === "unfocused" ? new StopNotAsked("Not asked") : Error("denied")));
+  const port = phone.pairing(session, {
+    ...owner, ...binding, signal: session.signal, publicKey: "04" + "a".repeat(128),
+    signES256: async () => "A".repeat(86), confirmInstallation,
+  })!;
+  await expect(session.confirmInstallation!("own", "title", session.signal)).rejects.toThrow();
+  expect(confirmInstallation).not.toHaveBeenCalled();
+  send.mockResolvedValueOnce(Response.json(binding));
+  await port.enroll!("qr", "input", () => true);
+  expect(await session.confirmInstallation!("own", "title", session.signal)).toBe("A".repeat(86));
+  await expect(session.confirmInstallation!("unfocused", "title", session.signal)).rejects.toBeInstanceOf(StopNotAsked);
+  expect(session.signal.aborted).toBe(false);
+  await expect(session.confirmInstallation!("other", "title", session.signal)).rejects.toThrow();
+  expect(session.signal.aborted).toBe(true);
 });

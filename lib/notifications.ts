@@ -320,6 +320,10 @@ export async function revokePushTokenForLogout(
   return { status: "retry_exhausted", attempts: maxAttempts };
 }
 
+/** EK1-06: what must reach the server before this login ends there. Set only while the phone proof is on. */
+let beforeLogout: ((authToken: string) => Promise<unknown>) | null = null;
+export function setBeforeLogout(work: typeof beforeLogout) { beforeLogout = work; }
+
 /**
  * Complete remote cleanup in strict order: session DELETE retries, then exactly
  * one /auth/logout attempt. The caller intentionally does not await this so
@@ -330,6 +334,7 @@ export async function revokePushTokenThenLogout(
   options: PushTokenRevocationOptions = {},
 ): Promise<PushTokenRevocationResult> {
   const refreshToken = options.refreshToken ?? capturedPushRefreshToken(authToken);
+  const before = beforeLogout?.(authToken).catch(() => {});
   let result: PushTokenRevocationResult;
   try {
     result = await revokePushTokenForLogout(authToken, { ...options, refreshToken });
@@ -338,6 +343,7 @@ export async function revokePushTokenThenLogout(
     result = { status: "retry_exhausted", attempts: options.maxAttempts ?? 3 };
   }
 
+  if (before) await before;
   try {
     await api.logout(authToken, refreshToken);
   } catch (error) {

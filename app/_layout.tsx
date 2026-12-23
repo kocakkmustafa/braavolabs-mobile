@@ -26,6 +26,7 @@ import { initI18n, t } from "../lib/i18n";
 import { BackgroundShield } from "../components/BackgroundShield";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { FindingBanner } from "../components/FindingBanner";
+import "../components/PhoneInstallation";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 // Once at cold start, before any route can start a share. Never on foreground.

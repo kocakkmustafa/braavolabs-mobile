@@ -2,6 +2,11 @@
 // `braavo.phone-installation` (its own enrollment, which the paired key approves). Contract: platform
 // media/caller-identity.md. InstallationInput.swift and InstallationInput.java carry these exact patterns (tested).
 
+/** Build flag, OFF. Expo inlines EXPO_PUBLIC_* at build time; only "1" turns it on. */
+export function phoneProofEnabled(): boolean {
+  return process.env.EXPO_PUBLIC_PHONE_PROOF === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
+}
+
 /** Everything of a caller statement before its account: the operation. The key signs no sign-in, pairing or computer route. */
 export const callerHead = /^\["braavo\.caller",1,"ES256","(?:media\.generate|(?:POST|PUT|PATCH|DELETE) (?!\/auth\/|\/device-pairing\/|\/executor\/v1\/)\/[A-Za-z0-9._~!$&()*+,;=:@%\/?-]{0,1023})$/;
 /** Everything after its key: request, time, body hash. */
