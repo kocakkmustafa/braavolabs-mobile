@@ -930,6 +930,17 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "Permintaan diterima oleh relay. Hasil lokal belum dikonfirmasi.",
   "companion.historyLimited": "Hanya aktivitas terbaru (hingga 500 peristiwa). Peristiwa sebelumnya tidak ditampilkan di sini; periksa komputer lokal.",
   "companion.commandUnknown": "Hasil belum diketahui. Periksa sesi lokal sebelum mencoba lagi.",
+  "companion.stopNotSent": "Penghentian tidak terkirim. Buka sesi lalu coba lagi.",
+  // MOB-07 command receipts
+  "companion.receipt.waiting": "Terkirim ke komputer, menunggu jawabannya. Belum dikonfirmasi.",
+  "companion.receipt.duplicate": "Sudah dikirim ke komputer sebelumnya. Tidak dikirim untuk kedua kalinya.",
+  "companion.receipt.written": "Diberikan ke program di komputer. Belum dipastikan sudah dijalankan.",
+  "companion.receipt.signalled": "Penghentian terkirim. Belum dipastikan sudah berakhir.",
+  "companion.receipt.refused_stale_turn": "Tidak tersampaikan: komputer sudah beralih ke giliran lain. Periksa aktivitas terbaru, lalu kirim lagi jika masih ingin.",
+  "companion.receipt.refused_not_running": "Tidak tersampaikan: tidak ada yang berjalan untuk menerimanya. Periksa sesi di komputer Anda.",
+  "companion.receipt.refused_busy": "Tidak tersampaikan: komputer sedang sibuk. Tunggu sebentar, lalu coba lagi.",
+  "companion.receipt.refused_invalid": "Tidak tersampaikan: komputer tidak dapat membaca perintah ini. Perbarui aplikasi dan alat di komputer, lalu coba lagi.",
+  "companion.receipt.write_failed": "Pengiriman tidak dapat dikonfirmasi. Program mungkin sudah menerimanya. Periksa sesi di komputer Anda sebelum mengirim lagi.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Mengobrol dengan komputer Anda",
   "relayChat.sectionDesc": "Berbicara dengan daemon Braavo di komputer Anda. Daemon menjawab dengan kunci Anda sendiri atau model lokal.",

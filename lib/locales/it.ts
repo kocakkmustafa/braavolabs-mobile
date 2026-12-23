@@ -930,6 +930,17 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "Richiesta accettata dal relay. Il risultato locale non è ancora confermato.",
   "companion.historyLimited": "Solo attività recenti (fino a 500 eventi). Gli eventi precedenti non sono mostrati qui; controlla il computer locale.",
   "companion.commandUnknown": "Il risultato è sconosciuto. Controlla la sessione locale prima di riprovare.",
+  "companion.stopNotSent": "L'arresto non è stato inviato. Apri la sessione e riprova.",
+  // MOB-07 command receipts
+  "companion.receipt.waiting": "Inviato al computer, in attesa di risposta. Non ancora confermato.",
+  "companion.receipt.duplicate": "Già inviato al computer in precedenza. Non è stato inviato una seconda volta.",
+  "companion.receipt.written": "Consegnato al programma sul computer. L'esecuzione non è confermata.",
+  "companion.receipt.signalled": "Arresto inviato. La conclusione non è confermata.",
+  "companion.receipt.refused_stale_turn": "Non consegnato: il computer è passato a un altro turno. Controlla l'attività recente e invialo di nuovo se lo vuoi ancora.",
+  "companion.receipt.refused_not_running": "Non consegnato: non c'è nulla in esecuzione che possa riceverlo. Controlla la sessione sul computer.",
+  "companion.receipt.refused_busy": "Non consegnato: il computer è occupato. Attendi un momento e riprova.",
+  "companion.receipt.refused_invalid": "Non consegnato: il computer non è riuscito a leggere questo comando. Aggiorna l'app e lo strumento sul computer e riprova.",
+  "companion.receipt.write_failed": "Impossibile confermare la consegna. Il programma potrebbe averlo ricevuto. Controlla la sessione sul computer prima di inviarlo di nuovo.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Chatta con il tuo computer",
   "relayChat.sectionDesc": "Comunica con il daemon Braavo sul tuo computer, che risponde con le tue chiavi o con modelli locali.",
