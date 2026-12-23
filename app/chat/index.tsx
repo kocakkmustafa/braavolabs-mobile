@@ -2,6 +2,7 @@ import { ShareDraftControl } from "../../components/ShareDraftControl";
 import { DraftStartNotice } from "../../components/DraftStartNotice";
 import { DraftWorkflowStart } from "../../components/DraftWorkflowStart";
 import { useDraftStartState } from "../../lib/draftStart";
+import { useAndroidKeyboard } from "../../lib/useAndroidKeyboard";
 import { useTheme } from "../../lib/useTheme";
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -66,6 +67,7 @@ export default function ChatScreen() {
   const locale = useLocale();
   const [receipt, setReceipt] = useState<{ owner: number; message: ChatMessage; price: string | null } | null>(null);
   const insets = useSafeAreaInsets();
+  const keyboard = useAndroidKeyboard(); // It covers the navigation bar: no room for that bar then.
   useAuthGuard();
   const token = useAppStore((s) => s.token);
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
@@ -392,7 +394,7 @@ export default function ChatScreen() {
     <DrawerHost>
       <KeyboardAvoidingView
         style={{ flex: 1, backgroundColor: colors.background }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
       >
         <ValarHeader trailing={<NowButton />} />
         {askCompanyEnabled() && token ? (
@@ -442,6 +444,8 @@ export default function ChatScreen() {
         <ScrollView
           cssInterop={false}
           ref={scrollRef}
+          // Android, open keyboard: the messages give up all their room first, then the start control below; never the text box.
+          style={Platform.OS === "android" ? { flexBasis: 0 } : undefined}
           contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 18, gap: 18 }}
           keyboardDismissMode="interactive"
         >
@@ -530,7 +534,7 @@ export default function ChatScreen() {
         </ScrollView>
 
         {/* Composer — pill row (comp 01) */}
-        <View style={{ paddingHorizontal: 14, paddingBottom: Math.max(insets.bottom, 14), paddingTop: 4 }}>
+        <View style={{ paddingHorizontal: 14, paddingBottom: keyboard ? 14 : Math.max(insets.bottom, 14), paddingTop: 4, ...(Platform.OS === "android" ? { flexShrink: 1 } : null) }}>
           {token && !draft && !busy && <ShareDraftControl key={sessionGeneration} generation={sessionGeneration} apply={importDraft} />}
           {token ? <DraftStartNotice generation={sessionGeneration} /> : null}
           {token && sharedDraft === sessionGeneration && draft.trim() && draft.trim().length <= 4000 && !busy

@@ -257,7 +257,7 @@ function screenFixture(name: keyof typeof screenCode, os: OS, locale: Locale) {
     getAuthSessionSnapshot, isAuthSessionCurrent, SessionChangedError,
     useNavigation: () => ({}), useDisclosureLink: () => ({ openPrivacy: vi.fn(), openTerms: vi.fn() }),
     useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
-    Platform: { OS: os }, useRouter: () => ({ replace: calls.replace }),
+    useRevealAboveKeyboard: () => ({ section: {} }), Platform: { OS: os }, useRouter: () => ({ replace: calls.replace }),
     useAppStore: (select: (value: unknown) => unknown) => select({ setAuth: calls.setAuth }),
     api: calls, openExternalUrl: calls.openExternalUrl, radii: { sm: 8 },
     ...Object.fromEntries(["View", "Text", "ScrollView", "KeyboardAvoidingView", "Pressable", "Link", "Button", "Input", "Icon", "MeshBackground", "HelmetLogo", "OAuthButtonRow", "AiDisclosureLink", "AccountDeletionNotice"].map(value => [value, value])),

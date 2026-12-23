@@ -1,8 +1,8 @@
+import { useRevealAboveKeyboard } from "../../lib/useRevealAboveKeyboard";
 import { useTheme } from "../../lib/useTheme";
 import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -31,6 +31,7 @@ import { useT, messageForApiStatus } from "../../lib/i18n";
 export default function RegisterScreen() {
   const { colors } = useTheme();
   const t = useT();
+  const { scroll: formScroll, section: formSection } = useRevealAboveKeyboard();
   const router = useRouter();
   const setAuth = useAppStore((s) => s.setAuth);
   const mounted = useRef(true);
@@ -171,9 +172,10 @@ export default function RegisterScreen() {
       <MeshBackground />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
       >
         <ScrollView
+          {...formScroll}
           contentContainerStyle={{
             flexGrow: 1,
             justifyContent: "center",
@@ -243,7 +245,7 @@ export default function RegisterScreen() {
           </View>
 
           {/* ── Form fields — .mfield ── */}
-          <View style={{ gap: 12 }}>
+          <View {...formSection} style={{ gap: 12 }}>
             <Input
               icon="person"
               accessibilityLabel={t("register.fullName")}
