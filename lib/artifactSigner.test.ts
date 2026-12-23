@@ -7,7 +7,7 @@ const read = (file: string) => readFileSync(new URL("../native/phone-key/" + fil
 const body = artifactTail.source.slice(1, -1);
 
 it("keeps the native artifact patterns identical to the JS pattern", () => {
-  const swift = read("PhoneKey.swift").match(/wholeMatch\(of: #\/("\[A-Za-z0-9_:-\]\{1,200\}","\(\?!pr16_\).*?)\/#\)/);
+  const swift = read("PhoneKey.swift").match(/wholeMatch\(of: #\/("\[A-Za-z0-9_:-\]\{1,200\}","\(\?!pr16_\|pex_\).*?)\/#\)/);
   expect(swift?.[1]).toBe(body);
   const java = read("ArtifactInput.java").match(/static final String TAIL = "(.*)";/);
   expect(java?.[1].replace(/\\(["\\])/g, "$1")).toBe(body);

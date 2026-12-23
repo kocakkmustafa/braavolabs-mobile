@@ -21,10 +21,11 @@ it("signs the artifact-review.v1 payload only through the dedicated native opera
   await key.signES256(proof, f.action.signal);
   await key.signES256(enroll, f.action.signal);
   enrolled = true;
-  for (const bad of [paired, artifact("pr16_" + id), artifact("run", "p16_" + id), artifact("run", uuid.toUpperCase()),
+  for (const bad of [paired, artifact("pr16_" + id), artifact("pex_" + uuid), artifact("pex_" + uuid, "p16_" + uuid), artifact("run", "p16_" + id), artifact("run", uuid.toUpperCase()),
     artifact("run").replace("user", "other"), artifact("run").replace("key:", "kez:"), artifact("run", uuid, "INPUT"), artifact("run") + " "])
     await expect(key.confirmArtifact!(bad, f.action.signal)).rejects.toThrow();
-  await expect(key.confirmDecision!(artifact("run"), f.action.signal)).rejects.toThrow();
+  for (const bad of [artifact("run"), artifact("pr16_" + uuid), artifact("pex_" + uuid)])
+    await expect(key.confirmDecision!(bad, f.action.signal)).rejects.toThrow();
   expect(await key.confirmArtifact!(artifact("run"), f.action.signal)).toBe(raw);
   expect(await key.confirmArtifact!(artifact("run", uuid, "REJECTED"), f.action.signal)).toBe(raw);
   expect(signArtifact.mock.calls.map(call => call.slice(0, 3))).toEqual([

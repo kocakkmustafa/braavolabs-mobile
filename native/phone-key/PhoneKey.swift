@@ -84,7 +84,7 @@ final class PhoneKey: NSObject {
         guard UIApplication.shared.applicationState == .active, finished, ticket == id, let key, context == nil,
               input.utf8.count <= 1152 else { result([NSNull()]); return }
         let prefix = "[\"braavo.signed-approval\",1,\"ES256\",\(scope),\"phone:\(id)\",\"key:\(id)\","
-        guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/"[A-Za-z0-9_:-]{1,200}","(?!pr16_)[A-Za-z0-9_:-]{1,200}","[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}","[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]/#) != nil else {
+        guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/"[A-Za-z0-9_:-]{1,200}","(?!pr16_|pex_)[A-Za-z0-9_:-]{1,200}","[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}","[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]/#) != nil else {
             result([NSNull()]); return
         }
         authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
