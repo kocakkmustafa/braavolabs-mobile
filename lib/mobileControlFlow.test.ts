@@ -2,6 +2,8 @@ import { runSpend } from "./runSpend";
 import { computerLocation } from "./computerLocation";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import { observedSources } from "./costSources";
+import { heldStop, holdStop, rereadStop } from "./signedStop";
+import { noteStop, onStopOutcome, stopOutcome, type StopOutcome } from "./stopOutcome";
 import { screenHarness } from "./approval-handler-harness";
 import { createTabDecisions } from "./tabDecisions";
 import { readFileSync } from "node:fs";
@@ -22,6 +24,7 @@ vi.mock("react", () => ({
 vi.mock("react-native", () => ({
   AccessibilityInfo: { announceForAccessibility: native.announce }, Alert: { alert: native.alert }, I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() }, Platform: { OS: "ios" },
 }));
+vi.mock("expo-crypto", () => ({ getRandomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)) }));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn(), setItem: vi.fn() },
 }));
@@ -60,7 +63,8 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
-function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: unknown[]) => unknown; diagnosis?: boolean } = {}) {
+let signIns = 0; // Stop outcomes outlive the run screen, so every run fixture is a sign-in of its own.
+function fixture(screen: keyof typeof screens, opts: { generation?: number; reread?: (runId: string) => void; costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: any[]) => unknown; diagnosis?: boolean } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
@@ -68,9 +72,11 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
   const navigation = {
     isFocused: () => true,
     blur: () => {},
+    focus: () => {},
     addListener: (event: string, callback: () => void) => {
-      if (event === "blur") navigation.blur = callback;
-      return () => { navigation.blur = () => {}; };
+      if (event !== "blur" && event !== "focus") return () => {};
+      navigation[event] = callback;
+      return () => { navigation[event] = () => {}; };
     },
   };
   const state: unknown[] = [], refs: Array<{ current: unknown }> = [];
@@ -88,7 +94,7 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
     if (!hookMounted) { cleanups.push(effect()); hookMounted = true; }
   });
   const shared = createTabDecisions();
-  const session = { generation: 1, token: "synthetic-token" as string | null, userId: "synthetic-user", tenantId: "synthetic-tenant" };
+  const session = { generation: opts.generation ?? (screen === "run" ? ++signIns : 1), token: "synthetic-token" as string | null, userId: "synthetic-user", tenantId: "synthetic-tenant" };
   const store = { approvalsOnPhone: true, aiConsentAt: opts.consent === undefined ? "synthetic-consent" : opts.consent, setConsentSheetVisible: vi.fn() };
   const getState = () => ({ ...store, token: session.token });
   let focused = false;
@@ -99,6 +105,8 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
   } };
   const render = runInNewContext((opts.timed ? compiled.poll + "\n" : "") + compiled[screen], {
     AbortController, setTimeout, clearTimeout,
+    // Its own context has its own real clock: with fake timers the screen must read the same clock as they do.
+    get Date() { return Date; },
     AppState: appState,
     useFocusEffect: (setup: () => () => void) => {
       if (!focused) { focused = true; cleanups.push(setup()); }
@@ -135,7 +143,18 @@ function fixture(screen: keyof typeof screens, opts: { costs?: boolean; location
     },
     runSpend, observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
     computerLocation, RUN_LOCATION: opts.location ?? false,
-    phoneMatches, useApprovalPhone: () => opts.phone ?? null, heldStop: opts.held ?? (() => opts.record ?? null),
+    phoneMatches, useApprovalPhone: () => opts.phone ?? null, onStopOutcome, stopOutcome, rereadStop: opts.reread ?? rereadStop,
+    // A synthetic record goes through the real store, as in signedStop.ts.
+    heldStop: (runId: string, owner: typeof session, ...rest: unknown[]) => {
+      const record = (opts.held ?? (() => opts.record ?? null))(runId, owner, ...rest) as (() => Promise<StopOutcome>) | null;
+      if (!record || opts.held === heldStop) return record;
+      return async (settled: (outcome: StopOutcome) => void) => {
+        noteStop(owner, runId, "signing");
+        const outcome = await record();
+        noteStop(owner, runId, outcome);
+        settled(outcome);
+      };
+    },
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
@@ -818,14 +837,92 @@ describe("server-run stop source flow", () => {
     if (change === "blur") f.navigation.blur();
     if (change === "unmount") f.unmount();
     if (change === "route") f.currentScope.current = "scope-B";
+    const signedIn = { ...f.session };
     if (change === "account") f.session.generation++;
     if (change === "access") { fetcher.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) }); await f.load(); }
     finish("unknown"); await Promise.resolve(); await Promise.resolve();
-    // A lost run or a blurred screen still gets the honest outcome; another screen or account never does.
-    const kept = change === "blur" || change === "access";
-    expect(shows("unknown")).toBe(kept);
-    expect(shows("signing")).toBe(!kept);
+    // The run keeps its honest outcome wherever the person went; another account never sees it.
+    expect(shows("unknown")).toBe(change !== "account");
+    expect(shows("signing")).toBe(false);
+    expect(stopOutcome(signedIn, "fixture-session")).toBe("unknown");
     expect(f.announce).toHaveBeenCalledTimes(change === "access" ? 1 : 0);
+  });
+
+  it("asks for a lost receipt again when the run is opened, focused or brought to the front, not when it leaves", async () => {
+    const reread = vi.fn();
+    const f = fixture("run", { reread });
+    expect(reread).toHaveBeenCalledExactlyOnceWith("fixture-session");
+    f.navigation.blur();
+    f.changeAppState("background");
+    expect(reread).toHaveBeenCalledTimes(1);
+    f.navigation.focus();
+    f.changeAppState("active");
+    expect(reread).toHaveBeenCalledTimes(3);
+    f.unmount();
+    f.navigation.focus();
+    f.changeAppState("active");
+    expect(reread).toHaveBeenCalledTimes(3);
+  });
+
+  // The whole phone path with the switch ON: verified delivery, Stop, signature, lost answer, screen left, screen opened again.
+  it("keeps a signed Stop through a lost answer and a left screen until its receipt is read", async () => {
+    vi.stubEnv("EXPO_PUBLIC_SIGNED_STOP", "1");
+    const life = new AbortController();
+    const generation = ++signIns;
+    const phone = { userId: "synthetic-user", tenantId: "synthetic-tenant", generation, signal: life.signal, enrolled: () => true,
+      active: () => !life.signal.aborted, handle: () => "a".repeat(64), credential: () => ({ deviceId: "d", keyId: "k" }),
+      confirmStop: vi.fn(async () => "A".repeat(86)) } as unknown as PhoneSession;
+    const bound = { tenantId: "synthetic-tenant", userId: "synthetic-user", deviceId: "d", keyId: "k", sessionId: "s",
+      runId: "fixture-session", relaySessionId: "relay1" };
+    const owner = { generation, token: "synthetic-token", userId: "synthetic-user", tenantId: "synthetic-tenant" };
+    let saved: object | null = null; // the server's record, and whether its answers get through
+    let online = false;
+    let status = "RUNNING";
+    const sent: string[] = [];
+    fetcher.mockImplementation(async (url: string, init: RequestInit) => {
+      const path = String(url).replace(/^.*\/api\/v1/, "");
+      const body = init.body ? JSON.parse(String(init.body)) : {};
+      sent.push(path);
+      if (path === "/paired-stops/v1/review") return ok({ fields: bound });
+      if (path === "/paired-stops/v1/record") {
+        const r = (c: string) => c.repeat(32);
+        saved = { recorded: true, attempt: { runId: "fixture-session", nonce: body.envelope.payload.nonce }, receipt: {
+          protocol: "braavo.stop-audit", version: 1, receiptRef: r("1"), actorRef: r("2"), deviceRef: r("3"), sessionRef: r("4"),
+          phoneSessionRef: r("5"), decision: "STOPPED", decidedAtMs: Date.now(),
+          scope: { tenantRef: r("6"), runRef: r("7"), approvalRef: r("8"), actionRef: r("9") } } };
+        throw new TypeError("answer lost");
+      }
+      if (path === "/paired-stops/v1/receipt") {
+        if (!online) throw new TypeError("offline");
+        expect(body).toEqual({ approvalId: "p16_x", nonce: (saved as any).attempt.nonce });
+        return ok(saved);
+      }
+      if (path.endsWith("/stop")) return ok({ success: true, status: status = "CANCELLED" });
+      return ok({ ...run, status });
+    });
+    try {
+      await holdStop({ approvalId: "p16_x", ...bound, executingRunId: null }, owner, phone);
+      const shows = (f: ReturnType<typeof fixture>, key: string) =>
+        f.rerender().some(n => n.type === "Text" && n.children.includes(t("signedStop." + key)));
+      const f = fixture("run", { held: heldStop, phone, generation });
+      await f.load();
+      stopButton(f)!.props.onPress();
+      expect(f.alert.mock.calls.at(-1)![1]).toContain(t("signedStop.prompt"));
+      await confirmation(f).onPress();
+      f.unmount(); // left before the answer
+      await vi.waitFor(() => expect(sent.filter(p => p.endsWith("/receipt"))).toHaveLength(1));
+      await vi.waitFor(() => expect(stopOutcome(owner, "fixture-session")).toBe("unknown"));
+      expect(sent.indexOf("/runs/fixture-session/stop")).toBeLessThan(sent.indexOf("/paired-stops/v1/record"));
+
+      for (let tick = 0; tick < 50; tick++) await Promise.resolve(); // that read has failed and is over
+      online = true;
+      const again = fixture("run", { held: heldStop, phone, generation });
+      expect(shows(again, "unknown")).toBe(true); // the line is still there, and opening the run reads again
+      await vi.waitFor(() => expect(shows(again, "recorded")).toBe(true));
+      expect(sent.filter(p => p.endsWith("/record"))).toHaveLength(1);
+      expect((phone.confirmStop as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(1);
+      expect(shows(fixture("run"), "recorded")).toBe(false); // the next sign-in
+    } finally { life.abort(); vi.unstubAllEnvs(); }
   });
 
   it("shows no signature text without a held delivery", async () => {

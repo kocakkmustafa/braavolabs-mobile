@@ -14,7 +14,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
-import { api, type CompanyActivityItem, type Company, type Pipeline } from "../../lib/api";
+import { api, OfflineBlockedError, type CompanyActivityItem, type Company, type Pipeline } from "../../lib/api";
 import { describeAction, radii } from "../../lib/theme";
 import { initials } from "../../lib/format";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -28,6 +28,7 @@ import { PipelineRow } from "../../components/PipelineRow";
 import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { SectionHead } from "../../components/SectionHead";
+import { AgentModelSection } from "../../components/AgentModelSection";
 import { LimitRaiseSection } from "../../components/LimitRaiseSection";
 import { ModelLimitsSection } from "../../components/ModelLimitsSection";
 import { useT, useLocale, errorMessage } from "../../lib/i18n";
@@ -51,6 +52,9 @@ export default function CompanyDetail() {
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [acting, setActing] = useState(false);
+  // MAL-08: a choice the limit refuses opens the raise below; a refresh or another limit makes the money sections read again.
+  const [raiseRequest, setRaiseRequest] = useState(0);
+  const [moneyRead, setMoneyRead] = useState(0);
 
   const source = useContext(MemoryReviewContext);
   const [memoryUnavailable, setMemoryUnavailable] = useState(false);
@@ -93,6 +97,7 @@ export default function CompanyDetail() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    setMoneyRead(n => n + 1);
     await load();
     setRefreshing(false);
   }, [load]);
@@ -112,7 +117,7 @@ export default function CompanyDetail() {
       setCompany((prev) => (prev ? { ...prev, status: updated.status } : prev));
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), errorMessage(e, t("companyDetail.updateStatusFailed")));
+      Alert.alert(t("common.error"), e instanceof OfflineBlockedError ? t("chat.errOfflineBlocked") : errorMessage(e, t("companyDetail.updateStatusFailed")));
     } finally {
       setActing(false);
     }
@@ -291,8 +296,15 @@ export default function CompanyDetail() {
               </>
             )}
 
-            {token && company.id === id ? <ModelLimitsSection token={token} companyId={id} /> : null}
-            {token && company.id === id ? <LimitRaiseSection token={token} companyId={id} /> : null}
+            {token && company.id === id ? <ModelLimitsSection token={token} companyId={id} key={`limits-${id}-${moneyRead}`} /> : null}
+            {token && company.id === id ? (
+              <AgentModelSection
+                key={`agent-models-${id}`} token={token} companyId={id} refreshKey={moneyRead}
+                onRaise={() => setRaiseRequest(n => n + 1)}
+                onPause={company.status === "ACTIVE" ? () => setStatus("PAUSED") : undefined}
+              />
+            ) : null}
+            {token && company.id === id ? <LimitRaiseSection token={token} companyId={id} key={`raise-${id}`} openRequest={raiseRequest} refreshKey={moneyRead} onLimitChanged={() => setMoneyRead(n => n + 1)} /> : null}
 
             {/* Live activity — node list */}
             {logs.length > 0 && (
