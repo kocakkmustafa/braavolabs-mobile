@@ -882,6 +882,7 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "रिले ने अनुरोध स्वीकार किया। स्थानीय नतीजे की पुष्टि अभी नहीं हुई है।",
   "companion.historyLimited": "केवल हाल की गतिविधि (अधिकतम 500 घटनाएँ)। पिछली घटनाएँ यहाँ नहीं दिखतीं; स्थानीय कंप्यूटर जाँचें।",
   "companion.commandUnknown": "नतीजा अज्ञात है। फिर कोशिश करने से पहले स्थानीय सत्र जाँचें।",
+  "companion.stopNotSent": "रोकने का अनुरोध नहीं भेजा गया। सत्र खोलें और फिर कोशिश करें।",
   // MOB-07 command receipts
   "companion.receipt.waiting": "कंप्यूटर को भेजा गया, उसके जवाब की प्रतीक्षा है। अभी पुष्टि नहीं हुई।",
   "companion.receipt.duplicate": "यह कंप्यूटर को पहले ही भेजा जा चुका है। इसे दोबारा नहीं भेजा गया।",

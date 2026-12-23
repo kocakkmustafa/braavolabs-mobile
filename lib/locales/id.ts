@@ -882,6 +882,7 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "Permintaan diterima oleh relay. Hasil lokal belum dikonfirmasi.",
   "companion.historyLimited": "Hanya aktivitas terbaru (hingga 500 peristiwa). Peristiwa sebelumnya tidak ditampilkan di sini; periksa komputer lokal.",
   "companion.commandUnknown": "Hasil belum diketahui. Periksa sesi lokal sebelum mencoba lagi.",
+  "companion.stopNotSent": "Penghentian tidak terkirim. Buka sesi lalu coba lagi.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Terkirim ke komputer, menunggu jawabannya. Belum dikonfirmasi.",
   "companion.receipt.duplicate": "Sudah dikirim ke komputer sebelumnya. Tidak dikirim untuk kedua kalinya.",

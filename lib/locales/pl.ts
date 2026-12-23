@@ -882,6 +882,7 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "Przekaźnik przyjął żądanie. Lokalny wynik nie został jeszcze potwierdzony.",
   "companion.historyLimited": "Tylko ostatnia aktywność (do 500 zdarzeń). Wcześniejsze zdarzenia nie są tu widoczne; sprawdź komputer lokalny.",
   "companion.commandUnknown": "Wynik jest nieznany. Sprawdź sesję lokalną przed ponowieniem.",
+  "companion.stopNotSent": "Zatrzymanie nie zostało wysłane. Otwórz sesję i spróbuj ponownie.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Wysłano do komputera, czekamy na odpowiedź. Jeszcze nie potwierdzono.",
   "companion.receipt.duplicate": "Wysłano już wcześniej do komputera. Nie wysłano po raz drugi.",

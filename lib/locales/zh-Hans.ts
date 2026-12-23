@@ -882,6 +882,7 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "中继已接受请求，本地结果尚未确认。",
   "companion.historyLimited": "仅显示最近活动（最多 500 个事件）。更早的事件不会显示在此处，请检查本地计算机。",
   "companion.commandUnknown": "结果未知。重试前请检查本地会话。",
+  "companion.stopNotSent": "停止指令未发送。请打开会话后重试。",
   // MOB-07 command receipts
   "companion.receipt.waiting": "已发送到电脑，正在等待回复。尚未确认。",
   "companion.receipt.duplicate": "之前已发送到电脑，没有重复发送。",

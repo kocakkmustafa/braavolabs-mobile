@@ -882,6 +882,7 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "Richiesta accettata dal relay. Il risultato locale non è ancora confermato.",
   "companion.historyLimited": "Solo attività recenti (fino a 500 eventi). Gli eventi precedenti non sono mostrati qui; controlla il computer locale.",
   "companion.commandUnknown": "Il risultato è sconosciuto. Controlla la sessione locale prima di riprovare.",
+  "companion.stopNotSent": "L'arresto non è stato inviato. Apri la sessione e riprova.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Inviato al computer, in attesa di risposta. Non ancora confermato.",
   "companion.receipt.duplicate": "Già inviato al computer in precedenza. Non è stato inviato una seconda volta.",

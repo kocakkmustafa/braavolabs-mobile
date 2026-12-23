@@ -882,6 +882,7 @@ const ja: Record<string, string> = {
   "oauth.network": "ログインサービスに接続できませんでした。接続を確認してください。",
   "oauth.failed": "ログインに失敗しました。もう一度お試しください。",
   "companion.commandUnknown": "結果を確認できません。再試行する前にローカルセッションを確認してください。",
+  "companion.stopNotSent": "停止は送信されていません。セッションを開いて、もう一度お試しください。",
   // MOB-07 command receipts
   "companion.receipt.waiting": "パソコンに送信し、応答を待っています。まだ確認できていません。",
   "companion.receipt.duplicate": "すでにパソコンに送信済みです。二重には送信していません。",

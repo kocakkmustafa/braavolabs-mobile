@@ -356,6 +356,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const controlEpoch = useRef(0);
   const controlFresh = useRef(false);
   const sessionAvailable = useRef(false);
+  // The session is over on its own terms (not access lost): a Stop is moot then.
+  const sessionOver = useRef(false);
   const pollInFlight = useRef(false);
   const approvalsOnPhone = useAppStore((s) => s.approvalsOnPhone);
   const aiConsentAt = useAppStore((s) => s.aiConsentAt);
@@ -383,7 +385,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   // the steer whose send just failed (an immediate retry reuses it), and which
   // command the message on screen is about.
   const turn = useRef<string | null>(null);
-  const awaiting = useRef(new Map<string, { command: TrackedCommand; order: number }>());
+  const awaiting = useRef(new Map<string, { command: TrackedCommand; order: number; answered: boolean }>());
   const failedSteer = useRef<FailedSteer | null>(null);
   const lastOrder = useRef(0);
   const shownOrder = useRef(0);
@@ -414,6 +416,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     }
     const sent = awaiting.current.get(signal.commandId);
     if (!sent) return;
+    sent.answered = true;
     const { command, order } = sent;
     awaiting.current.delete(signal.commandId);
     if (failedSteer.current?.command.commandId === signal.commandId) failedSteer.current = null;
@@ -444,6 +447,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
 
   const retireSession = useCallback(() => {
     sessionAvailable.current = false;
+    sessionOver.current = false;
     controlFresh.current = false;
     currentEvents.current = [];
     afterRef.current = 0;
@@ -504,6 +508,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       const available = !result.ended && (latestStatus?.state ?? status) !== "ended";
       if (!available && sessionAvailable.current) controlEpoch.current++;
       sessionAvailable.current = available;
+      sessionOver.current = !available;
       controlFresh.current = available;
       setLoadedOnce(true);
       setTerminal(false);
@@ -513,7 +518,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       setLoadedOnce(true);
       controlEpoch.current++;
       controlFresh.current = false;
-      setSteerBusy(false); setKillBusy(false);
+      setSteerBusy(false); // a Stop on its way stays busy until its own answer
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
         retireSession();
       }
@@ -561,22 +566,38 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     }
     return error instanceof ApiError && error.status === 0 ? t("companion.commandUnknown") : errorMessage(error);
   };
-  const dispatch = async (command: ControlCommand) => {
-    if (!token || !sessionId || !current() ||
-      (command.type === "kill" ? stopInFlight : actionInFlight).current || (command.type === "steer" && steerWait.current)) return;
+  // A Stop that did not go through is always said, also after leaving the screen.
+  const stopFailed = (owner: ReturnType<typeof getAuthSessionSnapshot>, message: string) => {
+    if (isAuthSessionCurrent(owner) && !sessionOver.current) Alert.alert(t("common.error"), message);
+  };
+  const dispatch = async (command: ControlCommand, started = visit.current) => {
+    const stopping = command.type === "kill";
+    if (!token || !sessionId || (!stopping && !current()) || stopInFlight.current ||
+      (!stopping && actionInFlight.current) || (command.type === "steer" && steerWait.current)) return;
     const owner = getAuthSessionSnapshot();
     const revision = controlEpoch.current;
-    const started = visit.current;
     const valid = () => current() && isAuthSessionCurrent(owner);
     const canSend = () => valid() && navigation.isFocused() && started === visit.current &&
-      revision === controlEpoch.current && useAppStore.getState().approvalsOnPhone &&
-      (command.type === "kill" ? sessionAvailable.current : controlFresh.current) &&
+      // A failed poll says nothing about a Stop.
+      (stopping || revision === controlEpoch.current) && useAppStore.getState().approvalsOnPhone &&
+      (stopping ? sessionAvailable.current : controlFresh.current) &&
       (command.type !== "steer" || (latest.current === draft && !!aiConsentAt &&
         aiConsentAt === useAppStore.getState().aiConsentAt));
-    if (owner.token !== token || !canSend()) return;
-    const lock = command.type === "kill" ? stopInFlight : actionInFlight;
+    // Nothing else is sent (or sent again) while a Stop is on its way.
+    let heldByStop = false;
+    const maySend = () => {
+      heldByStop = !stopping && stopInFlight.current;
+      return canSend() && !heldByStop;
+    };
+    // The Stop question may have been open while the access token was refreshed.
+    const bearer = stopping ? owner.token : token;
+    if (!bearer || owner.token !== bearer || !canSend()) {
+      if (stopping) stopFailed(owner, t("companion.stopNotSent"));
+      return;
+    }
+    const lock = stopping ? stopInFlight : actionInFlight;
     lock.current = true;
-    if (command.type === "kill") setKillBusy(true);
+    if (stopping) setKillBusy(true);
     if (command.type === "steer") {
       setSteerBusy(true);
       setSteerMsg(null);
@@ -585,16 +606,17 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       ? trackedCommand(command, turn.current, failedSteer.current) : null;
     const order = ++lastOrder.current;
     // Listed before sending: the receipt may be polled before the answer arrives.
-    if (tracked) awaiting.current.set(tracked.commandId, { command: tracked, order });
+    const sent = tracked && { command: tracked, order, answered: false };
+    if (sent) awaiting.current.set(sent.command.commandId, sent);
     if (command.type === "steer") {
       failedSteer.current = null;
       shownOrder.current = order;
     }
-    const answered = () => tracked !== null && !awaiting.current.has(tracked.commandId);
+    const answered = () => sent?.answered === true;
     try {
       const outcome = await withOfflineFallback((opts) => {
-        if (!canSend()) throw new Error("Command no longer available");
-        return api.sendRelayCommand(token, sessionId, tracked ?? command, { ...opts, canReplayAfterRefresh: canSend });
+        if (!maySend()) throw new Error("Command no longer available");
+        return api.sendRelayCommand(bearer, sessionId, tracked ?? command, { ...opts, canReplayAfterRefresh: maySend });
       });
       if (!outcome.ran || !valid()) return;
       if (outcome.result?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
@@ -641,7 +663,15 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         if (status !== 0 && status < 500) awaiting.current.delete(tracked.commandId);
         else if (tracked.type === "steer" && (status === 0 || status === 503)) failedSteer.current = { command: tracked, at: Date.now() };
       }
-      const notify = canSend();
+      // Held back by a Stop: nothing was lost, the words and the question are still there.
+      const notify = canSend() && !heldByStop;
+      if (stopping && !notify) {
+        // Left, switched off or access lost meanwhile. Without an answer it may still have arrived.
+        const status = e instanceof ApiError ? e.status : null;
+        if (valid() && (status === 403 || status === 404)) commandError(e);
+        stopFailed(owner, t(status === 0 || (status ?? 0) >= 500 ? "companion.commandUnknown" : "companion.stopNotSent"));
+        return;
+      }
       // A vetoed refresh can surface the original 401. A real denial still
       // retires private data even if the originating draft or visit changed.
       if (!notify && !(valid() && e instanceof ApiError && [403, 404].includes(e.status))) return;
@@ -680,8 +710,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     const owner = getAuthSessionSnapshot();
     Alert.alert(t("companion.killTitle"), t("companion.killBody"), [
       { text: t("common.cancel"), style: "cancel" },
-      { text: t("companion.kill"), style: "destructive", onPress: () => current() && started === visit.current && isAuthSessionCurrent(owner)
-        ? dispatch(killCommand()) : undefined },
+      { text: t("companion.kill"), style: "destructive", onPress: () => isAuthSessionCurrent(owner)
+        ? dispatch(killCommand(), started) : undefined },
     ]);
   };
 
@@ -850,7 +880,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
           value={draft.text}
           onChange={edit}
           onSend={sendSteer}
-          busy={steerBusy || awaitingTurn}
+          busy={steerBusy || awaitingTurn || killBusy}
           feedback={steerMsg ?? (awaitingTurn ? t("companion.receipt.waiting") : null)}
           tone={(steerMsg === null && awaitingTurn ? "textMuted" : receiptTone) ?? undefined}
         />

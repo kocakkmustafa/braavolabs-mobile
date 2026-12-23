@@ -882,6 +882,7 @@ const ptBR: Record<string, string> = {
   "oauth.network": "Não foi possível acessar o serviço de autenticação — verifique sua conexão.",
   "oauth.failed": "Falha ao entrar — tente novamente.",
   "companion.commandUnknown": "O resultado é desconhecido. Verifique a sessão local antes de tentar novamente.",
+  "companion.stopNotSent": "A parada não foi enviada. Abra a sessão e tente de novo.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Enviado ao computador, aguardando resposta. Ainda não confirmado.",
   "companion.receipt.duplicate": "Já tinha sido enviado ao computador. Não foi enviado uma segunda vez.",

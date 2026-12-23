@@ -471,6 +471,146 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(bodies().map(b => b.type)).toEqual(["kill"]);
   });
 
+  const stopButton = (f: Fixture) => f.rerender().find(n => n.props?.accessibilityLabel === t("companion.kill"))!;
+  /** Opens the Stop question; the returned function answers it with Stop. */
+  const askStop = (f: Fixture) => {
+    stopButton(f).props.onPress();
+    const confirm = f.alert.mock.calls.at(-1)![2].find((b: { style: string }) => b.style === "destructive").onPress as () => Promise<void>;
+    f.alert.mockClear();
+    return confirm;
+  };
+  const held = () => {
+    let settle!: { resolve: (value: unknown) => void; reject: (error: unknown) => void };
+    fetcher.mockImplementationOnce(() => new Promise((resolve, reject) => { settle = { resolve, reject }; }));
+    return { resolve: (value: unknown) => settle.resolve(value), reject: (error: unknown) => settle.reject(error) };
+  };
+  const failPoll = async (f: Fixture) => {
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await f.load();
+  };
+  const answer = (status: number) => ({ ok: false, status, json: async () => ({}) });
+  const alerts = (f: Fixture) => f.alert.mock.calls.map(c => c[1]);
+
+  describe.each([true, false])("a Stop is never lost without a word (receipts %s)", receipts => {
+    it.each(["timeout", "503"])("a poll fails while it is on its way, then %s: stays busy, then says so", async failure => {
+      const f = await live([], receipts);
+      const confirm = askStop(f), reply = held(), pending = confirm();
+      await failPoll(f);
+      expect(stopButton(f).props.accessibilityState).toEqual({ busy: true, disabled: true });
+      if (failure === "503") reply.resolve(answer(503));
+      else reply.reject(new TypeError("synthetic disconnect"));
+      await pending;
+      expect(alerts(f)).toEqual([failure === "503" ? errorMessage({ status: 503 }) : t("companion.commandUnknown")]);
+      expect(stopButton(f).props.accessibilityState).toEqual({ busy: false, disabled: false });
+    });
+
+    it("a poll fails while it is on its way, then 401: it is sent again after the refresh", async () => {
+      const f = await live([], receipts);
+      setAuthSessionAccessor(() => ({ ...f.session }));
+      const confirm = askStop(f), reply = held(), pending = confirm();
+      await failPoll(f);
+      setApiRefreshHook(async () => f.session.token = "rotated");
+      fetcher.mockResolvedValueOnce(ok({ success: true }));
+      reply.resolve(answer(401));
+      await pending;
+      expect(bodies().map(b => b.type)).toEqual(["kill", "kill"]);
+      expect(f.alert).not.toHaveBeenCalled();
+      expect(shown(f)).toBe(t("companion.commandRequested"));
+    });
+
+    it.each(["left the screen", "closed the screen", "lost access"])("says so when the person %s meanwhile", async change => {
+      const f = await live([], receipts);
+      const confirm = askStop(f), reply = held(), pending = confirm();
+      if (change === "left the screen") f.navigation.blur();
+      if (change === "closed the screen") f.unmount();
+      if (change === "lost access") {
+        fetcher.mockResolvedValueOnce(answer(404));
+        await f.load();
+      }
+      reply.reject(new TypeError("synthetic disconnect"));
+      await pending;
+      expect(alerts(f)).toEqual([t("companion.commandUnknown")]);
+    });
+
+    it("says that it was not sent when leaving kept it from being repeated after a refresh", async () => {
+      const f = await live([], receipts);
+      setAuthSessionAccessor(() => ({ ...f.session }));
+      const confirm = askStop(f), reply = held(), pending = confirm();
+      setApiRefreshHook(async () => { f.navigation.blur(); return f.session.token = "rotated"; });
+      reply.resolve(answer(401));
+      await pending;
+      expect(bodies()).toHaveLength(1);
+      expect(alerts(f)).toEqual([t("companion.stopNotSent")]);
+    });
+
+    it("says that it was not sent when the question is answered after leaving, and nothing after sign-out", async () => {
+      const f = await live([], receipts);
+      const confirm = askStop(f);
+      f.navigation.blur();
+      await confirm();
+      expect(alerts(f)).toEqual([t("companion.stopNotSent")]);
+      f.session.generation++;
+      await confirm();
+      expect(f.alert).toHaveBeenCalledOnce();
+      expect(bodies()).toEqual([]);
+    });
+
+    it("sends a Stop confirmed after the access token was refreshed, with the new one", async () => {
+      const f = await live([], receipts);
+      const confirm = askStop(f);
+      f.session.token = "rotated";
+      fetcher.mockResolvedValueOnce(ok({ success: true }));
+      await confirm();
+      expect(bodies().map(b => b.type)).toEqual(["kill"]);
+      expect(JSON.stringify(fetcher.mock.calls.at(-1)![1].headers)).toContain("rotated");
+    });
+
+    it("says nothing about a failed Stop once the session is over", async () => {
+      const f = await live([], receipts);
+      const confirm = askStop(f), reply = held(), pending = confirm();
+      await page(f, [], true);
+      reply.reject(new TypeError("synthetic disconnect"));
+      await pending;
+      expect(f.alert).not.toHaveBeenCalled();
+    });
+
+    it("sends neither a message nor a decision while it is on its way, then both again", async () => {
+      const f = await live([signal({ type: "approval-request", actionId: "a1", dialogText: "Synthetic" })], receipts);
+      composer(f)!.onChange("go");
+      const confirm = askStop(f), reply = held(), pending = confirm();
+      const row = () => f.rerender().find(n => n.type === "EventRow")!.props;
+      expect(composer(f)!.busy).toBe(true);
+      await composer(f)!.onSend();
+      await row().onDecide("a1", true);
+      await row().onDecide("a1", false);
+      expect(bodies().map(b => b.type)).toEqual(["kill"]);
+      expect(composer(f)!.value).toBe("go");
+      reply.resolve(ok({ success: true }));
+      await pending;
+      expect(composer(f)!.busy).toBe(false);
+      fetcher.mockResolvedValue(ok({ success: true }));
+      await row().onDecide("a1", true);
+      await composer(f)!.onSend();
+      expect(bodies().map(b => b.type)).toEqual(["kill", "approve", "steer"]);
+    });
+
+    it("does not repeat an older message after a refresh while it is on its way, and keeps the words", async () => {
+      const f = await live([], receipts);
+      setAuthSessionAccessor(() => ({ ...f.session }));
+      composer(f)!.onChange("go");
+      const first = held(), sending = composer(f)!.onSend();
+      const confirm = askStop(f), reply = held(), pending = confirm();
+      setApiRefreshHook(async () => f.session.token = "rotated");
+      first.resolve(answer(401));
+      await sending;
+      expect(bodies().map(b => b.type)).toEqual(["steer", "kill"]);
+      reply.resolve(ok({ success: true }));
+      await pending;
+      expect(composer(f)!.value).toBe("go");
+      expect(shown(f)).toBe(t("companion.commandRequested"));
+    });
+  });
+
   it("does not track commands for a daemon chat, which sends no receipts", async () => {
     const f = fixture("companion", { receipts: true });
     vi.mocked(api.listRelaySessions).mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", label: "Braavo chat · mac", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });

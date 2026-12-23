@@ -882,6 +882,7 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "릴레이가 요청을 수락했습니다. 로컬 결과는 아직 확인되지 않았습니다.",
   "companion.historyLimited": "최근 활동만 표시합니다(최대 500개 이벤트). 이전 이벤트는 여기에 표시되지 않습니다. 로컬 컴퓨터를 확인하세요.",
   "companion.commandUnknown": "결과를 알 수 없습니다. 다시 시도하기 전에 로컬 세션을 확인하세요.",
+  "companion.stopNotSent": "중지를 보내지 못했습니다. 세션을 열고 다시 시도하세요.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "컴퓨터로 보냈으며 응답을 기다리는 중입니다. 아직 확인되지 않았습니다.",
   "companion.receipt.duplicate": "이미 컴퓨터로 보낸 내용입니다. 두 번 보내지 않았습니다.",
