@@ -30,12 +30,12 @@ describe("a sleeping computer (MOB-05)", () => {
       expect(computerAsleepSince(r)).toBeNull();
   });
 
-  const line = (r: RunDetail) => (RunHostLine({ run: r, computerLive: true }) as unknown as { props: { accessibilityLabel: string; children: unknown[] } }).props;
+  const line = (r: RunDetail) => (RunHostLine({ run: r, computerLive: true }) as unknown as { props: { accessibilityLabel: string; children: string } }).props;
   it.each(SUPPORTED_LOCALES)("%s: the host line says it with the time, on screen and to a screen reader", (locale) => {
     setLocale(locale, { persist: false });
     const time = new Date(since).toLocaleString(locale);
     const props = line(run());
-    expect(props.children.join("")).toContain(time);
+    expect(props.children).toContain(time);
     expect(props.accessibilityLabel).toContain(time);
     expect(props.accessibilityLabel).not.toContain("{time}");
   });

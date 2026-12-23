@@ -3312,7 +3312,7 @@ const DE: Dict = {
   "launch.hostComputer": "Dein Computer",
   "launch.hostServer": "Cloud-Server",
   "launch.hostUnknown": "Unbekannt (nicht gemeldet)",
-  "launch.hostAsleep": "Dein Computer ist im Ruhezustand seit: {time}. Er arbeitet gerade nicht an diesem Schritt.",
+  "launch.hostAsleep": "Dein Computer ist in den Ruhezustand gegangen: {time}. Er arbeitet gerade nicht an diesem Schritt.",
   "launch.stopTitle": "Ausgabenlimit erreicht",
   "launch.stopBody": "Dieser Lauf wurde gestoppt, weil ein Ausgabenlimit erreicht wurde.",
   "launch.stopNoAction": "Für dieses Limit wird keine Möglichkeit zum Fortfahren angeboten.",

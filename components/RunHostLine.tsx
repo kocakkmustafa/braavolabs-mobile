@@ -15,9 +15,10 @@ export function RunHostLine({ run, computerLive }: { run: RunDetail | null | und
   const asleep = computerAsleepSince(run);
   const host = hostLabelKey(run, computerLive);
   const value = asleep ? t("launch.hostAsleep", { time: new Date(asleep).toLocaleString(locale) }) : t(host === "computer" ? "launch.hostComputer" : host === "server" ? "launch.hostServer" : "launch.hostUnknown");
+  const line = asleep ? value : `${t("launch.hostLabel")}: ${value}`;
   return (
-    <Text accessibilityLabel={`${t("launch.hostLabel")}: ${value}`} style={{ color: host === "unknown" ? colors.textMuted : colors.textPrimary, marginBottom: 12 }}>
-      {t("launch.hostLabel")}: {value}
+    <Text accessibilityLabel={line} style={{ color: host === "unknown" ? colors.textMuted : colors.textPrimary, marginBottom: 12 }}>
+      {line}
     </Text>
   );
 }

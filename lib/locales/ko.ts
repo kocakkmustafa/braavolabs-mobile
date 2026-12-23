@@ -46,7 +46,7 @@ const messages: Record<string, string> = {
   "launch.hostComputer": "내 컴퓨터",
   "launch.hostServer": "클라우드 서버",
   "launch.hostUnknown": "알 수 없음(보고되지 않음)",
-  "launch.hostAsleep": "컴퓨터가 잠자기 상태가 되었습니다: {time}. 지금은 이 단계를 작업하고 있지 않습니다.",
+  "launch.hostAsleep": "컴퓨터가 절전 모드로 전환되었습니다: {time}. 지금은 이 단계를 작업하고 있지 않습니다.",
   "launch.stopTitle": "지출 한도에 도달했습니다",
   "launch.stopBody": "지출 한도에 도달하여 이 실행이 중지되었습니다.",
   "launch.stopNoAction": "이 한도에 대해서는 계속할 방법이 제공되지 않습니다.",
