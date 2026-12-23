@@ -21,8 +21,8 @@ import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
 import { acknowledgedRunId, launchBlockKey, parseBudgetInput } from "../../lib/templateLaunch";
 import { LaunchBudgetField } from "../../components/LaunchBudgetField";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
-import { approveOffer, buildOffer, checkApproval, limitChanged, parseQuoteReply, type Offer } from "../../lib/runCostConsent";
-import { runCostCopy } from "../../lib/runCostConsentCopy";
+import { consentUnsupportedText } from "../../lib/runCostConsentCopy";
+import { confirmRunCost, refusedCostText, useRunCostConsent } from "../../lib/useRunCostConsent";
 import { DigestCard } from "../../components/DigestCard";
 import { RunCostConsentSheet } from "../../components/RunCostConsentSheet";
 import { createSequence, detailFailure, detailView, showStaleNotice } from "../../lib/loadState";
@@ -330,22 +330,9 @@ function WorkflowDetail({ id }: { id: string }) {
   const [owner] = useState(getAuthSessionSnapshot);
   const triggerInFlight = useRef(false);
   // MAL-02: the cost offer awaiting the person's answer (flag RUN_COST_CONSENT_PHONE, OFF).
-  const [costOffer, setCostOffer] = useState<Offer | null>(null);
+  const { askCost, sheet: costSheet } = useRunCostConsent(owner, navigation);
   // MOB-06 b: optional per-launch job budget text (USD); parsed strictly when Run is pressed.
   const [budgetText, setBudgetText] = useState("");
-  const costAnswer = useRef<((ok: boolean) => void) | null>(null);
-  const askCost = (offer: Offer) => new Promise<boolean>((resolve) => {
-    costAnswer.current?.(false);
-    costAnswer.current = resolve;
-    setCostOffer(offer);
-  });
-  const answerCost = (ok: boolean) => {
-    const resolve = costAnswer.current;
-    costAnswer.current = null;
-    setCostOffer(null);
-    resolve?.(ok);
-  };
-  useEffect(() => () => { costAnswer.current?.(false); costAnswer.current = null; }, []);
   const runBlockKey = pipeline && pipeline.id === id && pipeline.companyId
     ? getCompanyRunBlockKey(pipeline.company?.status)
     : "workflowDetail.companyUnavailable";
@@ -444,21 +431,15 @@ function WorkflowDetail({ id }: { id: string }) {
             setFeedback(t(blockKey));
             return null;
           }
-          let costConsent: { quoteId: string; upperBoundUsd: string | null } | undefined;
-          let shown: Offer | null = null;
-          if (RUN_COST_CONSENT_PHONE) {
-            // MAL-02: read the limit, show it, and send only the person's exact approval of what was shown.
-            const reply = parseQuoteReply(await api.costQuote(sendToken, id, { ...opts, canReplayAfterRefresh: eligible, budget }), id);
-            if (!eligible()) return null;
-            if (!reply) { setFeedback(runCostCopy("unreadable")); return null; }
-            shown = buildOffer(reply.quote, Date.now());
-            if (!(await askCost(shown))) return null;
-            const approval = approveOffer(shown);
-            if (!eligible()) return null;
-            const check = checkApproval(approval, shown, id, Date.now());
-            if (check !== "ok") { setFeedback(runCostCopy("expired")); return null; }
-            costConsent = approval.consent;
+          // MAL-02: read the limit, show it, and send only the person's exact approval of what was shown.
+          const cost = RUN_COST_CONSENT_PHONE
+            ? await confirmRunCost(askCost, { token: sendToken, pipelineId: id, eligible, opts, budget })
+            : null;
+          if (cost && !cost.consent) {
+            if (cost.text) setFeedback(cost.text);
+            return null;
           }
+          const costConsent = cost?.consent;
           const sendToken2 = useAppStore.getState().token;
           if (!sendToken2 || !eligible()) return null;
           let run;
@@ -466,14 +447,10 @@ function WorkflowDetail({ id }: { id: string }) {
             run = await api.triggerRun(sendToken2, id, undefined, { ...opts, canReplayAfterRefresh: eligible, costConsent, budget });
           } catch (e) {
             // A refused start is never resent on its own. If the limit moved, say so; the person starts again and sees the new limit.
-            if (costConsent && shown && e instanceof ApiError && (e.status === 409 || e.status === 400)) {
-              const again = await api.costQuote(sendToken2, id, { ...opts, canReplayAfterRefresh: eligible, budget }).then((r) => parseQuoteReply(r, id), () => null);
-              if (!eligible()) return null;
-              const verdict = limitChanged(shown.quote, again?.quote ?? null);
-              if (verdict === "changed") { setFeedback(runCostCopy("changed")); return null; }
-              if (verdict === "unreadable") { setFeedback(runCostCopy("unreadable")); return null; }
-            }
-            throw e;
+            const text = cost ? await refusedCostText(e, cost.quote, { token: sendToken2, pipelineId: id, eligible, opts, budget }) : null;
+            if (!text) throw e;
+            if (eligible()) setFeedback(text);
+            return null;
           }
           // Mirror the run deep-link ID contract in notifications.ts. A missing
           // acknowledgement after POST is an error, never an invitation to retry.
@@ -491,9 +468,9 @@ function WorkflowDetail({ id }: { id: string }) {
     } catch (e) {
       if (!eligible()) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setFeedback(e instanceof ApiError && e.status === 409
+      setFeedback(consentUnsupportedText(e) ?? (e instanceof ApiError && e.status === 409
         ? t("workflowDetail.companyConflict")
-        : errorMessage(e, t("workflowDetail.runFailed")));
+        : errorMessage(e, t("workflowDetail.runFailed"))));
     } finally {
       triggerInFlight.current = false;
       if (activeVisit.current) setRunning(false);
@@ -507,7 +484,7 @@ function WorkflowDetail({ id }: { id: string }) {
         title={pipeline?.name ?? t("workflowDetail.fallbackTitle")}
       />
 
-      <RunCostConsentSheet offer={costOffer} onApprove={() => answerCost(true)} onCancel={() => answerCost(false)} />
+      <RunCostConsentSheet {...costSheet} />
       {/* The edge-to-edge window does not get shorter for the keyboard on Android; iOS stays as it was. */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
       <ScrollView

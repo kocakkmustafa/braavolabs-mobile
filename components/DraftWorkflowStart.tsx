@@ -7,8 +7,8 @@ import { draftRunInput } from "../lib/draftAuthority";
 import { claimDraftStart, draftStartState, settleDraftStart, useDraftStartState } from "../lib/draftStart";
 import { errorMessage, useT } from "../lib/i18n";
 import { withOfflineFallback } from "../lib/offlineFallback";
-import { approveOffer, buildOffer, checkApproval, parseQuoteReply, type Offer } from "../lib/runCostConsent";
-import { runCostCopy } from "../lib/runCostConsentCopy";
+import { consentUnsupportedText } from "../lib/runCostConsentCopy";
+import { confirmRunCost, useRunCostConsent } from "../lib/useRunCostConsent";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { acknowledgedRunId, launchBlockKey } from "../lib/templateLaunch";
 import { useAndroidKeyboard } from "../lib/useAndroidKeyboard";
@@ -43,8 +43,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   const [owner] = useState(getAuthSessionSnapshot);
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [offer, setOffer] = useState<Offer | null>(null);
-  const answer = useRef<((ok: boolean) => void) | null>(null);
+  const { askCost, sheet: costSheet } = useRunCostConsent(owner, navigation);
   // One visit: leaving the screen retires every open choice and every late reply.
   const visit = useRef(0);
   /** The list is being read. A start has its own latch in lib/draftStart.ts, shared by every instance of this control. */
@@ -61,22 +60,11 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   const shownText = useRef(text);
   useLayoutEffect(() => { shownText.current = text; }, [text]);
 
-  const answerOffer = (ok: boolean) => {
-    const resolve = answer.current;
-    answer.current = null;
-    setOffer(null);
-    resolve?.(ok);
-  };
   useLayoutEffect(() => {
-    const retire = () => {
-      visit.current++;
-      answer.current?.(false);
-      answer.current = null;
-    };
+    const retire = () => { visit.current++; };
     mounted.current = true;
     const off = navigation.addListener("blur", () => {
       retire();
-      setOffer(null);
       setFeedback(null);
       setStage({ kind: "idle" });
     });
@@ -155,24 +143,12 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
             // MAL-02: show the limit and send only the exact approval of what was shown, as the workflow screen does.
             const quoteToken = useAppStore.getState().token;
             if (!quoteToken) return null;
-            const reply = parseQuoteReply(await api.costQuote(quoteToken, row.id, { ...opts, canReplayAfterRefresh: eligible }), row.id);
-            if (!eligible()) return null;
-            if (!reply) {
-              setFeedback(runCostCopy("unreadable"));
+            const cost = await confirmRunCost(askCost, { token: quoteToken, pipelineId: row.id, eligible, opts });
+            if (!cost.consent) {
+              if (cost.text) setFeedback(cost.text);
               return null;
             }
-            const shown = buildOffer(reply.quote, Date.now());
-            const approved = await new Promise<boolean>(resolve => {
-              answer.current = resolve;
-              setOffer(shown);
-            });
-            if (!approved || !eligible()) return null;
-            const approval = approveOffer(shown);
-            if (checkApproval(approval, shown, row.id, Date.now()) !== "ok") {
-              setFeedback(runCostCopy("expired"));
-              return null;
-            }
-            costConsent = approval.consent;
+            costConsent = cost.consent;
           }
           const sendToken = useAppStore.getState().token;
           if (!sendToken || !eligible()) return null;
@@ -192,9 +168,9 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
       if (sent && !refused) {
         unconfirmed = true;
       } else if (here(ticket)) {
-        setFeedback(refused && e.status === 409 && !RUN_COST_CONSENT_PHONE
+        setFeedback(consentUnsupportedText(e) ?? (refused && e.status === 409 && !RUN_COST_CONSENT_PHONE
           ? t("workflowDetail.companyConflict")
-          : errorMessage(e, t("workflows.startRunFailed")));
+          : errorMessage(e, t("workflows.startRunFailed"))));
       }
     } finally {
       settleDraftStart(owner.generation, runId ? "acknowledged" : unconfirmed ? "unconfirmed" : sent ? "refused" : "not-sent");
@@ -225,7 +201,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   ));
   const content = (
     <>
-      <RunCostConsentSheet offer={offer} onApprove={() => answerOffer(true)} onCancel={() => answerOffer(false)} />
+      <RunCostConsentSheet {...costSheet} />
       {feedback !== null && <Text accessibilityRole="alert" style={{ color: colors.warning }}>{feedback}</Text>}
       {(pending && stage.kind !== "starting") || stage.kind === "idle" || stage.kind === "loading" ? (
         <Pressable accessibilityRole="button" disabled={pending || stage.kind === "loading"} onPress={() => void open()} style={link}>

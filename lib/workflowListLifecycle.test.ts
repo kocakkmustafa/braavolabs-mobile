@@ -8,6 +8,7 @@ import { api as realApi, ApiError, OfflineBlockedError, setApiRefreshHook, setOf
 import { getCompanyRunBlockKey } from "./companyLifecycle";
 import { acknowledgedRunId, launchBlockKey } from "./templateLaunch";
 import { withOfflineFallback } from "./offlineFallback";
+import { consentUnsupportedText } from "./runCostConsentCopy";
 
 const native = vi.hoisted(() => ({ alert: vi.fn() }));
 vi.mock("react-native", () => ({
@@ -78,6 +79,9 @@ function fixture(status: unknown = "ACTIVE", opts: {
   };
   const fallback = vi.fn(withOfflineFallback);
   const render = runInNewContext(compiled + "\nWorkflowsScreen;", {
+    // Flag OFF here; the approval itself runs with the real hook in lib/runCostConsentScreens.ui.test.ts.
+    RUN_COST_CONSENT_PHONE: false, RunCostConsentSheet: "RunCostConsentSheet", consentUnsupportedText,
+    useRunCostConsent: () => ({ askCost: async () => false, sheet: { offer: null } }),
     exports: {}, Fragment: "Fragment", ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) =>
       ({ type, props: props ?? {}, children }),

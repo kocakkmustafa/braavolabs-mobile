@@ -9,6 +9,7 @@ import { withOfflineFallback } from "./offlineFallback";
 import { getCompanyRunBlockKey } from "./companyLifecycle";
 import { acknowledgedRunId, launchBlockKey, parseBudgetInput } from "./templateLaunch";
 import { createSequence, detailFailure, detailView, showStaleNotice } from "./loadState";
+import { consentUnsupportedText } from "./runCostConsentCopy";
 
 const native = vi.hoisted(() => ({ alert: vi.fn() }));
 vi.mock("react-native", () => ({ Alert: { alert: native.alert }, I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() }, Platform: { OS: "ios" } }));
@@ -60,8 +61,8 @@ function fixture(status: unknown, opts: { locale?: Locale; consent?: string | nu
   const fallback = vi.fn(withOfflineFallback<unknown>);
   const render = runInNewContext(`${compiled}\nWorkflowDetail;`, {
     exports: {}, performance, Platform: { OS: "android" }, useRevealAboveKeyboard: () => ({ section: {} }), setTimeout: vi.fn(), Fragment: "Fragment", RUN_COST_CONSENT_PHONE: false, RunCostConsentSheet: "RunCostConsentSheet", LaunchBudgetField: "LaunchBudgetField", parseBudgetInput,
-    approveOffer: () => null, buildOffer: () => null, checkApproval: () => "mismatch", limitChanged: () => "same", parseQuoteReply: () => null,
-    runCostCopy: (k: string) => k, ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey, createSequence, detailFailure, detailView, showStaleNotice,
+    // Flag OFF here; the approval itself runs with the real hook in lib/runCostConsentScreens.ui.test.ts.
+    useRunCostConsent: () => ({ askCost: async () => false, sheet: { offer: null } }), consentUnsupportedText, ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey, createSequence, detailFailure, detailView, showStaleNotice,
     useRef: (v: unknown) => refs[refIndex++] ??= { current: v },
     useNavigation: () => navigation,
     useMemo: (factory: () => unknown, deps: unknown[]) => {
