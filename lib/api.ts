@@ -1074,6 +1074,8 @@ export interface RunDetail {
   costAttribution?: unknown;
   executionHost?: "server" | "unknown" | "computer";
   executionAssignment?: unknown;
+  executorState?: unknown;
+  executorSettlement?: unknown;
   workSessionUsage?: unknown;
   id: string;
   status: string;
