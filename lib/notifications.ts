@@ -1,4 +1,5 @@
 import { APPROVAL_PUSH_DETAIL } from "./approvalTarget";
+import { externalAutomationEnabled } from "./externalAutomation";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
 import { listenIOSPairing } from "./iosPairing";
@@ -389,7 +390,8 @@ export function resolveNotificationRoute(
       return APPROVAL_PUSH_DETAIL && data.v === 1 && id ? `/approval/${id}` : "/(tabs)/approvals";
     }
     case "risk":
-      return "/risks";
+      // MOB-14: a connected automation went silent; the list shows which one.
+      return data.stopType === "automation_silent" && externalAutomationEnabled() ? "/settings/automations" : "/risks";
     case "draft":
       return "/drafts";
     case "run": {
