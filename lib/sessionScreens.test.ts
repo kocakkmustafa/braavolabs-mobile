@@ -100,6 +100,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     Constants: { expoConfig: { version: "1.0.4" } },
     api: client.api, ApiError: client.ApiError, OfflineBlockedError: client.OfflineBlockedError,
     MEMBER_PROVIDER_KEYS: false,
+    scopeStopEnabled: () => false,
     SessionChangedError: client.SessionChangedError, isCanonicalPaidPlan: client.isCanonicalPaidPlan,
     chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, ...askCompany, initials,
     ...Object.fromEntries(["DrawerHost", "KeyboardAvoidingView", "BackHeader", "View", "Text", "BrandMascot", "ScrollView",
