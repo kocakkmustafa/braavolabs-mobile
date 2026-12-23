@@ -163,7 +163,7 @@ type PendingPurchase = {
  */
 let pendingPurchase: PendingPurchase | null = null;
 
-function acquireIapOperation(operation: "purchase" | "restore"): void {
+export function acquireIapOperation(operation: "purchase" | "restore"): void {
   const previous = activeIapOperation;
   if (typeof previous === "string") {
     throw new Error("An IAP operation is already in progress");
@@ -173,7 +173,7 @@ function acquireIapOperation(operation: "purchase" | "restore"): void {
   previous?.abort();
 }
 
-function releaseIapOperation(operation: IapOperation): void {
+export function releaseIapOperation(operation: IapOperation): void {
   if (activeIapOperation === operation) activeIapOperation = null;
 }
 
@@ -246,7 +246,7 @@ function resolvePending(request: PendingPurchase, result: PurchaseResult): void 
   maybeReleasePurchaseOperation(request);
 }
 
-function isIapVerifyResponse(value: unknown): value is IapVerifyResponse {
+export function isIapVerifyResponse(value: unknown): value is IapVerifyResponse {
   if (!value || typeof value !== "object") return false;
   const response = value as Record<string, unknown>;
   const effectiveTier = response.effectiveTier;

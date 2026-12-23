@@ -41,6 +41,8 @@ import { Skeleton } from "../../components/Skeleton";
 import { radii } from "../../lib/theme";
 import { useT } from "../../lib/i18n";
 import { plansEmptyState } from "../../lib/plansView";
+import { teamSeatsEnabled } from "../../lib/teamSeats";
+import { TeamSeatsCard } from "../../components/TeamSeatsCard";
 
 // ─── Tier feature bullet ─────────────────────────────────────────────────────
 function FeatureBullet({ label }: { label: string }) {
@@ -262,6 +264,9 @@ export default function PlansScreen() {
   const { loadingId, restoring, feedback } = operationState.owner === sessionGeneration
     ? operationState
     : { loadingId: null, restoring: false, feedback: null };
+  // EK4-04: a seat purchase and the buttons of this screen share one native sheet.
+  const seatsShown = teamSeatsEnabled(Platform.OS);
+  const [seatsBusy, setSeatsBusy] = useState(false);
   const navigation = useNavigation();
   const mounted = useRef(true);
   const [visit, setVisit] = useState(0);
@@ -428,7 +433,7 @@ export default function PlansScreen() {
     }
   };
 
-  const restoreDisabled = restoring || loadingId !== null || status !== "READY";
+  const restoreDisabled = seatsBusy || restoring || loadingId !== null || status !== "READY";
   const priceSummary =
     status === "READY" ? authoritativePriceSummary(packages) : null;
   const view = plansEmptyState({
@@ -608,10 +613,19 @@ export default function PlansScreen() {
               key={pkg.identifier}
               pkg={pkg}
               loading={loadingId === pkg.identifier}
-              disabled={restoring || loadingId !== null}
+              disabled={seatsBusy || restoring || loadingId !== null}
               onPress={() => onPurchase(pkg)}
             />
           ))}
+
+        {seatsShown && (
+          <TeamSeatsCard
+            key={sessionGeneration}
+            otherOperation={restoring || loadingId !== null}
+            onBusy={setSeatsBusy}
+            isCurrentVisit={isCurrentVisit}
+          />
+        )}
 
         {/* ── Feature matrix note ─────────────────────────────────── */}
         {status === "READY" && packages.length > 0 && (
