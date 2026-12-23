@@ -7,6 +7,9 @@ import { executionCopy } from "../../lib/executionResultCopy";
 import { lookUpDecision, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
 import { ApprovalCard } from "../(tabs)/approvals";
+import { externalControlView } from "../../lib/externalAutomation";
+import { externalCopy } from "../../lib/externalAutomationCopy";
+import { decisionKey, useDecision } from "../../lib/externalDecisionState";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
 import { APPROVAL_PUSH_DETAIL, matchesApprovalTap, validTarget } from "../../lib/approvalTarget";
@@ -23,6 +26,8 @@ import type { GrantReview as Review } from "../../lib/computerReview";
 import { commandReviewCopy } from "../../lib/commandReviewCopy";
 import { CommandReview } from "../../components/CommandReview";
 import { ComputerReview } from "../../components/ComputerReview";
+import { ComputerClick } from "../../components/ComputerClick";
+import type { ComputerClick as Click } from "../../lib/computerClick";
 
 export default function ApprovalRoute() {
   const { id, tap } = useLocalSearchParams();
@@ -65,6 +70,11 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const [site, setSite] = useState<SitePermission | null>(null);
   // BIL-02 e, EK2-04: what the computer will type, press, scroll or run, to read before the yes.
   const [computer, setComputer] = useState<Review | null>(null);
+  // BIL-05: where it will click. `picture` holds whether its picture is on the screen now.
+  const [click, setClick] = useState<Click | null>(null);
+  const [picture] = useState(() => ({ shown: false }));
+  const [canApprove, setCanApprove] = useState(false);
+  const onPicture = useCallback((shown: boolean) => { picture.shown = shown; setCanApprove(shown); }, [picture]);
   const [execution, setExecution] = useState<{ result: ExecutionResult | "loading"; check(): void } | null>(null);
   const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
   useFocusEffect(useCallback(() => {
@@ -85,6 +95,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setExecutesOnce(false);
       setSite(null);
       setComputer(null);
+      setClick(null);
+      onPicture(false);
       setExecution(null);
       clearTimeout(expiry);
       clearTimeout(renewal);
@@ -158,6 +170,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             return revoke();
           }
           setComputer(review.computer ?? null);
+          setClick(review.click ?? null);
           setChange(review.text);
           // OFF by default. Asked here, not at Stop: a host end revokes the delivery.
           void holdStop(review.delivery, owner, phone);
@@ -168,6 +181,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
                 pin?.tap === tap && pin.binding === review.binding && Date.now() < review.expiresAtMs;
               if (sending || !eligible() || !pin || pin.rejected) return;
+              // No yes to a click whose picture is not on the screen. A no is always possible.
+              if (choice === "APPROVED" && review.click && !picture.shown) return;
               sending = true;
               pin.rejected = true;
               clearTimeout(renewal);
@@ -236,7 +251,12 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
     });
     if (AppState.currentState === "active") load();
     return () => { phone.signal.removeEventListener("abort", revoke); off(); sub.remove(); clear(); };
-  }, [id, owner, tap, phone, retry, navigation]));
+  }, [id, owner, tap, phone, retry, navigation, onPicture, picture]));
+
+  // MOB-14: a control decided on this screen says what became of it, or that it is on its way, once its card is gone.
+  const decision = useDecision(decisionKey(owner.generation, id));
+  const control = result === "missing" ? decision : null;
+  const settledControl = control?.k === "done" ? (control.r === "refused" ? null : control.r) : control?.k === "sending" || control?.k === "checking" ? "sending" : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -251,14 +271,18 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         ) : change !== null && computer ? <>
           {"command" in computer ? <CommandReview review={computer} /> : <ComputerReview review={computer} />}
           <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{change}</Text>
+        </> : change !== null && click ? <>
+          <ComputerClick click={click} onShown={onPicture} />
+          <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{change}</Text>
         </> : change !== null ? (
           <Text style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{change}</Text>
         ) : typeof result === "string" ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-            {t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
+            {settledControl ? externalCopy(settledControl) : t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
           </Text>
         ) : (
           <ApprovalCard approval={result} kind="open" showActions disabled={false}
+            externalView={externalControlView(result)} onExternalSettled={() => { if (isCurrentVisit()) setRetry(n => n + 1); }}
             onOpen={async () => {
               const card = visible.current;
               const current = () => !!card && card.current() && isCurrentVisit() && !getTabDecisions().settled.has(id);
@@ -272,8 +296,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             }} />
         )}
         {change !== null && action && <>
-          <Text style={{ color: colors.textPrimary }}>{computer ? ("command" in computer ? commandReviewCopy("notice") : computerReviewCopy("notice")) : site ? sitePermissionCopy(site) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
-          <Button variant="primary" onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
+          <Text style={{ color: colors.textPrimary }}>{computer ? ("command" in computer ? commandReviewCopy("notice") : computerReviewCopy("notice")) : click ? computerReviewCopy("clickNotice") : site ? sitePermissionCopy(site) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
+          <Button variant="primary" disabled={!!click && !canApprove} onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
         </>}
         {!outcome && inFlight?.state === "unknown" && (inFlight.looking

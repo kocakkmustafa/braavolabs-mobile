@@ -2,7 +2,9 @@ import { submitReview, type Choice, type PostWatch, type VerifiedFields } from "
 import type { AuthSessionSnapshot } from "./api";
 import { phoneMatches, verifyRecipient, type PhoneSession } from "./approvalRecipient";
 import { EXECUTION_TOOL, parseExecutionInput, type BoundEffect, type SignedDecision } from "./executionResult";
+import { CLICK_TOOL, parseComputerClick } from "./computerClick";
 import { parseGrantReview, splitReview } from "./computerReview";
+import { APPROVAL_FRAMES } from "./decisionQueueConfig";
 import { parseSitePermission, SITE_PERMISSION_TOOL } from "./sitePermission";
 
 type Reads = Parameters<typeof verifyRecipient>[2] & {
@@ -76,9 +78,13 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
   // A site permission (ONY-06 d) asked on the phone, on such a separate run too.
   const site = action.toolName === SITE_PERMISSION_TOOL && owner.tenantId && owner.userId ? parseSitePermission(action.input, {
     tenantId: owner.tenantId, userId: owner.userId, companyId: scope.companyId, approvalRunId: scope.runId }) : null;
-  if (!review && !effect && !site) return null;
+  // BIL-05: the point an agent wants to click. Only a build that can show its picture knows it.
+  const click = APPROVAL_FRAMES && action.toolName === CLICK_TOOL && data.surface === "desktop" ? parseComputerClick(action.input, {
+    approvalId: id, approvalRunId: scope.runId, pipelineId: scope.pipelineId, companyId: scope.companyId, actionId: f.actionId,
+    actionHash: String(f.actionHash), expiresAtMs: f.expiresAtMs }) : null;
+  if (!review && !effect && !site && !click) return null;
   // An execution grant names its relay session in the signed bytes too.
-  if (relay && effect && (action.input as Record<string, unknown>).relaySessionId !== data.relaySessionId) return null;
+  if (relay && (effect || click) && (action.input as Record<string, unknown>).relaySessionId !== data.relaySessionId) return null;
   const body = canonical({ v: 1, tenantId: f.tenantId, runId: f.runId, type: "SPEND", ...action });
   if (body.length > 16384 || f.actionHash !== "v1:" + await digest(body) || !live()) return null;
   // Local comparison only. No signature, receipt or execution authority.
@@ -93,10 +99,10 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
     companyId: scope.companyId, pipelineId: scope.pipelineId, runId: scope.runId,
     approvalId: id, actionId: f.actionId, toolName, amountUsd,
     // Shown in full above the details, with its invisible characters marked.
-    input: computer ? splitReview(input).grant : input,
+    input: computer ? splitReview(input).grant : click ? { ...input, windowTitle: undefined } : input,
   }, null, 2)
     .replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-  return { text, expiresAtMs: f.expiresAtMs, binding, effect, site, computer: computer && parseGrantReview(splitReview(input).review), fields: Object.freeze({ ...f }) as VerifiedFields,
+  return { text, expiresAtMs: f.expiresAtMs, binding, effect, site, click, computer: computer && parseGrantReview(splitReview(input).review), fields: Object.freeze({ ...f }) as VerifiedFields,
     relaySessionId: relay ? data.relaySessionId as string : null };
 }
 
@@ -104,7 +110,7 @@ export async function readPairedChange(...args: Parameters<typeof verifiedChange
   const original = await verifiedChange(...args);
   if (!original) return null;
   const [id, owner, , phone, current] = args;
-  const { text, expiresAtMs, binding, effect, site, computer, fields, relaySessionId } = original;
+  const { text, expiresAtMs, binding, effect, site, computer, click, fields, relaySessionId } = original;
   return {
     text, expiresAtMs, binding,
     // The effect the signed bytes bind (execution grant only), for the result read.
@@ -113,11 +119,13 @@ export async function readPairedChange(...args: Parameters<typeof verifiedChange
     site,
     // What the computer will type, press, scroll or run (readable execution grant only).
     computer,
+    // Where the computer will click. A yes needs its picture on the screen.
+    click,
     // The verified delivery binding, for the signed Stop record (AJS-08). Without
     // a relay session there is nothing to compare, so no Stop is held for it.
     // An execution grant hangs on its own approval run; the run that works is the
     // one its signed bytes name, and that is the one a person stops.
-    delivery: Object.freeze({ ...fields, relaySessionId, executingRunId: effect?.runId ?? null }),
+    delivery: Object.freeze({ ...fields, relaySessionId, executingRunId: effect?.runId ?? click?.runId ?? null }),
     decide(choice: Choice, visible: () => boolean, onReceipt?: (receipt: SignedDecision) => void, watch?: PostWatch) {
       const live = () => visible() && current() && Date.now() < expiresAtMs;
       return submitReview(id, choice, owner, phone, live, async () => {

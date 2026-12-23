@@ -4,6 +4,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { secureStorage } from "./secureStorage";
 import { api, ApiError, setApiRefreshHook, setAuthSessionAccessor, setOfflineModeAccessor, type AuthSessionSnapshot } from "./api";
 import type { ChatMessage } from "./chat";
+import { ACCOUNT_CLOSED } from "./closedAccount";
 import { configurePushOwnership, isPushOwnerRetired, pushSessionId, retirePushOwner } from "./pushOwnership";
 
 /**
@@ -261,7 +262,8 @@ setApiRefreshHook(async (requestedSession) => {
   } catch (error) {
     // A transport outage or server 5xx cannot revoke consent/private history.
     // A late A failure is equally unable to clear a newly authenticated B.
-    if (stillOwnsRefresh() && error instanceof ApiError && error.status === 401) {
+    if (stillOwnsRefresh() && error instanceof ApiError &&
+        (error.status === 401 || error.code === ACCOUNT_CLOSED)) {
       useAppStore.getState().clearAuth();
     }
     return null;

@@ -69,6 +69,11 @@ describe("the review", () => {
       expect(parseComputerReview(bad), JSON.stringify(bad)).toBeNull();
     }
   });
+  it("says whether the input stays in the background, and knows no other word for it", () => {
+    expect(parseComputerReview(review({ target: { ...target, background: true } }))?.target).toEqual({ ...target, background: true });
+    expect(parseComputerReview(review())?.target).not.toHaveProperty("background");
+    for (const background of [false, null, undefined, "true", 1]) expect(parseComputerReview(review({ target: { ...target, background } })), String(background)).toBeNull();
+  });
   it("is told apart from a grant that has none", () => {
     expect(splitReview({ op: "execute" })).toEqual({ grant: { op: "execute" }, review: undefined });
     expect(splitReview({ op: "execute", review: undefined })).toEqual({ grant: { op: "execute" }, review: null });
@@ -109,6 +114,10 @@ describe("the screen", () => {
     expect(words(draw(review({ value: "\u05d01\t2\n\u05d1" })))).toMatch(/\u200e\u202d\u05d01\u202c⁦[^⁩]+⁩\u202d2\u202c⁦↵⁩\n\u200e\u202d\u05d1\u202c/);
     expect(bare(tree)).toContain(computerReviewCopy("order"));
     expect(bare(draw(review()))).not.toContain(computerReviewCopy("order"));
+  });
+  it("says that it stays in the background, and only then", () => {
+    expect(bare(draw(review({ target: { ...target, background: true } })))).toContain(computerReviewCopy("behind"));
+    expect(bare(draw(review()))).not.toContain(computerReviewCopy("mode"));
   });
   it("shows the identifier of the app beside its name", () => {
     expect(bare(draw(review()))).toContain("com.apple.Notes");
