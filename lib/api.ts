@@ -1065,6 +1065,8 @@ export interface RunDetail {
   executionHost?: "server" | "unknown" | "computer";
   executionAssignment?: unknown;
   workSessionUsage?: unknown;
+  /** MAL-02: the recorded cost approval. Read only through readRunApproval (lib/runCostConsent.ts). */
+  costConsent?: unknown;
   id: string;
   status: string;
   costUsd?: number | string | null;
