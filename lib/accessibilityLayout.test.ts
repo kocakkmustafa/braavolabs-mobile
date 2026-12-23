@@ -9,6 +9,7 @@ import { currency, initials } from "./format";
 vi.mock("react-native", () => ({ I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() }, Platform: { OS: "ios" } }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(), setItem: vi.fn() } }));
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
+import { directionWaits } from "./layoutDirection";
 import { LOCALE_OPTIONS } from "./localeRegistry";
 
 type Props = Record<string, any>;
@@ -61,7 +62,7 @@ function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
   const api = new Proxy({ getNotificationPrefs: calls.getPrefs, updateNotificationPrefs: calls.updatePrefs }, { get: (target, key) => Reflect.get(target, key) ?? calls.api });
   return { calls, value: {
     exports: {}, NOTIFICATION_TOOLS: false, element, Fragment: "Fragment", useTheme: () => ({ colors }), useT: () => t,
-    Platform: { OS: platform }, I18nManager: { isRTL: false }, useLocale: () => "tr", setLocale: vi.fn(), LOCALE_OPTIONS, useLocalePersistenceFailed: () => false,
+    Platform: { OS: platform }, I18nManager: { isRTL: false }, useLocale: () => "tr", setLocale: vi.fn(), LOCALE_OPTIONS, directionWaits, useLocalePersistenceFailed: () => false,
     useWindowDimensions: () => ({ width: 390, height: 844, fontScale, scale: 3 }),
     useSafeAreaInsets: () => ({ top: 20, bottom: 12, left: 0, right: 0 }),
     useNavigation: () => ({}),
