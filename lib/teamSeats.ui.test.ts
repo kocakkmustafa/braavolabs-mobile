@@ -342,6 +342,18 @@ describe("Buying", () => {
     expect(s.texts()).not.toContain(outcome("pending"));
   });
 
+  it("added seats that wait for approval stay held after another plan action", async () => {
+    owned(3);
+    store.answer = "pending";
+    const s = await open();
+    s.press("Change number of seats");
+    await s.settle();
+    other = true; s.all(); other = false;
+    await s.settle();
+    expect(s.texts()).toContain(outcome("pending"));
+    expect(() => s.press("Change number of seats")).toThrow(/disabled/);
+  });
+
   it("seats added to a linked plan and approved later show when the person comes back", async () => {
     store.answer = "pending";
     const s = await open();

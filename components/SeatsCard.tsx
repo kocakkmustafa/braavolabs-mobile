@@ -80,7 +80,8 @@ export function SeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
   useEffect(() => {
     if (wasOther.current && !otherOperation) {
       const held = outcome !== null && HOLD.includes(outcome);
-      void load(held).then(view => { if (held && view && view.state !== "not-team") release(); });
+      const hadTeam = loaded.kind === "ready" && loaded.view.state !== "not-team";
+      void load(held).then(view => { if (held && !hadTeam && view && view.state !== "not-team") release(); });
     }
     wasOther.current = otherOperation;
   }, [otherOperation]);
