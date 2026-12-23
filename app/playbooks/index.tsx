@@ -28,6 +28,7 @@ function PlaybooksScreen({ token }: { token: string }) {
   const t = useT();
   const router = useRouter();
   const [items, setItems] = useState<Playbook[] | null>(null);
+  const [offered, setOffered] = useState(true);
   const [cursor, setCursor] = useState<string | null>(null);
   /** The page that could not be read ("" = the first one). */
   const [failed, setFailed] = useState<string | null>(null);
@@ -43,6 +44,7 @@ function PlaybooksScreen({ token }: { token: string }) {
     try {
       const page = await api.listPlaybooks(token, from);
       if (mine !== turn.current) return;
+      setOffered(page !== null);
       const got = page?.items ?? [];
       setItems(old => (from ? [...(old ?? []), ...got.filter(p => !old?.some(o => o.id === p.id))] : got));
       setCursor(page?.nextCursor ?? null);
@@ -79,7 +81,7 @@ function PlaybooksScreen({ token }: { token: string }) {
             </Pressable>
           );
         })}
-        {items?.length === 0 && failed === null && <EmptyState title={t("playbook.empty")} />}
+        {items?.length === 0 && failed === null && <EmptyState title={t(offered ? "playbook.empty" : "playbook.notOffered")} />}
         {failed !== null && (
           <View style={{ gap: 8 }}>
             <Text accessibilityRole="alert" style={{ ...small, color: colors.warning }}>{t("playbook.loadFailed")}</Text>

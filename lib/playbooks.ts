@@ -3,7 +3,7 @@
  * that run's limits. The server decides what may be saved and started; the phone only asks and shows its answer.
  * Pure logic. See docs/playbooks.md.
  */
-import { smallCurrency } from "./format";
+import { plainNumber, smallCurrency } from "./format";
 
 export interface PlaybookCap { maxUsd?: number; maxTokens?: number; maxSteps?: number; timeoutMs?: number; maxRetries?: number }
 export interface Playbook { id: string; name: string; stepCount: number; imported: boolean; cap: PlaybookCap | null; refusal: string | null }
@@ -52,8 +52,10 @@ const NOT_SAVED: Record<string, string> = {
   job_changed: "changed", agents_changed: "changed", settings_changed: "changed", permissions_changed: "changed",
   is_playbook: "replay", archived: "archived", not_owner: "owner",
 };
-/** The answer to a refused save. `done` = nothing is left to do for this run. */
-export function saveRefusal(code: string | undefined): { key: string; done: boolean } {
+/** The answer to a save that failed. `done` = nothing is left to do for this run. */
+export function saveRefusal(status: number, code: string | undefined): { key: string; done: boolean } {
+  // No answer, or one that says nothing about the save. A repeat is safe: a run is saved once.
+  if (status < 400 || status >= 500) return { key: "playbook.notSaved.unknown", done: false };
   const short = code?.startsWith(PREFIX) ? code.slice(PREFIX.length) : "";
   if (short === "already_saved") return { key: "playbook.savedAlready", done: true };
   return { key: `playbook.notSaved.${Object.hasOwn(NOT_SAVED, short) ? NOT_SAVED[short] : "failed"}`, done: false };
@@ -63,8 +65,8 @@ export function saveRefusal(code: string | undefined): { key: string; done: bool
 export function capLines(cap: PlaybookCap | null): [string, string][] {
   if (!cap) return [];
   const lines: [string, number | undefined, (n: number) => string][] = [
-    ["usd", cap.maxUsd, smallCurrency], ["steps", cap.maxSteps, String], ["tokens", cap.maxTokens, String],
-    ["time", cap.timeoutMs, n => String(n / 60_000)], ["retries", cap.maxRetries, String],
+    ["usd", cap.maxUsd, smallCurrency], ["steps", cap.maxSteps, plainNumber], ["tokens", cap.maxTokens, plainNumber],
+    ["time", cap.timeoutMs, n => plainNumber(n / 60_000)], ["retries", cap.maxRetries, plainNumber],
   ];
   return lines.flatMap(([k, n, show]): [string, string][] => (n === undefined ? [] : [[`playbook.cap.${k}`, show(n)]]));
 }

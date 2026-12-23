@@ -105,6 +105,13 @@ describe("the list", () => {
     expect(says("playbook.empty")).toBe(true);
   });
 
+  it("does not send the person to a button this server does not offer", async () => {
+    list = () => reply({ error: "Not found" }, 404);
+    await openList();
+    expect(says("playbook.notOffered")).toBe(true);
+    expect(says("playbook.empty")).toBe(false);
+  });
+
   it("shows no job when the answer is not the contract", async () => {
     list = () => reply({ items: [job("a", { cap: { maxUsd: "0.5" } })], nextCursor: null });
     await openList();
@@ -146,17 +153,26 @@ describe("saving a run", () => {
   });
 });
 
+it("writes the limits in the person's language", () => {
+  setLocale("de", { persist: false });
+  expect(capLines({ maxTokens: 12_500, timeoutMs: 100_000 })).toEqual([["playbook.cap.tokens", "12.500"], ["playbook.cap.time", "1,67"]]);
+  setLocale("en", { persist: false });
+  expect(capLines({ maxUsd: 0.00003 })).toEqual([["playbook.cap.usd", "$0.00003"]]);
+});
+
 it("knows every reason of the server, takes an unknown one safely, and has every text in every language", () => {
   expect(blockedKey("constructor")).toBe("playbook.blocked.damaged");
-  expect(saveRefusal("playbook_capture_constructor").key).toBe("playbook.notSaved.failed");
-  expect(saveRefusal(undefined)).toEqual({ key: "playbook.notSaved.failed", done: false });
+  expect(saveRefusal(409, "playbook_capture_constructor").key).toBe("playbook.notSaved.failed");
+  expect(saveRefusal(403, undefined)).toEqual({ key: "playbook.notSaved.failed", done: false });
+  for (const status of [0, 502]) expect(saveRefusal(status, undefined)).toEqual({ key: "playbook.notSaved.unknown", done: false });
   expect(capLines(null)).toEqual([]);
   expect(() => parsePlaybookPage({ items: [] })).toThrow();
   const keys = [
     ...["definition", "agents", "settings", "permissions"].map(k => blockedKey(`playbook_${k}_changed`)), blockedKey("playbook_damaged"),
     ...["not_completed", "step_failed", "not_by_person", "approval_open", "delivery_not_approved", "over_limits", "budget_invalid", "job_changed",
       "agents_changed", "settings_changed", "permissions_changed", "is_playbook", "archived", "not_owner", "already_saved", "busy"]
-      .map(c => saveRefusal(`playbook_capture_${c}`).key),
+      .map(c => saveRefusal(409, `playbook_capture_${c}`).key),
+    "playbook.notSaved.unknown", "playbook.notOffered",
     ...capLines({ maxUsd: 1, maxSteps: 1, maxTokens: 1, timeoutMs: 1, maxRetries: 1 }).map(([k]) => k),
   ];
   for (const locale of SUPPORTED_LOCALES) {

@@ -36,7 +36,7 @@ function SaveBody({ token, runId }: { token: string; runId: string }) {
       await api.savePlaybook(token, runId);
       next = { key: "playbook.saved", done: true };
     } catch (e) {
-      next = saveRefusal(e instanceof ApiError ? e.code : undefined); // a repeat is safe: a run is saved once
+      next = e instanceof ApiError ? saveRefusal(e.status, e.code) : saveRefusal(0, undefined);
     }
     sending.current = false;
     if (!alive.current) return;
