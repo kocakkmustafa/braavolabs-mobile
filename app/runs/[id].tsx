@@ -24,6 +24,7 @@ import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppSt
 import { computerLocation } from "../../lib/computerLocation";
 import { RunHostLine } from "../../components/RunHostLine";
 import { SpendStopNotice } from "../../components/SpendStopNotice";
+import { RunReceipts } from "../../components/RunReceipts";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
@@ -1136,6 +1137,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                 <Text selectable style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{settled}</Text>
               </GlassCard>
             ) : null}
+
+            {token && !loadError && run.id === id ? <RunReceipts runId={id} detail={run} /> : null}
 
             {/* ── Burn meter (D3): live spend vs budget bar ── */}
             {cost != null ? (
