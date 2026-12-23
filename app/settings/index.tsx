@@ -578,6 +578,10 @@ export default function SettingsScreen() {
             />
           </GlassCard>
 
+          <Text style={{ marginBottom: 16, fontSize: 12, lineHeight: 18, color: colors.textSecondary, fontFamily: "Inter_400Regular", textAlign: "center" }}>
+            {t("auth.adultsOnly")}
+          </Text>
+
           {/* ── Sign out — ghost full-width ──────────────────────────── */}
           <Button
             onPress={handleLogout}
