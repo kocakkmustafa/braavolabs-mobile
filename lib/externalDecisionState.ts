@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
  * Memory only, one entry per sign-in and approval.
  */
 export type DecisionPhase =
-  | { k: "idle" } | { k: "sending" } | { k: "checking" } | { k: "need_reason" }
+  | { k: "idle" } | { k: "sending" } | { k: "checking" } | { k: "need_reason" } | { k: "unverified" }
   | { k: "done"; r: "approved" | "rejected" | "expired" | "refused" | "uncertain" };
 
 const IDLE: DecisionPhase = { k: "idle" };

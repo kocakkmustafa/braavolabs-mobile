@@ -71,7 +71,8 @@ describe("uncertain outcome is never retried", () => {
     ["401", Object.assign(new Error("s"), { status: 401 })],
   ])("%s is UNCERTAIN, one call", async (_n, err) => {
     const post = vi.fn().mockRejectedValue(err);
-    expect(await sendDecision(post, "APPROVED")).toEqual({ state: "uncertain" });
+    const conflict = (err as { status?: number }).status === 409 ? { conflict: "other" } : {};
+    expect(await sendDecision(post, "APPROVED")).toEqual({ state: "uncertain", ...conflict });
     expect(post).toHaveBeenCalledTimes(1);
   });
   it("a malformed or mismatching 200 is UNCERTAIN", async () => {

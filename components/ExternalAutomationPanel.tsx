@@ -7,6 +7,7 @@ import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { announceCommand } from "../lib/announceCommand";
 import { decisionKey, readDecision, reasonDrafts, useDecision, writeDecision, type DecisionPhase } from "../lib/externalDecisionState";
 import { verifyOwner } from "../lib/useTabApprovalDecision";
+import { t } from "../lib/i18n";
 import { externalCopy } from "../lib/externalAutomationCopy";
 import {
   UNKNOWN_HEALTH, buildDecisionBody, fetchHealth, postExternalDecision, readApprovalStatus, resolveUncertain, sendDecision,
@@ -30,17 +31,12 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
   const setPhase = (next: DecisionPhase) => {
     writeDecision(key, next);
     // Android reads the live regions below.
-    const line = next.k === "need_reason" ? "reasonNeeded" : next.k === "done" ? next.r : null;
-    if (line && Platform.OS === "ios" && isAuthSessionCurrent(owner.current)) announceCommand(externalCopy(line));
+    const line = next.k === "need_reason" ? externalCopy("reasonNeeded") : next.k === "unverified" ? t("approvals.decideFailed")
+      : next.k === "done" ? externalCopy(next.r) : null;
+    if (line && Platform.OS === "ios" && isAuthSessionCurrent(owner.current)) announceCommand(line);
   };
   /** One request at a time for this approval, whichever card asks. */
   const busy = () => { const { k } = readDecision(key); return k === "sending" || k === "checking"; };
-
-  // A definite no is not kept for the next visit: the cause may be gone, and the server decides again.
-  useEffect(() => {
-    const seen = readDecision(key);
-    if (seen.k === "need_reason" || (seen.k === "done" && seen.r === "refused")) writeDecision(key, { k: "idle" });
-  }, [key]);
 
   useEffect(() => {
     let live = true;
@@ -84,7 +80,7 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
     setPhase({ k: "sending" });
     let sent = false;
     try {
-      if (decision === "APPROVED" && !(await verifyOwner())) return;
+      if (decision === "APPROVED" && !(await verifyOwner())) { setPhase({ k: "unverified" }); return; }
       if (getAuthSessionSnapshot().generation !== owner.current.generation) return;
       sent = true;
       const out = await sendDecision(() => postExternalDecision(snap.token as string, view.approvalId, body), decision);
@@ -92,17 +88,21 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
       if (out.state === "uncertain") {
         // One read, never a second send.
         final = await resolveUncertain(() => readApprovalStatus(snap.token as string, view.approvalId));
+        if (final.state === "not_recorded" && out.conflict) final = { state: out.conflict === "expired" ? "expired" : "refused" };
       } else final = out;
       settle(final);
-      // Keep the card (and its UNCERTAIN note) on screen unless the server shows the approval closed.
-      // not_recorded also reloads the list so a stale review (409) returns fresh; the card keeps its "unknown" note.
-      if (final.state === "recorded" || final.state === "expired" || final.state === "not_recorded") settled.current();
+      // The list is read again whatever the answer: a refused review comes back fresh. The note is kept outside the card.
+      settled.current();
     } finally { if (busy()) setPhase(sent ? { k: "done", r: "uncertain" } : { k: "idle" }); }
   };
 
   const verdictColor = health.verdict === "OK" ? colors.text3 : colors.errorTone;
   const checking = phase.k === "checking";
-  const done = checking ? "uncertain" : phase.k === "done" ? phase.r : null;
+  const answered = checking ? "uncertain" : phase.k === "done" ? phase.r : null;
+  // A definite no is no end: it is said, and the person may decide again.
+  const done = answered === "refused" ? null : answered;
+  const note = answered === "refused" ? externalCopy("refused") : phase.k === "need_reason" ? externalCopy("reasonNeeded")
+    : phase.k === "unverified" ? t("approvals.decideFailed") : null;
   return (
     <View style={{ gap: 8, marginTop: 8 }}>
       <View accessibilityLiveRegion="polite" style={{ padding: 10, borderRadius: radii.sm, gap: 4 }}>
@@ -132,7 +132,7 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
               style={{ minHeight: 64, padding: 10, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.textSecondary, color: colors.textPrimary }}
             />
           ) : null}
-          {phase.k === "need_reason" ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, color: colors.errorTone }}>{externalCopy("reasonNeeded")}</Text> : null}
+          {note ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, color: colors.errorTone }}>{note}</Text> : null}
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button variant={view.action === "STOP" ? "danger" : "primary"} icon="check" style={{ flex: 1 }} fullWidth
               disabled={phase.k === "sending"} onPress={() => void submit("APPROVED")}>

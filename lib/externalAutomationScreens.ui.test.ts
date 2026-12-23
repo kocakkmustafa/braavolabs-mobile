@@ -149,6 +149,7 @@ describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScree
     await screen.settle();
     await tap(c("approve"));
     expect(posts).toEqual([]);
+    expect(sees(t("approvals.decideFailed"))).toBe(true);
     screen.unmount();
     await open(Screen as any);
     expect(screen.all().find(n => n.type === "TextInput")!.props.value).toBe("Wrong customer list");
@@ -186,14 +187,29 @@ describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScree
     expect(ui.said).toEqual([c("approved")]);
   });
 
-  it("a definite no is not kept for the next visit", async () => {
+  it.each([[409, "refused"], [403, "refused"], [409, "expired"]] as const)("a %s that decides nothing says so (%s) and is no loop", async (status, said) => {
+    decide = () => reply({ error: said === "expired" ? "Approval expired" : "Fresh n8n approval required" }, status);
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect(sees(c(said))).toBe(true);
+    expect(sees(c("uncertain"))).toBe(false);
+    expect(ui.said).toEqual([c(said)]);
+    if (said === "refused") expect(page()).toContain(c("approve"));
+    else expect(page()).not.toContain(c("approve"));
+  });
+
+  it("a definite no stays on a redrawn card, which can be used again", async () => {
     decide = () => reply({ error: "no" }, 403);
     await open(Screen as any);
     await tap(c("approve"));
     expect(sees(c("refused"))).toBe(true);
     screen.unmount();
     await open(Screen as any);
-    expect(sees(c("approve"))).toBe(true);
+    expect(sees(c("refused"))).toBe(true);
+    decide = () => { row = { ...row, status: "APPROVED", controlReview: undefined }; return reply({ success: true, decision: "APPROVED" }); };
+    await tap(c("approve"));
+    expect(posts).toHaveLength(2);
+    expect(ui.said.at(-1)).toBe(c("approved"));
   });
 
   it("switch OFF: the generic card, no health read", async () => {

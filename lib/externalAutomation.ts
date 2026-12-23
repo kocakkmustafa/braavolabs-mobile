@@ -15,6 +15,7 @@
  *    UNCERTAIN: we read the approval once, and never send the decision again by
  *    ourselves. Even a recorded APPROVED does not prove the provider executed.
  */
+import { decideFailureKind } from "./decisionQueue";
 import { api, apiFetch } from "./api";
 
 /** Build flag, OFF. Expo inlines EXPO_PUBLIC_* at build time; only "1" turns it on. */
@@ -85,7 +86,8 @@ export function buildDecisionBody(view: ExternalControlView, decision: "APPROVED
 export type DecisionOutcome =
   | { state: "recorded"; decision: "APPROVED" | "REJECTED" }
   | { state: "refused"; status: number }
-  | { state: "uncertain" };
+  /** `conflict`: the server answered 409; when the approval still waits, this decision was refused, not lost. */
+  | { state: "uncertain"; conflict?: "expired" | "other" };
 
 const status = (e: unknown): number | null =>
   e && typeof e === "object" && "status" in e && Number.isInteger((e as { status: unknown }).status) ? (e as { status: number }).status : null;
@@ -100,7 +102,7 @@ export async function sendDecision(post: () => Promise<unknown>, expected: "APPR
     const s = status(e);
     // 401/409: the state may have changed under us (another admin, expired session): re-read, never claim "not run".
     if (s !== null && s >= 400 && s < 500 && s !== 401 && s !== 408 && s !== 409 && s !== 429) return { state: "refused", status: s };
-    return { state: "uncertain" };
+    return s === 409 ? { state: "uncertain", conflict: decideFailureKind(e) === "expired" ? "expired" : "other" } : { state: "uncertain" };
   }
 }
 
