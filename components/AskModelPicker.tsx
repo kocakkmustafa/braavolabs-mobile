@@ -66,9 +66,11 @@ export function AskModelPicker({ selection, options, status, busy, onLoad, onCan
               ) : options.map(option => {
                 const checked = Boolean(draft && askPairKey(draft) === askPairKey(option));
                 const label = `${option.provider} · ${option.model}`;
+                const why = option.refusal ? t(`agentModel.refusal.${option.refusal}`) : null;
                 return (
-                  <Pressable key={askPairKey(option)} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked }} onPress={() => setDraft(current => current && askPairKey(current) === askPairKey(option) ? current : { provider: option.provider, model: option.model })} style={rowStyle}>
-                    <Text style={{ color: checked ? colors.primary : colors.textPrimary, fontSize: 14 }}>{label}</Text>
+                  <Pressable key={askPairKey(option)} accessibilityRole="radio" accessibilityLabel={why ? `${label}. ${why}` : label} accessibilityState={why ? { checked, disabled: true } : { checked }} disabled={!!why} onPress={() => setDraft(current => current && askPairKey(current) === askPairKey(option) ? current : { provider: option.provider, model: option.model })} style={rowStyle}>
+                    <Text style={{ color: checked ? colors.primary : why ? colors.textMuted : colors.textPrimary, fontSize: 14 }}>{label}</Text>
+                    {why ? <Text style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{why}</Text> : null}
                   </Pressable>
                 );
               }) : null}

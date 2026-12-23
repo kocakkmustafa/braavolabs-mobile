@@ -8,9 +8,9 @@ One patch remains after the Expo SDK 58 / React Native 0.88 upgrade (BRA-103).
 `promise.legacyResolver`, the documented bridge for `EXPromiseResolveBlock`. Remove it
 when expo-speech-recognition is upgraded to a release built for SDK 58 (58.x exists).
 
-Patch removed since (ONY-01 dependency raise): `postcss-selector-parser@7.1.6.patch` computed the
+Patch removed since (dependency raise): `postcss-selector-parser@7.1.6.patch` computed the
 keyframes-percentage test once per word. `postcss-selector-parser` 7.1.8 (GHSA-67xj-gfww-g738)
-holds the same change upstream, so the override now names 7.1.8 and the patch is gone.
+holds the same change upstream, so the override names 7.1.8 and the patch is gone.
 
 Patches removed in BRA-103:
 
