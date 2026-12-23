@@ -19,7 +19,9 @@ import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { useTheme } from "../../lib/useTheme";
 import { useT } from "../../lib/i18n";
 import { computerReviewCopy } from "../../lib/computerReviewCopy";
-import type { ComputerReview as Review } from "../../lib/computerReview";
+import type { GrantReview as Review } from "../../lib/computerReview";
+import { commandReviewCopy } from "../../lib/commandReviewCopy";
+import { CommandReview } from "../../components/CommandReview";
 import { ComputerReview } from "../../components/ComputerReview";
 
 export default function ApprovalRoute() {
@@ -61,7 +63,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const [executesOnce, setExecutesOnce] = useState(false);
   // ONY-06: the site permission the signed bytes ask for.
   const [site, setSite] = useState<SitePermission | null>(null);
-  // BIL-02 e: what the computer will type, press or scroll, to read before the yes.
+  // BIL-02 e, EK2-04: what the computer will type, press, scroll or run, to read before the yes.
   const [computer, setComputer] = useState<Review | null>(null);
   const [execution, setExecution] = useState<{ result: ExecutionResult | "loading"; check(): void } | null>(null);
   const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
@@ -247,7 +249,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         ) : inFlight ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{executionCopy(inFlight.state === "pending" ? "sending" : "unknown")}</Text>
         ) : change !== null && computer ? <>
-          <ComputerReview review={computer} />
+          {"command" in computer ? <CommandReview review={computer} /> : <ComputerReview review={computer} />}
           <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{change}</Text>
         </> : change !== null ? (
           <Text style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{change}</Text>
@@ -270,7 +272,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             }} />
         )}
         {change !== null && action && <>
-          <Text style={{ color: colors.textPrimary }}>{computer ? computerReviewCopy("notice") : site ? sitePermissionCopy(site) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
+          <Text style={{ color: colors.textPrimary }}>{computer ? ("command" in computer ? commandReviewCopy("notice") : computerReviewCopy("notice")) : site ? sitePermissionCopy(site) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
           <Button variant="primary" onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
         </>}

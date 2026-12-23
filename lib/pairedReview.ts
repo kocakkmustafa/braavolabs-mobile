@@ -2,7 +2,7 @@ import { submitReview, type Choice, type PostWatch, type VerifiedFields } from "
 import type { AuthSessionSnapshot } from "./api";
 import { phoneMatches, verifyRecipient, type PhoneSession } from "./approvalRecipient";
 import { EXECUTION_TOOL, parseExecutionInput, type BoundEffect, type SignedDecision } from "./executionResult";
-import { parseComputerReview, splitReview } from "./computerReview";
+import { parseGrantReview, splitReview } from "./computerReview";
 import { parseSitePermission, SITE_PERMISSION_TOOL } from "./sitePermission";
 
 type Reads = Parameters<typeof verifyRecipient>[2] & {
@@ -66,10 +66,10 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
   // on a separate server-created approval run that binds exactly one effect.
   const review = action.toolName === "pipeline.step.review.v1" && scope.runId.startsWith("pr16_") &&
     uuid.test(scope.runId.slice(5)) && uuid.test(f.actionId) && step(action.input);
-  // The grant of a text, keys or a scroll also carries what the person must read (BIL-02 e). A review
+  // The grant of a text, keys, a scroll or a command also carries what the person must read (BIL-02 e, EK2-04). A review
   // this version cannot show in full is no review: nothing is shown and nothing can be approved.
   const { grant, review: asked } = splitReview(action.toolName === EXECUTION_TOOL ? action.input : null);
-  const computer = asked === undefined ? null : parseComputerReview(asked);
+  const computer = asked === undefined ? null : parseGrantReview(asked);
   if (asked !== undefined && !computer) return null;
   const effect = action.toolName === EXECUTION_TOOL
     ? parseExecutionInput(grant, { actionId: f.actionId, approvalRunId: scope.runId }) : null;
@@ -96,7 +96,7 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
     input: computer ? splitReview(input).grant : input,
   }, null, 2)
     .replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-  return { text, expiresAtMs: f.expiresAtMs, binding, effect, site, computer: computer && parseComputerReview(splitReview(input).review), fields: Object.freeze({ ...f }) as VerifiedFields,
+  return { text, expiresAtMs: f.expiresAtMs, binding, effect, site, computer: computer && parseGrantReview(splitReview(input).review), fields: Object.freeze({ ...f }) as VerifiedFields,
     relaySessionId: relay ? data.relaySessionId as string : null };
 }
 
@@ -111,7 +111,7 @@ export async function readPairedChange(...args: Parameters<typeof verifiedChange
     execution: effect as BoundEffect | null,
     // The site and duration the signed bytes allow (site permission only).
     site,
-    // What the computer will type, press or scroll (readable execution grant only).
+    // What the computer will type, press, scroll or run (readable execution grant only).
     computer,
     // The verified delivery binding, for the signed Stop record (AJS-08). Without
     // a relay session there is nothing to compare, so no Stop is held for it.

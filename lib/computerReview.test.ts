@@ -165,7 +165,7 @@ describe("the phone link", () => {
     expect(change?.execution).toEqual(effect);
     expect(JSON.parse(change!.text).input).toMatchObject({ effect });
     expect(change!.text).not.toContain("Bread");
-    expect(new Headers(send.mock.calls[1][1]!.headers).get("X-Braavo-Shows")).toBe("computer.input.v1");
+    expect(new Headers(send.mock.calls[1][1]!.headers).get("X-Braavo-Shows")).toBe("computer.input.v1, computer.command.v1");
   });
   it("shows a grant without a review as before", async () => {
     const change = await read(await answer(undefined));
@@ -183,6 +183,6 @@ describe("the phone link", () => {
     const { fields } = await answer(review());
     send.mockResolvedValueOnce(Response.json({ success: false }));
     await submitReview(id, "APPROVED", owner, phone, () => true, async () => fields as never);
-    expect(new Headers(send.mock.calls[0][1]!.headers).get("X-Braavo-Shows")).toBe("computer.input.v1");
+    expect(new Headers(send.mock.calls[0][1]!.headers).get("X-Braavo-Shows")).toBe("computer.input.v1, computer.command.v1");
   });
 });

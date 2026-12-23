@@ -2,8 +2,11 @@
 // effect-review.ts, "Readable review" in execution-grant.md). It is a part of the execution grant, so
 // the signed action hash covers every character of it. It may be private: it is only drawn.
 
-/** Sent with the review read and the decision. Without it the server gives and takes neither. */
-export const SHOWS = { "X-Braavo-Shows": "computer.input.v1" } as const;
+import { parseCommandReview, type CommandReview } from "./commandReview";
+
+/** Every readable review this version shows (EK2-04 added the command). Sent with the review read and the
+ * decision. Without its name here the server gives and takes neither. */
+export const SHOWS = { "X-Braavo-Shows": "computer.input.v1, computer.command.v1" } as const;
 
 export type ComputerReview = Readonly<{
   app: string; op: "type" | "key" | "scroll"; value: string; x: number | null; y: number | null;
@@ -31,6 +34,10 @@ export function parseComputerReview(input: unknown): ComputerReview | null {
   return Object.freeze({ app, op: op as ComputerReview["op"], value, x: x as number | null, y: y as number | null,
     target: Object.freeze({ appName, windowId, windowTitle, field: field as { role: string; label: string } | null }) });
 }
+
+/** What the grant shows: input for an app, or one command. Null: this version cannot show it. */
+export type GrantReview = ComputerReview | CommandReview;
+export const parseGrantReview = (input: unknown): GrantReview | null => parseComputerReview(input) ?? parseCommandReview(input);
 
 /** The grant without its review, for the parser of the effect it binds. */
 export function splitReview(input: unknown): { grant: unknown; review: unknown } {
