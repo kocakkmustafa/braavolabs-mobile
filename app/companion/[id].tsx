@@ -52,6 +52,11 @@ import { EmptyState } from "../../components/EmptyState";
 import { BrandMascot } from "../../components/BrandMascot";
 import { companionMotion, companionMotionStatus } from "../../lib/brandMotion";
 import { isDaemonChatSession } from "../../lib/relayChat";
+import { createSealedCompanion, phoneCrypto, readableInSealed, SEALED_COMPANION, type SealedCompanion, type SealedView } from "../../lib/sealedCompanion";
+import { secureStorage } from "../../lib/secureStorage";
+import { getRandomBytes } from "expo-crypto";
+import { useApprovalPhone } from "../../components/ApprovalPhone";
+import { SealedCompanionCard } from "../../components/SealedCompanionCard";
 
 // RN has no EventSource — this screen polls while the session is live,
 // exactly like app/runs/[id].tsx does for server-orchestrated runs (see
@@ -68,7 +73,10 @@ function EventRow({
   approvalsEnabled,
   busy,
   cliSession,
+  sealedText,
 }: {
+  /** Sealed session: the text that arrived sealed, or null while only Deny is offered. */
+  sealedText?: string | null;
   /** A Stop is on its way: no decision can be sent now. */
   busy: boolean;
   cliSession: boolean;
@@ -158,7 +166,7 @@ function EventRow({
             marginBottom: 12,
           }}
         >
-          {event.dialogText}
+          {sealedText === undefined ? event.dialogText : sealedText ?? t("sealed.noText")}
         </Text>
         {decided ? (
           <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint }}>
@@ -172,7 +180,7 @@ function EventRow({
           <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
             <Button
               variant="primary"
-              disabled={busy}
+              disabled={busy || sealedText === null}
               onPress={() => onDecide(event.actionId, true)}
             >
               {t("companion.allow")}
@@ -423,7 +431,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   };
   // A daemon chat is a `cli` session too, but it sends no receipts.
   const sendsReceipts = (session: Pick<RelaySession, "surface" | "label"> | null | undefined) =>
-    RELAY_RECEIPTS && session?.surface === "cli" && !isDaemonChatSession(session);
+    RELAY_RECEIPTS && session?.surface === "cli" && !isDaemonChatSession(session) && !(session as RelaySession).sealed;
   const onSignal = (signal: RelaySignal) => {
     if (signal.type === "turn") {
       turn.current = signal.turnId;
@@ -465,7 +473,48 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     announceCommand(message);
   };
 
+  // ONY-15: a sealed session. The channel lives as long as this screen shows the session.
+  const phoneSession = useApprovalPhone();
+  const phoneNow = useRef(phoneSession);
+  phoneNow.current = phoneSession;
+  const channel = useRef<SealedCompanion | null>(null);
+  const [link, setLink] = useState<{ view: SealedView; companion: SealedCompanion } | null>(null);
+  const sealed = SEALED_COMPANION && metadata?.sealed === true;
+  const enrolled = phoneSession?.enrolled() === true;
+  useEffect(() => { if (sealed) void channel.current?.load(); }, [sealed, phoneSession, enrolled]);
+  useEffect(() => () => { channel.current?.close(); channel.current = null; }, []);
+  const openChannel = () => {
+    if (channel.current) return channel.current;
+    const owner = getAuthSessionSnapshot();
+    const mine = () => current() && isAuthSessionCurrent(owner);
+    // The access token may have been refreshed since: same owner, newest bearer.
+    const bearer = () => {
+      const now = getAuthSessionSnapshot().token;
+      if (!mine() || !now) throw new Error("Unavailable");
+      return now;
+    };
+    return channel.current = createSealedCompanion({
+      sessionId, tenantId: owner.tenantId!, userId: owner.userId!, crypto: phoneCrypto(getRandomBytes), store: secureStorage,
+      phone: () => phoneNow.current,
+      peers: async () => api.relaySealedPeers(bearer(), sessionId),
+      post: async (frame, forceCloud) => {
+        const answer = await api.sendRelayCommand(bearer(), sessionId, frame, { canReplayAfterRefresh: mine, ...(forceCloud ? { forceCloud } : {}) });
+        if (answer?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
+      },
+      onView: view => { if (mine() && channel.current) setLink({ view, companion: channel.current }); },
+      onEvents: opened => {
+        if (!mine()) return; // a retired session has closed its channel
+        currentEvents.current = mergeSessionEvents(currentEvents.current, opened);
+        // A new array also for a question's text alone: its row reads it from the channel.
+        setEvents([...currentEvents.current]);
+      },
+    });
+  };
+
   const retireSession = useCallback(() => {
+    channel.current?.close();
+    channel.current = null;
+    setLink(null);
     sessionAvailable.current = false;
     controlFresh.current = false;
     currentEvents.current = [];
@@ -493,8 +542,9 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     const valid = () => current() && epoch === controlEpoch.current && isAuthSessionCurrent(owner) && !signal?.aborted;
     try {
       // Before the first list answer the surface is unknown: opt in, or the replayed turn is lost.
-      const include = (metadata ? sendsReceipts(metadata) : RELAY_RECEIPTS) ? RELAY_RECEIPT_EVENTS : undefined;
-      const result = await api.pollRelayEvents(token, sessionId, afterRef.current, include ? { signal, include } : { signal });
+      const include = [...((metadata ? sendsReceipts(metadata) : RELAY_RECEIPTS) ? RELAY_RECEIPT_EVENTS : []),
+        ...(SEALED_COMPANION && metadata?.sealed !== false ? ["sealed"] : [])];
+      const result = await api.pollRelayEvents(token, sessionId, afterRef.current, include.length ? { signal, include } : { signal });
       if (!valid()) return;
       // Navigation query strings are never trusted as private metadata.
       let status = metadata?.status;
@@ -526,7 +576,9 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       // Unknown or malformed event types (a newer relay/daemon) are skipped,
       // as are opt-in types this feed does not render; the cursor above still
       // moves past them.
-      const known = sanitizeSessionEvents(result.events).filter(isBaseSessionEvent);
+      const isSealed = SEALED_COMPANION && session?.sealed === true;
+      const known = sanitizeSessionEvents(result.events).filter(e => isBaseSessionEvent(e) && (!isSealed || readableInSealed(e)));
+      if (isSealed) openChannel().receive(result.events);
       if (known.length > 0) {
         currentEvents.current = mergeSessionEvents(currentEvents.current, known);
         setEvents(currentEvents.current);
@@ -652,7 +704,16 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     try {
       const outcome = await withOfflineFallback((opts) => {
         if (!maySend()) throw new Error("Command no longer available");
-        return api.sendRelayCommand(bearer, sessionId, tracked ?? command, { ...opts, canReplayAfterRefresh: maySend });
+        const readable = () => api.sendRelayCommand(bearer, sessionId, tracked ?? command, { ...opts, canReplayAfterRefresh: maySend });
+        if (!sealed || (command.type !== "steer" && command.type !== "approve")) return readable();
+        const companion = channel.current;
+        if (!companion) throw new Error("Command no longer available");
+        if (command.type === "steer") return companion.steer(command.message, opts?.forceCloud).then((): Awaited<ReturnType<typeof readable>> => ({ success: true }));
+        // A Yes has two halves: the computer needs the sealed one, the server records the readable one.
+        return companion.approve(command.actionId, opts?.forceCloud).then(() => {
+          if (!maySend()) throw new Error("Command no longer available");
+          return readable();
+        });
       });
       if (!outcome.ran) return;
       if (outcome.result?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
@@ -880,6 +941,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         </View>
       )}
 
+      {sealed && link && isLive ? <SealedCompanionCard {...link} /> : null}
       <Text accessibilityRole="text" style={{ color: colors.textMuted, paddingHorizontal: 16, paddingBottom: 8 }}>{t("companion.historyLimited")}</Text>
       {steerMsg && !controlsFresh ? (
         <Text accessibilityRole="alert" style={receiptTone ? { color: colors[receiptTone], paddingHorizontal: 16 } : undefined}>{steerMsg}</Text>
@@ -918,12 +980,13 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
               busy={killBusy}
               decidedActionIds={decidedActionIds}
               onDecide={decide}
+              sealedText={sealed && e.type === "approval-request" ? link?.companion.dialog(e) ?? null : undefined}
             />
           ))
         )}
       </ScrollView>
 
-      {controlsFresh && approvalsOnPhone ? (
+      {controlsFresh && approvalsOnPhone && (!sealed || link?.view.step === "open") ? (
         <CompanionSteerComposer
           value={draft.text}
           onChange={edit}

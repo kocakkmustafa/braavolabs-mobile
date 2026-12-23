@@ -80,6 +80,7 @@ export function isCanonicalPaidPlan(plan: unknown): plan is CanonicalPaidPlan {
 }
 import { classifyPath, routeGeneration } from "./offlineRouting";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
+import type { AnySealedFrame } from "./relay-sealed-core";
 import { assertApiBaseTrusted } from "./apiHostTrust";
 import { parseAskOptions, parseAskSelection, parseSelectedAskAnswer, type AskSelection } from "./askSelection";
 
@@ -1632,7 +1633,7 @@ export const api = {
   sendRelayCommand: (
     token: string,
     sessionId: string,
-    command: ControlCommand,
+    command: ControlCommand | AnySealedFrame,
     opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean },
   ) =>
     // `commandId` comes back only from a relay with command receipts on.
@@ -1643,6 +1644,10 @@ export const api = {
       canReplayAfterRefresh: opts?.canReplayAfterRefresh,
       forceCloud: opts?.forceCloud,
     }),
+
+  /** ONY-15: the identity keys of a sealed session. The server is not trusted for them (lib/sealedCompanion.ts). */
+  relaySealedPeers: (token: string, sessionId: string, opts?: { signal?: AbortSignal }) =>
+    apiFetch<unknown>(`/relay/sessions/${sessionId}/sealed-peers`, { token, signal: opts?.signal, cache: "no-store" }),
 
   // Billing — read-only on mobile
   billingUsage: (token: string) =>

@@ -27,6 +27,8 @@ export interface RelaySession {
   cwd?: string;
   status: RelaySessionStatus;
   createdAt: string;
+  /** ONY-15: content passes the relay only sealed (lib/sealedCompanion.ts). */
+  sealed?: boolean;
 }
 
 interface SessionEventBase {
