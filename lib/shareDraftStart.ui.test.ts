@@ -112,7 +112,7 @@ const remount = () => { screen.unmount(); screen = mountScreen(() => createEleme
 it("a workflow that runs on a computer is not started with a text (KOD-02)", async () => {
   vi.stubEnv("EXPO_PUBLIC_COMPUTER_TARGET", "1");
   try {
-    server.fresh = { ...server.fresh, computerTask: true } as typeof server.fresh;
+    server.fresh = { ...PIPE, company: { status: "ACTIVE" }, computerTask: true };
     importShared();
     await choose();
     screen.press(t("chat.startNow"));
