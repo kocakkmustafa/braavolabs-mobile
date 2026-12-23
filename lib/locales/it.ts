@@ -340,7 +340,7 @@ const messages: Record<string, string> = {
   "chat.desktopNudge": "Ti servono strumenti, file o una sessione lunga? Apri l’app desktop: questa è la versione tascabile.",
   "chat.convClose": "Chiudi la chat e mostra il totale",
   "chat.convTotal": "Totale della chat: {usd} ({calls} chiamate)",
-  "chat.convUnknown": "Totale della chat: sconosciuto. Il costo non è ancora confermato.",
+  "chat.convUnknown": "Totale della chat: sconosciuto. Il costo non è stato confermato.",
   "chat.convFailed": "Impossibile chiudere la chat. Riprova.",
   "chat.emptyAnswer": "Il modello ha restituito una risposta vuota. Prova a riformulare la domanda.",
   "chat.errNoProvider": "Non è ancora configurata una chiave provider AI per il tuo spazio di lavoro. Configurala nelle impostazioni dello spazio di lavoro sul web, poi riprova.",

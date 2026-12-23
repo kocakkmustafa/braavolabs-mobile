@@ -1,0 +1,159 @@
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// EK1-04: a chat, its close and its total on the real chat screen with the real api client, store and translations,
+// EXPO_PUBLIC_CHAT_CONVERSATIONS ON. The server is synthetic. Not a device test and no live model.
+const native = vi.hoisted(() => ({ announce: vi.fn(), platform: { OS: "ios", select: (o: any) => o.ios } }));
+vi.mock("react-native", () => ({
+  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "Modal", "ActivityIndicator"].map(n => [n, n])),
+  Platform: native.platform, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: () => {} }, NativeModules: {},
+  AccessibilityInfo: { announceForAccessibility: native.announce, isReduceMotionEnabled: async () => true, addEventListener: () => ({ remove: () => {} }) },
+  useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
+}));
+vi.mock("expo-router", () => ({
+  useFocusEffect: () => {}, useNavigation: () => ({ isFocused: () => true, addListener: () => () => {} }), useRouter: () => ({ push: () => {} }),
+}));
+vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, selectionAsync: async () => {}, ImpactFeedbackStyle: { Light: "light" } }));
+vi.mock("react-native-svg", () => ({ Svg: "Svg", Path: "Path" }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => {} } }));
+vi.mock("./secureStorage", () => ({ secureStorage: { getItem: async () => null, setItem: async () => {} } }));
+vi.mock("./useAuthGuard", () => ({ useAuthGuard: () => ({ hydrated: true, token: "t" }) }));
+vi.mock("./useReducedMotion", () => ({ useReducedMotion: () => true }));
+vi.mock("../components/DrawerHost", () => ({ DrawerHost: ({ children }: any) => children }));
+vi.mock("../components/NowSheet", () => ({ NowButton: () => null }));
+vi.mock("../components/ValarChat", () => ({ ValarHeader: () => null, ValarStatusLine: () => null, ValarEmpty: () => null }));
+vi.mock("../components/ReportOutput", () => ({ ReportOutputRow: () => null }));
+vi.mock("../components/VoiceControls", () => ({ MicButton: () => null, SpeakButton: () => null }));
+vi.mock("../components/Icon", () => ({ Icon: () => null }));
+
+import ChatScreen from "../app/chat/index";
+import { setLocale, t } from "./i18n";
+import { mountScreen } from "./screenMount";
+import { useAppStore } from "./store";
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const ID2 = "22222222-2222-4222-8222-222222222222";
+const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
+const matched = (id: string, calls: number) => ({ version: "conversation-usage.v1", conversationId: id, closed: true, status: "matched", final: true, openCalls: 0, totalMicroUsd: "12300", calls, cancelled: 0, tokens: null });
+let server: { calls: number; unknown: boolean; closeFails: boolean; closedByServer: string | null; opened: string[] };
+let requests: { path: string; body: any }[];
+let screen: ReturnType<typeof mountScreen>;
+
+beforeEach(async () => {
+  vi.stubEnv("EXPO_PUBLIC_CHAT_CONVERSATIONS", "1");
+  vi.stubGlobal("requestAnimationFrame", () => 0);
+  native.announce.mockReset();
+  native.platform.OS = "ios";
+  await useAppStore.persist.rehydrate();
+  setLocale("en", { persist: false });
+  useAppStore.getState().setAuth("token-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
+  useAppStore.getState().setAiConsentAt("2026-01-01T00:00:00Z");
+  useAppStore.getState().setChatMessages([]);
+  useAppStore.getState().setOfflineMode(false);
+  server = { calls: 2, unknown: false, closeFails: false, closedByServer: null, opened: [ID, ID2] };
+  requests = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
+    const path = String(url).replace(/^.*\/api\/v1/, "");
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    requests.push({ path, body });
+    if (path === "/research/conversations") return reply({ id: server.opened.shift() }, 201);
+    const [, id, action] = /^\/research\/conversations\/([^/]+)\/(close|usage)$/.exec(path) ?? [];
+    if (action === "close") return server.closeFails ? reply({ error: "unavailable" }, 500) : reply({ id, closed: true });
+    if (action === "usage") return reply(server.unknown
+      ? { version: "conversation-usage.v1", conversationId: id, closed: true, status: "unknown", reason: "call-open", openCalls: 1, totalMicroUsd: null, calls: null, tokens: null }
+      : matched(id, server.calls));
+    if (server.closedByServer && body?.conversationId === server.closedByServer) return reply({ error: "Conversation is closed" }, 409);
+    return reply({ answer: "Synthetic answer", provider: "SYNTHETIC", model: "paid", totalCostUsd: 0.001, escalated: false, attempts: [] });
+  }));
+});
+afterEach(() => { screen.unmount(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); setLocale("en", { persist: false }); });
+const open = () => { screen = mountScreen(() => createElement(ChatScreen)); };
+const input = () => screen.all().find(n => n.type === "TextInput")!;
+async function ask(text: string) {
+  input().props.onChangeText(text);
+  screen.press(t("chat.send"));
+  await screen.settle();
+}
+async function close() {
+  screen.press(t("chat.convClose"));
+  await screen.settle();
+}
+
+describe("Chat total on the chat screen", () => {
+  it("sends in one conversation, closes it and shows the server total", async () => {
+    open();
+    await ask("first");
+    await ask("second");
+    expect(requests.filter(r => r.path === "/research/cascade").map(r => r.body.conversationId)).toEqual([ID, ID]);
+    await close();
+    expect(screen.texts()).toContain("Chat total: $0.0123 (2 calls)");
+    expect(screen.button(t("chat.convClose"))).toBeUndefined();
+    expect(native.announce).toHaveBeenCalledWith("Chat total: $0.0123 (2 calls)");
+  });
+
+  it.each([["en", 1, "Chat total: $0.0123 (1 call)"], ["de", 1, "Chat-Summe: $0.0123 (1 Aufruf)"], ["de", 3, "Chat-Summe: $0.0123 (3 Aufrufe)"],
+    ["fr", 1, "Total du chat : $0.0123 (1 appel)"], ["es-419", 1, "Total del chat: $0.0123 (1 llamada)"], ["pt-BR", 1, "Total do chat: $0.0123 (1 chamada)"],
+    ["it", 1, "Totale della chat: $0.0123 (1 chiamata)"], ["ar", 1, "إجمالي المحادثة: $0.0123 (استدعاء واحد)"], ["ar", 2, "إجمالي المحادثة: $0.0123 (استدعاءان)"],
+    ["tr", 1, "Sohbet toplamı: $0.0123 (1 çağrı)"]] as const)("counts the calls in %s: %i", async (locale, calls, line) => {
+    setLocale(locale, { persist: false });
+    server.calls = calls;
+    open();
+    await ask("first");
+    await close();
+    expect(screen.texts()).toContain(line);
+  });
+
+  it("an unknown total says so without promising it later", async () => {
+    server.unknown = true;
+    open();
+    await ask("first");
+    await close();
+    expect(screen.texts()).toContain("Chat total: unknown. The cost could not be confirmed.");
+    expect(native.announce).toHaveBeenCalledWith(t("chat.convUnknown"));
+  });
+
+  it("a failed close is said, announced each time and can be tried again", async () => {
+    server.closeFails = true;
+    open();
+    await ask("first");
+    await close();
+    expect(screen.texts()).toContain(t("chat.convFailed"));
+    await close();
+    expect(native.announce.mock.calls).toEqual([[t("chat.convFailed")], [t("chat.convFailed")]]);
+  });
+
+  it("Android leaves the announcement to the live region", async () => {
+    native.platform.OS = "android";
+    open();
+    await ask("first");
+    await close();
+    const line = screen.all().find(n => n.props.accessibilityLiveRegion === "polite");
+    expect(line).toBeDefined();
+    expect(native.announce).not.toHaveBeenCalled();
+  });
+
+  it("offline mode says that it blocks the close", async () => {
+    open();
+    await ask("first");
+    useAppStore.getState().setOfflineMode(true);
+    await close();
+    expect(screen.texts()).toContain(t("chat.errOfflineBlocked"));
+    expect(screen.texts()).not.toContain(t("chat.convFailed"));
+    expect(requests.some(r => r.path.endsWith("/close"))).toBe(false);
+    expect(screen.button(t("chat.convClose"))).toBeDefined();
+  });
+
+  it("a conversation the server closed meanwhile gives the typed question back and the next send opens a new one", async () => {
+    open();
+    await ask("first");
+    server.closedByServer = ID;
+    await ask("after a week");
+    expect(screen.texts()).toContain(t("chat.errGeneric"));
+    expect(input().props.value).toBe("after a week");
+    screen.press(t("chat.send"));
+    await screen.settle();
+    expect(requests.at(-1)!.body).toEqual({ prompt: "after a week", conversationId: ID2 });
+  });
+});

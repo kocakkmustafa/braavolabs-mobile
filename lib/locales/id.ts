@@ -340,7 +340,7 @@ const messages: Record<string, string> = {
   "chat.desktopNudge": "Perlu alat, file, atau sesi panjang? Buka aplikasi desktop — ini antarmuka saku.",
   "chat.convClose": "Tutup obrolan dan tampilkan total",
   "chat.convTotal": "Total obrolan: {usd} ({calls} panggilan)",
-  "chat.convUnknown": "Total obrolan: tidak diketahui. Biaya belum dapat dipastikan.",
+  "chat.convUnknown": "Total obrolan: tidak diketahui. Biaya tidak dapat dipastikan.",
   "chat.convFailed": "Obrolan tidak dapat ditutup. Coba lagi.",
   "chat.emptyAnswer": "Model mengembalikan jawaban kosong. Coba ubah pertanyaannya.",
   "chat.errNoProvider": "Belum ada kunci penyedia AI yang dikonfigurasi untuk ruang kerja Anda. Atur di pengaturan ruang kerja pada web, lalu coba lagi.",
