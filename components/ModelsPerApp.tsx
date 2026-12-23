@@ -42,12 +42,14 @@ export function ModelsPerApp() {
 
   const refresh = useCallback(async () => {
     const read = ++reads.current;
-    const mine = phoneInstallation?.current() ?? null;
+    const mine = phoneInstallation?.held() ?? null;
     const got = await loadModelsPerApp(getAuthSessionSnapshot().token ?? "").catch(() => "error" as const);
     if (!alive.current || !isAuthSessionCurrent(session.current) || read !== reads.current) return;
     setView(got);
     // Taken away elsewhere: this phone stops saying that it can prove itself.
-    if (mine && typeof got === "object" && !got.installations.some(i => i.applicationId === "phone:" + mine)) void phoneInstallation?.forget(mine);
+    if (!mine || typeof got !== "object") return;
+    if (got.installations.some(i => i.applicationId === "phone:" + mine)) phoneInstallation?.listed(mine);
+    else void phoneInstallation?.forget(mine);
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
   const reload = () => { setView("loading"); void refresh(); };

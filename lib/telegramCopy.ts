@@ -7,7 +7,7 @@ import type { TelegramFault } from "./telegramChannel";
 export type TelegramCopyKey =
   | "title" | "subtitle" | "intro" | "linked" | "notLinked" | "unlink" | "ended" | "getCode" | "codeHelp" | "open"
   | "verify" | "waiting" | "none" | "refresh" | "review" | "cost" | "costUnknown" | "needsApproval" | "risky"
-  | "confirm" | "started" | "notJob" | "wantApprove" | "wantReject" | "decide" | "cannotSign" | "password" | `err.${Exclude<TelegramFault, "blocked">}`;
+  | "confirm" | "started" | "notJob" | "wantApprove" | "wantReject" | "decide" | "cannotSign" | "password" | `err.${Exclude<TelegramFault, "blocked" | "connect">}`;
 type Copy = Record<TelegramCopyKey, string>;
 
 const EN: Copy = {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API_BASE, apiFetch, setApiRefreshHook, setAuthSessionAccessor, setCallerSigner, type AuthSessionSnapshot } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
 import { canonicalJson, installationSeed, installationUuid, isInstallationApproval, phoneProofEnabled } from "./callerStatement";
-import { createPhoneInstallation, type InstallationBridge } from "./phoneInstallation";
+import { createPhoneInstallation, LoginWithoutId, type InstallationBridge } from "./phoneInstallation";
 import { StopNotAsked } from "./stopSigner";
 
 // The real flow with the real api client. The server and the native store are synthetic: software keys, no device.
@@ -39,7 +39,7 @@ const boot = () => {
     subscribe: fn => { changes.add(fn); return () => changes.delete(fn); },
     storage: { getItem: async k => disk.get(k) ?? null, setItem: async (k, v) => { disk.set(k, v); }, removeItem: async k => { disk.delete(k); } },
   });
-  setCallerSigner(own.sign);
+  setCallerSigner(own.sign, own.refusedProof);
   return own;
 };
 const become = (next: Partial<AuthSessionSnapshot>) => { owner = { ...owner, ...next }; changes.forEach(fn => fn()); };
@@ -133,7 +133,7 @@ describe("enrollment", () => {
     await expect(own.enroll({ ...phone, enrolled: () => false }, "Prove", life.signal)).rejects.toThrow();
     const known = owner.token;
     owner = { ...owner, token: "synthetic" };
-    await expect(enroll(own)).rejects.toThrow();
+    await expect(enroll(own)).rejects.toBeInstanceOf(LoginWithoutId);
     owner = { ...owner, token: known };
     expect(bridge.create).not.toHaveBeenCalled();
     confirm.mockRejectedValueOnce(new StopNotAsked("Not asked"));
@@ -202,6 +202,35 @@ describe("the proof on requests", () => {
     await expect(apiFetch("/runs/r1/steer", { method: "POST", token: owner.token, body: "{}" }))
       .rejects.toMatchObject({ status: 403, code: "CALLER_IDENTITY_REQUIRED" });
     expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
+  it("no longer counts as connected after a refused proof, goes on signing, and can be connected again", async () => {
+    const own = boot(); await enroll(own);
+    const id = own.current()!;
+    const refuse = async () => {
+      fetched.mockImplementationOnce(async () => answer({ error: "Connect", code: "CALLER_IDENTITY_REQUIRED" }, 403));
+      await expect(apiFetch("/runs/r1/steer", { method: "POST", token: owner.token, body: "{}" })).rejects.toMatchObject({ status: 403 });
+    };
+    // Refused without a proof, or for another reason: nothing is said about this key.
+    bridge.sign.mockImplementationOnce((_a, _t, _u, _i, done) => done(null));
+    await refuse();
+    fetched.mockImplementationOnce(async () => answer({ error: "No", code: "MEDIA_ACCESS_DENIED" }, 403));
+    await expect(apiFetch("/media/generate", { method: "POST", token: owner.token, body: "{}" })).rejects.toThrow();
+    expect(own.current()).toBe(id);
+    await refuse();
+    expect([own.current(), own.held()]).toEqual([null, id]);
+    await apiFetch("/runs/r1/steer", { method: "POST", token: owner.token, body: "{}" });
+    check(sent("/runs/r1/steer").at(-1)!, "POST /runs/r1/steer", only());
+    own.listed(randomUUID());
+    expect(own.current()).toBeNull();
+    own.listed(id);
+    expect(own.current()).toBe(id);
+    const old = header(sent("/runs/r1/steer").at(-1)!);
+    await refuse();
+    await enroll(own);
+    expect(own.current()).not.toBe(id);
+    own.refusedProof(old); // a late answer about the old key
+    expect(own.current()).not.toBeNull();
   });
 
   it("goes without the header when the phone cannot sign, also when it never answers", async () => {

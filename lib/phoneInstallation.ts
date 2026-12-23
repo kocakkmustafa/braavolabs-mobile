@@ -37,13 +37,18 @@ const NATIVE_MS = 20_000;
 const SIGNATURE = /^[A-Za-z0-9_-]{85}[AQgw]$/;
 const UNSIGNED = ["/auth/", "/device-pairing/", "/executor/v1/"];
 const unavailable = () => new Error("Phone proof unavailable");
+/** This sign-in has no stable id, so no key can be bound to it. A new sign-in gets one. */
+export class LoginWithoutId extends Error {}
 
 export function createPhoneInstallation(deps: Deps) {
   const { api, bridge, storage, owner } = deps;
   let kept: Kept | null = null;
+  /** The server refused a proof of this installation: it no longer counts as connected, so the person can connect again. */
+  let refused: string | null = null;
   let queue: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
-  const set = (next: Kept | null) => { kept = next; listeners.forEach(fn => fn()); };
+  const tell = () => listeners.forEach(fn => fn());
+  const set = (next: Kept | null) => { kept = next; refused = null; tell(); };
 
   const matches = (k: Kept, who: AuthSessionSnapshot, token = who.token) => k.live && k.api === api && !!who.token &&
     k.tenantId === who.tenantId && k.userId === who.userId && k.login === pushSessionId(who.token) && k.login === pushSessionId(token);
@@ -119,7 +124,15 @@ export function createPhoneInstallation(deps: Deps) {
 
   return {
     /** The installation this sign-in can prove itself with. */
-    current: () => current()?.installationId ?? null,
+    current: () => { const id = current()?.installationId; return id && id !== refused ? id : null; },
+    /** The same, also after a refusal: it goes on signing, because the refusal may have been a wrong clock or a fault. */
+    held: () => current()?.installationId ?? null,
+    refusedProof(proof: string) {
+      const id = kept?.installationId;
+      if (id && id !== refused && proof.split(".")[2] === id) { refused = id; tell(); }
+    },
+    /** The server still lists it. */
+    listed(installationId: string) { if (refused === installationId) { refused = null; tell(); } },
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     sign(request: CallerRequest): Promise<string | null> {
       return new Promise(resolve => {
@@ -136,6 +149,7 @@ export function createPhoneInstallation(deps: Deps) {
       const who = owner(), login = pushSessionId(who.token);
       const still = () => !signal.aborted && phoneMatches(phone, owner()) && owner().token === who.token;
       const device = phone.credential?.();
+      if (who.token && !login) throw new LoginWithoutId();
       if (!bridge || !login || !device || !phone.confirmInstallation || !still()) throw unavailable();
       const account = { tenantId: who.tenantId!, userId: who.userId! };
       const old = kept;

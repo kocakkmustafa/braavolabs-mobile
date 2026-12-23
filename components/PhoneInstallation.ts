@@ -20,7 +20,7 @@ export const phoneInstallation = !phoneProofEnabled() ? null : createPhoneInstal
   uuid: () => randomUUID().toLowerCase(),
 });
 if (phoneInstallation) {
-  setCallerSigner(phoneInstallation.sign);
+  setCallerSigner(phoneInstallation.sign, phoneInstallation.refusedProof);
   setBeforeLogout(phoneInstallation.signOut);
 }
 

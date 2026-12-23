@@ -113,6 +113,23 @@ describe("the step on this phone", () => {
     expect(screen.all()).toEqual([]);
   });
 
+  it("offers the step again when the server refuses this phone and cannot name it", async () => {
+    pair();
+    await open();
+    await press(say("ask"));
+    const proof = `1.phone.${phoneInstallation!.held()}.k.r.1.s`;
+    phoneInstallation!.refusedProof(proof);
+    await screen.settle();
+    expect(screen.button(say("ask"))).toBeDefined();
+    await press(say("reload")); // the list names it: it stands
+    expect(shown()).toContain(say("on"));
+    lists = () => reply({ error: "Not found" }, 404);
+    phoneInstallation!.refusedProof(proof);
+    await press(say("reload"));
+    expect(shown()).toContain(say("askNote"));
+    expect(phoneInstallation!.held()).not.toBeNull();
+  });
+
   it("asks once, then shows this phone in the list, signs its next change, and is removed for good after the question", async () => {
     pair();
     await open();

@@ -275,10 +275,12 @@ export function setOfflineModeAccessor(accessor: OfflineModeAccessor | null) {
 export type CallerRequest = Readonly<{ method: string; path: string; body: string | null; token: string }>;
 type CallerSigner = (request: CallerRequest) => Promise<string | null>;
 let callerSigner: CallerSigner | null = null;
+let callerRefused: ((proof: string) => void) | null = null;
 
 /** Wired at start only while EXPO_PUBLIC_PHONE_PROOF is on (components/PhoneInstallation.ts). */
-export function setCallerSigner(signer: CallerSigner | null) {
+export function setCallerSigner(signer: CallerSigner | null, refused: ((proof: string) => void) | null = null) {
   callerSigner = signer;
+  callerRefused = refused;
 }
 
 // In-flight refresh promise so concurrent 401s share a single refresh
@@ -372,6 +374,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   const timer = setTimeout(abort, timeoutMs);
   callerSignal?.addEventListener("abort", abort, { once: true });
   if (callerSignal?.aborted) abort();
+  let sentProof: string | null = null;
   const doFetch = async (accessToken: string | null | undefined): Promise<Response> => {
     assertOwner();
     assertRouting();
@@ -387,6 +390,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
       assertRouting();
       assertOpen();
     }
+    sentProof = proof;
     return fetch(`${API_BASE}${path}`, {
       headers: localizedRequestHeaders(headers, requestLocale, {
         "Content-Type": "application/json",
@@ -425,6 +429,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
             void tryRefreshOnce(session, token).catch(() => {});
           }
         }
+        if (sentProof && body.code === "CALLER_IDENTITY_REQUIRED") callerRefused?.(sentProof);
         throw new ApiError(res.status, body.error ?? `API error: ${res.status}`, typeof body.code === "string" ? body.code : undefined);
       }
       onResponseHeaders?.(res.headers);
@@ -1460,8 +1465,8 @@ export const api = {
     apiFetch<RunExplanation>(`/runs/${id}/explain`, { method: "POST", token }),
 
   // Approvals
-  listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING") =>
-    apiFetch<Approval[]>(`/approvals?status=${status}`, { token }),
+  listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING", onResponseHeaders?: FetchOptions["onResponseHeaders"]) =>
+    apiFetch<Approval[]>(`/approvals?status=${status}`, { token, onResponseHeaders }),
   /** Düz sayfalı liste: gövde DİZİ, sonraki imleç `X-Next-Cursor` BAŞLIĞINDA. */
   approvalRecipient: async (token: string, id: string, handle: string, signal: AbortSignal) => {
     if (!token || !/^[A-Za-z0-9_-]{1,64}$/.test(id) || !/^[a-f0-9]{64}$/.test(handle) || handle === token) {

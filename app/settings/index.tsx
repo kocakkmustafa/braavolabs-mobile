@@ -21,6 +21,8 @@ import { telegramChannelEnabled } from "../../lib/telegramChannel";
 import { telegramCopy } from "../../lib/telegramCopy";
 import { phoneProofEnabled } from "../../lib/callerStatement";
 import { phoneProofText } from "../../lib/phoneProofCopy";
+import { externalAutomationEnabled } from "../../lib/externalAutomation";
+import { externalCopy } from "../../lib/externalAutomationCopy";
 import { scopeStopEnabled } from "../../lib/scopeStop";
 import { ScopeStopSection } from "../../components/ScopeStopSection";
 
@@ -543,6 +545,15 @@ export default function SettingsScreen() {
                 title={phoneProofText("title")}
                 subtitle={phoneProofText("subtitle")}
                 onPress={() => router.push("/settings/models-per-app")}
+              />
+            )}
+            {externalAutomationEnabled() && (
+              <MoreRow
+                icon="sync"
+                tone="cyan"
+                title={externalCopy("title")}
+                subtitle={externalCopy("subtitle")}
+                onPress={() => router.push("/settings/automations")}
               />
             )}
             <MoreRow

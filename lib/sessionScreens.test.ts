@@ -103,6 +103,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     scopeStopEnabled: () => false,
     telegramChannelEnabled: () => false,
     phoneProofEnabled: () => false, connectPhoneText: () => null,
+    externalAutomationEnabled: () => false,
     SessionChangedError: client.SessionChangedError, isCanonicalPaidPlan: client.isCanonicalPaidPlan,
     chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, ...askCompany, initials,
     ...Object.fromEntries(["DrawerHost", "KeyboardAvoidingView", "BackHeader", "View", "Text", "BrandMascot", "ScrollView",

@@ -9,6 +9,7 @@ import { APPROVAL_PUSH_DETAIL, bindApprovalTap, endChatAsk } from "../lib/approv
 import { LTR_TEXT } from "../lib/bidi";
 import { formatCost } from "../lib/chat";
 import { formatDate, useT } from "../lib/i18n";
+import { connectPhoneText } from "../lib/phoneProofCopy";
 import { openExternalUrl } from "../lib/safeOpenUrl";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import {
@@ -60,7 +61,8 @@ export function TelegramPanel({ generation }: { generation: number }) {
   const stored = useSyncExternalStore(watchOutcome, readOutcome, readOutcome);
   const outcome = stored?.generation === generation ? stored : null;
 
-  const faultText = (fault: TelegramFault) => fault === "blocked" ? t("chat.errOfflineBlocked") : telegramCopy(`err.${fault}`);
+  const faultText = (fault: TelegramFault) => fault === "blocked" ? t("chat.errOfflineBlocked")
+    : fault === "connect" ? connectPhoneText("CALLER_IDENTITY_REQUIRED") ?? telegramCopy("err.failed") : telegramCopy(`err.${fault}`);
   const outcomeText = outcome && (outcome.fault ? faultText(outcome.fault) : telegramCopy("started"));
   const say = (text: string, error = false, reading = false) => {
     setNotice({ text, error, reading });

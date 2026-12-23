@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { useLocale } from "../lib/i18n";
 import { phoneProofText } from "../lib/phoneProofCopy";
+import { LoginWithoutId } from "../lib/phoneInstallation";
 import { StopNotAsked } from "../lib/stopSigner";
 import { useTheme } from "../lib/useTheme";
 import { useApprovalPhone } from "./ApprovalPhone";
@@ -17,7 +18,7 @@ export function PhoneProofStep({ quiet, onChange }: { quiet?: boolean; onChange?
   const { colors } = useTheme();
   const own = useOwnInstallation();
   const session = useApprovalPhone();
-  const [note, setNote] = useState<"notAsked" | "failed" | null>(null);
+  const [note, setNote] = useState<"notAsked" | "failed" | "signInAgain" | null>(null);
   const [busy, setBusy] = useState(false);
   const visit = useRef<AbortController | null>(null);
   useEffect(() => () => visit.current?.abort(), []);
@@ -32,7 +33,7 @@ export function PhoneProofStep({ quiet, onChange }: { quiet?: boolean; onChange?
     setNote(null);
     let result: typeof note = null;
     try { await phoneInstallation.enroll(session, say("ask"), attempt.signal); }
-    catch (e) { result = e instanceof StopNotAsked ? "notAsked" : "failed"; }
+    catch (e) { result = e instanceof StopNotAsked ? "notAsked" : e instanceof LoginWithoutId ? "signInAgain" : "failed"; }
     visit.current = null;
     if (attempt.signal.aborted) return;
     setBusy(false);
