@@ -26,6 +26,8 @@ export interface SeatView {
   /** The number bought on the web, or null. */
   stripeQuantity: number | null;
   members: { id: string; seat: "active" | "suspended" | "none"; purchaser: boolean }[];
+  /** Subscriptions that give Team now; `capacity` is their sum. */
+  teamPurchases: number;
   /** The workspace pays for a plan that GET /billing/iap/entitlement does not name. */
   unrecordedPlan: boolean;
   /** After asking for a new count: subscriptions the server could not read. Their number is an old one. */
@@ -39,11 +41,12 @@ export function parseSeatView(raw: unknown): SeatView | null {
   if (!STATES.includes(v.state) || !count(v.capacity)) throw new Error("Unreadable seats");
   if (v.members === undefined) return null;
   const unread = v.unread ?? 0;
-  if (!Number.isSafeInteger(unread) || !count(v.stripeQuantity) || typeof v.unrecordedPlan !== "boolean" || !Array.isArray(v.members) || !v.members.every((m: any) =>
+  if (!Number.isSafeInteger(unread) || !count(v.stripeQuantity) || typeof v.unrecordedPlan !== "boolean" ||
+    !Number.isSafeInteger(v.teamPurchases) || v.teamPurchases < 0 || !Array.isArray(v.members) || !v.members.every((m: any) =>
     m && typeof m.id === "string" && ["active", "suspended", "none"].includes(m.seat) && typeof m.purchaser === "boolean")) {
     throw new Error("Unreadable seats");
   }
-  return { state: v.state, capacity: v.capacity, stripeQuantity: v.stripeQuantity, unrecordedPlan: v.unrecordedPlan, unread,
+  return { state: v.state, capacity: v.capacity, stripeQuantity: v.stripeQuantity, unrecordedPlan: v.unrecordedPlan, teamPurchases: v.teamPurchases, unread,
     members: v.members.map((m: any) => ({ id: m.id, seat: m.seat, purchaser: m.purchaser })) };
 }
 
@@ -84,7 +87,7 @@ export function seatChoice(view: SeatView, chains: readonly StoreChain[], userId
       suggested: Math.min(MAX_SEATS, Math.max(MIN_SEATS, view.members.length)) };
   }
   if (view.stripeQuantity !== null || view.state === "team-legacy") return blocked("elsewhere");
-  if (buyers.length > 1 || own.length > 1) return blocked("unclear");
+  if (view.teamPurchases > 1 || buyers.length > 1 || own.length > 1) return blocked("unclear");
   if (buyers.length === 1 && buyers[0]!.id !== userId) return blocked("buyer");
   if (!own.length) return blocked("elsewhere");
   if (view.state === "team-grace") return blocked("grace");
@@ -110,11 +113,10 @@ export const heldOutcomes = new Map<string, SeatOutcome>();
 /** Old purchases the server could not check at the last try, per account. */
 const failedChecks = new Set<string>();
 /**
- * Trying later helps when nobody answered or the server had a bad moment. It does not when the server refused this
- * purchase, or fails on the same one again: then only support can help.
+ * Trying later helps when nobody answered or the server had a bad moment (also an answer nobody can read: status 500).
+ * It does not when the server refused this purchase, or fails on the same one again: then only support can help.
  */
-function checkFailure(error: unknown, chainKey: string): SeatOutcome {
-  const status = error instanceof ApiError ? error.status : 0;
+function checkFailure(status: number, chainKey: string): SeatOutcome {
   if (status === 409) return "other-account";
   if (status < 400 || [401, 408, 425, 429].includes(status)) return "not-checked";
   const again = failedChecks.has(chainKey);
@@ -151,10 +153,11 @@ export async function purchaseTeamSeats(input: SeatPurchase): Promise<{ outcome:
           known = await api.verifyIap(token, { provider: "apple", receipt: chain.transactionId, productId: chain.productId });
         } catch (error) {
           checkDispatch();
-          return nothing(checkFailure(error, chainKey));
+          return nothing(checkFailure(error instanceof ApiError ? error.status : 0, chainKey));
         }
         checkDispatch();
-        if (!isIapVerifyResponse(known) || known.outcome === "manual_review") return nothing("check-failed");
+        if (!isIapVerifyResponse(known)) return nothing(checkFailure(500, chainKey));
+        if (known.outcome === "manual_review") return nothing("check-failed");
         failedChecks.delete(chainKey);
       }
       const paid = await readPaidPlan(token);

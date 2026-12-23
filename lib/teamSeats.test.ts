@@ -9,7 +9,7 @@ import { parseSeatView, seatChoice, teamSeatsEnabled } from "./teamSeats";
 import { buySeats, readSeatOffers, readStoreChains, seatStoreSupported } from "./teamSeatsNative";
 
 const PRODUCT = "com.braavolabs.team.monthly";
-const view = (more = {}) => ({ state: "not-team", capacity: 0, stripeQuantity: null, unrecordedPlan: false, members: [{ id: "A", seat: "none", purchaser: false }], ...more });
+const view = (more = {}) => ({ state: "not-team", capacity: 0, stripeQuantity: null, unrecordedPlan: false, teamPurchases: 0, members: [{ id: "A", seat: "none", purchaser: false }], ...more });
 afterEach(() => { store.native = null; vi.unstubAllEnvs(); vi.useRealTimers(); });
 
 it("is off unless the build says exactly 1, and only on the iPhone", () => {
@@ -26,7 +26,7 @@ describe("The server's answer", () => {
   it("without the members belongs to someone who may not manage seats", () => {
     expect(parseSeatView({ state: "team-active", capacity: 3 })).toBeNull();
   });
-  it.each([null, {}, view({ state: "TEAM" }), view({ capacity: "3" }), view({ capacity: -1 }), view({ stripeQuantity: undefined }), view({ unrecordedPlan: undefined }), view({ members: [{ id: "A" }] })])(
+  it.each([null, {}, view({ state: "TEAM" }), view({ capacity: "3" }), view({ capacity: -1 }), view({ stripeQuantity: undefined }), view({ unrecordedPlan: undefined }), view({ teamPurchases: undefined }), view({ members: [{ id: "A" }] })])(
     "that cannot be read is never guessed: %j", raw => { expect(() => parseSeatView(raw)).toThrow(); });
   it("keeps an unknown number unknown", () => {
     const seen = parseSeatView(view({ state: "team-active", capacity: null, members: [{ id: "A", seat: "active", purchaser: true }] }))!;

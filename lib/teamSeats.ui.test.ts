@@ -43,6 +43,7 @@ let server: {
   /** What a check of an old purchase answers instead, with its status. */
   check: { status: number; body?: object } | null;
   unrecorded: boolean;
+  purchases?: number;
   /** A plan below Team, or one bought elsewhere. */
   paid: { effectiveTier: string | null; provider: string | null; hasManualReview?: boolean } | null;
 };
@@ -51,7 +52,7 @@ let other: boolean, visit: boolean, busy: boolean[];
 let screen: ReturnType<typeof mountScreen> | null;
 
 const seatsAnswer = () => server.manages ? {
-  state: server.tier, capacity: server.capacity, stripeQuantity: server.stripe, unrecordedPlan: server.unrecorded,
+  state: server.tier, capacity: server.capacity, stripeQuantity: server.stripe, unrecordedPlan: server.unrecorded, teamPurchases: server.purchases ?? (server.tier === "not-team" ? 0 : 1),
   members: server.members.map(id => ({ id, email: `${id}@example.invalid`, name: id, role: "MEMBER", seat: id === "A" ? "active" : "none", purchaser: id === server.buyer })),
 } : { state: server.tier, capacity: server.capacity };
 const count = () => { server.tier = "team-active"; server.capacity = store.seats; server.buyer = "A"; };
@@ -467,21 +468,27 @@ describe("Buying", () => {
       await s.settle();
       return (["not-checked", "check-failed"] as const).filter(o => s.texts().includes(outcome(o))).join();
     };
-    // Refused for this purchase, or answered with something nobody can use: at once.
+    // Refused for this purchase, or a plan only support can place: at once.
     for (const status of [400, 404, 422]) expect(await buy({ status })).toBe("check-failed");
     const review = { outcome: "manual_review", providerStatus: "active", receiptTier: null, effectiveTier: null, expiresAt: null };
     expect(await buy({ status: 200, body: review })).toBe("check-failed");
-    expect(await buy({ status: 200, body: { outcome: "?" } })).toBe("check-failed");
     // No connection, or too many requests, however often.
     store.chains = [{ transactionId: "701", productId: MONTHLY, active: false }];
     for (let i = 0; i < 3; i++) { expect(await buy(null, true)).toBe("not-checked"); expect(await buy({ status: 429 })).toBe("not-checked"); }
-    // A fault of the server: once is a bad moment, twice on the same purchase is not.
-    expect(await buy({ status: 502 })).toBe("not-checked");
+    // An answer nobody can read, and a fault of the server: once is a bad moment, twice on the same purchase is not.
+    expect(await buy({ status: 200, body: { outcome: "?" } })).toBe("not-checked");
     expect(await buy({ status: 502 })).toBe("check-failed");
     expect(store.bought).toEqual([]);
     // Once the check works, the purchase goes on.
     expect(await buy(null)).toBe("");
     expect(store.bought).toHaveLength(1);
+  });
+
+  it("two purchases that give Team: their sum is no number of either, so nothing is offered", async () => {
+    owned(1); server.capacity = 2; server.buyer = null; server.purchases = 2;
+    const s = await open();
+    expect(s.texts()).toContain(t("teamSeats.blocked.unclear"));
+    expect(s.button("Change number of seats")).toBeUndefined();
   });
 
   it("a paid plan the server cannot name is not doubled, also when it is found right before buying", async () => {
