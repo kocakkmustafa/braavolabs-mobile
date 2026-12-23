@@ -31,7 +31,7 @@ import { AskCompanyPicker } from "../../components/AskCompanyPicker";
 import { askCompanyEnabled, companyRefusalText, isCompanyLimitStop, keepAskCompany, keptAskCompany, type AskCompany, type AskCompanyNote } from "../../lib/askCompany";
 import { AskSelectionProtocolError, AskSelectionUnsupportedError, isAskSelectionAvailable, type AskChoiceState, type AskOptionsStatus, type AskSelection } from "../../lib/askSelection";
 
-import { useLocale, useT } from "../../lib/i18n";
+import { useT } from "../../lib/i18n";
 import { useAuthGuard } from "../../lib/useAuthGuard";
 import { NowButton } from "../../components/NowSheet";
 import { ValarHeader, ValarStatusLine, ValarEmpty } from "../../components/ValarChat";
@@ -65,7 +65,6 @@ function IconSend({ disabled }: { disabled: boolean }) {
 export default function ChatScreen() {
   const { colors } = useTheme();
   const t = useT();
-  const locale = useLocale();
   const [receipt, setReceipt] = useState<{ owner: number; message: ChatMessage; price: string | null } | null>(null);
   const insets = useSafeAreaInsets();
   const keyboard = useAndroidKeyboard(); // It covers the navigation bar: no room for that bar then.
@@ -372,6 +371,9 @@ export default function ChatScreen() {
     const { usd, calls } = convResult.total;
     return t(key, { usd, calls, n: calls }); // n picks the plural form
   })();
+  // A failed close says nothing about the total, so there the unknown total stays.
+  const usageLine = chatUsageLine(t, sessionGeneration, messages[messages.length - 1], busy || offlineMode || !token ? null : receipt,
+    chatConversationsEnabled() && convTotalText !== null && convResult?.total !== "failed");
   // Android reads the live region below; iOS has none and is told once per result.
   useEffect(() => {
     if (Platform.OS === "ios" && convTotalText !== null) announceCommand(convTotalText);
@@ -518,8 +520,7 @@ export default function ChatScreen() {
 
           {messages.length > 0 && (
             <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint, lineHeight: 18 }}>
-              {chatUsageLine(locale, sessionGeneration, messages[messages.length - 1], busy || offlineMode || !token ? null : receipt)}{"\n"}
-              {t("chat.desktopNudge")}
+              {[usageLine, t("chat.desktopNudge")].filter(Boolean).join("\n")}
             </Text>
           )}
           {chatConversationsEnabled() && token && convOpenGen === sessionGeneration && !busy && (

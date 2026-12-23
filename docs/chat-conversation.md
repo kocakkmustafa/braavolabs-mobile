@@ -12,5 +12,8 @@ with it off the chat screen and the request bodies are exactly as before.
   `open`, `call-open`, `unreadable` or any shape that is not a closed, final, matched answer.
   Unknown is never shown as zero. A failed close shows a retryable error.
 - Memory only; nothing persisted. No provider key or secret is involved. While offline mode blocks AI
-  requests the close call is blocked too (unknown-write rule) and shows the retryable error.
+  requests the close call is blocked too (unknown-write rule); the line then says that the chat was not
+  closed, that its total is not known, and which setting to turn off.
+- One total on the screen: once the server has answered, the "cost and tokens unknown" line above it goes.
+  It stays while the chat is open and after a failed close.
 - Code: `lib/chatConversation.ts` (flag, parsers), `lib/api.ts` (3 calls + optional id), `app/chat/index.tsx`.

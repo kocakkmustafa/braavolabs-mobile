@@ -63,8 +63,8 @@ export function parseConversationUsage(raw: unknown, id: string): ConversationTo
 }
 
 /** i18n key for the line under the chat after the conversation is closed. */
-export function conversationTotalKey(total: ConversationTotal | "failed" | "offline"): "chat.convTotal" | "chat.convUnknown" | "chat.convFailed" | "chat.errOfflineBlocked" {
-  if (total === "offline") return "chat.errOfflineBlocked";
+export function conversationTotalKey(total: ConversationTotal | "failed" | "offline"): "chat.convTotal" | "chat.convUnknown" | "chat.convFailed" | "chat.convOffline" {
+  if (total === "offline") return "chat.convOffline";
   if (total === "failed") return "chat.convFailed";
   return total.kind === "total" ? "chat.convTotal" : "chat.convUnknown";
 }

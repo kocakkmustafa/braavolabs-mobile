@@ -71,6 +71,7 @@ beforeEach(async () => {
 afterEach(() => { screen.unmount(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); setLocale("en", { persist: false }); });
 const open = () => { screen = mountScreen(() => createElement(ChatScreen)); };
 const input = () => screen.all().find(n => n.type === "TextInput")!;
+const shown = () => screen.texts().join("\n");
 async function ask(text: string) {
   input().props.onChangeText(text);
   screen.press(t("chat.send"));
@@ -86,9 +87,13 @@ describe("Chat total on the chat screen", () => {
     open();
     await ask("first");
     await ask("second");
+    expect(shown()).toContain(t("chat.totalUnknown"));
     expect(requests.filter(r => r.path === "/research/cascade").map(r => r.body.conversationId)).toEqual([ID, ID]);
     await close();
     expect(screen.texts()).toContain("Chat total: $0.0123 (2 calls)");
+    // One total on the screen: the server's. The last reply's own price stays.
+    expect(shown()).not.toContain(t("chat.totalUnknown"));
+    expect(shown()).toContain("Last reply $0.001");
     expect(screen.button(t("chat.convClose"))).toBeUndefined();
     expect(native.announce).toHaveBeenCalledWith("Chat total: $0.0123 (2 calls)");
   });
@@ -111,6 +116,9 @@ describe("Chat total on the chat screen", () => {
     await ask("first");
     await close();
     expect(screen.texts()).toContain("Chat total: unknown. The cost could not be confirmed.");
+    expect(shown()).not.toContain(t("chat.totalUnknown"));
+    await ask("the next chat");
+    expect(shown()).toContain(t("chat.totalUnknown"));
     expect(native.announce).toHaveBeenCalledWith(t("chat.convUnknown"));
   });
 
@@ -120,6 +128,7 @@ describe("Chat total on the chat screen", () => {
     await ask("first");
     await close();
     expect(screen.texts()).toContain(t("chat.convFailed"));
+    expect(shown()).toContain(t("chat.totalUnknown"));
     await close();
     expect(native.announce.mock.calls).toEqual([[t("chat.convFailed")], [t("chat.convFailed")]]);
   });
@@ -134,12 +143,15 @@ describe("Chat total on the chat screen", () => {
     expect(native.announce).not.toHaveBeenCalled();
   });
 
-  it("offline mode says that it blocks the close", async () => {
+  it("offline mode says that the chat is not closed and its total not known", async () => {
     open();
     await ask("first");
     useAppStore.getState().setOfflineMode(true);
     await close();
-    expect(screen.texts()).toContain(t("chat.errOfflineBlocked"));
+    expect(screen.texts()).toContain(t("chat.convOffline"));
+    expect(native.announce).toHaveBeenCalledWith(t("chat.convOffline"));
+    expect(screen.texts()).not.toContain(t("chat.errOfflineBlocked"));
+    expect(shown()).not.toContain(t("chat.totalUnknown"));
     expect(screen.texts()).not.toContain(t("chat.convFailed"));
     expect(requests.some(r => r.path.endsWith("/close"))).toBe(false);
     expect(screen.button(t("chat.convClose"))).toBeDefined();
