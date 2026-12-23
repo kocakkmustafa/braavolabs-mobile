@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { I18nManager } from "react-native";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios" }, I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() } }));
@@ -111,7 +112,19 @@ describe("no English left over in Spanish, German, French and Arabic", () => {
 describe("drawer direction", () => {
   it("Android: follows the language, also after a change without a restart", () => {
     expect([layoutIsRtl("en", "android", false), layoutIsRtl("ar", "android", false)]).toEqual([false, true]);
-    expect([layoutIsRtl("en", "android", true), layoutIsRtl("ar", "android", true)]).toEqual([false, true]);
+    // Started in Arabic on an English phone, then English chosen: the start value is old.
+    expect([layoutIsRtl("en", "android", true, "en_US"), layoutIsRtl("ar", "android", true, "en_US")]).toEqual([false, true]);
+  });
+  it.each(["iw_IL", "he_IL", "fa_IR", "ur_PK", "ar_EG", "pa_PK_#Arab", "az__#Arab"])("Android: a right-to-left device (%s) stays right to left in every app language", (device) => {
+    for (const locale of ["en", "tr", "ar"] as const) expect(layoutIsRtl(locale, "android", true, device), locale).toBe(true);
+  });
+  it.each(["en_US", "tr_TR", "pa_IN", "zh_CN_#Hans", "ks_IN_#Deva", "", undefined])("Android: another device (%s) follows the app language", (device) => {
+    expect([layoutIsRtl("en", "android", true, device), layoutIsRtl("ar", "android", false, device)]).toEqual([false, true]);
+  });
+  it("Android: the device language is read from the native constants", () => {
+    const manager = I18nManager as unknown as { getConstants?: () => unknown };
+    manager.getConstants = () => ({ localeIdentifier: "iw_IL" });
+    try { expect(layoutIsRtl("en", "android")).toBe(true); } finally { delete manager.getConstants; }
   });
   it("iOS: the layout stays as started until the next start", () => {
     expect([layoutIsRtl("ar", "ios", false), layoutIsRtl("en", "ios", true)]).toEqual([false, true]);
