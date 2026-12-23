@@ -33,6 +33,11 @@ const WIRED = /<ScrollView\s+\{\.\.\.(form|digest)Scroll\}/;
 it("the workflow page's scroll view is the one that moves", () => {
   expect(readFileSync("app/workflows/[id].tsx", "utf8")).toMatch(WIRED);
 });
+it("the company page keeps the new limit and its button above the keyboard, on both systems", () => {
+  const src = readFileSync("app/companies/[id].tsx", "utf8");
+  expect(src).toMatch(/<KeyboardAvoidingView [^\n]*behavior="padding" enabled=\{Platform\.OS === "android"\}>\s*<ScrollView\s+\{\.\.\.limitScroll\}\s+automaticallyAdjustKeyboardInsets\s+keyboardShouldPersistTaps="handled"/);
+  expect(src).toMatch(/<View \{\.\.\.limitSection\}>\s*<LimitRaiseSection/);
+});
 it("sign-in and registration keep their button with the focused field", () => {
   for (const f of ["app/(auth)/login.tsx", "app/(auth)/register.tsx"]) {
     const src = readFileSync(f, "utf8");
