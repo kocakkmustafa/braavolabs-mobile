@@ -1039,7 +1039,7 @@ const messages: Record<string, string> = {
   "drawer.group.older": "Older",
   "drawer.untitledChat": "New chat",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
-  "receipt.title": "Tanda terima dan biaya tercatat",
+  "receipt.title": "Bukti dan biaya tercatat",
   "receipt.coverage.covered": "Tercakup · tidak ada di luar bukti pada eksekusi ini",
   "receipt.coverage.not": "Tidak tercakup",
   "receipt.coverage.pending": "Penahanan terbuka (belum ada jumlah): {count}",
@@ -1061,14 +1061,15 @@ const messages: Record<string, string> = {
   "receipt.match.stepsOver": "Langkah mencatat lebih dari eksekusi: {amount}",
   "receipt.match.unavailable": "Pencocokan tidak tersedia",
   "receipt.causes.expected": "Terjelaskan · selisihnya adalah alat berbayar atau panggilan tanpa harga yang diketahui",
-  "receipt.causes.tools": "Alat berbayar, tanpa tanda terima: {amount}",
-  "receipt.causes.unpriced": "Panggilan tanpa harga yang diketahui, tanpa tanda terima: {amount}",
+  "receipt.causes.tools": "Alat berbayar, tanpa bukti: {amount}",
+  "receipt.causes.unpriced": "Panggilan tanpa harga yang diketahui, tanpa bukti: {amount}",
   "receipt.causes.unexplained": "Tidak dijelaskan oleh catatan mana pun: {amount}",
   "receipt.causes.unknown": "Alasan selisih tidak diketahui",
+  "receipt.causes.unsure": "Tidak diketahui apakah semua biaya sudah terjelaskan",
   "receipt.models.matched": "Per model: cocok",
   "receipt.models.differs": "Per model: berbeda",
   "receipt.models.unknown": "Per model: tidak diketahui",
   "receipt.models.other": "{agent} · tercatat tanpa model: {amount}",
-  "receipt.models.manager": "Manajer · panggilan sendiri {own} · biaya proses di luar pekerja {run}",
+  "receipt.models.manager": "Manajer · panggilan sendiri {own} · biaya eksekusi di luar pekerja {run}",
 };
 export default messages;

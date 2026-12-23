@@ -11,7 +11,7 @@ vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: { textMuted: "#111111"
 
 import { RunReceipts } from "../components/RunReceipts";
 import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
-import { receiptLines } from "./receiptCoverage";
+import { receiptLines, receiptsSettling } from "./receiptCoverage";
 import { mountScreen } from "./screenMount";
 
 const agent = (agentId: string, settled: string, recorded: string, outside = "0", short = "0") => ({
@@ -29,7 +29,7 @@ const causes = (o: object = {}) => ({ version: "run-receipt-causes.v1", status: 
   unexplainedMicroUsd: "0", modelStatus: "matched", agents: [{ agentId: "a", models: [model("m", "47", "47")], otherMicroUsd: "0" }],
   manager: null, ...o });
 const usage = (o: object = {}) => ({ version: "run-receipts.v1", operation: "replace", session: null, runId: "r1", status: "partial", revision: 4,
-  pending: 0, cancelled: 0, settled: { calls: 2, totalMicroUsd: "47" }, coverage: coverage(), match: match(), causes: causes(), ...o });
+  pending: 0, cancelled: 0, settled: { version: "job-agent-cost.v1", runId: "r1", status: "matched", calls: 2, totalMicroUsd: "47" }, coverage: coverage(), match: match(), causes: causes(), ...o });
 const read = (o: object = {}) => receiptLines("r1", { id: "r1", receiptUsage: usage(o) }, t);
 const differs = (o: object = {}) => match({ status: "differs", runRecordedMicroUsd: "57", agents: [agent("a", "47", "57", "10")], ...o });
 const uncovered = coverage({ covered: false, toolCharges: 1, outsideMicroUsd: "10" });
@@ -99,12 +99,56 @@ describe("run receipts on the phone (MAL-03, GOZ-04)", () => {
       { version: "v2" }, { status: "expected", unexplainedMicroUsd: "4" }, { status: "none", toolMicroUsd: "4" },
       { status: "unexplained" }, { agents: [{ agentId: "a", models: [model("m", "47", null, null, null)], otherMicroUsd: null }] },
       { agents: [{ agentId: "a", models: [model("m", "47", "50", "3")], otherMicroUsd: "0" }] }, { toolMicroUsd: "-1" },
+      // Explained by nothing; matched without a full record; other receipts than the match compared.
+      { status: "expected", toolMicroUsd: "0" }, { agents: [{ agentId: "a", models: [model("m", "47", "47")], otherMicroUsd: null }] }, { agents: [] },
+      { agents: [{ agentId: "a", models: [model("m", "46", "46")], otherMicroUsd: "0" }] },
+      { agents: [{ agentId: "b", models: [model("m", "47", "47")], otherMicroUsd: "0" }] },
     ];
     for (const o of unclear) {
-      expect(read({ causes: causes(o) }).slice(-2)).toEqual(["The reason for the difference is not known", "Model by model: not known"]);
+      const explained = { status: "expected", toolMicroUsd: "10", ...o };
+      expect(read({ match: differs(), causes: causes(explained) }).slice(-2), JSON.stringify(o))
+        .toEqual(["The reason for the difference is not known", "Model by model: not known"]);
+      // Beside a match there is no difference, so no missing reason either.
+      expect(read({ causes: causes(o) }).slice(2), JSON.stringify(o)).toEqual([expect.stringContaining("• a"), "Model by model: not known"]);
     }
     // The match differs, yet the server names no cause at all.
     expect(read({ match: differs() })).toContain("The reason for the difference is not known");
+  });
+
+  it("rejects receipts of another run, a gap that is not whole, and coverage beside a gap", () => {
+    const own = { version: "job-agent-cost.v1", runId: "r1", status: "matched", calls: 2, totalMicroUsd: "47" };
+    for (const o of [{ settled: { ...own, runId: "r2" } }, { settled: { ...own, status: "conflict" } }, { settled: { ...own, version: "v2" } }, { revision: 5 }]) {
+      expect(read(o), JSON.stringify(o)).toEqual(["Coverage unavailable", "Match unavailable"]);
+    }
+    expect(read({ match: differs({ runRecordedMicroUsd: "1000000" }) })[1]).toBe("Match unavailable");
+    expect(read({ match: differs() })[0]).toBe("Coverage unavailable");
+    expect(read({ match: match({ status: "pending", runRecordedMicroUsd: null, unassignedMicroUsd: null, stepsOverRunMicroUsd: null }) })[0]).toBe("Coverage unavailable");
+    // The run cost on no step is the short step's own: covered, though the rows differ.
+    expect(read({ match: match({ status: "differs", unassignedMicroUsd: "47", agents: [agent("a", "47", "0", "0", "47")] }) })[0]).toMatch(/^Covered/);
+  });
+
+  it("keeps the server's own unknown, and the model comparison when only the reason is missing", () => {
+    expect(read({ causes: causes({ status: "unknown", unpricedMicroUsd: null, unexplainedMicroUsd: null }) }).slice(-2))
+      .toEqual(["Whether every cost is explained is not known", "Model by model: matched"]);
+    expect(read({ match: differs() }).slice(-2)).toEqual(["The reason for the difference is not known", "Model by model: matched"]);
+  });
+
+  it("asks for another read only while an ended run's receipts are still open", () => {
+    const settling = (o: object) => receiptsSettling("r1", { id: "r1", receiptUsage: usage(o) });
+    expect(settling({})).toBe(false);
+    expect(settling({ pending: 1 })).toBe(true);
+    expect(settling({ match: match({ status: "pending" }) })).toBe(true);
+    expect(settling({ pending: 1, status: "unknown" })).toBe(false);
+    for (const detail of [null, { id: "r1" }, { id: "r2", receiptUsage: usage({ pending: 1 }) }]) expect(receiptsSettling("r1", detail)).toBe(false);
+  });
+
+  it("says a gap together with its agent, and isolates names and amounts in Arabic", () => {
+    const show = () => mountScreen(() => createElement(RunReceipts, { runId: "r1", detail: { id: "r1", receiptUsage: usage({ coverage: uncovered, match: differs() }) } }))
+      .all().filter(n => n.type === "Text");
+    expect(show().map(n => n.children.join(""))).toContain("• a · settled USD 0.000047 · recorded USD 0.000057\n    recorded beyond receipts: USD 0.000010");
+    setLocale("ar", { persist: false });
+    expect(show().every(n => n.props.style.writingDirection === "rtl")).toBe(true);
+    expect(show().map(n => n.children.join("")).join("\n")).toContain("\u2068USD 0.000010\u2069");
   });
 
   it("says not known for a run from before the per-model record", () => {

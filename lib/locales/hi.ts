@@ -1065,6 +1065,7 @@ const messages: Record<string, string> = {
   "receipt.causes.unpriced": "बिना ज्ञात मूल्य वाली कॉल, रसीद अपेक्षित नहीं: {amount}",
   "receipt.causes.unexplained": "किसी रिकॉर्ड से स्पष्ट नहीं: {amount}",
   "receipt.causes.unknown": "अंतर का कारण ज्ञात नहीं है",
+  "receipt.causes.unsure": "यह ज्ञात नहीं कि हर लागत का कारण मिला है या नहीं",
   "receipt.models.matched": "मॉडल-दर-मॉडल: मेल खाता है",
   "receipt.models.differs": "मॉडल-दर-मॉडल: अलग है",
   "receipt.models.unknown": "मॉडल-दर-मॉडल: ज्ञात नहीं",

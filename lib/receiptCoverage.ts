@@ -77,7 +77,9 @@ export function parseRunMatch(x: unknown): RunMatch | null {
   const clean = x.unassignedMicroUsd === "0" && x.stepsOverRunMicroUsd === "0" && agents.every(a => a.matched);
   // `matched` only for a clean run; a clean run is never `differs`.
   if ((status === "matched") !== clean || settled !== BigInt(x.settledMicroUsd)) return null;
-  if (clean && x.runRecordedMicroUsd !== x.settledMicroUsd) return null;
+  // The parts are the run's own cost, or the shown gap is not the whole gap.
+  if (agents.reduce((n, a) => n + BigInt(a.recordedMicroUsd), ZERO) + BigInt(x.unassignedMicroUsd) - BigInt(x.stepsOverRunMicroUsd)
+      !== BigInt(x.runRecordedMicroUsd)) return null;
   return { status, settledMicroUsd: x.settledMicroUsd, unassignedMicroUsd: x.unassignedMicroUsd,
     stepsOverRunMicroUsd: x.stepsOverRunMicroUsd, agents };
 }
@@ -88,6 +90,8 @@ export type RunCauses = {
   modelStatus: "matched" | "differs" | "unknown";
   models: (Amounts & { agentId: string; model: string })[];
   others: { agentId: string; otherMicroUsd: string }[];
+  /** Settled per agent over its models: only checked against the match block, never shown. */
+  settled: Map<string, bigint>;
   manager: { ownMicroUsd: string; runLevelMicroUsd: string } | null;
 };
 
@@ -100,18 +104,24 @@ export function parseRunCauses(x: unknown): RunCauses | null {
   if ((status === "unknown") !== (x.unexplainedMicroUsd === null)) return null;
   if ((status === "unexplained") !== (x.unexplainedMicroUsd !== null && x.unexplainedMicroUsd !== "0")) return null;
   if (status !== "unknown" && (x.toolMicroUsd === null || x.unpricedMicroUsd === null)) return null;
-  if (status === "none" && (x.toolMicroUsd !== "0" || x.unpricedMicroUsd !== "0")) return null;
+  // "none" names no amount and "expected" names at least one; anything else explains nothing.
+  if ((status === "none" || status === "expected") &&
+      (status === "none") !== (x.toolMicroUsd === "0" && x.unpricedMicroUsd === "0")) return null;
   const models: RunCauses["models"] = [];
   const others: RunCauses["others"] = [];
+  const settled = new Map<string, bigint>();
   const seen = new Set<string>();
   for (const a of x.agents as unknown[]) {
     if (!row(a) || !label(a.agentId) || seen.has(a.agentId) || !Array.isArray(a.models) || !maybeMoney(a.otherMicroUsd)) return null;
+    if (modelStatus === "matched" && a.otherMicroUsd === null) return null;
     seen.add(a.agentId);
     const names = new Set<string>();
+    let paid = ZERO;
     for (const m of a.models as unknown[]) {
       if (!row(m) || !label(m.model, 256) || names.has(m.model) || !money(m.settledMicroUsd) || !maybeMoney(m.recordedMicroUsd) ||
           !maybeMoney(m.outsideMicroUsd) || !maybeMoney(m.shortMicroUsd)) return null;
       names.add(m.model);
+      paid += BigInt(m.settledMicroUsd);
       if (m.recordedMicroUsd === null || m.outsideMicroUsd === null || m.shortMicroUsd === null) {
         if (modelStatus === "matched") return null;
         continue;
@@ -121,6 +131,7 @@ export function parseRunCauses(x: unknown): RunCauses | null {
       models.push({ agentId: a.agentId, model: m.model, settledMicroUsd: m.settledMicroUsd, recordedMicroUsd: m.recordedMicroUsd,
         outsideMicroUsd: m.outsideMicroUsd, shortMicroUsd: m.shortMicroUsd });
     }
+    settled.set(a.agentId, paid);
     if (a.otherMicroUsd !== null) others.push({ agentId: a.agentId, otherMicroUsd: a.otherMicroUsd });
   }
   let manager: RunCauses["manager"] = null;
@@ -130,7 +141,7 @@ export function parseRunCauses(x: unknown): RunCauses | null {
     if (m.ownMicroUsd !== null) manager = { ownMicroUsd: m.ownMicroUsd, runLevelMicroUsd: m.runLevelMicroUsd };
   }
   return { status, toolMicroUsd: x.toolMicroUsd, unpricedMicroUsd: x.unpricedMicroUsd, unexplainedMicroUsd: x.unexplainedMicroUsd,
-    modelStatus, models, others, manager };
+    modelStatus, models, others, manager, settled };
 }
 
 export function coverageLines(c: RunCoverage | null, t: Say): string[] {
@@ -167,11 +178,25 @@ export function matchLines(m: RunMatch | null, t: Say): string[] {
   return lines;
 }
 
+/** Causes are read only beside a finished comparison, and only when they agree with it. Null = nothing usable. */
+function agreeingCauses(match: RunMatch | null, sent: unknown): RunCauses | null {
+  const causes = parseRunCauses(sent);
+  if (!causes || !match || !("agents" in match)) return null;
+  const paid = new Map(match.agents.map(a => [a.agentId, BigInt(a.settledMicroUsd)]));
+  for (const id of new Set([...paid.keys(), ...causes.settled.keys()])) {
+    if ((paid.get(id) ?? ZERO) !== (causes.settled.get(id) ?? ZERO)) return null;
+  }
+  return causes;
+}
+
 /** Why recorded cost is not the receipts, and the same comparison model by model. Null = the server sent something unreadable. */
-export function causeLines(c: RunCauses | null, t: Say): string[] {
-  if (!c) return [t("receipt.causes.unknown"), t("receipt.models.unknown")];
+export function causeLines(c: RunCauses | null, differs: boolean, t: Say): string[] {
+  // Without a difference there is no reason to miss.
+  const reason = differs ? [t("receipt.causes.unknown")] : [];
+  if (!c) return [...reason, t("receipt.models.unknown")];
   const lines: string[] = [];
-  if (c.status === "unknown") lines.push(t("receipt.causes.unknown"));
+  if (c.status === "unknown") lines.push(...(differs ? reason : [t("receipt.causes.unsure")]));
+  if (c.status === "none") lines.push(...reason);
   if (c.status === "expected") lines.push(t("receipt.causes.expected"));
   if (c.status === "unexplained" && c.unexplainedMicroUsd !== null) {
     lines.push(t("receipt.causes.unexplained", { amount: usd(c.unexplainedMicroUsd) }));
@@ -196,28 +221,51 @@ export function causeLines(c: RunCauses | null, t: Say): string[] {
   return lines;
 }
 
+/** A covered run was compared, and any cost beyond receipts is a short step's own lost row write (never more than it is short). */
+function deniesCoverage(match: RunMatch): boolean {
+  if (match.status === "pending") return true;
+  if (!("agents" in match)) return false;
+  const sum = (key: "outsideMicroUsd" | "shortMicroUsd") => match.agents.reduce((n, a) => n + BigInt(a[key]), ZERO);
+  return sum("outsideMicroUsd") + BigInt(match.unassignedMicroUsd) > sum("shortMicroUsd");
+}
+
+/** The blocks must agree with the snapshot around them, or they read as unavailable. */
+function agreeing(usage: Row) {
+  const settled = usage.settled;
+  // Only this run's own matched receipts, at the revision they add up to.
+  const own = row(settled) && settled.version === "job-agent-cost.v1" && settled.runId === usage.runId && settled.status === "matched";
+  const settledCalls = settled === null ? 0 : own && count(settled.calls) ? settled.calls : null;
+  const settledTotal = settled === null ? "0" : own && money(settled.totalMicroUsd) ? settled.totalMicroUsd : null;
+  const open = count(usage.pending) ? usage.pending : null;
+  const cancelled = count(usage.cancelled) ? usage.cancelled : null;
+  const calls = open === null || cancelled === null || settledCalls === null || usage.revision !== open + 2 * (cancelled + settledCalls)
+    ? null : open + cancelled + settledCalls;
+  let coverage = parseRunCoverage(usage.coverage);
+  if (coverage && (calls === null || coverage.pending !== open || coverage.heldCalls !== calls)) coverage = null;
+  let match = parseRunMatch(usage.match);
+  if (match && (settledTotal === null || calls === null || open === null ||
+      ("agents" in match && (match.settledMicroUsd !== settledTotal || open > 0)))) match = null;
+  if (coverage?.covered && match && deniesCoverage(match)) coverage = null;
+  return { coverage, match };
+}
+
 /** Coverage, match and causes of this run's own receipts. Empty when the server sent no receipts for it. */
 export function receiptLines(runId: string, detail: unknown, t: Say): string[] {
   if (!runKey(runId) || !row(detail) || detail.id !== runId) return [];
   const usage = detail.receiptUsage;
   if (!row(usage) || usage.version !== "run-receipts.v1" || usage.runId !== runId || usage.status !== "partial") return [];
-  // The blocks must agree with the snapshot around them, or they read as unavailable.
-  const settled = usage.settled;
-  const settledCalls = settled === null ? 0 : row(settled) && count(settled.calls) ? settled.calls : null;
-  const settledTotal = settled === null ? "0" : row(settled) && money(settled.totalMicroUsd) ? settled.totalMicroUsd : null;
-  const open = count(usage.pending) ? usage.pending : null;
-  const cancelled = count(usage.cancelled) ? usage.cancelled : null;
-  let coverage = parseRunCoverage(usage.coverage);
-  if (coverage && (open === null || cancelled === null || settledCalls === null ||
-      coverage.pending !== open || coverage.heldCalls !== open + cancelled + settledCalls)) coverage = null;
-  let match = parseRunMatch(usage.match);
-  if (match && (settledTotal === null || open === null ||
-      ("agents" in match && (match.settledMicroUsd !== settledTotal || open > 0)))) match = null;
+  const { coverage, match } = agreeing(usage);
   const lines = [...coverageLines(coverage, t), ...matchLines(match, t)];
   // An older server sends no causes; without a finished comparison there is nothing to explain.
   if (match && "agents" in match && usage.causes !== undefined && usage.causes !== null) {
-    const causes = parseRunCauses(usage.causes);
-    lines.push(...causeLines(causes && match.status === "differs" && causes.status === "none" ? null : causes, t));
+    lines.push(...causeLines(agreeingCauses(match, usage.causes), match.status === "differs", t));
   }
   return lines;
+}
+
+/** The run ended, but its receipts were read before the last hold closed or the last step stopped: worth another read. */
+export function receiptsSettling(runId: string, detail: unknown): boolean {
+  const usage = row(detail) && detail.id === runId ? detail.receiptUsage : null;
+  if (!row(usage) || usage.version !== "run-receipts.v1" || usage.runId !== runId || usage.status !== "partial") return false;
+  return (count(usage.pending) && usage.pending > 0) || (row(usage.match) && usage.match.status === "pending");
 }

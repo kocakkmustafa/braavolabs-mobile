@@ -1065,6 +1065,7 @@ const messages: Record<string, string> = {
   "receipt.causes.unpriced": "Wywołania bez znanej ceny, bez oczekiwanego potwierdzenia: {amount}",
   "receipt.causes.unexplained": "Niewyjaśnione żadnym zapisem: {amount}",
   "receipt.causes.unknown": "Przyczyna różnicy nie jest znana",
+  "receipt.causes.unsure": "Nie wiadomo, czy wszystkie koszty są wyjaśnione",
   "receipt.models.matched": "Model po modelu: zgodne",
   "receipt.models.differs": "Model po modelu: różni się",
   "receipt.models.unknown": "Model po modelu: nieznane",

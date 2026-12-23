@@ -1065,6 +1065,7 @@ const messages: Record<string, string> = {
   "receipt.causes.unpriced": "Chiamate senza prezzo noto, nessuna ricevuta prevista: {amount}",
   "receipt.causes.unexplained": "Non spiegato da alcun registro: {amount}",
   "receipt.causes.unknown": "Il motivo della differenza non è noto",
+  "receipt.causes.unsure": "Non è noto se tutti i costi siano spiegati",
   "receipt.models.matched": "Modello per modello: corrisponde",
   "receipt.models.differs": "Modello per modello: differisce",
   "receipt.models.unknown": "Modello per modello: non noto",
