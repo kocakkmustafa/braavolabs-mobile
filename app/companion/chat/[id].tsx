@@ -245,6 +245,7 @@ function DaemonChatScreen() {
     isAuthSessionCurrent(owner), [navigation, owner]);
   const canAct = () => current() && confirmed !== null && confirmed === revision.current;
   const sendingRef = useRef(false);
+  const stops = useRef(0); // a message sent before a Stop does not write over what is said about it
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
   // Mirror the shared per-session thread (the Company screen adds to it too).
@@ -379,6 +380,7 @@ function DaemonChatScreen() {
 
     if (useAppStore.getState().aiConsentAt === null) return;
     sendingRef.current = true;
+    const before = stops.current;
     const at = Date.now();
     const entry: LocalChatEntry = {
       id: `u${at}`,
@@ -406,7 +408,7 @@ function DaemonChatScreen() {
       }
       if (outcome.result?.success !== true) {
         setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed: true } : x)));
-        if (canAct()) setNotice(t("companion.commandUnknown"));
+        if (canAct() && before === stops.current) setNotice(t("companion.commandUnknown"));
         return;
       }
       if (canAct()) void refresh();
@@ -414,7 +416,7 @@ function DaemonChatScreen() {
       if (!isAuthSessionCurrent(owner)) return;
       const unconfirmed = e instanceof ApiError && e.status === 0;
       setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
-      if (!canAct()) return;
+      if (!canAct() || before !== stops.current) return;
       setNotice(unconfirmed ? t("companion.commandUnknown") : errorMessage(e, t("relayChat.sendFailed")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
@@ -423,14 +425,15 @@ function DaemonChatScreen() {
   };
 
   const stop = async () => {
-    const canStop = () => canAct() && sameTurn() && !isAwaitingStale(view, Date.now());
+    const canStop = () => canAct() && sameTurn();
     if (!token || !sessionId || stopsOnTheWay.has(stopKey) || !showStop || !canStop()) return;
     // Always said, also after leaving the chat.
     const stopLost = (message: string) => {
-      if (current()) setNotice(message);
+      if (current() && !closed.current) setNotice(message);
       else if (isAuthSessionCurrent(owner)) Alert.alert(t("common.error"), message);
     };
     stopsOnTheWay.add(stopKey);
+    stops.current++;
     try {
       const outcome = await withOfflineFallback((opts) => {
         if (!canStop()) throw new Error();
@@ -450,7 +453,7 @@ function DaemonChatScreen() {
       const failure = e instanceof ApiError ? e.status : null;
       // Without an answer it may have arrived; a 404 is also what an already ended session answers.
       const unknown = failure === 0 || failure === 404 || (failure ?? 0) >= 500;
-      if (unknown || !current()) stopLost(t(unknown ? "companion.commandUnknown" : "companion.stopNotSent"));
+      if (unknown || !current() || closed.current) stopLost(t(unknown ? "companion.commandUnknown" : "companion.stopNotSent"));
       else setNotice(canStop() ? errorMessage(e, t("relayChat.stopFailed")) : t("relayChat.stopFailed"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
@@ -652,7 +655,7 @@ function DaemonChatScreen() {
                 lineHeight: 17,
               }}
             >
-              {tooLong ? t("relayChat.tooLong", { length: trimmedLength, max: MAX_CHAT_MESSAGE_CHARS }) : notice}
+              {notice ?? t("relayChat.tooLong", { length: trimmedLength, max: MAX_CHAT_MESSAGE_CHARS })}
             </Text>
           ) : null}
           <View

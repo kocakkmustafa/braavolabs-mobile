@@ -608,6 +608,28 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
       }
     });
 
+    it("an older message's 404 that comes before the answer to the Stop does not close the session view", async () => {
+      const f = await live([event(++seq)], receipts);
+      composer(f)!.onChange("go");
+      const first = held(), sending = composer(f)!.onSend();
+      const reply = held(), pending = askStop(f)();
+      first.resolve(answer(404));
+      await sending;
+      expect(f.rerender().filter(n => n.type === "EventRow")).toHaveLength(1);
+      reply.resolve(ok({ success: true }));
+      await pending;
+      expect(shown(f)).toBe(t("companion.commandRequested"));
+    });
+
+    it("says that the result is unknown when an unconfirmed answer comes after leaving", async () => {
+      const f = await live([], receipts);
+      const reply = held(), pending = askStop(f)();
+      f.unmount();
+      reply.resolve(ok({}));
+      await pending;
+      expect(alerts(f)).toEqual([t("companion.commandUnknown")]);
+    });
+
     it.each(["accepted", "404"])("an older message whose answer comes last (%s) does not replace what was said about the Stop", async late => {
       const f = await live([event(++seq)], receipts);
       composer(f)!.onChange("go");
@@ -2113,6 +2135,19 @@ describe("MOB-03 daemon chat recovery", () => {
     expect(f.alert).toHaveBeenCalledExactlyOnceWith(t("common.error"), t(text));
   });
 
+  it("says a lost Stop also when the chat was closed for this account meanwhile", async () => {
+    const f = chat();
+    f.read.mockResolvedValueOnce(running).mockRejectedValueOnce(new ApiError(404, "gone"));
+    let fail!: () => void;
+    f.post.mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new ApiError(0, "offline")); }));
+    await f.load();
+    f.button("stop")!.props.onPress();
+    await f.load();
+    fail();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(f.alert).toHaveBeenCalledExactlyOnceWith(t("common.error"), t("companion.commandUnknown"));
+  });
+
   it("retires pending stop when a newer local message takes ownership", async () => {
     const f = chat();
     f.read.mockResolvedValueOnce(running);
@@ -2284,6 +2319,21 @@ describe("MOB-03 company controls", () => {
     if (change === "outage") { f.read.mockRejectedValueOnce(new Error("offline")); await f.load(); }
     f.run(); f.pause();
     expect(f.post).not.toHaveBeenCalled();
+  });
+
+  it("runs no action while a Stop of the session is on its way", async () => {
+    const f = await company(), key = protocol.companionScopeKey(f.session, "fixture-session");
+    protocol.stopsOnTheWay.add(key);
+    try {
+      expect(f.button()!.disabled).toBe(true);
+      f.run(); f.pause();
+      expect(f.post).not.toHaveBeenCalled();
+    } finally { protocol.stopsOnTheWay.delete(key); }
+    f.run();
+    expect(f.post).toHaveBeenCalledTimes(1);
+    expect(f.post.mock.calls[0][3]?.canReplayAfterRefresh?.()).toBe(true);
+    protocol.stopsOnTheWay.add(key);
+    try { expect(f.post.mock.calls[0][3]?.canReplayAfterRefresh?.()).toBe(false); } finally { protocol.stopsOnTheWay.delete(key); }
   });
 
   it("locks cached actions offline, resumes with the new routine, and coalesces two fast taps", async () => {

@@ -1,6 +1,6 @@
 import { announceCommand } from "../../lib/announceCommand";
 import { useTheme } from "../../lib/useTheme";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -358,7 +358,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const [metadata, setMetadata] = useState<RelaySession | null>(null);
   const [terminal, setTerminal] = useState(false);
   const actionInFlight = useRef(false);
-  // The order of the last Stop the relay took: what older commands still report counts less.
+  // The order of the last Stop: it may have ended the session, so an older command's 404 says nothing.
   const stoppedOrder = useRef(0);
   const controlEpoch = useRef(0);
   const controlFresh = useRef(false);
@@ -614,6 +614,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     const tracked = sendsReceipts(metadata) && (command.type === "steer" || command.type === "kill")
       ? trackedCommand(command, turn.current, failedSteer.current) : null;
     const order = ++lastOrder.current;
+    if (stopping) stoppedOrder.current = order;
     // Listed before sending: the receipt may be polled before the answer arrives.
     const sent = tracked && { command: tracked, order, answered: false };
     if (sent) awaiting.current.set(sent.command.commandId, sent);
@@ -627,8 +628,9 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         if (!maySend()) throw new Error("Command no longer available");
         return api.sendRelayCommand(bearer, sessionId, tracked ?? command, { ...opts, canReplayAfterRefresh: maySend });
       });
-      if (!outcome.ran || !valid()) return;
+      if (!outcome.ran) return;
       if (outcome.result?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
+      if (!valid()) return;
       // No commandId in the answer: the relay has receipts off.
       const received = tracked !== null && outcome.result.commandId === tracked.commandId;
       const receipted = received && answered();
@@ -636,7 +638,6 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       const notify = received && command.type === "kill" && !receipted
         ? navigation.isFocused() && started === visit.current : canSend();
       if (tracked && !received) awaiting.current.delete(tracked.commandId);
-      if (stopping) stoppedOrder.current = order;
       // Something newer is on screen (a Stop): an older message clears its words, not that text.
       const overtaken = order < shownOrder.current;
       if (command.type === "steer" && latest.current === draft && !(receipted && staleCommand.current === tracked!.commandId)) {
@@ -687,7 +688,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         stopFailed(owner, t(failure === 0 || failure === 404 || (failure ?? 0) >= 500 ? "companion.commandUnknown" : "companion.stopNotSent"));
         return;
       }
-      // The Stop sent after it ended the session: that is no loss of access.
+      // The Stop sent after it may have ended the session: that is no loss of access.
       if (!stopping && failure === 404 && order < stoppedOrder.current) return;
       // A vetoed refresh can surface the original 401. A real denial still
       // retires private data even if the originating draft or visit changed.
