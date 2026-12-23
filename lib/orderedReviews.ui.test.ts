@@ -279,6 +279,8 @@ describe("signing", () => {
     expect(settleOutcome("unknown", "REJECTED", before, now({}))).toBe("unknown");
     expect(settleOutcome("unknown", "APPROVED", before, now({ attempt: 2 }))).toBeNull();
     expect(settleOutcome("unknown", "APPROVED", before, now({ stepIndex: 2 }))).toBeNull();
+    expect(settleOutcome("signed", "APPROVED", before, now({ attempt: 2 }))).toBeNull();
+    expect(settleOutcome("failed", "APPROVED", before, now({ attempt: 2 }))).toBe("failed");
     expect(settleOutcome("unknown", "APPROVED", before, now({ reviewers: [{ ...signed[0], userId: "Z" }, signed[1]] }))).toBe("unknown");
     expect(settleOutcome("failed", "APPROVED", before, now({}))).toBe("failed");
   });

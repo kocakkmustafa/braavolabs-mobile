@@ -229,7 +229,7 @@ export function OrderedReviewPage({ runId }: { runId: string }) {
   const t = useT(), router = useRouter(), phone = useApprovalPhone();
   const read = useCallback<Read<ReviewView>>((token, signal) => loadReview(token, runId, signal), [runId]);
   const { load, reload } = useReviewData(read);
-  const [answer, setAnswer] = useState<{ result: SignOutcome; decision: ReviewDecision; shown: ReviewView } | null>(null);
+  const [answer, setAnswer] = useState<{ result: SignOutcome; decision: ReviewDecision; shown: ReviewView; session: ReturnType<typeof getAuthSessionSnapshot> } | null>(null);
   const [signing, setSigning] = useState<ReviewDecision | null>(null);
   // A ref, not state: two presses in the same frame must not ask for two signatures.
   const lock = useRef(false);
@@ -248,7 +248,7 @@ export function OrderedReviewPage({ runId }: { runId: string }) {
     try {
       const result = await signReview(shown, decision, session, phone, here.signal);
       if (!isAuthSessionCurrent(session)) return;
-      setAnswer({ result, decision, shown });
+      setAnswer({ result, decision, shown, session });
       await reload();
     } finally {
       lock.current = false;
@@ -258,7 +258,7 @@ export function OrderedReviewPage({ runId }: { runId: string }) {
 
   const review = load.status === "ready" ? load.data : null;
   // Asked of every card that is read, not only of the first one after the answer: that one can fail too.
-  const outcome = !answer ? null : review ? settleOutcome(answer.result, answer.decision, answer.shown, review) : answer.result;
+  const outcome = !answer || !isAuthSessionCurrent(answer.session) ? null : review ? settleOutcome(answer.result, answer.decision, answer.shown, review) : answer.result;
   const mine = review && review.state === "waiting" && review.myTurn && !review.outdated;
   const ready = canSign(phone, getAuthSessionSnapshot());
   return (
