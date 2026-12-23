@@ -61,6 +61,8 @@ from Apple; the card shows the server's state.
   second request is possible.
 - `capacity` is the sum of all subscriptions of the workspace. The card therefore offers a change only when the one
   buyer is the person on this phone and the plan was not bought on the web.
+- An old paying workspace without rows in the server's ledger looks unpaid here. Check on the server that there is none
+  before the switch goes on.
 - A pre-check by `verify` also links an own subscription that was not linked yet. That is what a restore does too.
 
 ## Checks

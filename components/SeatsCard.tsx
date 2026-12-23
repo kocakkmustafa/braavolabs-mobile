@@ -39,14 +39,14 @@ export function SeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
   const read = useRef(0);
   const mounted = useRef(true);
 
-  /** Reads the server and the store. `count`: the server asks the store again; true only when it got every number. */
+  /** Reads the server and the store. `count`: the server asks the store again; the view only when it got every number. */
   const load = async (count = false) => {
     const session = getAuthSessionSnapshot();
     const mine = ++read.current;
     const current = () => mounted.current && mine === read.current && isAuthSessionCurrent(session);
     let next: Loaded;
     try {
-      if (!session.token || !session.userId) return false;
+      if (!session.token || !session.userId) return null;
       const view = parseSeatView(await (count ? api.refreshTeamSeats(session.token) : api.teamSeats(session.token)));
       if (!view) next = { kind: "hidden" };
       else if (!seatStoreSupported()) next = { kind: "ready", view, choice: null, offers: [] };
@@ -57,9 +57,9 @@ export function SeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
     } catch (error) {
       next = { kind: error instanceof ApiError && (error.status === 404 || error.status === 403) ? "hidden" : "failed" };
     }
-    if (!current()) return false;
+    if (!current()) return null;
     setLoaded(next);
-    return next.kind === "ready" && next.view.unread === 0;
+    return next.kind === "ready" && next.view.unread === 0 ? next.view : null;
   };
 
   useEffect(() => {
@@ -70,12 +70,17 @@ export function SeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
     return () => { mounted.current = false; state.remove(); onBusy(false); };
   }, []);
 
+  const release = () => {
+    heldOutcomes.delete(getAuthSessionSnapshot().userId ?? "");
+    setOutcome(null);
+  };
+
   // A restore on this screen may have linked a subscription, also the one a warning is about.
   const wasOther = useRef(otherOperation);
   useEffect(() => {
     if (wasOther.current && !otherOperation) {
-      if (outcome && HOLD.includes(outcome)) void countAgain();
-      else void load();
+      const held = outcome !== null && HOLD.includes(outcome);
+      void load(held).then(view => { if (held && view && view.state !== "not-team") release(); });
     }
     wasOther.current = otherOperation;
   }, [otherOperation]);
@@ -92,9 +97,7 @@ export function SeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
   };
 
   const countAgain = () => run("count", async () => {
-    if (!(await load(true))) return;
-    heldOutcomes.delete(getAuthSessionSnapshot().userId ?? "");
-    setOutcome(null);
+    if (await load(true)) release();
   });
 
   const total = (offer: SeatOffer, wanted: number) =>
@@ -107,6 +110,9 @@ export function SeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
   const buy = (choice: "buy" | "change", offer: SeatOffer, wanted: number) => run("buy", async () => {
     const session = getAuthSessionSnapshot();
     if (!session.token || !session.userId) return;
+    // Asked on an earlier visit of this screen and answered since.
+    const waiting = heldOutcomes.get(session.userId);
+    if (waiting) { setOutcome(waiting); return; }
     setOutcome(null);
     const gone = Symbol("Seat purchase left");
     let result: SeatOutcome;

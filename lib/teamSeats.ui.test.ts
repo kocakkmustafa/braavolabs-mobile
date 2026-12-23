@@ -41,7 +41,7 @@ let server: {
   /** Apple does not tell the server the number right now. */
   uncounted: boolean;
   /** A plan below Team, or one bought elsewhere. */
-  paid: { effectiveTier: string; provider: string } | null;
+  paid: { effectiveTier: string | null; provider: string | null; hasManualReview?: boolean } | null;
 };
 let requests: string[];
 let other: boolean, visit: boolean, busy: boolean[];
@@ -174,6 +174,7 @@ describe("What the card offers", () => {
     ["elsewhere", "another Apple account", () => { owned(4); store.chains = []; }],
     ["elsewhere", "Individual paid on the web", () => { server.paid = { effectiveTier: "INDIVIDUAL", provider: "stripe" }; }],
     ["elsewhere", "Individual paid by another Apple account", () => { server.paid = { effectiveTier: "INDIVIDUAL", provider: "apple" }; }],
+    ["elsewhere", "an old plan that support has to place", () => { server.paid = { effectiveTier: null, provider: null, hasManualReview: true }; }],
     ["elsewhere", "an old Team plan", () => { owned(4); server.tier = "team-legacy"; server.buyer = null; }],
     ["buyer", "a colleague bought it", () => { owned(4); server.buyer = "B"; }],
     ["unlinked", "not linked yet", () => { store.chains = [{ transactionId: "800", productId: YEARLY, active: true }]; }],
@@ -307,9 +308,14 @@ describe("Buying", () => {
     s.press("Buy seats");
     await s.settle();
     s.unmount();
+    const back = await open();
     answer({ outcome: "unknown" });
-    await new Promise(done => setTimeout(done, 5));
-    expect((await open()).texts()).toContain(outcome("unknown"));
+    await back.settle();
+    ui.native.purchase = vi.fn();
+    back.press("Buy seats");
+    await back.settle();
+    expect(ui.native.purchase).not.toHaveBeenCalled();
+    expect(back.texts()).toContain(outcome("unknown"));
   });
 
   it("a first purchase approved later is not linked by itself: the card asks for a restore, and after it the warning goes", async () => {
@@ -321,6 +327,12 @@ describe("Buying", () => {
     ui.resume.forEach(f => f("active"));
     await s.settle();
     expect(s.texts()).toEqual(expect.arrayContaining([t("teamSeats.blocked.unlinked"), outcome("pending")]));
+    other = true;
+    s.all();
+    other = false;
+    await s.settle();
+    // A restore that linked nothing, or a cancelled plan purchase, says nothing about the open one.
+    expect(s.texts()).toContain(outcome("pending"));
     other = true;
     s.all();
     store.seats = 3; count();
