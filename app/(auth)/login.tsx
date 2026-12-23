@@ -1,3 +1,4 @@
+import { useRevealAboveKeyboard } from "../../lib/useRevealAboveKeyboard";
 import { useTheme } from "../../lib/useTheme";
 import { useEffect, useRef, useState } from "react";
 import { useT, messageForApiStatus } from "../../lib/i18n";
@@ -33,6 +34,7 @@ export default function LoginScreen() {
   const { colors } = useTheme();
   const { fontScale } = useWindowDimensions();
   const t = useT();
+  const { scroll: formScroll, section: formSection } = useRevealAboveKeyboard();
   const router = useRouter();
   const setAuth = useAppStore((s) => s.setAuth);
   const mounted = useRef(true);
@@ -85,7 +87,7 @@ export default function LoginScreen() {
         e instanceof ApiError
           ? e.status === 401
             ? t("login.invalidCredentials")
-            : messageForApiStatus(e.status)
+            : messageForApiStatus(e.status, e.code)
           : t("login.serverUnreachable");
       setError(msg);
     } finally {
@@ -133,9 +135,10 @@ export default function LoginScreen() {
       <MeshBackground />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
       >
         <ScrollView
+          {...formScroll}
           contentContainerStyle={{
             flexGrow: 1,
             justifyContent: "center",
@@ -204,7 +207,7 @@ export default function LoginScreen() {
           </View>
 
           {/* ── Email / Password fields — .mfield ── */}
-          <View style={{ gap: 12 }}>
+          <View {...formSection} style={{ gap: 12 }}>
             <Input
               icon="mail"
               accessibilityLabel={t("login.emailPlaceholder")}
@@ -290,6 +293,9 @@ export default function LoginScreen() {
 
           </View>
 
+          <Text style={{ marginTop: 18, fontSize: 12, lineHeight: 18, color: colors.textSecondary, fontFamily: "Inter_400Regular", textAlign: "center" }}>
+            {t("auth.adultsOnly")}
+          </Text>
           <AiDisclosureLink />
         </ScrollView>
       </KeyboardAvoidingView>

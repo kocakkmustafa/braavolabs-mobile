@@ -50,6 +50,7 @@ const INFRA_MUTATIONS = new Set([
   "POST /auth/github/mobile",
   "POST /auth/refresh",
   "POST /auth/logout",
+  "POST /auth/pairing-session", // The password step of a phone session.
   "POST /devices/push-token",
   "DELETE /devices/push-token",
   "DELETE /devices/push-session",
@@ -61,9 +62,17 @@ const INFRA_MUTATIONS = new Set([
   "POST /users/me/export/page", // Read only. Keep the cursor out of the URL.
   "DELETE /users/me",
   "POST /billing/iap/verify",
+  // ONY-05: stopping and releasing the team, a company or an agent on the server generates nothing.
+  "POST /governance/scope-stop",
+  "POST /governance/scope-stop/release",
   // Signed record of a Stop request; the Stop itself is infra too (below).
   "POST /paired-stops/v1/review",
   "POST /paired-stops/v1/record",
+  "POST /paired-stops/v1/receipt", // Read only. Keep the ids out of the URL.
+  // AJS-10: linking and unlinking a chat and reading what waits generate nothing. /confirm and /decide start work: blocked.
+  "POST /telegram/v1/link",
+  "DELETE /telegram/v1/link",
+  "POST /telegram/v1/pending", // Read only. It carries the phone session in a header.
 ]);
 
 // Company IDs occupy one literal segment. Reject URL-reinterpretable segments
@@ -92,6 +101,8 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
   if (m === "POST" && /^\/runs\/[^\s/?#\\%]+\/stop$/.test(p)) return "infra";
   // SOH-09 d: switching a digest on or off and setting its cost limit generates nothing. This route and method only.
   if (m === "PATCH" && /^\/pipelines\/[^\s/?#\\%]+\/digest$/.test(p)) return "infra";
+  // MAL-08: the limit of a company and the settings of one agent generate nothing. These routes and methods only.
+  if (m === "PATCH" && /^\/companies\/[^\s/?#\\%]+\/(budget|agents\/[^\s/?#\\%]+)$/.test(p)) return "infra";
   // EKP-03: adding or removing one's own provider key generates nothing. This route and these methods only.
   if ((m === "PUT" || m === "DELETE") && /^\/member-provider-keys\/[A-Za-z0-9_-]+\/[A-Z]+$/.test(p)) return "infra";
   // Existing API contract: GET/HEAD are reads. Known AI paths above still win.

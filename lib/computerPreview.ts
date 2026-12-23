@@ -49,6 +49,8 @@ export type Binding = Readonly<
       pointsWidth: number;
       pointsHeight: number;
       op: string;
+      windowTitle: string;
+      background: boolean;
     }
 >;
 
@@ -98,6 +100,8 @@ const keys = [
   "pointsWidth",
   "pointsHeight",
   "op",
+  "windowTitle",
+  "background",
 ] as const;
 const matches = (a: Binding, b: Binding) =>
   Object.keys(b).length === keys.length &&
@@ -152,6 +156,9 @@ export function openComputerPreview(
       b.windowId > 0xffffffff ||
       b.runId === b.assignmentRunId ||
       b.op !== "click" ||
+      typeof b.windowTitle !== "string" ||
+      b.windowTitle.length > 500 ||
+      typeof b.background !== "boolean" ||
       (!remote && (b.pngSha256 !== digest || b.pointsWidth !== 16 || b.pointsHeight !== 10)) ||
       !Number.isInteger(b.x) ||
       !Number.isInteger(b.y) ||
@@ -234,8 +241,12 @@ export function openComputerPreview(
           remaining,
           x: b.x,
           y: b.y,
-          bundle: b.bundleId,
-          window: b.windowId,
+          app: b.bundleId,
+          windowId: b.windowId,
+          windowTitle: b.windowTitle,
+          background: b.background,
+          pngSha256: b.pngSha256,
+          actionHash: b.actionHash,
           uri,
           pointsWidth: b.pointsWidth,
           pointsHeight: b.pointsHeight,

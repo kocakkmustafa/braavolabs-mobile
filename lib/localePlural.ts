@@ -81,6 +81,15 @@ group("fr", ["time.yearsAgo"], { one: "il y a {n} an", other: "il y a {n} ans" }
 group("it", ["time.monthsAgo"], { one: "{n} mese fa", other: "{n} mesi fa" });
 group("it", ["time.yearsAgo"], { one: "{n} anno fa", other: "{n} anni fa" });
 
+// Calls in a chat total. Locales without a form here keep their one catalogue line.
+for (const [locale, head, one, other] of [["en", "Chat total: {usd}", "call", "calls"], ["de", "Chat-Summe: {usd}", "Aufruf", "Aufrufe"],
+  ["fr", "Total du chat : {usd}", "appel", "appels"], ["es-419", "Total del chat: {usd}", "llamada", "llamadas"],
+  ["pt-BR", "Total do chat: {usd}", "chamada", "chamadas"], ["it", "Totale della chat: {usd}", "chiamata", "chiamate"]] as const) {
+  group(locale, ["chat.convTotal"], { one: `${head} ({n} ${one})`, other: `${head} ({n} ${other})` });
+}
+const arTotal = (calls: string) => `إجمالي المحادثة: {usd} (${calls})`;
+group("ar", ["chat.convTotal"], { zero: arTotal("لا استدعاءات"), one: arTotal("استدعاء واحد"), two: arTotal("استدعاءان"), few: arTotal("{n} استدعاءات"), many: arTotal("{n} استدعاءً"), other: arTotal("{n} استدعاء") });
+
 /** Deterministic PL/AR fallback when an engine omits Intl.PluralRules. */
 export function cardinalCategory(locale: Locale, value: number): Category {
   try { if (typeof Intl?.PluralRules === "function") return new Intl.PluralRules(locale).select(value); } catch { /* fall through */ }

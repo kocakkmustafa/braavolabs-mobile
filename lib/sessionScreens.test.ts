@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatUsageLine, replyPrice, chatErrorText, toAssistantMessage } from "./chat";
 import { chatMotion } from "./brandMotion";
 import * as chatConversation from "./chatConversation";
+import * as askCompany from "./askCompany";
 import { initials } from "./format";
 
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
@@ -92,18 +93,21 @@ function render(name: "ChatScreen" | "SettingsScreen") {
       }
     },
     useCallback: (callback: (...args: any[]) => Promise<void>) => { callbacks.push(callback); return callback; },
-    requestAnimationFrame: vi.fn(),
+    requestAnimationFrame: vi.fn(), useAndroidKeyboard: () => false,
     Haptics: { selectionAsync: vi.fn(), notificationAsync: vi.fn(), NotificationFeedbackType: { Warning: "warning" } },
     Platform: { OS: "ios" }, I18nManager: { isRTL: false }, Alert: { alert }, revokePushTokenThenLogout: revokeLogout,
     Linking: { openURL }, openExternalUrl,
     Constants: { expoConfig: { version: "1.0.4" } },
     api: client.api, ApiError: client.ApiError, OfflineBlockedError: client.OfflineBlockedError,
     MEMBER_PROVIDER_KEYS: false,
+    scopeStopEnabled: () => false,
+    telegramChannelEnabled: () => false,
+    externalAutomationEnabled: () => false,
     SessionChangedError: client.SessionChangedError, isCanonicalPaidPlan: client.isCanonicalPaidPlan,
-    chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, initials,
+    chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, ...askCompany, initials,
     ...Object.fromEntries(["DrawerHost", "KeyboardAvoidingView", "BackHeader", "View", "Text", "BrandMascot", "ScrollView",
       "ReportOutputRow", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "TextInput", "Pressable", "IconSend", "MeshBackground", "TrustedDevices", "EmailVerifyBanner", "GlassCard",
-      "LinearGradient", "Icon", "Switch", "MoreRow", "Button", "AskModelPicker", "ShareDraftControl", "DraftWorkflowStart", "DraftStartNotice", "MicButton", "SpeakButton"].map(value => [value, value])),
+      "LinearGradient", "Icon", "Switch", "MoreRow", "Button", "AskModelPicker", "AskCompanyPicker", "ShareDraftControl", "DraftWorkflowStart", "DraftStartNotice", "MicButton", "SpeakButton"].map(value => [value, value])),
   };
   runInNewContext(name === "ChatScreen" ? chatCode : settingsCode, context);
   const rerender = () => {

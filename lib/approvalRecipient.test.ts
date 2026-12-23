@@ -2,7 +2,7 @@ import receipts from "./auditReceipt.fixture.json";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, setApiRefreshHook, setAuthSessionAccessor } from "./api";
 import { readRecipientTarget, type PhoneSession } from "./approvalRecipient";
-import { APPROVAL_PUSH_DETAIL } from "./approvalTarget";
+import { APPROVAL_PUSH_DETAIL, bindApprovalTap, chatAsk } from "./approvalTarget";
 
 import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
 import { readPairedChange } from "./pairedReview";
@@ -206,13 +206,33 @@ it("reads the exact change with a private authenticated POST and no legacy looku
   const result = await change();
   expect(JSON.parse(result!.text)).toMatchObject({ ...value.action, surface: "desktop", reviewOnly: true, runId: recipient.runId });
   // The signed Stop binds to exactly these verified fields.
-  expect(result!.delivery).toEqual(value.fields);
+  expect(result!.delivery).toEqual({ ...value.fields, relaySessionId: null, executingRunId: null });
   expect(Object.isFrozen(result!.delivery)).toBe(true);
   expect(send).toHaveBeenCalledTimes(3);
   const [url, options] = send.mock.calls[1];
   expect(String(url)).toMatch(new RegExp("/approvals/" + pairedId + "/paired/review$"));
   expect(options).toMatchObject({ method: "POST", body: "{}", cache: "no-store", redirect: "error",
     headers: { "X-Braavo-Pairing-Handle": handle } });
+});
+
+it("takes the relay session of the review into the delivery and its binding, and no other extra key", async () => {
+  const value = await review();
+  const read = async (extra: object) => {
+    reply(recipient);
+    reply({ ...value, ...extra });
+    reply(recipient);
+    const result = await change();
+    send.mockReset();
+    return result;
+  };
+  const plain = (await read({}))!;
+  const named = (await read({ relaySessionId: "relay1" }))!;
+  expect(named.delivery).toEqual({ ...value.fields, relaySessionId: "relay1", executingRunId: null });
+  expect(named.text).toBe(plain.text);
+  expect(named.binding).not.toBe(plain.binding);
+  for (const extra of [{ relaySessionId: "" }, { relaySessionId: 'r"' }, { relaySessionId: null }, { relaySessionId: 1 },
+    { relaySessionId: "r".repeat(201) }, { relaySessionId: "relay1", runId: "x" }, { other: "relay1" }])
+    expect(await read(extra)).toBeNull();
 });
 
 it.each(["device", "key", "hash", "input", "user", "expiry", "surface", "recheck", "revoked"])("hides paired changes on %s mismatch", async fault => {
@@ -290,6 +310,27 @@ it.each(["REJECTED", "APPROVED"] as const)("signs the owner session for %s and a
     recipient.runId, pairedId, uuid, fields.actionHash, fields.nonce, fields.expiresAtMs, decision]);
   expect(verify("sha256", Buffer.from(text), { key: publicKey, dsaEncoding: "ieee-p1363" },
     Buffer.from(body.envelope.signature, "base64url"))).toBe(true);
+});
+
+// AJS-10: a decision asked for in the Telegram chat carries the message it answers, and only then.
+it.each([
+  ["the asked choice", "APPROVED", 60_000, pairedId, true], ["the other choice", "REJECTED", 60_000, pairedId, false],
+  ["a message out of time", "APPROVED", -1, pairedId, false], ["a message about another approval", "APPROVED", 60_000, "p16_other", false],
+] as const)("sends the signed decision for %s to the right route", async (_name, decision, left, about, viaChat) => {
+  const { fields } = await review();
+  bindApprovalTap(about, owner, { updateId: "77", decision: "APPROVED", until: Date.now() + left });
+  try {
+    reply({ success: true, approvalId: pairedId, decision, actionHash: fields.actionHash });
+    reply({ ...receipts.approved, decision, decidedAtMs: Date.now() });
+    const session = { ...phone, confirmDecision: async () => "A".repeat(86) };
+    expect(await submitReview(pairedId, decision, owner, session, current, async () => fields)).toBe(true);
+    const [url, options] = send.mock.calls[0];
+    expect(String(url).endsWith("/telegram/v1/decide")).toBe(viaChat);
+    expect(String(url).endsWith("/approvals/" + pairedId + "/paired/decide")).toBe(!viaChat);
+    // It answers once: nothing sent later goes to the chat's route.
+    expect(chatAsk(about, owner, "APPROVED")).toBeNull();
+    expect(JSON.parse(String(options!.body))).toEqual({ ...(viaChat && { updateId: "77" }), decision, confirmed: true, envelope: expect.any(Object) });
+  } finally { bindApprovalTap("", owner); }
 });
 
 it.each(["cancel", "revoked", "expired", "sessionId", "nonce", "deviceId", "lost", "wrong reply"])("blocks or retires %s", async fault => {

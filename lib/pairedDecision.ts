@@ -1,6 +1,8 @@
 import { parseAuditReceipt } from "./auditReceipt";
-import { apiFetch, type AuthSessionSnapshot } from "./api";
+import { ApiError, apiFetch, isSnapshotSessionCurrent, OfflineBlockedError, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
+import { chatAsk, endChatAsk } from "./approvalTarget";
+import { SHOWS } from "./computerReview";
 
 export type Choice = "APPROVED" | "REJECTED";
 export type VerifiedFields = Readonly<{
@@ -8,13 +10,27 @@ export type VerifiedFields = Readonly<{
   runId: string; approvalId: string; actionId: string; actionHash: string; nonce: string; expiresAtMs: number;
 }>;
 
+type Receipt = Readonly<{ decision: Choice; decidedAtMs: number }>;
+/** Reads the receipt of a sent decision, for the account as it is now (its token may have rotated).
+ * Null when there is none to read, it does not match, or the read failed. It never decides. */
+export type ReadReceipt = (viewer: AuthSessionSnapshot) => Promise<Receipt | null>;
+/** `sent`: the decide POST leaves now, so from here on the decision may have arrived.
+ * `refused`: the server or this phone turned that POST away before anything was decided. */
+export type PostWatch = Readonly<{ sent(read: ReadReceipt): void; refused(): void }>;
+
+// Answers that come before the decision is looked at. 404 is not one of them: the server
+// gives it for every other reason, also for a POST the HTTP stack sent a second time after
+// the first had arrived. A timeout, a 5xx or an odd reply prove nothing either.
+const turnedAway = (e: unknown) => e instanceof OfflineBlockedError ||
+  (e instanceof ApiError && [400, 401, 403, 426, 429].includes(e.status));
+
 const attempts = new WeakMap<PhoneSession, Set<string>>();
 
 // One attempt per approval in this phone session, including unknown outcomes.
 // Both reads must match the original displayed snapshot and its full binding.
 export async function submitReview(id: string, decision: Choice, owner: AuthSessionSnapshot,
   phone: PhoneSession, current: () => boolean, reread: () => Promise<VerifiedFields | null>,
-  onReceipt?: (receipt: Readonly<{ decision: Choice; decidedAtMs: number }>) => void) {
+  onReceipt?: (receipt: Receipt) => void, watch?: PostWatch) {
   try {
     const handle = phone.handle();
     const { token } = owner;
@@ -32,6 +48,28 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     const { tenantId, userId, deviceId, keyId, sessionId, runId, approvalId, actionId, actionHash, nonce, expiresAtMs } = payload;
     const valid = () => live() && owner.token === token && phone.credential?.()?.deviceId === deviceId && phone.credential?.()?.keyId === keyId &&
       owner.userId === userId && owner.tenantId === tenantId && approvalId === id && expiresAtMs > Date.now();
+    // After the POST the decision is on the server. From then on the screen may no
+    // longer stop the read of its receipt: only account, token, pairing and identity
+    // may. The screen decides afterwards whether the outcome is shown.
+    const boundTo = (who: AuthSessionSnapshot) => isSnapshotSessionCurrent(who) && phoneMatches(phone, who) && phone.handle() === handle &&
+      phone.credential?.()?.deviceId === deviceId && phone.credential?.()?.keyId === keyId &&
+      who.userId === userId && who.tenantId === tenantId && approvalId === id;
+    const bound = () => boundTo(owner) && owner.token === token;
+    // Acknowledgement alone is insufficient. Read the immutable #700 projection
+    // in a fresh authorized transaction. No phone secret, local cache or resume.
+    const readReceipt: ReadReceipt = async viewer => {
+      try {
+        const reading = viewer.token;
+        if (!reading || !boundTo(viewer)) return null;
+        const receipt = parseAuditReceipt(await apiFetch<unknown>("/approvals/paired/receipt", {
+          token: reading, signal: phone.signal, method: "POST", body: JSON.stringify({ approvalId: id }),
+          cache: "no-store", redirect: "error", expectedStatus: 200, skipAuthRefresh: true,
+          headers: { "Cache-Control": "no-store" },
+        }));
+        return boundTo(viewer) && viewer.token === reading && receipt?.decision === decision && receipt.decidedAtMs < expiresAtMs
+          ? Object.freeze({ decision, decidedAtMs: receipt.decidedAtMs }) : null;
+      } catch { return null; }
+    };
     if (!valid()) return false;
     const protocol = "braavo.signed-approval", version = 1, algorithm = "ES256";
     const input = JSON.stringify([protocol, version, algorithm, tenantId, userId, deviceId, keyId,
@@ -41,24 +79,21 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     const fresh = await reread();
     if (!fresh || !valid() || (Object.keys(fields) as (keyof VerifiedFields)[]).some(k => fresh[k] !== payload[k])) return false;
     const envelope = { protocol, version, algorithm, payload, signature };
-    const reply = await apiFetch<Record<string, unknown>>("/approvals/" + id + "/paired/decide", {
-      token, signal: phone.signal, method: "POST", body: JSON.stringify({ decision, confirmed: true, envelope }),
+    // Asked for in the chat: the same envelope, checked by the same server code, also closes that message.
+    const updateId = chatAsk(id, owner, decision);
+    endChatAsk();
+    watch?.sent(readReceipt);
+    const reply = await apiFetch<Record<string, unknown>>(updateId ? "/telegram/v1/decide" : "/approvals/" + id + "/paired/decide", {
+      token, signal: phone.signal, method: "POST", body: JSON.stringify({ ...(updateId && { updateId }), decision, confirmed: true, envelope }),
       cache: "no-store", redirect: "error", expectedStatus: 200, skipAuthRefresh: true,
-      headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
-    });
-    if (!valid() || Object.keys(reply).length !== 4 || reply.success !== true ||
+      headers: { ...SHOWS, "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
+    }).catch(e => { if (turnedAway(e)) watch?.refused(); throw e; });
+    if (!bound() || Object.keys(reply).length !== 4 || reply.success !== true ||
         reply.actionHash !== actionHash || reply.approvalId !== id || reply.decision !== decision) return false;
 
-    // Acknowledgement alone is insufficient. Read the immutable #700 projection
-    // in a fresh authorized transaction. No phone secret, local cache or resume.
-    const receipt = parseAuditReceipt(await apiFetch<unknown>("/approvals/paired/receipt", {
-      token, signal: phone.signal, method: "POST", body: JSON.stringify({ approvalId: id }),
-      cache: "no-store", redirect: "error", expectedStatus: 200, skipAuthRefresh: true,
-      headers: { "Cache-Control": "no-store" },
-    }));
-    const ok = valid() && receipt?.decision === decision && receipt.decidedAtMs < expiresAtMs;
+    const receipt = await readReceipt(owner);
     // Only a verified receipt for this decision is handed on (ONY-01 result match).
-    if (ok && receipt) onReceipt?.(Object.freeze({ decision, decidedAtMs: receipt.decidedAtMs }));
-    return ok;
+    if (receipt) onReceipt?.(receipt);
+    return !!receipt;
   } catch { return false; }
 }

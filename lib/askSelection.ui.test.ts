@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatUsageLine, replyPrice, chatErrorText, toAssistantMessage } from "./chat";
 import { chatMotion } from "./brandMotion";
 import * as chatConversation from "./chatConversation";
+import * as askCompany from "./askCompany";
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) } }));
 
@@ -78,16 +79,16 @@ beforeEach(async () => {
 afterEach(() => { client.setApiRefreshHook(null); client.setAuthSessionAccessor(null); client.setOfflineModeAccessor(null); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function fixture() {
-  const nativeNames = ["View", "Text", "Pressable", "ScrollView", "TextInput", "KeyboardAvoidingView", "DrawerHost", "BackHeader", "BrandMascot", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "ReportOutputRow", "IconSend", "AskModelPicker", "Modal", "ActivityIndicator", "Button", "ShareDraftControl", "DraftWorkflowStart", "DraftStartNotice", "MicButton", "SpeakButton"];
+  const nativeNames = ["View", "Text", "Pressable", "ScrollView", "TextInput", "KeyboardAvoidingView", "DrawerHost", "BackHeader", "BrandMascot", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "ReportOutputRow", "IconSend", "AskModelPicker", "AskCompanyPicker", "Modal", "ActivityIndicator", "Button", "ShareDraftControl", "DraftWorkflowStart", "DraftStartNotice", "MicButton", "SpeakButton"];
   const context = {
     ...Object.fromEntries(nativeNames.map(name => [name, name])), ...selection, AbortController,
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => (key: string) => key, useLocale: () => "en", useAuthGuard: () => ({ hydrated: true, token: "t" }),
     useReducedMotion: () => true, useDraftStartState: () => ({ pending: false, unconfirmed: false }),
-    useSafeAreaInsets: () => ({ bottom: 0 }), Platform: { OS: "ios" },
+    useSafeAreaInsets: () => ({ bottom: 0 }), useAndroidKeyboard: () => false, Platform: { OS: "ios" },
     useAppStore: Object.assign((select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()), { getState: app.useAppStore.getState }),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
     api: client.api, ApiError: client.ApiError, OfflineBlockedError: client.OfflineBlockedError, SessionChangedError: client.SessionChangedError,
-    chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, requestAnimationFrame: vi.fn(), Haptics: { selectionAsync: vi.fn() },
+    chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, ...askCompany, requestAnimationFrame: vi.fn(), Haptics: { selectionAsync: vi.fn() },
   };
   const screen = component(chatCode, context);
   const render = () => { screen.render(); screen.flush(); return screen.render(); };

@@ -1,3 +1,4 @@
+import { ACCOUNT_CLOSED, showClosedAccount } from "./closedAccount";
 import { launchBudget, type LaunchBudget } from "./templateLaunch";
 /**
  * Braavolabs REST client. Mirrors packages/ui/lib/api.ts from the web
@@ -11,6 +12,7 @@ import { launchBudget, type LaunchBudget } from "./templateLaunch";
  * choose this mode) to short-circuit every call with canned data —
  * useful for browsing the UI without a backend.
  */
+import { SHOWS } from "./computerReview";
 import { getLocale, t } from "./i18n";
 import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
 import { parseApprovalDecision } from "./approvalDecision";
@@ -206,6 +208,11 @@ function assertSession(session: AuthSessionSnapshot | null) {
   }
 }
 
+/** True while the account that took this snapshot is still the signed-in one (user, company, generation). */
+export function isSnapshotSessionCurrent(session: AuthSessionSnapshot): boolean {
+  return sameSession(session, authSessionAccessor?.() ?? null);
+}
+
 function currentSession(): AuthSessionSnapshot | null {
   const current = authSessionAccessor?.() ?? null;
   if (!sameSession(tokenSession, current)) {
@@ -387,6 +394,15 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         assertOwner();
+        if (body.code === ACCOUNT_CLOSED) {
+          const pass = body.details?.closedAccountToken;
+          if (typeof pass === "string") showClosedAccount(pass);
+          else if (session?.token && token) {
+            // Closed while this session was open. The refused refresh ends the session.
+            showClosedAccount(null);
+            void tryRefreshOnce(session, token).catch(() => {});
+          }
+        }
         throw new ApiError(res.status, body.error ?? `API error: ${res.status}`, typeof body.code === "string" ? body.code : undefined);
       }
       onResponseHeaders?.(res.headers);
@@ -765,6 +781,8 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
   }
 
   if (path === "/companies") return MOCK_COMPANIES as unknown as T;
+  // The sample server has no model switch: the company screen shows no model choice there.
+  if (/^\/companies\/[^/]+\/models\/options$/.test(path)) throw new ApiError(404, "Not found");
   if (path.startsWith("/companies/") && !path.includes("/activity")) {
     const id = path.split("/")[2];
     const co = MOCK_COMPANIES.find((c) => c.id === id);
@@ -1275,10 +1293,25 @@ export const api = {
   /** MAL-08: summary read for budget.state only (platform GET /companies/:id/summary). */
   companySummaryRaw: (token: string, companyId: string, opts?: { signal?: AbortSignal }) =>
     apiFetch<unknown>(`/companies/${encodeURIComponent(companyId)}/summary`, { token, cache: "no-store", signal: opts?.signal }),
-  /** MAL-04: raise the company monthly limit (platform PATCH /companies/:id/budget, billing:budget, audited). Callers verify the ack with lib/limitDecision. */
-  setCompanyLimit: (token: string, companyId: string, monthlyBudgetUsd: number, opts?: { canReplayAfterRefresh?: () => boolean }) =>
+  /**
+   * MAL-04: raise the company monthly limit (platform PATCH /companies/:id/budget, billing:budget, audited). Callers verify
+   * the ack with lib/limitDecision. `expectedMonthlyBudgetUsd` is the limit the person saw: when it is no longer the
+   * stored one the server writes nothing and answers 409 BUDGET_CHANGED.
+   */
+  setCompanyLimit: (token: string, companyId: string, monthlyBudgetUsd: number, expectedMonthlyBudgetUsd: number, opts?: { canReplayAfterRefresh?: () => boolean }) =>
     apiFetch<unknown>(`/companies/${encodeURIComponent(companyId)}/budget`, {
-      method: "PATCH", body: JSON.stringify({ monthlyBudgetUsd }), token, canReplayAfterRefresh: opts?.canReplayAfterRefresh,
+      method: "PATCH", body: JSON.stringify({ monthlyBudgetUsd, expectedMonthlyBudgetUsd }), token, canReplayAfterRefresh: opts?.canReplayAfterRefresh,
+    }),
+  /** MAL-08: what may be chosen per agent and why not (platform GET /companies/:id/models/options; 404 while its switch is off). Parse with lib/modelOptions. */
+  companyModelOptions: (token: string, companyId: string) =>
+    apiFetch<unknown>(`/companies/${encodeURIComponent(companyId)}/models/options`, { token, cache: "no-store" }),
+  /** MAL-08: model and effort of one agent. `from` is what the person saw: another stored model or level answers 409 AGENT_CHANGED. The server checks role, provider, team policy and limit again (402, 403, 422). */
+  setAgentModel: (token: string, companyId: string, agentId: string, choice: { model: string; effort: "low" | "medium" | "high" | null }, from: { model: string | null; effort: "low" | "medium" | "high" | null }, opts?: { canReplayAfterRefresh?: () => boolean }) =>
+    apiFetch<unknown>(`/companies/${encodeURIComponent(companyId)}/agents/${encodeURIComponent(agentId)}`, {
+      method: "PATCH", body: JSON.stringify({
+        model: choice.model, reasoningEffort: choice.effort,
+        expected: { ...(from.model !== null ? { model: from.model } : {}), reasoningEffort: from.effort },
+      }), token, canReplayAfterRefresh: opts?.canReplayAfterRefresh,
     }),
   companyActivity: (token: string, companyId: string, limit = 50) =>
     apiFetch<CompanyActivityFeed>(
@@ -1405,8 +1438,8 @@ export const api = {
     apiFetch<RunExplanation>(`/runs/${id}/explain`, { method: "POST", token }),
 
   // Approvals
-  listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING") =>
-    apiFetch<Approval[]>(`/approvals?status=${status}`, { token }),
+  listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING", onResponseHeaders?: FetchOptions["onResponseHeaders"]) =>
+    apiFetch<Approval[]>(`/approvals?status=${status}`, { token, onResponseHeaders }),
   /** Düz sayfalı liste: gövde DİZİ, sonraki imleç `X-Next-Cursor` BAŞLIĞINDA. */
   approvalRecipient: async (token: string, id: string, handle: string, signal: AbortSignal) => {
     if (!token || !/^[A-Za-z0-9_-]{1,64}$/.test(id) || !/^[a-f0-9]{64}$/.test(handle) || handle === token) {
@@ -1423,7 +1456,7 @@ export const api = {
     }
     return apiFetch<unknown>(`/approvals/${id}/paired/review`, {
       token, signal, method: "POST", body: "{}", cache: "no-store", redirect: "error", expectedStatus: 200,
-      skipAuthRefresh: true, headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
+      skipAuthRefresh: true, headers: { ...SHOWS, "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
     });
   },
   approvalFrame: async (token: string, id: string, handle: string, signal: AbortSignal) => {
@@ -1550,13 +1583,13 @@ export const api = {
    * BYOK rows server-side — no provider key ever reaches the phone. 400 when
    * no provider is configured (surfaced as actionable text, see lib/chat.ts).
    */
-  cascade: (token: string, prompt: string, conversationId?: string) =>
+  cascade: (token: string, prompt: string, conversationId?: string, companyId?: string) =>
     apiFetch<{
       answer: string;
       provider: string;
       model: string;
       totalCostUsd: number;
-    }>("/research/cascade", { method: "POST", body: JSON.stringify(conversationId ? { prompt, conversationId } : { prompt }), token }),
+    }>("/research/cascade", { method: "POST", body: JSON.stringify({ prompt, ...(conversationId ? { conversationId } : {}), ...(companyId ? { companyId } : {}) }), token }),
 
   // EK1-04 c (flag OFF, lib/chatConversation.ts): the server issues the id and
   // owns the total; these three only carry it. Answers are parsed by the caller.
@@ -1567,13 +1600,15 @@ export const api = {
   chatConversationUsage: (token: string, id: string) =>
     apiFetch<unknown>(`/research/conversations/${encodeURIComponent(id)}/usage`, { token }),
 
-  askModelOptions: async (token: string, opts?: { signal?: AbortSignal }) =>
-    parseAskOptions(await apiFetch<unknown>("/research/cascade/options", { token, signal: opts?.signal })),
-  selectedCascade: async (token: string, prompt: string, choice: AskSelection, conversationId?: string) => {
+  askModelOptions: async (token: string, opts?: { signal?: AbortSignal; companyId?: string }) =>
+    parseAskOptions(await apiFetch<unknown>(
+      `/research/cascade/options${opts?.companyId ? `?companyId=${encodeURIComponent(opts.companyId)}` : ""}`,
+      { token, signal: opts?.signal }), opts?.companyId),
+  selectedCascade: async (token: string, prompt: string, choice: AskSelection, conversationId?: string, companyId?: string) => {
     if (!prompt.trim() || prompt.length > 4000) throw new RangeError("Ask prompt must contain 1 to 4000 characters");
     const selection = parseAskSelection(choice);
     const result = await apiFetch<unknown>("/research/cascade/selected", {
-      method: "POST", body: JSON.stringify(conversationId ? { prompt, selection, conversationId } : { prompt, selection }), token,
+      method: "POST", body: JSON.stringify({ prompt, selection, ...(conversationId ? { conversationId } : {}), ...(companyId ? { companyId } : {}) }), token,
     });
     return parseSelectedAskAnswer(result, selection);
   },
@@ -1610,7 +1645,8 @@ export const api = {
     command: ControlCommand,
     opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean },
   ) =>
-    apiFetch<{ success: boolean }>(`/relay/sessions/${sessionId}/commands`, {
+    // `commandId` comes back only from a relay with command receipts on.
+    apiFetch<{ success: boolean; commandId?: string; duplicate?: boolean }>(`/relay/sessions/${sessionId}/commands`, {
       method: "POST",
       body: JSON.stringify(command),
       token,
@@ -1677,6 +1713,10 @@ export const api = {
   },
   getIapEntitlement: (token: string) =>
     apiFetch<IapEntitlementResponse>("/billing/iap/entitlement", { token }),
+  // EK4-04 Team seats: 404 while the server's switch is off. Both answer with the seats as the server counts them.
+  teamSeats: (token: string) => apiFetch<unknown>("/billing/seats", { token, cache: "no-store" }),
+  refreshTeamSeats: (token: string) =>
+    apiFetch<unknown>("/billing/seats/refresh", { method: "POST", body: "{}", token }),
 
   // ── Auth refresh + logout + account deletion ──
   // refresh exchanges a refresh token for a new access+refresh pair.
@@ -1714,6 +1754,25 @@ export const api = {
       cache: "no-store",
       headers: { "Cache-Control": "no-store" },
       redirect: "error",
+    }),
+  // The two calls a closed account may make. The pass is no session: no refresh, no owner check.
+  closedAccountExport: (pass: string, signal: AbortSignal, cursor?: string) =>
+    apiFetch<unknown>(cursor ? "/users/me/export/page" : "/users/me/export?paged=1", {
+      token: pass,
+      skipAuthRefresh: true,
+      signal,
+      method: cursor ? "POST" : "GET",
+      body: cursor ? JSON.stringify({ cursor }) : undefined,
+      cache: "no-store",
+      headers: { "Cache-Control": "no-store" },
+      redirect: "error",
+    }),
+  deleteClosedAccount: (pass: string) =>
+    apiFetch<{ success: boolean; appleAccessRemovalRequired?: boolean }>("/users/me", {
+      method: "DELETE",
+      body: JSON.stringify({ confirm: "DELETE" }),
+      token: pass,
+      skipAuthRefresh: true,
     }),
   // deleteAccount mirrors the web's DELETE /users/me. Apple App Store
   // Guideline 5.1.1(v) requires this surface in-app or the build is

@@ -47,7 +47,7 @@ function compile() {
 
 // Real Plans JSX/event closures and real Zustand session generation. Native
 // StoreKit/Play, React scheduling and their deferred results are synthetic.
-async function screen(options: { pendingConnection?: Promise<string>; retryable?: boolean; os?: "ios" | "android"; status?: "READY" | "UNAVAILABLE"; offerings?: unknown[]; pendingOfferings?: Promise<unknown[]> } = {}) {
+async function screen(options: { pendingConnection?: Promise<string>; retryable?: boolean; os?: "ios" | "android"; seats?: boolean; status?: "READY" | "UNAVAILABLE"; offerings?: unknown[]; pendingOfferings?: Promise<unknown[]> } = {}) {
   const { os = "ios", status = "READY", offerings = [pkg] } = options;
   const values: unknown[] = [];
   const refs: Array<{ current: any }> = [];
@@ -75,6 +75,7 @@ async function screen(options: { pendingConnection?: Promise<string>; retryable?
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }),
     useT: () => (key: string, args?: Record<string, unknown>) => args?.tier ? `${key}:${args.tier}` : key,
     Platform: { OS: os }, radii: {}, plansEmptyState, STORE_SUBSCRIPTIONS_URL: "https://apps.apple.com/account/subscriptions",
+    seatsOffered: () => options.seats === true,
     canRetryIapConnection: () => options.retryable === true,
     openExternalUrl: vi.fn(), ensureIapReady: vi.fn().mockResolvedValue(options.pendingConnection ?? status), listOfferings: vi.fn().mockImplementation(() => options.pendingOfferings ?? Promise.resolve(offerings)),
     purchasePackage, restorePurchases, SessionChangedError: client.SessionChangedError,
@@ -96,7 +97,7 @@ async function screen(options: { pendingConnection?: Promise<string>; retryable?
         });
       }
     },
-    ...Object.fromEntries(["View", "Text", "ScrollView", "Pressable", "LinearGradient", "GlassCard", "Button", "Icon", "MeshBackground", "BackHeader", "Skeleton", "TierCard", "FeatureBullet"].map(name => [name, name])),
+    ...Object.fromEntries(["View", "Text", "ScrollView", "Pressable", "LinearGradient", "GlassCard", "Button", "Icon", "MeshBackground", "BackHeader", "Skeleton", "TierCard", "FeatureBullet", "SeatsCard"].map(name => [name, name])),
   };
   runInNewContext(compile(), context);
   function render(flushEffects = true) {
@@ -765,5 +766,26 @@ describe("Plans empty states never send the user to the web", () => {
     expect(storeButton(tree)).toBeUndefined();
     expect(links(tree)).toBe(2);
     expect(openExternalUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe("Team seats on the plans screen", () => {
+  const seatsCard = (tree: unknown) => elements(tree).find(node => node.type === "SeatsCard");
+  it("is not there while the build switch is off", async () => {
+    signIn("A");
+    expect(seatsCard((await screen()).controls().tree)).toBeUndefined();
+  });
+  it("a seat purchase locks the plan and restore buttons, and only then", async () => {
+    signIn("A");
+    const view = await screen({ seats: true });
+    const locked = () => {
+      const nodes = elements(view.controls().tree);
+      return [nodes.find(node => node.type === "TierCard")!, nodes.find(node => node.props.accessibilityLabel === "plans.restorePurchases")!].map(node => !!node.props.disabled);
+    };
+    expect(locked()).toEqual([false, false]);
+    seatsCard(view.controls().tree)!.props.onBusy(true);
+    expect(locked()).toEqual([true, true]);
+    seatsCard(view.controls().tree)!.props.onBusy(false);
+    expect(locked()).toEqual([false, false]);
   });
 });

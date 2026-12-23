@@ -17,6 +17,12 @@ import { useT, useLocale } from "../../lib/i18n";
 import { revokePushTokenThenLogout } from "../../lib/notifications";
 import { emergencyStopFlow } from "../../lib/emergencyStop";
 import { MEMBER_PROVIDER_KEYS } from "../../lib/memberProviderKeys";
+import { telegramChannelEnabled } from "../../lib/telegramChannel";
+import { telegramCopy } from "../../lib/telegramCopy";
+import { externalAutomationEnabled } from "../../lib/externalAutomation";
+import { externalCopy } from "../../lib/externalAutomationCopy";
+import { scopeStopEnabled } from "../../lib/scopeStop";
+import { ScopeStopSection } from "../../components/ScopeStopSection";
 
 const LOCALE_LABELS: Record<string, string> = {
   en: "English",
@@ -241,6 +247,9 @@ export default function SettingsScreen() {
               {stopNote}
             </Text>
           ) : null}
+
+          {/* ONY-05: the server's Stop, which stays until it is released */}
+          {token && scopeStopEnabled() ? <ScopeStopSection key={sessionGeneration} token={token} /> : null}
 
           {/* ── Profile card ─────────────────────────────────────────── */}
           <GlassCard
@@ -518,6 +527,24 @@ export default function SettingsScreen() {
                 onPress={() => router.push("/settings/provider-keys")}
               />
             )}
+            {telegramChannelEnabled() && (
+              <MoreRow
+                icon="chat"
+                tone="cyan"
+                title={telegramCopy("title")}
+                subtitle={telegramCopy("subtitle")}
+                onPress={() => router.push("/settings/telegram")}
+              />
+            )}
+            {externalAutomationEnabled() && (
+              <MoreRow
+                icon="sync"
+                tone="cyan"
+                title={externalCopy("title")}
+                subtitle={externalCopy("subtitle")}
+                onPress={() => router.push("/settings/automations")}
+              />
+            )}
             <MoreRow
               icon="language"
               tone="cyan"
@@ -572,6 +599,10 @@ export default function SettingsScreen() {
               onPress={() => router.push("/settings/delete-account")}
             />
           </GlassCard>
+
+          <Text style={{ marginBottom: 16, fontSize: 12, lineHeight: 18, color: colors.textSecondary, fontFamily: "Inter_400Regular", textAlign: "center" }}>
+            {t("auth.adultsOnly")}
+          </Text>
 
           {/* ── Sign out — ghost full-width ──────────────────────────── */}
           <Button
