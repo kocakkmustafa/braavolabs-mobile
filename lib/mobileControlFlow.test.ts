@@ -417,7 +417,7 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
   });
 
   it("reuses an id only within a short window after the failure", () => {
-    const failed = { command: protocol.trackedCommand({ type: "steer", message: "yes" }, "turn-1", null), at: 1_000_000 };
+    const failed: protocol.FailedSteer = { command: { type: "steer", message: "yes", commandId: "m-first-send", turnId: "turn-1" }, at: 1_000_000 };
     const again = (at: number, turnId: string | null = "turn-1", message = "yes") =>
       protocol.trackedCommand({ type: "steer", message }, turnId, failed, at);
     expect(again(1_000_000 + protocol.STEER_RETRY_WINDOW_MS)).toBe(failed.command);
