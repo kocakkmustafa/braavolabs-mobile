@@ -21,7 +21,7 @@ import java.util.*;
 
 public final class PhoneKeyPackage implements ReactPackage {
     public List<NativeModule> createNativeModules(ReactApplicationContext context) {
-        return Collections.singletonList(new PhoneKey(context));
+        return Arrays.asList(new PhoneKey(context), new InstallationKey(context));
     }
     public List<ViewManager> createViewManagers(ReactApplicationContext context) {
         return Collections.emptyList();
@@ -137,20 +137,26 @@ public final class PhoneKeyPackage implements ReactPackage {
 
         // AJS-08 b: braavo.signed-stop v1 only, through StopInput.
         @ReactMethod public synchronized void signStop(String ticket, String input, String title, String cancel, Callback result) {
-            stop(ticket, input, title, cancel, result, 20);
+            focused(ticket, input, title, cancel, result, 20, () -> finished && StopInput.valid(input, scope, id, System.currentTimeMillis()));
+        }
+
+        // EK1-06: this key vouches for the lasting key of this phone, through InstallationInput only.
+        @ReactMethod public synchronized void signInstallation(String ticket, String input, String title, String cancel, Callback result) {
+            focused(ticket, input, title, cancel, result, 20, () -> finished && InstallationInput.approval(input, scope, id, System.currentTimeMillis()));
         }
 
         // The Stop confirmation dialog, or the alert of a failed Stop, may hold window focus.
         // Wait for the activity to get it back (at most 2 s); authorize then checks everything
         // again. Without focus it answers false (not asked: no prompt, nothing signed), never
         // null, because null retires the key and the phone session.
-        private synchronized void stop(String ticket, String input, String title, String cancel, Callback result, int tries) {
+        private synchronized void focused(String ticket, String input, String title, String cancel, Callback result, int tries,
+                                          java.util.function.BooleanSupplier allowed) {
             Activity activity = getReactApplicationContext().getCurrentActivity();
             if (tries > 0 && ticket.equals(id) && resumed(activity) && !activity.hasWindowFocus()) {
-                new Handler(Looper.getMainLooper()).postDelayed(() -> stop(ticket, input, title, cancel, result, tries - 1), 100);
+                new Handler(Looper.getMainLooper()).postDelayed(() -> focused(ticket, input, title, cancel, result, tries - 1, allowed), 100);
                 return;
             }
-            authorize(ticket, input, title, cancel, result, false, () -> finished && StopInput.valid(input, scope, id, System.currentTimeMillis()));
+            authorize(ticket, input, title, cancel, result, false, allowed);
         }
 
         // unfocused: the answer when only focus is missing, read once here so no gap is left.

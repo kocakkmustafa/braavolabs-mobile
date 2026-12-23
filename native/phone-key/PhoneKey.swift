@@ -108,6 +108,17 @@ final class PhoneKey: NSObject {
         authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
     }
 
+    // EK1-06: a dedicated enrolled-key operation that vouches for the lasting key of this phone.
+    // No other operation accepts that text and it accepts no other (InstallationInput).
+    @objc func signInstallation(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
+        // Not in front: nothing was asked, as for signStop.
+        if ticket == id, UIApplication.shared.applicationState != .active { result([false]); return }
+        guard finished, ticket == id, let key, context == nil,
+              InstallationInput.approval(input, scope: scope, id: id, now: Date().timeIntervalSince1970 * 1000)
+        else { result([NSNull()]); return }
+        authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
+    }
+
     private func authorize(_ ticket: String, key: SecureEnclave.P256.Signing.PrivateKey, input: String,
                            title: String, cancel: String, result: @escaping ([Any]) -> Void) {
         let auth = LAContext()
