@@ -1438,8 +1438,8 @@ export const api = {
     apiFetch<RunExplanation>(`/runs/${id}/explain`, { method: "POST", token }),
 
   // Approvals
-  listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING") =>
-    apiFetch<Approval[]>(`/approvals?status=${status}`, { token }),
+  listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING", onResponseHeaders?: FetchOptions["onResponseHeaders"]) =>
+    apiFetch<Approval[]>(`/approvals?status=${status}`, { token, onResponseHeaders }),
   /** Düz sayfalı liste: gövde DİZİ, sonraki imleç `X-Next-Cursor` BAŞLIĞINDA. */
   approvalRecipient: async (token: string, id: string, handle: string, signal: AbortSignal) => {
     if (!token || !/^[A-Za-z0-9_-]{1,64}$/.test(id) || !/^[a-f0-9]{64}$/.test(handle) || handle === token) {
