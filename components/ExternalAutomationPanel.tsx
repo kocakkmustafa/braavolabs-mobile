@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
+import { useRouter } from "expo-router";
+import { useApprovalPhone } from "./ApprovalPhone";
 import { Button } from "./Button";
 import { useTheme } from "../lib/useTheme";
 import { radii } from "../lib/theme";
@@ -9,6 +11,8 @@ import { decisionKey, readDecision, reasonDrafts, useDecision, writeDecision, ty
 import { verifyOwner } from "../lib/useTabApprovalDecision";
 import { t } from "../lib/i18n";
 import { externalCopy } from "../lib/externalAutomationCopy";
+import { bindApprovalTap } from "../lib/approvalTarget";
+import { askPhoneControl, canSignControl } from "../lib/phoneControl";
 import {
   UNKNOWN_HEALTH, buildDecisionBody, fetchHealth, postExternalDecision, readApprovalStatus, resolveUncertain, sendDecision,
   type ExternalControlView, type HealthView, type Resolved,
@@ -26,6 +30,11 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
   const phase = useDecision(key);
   const [reason, setReason] = useState(() => reasonDrafts.get(key) ?? "");
   const writeReason = (text: string) => { reasonDrafts.set(key, text); setReason(text); };
+  const phone = useApprovalPhone();
+  const router = useRouter();
+  const [signing, setSigning] = useState<"no" | "asking" | "unavailable">("no");
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const settled = useRef(onSettled);
   settled.current = onSettled;
   const setPhase = (next: DecisionPhase) => {
@@ -97,6 +106,19 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
     } finally { if (busy()) setPhase(sent ? { k: "done", r: "uncertain" } : { k: "idle" }); }
   };
 
+  // OTO-02: the phone's own key. Asking decides nothing; the review and the signature are on the approval screen.
+  const sign = async () => {
+    const snap = getAuthSessionSnapshot();
+    if (busy() || signing === "asking" || snap.generation !== owner.current.generation || !canSignControl(view, phone, snap)) return;
+    setSigning("asking");
+    const granted = await askPhoneControl(view, snap, phone);
+    if (!mounted.current) return;
+    if (!granted || busy() || !isAuthSessionCurrent(snap)) { setSigning("unavailable"); return; }
+    setSigning("no");
+    const tap = bindApprovalTap(granted, snap);
+    if (tap) router.push({ pathname: "/approval/[id]", params: { id: granted, tap } });
+  };
+
   const verdictColor = health.verdict === "OK" ? colors.text3 : colors.errorTone;
   const checking = phase.k === "checking";
   const answered = checking ? "uncertain" : phase.k === "done" ? phase.r : null;
@@ -144,6 +166,13 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
               {externalCopy("reject")}
             </Button>
           </View>
+          {signing === "unavailable" ? (
+            <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, color: colors.textSecondary }}>{externalCopy("signUnavailable")}</Text>
+          ) : canSignControl(view, phone, getAuthSessionSnapshot()) ? (
+            <Button variant="ghost" icon="key" fullWidth disabled={phase.k === "sending" || signing === "asking"} loading={signing === "asking"} onPress={() => void sign()}>
+              {externalCopy("signOnPhone")}
+            </Button>
+          ) : null}
         </>
       )}
     </View>

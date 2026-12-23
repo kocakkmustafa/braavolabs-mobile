@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // MOB-14: a silent automation push to the list, and a pinned control decided from the home card and from the approval
 // screen, with EXPO_PUBLIC_EXTERNAL_AUTOMATION on (and once off). Real screens, store, api client and translations; the
 // network and the native modules are synthetic. Not a device test.
-const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any }));
+const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any, pushed: [] as any[] }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image", "KeyboardAvoidingView"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
@@ -16,7 +16,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("expo-router", () => {
   const navigation = { isFocused: () => true, addListener: () => () => {} };
-  const router = { push: () => {}, replace: () => {}, back: () => {}, canGoBack: () => true };
+  const router = { push: (to: unknown) => { ui.pushed.push(to); }, replace: () => {}, back: () => {}, canGoBack: () => true };
   return { useNavigation: () => navigation, useRouter: () => router, usePathname: () => "/", useLocalSearchParams: () => ({ id: "ap-1", tap: ui.tap }), Redirect: "Redirect",
     useIsFocused: () => true, useFocusEffect: (cb: () => void) => useEffect(cb, [cb]) };
 });
@@ -85,7 +85,7 @@ beforeEach(async () => {
   setLocale("en", { persist: false });
   // A new sign-in for each test: what is remembered about a decision belongs to one sign-in.
   useAppStore.getState().setAuth(`session-${++session}`, "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
-  ui.face = true; ui.said = []; posts = []; paths = [];
+  ui.face = true; ui.said = []; ui.pushed = []; posts = []; paths = [];
   ui.tap = bindApprovalTap("ap-1", getAuthSessionSnapshot());
   ui.phone = { signal: new AbortController().signal };
   Object.defineProperty(ui, "row", { configurable: true, get: () => row });
@@ -106,6 +106,55 @@ beforeEach(async () => {
   }));
 });
 afterEach(() => { screen?.unmount(); setLocale("en", { persist: false }); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+describe("the phone's own key (OTO-02)", () => {
+  const granted = "p16_e189dfc2-da00-4475-ba9f-34776bcc77e4";
+  let answer: () => unknown;
+  let asked: any[];
+  beforeEach(() => {
+    asked = [];
+    answer = () => reply({ approvalId: granted });
+    ui.phone = { signal: new AbortController().signal, handle: () => "b".repeat(64), confirmDecision: async () => null };
+    const other = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: any, init: any = {}) => {
+      if (!String(url).endsWith("/approvals/ap-1/paired/control")) return other(url, init);
+      asked.push(JSON.parse(init.body));
+      return answer();
+    }));
+  });
+  it.each(["PAUSE", "RESUME"])("%s: asks once, decides nothing, and opens the review", async action => {
+    row = pinned(action);
+    await open(DashboardScreen as any);
+    await tap(c("signOnPhone"));
+    expect(asked).toEqual([{}]);
+    expect(posts).toEqual([]);
+    expect(ui.pushed).toEqual([{ pathname: "/approval/[id]", params: { id: granted, tap: expect.any(String) } }]);
+  });
+  it("refused: says so, and the ordinary answer still works", async () => {
+    answer = () => reply({ error: "no" }, 404);
+    await open(DashboardScreen as any);
+    await tap(c("signOnPhone"));
+    expect(ui.pushed).toEqual([]);
+    expect(sees(c("signUnavailable"))).toBe(true);
+    await tap(c("approve"));
+    expect(posts).toEqual([{ decision: "APPROVED", controlReview: review("PAUSE") }]);
+  });
+  it.each(["RETRY", "STOP"])("%s is not offered", async action => {
+    row = pinned(action);
+    await open(DashboardScreen as any);
+    expect(sees(c("approve"))).toBe(true);
+    expect(sees(c("signOnPhone"))).toBe(false);
+  });
+  it("is not offered without a phone that can sign", async () => {
+    for (const phone of [null, { signal: new AbortController().signal, handle: () => null }]) {
+      ui.phone = phone;
+      await open(DashboardScreen as any);
+      expect(sees(c("approve"))).toBe(true);
+      expect(sees(c("signOnPhone"))).toBe(false);
+      screen.unmount();
+    }
+  });
+});
 
 describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScreen]] as const)("%s", (_name, Screen) => {
   it.each([["PAUSE", "pause"], ["RESUME", "resume"], ["RETRY", "retry"]] as const)("%s is approved once with the server's review", async (action, title) => {
