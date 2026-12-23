@@ -1,4 +1,4 @@
-import { submitReview, type Choice, type VerifiedFields } from "./pairedDecision";
+import { submitReview, type Choice, type PostWatch, type VerifiedFields } from "./pairedDecision";
 import type { AuthSessionSnapshot } from "./api";
 import { phoneMatches, verifyRecipient, type PhoneSession } from "./approvalRecipient";
 import { EXECUTION_TOOL, parseExecutionInput, type BoundEffect, type SignedDecision } from "./executionResult";
@@ -108,12 +108,12 @@ export async function readPairedChange(...args: Parameters<typeof verifiedChange
     // An execution grant hangs on its own approval run; the run that works is the
     // one its signed bytes name, and that is the one a person stops.
     delivery: Object.freeze({ ...fields, relaySessionId, executingRunId: effect?.runId ?? null }),
-    decide(choice: Choice, visible: () => boolean, onReceipt?: (receipt: SignedDecision) => void) {
+    decide(choice: Choice, visible: () => boolean, onReceipt?: (receipt: SignedDecision) => void, watch?: PostWatch) {
       const live = () => visible() && current() && Date.now() < expiresAtMs;
       return submitReview(id, choice, owner, phone, live, async () => {
         const fresh = await verifiedChange(...args);
         return live() && fresh?.binding === binding && fresh.text === text ? fresh.fields : null;
-      }, onReceipt);
+      }, onReceipt, watch);
     },
   };
 }

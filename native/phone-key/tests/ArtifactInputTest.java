@@ -19,6 +19,8 @@ public final class ArtifactInputTest {
         check(ArtifactInput.valid(input("synthetic-run", UUID, "APPROVED"), SCOPE, ID));
         check(ArtifactInput.valid(input("synthetic-run", UUID, "REJECTED"), SCOPE, ID));
         check(!ArtifactInput.valid(input("pr16_" + UUID, UUID, "APPROVED"), SCOPE, ID));
+        check(!ArtifactInput.valid(input("pex_" + UUID, UUID, "APPROVED"), SCOPE, ID));
+        check(!ArtifactInput.valid(input("pex_" + UUID, "p16_" + UUID, "APPROVED"), SCOPE, ID));
         check(!ArtifactInput.valid(input("synthetic-run", "p16_" + UUID, "APPROVED"), SCOPE, ID));
         check(!ArtifactInput.valid(input("synthetic-run", UUID.toUpperCase(), "APPROVED"), SCOPE, ID));
         check(!ArtifactInput.valid(input("synthetic-run", UUID, "INPUT"), SCOPE, ID));
