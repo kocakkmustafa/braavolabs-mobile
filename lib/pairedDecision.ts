@@ -1,6 +1,7 @@
 import { parseAuditReceipt } from "./auditReceipt";
 import { ApiError, apiFetch, isSnapshotSessionCurrent, OfflineBlockedError, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
+import { chatAsk } from "./approvalTarget";
 import { SHOWS } from "./computerReview";
 
 export type Choice = "APPROVED" | "REJECTED";
@@ -78,9 +79,11 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     const fresh = await reread();
     if (!fresh || !valid() || (Object.keys(fields) as (keyof VerifiedFields)[]).some(k => fresh[k] !== payload[k])) return false;
     const envelope = { protocol, version, algorithm, payload, signature };
+    // Asked for in the chat: the same envelope, checked by the same server code, also closes that message.
+    const updateId = chatAsk(id, owner, decision);
     watch?.sent(readReceipt);
-    const reply = await apiFetch<Record<string, unknown>>("/approvals/" + id + "/paired/decide", {
-      token, signal: phone.signal, method: "POST", body: JSON.stringify({ decision, confirmed: true, envelope }),
+    const reply = await apiFetch<Record<string, unknown>>(updateId ? "/telegram/v1/decide" : "/approvals/" + id + "/paired/decide", {
+      token, signal: phone.signal, method: "POST", body: JSON.stringify({ ...(updateId && { updateId }), decision, confirmed: true, envelope }),
       cache: "no-store", redirect: "error", expectedStatus: 200, skipAuthRefresh: true,
       headers: { ...SHOWS, "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
     }).catch(e => { if (turnedAway(e)) watch?.refused(); throw e; });

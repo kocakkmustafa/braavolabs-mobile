@@ -1,0 +1,270 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createElement, useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// AJS-10: the real Telegram screen with the real password step, phone session, api client, store and translations.
+// The server is synthetic and keeps the platform's contract of /telegram/v1. Not a device test.
+const ui = vi.hoisted(() => ({ appState: new Set<(state: string) => void>(), push: vi.fn(), open: vi.fn(async (_url: string) => true), signing: true }));
+vi.mock("react-native", () => ({
+  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "ActivityIndicator"].map(n => [n, n])),
+  Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
+  AppState: { currentState: "active", addEventListener: (_: string, cb: (state: string) => void) => { ui.appState.add(cb); return { remove: () => ui.appState.delete(cb) }; } },
+  AccessibilityInfo: { announceForAccessibility: () => {} }, NativeModules: {},
+  useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
+}));
+vi.mock("expo-router", () => {
+  const navigation = { isFocused: () => true, addListener: () => () => {} };
+  const router = { push: ui.push };
+  return { useNavigation: () => navigation, useRouter: () => router, Redirect: "Redirect", useFocusEffect: (cb: () => void) => useEffect(cb, [cb]) };
+});
+vi.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digestStringAsync: async (_: string, text: string) => createHash("sha256").update(text).digest("hex"),
+}));
+vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, selectionAsync: async () => {}, ImpactFeedbackStyle: { Light: "light" } }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => {} } }));
+vi.mock("./secureStorage", () => ({ secureStorage: { getItem: async () => null, setItem: async () => {} } }));
+vi.mock("./notifications", () => ({ pairingPush: undefined }));
+vi.mock("./safeOpenUrl", () => ({ openExternalUrl: ui.open }));
+vi.mock("./approvalRecipient", async original => ({ ...await original<typeof import("./approvalRecipient")>(), phoneMatches: (phone: unknown) => ui.signing && !!phone }));
+vi.mock("./approvalTarget", async original => ({ ...await original<typeof import("./approvalTarget")>(), APPROVAL_PUSH_DETAIL: true }));
+vi.mock("./approvalPhone", async original => ({ ...await original<typeof import("./approvalPhone")>(), PHONE_APPROVAL_SESSIONS: true }));
+vi.mock("../components/Icon", () => ({ Icon: () => null }));
+vi.mock("../components/BackHeader", () => ({ BackHeader: () => null }));
+vi.mock("../components/MeshBackground", () => ({ MeshBackground: () => null }));
+
+import TelegramScreen from "../app/settings/telegram";
+import { approvalPhone } from "../components/ApprovalPhone";
+import { chatAsk } from "./approvalTarget";
+import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
+import { mountScreen } from "./screenMount";
+import { getAuthSessionSnapshot, useAppStore } from "./store";
+import { telegramCopy, TELEGRAM_COPY_FOR_TESTS, type TelegramCopyKey } from "./telegramCopy";
+
+const c = (key: TelegramCopyKey) => telegramCopy(key);
+const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
+const planHash = "v1:" + "a".repeat(64);
+const card = (over: object = {}) => ({
+  title: "Weekly summary", goal: "Write the summary", sources: [], steps: [{ title: "Collect", needsApproval: false, risk: "low" }],
+  estimate: { costUsd: { low: 0.02, high: 0.05 }, priced: true, durationSec: { low: 1, high: 2 }, isEstimate: true, basis: "x" },
+  risk: "low", approvals: [], budget: {}, warnings: ["Note from the server"], ...over,
+});
+const inTenMinutes = () => new Date(Date.now() + 600_000).toISOString();
+const job = (over: object = {}) => ({ updateId: "71", companyId: "co-1", message: "Write the weekly summary", issuedAt: new Date().toISOString(), confirmBefore: inTenMinutes(), ...over });
+
+let handle: string, linked: boolean, jobs: any[], decisions: any[], plan: any;
+let confirmAnswer: () => Promise<unknown>;
+let linkAnswer: (() => unknown) | null;
+let requests: { path: string; method: string; body: any; headers: Headers }[];
+let screen: ReturnType<typeof mountScreen>;
+const sent = (path: string) => requests.filter(r => r.path === path);
+const front = (state: string) => ui.appState.forEach(cb => cb(state));
+
+async function signIn() {
+  screen.press(t("pair.phoneVerify"));
+  screen.all().find(n => n.type === "TextInput")!.props.onChangeText(randomUUID());
+  screen.press(t("pair.phoneVerify"));
+  await screen.settle();
+}
+
+beforeEach(async () => {
+  await useAppStore.persist.rehydrate();
+  vi.stubEnv("EXPO_PUBLIC_TELEGRAM_CHANNEL", "1");
+  setLocale("en", { persist: false });
+  useAppStore.getState().setAuth("token-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
+  handle = randomBytes(32).toString("hex");
+  linked = false; jobs = [job()]; decisions = []; plan = { intent: "job", card: card(), planHash };
+  confirmAnswer = async () => { jobs = []; return reply({ status: "STARTED" }, 201); };
+  linkAnswer = null;
+  requests = []; ui.signing = true;
+  ui.push.mockReset(); ui.open.mockClear();
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
+    const path = String(url).replace(/^.*\/api\/v1/, ""), method = init.method ?? "GET";
+    const headers = new Headers(init.headers);
+    requests.push({ path, method, body: init.body ? JSON.parse(init.body) : undefined, headers });
+    if (path === "/auth/pairing-session") return reply({ handle }, 201);
+    if (path === "/telegram/v1/link" && method === "GET") {
+      return reply({ link: linked ? { linkedAt: "2026-01-01T00:00:00Z", expiresAt: "2026-01-31T00:00:00Z" } : null, bot: "synthetic_bot" });
+    }
+    if (path === "/telegram/v1/link" && method === "DELETE") { linked = false; return reply({ ended: true }); }
+    if (path === "/jobs/plan") return reply(plan);
+    // Everything below needs the live phone session.
+    if (headers.get("X-Braavo-Pairing-Handle") !== handle) return reply({ error: "Not found" }, 404);
+    if (path === "/telegram/v1/link") {
+      const code = randomBytes(32).toString("base64url");
+      return linkAnswer?.() ?? reply({ code, expiresInSeconds: 300, url: `https://t.me/synthetic_bot?start=${code}` }, 201);
+    }
+    if (path === "/telegram/v1/pending") return reply({ jobs, decisions });
+    if (path === "/telegram/v1/confirm") return confirmAnswer();
+    return reply({ error: "unexpected" }, 500);
+  }));
+  screen = mountScreen(() => createElement(TelegramScreen));
+  await screen.settle();
+});
+afterEach(() => { approvalPhone.end(); screen.unmount(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+describe("switch", () => {
+  it("OFF: the screen leaves at once and nothing is asked", async () => {
+    screen.unmount();
+    requests = [];
+    vi.stubEnv("EXPO_PUBLIC_TELEGRAM_CHANNEL", "0");
+    screen = mountScreen(() => createElement(TelegramScreen));
+    await screen.settle();
+    expect(screen.all().map(n => n.type)).toEqual(["Redirect"]);
+    expect(requests).toEqual([]);
+  });
+});
+
+describe("link", () => {
+  it("needs the password for a code, shows it once, and drops it when the app leaves the front", async () => {
+    expect(screen.texts()).toContain(c("notLinked"));
+    expect(screen.button(c("getCode"))).toBeUndefined();
+    expect(sent("/telegram/v1/pending")).toEqual([]);
+    await signIn();
+    screen.press(c("getCode"));
+    await screen.settle();
+    const line = screen.texts().find(text => text.startsWith("/start "))!;
+    expect(line).toMatch(/^\/start [A-Za-z0-9_-]{43}$/);
+    screen.press(c("open"));
+    expect(ui.open).toHaveBeenCalledWith("https://t.me/synthetic_bot?start=" + line.slice(7));
+    front("background");
+    expect(screen.texts().join()).not.toContain(line.slice(7));
+    linked = true;
+    front("active");
+    await screen.settle();
+    expect(screen.texts().join()).toContain("January 31, 2026");
+  });
+  it("ends the link with the sign-in only", async () => {
+    linked = true;
+    screen.press(c("refresh"));
+    await screen.settle();
+    screen.press(c("unlink"));
+    await screen.settle();
+    expect(screen.texts()).toEqual(expect.arrayContaining([c("ended"), c("notLinked")]));
+    expect(sent("/auth/pairing-session")).toEqual([]);
+  });
+  it.each([
+    ["not one company", () => reply({ error: "one_company_required" }, 409), "err.company"],
+    ["a refusal", () => reply({ error: "Not found" }, 404), "err.unavailable"],
+    ["a link to another site", () => reply({ code: "a".repeat(43), expiresInSeconds: 300, url: "https://t.me.example.invalid/x?start=" + "a".repeat(43) }, 201), "err.failed"],
+    ["a link with another code", () => reply({ code: "a".repeat(43), expiresInSeconds: 300, url: "https://t.me/synthetic_bot?start=" + "b".repeat(43) }, 201), "err.failed"],
+  ] as const)("shows no code after %s", async (_name, answer, text) => {
+    await signIn();
+    linkAnswer = answer;
+    screen.press(c("getCode"));
+    await screen.settle();
+    expect(screen.texts()).toContain(c(text));
+    expect(screen.texts().some(line => line.startsWith("/start "))).toBe(false);
+  });
+});
+
+describe("jobs", () => {
+  it("starts only after the plan was shown and confirmed, bound to that message and plan", async () => {
+    await signIn();
+    expect(screen.texts()).toContain("Write the weekly summary");
+    expect(screen.button(c("confirm"))).toBeUndefined();
+    screen.press(c("review"));
+    await screen.settle();
+    expect(sent("/jobs/plan")[0].body).toEqual({ message: "Write the weekly summary", workspaceId: "co-1" });
+    expect(screen.texts()).toEqual(expect.arrayContaining(["Weekly summary", "1. Collect", "Estimated cost: $0.02 – $0.05", "Note from the server"]));
+    expect(sent("/telegram/v1/confirm")).toEqual([]);
+    screen.press(c("confirm"));
+    await screen.settle();
+    expect(sent("/telegram/v1/confirm").map(r => r.body)).toEqual([{ updateId: "71", companyId: "co-1", planHash, confirmed: true,
+      messageDigest: createHash("sha256").update("Write the weekly summary").digest("hex") }]);
+    expect(screen.texts()).toContain(c("started"));
+    expect(screen.texts()).not.toContain("Write the weekly summary");
+  });
+  it("a cancelled plan sends nothing", async () => {
+    await signIn();
+    screen.press(c("review"));
+    await screen.settle();
+    screen.press(t("common.cancel"));
+    expect(screen.button(c("confirm"))).toBeUndefined();
+    expect(sent("/telegram/v1/confirm")).toEqual([]);
+  });
+  it.each([
+    ["409", async () => reply({ status: "START_UNCONFIRMED" }, 409), "err.unconfirmed"],
+    ["500", async () => reply({ error: "x" }, 500), "err.unconfirmed"],
+    ["a lost answer", async () => { throw new TypeError("Network request failed"); }, "err.unconfirmed"],
+    ["an odd answer", async () => reply({ status: "MAYBE" }, 201), "err.unconfirmed"],
+    ["404", async () => reply({ error: "Not found" }, 404), "err.closed"],
+    ["429", async () => reply({ error: "x" }, 429), "err.rate"],
+  ] as const)("never says started after %s, and does not send again", async (_name, answer, text) => {
+    confirmAnswer = answer;
+    await signIn();
+    screen.press(c("review"));
+    await screen.settle();
+    screen.press(c("confirm"));
+    await screen.settle();
+    expect(screen.texts()).toContain(c(text));
+    expect(screen.texts()).not.toContain(c("started"));
+    expect(sent("/telegram/v1/confirm")).toHaveLength(1);
+    expect(screen.button(c("confirm"))).toBeUndefined();
+  });
+  it("shows an unknown price, approval steps and hidden characters as they are", async () => {
+    jobs = [job({ message: "Pay ‮evil" })];
+    plan = { intent: "job", planHash, card: card({ risk: "high", steps: [{ title: "Pay", needsApproval: true, risk: "high" }],
+      estimate: { costUsd: { low: null, high: null }, priced: false } }) };
+    await signIn();
+    screen.press(c("review"));
+    await screen.settle();
+    expect(screen.texts()).toEqual(expect.arrayContaining(["Pay [U+202E]evil", c("costUnknown"), c("risky"), "1. Pay (needs approval)"]));
+  });
+  it.each([["chat", { intent: "chat" }, "notJob"], ["a broken plan", { intent: "job", card: {}, planHash }, "err.failed"]] as const)(
+    "offers no yes for %s", async (_name, answer, text) => {
+      plan = answer;
+      await signIn();
+      screen.press(c("review"));
+      await screen.settle();
+      expect(screen.texts()).toContain(c(text));
+      expect(screen.button(c("confirm"))).toBeUndefined();
+    });
+  it("hides everything when the phone session ends", async () => {
+    await signIn();
+    screen.press(c("review"));
+    await screen.settle();
+    approvalPhone.end();
+    await screen.settle();
+    expect(screen.texts()).not.toContain("Write the weekly summary");
+    expect(screen.button(c("confirm"))).toBeUndefined();
+  });
+});
+
+describe("decisions", () => {
+  const id = "p16_" + randomUUID();
+  const ask = (over: object = {}) => ({ updateId: "72", approvalId: id, decision: "APPROVED", issuedAt: new Date().toISOString(), confirmBefore: inTenMinutes(), ...over });
+  it("opens the signed review with the message it answers, and decides nothing itself", async () => {
+    jobs = []; decisions = [ask()];
+    await signIn();
+    expect(screen.texts()).toContain(c("wantApprove"));
+    screen.press(c("decide"));
+    expect(ui.push).toHaveBeenCalledWith({ pathname: "/approval/[id]", params: { id, tap: expect.any(String) } });
+    expect(chatAsk(id, getAuthSessionSnapshot(), "APPROVED")).toBe("72");
+    expect(chatAsk(id, getAuthSessionSnapshot(), "REJECTED")).toBeNull();
+    expect(requests.some(r => r.path.includes("decide"))).toBe(false);
+  });
+  it("sends a phone that cannot sign to the approvals", async () => {
+    ui.signing = false;
+    jobs = []; decisions = [ask({ decision: "REJECTED" })];
+    await signIn();
+    expect(screen.texts()).toEqual(expect.arrayContaining([c("wantReject"), c("cannotSign")]));
+    expect(screen.button(c("decide"))).toBeUndefined();
+  });
+});
+
+describe("copy", () => {
+  it("every locale has every key and its placeholders", () => {
+    const en = TELEGRAM_COPY_FOR_TESTS.en;
+    const holes = (text: string) => (text.match(/\{\w+\}/g) ?? []).join();
+    for (const locale of SUPPORTED_LOCALES) {
+      const copy = TELEGRAM_COPY_FOR_TESTS[locale];
+      expect(Object.keys(copy).sort()).toEqual(Object.keys(en).sort());
+      for (const key of Object.keys(en) as TelegramCopyKey[]) {
+        expect(copy[key].trim()).not.toBe("");
+        expect(holes(copy[key])).toBe(holes(en[key]));
+      }
+    }
+  });
+});

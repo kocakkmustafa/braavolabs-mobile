@@ -43,14 +43,22 @@ export async function findApprovalTarget(id: string, read: ReadPage, current: ()
 
 // A route may mount after an account switch. Bind it to the tap in memory
 // without putting user IDs, tokens or approval content into navigation.
-type Tap = Pick<AuthSessionSnapshot, "generation" | "tenantId" | "userId"> & { id: string; tap: string };
+type Tap = Pick<AuthSessionSnapshot, "generation" | "tenantId" | "userId"> & { id: string; tap: string; chat?: ChatAsk };
+/** The Telegram message in which the person asked for this decision (AJS-10). It decides nothing: the review and the signature are the same. */
+export type ChatAsk = Readonly<{ updateId: string; decision: "APPROVED" | "REJECTED"; until: number }>;
 let sequence = 0;
 let latest: Tap | null = null;
-export function bindApprovalTap(id: string, owner: AuthSessionSnapshot) {
+export function bindApprovalTap(id: string, owner: AuthSessionSnapshot, chat?: ChatAsk) {
   const { userId, tenantId, generation } = owner;
   latest = validTarget(id) && owner.token && userId && tenantId && Number.isSafeInteger(generation)
-    ? { id, userId, tenantId, generation, tap: String(++sequence) } : null;
+    ? { id, userId, tenantId, generation, tap: String(++sequence), chat } : null;
   return latest?.tap ?? null;
+}
+
+/** The message this decision answers, while it is in time and asks for this same choice; otherwise the ordinary route is used. */
+export function chatAsk(id: string, owner: AuthSessionSnapshot, choice: string) {
+  const chat = latest && matchesApprovalTap(id, owner, latest.tap) ? latest.chat : undefined;
+  return chat?.decision === choice && Date.now() < chat.until ? chat.updateId : null;
 }
 
 export function matchesApprovalTap(id: string, owner: AuthSessionSnapshot, tap: unknown) {
