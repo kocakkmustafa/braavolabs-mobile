@@ -400,7 +400,7 @@ describe("decisions", () => {
     if (where === "ended here") screen.press(c("unlink"));
     else {
       if (where === "ended in the chat") linked = false;
-      else decisions = [];
+      else readAnswer = () => reply({ link: { linkedAt: "2026-01-02T00:00:00Z", expiresAt: "2026-02-01T00:00:00Z" }, bot: "synthetic_bot" });
       screen.press(c("refresh"));
     }
     await screen.settle();
