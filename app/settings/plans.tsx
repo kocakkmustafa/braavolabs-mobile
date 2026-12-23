@@ -41,8 +41,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { radii } from "../../lib/theme";
 import { useT } from "../../lib/i18n";
 import { plansEmptyState } from "../../lib/plansView";
-import { teamSeatsEnabled } from "../../lib/teamSeats";
-import { TeamSeatsCard } from "../../components/TeamSeatsCard";
+import { SeatsCard, seatsOffered } from "../../components/SeatsCard";
 
 // ─── Tier feature bullet ─────────────────────────────────────────────────────
 function FeatureBullet({ label }: { label: string }) {
@@ -265,9 +264,9 @@ export default function PlansScreen() {
     ? operationState
     : { loadingId: null, restoring: false, feedback: null };
   // EK4-04: a seat purchase shares the one native sheet, so it holds the buttons of this screen like a plan purchase.
-  const seatsShown = teamSeatsEnabled(Platform.OS);
+  const seatsShown = seatsOffered(Platform.OS);
   const [seatsBusy, setSeatsBusy] = useState(false);
-  const loadingId = seatsBusy ? "team-seats" : planLoadingId;
+  const loadingId = seatsBusy ? "seats" : planLoadingId;
   const navigation = useNavigation();
   const mounted = useRef(true);
   const [visit, setVisit] = useState(0);
@@ -620,7 +619,7 @@ export default function PlansScreen() {
           ))}
 
         {seatsShown && (
-          <TeamSeatsCard
+          <SeatsCard
             key={sessionGeneration}
             otherOperation={restoring || planLoadingId !== null}
             onBusy={setSeatsBusy}

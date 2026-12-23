@@ -5,13 +5,16 @@ import { api, ApiError } from "../lib/api";
 import { useT } from "../lib/i18n";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import {
-  HOLD, heldOutcomes, MAX_SEATS, parseSeatView, purchaseTeamSeats, readPaidPlan, seatChoice, TEAM_SEAT_PRODUCTS,
+  HOLD, heldOutcomes, MAX_SEATS, parseSeatView, purchaseTeamSeats, readPaidPlan, seatChoice, TEAM_SEAT_PRODUCTS, teamSeatsEnabled,
   type SeatChoice, type SeatOutcome, type SeatView,
 } from "../lib/teamSeats";
 import { readSeatOffers, readStoreChains, seatStoreSupported, type SeatOffer } from "../lib/teamSeatsNative";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
+
+/** The build switch, for the screen that shows the card. */
+export const seatsOffered = teamSeatsEnabled;
 
 type Loaded =
   | { kind: "loading" | "hidden" | "failed" }
@@ -20,7 +23,7 @@ type Loaded =
 const QUIET: SeatOutcome[] = ["done", "cancelled"];
 
 /** EK4-04: number of Team seats, on the plans screen. The numbers are the server's, the prices the store's. */
-export function TeamSeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
+export function SeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
   otherOperation: boolean;
   onBusy: (busy: boolean) => void;
   isCurrentVisit: () => boolean;

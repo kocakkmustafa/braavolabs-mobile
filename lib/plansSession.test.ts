@@ -75,7 +75,7 @@ async function screen(options: { pendingConnection?: Promise<string>; retryable?
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }),
     useT: () => (key: string, args?: Record<string, unknown>) => args?.tier ? `${key}:${args.tier}` : key,
     Platform: { OS: os }, radii: {}, plansEmptyState, STORE_SUBSCRIPTIONS_URL: "https://apps.apple.com/account/subscriptions",
-    teamSeatsEnabled: () => options.seats === true,
+    seatsOffered: () => options.seats === true,
     canRetryIapConnection: () => options.retryable === true,
     openExternalUrl: vi.fn(), ensureIapReady: vi.fn().mockResolvedValue(options.pendingConnection ?? status), listOfferings: vi.fn().mockImplementation(() => options.pendingOfferings ?? Promise.resolve(offerings)),
     purchasePackage, restorePurchases, SessionChangedError: client.SessionChangedError,
@@ -97,7 +97,7 @@ async function screen(options: { pendingConnection?: Promise<string>; retryable?
         });
       }
     },
-    ...Object.fromEntries(["View", "Text", "ScrollView", "Pressable", "LinearGradient", "GlassCard", "Button", "Icon", "MeshBackground", "BackHeader", "Skeleton", "TierCard", "FeatureBullet", "TeamSeatsCard"].map(name => [name, name])),
+    ...Object.fromEntries(["View", "Text", "ScrollView", "Pressable", "LinearGradient", "GlassCard", "Button", "Icon", "MeshBackground", "BackHeader", "Skeleton", "TierCard", "FeatureBullet", "SeatsCard"].map(name => [name, name])),
   };
   runInNewContext(compile(), context);
   function render(flushEffects = true) {
@@ -770,7 +770,7 @@ describe("Plans empty states never send the user to the web", () => {
 });
 
 describe("Team seats on the plans screen", () => {
-  const seatsCard = (tree: unknown) => elements(tree).find(node => node.type === "TeamSeatsCard");
+  const seatsCard = (tree: unknown) => elements(tree).find(node => node.type === "SeatsCard");
   it("is not there while the build switch is off", async () => {
     signIn("A");
     expect(seatsCard((await screen()).controls().tree)).toBeUndefined();

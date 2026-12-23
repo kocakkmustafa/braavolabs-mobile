@@ -19,7 +19,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: async () => null, setItem: async () => {} } }));
 vi.mock("../components/Icon", () => ({ Icon: () => null }));
 
-import { TeamSeatsCard } from "../components/TeamSeatsCard";
+import { SeatsCard } from "../components/SeatsCard";
 import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
@@ -101,7 +101,7 @@ beforeEach(async () => {
 afterEach(() => { screen?.unmount(); vi.unstubAllGlobals(); });
 
 async function open() {
-  screen = mountScreen(() => createElement(TeamSeatsCard, { otherOperation: other, onBusy: (b: boolean) => { busy.push(b); }, isCurrentVisit: () => visit }));
+  screen = mountScreen(() => createElement(SeatsCard, { otherOperation: other, onBusy: (b: boolean) => { busy.push(b); }, isCurrentVisit: () => visit }));
   await screen.settle();
   return screen;
 }
