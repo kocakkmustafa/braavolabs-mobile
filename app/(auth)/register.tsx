@@ -112,7 +112,7 @@ export default function RegisterScreen() {
         e instanceof ApiError
           ? e.status === 409
             ? t("register.errEmailExists")
-            : messageForApiStatus(e.status)
+            : messageForApiStatus(e.status, e.code)
           : t("register.errServer");
       setError(msg);
     } finally {
@@ -381,6 +381,9 @@ export default function RegisterScreen() {
             </Button>
           </View>
 
+          <Text style={{ marginTop: 18, fontSize: 12, lineHeight: 18, color: colors.textSecondary, fontFamily: "Inter_400Regular", textAlign: "center" }}>
+            {t("auth.adultsOnly")}
+          </Text>
           <AiDisclosureLink onOpenPrivacy={openPrivacy} />
         </ScrollView>
       </KeyboardAvoidingView>

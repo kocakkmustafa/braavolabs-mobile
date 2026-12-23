@@ -87,7 +87,7 @@ export default function LoginScreen() {
         e instanceof ApiError
           ? e.status === 401
             ? t("login.invalidCredentials")
-            : messageForApiStatus(e.status)
+            : messageForApiStatus(e.status, e.code)
           : t("login.serverUnreachable");
       setError(msg);
     } finally {
@@ -293,6 +293,9 @@ export default function LoginScreen() {
 
           </View>
 
+          <Text style={{ marginTop: 18, fontSize: 12, lineHeight: 18, color: colors.textSecondary, fontFamily: "Inter_400Regular", textAlign: "center" }}>
+            {t("auth.adultsOnly")}
+          </Text>
           <AiDisclosureLink />
         </ScrollView>
       </KeyboardAvoidingView>
