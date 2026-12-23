@@ -604,11 +604,15 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   }, [load]);
 
   // Completion-based, foreground/focus-bound polling; no overlapping reads.
-  // MAL-03: after a stop or the end, at most 15 more reads until the receipts are settled too.
+  // MAL-03: after a stop or the end, at most 15 more answers until the receipts are settled too. A failed read
+  // does not count, so a lost connection does not leave the screen on its error.
   const settling = !!run && receiptsSettling(id, run) && settleReads.current < 15;
-  useFocusPoll(signal => {
-    settleReads.current = currentRun.current && !isLiveRunStatus(currentRun.current.status) ? settleReads.current + 1 : 0;
-    return load(signal);
+  useFocusPoll(async signal => {
+    const before = currentRun.current;
+    await load(signal);
+    const now = currentRun.current;
+    if (now && isLiveRunStatus(now.status)) settleReads.current = 0;
+    else if (now && before && now !== before && !isLiveRunStatus(before.status)) settleReads.current++;
   }, { intervalMs: 4000, enabled: Boolean(run && (isLiveRunStatus(run.status) || settling)) });
 
   const onRefresh = useCallback(async () => {

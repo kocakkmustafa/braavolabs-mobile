@@ -240,8 +240,13 @@ describe("mobile disconnect/reconnect source flows", () => {
     expect(f.pollEnabled()).toBe(true);
     fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect")); await f.load();
     expect(f.rerender().some(n => n.type === "RunReceipts")).toBe(false);
-    fetcher.mockImplementation(async () => ok(ended));
-    for (let n = 0; n < 15; n++) { await f.load(); f.rerender(); }
+    fetcher.mockImplementation(async () => ok({ ...ended })); // every answer is its own object, as parsed JSON is
+    for (let n = 0; n < 14; n++) { await f.load(); f.rerender(); }
+    // A lost connection uses up none of the reads, so the screen comes back by itself.
+    for (let n = 0; n < 20; n++) { fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect")); await f.load(); f.rerender(); }
+    expect(f.pollEnabled()).toBe(true);
+    await f.load();
+    expect(f.rerender().some(n => n.type === "RunReceipts")).toBe(true);
     expect(f.pollEnabled()).toBe(false); // a hold can stay open for a day: not for ever
   });
 

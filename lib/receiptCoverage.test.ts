@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { I18nManager } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-native", () => ({
@@ -34,6 +35,10 @@ const read = (o: object = {}) => receiptLines("r1", { id: "r1", receiptUsage: us
 const differs = (o: object = {}) => match({ status: "differs", runRecordedMicroUsd: "57", agents: [agent("a", "47", "57", "10")], ...o });
 const uncovered = coverage({ covered: false, toolCharges: 1, outsideMicroUsd: "10" });
 
+/** As the server sends it: nothing is compared, so no compared amount and no agent is matched. */
+const uncompared = (status: string, o: object = {}) => match({ status, runRecordedMicroUsd: null, unassignedMicroUsd: null, stepsOverRunMicroUsd: null,
+  agents: [{ agentId: "a", settledMicroUsd: "47", recordedMicroUsd: null, outsideMicroUsd: null, shortMicroUsd: null, matched: false }], ...o });
+
 afterEach(() => setLocale("en", { persist: false }));
 
 describe("run receipts on the phone (MAL-03, GOZ-04)", () => {
@@ -67,7 +72,7 @@ describe("run receipts on the phone (MAL-03, GOZ-04)", () => {
   it("shows no compared amount while the match is pending or in conflict", () => {
     for (const [status, text] of [["pending", "Match pending"], ["conflict", "Conflict"]]) {
       const lines = read({ causes: null, coverage: coverage({ covered: false, outsideMicroUsd: null }),
-        match: match({ status, runRecordedMicroUsd: null, unassignedMicroUsd: null, stepsOverRunMicroUsd: null }) });
+        match: uncompared(status!) });
       expect(lines).toEqual(["Not covered", "  Cost outside receipts: not known yet", expect.stringContaining(text!)]);
     }
   });
@@ -122,7 +127,17 @@ describe("run receipts on the phone (MAL-03, GOZ-04)", () => {
     }
     expect(read({ match: differs({ runRecordedMicroUsd: "1000000" }) })[1]).toBe("Match unavailable");
     expect(read({ match: differs() })[0]).toBe("Coverage unavailable");
-    expect(read({ match: match({ status: "pending", runRecordedMicroUsd: null, unassignedMicroUsd: null, stepsOverRunMicroUsd: null }) })[0]).toBe("Coverage unavailable");
+    expect(read({ match: uncompared("pending") })[0]).toBe("Coverage unavailable");
+    // Nor beside a paid tool, or a model that cost more than its receipts while another one cost less.
+    expect(read({ causes: causes({ status: "expected", toolMicroUsd: "10" }) })[0]).toBe("Coverage unavailable");
+    expect(read({ causes: causes({ status: "unexplained", unexplainedMicroUsd: "7", modelStatus: "differs",
+      agents: [{ agentId: "a", models: [model("m", "47", "40", "0", "7"), model("n", "0", "7", "7")], otherMicroUsd: "0" }] }) })[0]).toBe("Coverage unavailable");
+    // Not compared, yet with a compared amount or another total: no such answer.
+    for (const status of ["pending", "conflict"]) for (const o of [{ runRecordedMicroUsd: "5" }, { settledMicroUsd: "999" }, { agents: [agent("a", "47", "47")] }]) {
+      expect(read({ match: uncompared(status, o), causes: null, coverage: coverage({ covered: false, outsideMicroUsd: null }) })[2], JSON.stringify(o)).toBe("Match unavailable");
+    }
+    // Rounding can leave a priced call beside equal totals: no difference is explained then.
+    expect(read({ coverage: coverage({ covered: false, unpricedCalls: 1 }), causes: causes({ status: "expected", unpricedMicroUsd: "1" }) }).join("\n")).not.toContain("the difference is");
     // The run cost on no step is the short step's own: covered, though the rows differ.
     expect(read({ match: match({ status: "differs", unassignedMicroUsd: "47", agents: [agent("a", "47", "0", "0", "47")] }) })[0]).toMatch(/^Covered/);
   });
@@ -138,6 +153,9 @@ describe("run receipts on the phone (MAL-03, GOZ-04)", () => {
     expect(settling({})).toBe(false);
     expect(settling({ pending: 1 })).toBe(true);
     expect(settling({ match: match({ status: "pending" }) })).toBe(true);
+    // A deleted agent's conflict hides a step that is still running: the coverage says so.
+    expect(settling({ match: uncompared("conflict"), coverage: coverage({ covered: false, outsideMicroUsd: null }) })).toBe(true);
+    expect(settling({ match: uncompared("conflict") })).toBe(false);
     expect(settling({ pending: 1, status: "unknown" })).toBe(false);
     for (const detail of [null, { id: "r1" }, { id: "r2", receiptUsage: usage({ pending: 1 }) }]) expect(receiptsSettling("r1", detail)).toBe(false);
   });
@@ -148,6 +166,17 @@ describe("run receipts on the phone (MAL-03, GOZ-04)", () => {
     expect(show().map(n => n.children.join(""))).toContain("• a · settled USD 0.000047 · recorded USD 0.000057\n    recorded beyond receipts: USD 0.000010");
     setLocale("ar", { persist: false });
     expect(show().every(n => n.props.style.writingDirection === "rtl")).toBe(true);
+    const side = () => [...new Set(show().map(n => n.props.style.textAlign))];
+    expect(side()).toEqual(["right"]);
+    // Once the app runs mirrored, React Native swaps the two for text as well.
+    const layout = I18nManager as { isRTL: boolean };
+    layout.isRTL = true;
+    try {
+      expect(side()).toEqual(["left"]);
+      setLocale("en", { persist: false });
+      expect(side()).toEqual(["right"]);
+      setLocale("ar", { persist: false });
+    } finally { layout.isRTL = false; }
     expect(show().map(n => n.children.join("")).join("\n")).toContain("\u2068USD 0.000010\u2069");
   });
 

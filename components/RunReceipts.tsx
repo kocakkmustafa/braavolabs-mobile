@@ -1,4 +1,4 @@
-import { Text } from "react-native";
+import { I18nManager, Text } from "react-native";
 import { useLocale, useT } from "../lib/i18n";
 import { receiptLines } from "../lib/receiptCoverage";
 import { useTheme } from "../lib/useTheme";
@@ -6,7 +6,7 @@ import { GlassCard } from "./GlassCard";
 
 /**
  * MAL-03 / GOZ-04: what this run's receipts cover and whether they match its recorded cost. Draws nothing until the
- * server sends receipts for this very run (RUN_RECEIPT_USAGE). Read only.
+ * server sends receipts for this very run. Read only.
  */
 export function RunReceipts({ runId, detail }: { runId: string; detail: unknown }) {
   const { colors } = useTheme();
@@ -19,7 +19,8 @@ export function RunReceipts({ runId, detail }: { runId: string; detail: unknown 
   const lines = receiptLines(runId, detail, say).reduce<string[]>((all, line) =>
     line.startsWith(" ") && all.length ? [...all.slice(0, -1), all[all.length - 1] + "\n" + line] : [...all, line], []);
   if (!lines.length) return null;
-  const direction = { writingDirection: rtl ? "rtl" : "ltr", textAlign: rtl ? "right" : "left" } as const;
+  // In a mirrored layout React Native swaps left and right for text too, so "left" is then the right-hand side.
+  const direction = { writingDirection: rtl ? "rtl" : "ltr", textAlign: rtl !== I18nManager.isRTL ? "right" : "left" } as const;
   return (
     <GlassCard style={{ marginBottom: 12, gap: 4 }}>
       <Text accessibilityRole="header" style={{ color: colors.textMuted, ...direction }}>{t("receipt.title")}</Text>

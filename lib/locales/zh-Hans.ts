@@ -1057,7 +1057,7 @@ const messages: Record<string, string> = {
   "receipt.coverage.unpriced": "价格未知的调用：{count}",
   "receipt.coverage.tokens": "其令牌：输入 {input} / 输出 {output}",
   "receipt.coverage.tokensUnknown": "其令牌：未知",
-  "receipt.coverage.tools": "付费工具扣费：{count}",
+  "receipt.coverage.tools": "付费工具调用：{count}",
   "receipt.coverage.outside": "回执之外的成本：{amount}",
   "receipt.coverage.outsideUnknown": "回执之外的成本：暂时未知",
   "receipt.coverage.unavailable": "覆盖情况不可用",

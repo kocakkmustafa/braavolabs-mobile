@@ -1,7 +1,7 @@
 // MAL-03 + GOZ-04: display of run-receipt-coverage.v1, run-receipt-match.v1 and
 // run-receipt-causes.v1 (platform receipt-coverage.md, receipt-match.md), with the
 // words of the desktop app (src/receiptCoverage.ts). Shown only when the server
-// sends receipts, so nothing changes while its switch is off. Strict: an absent or
+// sends receipts for the run, so nothing changes without them. Strict: an absent or
 // malformed block is "unavailable", never "covered" or "matched". Every amount is
 // the server's own; nothing is added up here.
 type Row = Record<string, unknown>;
@@ -49,16 +49,22 @@ export function parseRunCoverage(x: unknown): RunCoverage | null {
 type Amounts = { settledMicroUsd: string; recordedMicroUsd: string; outsideMicroUsd: string; shortMicroUsd: string };
 export type MatchAgent = Amounts & { agentId: string; matched: boolean };
 export type RunMatch =
-  | { status: "pending" | "conflict" }
+  | { status: "pending" | "conflict"; settledMicroUsd: string }
   | { status: "matched" | "differs"; settledMicroUsd: string; unassignedMicroUsd: string; stepsOverRunMicroUsd: string; agents: MatchAgent[] };
 
 export function parseRunMatch(x: unknown): RunMatch | null {
   if (!row(x) || x.version !== "run-receipt-match.v1" || !money(x.settledMicroUsd) ||
       !maybeMoney(x.runRecordedMicroUsd) || !maybeMoney(x.unassignedMicroUsd) ||
-      !maybeMoney(x.stepsOverRunMicroUsd) || !Array.isArray(x.agents) || x.agents.length > 1000) return null;
+      !maybeMoney(x.stepsOverRunMicroUsd) || !Array.isArray(x.agents) || x.agents.length > 1000 ||
+      !x.agents.every((a: unknown) => row(a) && label(a.agentId) && money(a.settledMicroUsd) && maybeMoney(a.recordedMicroUsd) &&
+        maybeMoney(a.outsideMicroUsd) && maybeMoney(a.shortMicroUsd) && typeof a.matched === "boolean")) return null;
   const status = x.status;
-  // Pending and conflict carry no comparison; the amounts are not read at all.
-  if (status === "pending" || status === "conflict") return { status };
+  // Pending and conflict compare nothing: a compared amount beside them is no such answer.
+  if (status === "pending" || status === "conflict") {
+    return [x.runRecordedMicroUsd, x.unassignedMicroUsd, x.stepsOverRunMicroUsd].every(v => v === null) &&
+      (x.agents as Row[]).every(a => a.recordedMicroUsd === null && a.outsideMicroUsd === null && a.shortMicroUsd === null && a.matched === false)
+      ? { status, settledMicroUsd: x.settledMicroUsd } : null;
+  }
   if (status !== "matched" && status !== "differs") return null;
   if (x.runRecordedMicroUsd === null || x.unassignedMicroUsd === null || x.stepsOverRunMicroUsd === null) return null;
   const seen = new Set<string>();
@@ -197,7 +203,8 @@ export function causeLines(c: RunCauses | null, differs: boolean, t: Say): strin
   const lines: string[] = [];
   if (c.status === "unknown") lines.push(...(differs ? reason : [t("receipt.causes.unsure")]));
   if (c.status === "none") lines.push(...reason);
-  if (c.status === "expected") lines.push(t("receipt.causes.expected"));
+  // Rounding can leave a priced call beside equal totals: then there is no difference to explain.
+  if (c.status === "expected" && differs) lines.push(t("receipt.causes.expected"));
   if (c.status === "unexplained" && c.unexplainedMicroUsd !== null) {
     lines.push(t("receipt.causes.unexplained", { amount: usd(c.unexplainedMicroUsd) }));
   }
@@ -222,7 +229,9 @@ export function causeLines(c: RunCauses | null, differs: boolean, t: Say): strin
 }
 
 /** A covered run was compared, and any cost beyond receipts is a short step's own lost row write (never more than it is short). */
-function deniesCoverage(match: RunMatch): boolean {
+function deniesCoverage(match: RunMatch, causes: RunCauses | null): boolean {
+  // A paid tool, or a model that cost more than its receipts, is outside them.
+  if (causes && ((causes.toolMicroUsd ?? "0") !== "0" || causes.models.some(m => m.outsideMicroUsd !== "0"))) return true;
   if (match.status === "pending") return true;
   if (!("agents" in match)) return false;
   const sum = (key: "outsideMicroUsd" | "shortMicroUsd") => match.agents.reduce((n, a) => n + BigInt(a[key]), ZERO);
@@ -244,8 +253,8 @@ function agreeing(usage: Row) {
   if (coverage && (calls === null || coverage.pending !== open || coverage.heldCalls !== calls)) coverage = null;
   let match = parseRunMatch(usage.match);
   if (match && (settledTotal === null || calls === null || open === null ||
-      ("agents" in match && (match.settledMicroUsd !== settledTotal || open > 0)))) match = null;
-  if (coverage?.covered && match && deniesCoverage(match)) coverage = null;
+      match.settledMicroUsd !== settledTotal || ("agents" in match && open > 0))) match = null;
+  if (coverage?.covered && match && deniesCoverage(match, agreeingCauses(match, usage.causes))) coverage = null;
   return { coverage, match };
 }
 
@@ -267,5 +276,9 @@ export function receiptLines(runId: string, detail: unknown, t: Say): string[] {
 export function receiptsSettling(runId: string, detail: unknown): boolean {
   const usage = row(detail) && detail.id === runId ? detail.receiptUsage : null;
   if (!row(usage) || usage.version !== "run-receipts.v1" || usage.runId !== runId || usage.status !== "partial") return false;
-  return (count(usage.pending) && usage.pending > 0) || (row(usage.match) && usage.match.status === "pending");
+  if (count(usage.pending) && usage.pending > 0) return true;
+  if (!row(usage.match)) return false;
+  // A conflict hides that a step is still running; its coverage is then not known yet.
+  return usage.match.status === "pending" ||
+    (usage.match.status === "conflict" && row(usage.coverage) && usage.coverage.outsideMicroUsd === null);
 }
