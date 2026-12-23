@@ -379,7 +379,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const latest = useRef(draft);
   // The command shown as "not answered yet", and how many more polls until its silence is said.
   const quiet = useRef<{ commandId: string; polls: number } | null>(null);
+  // Refused words that found no room in the field, until the next edit or command: the notice names them.
+  const unkept = useRef<string[]>([]);
   const edit = (text: string) => {
+    unkept.current = [];
     latest.current = { text };
     setDraft(latest.current);
     setSteerMsg(null);
@@ -431,7 +434,6 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     sent.answered = true;
     const { command, order } = sent;
     awaiting.current.delete(signal.commandId);
-    let unkept = "";
     if (failedSteer.current?.command.commandId === signal.commandId) failedSteer.current = null;
     if (steerWait.current?.commandId === signal.commandId) endSteerWait();
     if (command.type === "kill") {
@@ -449,15 +451,15 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         // Not used: keep the words for a deliberate resend; never retarget them by itself.
         staleCommand.current = command.commandId;
         if (!latest.current.text) setText(command.message);
-        // Other words stand in the field: the notice names the ones it is about, so they are neither lost nor mixed up.
-        if (latest.current.text !== command.message) unkept = ` “${command.message}”`;
+        if (latest.current.text.trim() !== command.message) unkept.current.push(command.message);
       }
     }
     // A late answer to an older command never replaces what is said about a newer one.
     if (order < shownOrder.current) return;
     shownOrder.current = order;
     quiet.current = null;
-    const message = t(`companion.receipt.${signal.outcome}`) + unkept;
+    const message = [t(`companion.receipt.${signal.outcome}`),
+      ...(signal.outcome.startsWith("refused_") ? unkept.current.map(words => `“${words}”`) : [])].join(" ");
     setReceiptTone(signal.outcome === "written" || signal.outcome === "signalled" ? "success" : "danger");
     setSteerMsg(message);
     announceCommand(message);
@@ -627,6 +629,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     if (stopping) stopsOnTheWay.add(stopKey);
     else actionInFlight.current = true;
     if (command.type === "steer") {
+      unkept.current = [];
       setSteerBusy(true);
       setSteerMsg(null);
       quiet.current = null;
