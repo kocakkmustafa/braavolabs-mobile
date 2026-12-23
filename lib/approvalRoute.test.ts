@@ -13,7 +13,7 @@ const ui = vi.hoisted(() => ({
   visible: { current: null }, focus: () => () => {}, change: (_: string) => {},
 }));
 vi.mock("react", () => ({
-  useCallback: (fn: unknown) => fn, useRef: () => ui.visible,
+  useCallback: (fn: unknown) => fn, useRef: () => ui.visible, useSyncExternalStore: (_: unknown, read: () => unknown) => read(),
   useState(initial: unknown) {
     const i = ui.index++;
     if (!(i in ui.state)) ui.state[i] = typeof initial === "function" ? initial() : initial;

@@ -1,12 +1,13 @@
 /**
  * MOB-14: phone side of external automation alerts (OTO-01 health) and the
- * n8n RETRY / STOP approvals (OTO-03). Pure rules plus two thin network calls.
+ * approvals the server pins to one review: RETRY / STOP (OTO-03) and PAUSE /
+ * RESUME of n8n and Make (ENT-10). Pure rules plus two thin network calls.
  *
  * Rules that must hold:
  *  - Flag OFF (the default) changes nothing: no health read, no new card.
  *  - Health is only what the server's verdict says. A malformed, foreign or
  *    stale read is UNKNOWN, never OK. A poll is not a success (server rule).
- *  - RETRY/STOP are decided on the existing `POST /approvals/:id/decide` with the
+ *  - A pinned control is decided on the existing `POST /approvals/:id/decide` with the
  *    server's own `controlReview` echoed back unchanged (it must match the card
  *    row), and a written reason for STOP. Reject sends no review.
  *  - One POST per human tap, never replayed after a token refresh. If the
@@ -14,9 +15,13 @@
  *    UNCERTAIN: we read the approval once, and never send the decision again by
  *    ourselves. Even a recorded APPROVED does not prove the provider executed.
  */
+import { decideFailureKind } from "./decisionQueue";
 import { api, apiFetch } from "./api";
 
-export const EXTERNAL_AUTOMATION_PHONE = false;
+/** Build flag, OFF. Expo inlines EXPO_PUBLIC_* at build time; only "1" turns it on. */
+export function externalAutomationEnabled(): boolean {
+  return process.env.EXPO_PUBLIC_EXTERNAL_AUTOMATION === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
+}
 
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const REVISION = /^[a-f0-9]{64}$/;
@@ -24,7 +29,8 @@ export const REASON_MAX = 4000;
 export const HEALTH_MAX_AGE_MS = 10 * 60 * 1000;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-export type ControlAction = "RETRY" | "STOP";
+export type ControlAction = "PAUSE" | "RESUME" | "RETRY" | "STOP";
+const ACTIONS: ReadonlySet<unknown> = new Set<ControlAction>(["PAUSE", "RESUME", "RETRY", "STOP"]);
 export interface ControlReview {
   approvalId: string; runId: string; userId: string; connectionId: string; targetId: string;
   action: ControlAction; revision: string;
@@ -40,7 +46,7 @@ const KEYS = ["action", "approvalId", "connectionId", "revision", "runId", "targ
 export function parseControlReview(raw: unknown, row: { id: string; runId: string }): ControlReview | null {
   if (!isObj(raw) || Object.keys(raw).sort().join() !== KEYS.join()) return null;
   const r = raw as Record<string, unknown>;
-  if (r.action !== "RETRY" && r.action !== "STOP") return null;
+  if (!ACTIONS.has(r.action)) return null;
   for (const k of ["approvalId", "runId", "userId", "connectionId", "targetId"]) {
     if (typeof r[k] !== "string" || !ID.test(r[k] as string)) return null;
   }
@@ -49,10 +55,10 @@ export function parseControlReview(raw: unknown, row: { id: string; runId: strin
   return r as unknown as ControlReview;
 }
 
-/** null = this card keeps the generic path (flag off, other type, not pending, or no valid RETRY/STOP review). */
+/** null = this card keeps the generic path (flag off, other type, not pending, or no valid review). */
 export function externalControlView(
   approval: { id: string; runId: string; type?: string; status?: string; controlReview?: unknown },
-  enabled: boolean = EXTERNAL_AUTOMATION_PHONE,
+  enabled: boolean = externalAutomationEnabled(),
 ): ExternalControlView | null {
   if (!enabled || approval.type !== "EXTERNAL_CONTROL" || approval.status !== "PENDING") return null;
   const review = parseControlReview(approval.controlReview, approval);
@@ -80,7 +86,8 @@ export function buildDecisionBody(view: ExternalControlView, decision: "APPROVED
 export type DecisionOutcome =
   | { state: "recorded"; decision: "APPROVED" | "REJECTED" }
   | { state: "refused"; status: number }
-  | { state: "uncertain" };
+  /** `conflict`: the server answered 409; when the approval still waits, this decision was refused, not lost. */
+  | { state: "uncertain"; conflict?: "expired" | "other" };
 
 const status = (e: unknown): number | null =>
   e && typeof e === "object" && "status" in e && Number.isInteger((e as { status: unknown }).status) ? (e as { status: number }).status : null;
@@ -95,7 +102,7 @@ export async function sendDecision(post: () => Promise<unknown>, expected: "APPR
     const s = status(e);
     // 401/409: the state may have changed under us (another admin, expired session): re-read, never claim "not run".
     if (s !== null && s >= 400 && s < 500 && s !== 401 && s !== 408 && s !== 409 && s !== 429) return { state: "refused", status: s };
-    return { state: "uncertain" };
+    return s === 409 ? { state: "uncertain", conflict: decideFailureKind(e) === "expired" ? "expired" : "other" } : { state: "uncertain" };
   }
 }
 
@@ -161,6 +168,31 @@ export async function fetchHealth(token: string, connectionId: string, now: () =
     const raw = await apiFetch<unknown>(`/external-connections/${encodeURIComponent(connectionId)}/health`, { token, timeoutMs: 8000 });
     return parseHealth(raw, connectionId, now());
   } catch { return UNKNOWN_HEALTH; }
+}
+
+export interface ExternalConnectionRow { id: string; label: string; platform: string; enabled: boolean }
+
+/** The connections this person may see. A row that cannot be read is refused with the whole list: never a shorter one. */
+export async function fetchConnections(token: string): Promise<ExternalConnectionRow[]> {
+  const raw = await apiFetch<unknown>("/external-connections", { token, timeoutMs: 8000 });
+  if (!Array.isArray(raw)) throw new Error("Unreadable connections");
+  const rows = raw.map((r): ExternalConnectionRow => {
+    if (!isObj(r) || typeof r.id !== "string" || !ID.test(r.id) || typeof r.label !== "string" ||
+        typeof r.platform !== "string" || typeof r.enabled !== "boolean") throw new Error("Unreadable connection");
+    return { id: r.id, label: r.label, platform: r.platform, enabled: r.enabled };
+  });
+  if (new Set(rows.map(r => r.id)).size !== rows.length) throw new Error("Repeated connection");
+  return rows;
+}
+
+/** Health of each connection that is switched on, a few at a time. What cannot be read is UNKNOWN. */
+export async function fetchHealths(token: string, rows: readonly ExternalConnectionRow[], now: () => number = Date.now): Promise<Map<string, HealthView>> {
+  const waiting = rows.filter(r => r.enabled);
+  const found = new Map<string, HealthView>();
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) found.set(next.id, await fetchHealth(token, next.id, now));
+  }));
+  return found;
 }
 
 /** The single POST. Never replayed after a refresh (item: never re-execute on uncertainty). */
