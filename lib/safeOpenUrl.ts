@@ -34,6 +34,7 @@ const ALLOWED_ORIGINS: ReadonlySet<string> = new Set([
   "https://braavolabs.com",      // Legacy public links during canonical redirects
   "https://play.google.com",     // Google subscription management deep-link
   "https://support.apple.com",   // Official Sign in with Apple access-removal help
+  "https://t.me",                // Opens the Telegram bot with a one-use link code
   "https://www.braavolabs.com",  // Public terms + privacy
 ]);
 
