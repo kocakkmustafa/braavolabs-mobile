@@ -22,10 +22,10 @@ const DECIDE_MARGIN_MS = 15_000;
 /**
  * unavailable: refused without a reason (channel off, phone session gone, not the owner).
  * company: the account does not own exactly one company. closed: the message is no longer open.
- * unconfirmed: a start was sent and may have happened. blocked: the setting that blocks AI requests; nothing left the phone.
+ * unconfirmed: a start was sent and may have happened. notStarted: the server refused the start for certain. blocked: the setting that blocks AI requests; nothing left the phone.
  * password: the sign-in was renewed, which ended the phone session; nothing was done.
  */
-export type TelegramFault = "auth" | "company" | "rate" | "unavailable" | "closed" | "unconfirmed" | "blocked" | "password" | "failed";
+export type TelegramFault = "auth" | "company" | "rate" | "unavailable" | "closed" | "unconfirmed" | "notStarted" | "blocked" | "password" | "failed";
 export class TelegramError extends Error {
   constructor(readonly code: TelegramFault) {
     super(code);
@@ -176,6 +176,7 @@ export const telegram = {
     } catch (e) {
       // 404 also answers a request the HTTP stack sent a second time, so it does not say "not started".
       if (e instanceof ApiError && e.status === 404) throw new TelegramError("closed");
+      if (e instanceof ApiError && e.status === 422) throw new TelegramError("notStarted");
       // These come before anything is stored. Everything else may follow a started job.
       if (e instanceof TelegramError || e instanceof OfflineBlockedError || e instanceof SessionChangedError ||
           (e instanceof ApiError && [400, 401, 403, 426, 429].includes(e.status))) throw classify(e);

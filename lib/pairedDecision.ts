@@ -1,7 +1,7 @@
 import { parseAuditReceipt } from "./auditReceipt";
 import { ApiError, apiFetch, isSnapshotSessionCurrent, OfflineBlockedError, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
-import { chatAsk } from "./approvalTarget";
+import { chatAsk, endChatAsk } from "./approvalTarget";
 import { SHOWS } from "./computerReview";
 
 export type Choice = "APPROVED" | "REJECTED";
@@ -81,6 +81,7 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     const envelope = { protocol, version, algorithm, payload, signature };
     // Asked for in the chat: the same envelope, checked by the same server code, also closes that message.
     const updateId = chatAsk(id, owner, decision);
+    endChatAsk();
     watch?.sent(readReceipt);
     const reply = await apiFetch<Record<string, unknown>>(updateId ? "/telegram/v1/decide" : "/approvals/" + id + "/paired/decide", {
       token, signal: phone.signal, method: "POST", body: JSON.stringify({ ...(updateId && { updateId }), decision, confirmed: true, envelope }),

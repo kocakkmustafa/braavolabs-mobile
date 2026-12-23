@@ -36,7 +36,7 @@ vi.mock("../components/MeshBackground", () => ({ MeshBackground: () => null }));
 
 import TelegramScreen from "../app/settings/telegram";
 import { approvalPhone } from "../components/ApprovalPhone";
-import { chatAsk } from "./approvalTarget";
+import { chatAsk, matchesApprovalTap } from "./approvalTarget";
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
 import { mountScreen } from "./screenMount";
 import { getAuthSessionSnapshot, useAppStore } from "./store";
@@ -334,6 +334,8 @@ describe("jobs", () => {
     ["500", async () => reply({ error: "x" }, 500), "err.unconfirmed"],
     ["a lost answer", async () => { throw new TypeError("Network request failed"); }, "err.unconfirmed"],
     ["an odd answer", async () => reply({ status: "MAYBE" }, 201), "err.unconfirmed"],
+    ["a certain refusal", async () => reply({ status: "NOT_STARTED" }, 422), "err.notStarted"],
+    ["an answer of the start that says nothing for certain", async () => reply({ status: "START_UNCONFIRMED" }, 409), "err.unconfirmed"],
     ["404", async () => reply({ error: "Not found" }, 404), "err.closed"],
     ["429", async () => reply({ error: "x" }, 429), "err.rate"],
   ] as const)("never says started after %s, and does not send again", async (_name, answer, text) => {
@@ -355,7 +357,7 @@ describe("jobs", () => {
     await signIn();
     screen.press(c("review"));
     await screen.settle();
-    expect(screen.texts()).toEqual(expect.arrayContaining(["Pay [U+202E]evil", c("costUnknown"), c("risky"), "1. Pay (needs approval)"]));
+    expect(screen.texts()).toEqual(expect.arrayContaining(["Pay␣[U+202E]evil", c("costUnknown"), c("risky"), "1. Pay (needs approval)"]));
   });
   it.each([["chat", { intent: "chat" }, "notJob"], ["a broken plan", { intent: "job", card: {}, planHash }, "err.failed"]] as const)(
     "offers no yes for %s", async (_name, answer, text) => {
@@ -389,6 +391,17 @@ describe("decisions", () => {
     expect(chatAsk(id, getAuthSessionSnapshot(), "APPROVED")).toBe("72");
     expect(chatAsk(id, getAuthSessionSnapshot(), "REJECTED")).toBeNull();
     expect(requests.some(r => r.path.includes("decide"))).toBe(false);
+  });
+  it.each(["ended here", "ended in the chat"])("a review that was opened from the chat is an ordinary one once the link is %s", async where => {
+    linked = true; jobs = []; decisions = [ask()];
+    await signIn();
+    screen.press(c("decide"));
+    const { tap } = ui.push.mock.calls[0][0].params;
+    if (where === "ended here") screen.press(c("unlink"));
+    else { linked = false; screen.press(c("refresh")); }
+    await screen.settle();
+    expect(chatAsk(id, getAuthSessionSnapshot(), "APPROVED")).toBeNull();
+    expect(matchesApprovalTap(id, getAuthSessionSnapshot(), tap)).toBe(true);
   });
   it("sends a phone that cannot sign to the approvals", async () => {
     ui.signing = false;

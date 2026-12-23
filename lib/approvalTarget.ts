@@ -55,6 +55,11 @@ export function bindApprovalTap(id: string, owner: AuthSessionSnapshot, chat?: C
   return latest?.tap ?? null;
 }
 
+/** The chat no longer asks: its link ended, or its one answer left the phone. The review itself stays open. */
+export function endChatAsk() {
+  if (latest) latest = { ...latest, chat: undefined };
+}
+
 /** The message this decision answers, while it is in time and asks for this same choice; otherwise the ordinary route is used. */
 export function chatAsk(id: string, owner: AuthSessionSnapshot, choice: string) {
   const chat = latest && matchesApprovalTap(id, owner, latest.tap) ? latest.chat : undefined;

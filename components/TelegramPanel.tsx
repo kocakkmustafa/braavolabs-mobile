@@ -5,7 +5,7 @@ import { announceCommand } from "../lib/announceCommand";
 import type { AuthSessionSnapshot } from "../lib/api";
 import { PHONE_APPROVAL_SESSIONS } from "../lib/approvalPhone";
 import { phoneMatches, type PhoneSession } from "../lib/approvalRecipient";
-import { APPROVAL_PUSH_DETAIL, bindApprovalTap } from "../lib/approvalTarget";
+import { APPROVAL_PUSH_DETAIL, bindApprovalTap, endChatAsk } from "../lib/approvalTarget";
 import { LTR_TEXT } from "../lib/bidi";
 import { formatCost } from "../lib/chat";
 import { formatDate, useT } from "../lib/i18n";
@@ -106,6 +106,7 @@ export function TelegramPanel({ generation }: { generation: number }) {
       setLink(now);
       // The bot took the code: it is spent.
       if (now) setCode(null);
+      else endChatAsk();
       // Renewing the sign-in above ends the phone session. That is no refusal: the screen asks for the password again.
       if (!phone?.active()) return null;
       try { return await telegram.waiting(owner, phone); }
@@ -169,6 +170,7 @@ export function TelegramPanel({ generation }: { generation: number }) {
   const makeCode = (session: PhoneSession) => run(owner => telegram.code(owner, session), setCode);
   const end = () => run((owner, current) => telegram.unlink(owner.token!, current), () => {
     // Ended for certain. Nothing asked for in that chat is open any more.
+    endChatAsk();
     setLink(null);
     setCode(null);
     setShown(null);

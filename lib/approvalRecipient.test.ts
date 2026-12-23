@@ -2,7 +2,7 @@ import receipts from "./auditReceipt.fixture.json";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, setApiRefreshHook, setAuthSessionAccessor } from "./api";
 import { readRecipientTarget, type PhoneSession } from "./approvalRecipient";
-import { APPROVAL_PUSH_DETAIL, bindApprovalTap } from "./approvalTarget";
+import { APPROVAL_PUSH_DETAIL, bindApprovalTap, chatAsk } from "./approvalTarget";
 
 import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
 import { readPairedChange } from "./pairedReview";
@@ -327,6 +327,8 @@ it.each([
     const [url, options] = send.mock.calls[0];
     expect(String(url).endsWith("/telegram/v1/decide")).toBe(viaChat);
     expect(String(url).endsWith("/approvals/" + pairedId + "/paired/decide")).toBe(!viaChat);
+    // It answers once: nothing sent later goes to the chat's route.
+    expect(chatAsk(about, owner, "APPROVED")).toBeNull();
     expect(JSON.parse(String(options!.body))).toEqual({ ...(viaChat && { updateId: "77" }), decision, confirmed: true, envelope: expect.any(Object) });
   } finally { bindApprovalTap("", owner); }
 });
