@@ -313,7 +313,7 @@ export default function ChatScreen() {
         setMessages([...useAppStore.getState().chatMessages, response]);
         if (mounted.current) {
           setMotionResult(response);
-          // The server closed the conversation (unused for days) and asked no model: the question comes back.
+          // The server closed the conversation (unused for days): the question comes back. Normally no model was asked yet.
           if (choice || companyId || (conversationId && e instanceof ApiError && e.status === 409)) {
             setDraft(current => current.trim() ? current : prompt);
             if (choice && !companyGone && !conversationLost && e instanceof ApiError && e.status === 404) updateModels(state => ({ ...state, status: "unsupported" }));
