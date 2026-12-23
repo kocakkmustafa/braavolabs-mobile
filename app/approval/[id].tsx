@@ -2,8 +2,9 @@ import { useCallback, useRef, useState } from "react";
 import { AppState, Platform, ScrollView, Text, View } from "react-native";
 import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { readPairedChange } from "../../lib/pairedReview";
-import { readExecutionResult, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
+import { readExecutionResult, type BoundEffect, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
 import { executionCopy } from "../../lib/executionResultCopy";
+import { lookUpDecision, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { BackHeader } from "../../components/BackHeader";
@@ -50,6 +51,9 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const [change, setChange] = useState<string | null>(null);
   const [action, setAction] = useState<{ submit(choice: "APPROVED" | "REJECTED"): void } | null>(null);
   const [outcome, setOutcome] = useState<"APPROVED" | "REJECTED" | null>(null);
+  // A decision of this approval was sent (by this or an earlier visit) and is on its way,
+  // or its answer was lost: then `check` looks it up.
+  const [inFlight, setInFlight] = useState<{ state: "pending" | "unknown"; looking: boolean; check(): void } | null>(null);
   // ONY-01: an execution grant's result, matched to the signed effect and receipt.
   const [executesOnce, setExecutesOnce] = useState(false);
   // ONY-06: the site permission the signed bytes ask for.
@@ -59,14 +63,18 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   useFocusEffect(useCallback(() => {
     let sending = false;
     let visit = 0;
+    let stopVisit: (() => void) | undefined;
     let renewal: ReturnType<typeof setTimeout> | undefined;
     let expiry: ReturnType<typeof setTimeout> | undefined;
     const decisions = getTabDecisions();
     const clear = () => {
       visit++;
       sending = false;
+      stopVisit?.();
+      stopVisit = undefined;
       setAction(null);
       setOutcome(null);
+      setInFlight(null);
       setExecutesOnce(false);
       setSite(null);
       setExecution(null);
@@ -85,7 +93,48 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       const ticket = visit;
       const current = () => ticket === visit && phoneMatches(phone, owner) && AppState.currentState === "active" &&
         matchesApprovalTap(id, owner, tap) && isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token;
+      // Shows the decision outcome and, for an execution grant, reads the result
+      // from the server (never from what was shown before). Also used when the
+      // user comes back to the screen after leaving it.
+      const showOutcome = (choice: "APPROVED" | "REJECTED", effect: BoundEffect | null | undefined, signed: SignedDecision | null) => {
+        setOutcome(choice);
+        if (!effect || !signed) return;
+        // Read only while this outcome stays on screen for the same account.
+        const shown = visit;
+        const live = () => shown === visit && AppState.currentState === "active" && isAuthSessionCurrent(owner) &&
+          getAuthSessionSnapshot().token === owner.token && !phone.signal.aborted;
+        let reading = false;
+        const check = () => {
+          if (reading || !live()) return;
+          reading = true;
+          setExecution({ result: "loading", check });
+          void readExecutionResult(effect, signed, owner.token, phone.signal).then(result => {
+            reading = false;
+            if (live()) setExecution({ result, check });
+          });
+        };
+        check();
+      };
       if (id.startsWith("p16_")) {
+        // A decision of this approval may be on its way, or done from an earlier visit.
+        const apply = (view: DecisionView) => {
+          if (ticket !== visit) return;
+          if (view.state === "pending" || view.state === "unknown") {
+            setInFlight({ state: view.state, looking: view.state === "unknown" && view.looking,
+              check: () => { if (current()) void lookUpDecision(id, owner, phone); } });
+            return;
+          }
+          if (view.state === "done") { setInFlight(null); showOutcome(view.choice, view.effect, view.signed); return; }
+          revoke();
+        };
+        const earlier = visitDecision(id, owner, phone, apply);
+        if (earlier.view.state !== "none") {
+          stopVisit = earlier.stop;
+          apply(earlier.view);
+          // A visit to a lost answer asks once by itself; after that the person asks.
+          if (earlier.view.state === "unknown") void lookUpDecision(id, owner, phone);
+          return;
+        }
         if (pin?.tap === tap && pin.rejected) return revoke();
         expiry = setTimeout(revoke, 10000);
         const read = () => readPairedChange(id, owner, api, phone, current, async body => {
@@ -105,7 +154,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           void holdStop(review.delivery, owner, phone);
           setExecutesOnce(!!review.execution);
           setSite(review.site ?? null);
-          if (phone.confirmDecision && review.decide) setAction({
+          if (phone.confirmDecision && typeof review.decide === "function") setAction({
             async submit(choice) {
               const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
                 pin?.tap === tap && pin.binding === review.binding && Date.now() < review.expiresAtMs;
@@ -116,33 +165,16 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               clearTimeout(expiry);
               setChange(null);
               setAction(null);
-              const box: { signed: SignedDecision | null } = { signed: null };
-              // Step reviews decide exactly as before; only an execution grant hands on its receipt.
-              const ok = await (review.execution
-                ? review.decide(choice, eligible, signed => { box.signed = signed; })
-                : review.decide(choice, eligible)).catch(() => false);
+              // Only the check before the POST depends on the screen: the outcome is kept for
+              // a later visit, and drawn here only when this visit is still on screen.
+              const here = () => current() && navigation.isFocused();
+              const done = await submitDecision({ id, owner, phone, review, choice, visible: eligible, here });
               if (ticket !== visit) return;
-              const show = ok && eligible();
-              revoke();
-              if (!show) return;
-              setOutcome(choice);
-              const effect = review.execution, signed = box.signed;
-              if (!effect || !signed) return;
-              // Read only while this outcome stays on screen for the same account.
-              const shown = visit;
-              const live = () => shown === visit && AppState.currentState === "active" && isAuthSessionCurrent(owner) &&
-                getAuthSessionSnapshot().token === owner.token && !phone.signal.aborted;
-              let reading = false;
-              const check = () => {
-                if (reading || !live()) return;
-                reading = true;
-                setExecution({ result: "loading", check });
-                void readExecutionResult(effect, signed, owner.token, phone.signal).then(result => {
-                  reading = false;
-                  if (live()) setExecution({ result, check });
-                });
-              };
-              check();
+              if (!done.known) return revoke();
+              // The record now says what is known: the outcome, or that the answer was lost.
+              // While the app is inactive nothing is drawn; coming back to the front loads it.
+              if (done.show) load();
+              else clear();
             },
           });
           const renew = () => {
@@ -205,6 +237,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
             {t(outcome === "APPROVED" ? "approvals.approved" : "approvals.rejected")}
           </Text>
+        ) : inFlight ? (
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{executionCopy(inFlight.state === "pending" ? "sending" : "unknown")}</Text>
         ) : change !== null ? (
           <Text style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{change}</Text>
         ) : typeof result === "string" ? (
@@ -230,6 +264,9 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <Button variant="primary" onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
         </>}
+        {!outcome && inFlight?.state === "unknown" && (inFlight.looking
+          ? <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{t("common.loading")}</Text>
+          : <Button variant="primary" onPress={() => { if (isCurrentVisit()) inFlight.check(); }}>{executionCopy("check")}</Button>)}
         {result === "error" && <Button variant="primary" onPress={() => { if (isCurrentVisit()) setRetry(n => n + 1); }}>{t("common.retry")}</Button>}
         <Button variant="ghost" onPress={() => { if (isCurrentVisit()) router.replace("/(tabs)/approvals"); }}>{t("tab.approvals")}</Button>
         {outcome && execution && <>

@@ -64,6 +64,7 @@ const INFRA_MUTATIONS = new Set([
   // Signed record of a Stop request; the Stop itself is infra too (below).
   "POST /paired-stops/v1/review",
   "POST /paired-stops/v1/record",
+  "POST /paired-stops/v1/receipt", // Read only. Keep the ids out of the URL.
 ]);
 
 // Company IDs occupy one literal segment. Reject URL-reinterpretable segments
@@ -92,6 +93,8 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
   if (m === "POST" && /^\/runs\/[^\s/?#\\%]+\/stop$/.test(p)) return "infra";
   // SOH-09 d: switching a digest on or off and setting its cost limit generates nothing. This route and method only.
   if (m === "PATCH" && /^\/pipelines\/[^\s/?#\\%]+\/digest$/.test(p)) return "infra";
+  // MAL-08: the limit of a company and the settings of one agent generate nothing. These routes and methods only.
+  if (m === "PATCH" && /^\/companies\/[^\s/?#\\%]+\/(budget|agents\/[^\s/?#\\%]+)$/.test(p)) return "infra";
   // EKP-03: adding or removing one's own provider key generates nothing. This route and these methods only.
   if ((m === "PUT" || m === "DELETE") && /^\/member-provider-keys\/[A-Za-z0-9_-]+\/[A-Z]+$/.test(p)) return "infra";
   // Existing API contract: GET/HEAD are reads. Known AI paths above still win.

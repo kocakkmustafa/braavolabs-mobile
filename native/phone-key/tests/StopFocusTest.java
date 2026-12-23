@@ -150,6 +150,16 @@ public final class StopFocusTest {
         t.phone.sign(ID, approve, "Approve", "Cancel", a -> decision.add(a[0]));
         check(BiometricPrompt.count == 1, "decision prompt with focus");
 
+        // The approval run of a computer step (pex_) is signed too; the working run itself never is.
+        t = new StopFocusTest();
+        List<Object> grant = t.results;
+        t.phone.sign(ID, approve.replace("pr16_", "run_"), "Approve", "Cancel", a -> grant.add(a[0]));
+        t.only(DENIED, true, "decision on a working run");
+        check(BiometricPrompt.count == 0, "no prompt for a working run");
+        t = new StopFocusTest();
+        t.phone.sign(ID, approve.replace("pr16_", "pex_"), "Approve", "Cancel", a -> { });
+        check(BiometricPrompt.count == 1, "prompt for an execution grant");
+
         // A retired or foreign ticket stays a denial and never prompts.
         t = new StopFocusTest();
         t.activity.focused = false;
