@@ -330,7 +330,25 @@ describe("Ask for one company", () => {
     await screen.settle();
     expect(last().path).toBe("/research/cascade/options");
     expect(screen.texts()).toContain("SYNTHETIC · paid");
-    expect(shown()).toBe(1);
+    expect(shown()).toBe(2); // these choices are no longer the company's
+  });
+
+  it("a model chosen for a company that is gone leaves the open sheet on Automatic, ready to apply", async () => {
+    open();
+    await pickCompany();
+    screen.press(modelButton());
+    await screen.settle();
+    screen.press("OLLAMA · local");
+    screen.press(t("chat.modelApply"));
+    await screen.settle();
+    server.gone = true;
+    screen.press(modelButton("OLLAMA · local"));
+    await screen.settle();
+    expect(screen.all().find(n => n.props.accessibilityLabel === t("chat.modelAutomatic") && n.props.accessibilityRole === "radio")!.props.accessibilityState).toEqual({ checked: true });
+    screen.press(t("common.retry"));
+    await screen.settle();
+    const chosen = screen.all().filter(n => n.props.accessibilityRole === "radio" && n.props.accessibilityState?.checked);
+    expect(chosen.map(n => n.props.accessibilityLabel)).toEqual([t("chat.modelAutomatic")]);
   });
 
   it("back from a raise Send opens by itself; a failed read changes nothing", async () => {

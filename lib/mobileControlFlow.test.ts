@@ -873,6 +873,29 @@ describe("server-run stop source flow", () => {
     expect(line(g)).toBe(false);
   });
 
+  it("the Stop answer itself counts as the end; a read asked before it does not count as working again", async () => {
+    const f = fixture("run", { record: async () => "recorded" });
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    let stopped!: (value: unknown) => void;
+    fetcher.mockReturnValueOnce(new Promise(resolve => { stopped = resolve; }));
+    const pressed = confirmation(f).onPress();
+    f.unmount();
+    const g = fixture("run", { generation: f.session.generation });
+    const line = () => g.rerender().some(n => n.children.includes(t("signedStop.recorded")));
+    let answered!: (value: unknown) => void;
+    fetcher.mockReturnValueOnce(new Promise(resolve => { answered = resolve; }));
+    const early = g.load();
+    await new Promise(resolve => setTimeout(resolve, 2));
+    stopped(ok({ success: true, status: "CANCELLED" })); await pressed;
+    await new Promise(resolve => setTimeout(resolve, 2));
+    answered(ok(run)); await early;
+    expect(line()).toBe(true);
+    await new Promise(resolve => setTimeout(resolve, 2));
+    fetcher.mockResolvedValueOnce(ok(run)); await g.load();
+    expect(line()).toBe(false);
+  });
+
   it("a run that never ended keeps the line: the Stop failed and it just goes on", async () => {
     const f = fixture("run", { record: async () => "recorded" });
     fetcher.mockResolvedValueOnce(ok(run)); await f.load();

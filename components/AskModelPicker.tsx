@@ -1,5 +1,5 @@
 import { useReducedMotion } from "../lib/useReducedMotion";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
@@ -25,6 +25,8 @@ export function AskModelPicker({ selection, options, status, lost = null, busy, 
   const t = useT();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<AskSelection | null>(null);
+  // The company took its choices with it: a draft from its list is no longer one.
+  useEffect(() => { if (lost) setDraft(null); }, [lost]);
   const currentLabel = selection ? `${selection.provider} · ${selection.model}${selection.reasoningEffort ? ` · ${t(`chat.modelEffort.${selection.reasoningEffort}`)}` : ""}` : t("chat.modelAutomatic");
   const stale = Boolean(selection && status === "ready" && !isAskSelectionAvailable(selection, options));
   const note = status === "unsupported" ? t("chat.modelUnsupported")
@@ -77,7 +79,7 @@ export function AskModelPicker({ selection, options, status, lost = null, busy, 
                 );
               }) : null}
               {note ? <Text accessibilityRole="alert" style={{ color: colors.warning, lineHeight: 20, paddingVertical: 10 }}>{note}</Text> : null}
-              {open && lost && status === "idle" ? <Text accessibilityRole="alert" style={{ color: colors.warning, lineHeight: 20, paddingVertical: 10 }}>{lost}</Text> : null}
+              {open && lost ? <Text accessibilityRole="alert" style={{ color: colors.warning, lineHeight: 20, paddingVertical: 10 }}>{lost}</Text> : null}
               {(status === "error" || status === "unsupported" || stale || lost && status === "idle") ? <Button variant="ghost" onPress={onLoad}>{t("common.retry")}</Button> : null}
               {status === "ready" && draft && draftOption ? (
                 <View style={{ paddingTop: 10 }}>
