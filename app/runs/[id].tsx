@@ -23,6 +23,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { computerLocation } from "../../lib/computerLocation";
 import { RunHostLine } from "../../components/RunHostLine";
+import { OrderedReviewsNotice } from "../../components/OrderedReviews";
 import { SpendStopNotice } from "../../components/SpendStopNotice";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
@@ -912,6 +913,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           />
         }
       >
+        {token && run && run.id === id && <OrderedReviewsNotice runId={run.id} />}
         {token && run && run.id === id && <RunChat id={run.id} eligible={answerHere} />}
         {canStop ? (
           <Button

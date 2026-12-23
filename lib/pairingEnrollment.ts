@@ -12,6 +12,7 @@ export type ProvisionedPhone = Readonly<Phone & {
   signal: AbortSignal;
   confirmDecision?(input: string, signal: AbortSignal): Promise<string>;
   confirmArtifact?(input: string, signal: AbortSignal): Promise<string>;
+  confirmOrdered?(input: string, signal: AbortSignal): Promise<string>;
   confirmStop?(input: string, signal: AbortSignal): Promise<string>;
   signES256(input: string, signal: AbortSignal): Promise<string>;
 }>;

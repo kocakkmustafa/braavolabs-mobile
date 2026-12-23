@@ -37,6 +37,7 @@ import { smallCurrency } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
+import { OrderedReviewsNotice } from "../../components/OrderedReviews";
 import { SegmentedTabs } from "../../components/SegmentedTabs";
 import { GlassCard } from "../../components/GlassCard";
 import { Button } from "../../components/Button";
@@ -428,6 +429,7 @@ export default function ApprovalsScreen() {
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text2} />}
       >
+        {tab === "needs_approval" && <OrderedReviewsNotice key={sessionGeneration} />}
         {INBOX_OBSERVATIONS && tab === "needs_approval" && stuck?.generation === sessionGeneration && (
           <Pressable cssInterop={false} testID="observed-stuck" accessibilityRole="button"
             accessibilityLabel={`${t("inbox.jobsTitle")} · ${t("inbox.bucket.stuck")} · ${stuck.count}`}

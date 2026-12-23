@@ -1,6 +1,7 @@
 import type { PhoneSession } from "./approvalRecipient";
 import type { ProvisionedPhone } from "./pairingEnrollment";
 import { artifactPrefix, isArtifactInput } from "./artifactSigner";
+import { isOrderedInput, orderedPrefix } from "./orderedSigner";
 import { isStopInput, StopNotAsked, stopPrefix } from "./stopSigner";
 
 type Result = (value: unknown) => void;
@@ -9,6 +10,8 @@ export type PhoneBridge = {
   sign(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   // KOD-07 dedicated operation: accepts only the #638 artifact-review.v1 input.
   signArtifact?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
+  // EKP-08 dedicated operation: accepts only the input of one ordered review.
+  signOrdered?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   // AJS-08 b dedicated operation: accepts only the braavo.signed-stop v1 input.
   // Answers false when no prompt could be shown (the app did not have focus).
   signStop?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
@@ -116,6 +119,12 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
         const valid = !!bridge.signArtifact && isArtifactInput(input, artifactPrefix(tenantId, userId, deviceId, keyId));
         const title = input.endsWith('"APPROVED"]') ? "Approve plan or spec" : "Reject plan or spec";
         return confirm(valid, signal, cb => bridge.signArtifact!(ticket, input, title, labels.cancel, cb));
+      },
+      // One ordered review of a workflow step: it lets the step run, so the prompt never says "review only".
+      async confirmOrdered(input: string, signal: AbortSignal) {
+        const valid = !!bridge.signOrdered && isOrderedInput(input, orderedPrefix(tenantId, userId, deviceId, keyId));
+        const title = input.endsWith('"APPROVED"]') ? labels.approve ?? "Approve" : labels.reject ?? "Reject";
+        return confirm(valid, signal, cb => bridge.signOrdered!(ticket, input, title, labels.cancel, cb));
       },
       // Only braavo.signed-stop v1: no decision operation accepts it, and it accepts no decision.
       async confirmStop(input: string, signal: AbortSignal) {

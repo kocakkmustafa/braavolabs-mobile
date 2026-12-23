@@ -16,6 +16,7 @@ const SERVER_RUN_PATTERNS: RegExp[] = [
   /^\/pipelines\/[^/]+\/run$/, //        triggerRun     (POST)
   /^\/runs\/[^/]+\/steer$/, //           steerRun       (POST)
   /^\/approvals\/[^/]+\/decide$/, //     decideApproval (POST) — ask_user answer + SPEND
+  /^\/pipelines\/ordered-reviews\/[^/]+\/decide$/, // a signature that may start the step (EKP-08)
   /^\/drafts\/[^/]+\/approve$/, //       approveDraft   (POST)
   // sendRelayCommand (POST) — Companion channel (Slice 3): steer/approve/
   // reject/kill a session running on the user's OWN desktop/CLI over the
