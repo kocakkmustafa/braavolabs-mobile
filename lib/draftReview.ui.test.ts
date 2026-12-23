@@ -37,7 +37,7 @@ const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, head
 const ref = () => randomBytes(16).toString("hex");
 const session = "ps-owner-1", device = { deviceId: "phone:1", keyId: "key:1" };
 let handle: string, text: string, review: any, decided: string | null, requests: { path: string; body: any; headers: Headers }[];
-let pendingAnswer: (() => unknown) | null, decideAnswer: (() => unknown) | null;
+let pendingAnswer: (() => unknown) | null, decideAnswer: (() => unknown) | null, previewAnswer: (() => unknown) | null;
 let onSign: () => void;
 let screen: ReturnType<typeof mountScreen>, ended: AbortController, keys: ReturnType<typeof generateKeyPairSync>;
 const sent = (path: string) => requests.filter(r => r.path === "/artifact-review/v1/" + path);
@@ -65,7 +65,7 @@ beforeEach(async () => {
   handle = randomBytes(32).toString("hex");
   keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   ended = new AbortController();
-  requests = []; review = null; decided = null; pendingAnswer = decideAnswer = null; onSign = () => {};
+  requests = []; review = null; decided = null; pendingAnswer = decideAnswer = previewAnswer = null; onSign = () => {};
   ui.said = []; ui.os = "ios"; ui.state.currentState = "active";
   ui.phone = { userId: "A", tenantId: "tenant-A", generation: getAuthSessionSnapshot().generation, signal: ended.signal,
     enrolled: () => !ended.signal.aborted, active: () => !ended.signal.aborted, handle: () => ended.signal.aborted ? null : handle, credential: () => device,
@@ -80,7 +80,7 @@ beforeEach(async () => {
     if (headers.get("X-Braavo-Pairing-Handle") !== handle) return reply({ error: "denied" }, 403);
     if (path.endsWith("/pending")) return await pendingAnswer?.() ?? reply({ serverNowMs: Date.now(), review: decided ? null : review });
     if (body.approvalId !== review?.approvalId || decided) return reply({ error: "denied" }, 403);
-    if (path.endsWith("/preview")) return reply({ version: "artifact-review.v1", complete: true, kind: review.kind, revision: review.revision,
+    if (path.endsWith("/preview")) return await previewAnswer?.() ?? reply({ version: "artifact-review.v1", complete: true, kind: review.kind, revision: review.revision,
       digest: review.digest, text, signing: signing() });
     const { envelope, decision } = body.confirmation, p = envelope.payload;
     const input = JSON.stringify(["braavo.signed-approval", 1, "ES256", p.tenantId, p.userId, p.deviceId, p.keyId, p.sessionId, p.runId, p.approvalId,
@@ -139,7 +139,7 @@ describe("draft review on the phone", () => {
     front("active");
     await poll();
     // Still open on the server, and this phone will not answer it twice.
-    expect(screen.texts()).toContain(c("unknown"));
+    expect(screen.texts()).toContain(c("unsent"));
     expect(button(t("approvals.approve"))).toBeUndefined();
   });
 
@@ -170,6 +170,45 @@ describe("draft review on the phone", () => {
     review = null;
     await poll();
     expect(screen.texts()).toContain(c("none"));
+  });
+
+  it("asks again after one failed read, and says it is loading meanwhile", async () => {
+    publish();
+    let fail = 1;
+    previewAnswer = () => fail-- > 0 ? reply({ error: "busy" }, 502) : undefined;
+    await poll();
+    expect(sent("preview")).toHaveLength(1);
+    expect(screen.texts()).toContain(c("failed"));
+    expect(button(t("approvals.approve"))).toBeUndefined();
+    await poll();
+    expect(button(t("approvals.approve"))).toBeDefined();
+  });
+
+  it("says that nothing was sent when the signature was cancelled", async () => {
+    publish();
+    await poll();
+    onSign = () => { ended.abort(); throw new Error("cancelled"); }; // the real session ends with a cancelled prompt
+    button(t("approvals.approve"))!.props.onPress();
+    await settle();
+    expect(sent("decide")).toHaveLength(0);
+    expect(screen.texts()).toContain(c("unsent"));
+    expect(ui.said).toEqual([c("unsent")]);
+  });
+
+  it("shows a text of two writing directions a second time in its signed order, and names stacked signs", async () => {
+    publish("احذف 12 files\nplain e\u0301\u0301\u0301");
+    await poll();
+    expect(screen.texts()).toContain("احذف 12 files\nplain e\u0301\u0301[U+0301]");
+    expect(screen.texts()).toContain("\u200e\u202dاحذف 12 files\u202c\n\u200e\u202dplain e\u0301\u0301[U+0301]\u202c");
+  });
+
+  it("goes away when the phone session ends while it could not ask", async () => {
+    pendingAnswer = () => reply({ error: "denied" }, 403);
+    await poll();
+    expect(screen.texts()).toContain(c("failed"));
+    ended.abort();
+    await settle();
+    expect(screen.texts()).toEqual([]);
   });
 
   it("never says approved without the server's receipt", async () => {

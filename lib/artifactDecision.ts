@@ -51,6 +51,7 @@ export async function openArtifact(grant: ArtifactGrant, card: Card, owner: () =
     const preview = await verifyPreview(source, card, owner);
     if (!preview || !live() || used.has(grant)) return null;
 
+    let posted = false;
     async function decide(decision: ApprovalDecision) {
       try {
         // Only the enrolled phone key's dedicated artifact signer, never a
@@ -71,6 +72,7 @@ export async function openArtifact(grant: ArtifactGrant, card: Card, owner: () =
         const response = await grant.post("/artifact-review/v1/preview", { approvalId }, controller.signal);
         if (!live() || !await verifyPreview({ ...source, response }, card, owner) || !live()) return null;
         const envelope = { protocol, version: 1, algorithm, payload, signature };
+        posted = true;
         const receipt = await grant.post("/artifact-review/v1/decide", {
           approvalId, confirmation: { version, complete: true, revision, digest, decision, envelope },
         }, controller.signal);
@@ -79,7 +81,7 @@ export async function openArtifact(grant: ArtifactGrant, card: Card, owner: () =
         return result && result.decidedAtMs >= serverNowMs ? result : null;
       } catch { return null; }
     }
-    return { preview, decide, live, canSubmit: () => !used.has(grant) && live(), signal: controller.signal };
+    return { preview, decide, live, /** The answer may have reached the server. */ posted: () => posted, canSubmit: () => !used.has(grant) && live(), signal: controller.signal };
   } catch { return null; }
   finally {
     // Keep cancellation wired for the lifetime of the view.

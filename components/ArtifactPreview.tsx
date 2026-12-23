@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Button, Platform, Text, View } from "react-native";
 import { useNavigation } from "expo-router";
 import { getAuthSessionSnapshot } from "../lib/store";
@@ -6,15 +6,17 @@ import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import { remaining, verifyPreview, type Card, type ReviewSource } from "../lib/artifactPreview";
 import { draftReviewCopy } from "../lib/draftReviewCopy";
-import { hidden } from "../lib/visibleText";
+import { reordered, visible } from "../lib/visibleText";
+import { computerReviewCopy } from "../lib/computerReviewCopy";
 import { openArtifact, type ArtifactGrant } from "../lib/artifactDecision";
 import type { ApprovalDecision } from "../lib/approvalDecision";
 
 // Provided by DraftReviewPanel alone, from the authenticated phone session.
 export const ArtifactSource = createContext<ReviewSource | ArtifactGrant | null>(null);
 type Verified = NonNullable<Awaited<ReturnType<typeof verifyPreview>>>;
-/** `onSending`: the person answered. `onAnswer`: what the server confirmed, null when it is not known; also after this view is gone. */
-type Answering = { onSending?: () => void; onAnswer?: (decision: ApprovalDecision | null) => void };
+/** `onSending`: the person answered. `onAnswer`: what the server confirmed, null when it is not known, "unsent" when nothing left this
+ * phone; also after this view is gone. `onUnavailable`: the text could not be read or checked, so nothing can be answered. */
+type Answering = { onSending?: () => void; onAnswer?: (decision: ApprovalDecision | "unsent" | null) => void; onUnavailable?: () => void };
 
 export function ArtifactPreview({ card, ...answering }: { card: Card } & Answering) {
   const context = useContext(ArtifactSource);
@@ -69,21 +71,24 @@ export function ArtifactPreview({ card, ...answering }: { card: Card } & Answeri
   );
 }
 
-// The digest covers characters that show nothing. Lines and tabs stay as they are; the rest is named in its place.
-const shown = (text: string) => Array.from(text, char => {
-  const code = char.codePointAt(0)!;
-  return char === "\n" || char === "\t" || !hidden(code) ? char : `[U+${code.toString(16).toUpperCase().padStart(4, "0")}]`;
-}).join("");
+// The digest covers characters that show nothing. Lines, tabs and spaces stay as they are; the rest is named in its place.
+const layout: Record<string, string> = { "↵": "", "⇥": "\t", "␣": " " };
+const shown = (text: string) => visible(text).map(piece => piece.mark ? layout[piece.text] ?? piece.text : piece.text).join("");
+// Each line left to right in the order it is signed. As in ComputerReview, the direction signs are ours: a text that has its own is refused.
+const inOrder = (text: string) => shown(text).replace(/[^\n]+/g, line => `\u200e\u202d${line}\u202c`);
 
 type Review = NonNullable<Awaited<ReturnType<typeof openArtifact>>>;
 type Phase = "ready" | "sending" | "unknown" | ApprovalDecision;
 
-function SignedReview({ grant, card, onSending, onAnswer }: { grant: ArtifactGrant; card: Card } & Answering) {
+function SignedReview({ grant, card, onSending, onAnswer, onUnavailable }: { grant: ArtifactGrant; card: Card } & Answering) {
   const navigation = useNavigation();
   const { colors } = useTheme();
   const t = useT();
   const [state, set] = useState<{ grant: ArtifactGrant; card: Card; review: Review; phase: Phase } | null>(null);
   const signing = useRef(false);
+  const [opening, setOpening] = useState(true);
+  const failed = useRef(onUnavailable);
+  useEffect(() => { failed.current = onUnavailable; }, [onUnavailable]);
   useLayoutEffect(() => {
     if (!navigation.isFocused() || AppState.currentState !== "active") return;
     const view = new AbortController();
@@ -102,7 +107,9 @@ function SignedReview({ grant, card, onSending, onAnswer }: { grant: ArtifactGra
     const ms = remaining({ ...grant, response: null }, card, getAuthSessionSnapshot());
     timer = setTimeout(clear, ms);
     void openArtifact(grant, card, getAuthSessionSnapshot, view.signal).then(review => {
-      if (!review?.live() || !navigation.isFocused() || AppState.currentState !== "active") return;
+      if (view.signal.aborted) return;
+      setOpening(false);
+      if (!review?.live() || !navigation.isFocused() || AppState.currentState !== "active") { failed.current?.(); return; }
       review.signal.addEventListener("abort", clear);
       set({ grant, card, review, phase: "ready" });
     });
@@ -115,7 +122,7 @@ function SignedReview({ grant, card, onSending, onAnswer }: { grant: ArtifactGra
   }, [grant, card, navigation]);
 
   if (!state || state.grant !== grant || state.card !== card || !state.review.live())
-    return <Text style={{ color: colors.textSecondary }}>{t("drafts.previewUnavailable")}</Text>;
+    return <Text style={{ color: colors.textSecondary }}>{t(opening ? "common.loading" : "drafts.previewUnavailable")}</Text>;
   const { review, phase } = state;
   const { preview } = review;
   const submit = async (choice: ApprovalDecision) => {
@@ -127,7 +134,7 @@ function SignedReview({ grant, card, onSending, onAnswer }: { grant: ArtifactGra
     set(prev => prev?.review === review ? { ...prev, phase: "sending" } : prev);
     const receipt = await pending;
     signing.current = false;
-    onAnswer?.(receipt?.decision ?? null);
+    onAnswer?.(receipt?.decision ?? (review.posted() ? null : "unsent"));
     if (review.live()) set(prev => prev?.review === review ? { ...prev, phase: receipt?.decision ?? "unknown" } : prev);
   };
   return (
@@ -136,6 +143,10 @@ function SignedReview({ grant, card, onSending, onAnswer }: { grant: ArtifactGra
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{preview.revision}</Text>
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>SHA-256 {preview.digest}</Text>
       <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{shown(preview.text)}</Text>
+      {reordered(preview.text) && <>
+        <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{computerReviewCopy("order")}</Text>
+        <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24, writingDirection: "ltr" }}>{inOrder(preview.text)}</Text>
+      </>}
       {phase === "ready" ? <>
         <Button title={t("approvals.approve")} onPress={() => void submit("APPROVED")} />
         <Button title={t("approvals.reject")} onPress={() => void submit("REJECTED")} />

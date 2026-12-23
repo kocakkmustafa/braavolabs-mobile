@@ -12,7 +12,7 @@ import { ArtifactPreview, ArtifactSource } from "./ArtifactPreview";
 
 const POLL_MS = 4_000;
 type Shown = WaitingDraft & { stop: AbortController };
-type Notice = "none" | "failed" | "sending" | "unknown" | ApprovalDecision;
+type Notice = "none" | "failed" | "sending" | "unsent" | "unknown" | ApprovalDecision;
 
 /**
  * KOD-07: under the pairing controls. While this phone's session is live and the screen is in front it asks whether the linked
@@ -96,7 +96,7 @@ export function DraftReviewPanel({ generation }: { generation: number }) {
     answered.current.set(id, "unknown");
     setNotice("sending");
   }, [id]);
-  const onAnswer = useCallback((decision: ApprovalDecision | null) => {
+  const onAnswer = useCallback((decision: ApprovalDecision | "unsent" | null) => {
     if (!id) return;
     signing.current = false;
     const result = decision ?? "unknown";
@@ -106,7 +106,14 @@ export function DraftReviewPanel({ generation }: { generation: number }) {
     say(result);
   }, [id, show, say]);
 
-  if (!linked && notice === "none") return null;
+  // Asked for again by the next poll, with a new grant.
+  const onUnavailable = useCallback(() => {
+    if (!mounted.current || current.current?.card.id !== id) return;
+    show(null);
+    setNotice("failed");
+  }, [id, show]);
+
+  if (!linked && (notice === "none" || notice === "failed")) return null;
   const line = shown ? null : notice === "none" ? draftReviewCopy("none") : draftReviewCopy(notice);
   return (
     <View style={{ gap: 10, marginBottom: 12 }}>
@@ -115,7 +122,7 @@ export function DraftReviewPanel({ generation }: { generation: number }) {
       <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>{line ?? draftReviewCopy("read")}</Text>
       {shown && (
         <ArtifactSource.Provider value={shown.grant}>
-          <ArtifactPreview card={shown.card} onSending={onSending} onAnswer={onAnswer} />
+          <ArtifactPreview card={shown.card} onSending={onSending} onAnswer={onAnswer} onUnavailable={onUnavailable} />
         </ArtifactSource.Provider>
       )}
     </View>
