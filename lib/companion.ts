@@ -129,6 +129,7 @@ export const RELAY_RECEIPT_EVENTS = ["turn", "command-receipt"] as const;
 export const COMMAND_OUTCOMES = [
   "written", "signalled", "refused_stale_turn", "refused_not_running",
   "refused_busy", "refused_invalid", "write_failed",
+  "refused_redacted", "refused_settings", "refused_not_steerable", "refused_program",
 ] as const;
 export type CommandOutcome = typeof COMMAND_OUTCOMES[number];
 

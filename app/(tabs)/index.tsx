@@ -47,6 +47,8 @@ import { filterActivity } from "../../lib/activity";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { StatusDot } from "../../components/StatusDot";
+import { ExternalAutomationPanel } from "../../components/ExternalAutomationPanel";
+import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
 import { Button } from "../../components/Button";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { Icon } from "../../components/Icon";
@@ -60,7 +62,7 @@ import {
   homeDecideErrorKey,
   type ApprovalCardKind,
 } from "../../lib/decisionQueue";
-import { boundPendingCount } from "../../lib/lockPending";
+import { boundPendingCount, listCut } from "../../lib/lockPending";
 import { LockStatusControl } from "../../components/LockStatusControl";
 import type { LockSample } from "../../lib/lockStatus";
 import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
@@ -287,9 +289,12 @@ interface ApprovalCardProps {
   onOpen: () => void;
   /** BRA-539: the note to show (server-expired, or "probably expired" from the phone clock, flag on only). */
   expiryKey?: "approvals.expired" | "approvals.expiredProbably" | null;
+  /** MOB-14 (flag OFF): a control the server pinned to one review is decided with that review, as on the Approvals tab. */
+  externalView?: ExternalControlView | null;
+  onExternalSettled?: () => void;
 }
 
-function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expiryKey = null }: ApprovalCardProps) {
+function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expiryKey = null, externalView = null, onExternalSettled }: ApprovalCardProps) {
   const { colors } = useTheme();
   const t = useT();
   const title = approval.description || t("dashboard.approvalRequired");
@@ -358,7 +363,9 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expiryKey = n
         <View style={{ height: 12 }} />
       )}
       {/* actions */}
-      {kind === "decide" ? (
+      {kind === "decide" && externalView ? (
+        <ExternalAutomationPanel view={externalView} onSettled={() => onExternalSettled?.()} />
+      ) : kind === "decide" ? (
         <View style={{ flexDirection: "row", gap: 8 }}>
           <View style={{ flex: 1 }}>
             <Button
@@ -599,7 +606,8 @@ export default function DashboardScreen() {
   const [activityUnavailable, setActivityUnavailable] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const approvalSeq = useRef(0);
-  const [lockSample, setLockSample] = useState<(LockSample & { generation: number }) | null>(null);
+  // undefined: put away with the screen in the background, not refused by a read.
+  const [lockSample, setLockSample] = useState<(LockSample & { generation: number }) | null | undefined>(null);
 
   // Approve/Deny spend money (or halt a pipeline), so confirm first —
   // the same guard the Approvals tab uses. A single mis-tap on the
@@ -609,7 +617,7 @@ export default function DashboardScreen() {
   const onBackground = useCallback(() => {
     approvalSeq.current++;
     publishApprovals([]);
-    setLockSample(null);
+    setLockSample(undefined);
   }, [publishApprovals]);
   const { prepareDecision, reconcile, pendingOnly } = useTabApprovalDecision(approvalStale ? [] : cards.map(c => c.approval), {
     onBackground,
@@ -643,7 +651,7 @@ export default function DashboardScreen() {
         setLockSample(null);
       }
     };
-    const bound: { rows: Approval[] | null } = { rows: null };
+    const bound: { rows: Approval[] | null; cut: boolean } = { rows: null, cut: false };
     const results = await Promise.all([
       api.health(token).catch(() => {
         invalidateLockSample();
@@ -679,7 +687,7 @@ export default function DashboardScreen() {
           return false;
         }),
       api
-        .listApprovals(token, "PENDING")
+        .listApprovals(token, "PENDING", headers => { bound.cut = listCut(headers); })
         .then((list) => {
           if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return false;
           const rows = pendingOnly(list ?? []);
@@ -704,7 +712,7 @@ export default function DashboardScreen() {
     const [metrics, consumption, costs, rows, activity, profile, runsOK, approvalsOK] = results;
     if (!signal?.aborted) {
       // Lock-screen pending is bound to the authenticated pending list (MOB-11).
-      const pending = metrics && bound.rows ? boundPendingCount(metrics.pendingApprovals, bound.rows, Date.now()) : null;
+      const pending = metrics && bound.rows ? boundPendingCount(metrics.pendingApprovals, bound.rows, Date.now(), bound.cut) : null;
       setLockSample(metrics && runsOK && approvalsOK && pending !== null ? {
         generation: sessionGeneration, active: metrics.activeRuns, pending, started,
       } : null);
@@ -957,7 +965,7 @@ export default function DashboardScreen() {
         )}
 
         {token && <LockStatusControl generation={sessionGeneration}
-          sample={lockSample?.generation === sessionGeneration ? lockSample : null}
+          sample={lockSample?.generation === sessionGeneration ? lockSample : lockSample === undefined ? undefined : null}
           refresh={() => { void fetchAll().catch(() => {}); }} />}
 
         {/* ── Live runs section ── */}
@@ -1009,6 +1017,8 @@ export default function DashboardScreen() {
                   expiryKey={homeExpiryKey(flags)}
                   onApprove={kind === "decide" ? handleApprove : undefined}
                   onDeny={kind === "decide" ? handleDeny : undefined}
+                  externalView={externalControlView(appr)}
+                  onExternalSettled={() => { void fetchAll().catch(() => { /* retain the dashboard error state */ }); }}
                   onOpen={() => {
                     if (!isCurrentVisit() || approvalLinks.current !== approvals || !validRunId(appr.runId) ||
                         approvals.filter(row => row.id === appr.id).length !== 1) return;
