@@ -61,6 +61,9 @@ const INFRA_MUTATIONS = new Set([
   "POST /users/me/export/page", // Read only. Keep the cursor out of the URL.
   "DELETE /users/me",
   "POST /billing/iap/verify",
+  // ONY-05: stopping and releasing the team, a company or an agent on the server generates nothing.
+  "POST /governance/scope-stop",
+  "POST /governance/scope-stop/release",
   // Signed record of a Stop request; the Stop itself is infra too (below).
   "POST /paired-stops/v1/review",
   "POST /paired-stops/v1/record",

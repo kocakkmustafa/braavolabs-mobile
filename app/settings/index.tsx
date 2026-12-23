@@ -17,6 +17,8 @@ import { useT, useLocale } from "../../lib/i18n";
 import { revokePushTokenThenLogout } from "../../lib/notifications";
 import { emergencyStopFlow } from "../../lib/emergencyStop";
 import { MEMBER_PROVIDER_KEYS } from "../../lib/memberProviderKeys";
+import { scopeStopEnabled } from "../../lib/scopeStop";
+import { ScopeStopSection } from "../../components/ScopeStopSection";
 
 const LOCALE_LABELS: Record<string, string> = {
   en: "English",
@@ -241,6 +243,9 @@ export default function SettingsScreen() {
               {stopNote}
             </Text>
           ) : null}
+
+          {/* ONY-05: the server's Stop, which stays until it is released */}
+          {token && scopeStopEnabled() ? <ScopeStopSection key={sessionGeneration} token={token} /> : null}
 
           {/* ── Profile card ─────────────────────────────────────────── */}
           <GlassCard

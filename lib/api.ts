@@ -1712,6 +1712,10 @@ export const api = {
   },
   getIapEntitlement: (token: string) =>
     apiFetch<IapEntitlementResponse>("/billing/iap/entitlement", { token }),
+  // EK4-04 Team seats: 404 while the server's switch is off. Both answer with the seats as the server counts them.
+  teamSeats: (token: string) => apiFetch<unknown>("/billing/seats", { token, cache: "no-store" }),
+  refreshTeamSeats: (token: string) =>
+    apiFetch<unknown>("/billing/seats/refresh", { method: "POST", body: "{}", token }),
 
   // ── Auth refresh + logout + account deletion ──
   // refresh exchanges a refresh token for a new access+refresh pair.
