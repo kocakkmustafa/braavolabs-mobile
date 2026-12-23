@@ -19,8 +19,13 @@ export type NativePhone = ProvisionedPhone & { authenticating(): boolean };
 
 // Each registration gets fresh, unrelated identifiers. No session credential,
 // private key or serialized key reference crosses this interface.
+// The signed decision after its account and key: origin session, approval run, approval, action, hash,
+// nonce, expiry, choice. The run is a step review (pr16_) or the approval run that the server makes for
+// one computer step or one site permission (pex_). The same pattern stands in both natives (checked by test).
+export const decisionTail = /^"[A-Za-z0-9_:-]{1,200}","(?:pr16|pex)_[0-9a-f-]{36}","p16_[0-9a-f-]{36}","[0-9a-f-]{36}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]$/;
+
 export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, ticket: string,
-  lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string; stop?: string },
+  lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string; stop?: string; approve?: string; reject?: string },
   foreground: (signal: AbortSignal) => Promise<void>): Promise<NativePhone> {
   const { userId, tenantId, generation } = session;
   let released = false;
@@ -99,11 +104,14 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
       signal: session.signal, authenticating: () => busy,
       async confirmDecision(input: string, signal: AbortSignal) {
         const prefix = JSON.stringify(["braavo.signed-approval", 1, "ES256", tenantId, userId, deviceId, keyId]).slice(0, -1) + ",";
-        const valid = input.startsWith(prefix) && /^"[A-Za-z0-9_:-]{1,200}","pr16_[0-9a-f-]{36}","p16_[0-9a-f-]{36}","[0-9a-f-]{36}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]$/.test(input.slice(prefix.length));
-        const title = input.endsWith('"APPROVED"]') ? "Approve review only" : "Reject review";
+        const valid = input.startsWith(prefix) && decisionTail.test(input.slice(prefix.length));
+        const approved = input.endsWith('"APPROVED"]');
+        // A pex_ run allows something to happen, so its prompt never says "review only".
+        const title = !/","pex_[0-9a-f-]{36}","p16_/.test(input) ? approved ? "Approve review only" : "Reject review"
+          : approved ? labels.approve ?? "Approve" : labels.reject ?? "Reject";
         return confirm(valid, signal, cb => bridge.sign(ticket, input, title, labels.cancel, cb));
       },
-      // Separate from confirmDecision so #213 keeps its pr16_/p16_ shape only.
+      // Separate from confirmDecision which keeps its own shape (decisionTail) only.
       async confirmArtifact(input: string, signal: AbortSignal) {
         const valid = !!bridge.signArtifact && isArtifactInput(input, artifactPrefix(tenantId, userId, deviceId, keyId));
         const title = input.endsWith('"APPROVED"]') ? "Approve plan or spec" : "Reject plan or spec";

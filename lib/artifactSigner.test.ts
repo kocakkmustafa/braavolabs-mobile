@@ -7,16 +7,16 @@ const read = (file: string) => readFileSync(new URL("../native/phone-key/" + fil
 const body = artifactTail.source.slice(1, -1);
 
 it("keeps the native artifact patterns identical to the JS pattern", () => {
-  const swift = read("PhoneKey.swift").match(/wholeMatch\(of: #\/("\[A-Za-z0-9_:-\]\{1,200\}","\(\?!pr16_\).*?)\/#\)/);
+  const swift = read("PhoneKey.swift").match(/wholeMatch\(of: #\/("\[A-Za-z0-9_:-\]\{1,200\}","\(\?!pr16_\|pex_\).*?)\/#\)/);
   expect(swift?.[1]).toBe(body);
   const java = read("ArtifactInput.java").match(/static final String TAIL = "(.*)";/);
   expect(java?.[1].replace(/\\(["\\])/g, "$1")).toBe(body);
   // The React Native bridge exports the dedicated operation on iOS and Android.
   expect(read("PhoneKey.m")).toContain("RCT_EXTERN_METHOD(signArtifact:(NSString *)ticket input:(NSString *)input");
   expect(read("PhoneKeyPackage.java")).toContain("@ReactMethod public synchronized void signArtifact(");
-  // The #213 operations keep their pr16_/p16_ shape only.
+  // The decision operations sign p16_ approvals on a pr16_ or pex_ run only.
   for (const file of ["PhoneKey.swift", "PhoneKeyPackage.java"])
-    expect(read(file)).toContain('"pr16_[0-9a-f-]{36}');
+    expect(read(file)).toContain('"(?:pr16|pex)_[0-9a-f-]{36}');
 });
 
 it("accepts exactly the platform #638 vector input and nothing adjacent", () => {

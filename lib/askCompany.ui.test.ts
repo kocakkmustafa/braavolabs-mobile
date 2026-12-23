@@ -316,6 +316,41 @@ describe("Ask for one company", () => {
     expect(screen.texts()).toContain(t("askCompany.unsupported"));
   });
 
+  it.each(["gone", "unsupported"] as const)("the open model sheet says why only Automatic is left when the company is %s, and can load again", async why => {
+    open();
+    await pickCompany();
+    if (why === "gone") server.gone = true; else server.binds = false;
+    screen.press(modelButton());
+    await screen.settle();
+    const reason = t(`askCompany.${why}`);
+    const shown = (inSheet = screen.all()) => inSheet.filter(n => n.type === "Text" && n.props.accessibilityRole === "alert" && n.props.children === reason).length;
+    expect(shown()).toBe(2); // under the company control and in the sheet
+    expect(screen.texts()).not.toContain("SYNTHETIC · paid");
+    screen.press(t("common.retry")); // now for the workspace
+    await screen.settle();
+    expect(last().path).toBe("/research/cascade/options");
+    expect(screen.texts()).toContain("SYNTHETIC · paid");
+    expect(shown()).toBe(2); // these choices are no longer the company's
+  });
+
+  it("a model chosen for a company that is gone leaves the open sheet on Automatic, ready to apply", async () => {
+    open();
+    await pickCompany();
+    screen.press(modelButton());
+    await screen.settle();
+    screen.press("OLLAMA · local");
+    screen.press(t("chat.modelApply"));
+    await screen.settle();
+    server.gone = true;
+    screen.press(modelButton("OLLAMA · local"));
+    await screen.settle();
+    expect(screen.all().find(n => n.props.accessibilityLabel === t("chat.modelAutomatic") && n.props.accessibilityRole === "radio")!.props.accessibilityState).toEqual({ checked: true });
+    screen.press(t("common.retry"));
+    await screen.settle();
+    const chosen = screen.all().filter(n => n.props.accessibilityRole === "radio" && n.props.accessibilityState?.checked);
+    expect(chosen.map(n => n.props.accessibilityLabel)).toEqual([t("chat.modelAutomatic")]);
+  });
+
   it("back from a raise Send opens by itself; a failed read changes nothing", async () => {
     open();
     await pickCompany();

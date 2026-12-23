@@ -3,7 +3,7 @@ import { computerLocation } from "./computerLocation";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import { observedSources } from "./costSources";
 import { heldStop, holdStop, rereadStop } from "./signedStop";
-import { noteStop, onStopOutcome, stopOutcome, type StopOutcome } from "./stopOutcome";
+import { noteRunStatus, noteStop, onStopOutcome, stopOutcome, type StopOutcome } from "./stopOutcome";
 import { screenHarness } from "./approval-handler-harness";
 import { createTabDecisions } from "./tabDecisions";
 import { readFileSync } from "node:fs";
@@ -143,7 +143,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     },
     runSpend, observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
     computerLocation, RUN_LOCATION: opts.location ?? false,
-    phoneMatches, useApprovalPhone: () => opts.phone ?? null, onStopOutcome, stopOutcome, rereadStop: opts.reread ?? rereadStop,
+    phoneMatches, useApprovalPhone: () => opts.phone ?? null, noteRunStatus, onStopOutcome, stopOutcome, rereadStop: opts.reread ?? rereadStop,
     // A synthetic record goes through the real store, as in signedStop.ts.
     heldStop: (runId: string, owner: typeof session, ...rest: unknown[]) => {
       const record = (opts.held ?? (() => opts.record ?? null))(runId, owner, ...rest) as (() => Promise<StopOutcome>) | null;
@@ -846,6 +846,64 @@ describe("server-run stop source flow", () => {
     expect(shows("signing")).toBe(false);
     expect(stopOutcome(signedIn, "fixture-session")).toBe("unknown");
     expect(f.announce).toHaveBeenCalledTimes(change === "access" ? 1 : 0);
+  });
+
+  it.each(["on screen", "left"])("an old Stop outcome does not stand under the same run when it works again (%s)", async where => {
+    let finish!: (value: string) => void;
+    const f = fixture("run", { record: () => new Promise<string>(resolve => { finish = resolve; }) });
+    const line = (g = f) => g.rerender().some(n => n.type === "Text" && ["signing", "recorded", "unknown", "failed"].some(k => n.children.includes(t("signedStop." + k))));
+    const reads = async (g: typeof f, status: string) => { fetcher.mockResolvedValueOnce(ok({ ...run, status })); await g.load(); };
+    await reads(f, "RUNNING");
+    stopButton(f)!.props.onPress();
+    let stopped!: (value: unknown) => void;
+    fetcher.mockReturnValueOnce(new Promise(resolve => { stopped = resolve; }));
+    const pressed = confirmation(f).onPress();
+    if (where === "left") f.unmount(); // before the Stop was answered
+    stopped(ok({ success: true, status: "CANCELLED" }));
+    await pressed;
+    finish("recorded"); await Promise.resolve(); await Promise.resolve();
+    const g = where === "left" ? fixture("run", { generation: f.session.generation }) : f;
+    expect(line(g)).toBe(true);
+    await reads(g, "CANCELLED");
+    expect(line(g)).toBe(true); // still ended: it is about this Stop
+    await new Promise(resolve => setTimeout(resolve, 2));
+    await reads(g, "RUNNING");
+    expect(line(g)).toBe(false);
+    await reads(g, "COMPLETED");
+    expect(line(g)).toBe(false);
+  });
+
+  it("the Stop answer itself counts as the end; a read asked before it does not count as working again", async () => {
+    const f = fixture("run", { record: async () => "recorded" });
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    let stopped!: (value: unknown) => void;
+    fetcher.mockReturnValueOnce(new Promise(resolve => { stopped = resolve; }));
+    const pressed = confirmation(f).onPress();
+    f.unmount();
+    const g = fixture("run", { generation: f.session.generation });
+    const line = () => g.rerender().some(n => n.children.includes(t("signedStop.recorded")));
+    let answered!: (value: unknown) => void;
+    fetcher.mockReturnValueOnce(new Promise(resolve => { answered = resolve; }));
+    const early = g.load();
+    await new Promise(resolve => setTimeout(resolve, 2));
+    stopped(ok({ success: true, status: "CANCELLED" })); await pressed;
+    await new Promise(resolve => setTimeout(resolve, 2));
+    answered(ok(run)); await early;
+    expect(line()).toBe(true);
+    await new Promise(resolve => setTimeout(resolve, 2));
+    fetcher.mockResolvedValueOnce(ok(run)); await g.load();
+    expect(line()).toBe(false);
+  });
+
+  it("a run that never ended keeps the line: the Stop failed and it just goes on", async () => {
+    const f = fixture("run", { record: async () => "recorded" });
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    stopButton(f)!.props.onPress();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await confirmation(f).onPress();
+    fetcher.mockResolvedValueOnce(ok(run)); await f.load();
+    expect(f.rerender().some(n => n.children.includes(t("signedStop.recorded")))).toBe(true);
   });
 
   it("asks for a lost receipt again when the run is opened, focused or brought to the front, not when it leaves", async () => {

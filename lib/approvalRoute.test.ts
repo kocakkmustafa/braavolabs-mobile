@@ -1,10 +1,11 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTabDecisions } from "./tabDecisions";
 import { bindApprovalTap } from "./approvalTarget";
 import ApprovalRoute from "../app/approval/[id]";
+import { executionCopy } from "./executionResultCopy";
 
 const ui = vi.hoisted(() => ({
-  id: "a", tap: null as string | null,
+  id: "a", app: "active", tap: null as string | null,
   owner: { userId: "u", tenantId: "t", generation: 1, token: "synthetic" },
   decisions: null as unknown as ReturnType<typeof createTabDecisions>,
   phone: null as import("./approvalRecipient").PhoneSession | null,
@@ -20,8 +21,8 @@ vi.mock("react", () => ({
   },
 }));
 vi.mock("react-native", () => ({
-  ScrollView: "ScrollView", Text: "Text", View: "View",
-  AppState: { currentState: "active", addEventListener: (_: string, fn: typeof ui.change) => {
+  ScrollView: "ScrollView", Text: "Text", View: "View", Platform: { OS: "ios" },
+  AppState: { get currentState() { return ui.app; }, addEventListener: (_: string, fn: typeof ui.change) => {
     ui.change = fn; return { remove() {} };
   } },
 }));
@@ -228,7 +229,8 @@ it("asks for a site permission in words and drops them with the decision", async
     expect(notice.props.children).toContain("https://example.org");
     expect(notice.props.children).not.toContain("pair.reviewOnly");
     await approve.props.onPress();
-    expect(decide).toHaveBeenCalledExactlyOnceWith("APPROVED", expect.any(Function));
+    expect(decide).toHaveBeenCalledExactlyOnceWith("APPROVED", expect.any(Function), undefined,
+      { sent: expect.any(Function), refused: expect.any(Function) });
     expect(render().props.children).toBe("approvals.approved");
     expect(render(1)).toBe(false);
   } finally { leave(); ui.id = "a"; }
@@ -274,7 +276,133 @@ it("allows only the refocused snapshot to decide and retires both buttons immedi
     expect(decide).not.toHaveBeenCalled();
     const [, approve, reject] = render(1).props.children;
     await Promise.all([reject.props.onPress(), approve.props.onPress()]);
-    expect(decide).toHaveBeenCalledExactlyOnceWith("REJECTED", expect.any(Function));
+    expect(decide).toHaveBeenCalledExactlyOnceWith("REJECTED", expect.any(Function), undefined,
+      { sent: expect.any(Function), refused: expect.any(Function) });
     expect(render().props.children).toBe("approvals.rejected");
   } finally { close(); ui.id = "a"; }
+});
+
+// ONY-01 on the drawn screen, with the real decision flow behind it. `decide` is held.
+describe("a decision and its screen: leaving, coming back, a lost answer", () => {
+  const tick = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+  const text = () => render().props.children;
+  const approved = { decision: "APPROVED" as const, decidedAtMs: 1 };
+  let leave: () => void;
+  // The same notification tapped again: a new tap mounts the screen anew.
+  async function tapAgain() {
+    ui.tap = bindApprovalTap(ui.id, ui.owner);
+    ui.state = [];
+    await open();
+  }
+  async function open() {
+    render();
+    leave = ui.focus();
+    await tick();
+  }
+  async function approve(sends = true) {
+    ui.id = "p16_" + "e".repeat(36);
+    ui.phone = { ...ui.phone!, confirmDecision: vi.fn() };
+    let answer!: (ok: boolean) => void;
+    const read = vi.fn<() => Promise<typeof approved | null>>().mockResolvedValue(null);
+    const decide = vi.fn((_choice, _eligible, _receipt, watch) => {
+      if (sends) watch.sent(read);
+      return new Promise<boolean>(resolve => { answer = resolve; });
+    });
+    ui.paired.mockReset().mockResolvedValue({ text: "review", binding: "pin", expiresAtMs: Date.now() + 60000, decide, execution: null });
+    await tapAgain();
+    render(1).props.children[1].props.onPress();
+    await tick();
+    return { decide, read, answer: async (ok: boolean) => { answer(ok); await tick(); } };
+  }
+  afterEach(() => { leave(); ui.lifetime.abort(); ui.id = "a"; });
+
+  it("says it is on its way without buttons, then the outcome, also after a new tap", async () => {
+    const w = await approve();
+    leave();
+    await open();
+    expect(text()).toBe(executionCopy("sending"));
+    expect(render(1)).toBe(false);
+    expect(render(2)).toBe(false);
+    await w.answer(true);
+    expect(text()).toBe("approvals.approved");
+    leave();
+    await tapAgain();
+    expect(text()).toBe("approvals.approved");
+    expect(render(1)).toBe(false);
+    expect(w.decide).toHaveBeenCalledTimes(1);
+  });
+
+  it("the same through the background", async () => {
+    const w = await approve();
+    ui.change("background");
+    await w.answer(true);
+    ui.change("active");
+    await tick();
+    expect(text()).toBe("approvals.approved");
+    expect(w.decide).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["stayed", "left", "new tap"])("a lost answer is not known, never a failed link, and can be looked up (%s)", async how => {
+    const w = await approve();
+    if (how !== "stayed") leave();
+    if (how === "left") await open();
+    await w.answer(false);
+    if (how === "new tap") await tapAgain();
+    expect(text()).toBe(executionCopy("unknown"));
+    expect(render(1)).toBe(false);
+    const check = render(2);
+    expect(check.props.children).toBe(executionCopy("check"));
+    // One read at a time, and nothing found leaves it as it is.
+    const before = w.read.mock.calls.length;
+    let found!: (r: typeof approved | null) => void;
+    w.read.mockReturnValueOnce(new Promise(r => { found = r; }));
+    check.props.onPress();
+    check.props.onPress();
+    await tick();
+    expect(w.read).toHaveBeenCalledTimes(before + 1);
+    expect(text()).toBe(executionCopy("unknown"));
+    expect(render(2).props.children).toBe("common.loading");
+    found(null);
+    await tick();
+    expect(text()).toBe(executionCopy("unknown"));
+    w.read.mockResolvedValueOnce(approved);
+    render(2).props.onPress();
+    await tick();
+    expect(text()).toBe("approvals.approved");
+    expect(w.decide).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])("an answer that comes while iOS holds the app inactive never draws a failed link (answered: %s)", async ok => {
+    const w = await approve();
+    ui.app = "inactive";
+    try {
+      ui.change("inactive");
+      await w.answer(ok);
+      expect(text()).toBe("common.loading");
+    } finally { ui.app = "active"; }
+    ui.change("active");
+    await tick();
+    expect(text()).toBe(ok ? "approvals.approved" : executionCopy("unknown"));
+    expect(w.decide).toHaveBeenCalledTimes(1);
+  });
+
+  it("looks a lost answer up by itself on the next visit", async () => {
+    const w = await approve();
+    await w.answer(false);
+    leave();
+    w.read.mockResolvedValueOnce(approved);
+    await open();
+    expect(text()).toBe("approvals.approved");
+    expect(w.decide).toHaveBeenCalledTimes(1);
+  });
+
+  it("before the POST nothing is on its way, and what was not sent is not kept", async () => {
+    const w = await approve(false);
+    leave();
+    await open();
+    expect(text()).toBe("common.linkFailed");
+    await w.answer(false);
+    expect(text()).toBe("common.linkFailed");
+    expect(render(2)).toBe(false);
+  });
 });
