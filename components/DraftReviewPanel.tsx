@@ -122,7 +122,7 @@ export function DraftReviewPanel({ generation }: { generation: number }) {
       <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>{line ?? draftReviewCopy("read")}</Text>
       {shown && (
         <ArtifactSource.Provider value={shown.grant}>
-          <ArtifactPreview card={shown.card} onSending={onSending} onAnswer={onAnswer} onUnavailable={onUnavailable} />
+          <ArtifactPreview key={shown.card.id} card={shown.card} onSending={onSending} onAnswer={onAnswer} onUnavailable={onUnavailable} />
         </ArtifactSource.Provider>
       )}
     </View>
