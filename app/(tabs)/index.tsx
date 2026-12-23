@@ -60,7 +60,7 @@ import {
   homeDecideErrorKey,
   type ApprovalCardKind,
 } from "../../lib/decisionQueue";
-import { boundPendingCount } from "../../lib/lockPending";
+import { boundPendingCount, listCut } from "../../lib/lockPending";
 import { LockStatusControl } from "../../components/LockStatusControl";
 import type { LockSample } from "../../lib/lockStatus";
 import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
@@ -599,7 +599,8 @@ export default function DashboardScreen() {
   const [activityUnavailable, setActivityUnavailable] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const approvalSeq = useRef(0);
-  const [lockSample, setLockSample] = useState<(LockSample & { generation: number }) | null>(null);
+  // undefined: put away with the screen in the background, not refused by a read.
+  const [lockSample, setLockSample] = useState<(LockSample & { generation: number }) | null | undefined>(null);
 
   // Approve/Deny spend money (or halt a pipeline), so confirm first —
   // the same guard the Approvals tab uses. A single mis-tap on the
@@ -609,7 +610,7 @@ export default function DashboardScreen() {
   const onBackground = useCallback(() => {
     approvalSeq.current++;
     publishApprovals([]);
-    setLockSample(null);
+    setLockSample(undefined);
   }, [publishApprovals]);
   const { prepareDecision, reconcile, pendingOnly } = useTabApprovalDecision(approvalStale ? [] : cards.map(c => c.approval), {
     onBackground,
@@ -643,7 +644,7 @@ export default function DashboardScreen() {
         setLockSample(null);
       }
     };
-    const bound: { rows: Approval[] | null } = { rows: null };
+    const bound: { rows: Approval[] | null; cut: boolean } = { rows: null, cut: false };
     const results = await Promise.all([
       api.health(token).catch(() => {
         invalidateLockSample();
@@ -679,7 +680,7 @@ export default function DashboardScreen() {
           return false;
         }),
       api
-        .listApprovals(token, "PENDING")
+        .listApprovals(token, "PENDING", headers => { bound.cut = listCut(headers); })
         .then((list) => {
           if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return false;
           const rows = pendingOnly(list ?? []);
@@ -704,7 +705,7 @@ export default function DashboardScreen() {
     const [metrics, consumption, costs, rows, activity, profile, runsOK, approvalsOK] = results;
     if (!signal?.aborted) {
       // Lock-screen pending is bound to the authenticated pending list (MOB-11).
-      const pending = metrics && bound.rows ? boundPendingCount(metrics.pendingApprovals, bound.rows, Date.now()) : null;
+      const pending = metrics && bound.rows ? boundPendingCount(metrics.pendingApprovals, bound.rows, Date.now(), bound.cut) : null;
       setLockSample(metrics && runsOK && approvalsOK && pending !== null ? {
         generation: sessionGeneration, active: metrics.activeRuns, pending, started,
       } : null);
@@ -957,7 +958,7 @@ export default function DashboardScreen() {
         )}
 
         {token && <LockStatusControl generation={sessionGeneration}
-          sample={lockSample?.generation === sessionGeneration ? lockSample : null}
+          sample={lockSample?.generation === sessionGeneration ? lockSample : lockSample === undefined ? undefined : null}
           refresh={() => { void fetchAll().catch(() => {}); }} />}
 
         {/* ── Live runs section ── */}
