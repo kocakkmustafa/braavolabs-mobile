@@ -1,0 +1,258 @@
+import { createElement, useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// MOB-14: a silent automation push to the list, and a pinned control decided from the home card and from the approval
+// screen, with EXPO_PUBLIC_EXTERNAL_AUTOMATION on (and once off). Real screens, store, api client and translations; the
+// network and the native modules are synthetic. Not a device test.
+const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any }));
+vi.mock("react-native", () => ({
+  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image", "KeyboardAvoidingView"].map(n => [n, n])),
+  Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: () => {} }, NativeModules: {},
+  BackHandler: { addEventListener: () => ({ remove: () => {} }) }, StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1, absoluteFill: {} },
+  AccessibilityInfo: { announceForAccessibility: (line: string) => { ui.said.push(line); } },
+  Animated: { Value: class { setValue() {} interpolate() { return 0; } }, timing: () => ({ start: () => {} }) },
+  useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
+}));
+vi.mock("expo-router", () => {
+  const navigation = { isFocused: () => true, addListener: () => () => {} };
+  const router = { push: () => {}, replace: () => {}, back: () => {}, canGoBack: () => true };
+  return { useNavigation: () => navigation, useRouter: () => router, usePathname: () => "/", useLocalSearchParams: () => ({ id: "ap-1", tap: ui.tap }), Redirect: "Redirect",
+    useIsFocused: () => true, useFocusEffect: (cb: () => void) => useEffect(cb, [cb]) };
+});
+// The Face ID prompt itself is loaded at the call and has no stand-in here.
+vi.mock("./useTabApprovalDecision", async original => ({ ...await original<typeof import("./useTabApprovalDecision")>(), verifyOwner: async () => ui.face }));
+// The paired phone's proof of who may read the approval has its own tests.
+vi.mock("./approvalTarget", async original => ({ ...await original<typeof import("./approvalTarget")>(), APPROVAL_PUSH_DETAIL: true }));
+vi.mock("./approvalRecipient", async original => ({ ...await original<typeof import("./approvalRecipient")>(), phoneMatches: () => true, readRecipientTarget: async () => ui.row }));
+vi.mock("../components/ApprovalPhone", () => ({ useApprovalPhone: () => ui.phone }));
+vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, selectionAsync: async () => {}, notificationAsync: async () => {},
+  ImpactFeedbackStyle: { Light: "light", Medium: "medium" }, NotificationFeedbackType: { Success: "success", Error: "error" } }));
+vi.mock("expo-linear-gradient", () => ({ LinearGradient: "LinearGradient" }));
+vi.mock("react-native-svg", () => ({ Svg: "Svg", Path: "Path" }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => {} } }));
+vi.mock("expo-notifications", () => ({ setNotificationHandler: () => {} }));
+vi.mock("expo-crypto", () => ({ CryptoDigestAlgorithm: { SHA256: "SHA-256" }, digestStringAsync: async () => "", randomUUID: () => "" }));
+vi.mock("expo-device", () => ({ isDevice: false }));
+vi.mock("expo-constants", () => ({ default: {} }));
+vi.mock("./secureStorage", () => ({ secureStorage: { getItem: async () => null, setItem: async () => {} } }));
+vi.mock("./useReducedMotion", () => ({ useReducedMotion: () => true }));
+vi.mock("./safeOpenUrl", () => ({ openExternalUrl: async () => {} }));
+vi.mock("../components/NativeAnimated", () => ({ AnimatedView: "AnimatedView" }));
+vi.mock("../components/MeshBackground", () => ({ MeshBackground: () => null }));
+vi.mock("../components/Header", () => ({ Header: () => null }));
+vi.mock("../components/BackHeader", () => ({ BackHeader: () => null }));
+vi.mock("../components/LockStatusControl", () => ({ LockStatusControl: () => null }));
+vi.mock("../components/Skeleton", () => ({ Skeleton: () => null }));
+vi.mock("../components/StatusDot", () => ({ StatusDot: () => null }));
+vi.mock("../components/Icon", () => ({ Icon: () => null }));
+
+import DashboardScreen from "../app/(tabs)/index";
+import ApprovalScreen from "../app/approval/[id]";
+import AutomationsScreen from "../app/settings/automations";
+import { bindApprovalTap } from "./approvalTarget";
+import { externalCopy as c } from "./externalAutomationCopy";
+import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
+import { resolveNotificationRoute } from "./notifications";
+import { mountScreen, type Drawn } from "./screenMount";
+import { getAuthSessionSnapshot, useAppStore } from "./store";
+
+const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
+const review = (action: string) => ({ action, approvalId: "ap-1", runId: "run-1", userId: "A", connectionId: "cn-1", targetId: "flow-9", revision: "a".repeat(64) });
+const pinned = (action: string) => ({
+  id: "ap-1", runId: "run-1", type: "EXTERNAL_CONTROL", status: "PENDING", description: "Control", amountUsd: null,
+  createdAt: "2026-01-01T00:00:00Z", metadata: {}, details: { risk: "low", reversible: true }, controlReview: review(action),
+});
+const health = (id: string, verdict: string) => ({
+  connectionId: id, checkedAt: new Date().toISOString(), verdict, lateBySec: verdict === "LATE" ? 60 : 0, query: { error: null },
+  lastSuccess: verdict === "NO_SUCCESS" ? null : { at: new Date(Date.now() - 3_600_000).toISOString(), basis: "finished" }, cost: { reportedRuns: 0, unknownRuns: 0 },
+});
+
+let row: any, decide: () => unknown, connections: unknown, verdicts: Record<string, string>;
+let posts: any[], paths: string[];
+let screen: ReturnType<typeof mountScreen>;
+const text = (n: Drawn | string): string => (typeof n === "string" ? n : n.children.map(text).join("|"));
+const page = () => screen.all().filter(n => n.type === "Text").map(text);
+const sees = (line: string) => page().some(x => x.includes(line));
+async function open(Screen: () => React.ReactNode) { screen = mountScreen(() => createElement(Screen as any)); await screen.settle(); }
+async function tap(line: string) { screen.press(line); await screen.settle(); }
+
+let session = 0;
+beforeEach(async () => {
+  await useAppStore.persist.rehydrate();
+  vi.stubEnv("EXPO_PUBLIC_EXTERNAL_AUTOMATION", "1");
+  setLocale("en", { persist: false });
+  // A new sign-in for each test: what is remembered about a decision belongs to one sign-in.
+  useAppStore.getState().setAuth(`session-${++session}`, "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
+  ui.face = true; ui.said = []; posts = []; paths = [];
+  ui.tap = bindApprovalTap("ap-1", getAuthSessionSnapshot());
+  ui.phone = { signal: new AbortController().signal };
+  Object.defineProperty(ui, "row", { configurable: true, get: () => row });
+  row = pinned("PAUSE"); connections = []; verdicts = {};
+  decide = () => { row = { ...row, status: posts.at(-1).decision, controlReview: undefined }; return reply({ success: true, decision: posts.at(-1).decision }); };
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
+    const path = String(url).replace(/^.*\/api\/v1/, "");
+    paths.push(path);
+    if (path === "/approvals/ap-1/decide") { posts.push(JSON.parse(init.body)); return decide(); }
+    if (path.startsWith("/approvals/ap-1")) return reply(row);
+    if (path.startsWith("/approvals")) return reply(row.status === "PENDING" ? [row] : []);
+    if (path === "/external-connections") return connections === "down" ? reply({ error: "down" }, 500) : reply(connections);
+    const asked = /^\/external-connections\/([^/]+)\/health$/.exec(path)?.[1];
+    if (asked) return verdicts[asked] ? reply(health(asked, verdicts[asked]!)) : reply({ error: "down" }, 500);
+    if (path === "/dashboard/health") return reply({ activeRuns: 0, pendingApprovals: 1 });
+    if (path === "/companies") return reply([{ id: "co-1", name: "Synthetic", status: "ACTIVE" }]);
+    return reply({ error: "not part of this test" }, 500);
+  }));
+});
+afterEach(() => { screen?.unmount(); setLocale("en", { persist: false }); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScreen]] as const)("%s", (_name, Screen) => {
+  it.each([["PAUSE", "pause"], ["RESUME", "resume"], ["RETRY", "retry"]] as const)("%s is approved once with the server's review", async (action, title) => {
+    row = pinned(action);
+    verdicts = { "cn-1": "LATE" };
+    await open(Screen as any);
+    expect(sees(c(title))).toBe(true);
+    expect(sees(c("LATE"))).toBe(true);
+    await tap(c("approve"));
+    expect(posts).toEqual([{ decision: "APPROVED", controlReview: review(action) }]);
+    expect(ui.said).toEqual([c("approved")]);
+    // The card is gone from the home screen; the approval screen says what became of it.
+    expect(page()).not.toContain(c("approve"));
+    if (Screen === ApprovalScreen) expect(sees(c("approved"))).toBe(true);
+  });
+
+  it("STOP asks for a reason first, says so, and sends it", async () => {
+    row = pinned("STOP");
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect(posts).toEqual([]);
+    expect(sees(c("reasonNeeded"))).toBe(true);
+    expect(ui.said).toEqual([c("reasonNeeded")]);
+    screen.all().find(n => n.type === "TextInput")!.props.onChangeText("Wrong customer list");
+    await screen.settle();
+    await tap(c("approve"));
+    expect(posts).toEqual([{ decision: "APPROVED", controlReview: review("STOP"), reason: "Wrong customer list" }]);
+  });
+
+  it("a reject carries no review", async () => {
+    await open(Screen as any);
+    await tap(c("reject"));
+    expect(posts).toEqual([{ decision: "REJECTED" }]);
+  });
+
+  it("no Face ID, no decision, and the written reason stays when the card is drawn again", async () => {
+    row = pinned("STOP");
+    ui.face = false;
+    await open(Screen as any);
+    screen.all().find(n => n.type === "TextInput")!.props.onChangeText("Wrong customer list");
+    await screen.settle();
+    await tap(c("approve"));
+    expect(posts).toEqual([]);
+    screen.unmount();
+    await open(Screen as any);
+    expect(screen.all().find(n => n.type === "TextInput")!.props.value).toBe("Wrong customer list");
+  });
+
+  it("an unclear answer stays unclear on a redrawn card; looking again sends nothing", async () => {
+    decide = () => { throw new TypeError("Network request failed"); };
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect(posts).toHaveLength(1);
+    expect(sees(c("uncertain"))).toBe(true);
+    screen.unmount();
+    await open(Screen as any);
+    expect(sees(c("uncertain"))).toBe(true);
+    expect(page()).not.toContain(c("approve"));
+    await tap(c("check"));
+    expect(posts).toHaveLength(1);
+    // The server still shows it waiting: the person may decide again.
+    expect(sees(c("approve"))).toBe(true);
+  });
+
+  it("a card redrawn while the decision is on its way offers no second one", async () => {
+    let answer!: (value: unknown) => void;
+    decide = () => new Promise(done => { answer = done; });
+    await open(Screen as any);
+    await tap(c("approve"));
+    screen.unmount();
+    await open(Screen as any);
+    expect(sees(c("sending"))).toBe(true);
+    await tap(c("reject")).catch(() => { /* the button is switched off */ });
+    expect(posts).toHaveLength(1);
+    row = { ...row, status: "APPROVED", controlReview: undefined };
+    answer(reply({ success: true, decision: "APPROVED" }));
+    await screen.settle();
+    expect(ui.said).toEqual([c("approved")]);
+  });
+
+  it("a definite no is not kept for the next visit", async () => {
+    decide = () => reply({ error: "no" }, 403);
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect(sees(c("refused"))).toBe(true);
+    screen.unmount();
+    await open(Screen as any);
+    expect(sees(c("approve"))).toBe(true);
+  });
+
+  it("switch OFF: the generic card, no health read", async () => {
+    vi.stubEnv("EXPO_PUBLIC_EXTERNAL_AUTOMATION", "0");
+    await open(Screen as any);
+    expect(sees(c("pause"))).toBe(false);
+    expect(paths.filter(p => p.startsWith("/external-connections"))).toEqual([]);
+  });
+});
+
+describe("list of automations", () => {
+  const conn = (id: string, extra: object = {}) => ({ id, label: `Flow ${id}`, platform: "N8N", enabled: true, status: "ACTIVE", ...extra });
+
+  it("the push opens it; trouble stands first, paused last, unknown is not OK", async () => {
+    const push = { kind: "risk", stopType: "automation_silent" };
+    expect(resolveNotificationRoute(push)).toBe("/settings/automations");
+    expect(resolveNotificationRoute({ kind: "risk" })).toBe("/risks");
+    connections = [conn("off", { enabled: false }), conn("fine"), conn("unread"), conn("never"), conn("late")];
+    verdicts = { fine: "OK", never: "NO_SUCCESS", late: "LATE", off: "OK" };
+    await open(AutomationsScreen);
+    expect(page().filter(x => x.startsWith("Flow "))).toEqual(["Flow late", "Flow never", "Flow unread", "Flow fine", "Flow off"]);
+    for (const key of ["LATE", "NO_SUCCESS", "UNKNOWN", "OK"] as const) expect(page().filter(x => x === c(key))).toHaveLength(1);
+    expect(sees(c("paused"))).toBe(true);
+    expect(paths).not.toContain("/external-connections/off/health");
+  });
+
+  it("nothing connected, and a failed read with a way back", async () => {
+    await open(AutomationsScreen);
+    expect(sees(c("empty"))).toBe(true);
+    screen.unmount();
+    connections = "down";
+    await open(AutomationsScreen);
+    expect(sees(c("loadFailed"))).toBe(true);
+    expect(sees(c("empty"))).toBe(false);
+    connections = [conn("late")]; verdicts = { late: "LATE" };
+    await tap(t("common.retry"));
+    expect(sees("Flow late")).toBe(true);
+  });
+
+  it("one row that cannot be read refuses the list, never a shorter one", async () => {
+    connections = [conn("late"), { id: "x" }];
+    await open(AutomationsScreen);
+    expect(sees(c("loadFailed"))).toBe(true);
+    expect(sees("Flow late")).toBe(false);
+  });
+
+  it("switch OFF: the screen leaves, the push goes where it went", async () => {
+    vi.stubEnv("EXPO_PUBLIC_EXTERNAL_AUTOMATION", "0");
+    await open(AutomationsScreen);
+    expect(screen.all().map(n => n.type)).toEqual(["Redirect"]);
+    expect(paths).toEqual([]);
+    expect(resolveNotificationRoute({ kind: "risk", stopType: "automation_silent" })).toBe("/risks");
+  });
+
+  it("every language names the state and carries the date", () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      setLocale(locale, { persist: false });
+      expect(c("lastSuccess")).toContain("{date}");
+      expect(new Set([c("pause"), c("resume"), c("retry"), c("stop")]).size).toBe(4);
+    }
+  });
+});

@@ -5,7 +5,7 @@ vi.mock("./i18n", () => ({ getLocale: () => "en" }));
 
 import {
   buildDecisionBody, checkReason, externalControlView, parseControlReview, parseHealth, readApprovalStatus,
-  resolveUncertain, sendDecision, UNKNOWN_HEALTH, EXTERNAL_AUTOMATION_PHONE,
+  resolveUncertain, sendDecision, UNKNOWN_HEALTH, externalAutomationEnabled,
 } from "./externalAutomation";
 import { api, apiFetch } from "./api";
 import { fetchHealth, postExternalDecision } from "./externalAutomation";
@@ -20,14 +20,19 @@ const card = (o: Record<string, unknown> = {}) => ({ ...row, type: "EXTERNAL_CON
 
 describe("MOB-14 flag and review", () => {
   it("is OFF and the card keeps the generic path", () => {
-    expect(EXTERNAL_AUTOMATION_PHONE).toBe(false);
+    for (const value of [undefined, "", "0", "true"]) {
+      vi.stubEnv("EXPO_PUBLIC_EXTERNAL_AUTOMATION", value);
+      expect(externalAutomationEnabled()).toBe(false);
+    }
+    vi.unstubAllEnvs();
     expect(externalControlView(card())).toBeNull();
   });
   it("accepts only the exact server review of this row", () => {
     expect(externalControlView(card(), true)?.needsReason).toBe(true);
     expect(externalControlView(card({ controlReview: review({ action: "RETRY" }) }), true)?.needsReason).toBe(false);
+    for (const action of ["PAUSE", "RESUME"]) expect(externalControlView(card({ controlReview: review({ action }) }), true)).toMatchObject({ action, needsReason: false });
     for (const bad of [
-      review({ action: "TRIGGER" }), review({ action: "PAUSE" }), review({ approvalId: "other" }), review({ runId: "other" }),
+      review({ action: "TRIGGER" }), review({ action: "pause" }), review({ approvalId: "other" }), review({ runId: "other" }),
       review({ revision: "xyz" }), review({ targetId: "a b" }), { ...review(), extra: 1 }, null, "x", [],
     ]) expect(parseControlReview(bad, row)).toBeNull();
     expect(externalControlView(card({ type: "SPEND" }), true)).toBeNull();

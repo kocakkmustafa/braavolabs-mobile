@@ -7,6 +7,9 @@ import { executionCopy } from "../../lib/executionResultCopy";
 import { lookUpDecision, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
 import { ApprovalCard } from "../(tabs)/approvals";
+import { externalControlView } from "../../lib/externalAutomation";
+import { externalCopy } from "../../lib/externalAutomationCopy";
+import { decisionKey, readDecision } from "../../lib/externalDecisionState";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
 import { APPROVAL_PUSH_DETAIL, matchesApprovalTap, validTarget } from "../../lib/approvalTarget";
@@ -236,6 +239,10 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
     return () => { phone.signal.removeEventListener("abort", revoke); off(); sub.remove(); clear(); };
   }, [id, owner, tap, phone, retry, navigation]));
 
+  // MOB-14: a control decided on this screen says what became of it once its card is gone.
+  const control = result === "missing" ? readDecision(decisionKey(owner.generation, id)) : null;
+  const settledControl = control?.k === "done" && (control.r === "approved" || control.r === "rejected" || control.r === "expired") ? control.r : null;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <BackHeader title={t("tab.approvals")} />
@@ -253,10 +260,11 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <Text style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{change}</Text>
         ) : typeof result === "string" ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-            {t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
+            {settledControl ? externalCopy(settledControl) : t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
           </Text>
         ) : (
           <ApprovalCard approval={result} kind="open" showActions disabled={false}
+            externalView={externalControlView(result)} onExternalSettled={() => { if (isCurrentVisit()) setRetry(n => n + 1); }}
             onOpen={async () => {
               const card = visible.current;
               const current = () => !!card && card.current() && isCurrentVisit() && !getTabDecisions().settled.has(id);

@@ -47,6 +47,8 @@ import { filterActivity } from "../../lib/activity";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { StatusDot } from "../../components/StatusDot";
+import { ExternalAutomationPanel } from "../../components/ExternalAutomationPanel";
+import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
 import { Button } from "../../components/Button";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { Icon } from "../../components/Icon";
@@ -287,9 +289,12 @@ interface ApprovalCardProps {
   onOpen: () => void;
   /** BRA-539: the note to show (server-expired, or "probably expired" from the phone clock, flag on only). */
   expiryKey?: "approvals.expired" | "approvals.expiredProbably" | null;
+  /** MOB-14 (flag OFF): a control the server pinned to one review is decided with that review, as on the Approvals tab. */
+  externalView?: ExternalControlView | null;
+  onExternalSettled?: () => void;
 }
 
-function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expiryKey = null }: ApprovalCardProps) {
+function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expiryKey = null, externalView = null, onExternalSettled }: ApprovalCardProps) {
   const { colors } = useTheme();
   const t = useT();
   const title = approval.description || t("dashboard.approvalRequired");
@@ -358,7 +363,9 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, expiryKey = n
         <View style={{ height: 12 }} />
       )}
       {/* actions */}
-      {kind === "decide" ? (
+      {kind === "decide" && externalView ? (
+        <ExternalAutomationPanel view={externalView} onSettled={() => onExternalSettled?.()} />
+      ) : kind === "decide" ? (
         <View style={{ flexDirection: "row", gap: 8 }}>
           <View style={{ flex: 1 }}>
             <Button
@@ -1009,6 +1016,8 @@ export default function DashboardScreen() {
                   expiryKey={homeExpiryKey(flags)}
                   onApprove={kind === "decide" ? handleApprove : undefined}
                   onDeny={kind === "decide" ? handleDeny : undefined}
+                  externalView={externalControlView(appr)}
+                  onExternalSettled={() => { void fetchAll().catch(() => { /* retain the dashboard error state */ }); }}
                   onOpen={() => {
                     if (!isCurrentVisit() || approvalLinks.current !== approvals || !validRunId(appr.runId) ||
                         approvals.filter(row => row.id === appr.id).length !== 1) return;
