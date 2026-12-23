@@ -337,7 +337,7 @@ export default function ChatScreen() {
         }
       }
     },
-    [aiConsentAt, busy, companyPending, setConsentSheetVisible, setMessages, t, token, sessionGeneration],
+    [aiConsentAt, busy, companyPending, convClosing, setConsentSheetVisible, setMessages, t, token, sessionGeneration],
   );
 
   const closeConversation = useCallback(async () => {
@@ -345,6 +345,7 @@ export default function ChatScreen() {
     const session = getAuthSessionSnapshot();
     if (!open || !token || inFlight.current || convClosing || session.token !== token || open.gen !== session.generation) return;
     setConvClosing(true);
+    setConvResult(null);
     try {
       const closed = await api.closeChatConversation(token, open.id);
       if (!isAuthSessionCurrent(session)) return;
