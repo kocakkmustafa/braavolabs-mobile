@@ -39,7 +39,8 @@ const session = "ps-owner-1", device = { deviceId: "phone:1", keyId: "key:1" };
 let handle: string, text: string, review: any, decided: string | null, requests: { path: string; body: any; headers: Headers }[];
 let pendingAnswer: (() => unknown) | null, decideAnswer: (() => unknown) | null, previewAnswer: (() => unknown) | null;
 let onSign: () => void;
-let screen: ReturnType<typeof mountScreen>, ended: AbortController, keys: ReturnType<typeof generateKeyPairSync>;
+const newKeys = () => generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+let screen: ReturnType<typeof mountScreen>, ended: AbortController, keys: ReturnType<typeof newKeys>;
 const sent = (path: string) => requests.filter(r => r.path === "/artifact-review/v1/" + path);
 const front = (state: string) => { ui.state.currentState = state; ui.appState.forEach(cb => cb(state)); };
 const digest = () => createHash("sha256").update(text).digest("hex");
@@ -63,7 +64,7 @@ beforeEach(async () => {
   useAppStore.getState().setAuth("token-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
   useAppStore.setState({ offlineMode: false });
   handle = randomBytes(32).toString("hex");
-  keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  keys = newKeys();
   ended = new AbortController();
   requests = []; review = null; decided = null; pendingAnswer = decideAnswer = previewAnswer = null; onSign = () => {};
   ui.said = []; ui.os = "ios"; ui.state.currentState = "active";
