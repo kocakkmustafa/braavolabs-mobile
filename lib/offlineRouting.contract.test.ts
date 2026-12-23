@@ -12,6 +12,7 @@ const allowed: [string, string][] = [
   ["POST", "/users/me/ai-consent"], ["POST", "/users/me/report-content"],
   ["DELETE", "/users/me"], ["PATCH", "/companies/c1"],
   ["DELETE", "/companies/c1"], ["POST", "/billing/iap/verify"],
+  ["POST", "/telegram/v1/link"], ["DELETE", "/telegram/v1/link"], ["POST", "/telegram/v1/pending"],
 ];
 const reads = [
   "/users/me", "/dashboard/health", "/dashboard/usage", "/dashboard/finance",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Platform, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { announceCommand } from "../lib/announceCommand";
@@ -12,7 +12,7 @@ import { formatDate, useT } from "../lib/i18n";
 import { openExternalUrl } from "../lib/safeOpenUrl";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import {
-  telegram, TelegramError, type ChatLink, type JobPlan, type LinkCode, type WaitingDecision, type WaitingJob,
+  telegram, TelegramError, type ChatLink, type JobPlan, type LinkCode, type TelegramFault, type WaitingDecision, type WaitingJob,
 } from "../lib/telegramChannel";
 import { telegramCopy } from "../lib/telegramCopy";
 import { useTheme } from "../lib/useTheme";
@@ -23,6 +23,16 @@ import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 
 type Waiting = { jobs: WaitingJob[]; decisions: WaitingDecision[] };
+
+/** How the last yes ended, null: started. Kept outside the screen: it may come after the person left it, and must not be lost. */
+type Outcome = Readonly<{ generation: number; fault: TelegramFault | null }>;
+let lastOutcome: Outcome | null = null;
+const watchers = new Set<() => void>();
+const setOutcome = (next: Outcome | null) => { lastOutcome = next; watchers.forEach(fn => fn()); };
+const watchOutcome = (fn: () => void) => { watchers.add(fn); return () => { watchers.delete(fn); }; };
+const readOutcome = () => lastOutcome;
+
+const shownText = (message: string) => visible(message).map(piece => piece.text).join("");
 
 /**
  * AJS-10: link a Telegram chat, and answer here what was asked for there. Seeing and ending the
@@ -44,7 +54,13 @@ export function TelegramPanel({ generation }: { generation: number }) {
   /** One number per visit of the screen: a late answer for an earlier one is dropped. */
   const visit = useRef(0);
   const sending = useRef(false);
+  /** A refresh was asked for while another request ran: it follows that one. */
+  const again = useRef(false);
+  const stored = useSyncExternalStore(watchOutcome, readOutcome, readOutcome);
+  const outcome = stored?.generation === generation ? stored : null;
 
+  const faultText = (fault: TelegramFault) => fault === "blocked" ? t("chat.errOfflineBlocked") : telegramCopy(`err.${fault}`);
+  const outcomeText = outcome && (outcome.fault ? faultText(outcome.fault) : telegramCopy("started"));
   const say = (text: string, error = false) => {
     setNotice({ text, error });
     // Android reads the live region below.
@@ -52,52 +68,66 @@ export function TelegramPanel({ generation }: { generation: number }) {
   };
 
   /** One request at a time. `done` and `failed` run only while this visit and sign-in are still current. */
-  async function run<T>(work: (owner: AuthSessionSnapshot, current: () => boolean) => Promise<T>, done: (value: T) => void, failed?: () => void) {
+  async function run<T>(work: (owner: AuthSessionSnapshot, current: () => boolean) => Promise<T>, done: (value: T) => void, failed?: () => void, quiet = false) {
     const owner = getAuthSessionSnapshot();
     if (sending.current || !owner.token || owner.generation !== generation) return;
     const mine = visit.current;
     const current = () => mine === visit.current && isAuthSessionCurrent(owner);
     sending.current = true;
     setBusy(true);
-    setNotice(null);
+    if (!quiet) setNotice(null);
     try {
       const value = await work(owner, current);
       if (current()) done(value);
     } catch (e) {
       if (current()) {
-        say(telegramCopy(`err.${e instanceof TelegramError ? e.code : "failed"}`), true);
+        say(faultText(e instanceof TelegramError ? e.code : "failed"), true);
         failed?.();
       }
     } finally {
       sending.current = false;
       setBusy(false);
+      if (again.current) {
+        again.current = false;
+        refreshRef.current();
+      }
     }
   }
 
-  const read = async (owner: AuthSessionSnapshot, session: PhoneSession | null) => ({
-    link: await telegram.link(owner.token!),
-    waiting: session ? await telegram.waiting(owner, session) : null,
-  });
-  const showRead = (value: Awaited<ReturnType<typeof read>>) => {
-    setLink(value.link);
-    setWaiting(value.waiting);
-    // The bot took the code: it is spent.
-    if (value.link && code) setCode(null);
+  /** `quiet`: not asked for by a tap, so what the screen says now stays. */
+  const refresh = (quiet: boolean) => {
+    if (sending.current) { again.current = true; return; }
+    void run(async (owner, current) => {
+      // Shown as soon as it is known: a failure below does not hide it.
+      const now = await telegram.link(owner.token!);
+      if (!current()) return null;
+      setLink(now);
+      // The bot took the code: it is spent.
+      if (now) setCode(null);
+      // Renewing the sign-in above ends the phone session. That is no refusal: the screen asks for the password again.
+      if (!phone?.active()) return null;
+      try { return await telegram.waiting(owner, phone); }
+      catch (e) { if (!phone.active()) return null; throw e; }
+    }, value => {
+      setWaiting(value);
+      setNotice(n => n?.error ? null : n);
+    }, () => setWaiting(null), quiet);
   };
-  const refresh = () => run(owner => read(owner, phone), showRead, () => setWaiting(null));
 
-  const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
+  const refreshRef = useRef(() => refresh(true));
+  refreshRef.current = () => refresh(true);
   useFocusEffect(useCallback(() => {
-    void refreshRef.current();
+    refreshRef.current();
     const sub = AppState.addEventListener("change", state => {
       // The code links a chat to this account: not in an app-switcher picture. Coming back from Telegram reads again.
-      if (state === "active") void refreshRef.current();
+      if (state === "active") refreshRef.current();
       else setCode(null);
     });
     return () => {
       sub.remove();
       visit.current++;
+      again.current = false;
+      setNotice(null);
       setCode(null);
       setWaiting(null);
       setShown(null);
@@ -112,8 +142,18 @@ export function TelegramPanel({ generation }: { generation: number }) {
     setCode(null);
     setWaiting(null);
     setShown(null);
-    if (phone) void refreshRef.current();
+    if (phone) refreshRef.current();
   }, [phone]);
+  // The answer to a yes, also when it comes after the person left and came back: said, and the list is read again.
+  const heard = useRef(outcome);
+  useEffect(() => {
+    if (heard.current === outcome) return;
+    heard.current = outcome;
+    if (!outcomeText) return;
+    if (Platform.OS === "ios") announceCommand(outcomeText);
+    setShown(null);
+    refreshRef.current();
+  }, [outcome]);
   useEffect(() => {
     if (!code) return;
     const timer = setTimeout(() => setCode(null), Math.max(0, code.until - Date.now()));
@@ -121,17 +161,18 @@ export function TelegramPanel({ generation }: { generation: number }) {
   }, [code]);
 
   const makeCode = (session: PhoneSession) => run(owner => telegram.code(owner, session), setCode);
-  const end = () => run(async (owner, current) => {
-    await telegram.unlink(owner.token!, current);
-    return current() ? read(owner, phone) : null;
-  }, value => {
-    if (!value) return;
-    showRead(value);
+  const end = () => run((owner, current) => telegram.unlink(owner.token!, current), () => {
+    // Ended for certain. Nothing asked for in that chat is open any more.
+    setLink(null);
     setCode(null);
     setShown(null);
+    setWaiting(w => w && { jobs: [], decisions: [] });
     say(telegramCopy("ended"));
   });
-  const plan = (job: WaitingJob) => run(owner => telegram.plan(owner.token!, job), made => setShown({ job, plan: made }));
+  const plan = (job: WaitingJob) => {
+    setOutcome(null);
+    return run(owner => telegram.plan(owner.token!, job), made => setShown({ job, plan: made }));
+  };
   const confirm = (session: PhoneSession, job: WaitingJob, approved: JobPlan) => {
     if (Date.now() >= job.confirmBefore) {
       setShown(null);
@@ -140,12 +181,17 @@ export function TelegramPanel({ generation }: { generation: number }) {
       return;
     }
     // Yes was said once. Whatever comes back, the plan is gone and the list is read again before another try.
-    const settle = () => {
+    setOutcome(null);
+    void run(async (owner, current) => {
+      let fault: TelegramFault | null = null;
+      try { await telegram.confirm(owner, session, job, approved, current); }
+      catch (e) { fault = e instanceof TelegramError ? e.code : "unconfirmed"; }
+      // For this sign-in only, but also when the person has left the screen.
+      if (isAuthSessionCurrent(owner)) setOutcome({ generation, fault });
+    }, () => {
       setShown(null);
       setWaiting(w => w && { ...w, jobs: w.jobs.filter(j => j !== job) });
-    };
-    void run((owner, current) => telegram.confirm(owner, session, job, approved, current),
-      () => { settle(); say(telegramCopy("started")); }, settle);
+    });
   };
   const decide = (ask: WaitingDecision) => {
     const { approvalId, updateId, decision, until } = ask;
@@ -160,6 +206,10 @@ export function TelegramPanel({ generation }: { generation: number }) {
   return (
     <View style={{ gap: 16 }}>
       <Text style={muted}>{telegramCopy("intro")}</Text>
+      {outcomeText && (
+        <Text accessibilityLiveRegion="polite" role={outcome?.fault ? "alert" : undefined}
+          style={{ color: outcome?.fault ? colors.danger : colors.textPrimary }}>{outcomeText}</Text>
+      )}
       {notice && (
         <Text accessibilityLiveRegion="polite" role={notice.error ? "alert" : undefined}
           style={{ color: notice.error ? colors.danger : colors.textPrimary }}>{notice.text}</Text>
@@ -179,16 +229,17 @@ export function TelegramPanel({ generation }: { generation: number }) {
         </>}
       </GlassCard>
       {!phone && <Text style={muted}>{telegramCopy("verify")}</Text>}
-      <ApprovalPhonePanel key={generation} generation={generation} />
+      <ApprovalPhonePanel key={generation} generation={generation} verifyLabel={telegramCopy("password")} />
       {phone && waiting && (
         <View style={{ gap: 10 }}>
           <Text role="heading" style={{ ...primary, fontWeight: "600" }}>{telegramCopy("waiting")}</Text>
           {!waiting.jobs.length && !waiting.decisions.length && <Text style={muted}>{telegramCopy("none")}</Text>}
           {waiting.jobs.map(job => (
             <GlassCard key={job.updateId} style={{ gap: 10 }}>
-              <Text style={primary}>{visible(job.message).map(piece => piece.text).join("")}</Text>
+              <Text style={primary}>{shownText(job.message)}</Text>
               {shown?.job !== job
-                ? <Button variant="ghost" disabled={busy} onPress={() => void plan(job)}>{telegramCopy("review")}</Button>
+                ? <Button variant="ghost" disabled={busy} onPress={() => void plan(job)}
+                  accessibilityLabel={`${telegramCopy("review")}: ${Array.from(shownText(job.message)).slice(0, 80).join("")}`}>{telegramCopy("review")}</Button>
                 : !shown.plan ? <Text style={muted}>{telegramCopy("notJob")}</Text>
                   : <Plan plan={shown.plan} busy={busy} confirm={() => confirm(phone, job, shown.plan!)} cancel={() => setShown(null)} />}
             </GlassCard>
@@ -206,7 +257,7 @@ export function TelegramPanel({ generation }: { generation: number }) {
           ))}
         </View>
       )}
-      <Button variant="ghost" loading={busy} onPress={() => { setShown(null); void refresh(); }}>{telegramCopy("refresh")}</Button>
+      <Button variant="ghost" loading={busy} onPress={() => { setShown(null); setOutcome(null); refresh(false); }}>{telegramCopy("refresh")}</Button>
     </View>
   );
 }

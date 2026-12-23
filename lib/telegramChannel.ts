@@ -14,15 +14,17 @@ export function telegramChannelEnabled(): boolean {
 
 /** The server may hold the answer for 20 s while the job starts. */
 const CONFIRM_TIMEOUT_MS = 45_000;
+/** The plan may ask the account's own model, which gets 60 s there. */
+const PLAN_TIMEOUT_MS = 75_000;
 /** A signed decision must still reach the server in time. */
 const DECIDE_MARGIN_MS = 15_000;
 
 /**
  * unavailable: refused without a reason (channel off, phone session gone, not the owner).
  * company: the account does not own exactly one company. closed: the message is no longer open.
- * unconfirmed: a start was sent and may have happened.
+ * unconfirmed: a start was sent and may have happened. blocked: the setting that blocks AI requests; nothing left the phone.
  */
-export type TelegramFault = "auth" | "company" | "rate" | "unavailable" | "closed" | "unconfirmed" | "failed";
+export type TelegramFault = "auth" | "company" | "rate" | "unavailable" | "closed" | "unconfirmed" | "blocked" | "failed";
 export class TelegramError extends Error {
   constructor(readonly code: TelegramFault) {
     super(code);
@@ -50,6 +52,7 @@ const bad = () => new TelegramError("failed");
 function classify(e: unknown): Error {
   // The screen drops a result of an earlier session; nothing to show.
   if (e instanceof TelegramError || e instanceof SessionChangedError) return e;
+  if (e instanceof OfflineBlockedError) return new TelegramError("blocked");
   if (e instanceof ApiError) {
     if (e.status === 401) return new TelegramError("auth");
     if (e.status === 429) return new TelegramError("rate");
@@ -148,7 +151,7 @@ export const telegram = {
   async plan(token: string, job: WaitingJob): Promise<JobPlan | null> {
     try {
       return parsePlan(await apiFetch<unknown>("/jobs/plan", {
-        token, method: "POST", cache: "no-store", body: JSON.stringify({ message: job.message, workspaceId: job.companyId }),
+        token, method: "POST", cache: "no-store", timeoutMs: PLAN_TIMEOUT_MS, body: JSON.stringify({ message: job.message, workspaceId: job.companyId }),
       }));
     } catch (e) { throw classify(e); }
   },

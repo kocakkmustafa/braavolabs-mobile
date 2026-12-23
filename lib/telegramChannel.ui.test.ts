@@ -56,15 +56,16 @@ const job = (over: object = {}) => ({ updateId: "71", companyId: "co-1", message
 let handle: string, linked: boolean, jobs: any[], decisions: any[], plan: any;
 let confirmAnswer: () => Promise<unknown>;
 let linkAnswer: (() => unknown) | null;
+let readAnswer: (() => unknown) | null, waitingAnswer: (() => unknown) | null;
 let requests: { path: string; method: string; body: any; headers: Headers }[];
 let screen: ReturnType<typeof mountScreen>;
 const sent = (path: string) => requests.filter(r => r.path === path);
 const front = (state: string) => ui.appState.forEach(cb => cb(state));
 
 async function signIn() {
-  screen.press(t("pair.phoneVerify"));
+  screen.press(c("password"));
   screen.all().find(n => n.type === "TextInput")!.props.onChangeText(randomUUID());
-  screen.press(t("pair.phoneVerify"));
+  screen.press(c("password"));
   await screen.settle();
 }
 
@@ -76,7 +77,8 @@ beforeEach(async () => {
   handle = randomBytes(32).toString("hex");
   linked = false; jobs = [job()]; decisions = []; plan = { intent: "job", card: card(), planHash };
   confirmAnswer = async () => { jobs = []; return reply({ status: "STARTED" }, 201); };
-  linkAnswer = null;
+  linkAnswer = readAnswer = waitingAnswer = null;
+  useAppStore.setState({ offlineMode: false });
   requests = []; ui.signing = true;
   ui.push.mockReset(); ui.open.mockClear();
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
@@ -85,7 +87,7 @@ beforeEach(async () => {
     requests.push({ path, method, body: init.body ? JSON.parse(init.body) : undefined, headers });
     if (path === "/auth/pairing-session") return reply({ handle }, 201);
     if (path === "/telegram/v1/link" && method === "GET") {
-      return reply({ link: linked ? { linkedAt: "2026-01-01T00:00:00Z", expiresAt: "2026-01-31T00:00:00Z" } : null, bot: "synthetic_bot" });
+      return await readAnswer?.() ?? reply({ link: linked ? { linkedAt: "2026-01-01T00:00:00Z", expiresAt: "2026-01-31T00:00:00Z" } : null, bot: "synthetic_bot" });
     }
     if (path === "/telegram/v1/link" && method === "DELETE") { linked = false; return reply({ ended: true }); }
     if (path === "/jobs/plan") return reply(plan);
@@ -95,7 +97,7 @@ beforeEach(async () => {
       const code = randomBytes(32).toString("base64url");
       return linkAnswer?.() ?? reply({ code, expiresInSeconds: 300, url: `https://t.me/synthetic_bot?start=${code}` }, 201);
     }
-    if (path === "/telegram/v1/pending") return reply({ jobs, decisions });
+    if (path === "/telegram/v1/pending") return await waitingAnswer?.() ?? reply({ jobs, decisions });
     if (path === "/telegram/v1/confirm") return confirmAnswer();
     return reply({ error: "unexpected" }, 500);
   }));
@@ -156,6 +158,93 @@ describe("link", () => {
     await screen.settle();
     expect(screen.texts()).toContain(c(text));
     expect(screen.texts().some(line => line.startsWith("/start "))).toBe(false);
+  });
+});
+
+describe("when a part fails or comes late", () => {
+  it("an ended link is shown as ended although nothing can be read after it", async () => {
+    linked = true;
+    await signIn();
+    screen.press(c("refresh"));
+    await screen.settle();
+    readAnswer = waitingAnswer = () => reply({ error: "x" }, 500);
+    screen.press(c("unlink"));
+    await screen.settle();
+    expect(screen.texts()).toEqual(expect.arrayContaining([c("ended"), c("notLinked")]));
+    expect(screen.texts()).not.toContain(c("err.failed"));
+    expect(screen.texts()).not.toContain("Write the weekly summary");
+  });
+  it("a link that was read stays when the waiting list fails", async () => {
+    linked = true;
+    waitingAnswer = () => reply({ error: "x" }, 500);
+    await signIn();
+    expect(screen.texts()).toContain(c("err.failed"));
+    expect(screen.button(c("unlink"))).toBeDefined();
+  });
+  it("a phone session that ended during the read is no refusal", async () => {
+    await signIn();
+    readAnswer = () => { approvalPhone.end(); return null; };
+    screen.press(c("refresh"));
+    await screen.settle();
+    expect(screen.texts()).toContain(c("verify"));
+    expect(screen.texts()).not.toContain(c("err.unavailable"));
+  });
+  it("a new phone session reads the waiting list also when the first read is slow", async () => {
+    let free = () => {};
+    readAnswer = () => new Promise(done => { free = () => done(null); });
+    front("active");
+    await screen.settle();
+    await signIn();
+    expect(sent("/telegram/v1/pending")).toEqual([]);
+    readAnswer = null;
+    free();
+    await screen.settle();
+    expect(screen.texts()).toContain("Write the weekly summary");
+  });
+  it.each([[true, "started"], [false, "err.unconfirmed"]] as const)("the answer to a yes is kept for a person who left the screen (started: %s)", async (ok, text) => {
+    let answer = (_: unknown) => {};
+    confirmAnswer = () => new Promise(done => { answer = done; });
+    await signIn();
+    screen.press(c("review"));
+    await screen.settle();
+    screen.press(c("confirm"));
+    await screen.settle();
+    screen.unmount();
+    if (ok) jobs = [];
+    answer(ok ? reply({ status: "STARTED" }, 201) : reply({ error: "x" }, 500));
+    screen = mountScreen(() => createElement(TelegramScreen));
+    await screen.settle();
+    expect(screen.texts()).toContain(c(text));
+    expect(sent("/telegram/v1/confirm")).toHaveLength(1);
+    screen.press(c("refresh"));
+    await screen.settle();
+    expect(screen.texts()).not.toContain(c(text));
+  });
+  it("another account sees nothing of the earlier one, also not a late answer", async () => {
+    let answer = (_: unknown) => {};
+    confirmAnswer = () => new Promise(done => { answer = done; });
+    await signIn();
+    screen.press(c("review"));
+    await screen.settle();
+    screen.press(c("confirm"));
+    await screen.settle();
+    useAppStore.getState().setAuth("token-B", "tenant-B", { id: "B", email: "b@example.invalid", name: "B" });
+    answer(reply({ status: "STARTED" }, 201));
+    await screen.settle();
+    expect(screen.texts()).not.toContain(c("started"));
+    expect(screen.texts()).not.toContain("Write the weekly summary");
+  });
+  it("blocked AI requests: the link can be ended and the list read, a plan is refused with its reason", async () => {
+    linked = true;
+    useAppStore.setState({ offlineMode: true });
+    await signIn();
+    screen.press(c("review"));
+    await screen.settle();
+    expect(screen.texts()).toContain(t("chat.errOfflineBlocked"));
+    expect(sent("/jobs/plan")).toEqual([]);
+    screen.press(c("unlink"));
+    await screen.settle();
+    expect(screen.texts()).toContain(c("ended"));
   });
 });
 

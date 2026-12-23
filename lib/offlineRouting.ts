@@ -65,6 +65,10 @@ const INFRA_MUTATIONS = new Set([
   "POST /paired-stops/v1/review",
   "POST /paired-stops/v1/record",
   "POST /paired-stops/v1/receipt", // Read only. Keep the ids out of the URL.
+  // AJS-10: linking and unlinking a chat and reading what waits generate nothing. /confirm and /decide start work: blocked.
+  "POST /telegram/v1/link",
+  "DELETE /telegram/v1/link",
+  "POST /telegram/v1/pending", // Read only. It carries the phone session in a header.
 ]);
 
 // Company IDs occupy one literal segment. Reject URL-reinterpretable segments
