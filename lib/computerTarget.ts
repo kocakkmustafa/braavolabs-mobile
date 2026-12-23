@@ -14,6 +14,13 @@ export const computerTargetEnabled = () => process.env.EXPO_PUBLIC_COMPUTER_TARG
 export const isComputerTask = (pipeline: { computerTask?: unknown } | null | undefined): boolean =>
   computerTargetEnabled() && pipeline?.computerTask === true;
 
+/** What the task will run, or null when the server did not say. The start is refused without it. */
+export function taskWork(pipeline: { computerWork?: unknown } | null | undefined): { text: string; hash: string } | null {
+  const work = pipeline?.computerWork as { text?: unknown; hash?: unknown } | null | undefined;
+  return typeof work?.text === "string" && work.text !== "" && typeof work.hash === "string" && /^[0-9a-f]{64}$/.test(work.hash)
+    ? { text: work.text, hash: work.hash } : null;
+}
+
 /** The server's list, or null for anything that is not one. An entry without a name keeps an empty label. */
 export function parseComputers(raw: unknown): EnrolledComputer[] | null {
   const list = (raw as { computers?: unknown } | null | undefined)?.computers;
@@ -45,7 +52,8 @@ export function refusalKey(error: { code?: string }): string | null {
   switch (error.code) {
     case "COMPUTER_UNAVAILABLE": return "codeTask.gone";
     case "COMPUTER_OWNER_REQUIRED": return "codeTask.ownerRequired";
-    case "COMPUTER_TASK_REQUIRED": return "codeTask.changed";
+    case "COMPUTER_TASK_REQUIRED":
+    case "COMPUTER_TASK_CHANGED": return "codeTask.changed";
     default: return null;
   }
 }

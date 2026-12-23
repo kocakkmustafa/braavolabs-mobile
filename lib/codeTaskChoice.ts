@@ -39,8 +39,8 @@ export function computerRows(list: readonly EnrolledComputer[] | null | undefine
     const target = checkTarget(list, typeof id === "string" ? id : null);
     if (target.ok) return { usable: true, computerId: target.computerId, label: target.label, shortId: target.shortId };
     const shortId = typeof id === "string" ? shortComputerId(id) : null;
-    // Only the name is missing: with one, the same entry would be usable. The person can give it one.
-    const unnamed = c?.revoked === false && c.label === "" &&
+    // Only a name is missing, or the one it has cannot be shown: with another, the same entry would be usable. The person can give it one.
+    const unnamed = c?.revoked === false && typeof c.label === "string" && safeLabel(c.label) === "" &&
       checkTarget(list.map((other) => (other === c ? { ...c, label: "x" } : other)), c.computerId).ok;
     return { usable: false, reason: c?.revoked === true ? "revoked" : unnamed ? "unnamed" : "unsafe", label: safeLabel(c?.label), shortId };
   });

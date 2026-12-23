@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Platform, Text, TextInput, View } from "react-native";
+import { announceCommand } from "../lib/announceCommand";
+import { LTR_TEXT } from "../lib/bidi";
 import { computerRows } from "../lib/codeTaskChoice";
 import { codeTaskShown, codeTaskSpoken } from "../lib/codeTaskSpoken";
 import { computerName } from "../lib/computerTarget";
 import { useT } from "../lib/i18n";
-import type { ComputerTarget } from "../lib/useComputerTarget";
+import type { ComputerTarget, NameProblem } from "../lib/useComputerTarget";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 import { CodeTaskPicker } from "./CodeTaskPicker";
@@ -14,11 +16,18 @@ import { Skeleton } from "./Skeleton";
 export function ComputerTargetSection({ target, disabled }: { target: ComputerTarget; disabled: boolean }) {
   const { colors } = useTheme();
   const t = useT();
-  const { computers, choice, setChoice, reload, rename } = target;
+  const { computers, choice, setChoice, reload, rename, work } = target;
   if (computers === undefined) return <Skeleton height={96} radius={12} style={{ marginBottom: 12 }} />;
   const rows = computerRows(computers) ?? [];
   return (
     <View style={{ marginBottom: 4 }}>
+      {work ? (
+        <View style={{ gap: 6, marginBottom: 12 }}>
+          <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 13 }}>{t("codeTask.workTitle")}</Text>
+          {/* Whole, never cut: this is what the start agrees to. */}
+          <Text selectable style={{ ...LTR_TEXT, textAlign: "left", color: colors.textSecondary, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 12, lineHeight: 18 }}>{work.text}</Text>
+        </View>
+      ) : null}
       <CodeTaskPicker computers={computers} choice={choice} onChange={setChoice} disabled={disabled} />
       {computers === null ? (
         <Button variant="ghost" onPress={() => { void reload(); }} disabled={disabled} style={{ marginBottom: 12 }}>{t("common.retry")}</Button>
@@ -38,16 +47,21 @@ function ComputerNameForm({ computerId, shortId, rename, disabled }: {
   const t = useT();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<"nameRefused" | "nameFailed" | null>(null);
+  const [problem, setProblem] = useState<NameProblem | null>(null);
+  const tell = (key: NameProblem) => {
+    setProblem(key);
+    // iOS VoiceOver does not read a new alert by itself.
+    if (Platform.OS === "ios") announceCommand(t(`codeTask.${key}`));
+  };
   const save = async () => {
     if (busy || disabled) return;
-    if (computerName(text) === null) { setProblem("nameRefused"); return; }
+    if (computerName(text) === null) { tell("nameRefused"); return; }
     setBusy(true);
     setProblem(null);
-    const done = await rename(computerId, text);
+    const refused = await rename(computerId, text);
     // A saved name makes this form go away with the next list.
     setBusy(false);
-    if (!done) setProblem("nameFailed");
+    if (refused) tell(refused);
   };
   return (
     <View style={{ gap: 8, marginBottom: 12 }}>

@@ -41,7 +41,7 @@ export function CodeTaskPicker({ computers, choice, onChange, disabled = false }
               accessibilityState={{ checked, disabled: off }}
               disabled={off}
               onPress={() => { if (row.usable && !off) onChange(pickComputer(choice, row.computerId)); }}
-              style={{ minHeight: 48, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: checked ? colors.primary : colors.glassBorder, opacity: off ? 0.5 : 1 }}
+              style={{ minHeight: 48, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: checked ? colors.primary : colors.glassBorder, opacity: off && (row.usable || row.reason !== "unnamed") ? 0.5 : 1 }}
             >
               {row.label ? <Text style={{ color: checked ? colors.primary : colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 14 }}>{row.label}</Text> : null}
               {problem ? <Text style={note}>{problem}</Text> : null}

@@ -2,6 +2,7 @@ import { AnimatedView } from "../../components/NativeAnimated";
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Animated,
   Easing,
   KeyboardAvoidingView,
@@ -14,14 +15,15 @@ import {
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
-import { api, ApiError, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
+import { api, ApiError, OfflineBlockedError, type Pipeline, type PipelineCostEstimate } from "../../lib/api";
+import { announceCommand } from "../../lib/announceCommand";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { useRevealAboveKeyboard } from "../../lib/useRevealAboveKeyboard";
 import { getCompanyRunBlockKey } from "../../lib/companyLifecycle";
 import { acknowledgedRunId, launchBlockKey, parseBudgetInput } from "../../lib/templateLaunch";
 import { LaunchBudgetField } from "../../components/LaunchBudgetField";
 import { ComputerTargetSection } from "../../components/ComputerTargetSection";
-import { blockKey as targetBlockKey, isComputerTask, refusalKey } from "../../lib/computerTarget";
+import { blockKey as targetBlockKey, isComputerTask, refusalKey, taskWork } from "../../lib/computerTarget";
 import { useComputerTarget } from "../../lib/useComputerTarget";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
 import { approveOffer, buildOffer, checkApproval, limitChanged, parseQuoteReply, type Offer } from "../../lib/runCostConsent";
@@ -406,6 +408,9 @@ function WorkflowDetail({ id }: { id: string }) {
   // KOD-02: which computer, for a workflow the server calls a computer task (EXPO_PUBLIC_COMPUTER_TARGET, OFF).
   const target = useComputerTarget(pipeline, token);
   const reloadTarget = target.reload;
+  // What stopped a start on a computer is read out: it stands below the button, away from the reader's place (iOS has no live region).
+  const speakFeedback = target.active && Platform.OS === "ios";
+  useEffect(() => { if (speakFeedback && feedback) announceCommand(feedback); }, [speakFeedback, feedback]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -437,9 +442,12 @@ function WorkflowDetail({ id }: { id: string }) {
     triggerInFlight.current = true;
     setRunning(true);
     setFeedback(null);
+    // KOD-02: a start for a computer left the phone. From here on only a refusal says that no run exists.
+    let asked = false;
     try {
       const outcome = await withOfflineFallback(async (opts) => {
         // Re-read the workflow on each attempt, including a one-off cloud retry.
+        asked = false;
         const readToken = useAppStore.getState().token;
         if (!readToken || !eligible()) return null;
         try {
@@ -452,7 +460,8 @@ function WorkflowDetail({ id }: { id: string }) {
             return null;
           }
           // KOD-02: nothing is sent when the workflow became a computer task, or stopped being one, since the person looked.
-          if (isComputerTask(fresh) !== target.active) {
+          // Nor when its work is not the one on the screen.
+          if (isComputerTask(fresh) !== target.active || (target.active && (!target.work || taskWork(fresh)?.hash !== target.work.hash))) {
             setPipeline(fresh);
             setFeedback(t("codeTask.changed"));
             return null;
@@ -486,8 +495,9 @@ function WorkflowDetail({ id }: { id: string }) {
           if (!sendToken2 || !eligible()) return null;
           let run;
           try {
-            if (computerId !== null) {
-              const sent = await api.runOnComputer(sendToken2, id, computerId, { ...opts, canReplayAfterRefresh: eligible, costConsent, budget });
+            if (computerId !== null && target.work) {
+              asked = true;
+              const sent = await api.runOnComputer(sendToken2, id, computerId, target.work.hash, { ...opts, canReplayAfterRefresh: eligible, costConsent, budget });
               if (sent?.targetComputerId !== computerId) throw new Error("Invalid computer acknowledgement");
               run = sent;
             } else run = await api.triggerRun(sendToken2, id, undefined, { ...opts, canReplayAfterRefresh: eligible, costConsent, budget });
@@ -496,6 +506,7 @@ function WorkflowDetail({ id }: { id: string }) {
             if (refusal !== null) {
               if (eligible()) setFeedback(t(refusal));
               void reloadTarget();
+              if (refusal === "codeTask.changed") void load();
               return null;
             }
             // A refused start is never resent on its own. If the limit moved, say so; the person starts again and sees the new limit.
@@ -514,7 +525,7 @@ function WorkflowDetail({ id }: { id: string }) {
           return runId;
         } catch (e) {
           // Do not let a late offline error open a prompt on a different screen.
-          if (!eligible()) return null;
+          if (!eligible() && (!asked || e instanceof OfflineBlockedError)) return null;
           throw e;
         }
       });
@@ -522,6 +533,11 @@ function WorkflowDetail({ id }: { id: string }) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.push(`/runs/${outcome.result}`);
     } catch (e) {
+      if (asked && !(e instanceof OfflineBlockedError || (e instanceof ApiError && e.status >= 400 && e.status < 500))) {
+        if (eligible()) setFeedback(t("chat.startUnconfirmed"));
+        else if (isAuthSessionCurrent(owner)) Alert.alert(t("common.error"), t("chat.startUnconfirmed"));
+        return;
+      }
       if (!eligible()) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setFeedback(e instanceof ApiError && e.status === 409
@@ -685,7 +701,7 @@ function WorkflowDetail({ id }: { id: string }) {
                 </Text>
               </GlassCard>
             )}
-            {target.active ? <ComputerTargetSection target={target} disabled={running || runBlockKey !== null} /> : null}
+            {target.active ? <ComputerTargetSection target={{ ...target, setChoice: (next) => { target.setChoice(next); setFeedback((f) => (f === t("codeTask.chooseFirst") || f === t("codeTask.gone") ? null : f)); } }} disabled={running || runBlockKey !== null} /> : null}
             <LaunchBudgetField value={budgetText} onChange={(text) => { setBudgetText(text); setFeedback((f) => (f === t("launch.budgetInvalid") ? null : f)); }} editable={!running && runBlockKey === null} />
             <Button
               onPress={handleRun}

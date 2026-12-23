@@ -20,3 +20,9 @@ Gate: `lib/codeTaskDispatch.ts` (pure logic; no request, no flag). Choice and ob
 The workflow list opens the workflow's screen instead of starting a computer task, and the chat's "start a workflow" refuses one (a computer task takes no text).
 
 Not verified: simulator, and a real paired phone and computer.
+
+## The work, and a start without an answer
+
+- The workflow screen shows `computerWork.text` whole and sends its `hash` with the start. When the work read again before the start differs, or the server answers `COMPUTER_TASK_CHANGED`, nothing starts and the new work is shown.
+- After the request left the phone only a refusal (4xx) means "no run". A lost answer, a server fault or an acknowledgement for another computer reads "The run may exist", also as an alert when the person has left the screen. The phone never sends it again by itself.
+- The list holds the newest 100 computers (`truncated` is not shown).

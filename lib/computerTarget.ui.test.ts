@@ -5,17 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // KOD-02 / MOB-06: the real workflow screen with its real picker, budget field, api client, store and translations: machine,
 // company and budget in one launch. The server is synthetic but keeps the platform's rules (modules/run/computer-target.md):
 // names, who may start, 409 COMPUTER_UNAVAILABLE for a removed computer, `/run` refused for a computer task. Not a device test.
-const ui = vi.hoisted(() => ({ pushed: [] as string[] }));
+const ui = vi.hoisted(() => ({ pushed: [] as string[], alerts: [] as string[], spoken: [] as string[], focused: true }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "ActivityIndicator", "KeyboardAvoidingView"].map(n => [n, n])),
   Animated: { View: "AnimatedView", Value: class { interpolate() { return 0; } }, timing: () => ({ start: () => {} }), parallel: () => ({ start: () => {} }) },
   Easing: { out: () => 0, cubic: 0 }, Keyboard: { isVisible: () => false },
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
-  Alert: { alert: () => {} }, AccessibilityInfo: { announceForAccessibility: () => {} }, NativeModules: {},
+  Alert: { alert: (_title: string, text: string) => { ui.alerts.push(text); } }, AccessibilityInfo: { announceForAccessibility: (text: string) => { ui.spoken.push(text); } }, NativeModules: {},
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
 vi.mock("expo-router", () => {
-  const navigation = { addListener: () => () => {}, isFocused: () => true };
+  const navigation = { addListener: () => () => {}, isFocused: () => ui.focused };
   const router = { push: (p: string) => { ui.pushed.push(p); }, back: () => {} };
   return { useLocalSearchParams: () => ({ id: "p1" }), useNavigation: () => navigation, useRouter: () => router };
 });
@@ -37,7 +37,7 @@ vi.mock("../components/GlassCard", () => ({ GlassCard: "GlassCard" }));
 vi.mock("../components/Button", () => ({ Button: "Pressable" }));
 
 import { codeTaskSpoken } from "./codeTaskSpoken";
-import { computerName, parseComputers, refusalKey } from "./computerTarget";
+import { computerName, parseComputers, refusalKey, taskWork } from "./computerTarget";
 import { setLocale, t } from "./i18n";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
@@ -45,6 +45,7 @@ import { useAppStore } from "./store";
 const { default: Workflow } = await import("../app/workflows/[id]");
 
 const MAC = "11111111-2222-4333-8444-aaaaaaaaaaaa", LAPTOP = "11111111-2222-4333-8444-bbbbbbbbbbbb";
+const WORK = { text: `{ "kind": "computer.remote-exec", "command": "ls" }`, hash: "a1".repeat(32) };
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
 type Row = { computerId: string; name: string | null; app: null; enrolledAt: string; revoked: false };
 const row = (computerId: string, name: string | null): Row => ({ computerId, name, app: null, enrolledAt: "2026-12-22T10:00:00.000Z", revoked: false });
@@ -53,7 +54,8 @@ let server: {
   /** Runs when the start arrives, before the server judges it. */
   race: () => void;
   /** What the server says it started for; null leaves the field out. */
-  answers: (asked: string) => string | null; nameDown: boolean;
+  answers: (asked: string) => string | null; nameDown: number | null;
+  work: typeof WORK | null;
 };
 let sent: { method: string; path: string; body: any }[];
 let screen: ReturnType<typeof mountScreen> | null;
@@ -64,15 +66,15 @@ beforeEach(async () => {
   vi.stubEnv("EXPO_PUBLIC_COMPUTER_TARGET", "1");
   useAppStore.getState().setAuth(randomUUID(), "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
   useAppStore.setState({ aiConsentAt: "2026-12-22T00:00:00.000Z" } as never);
-  ui.pushed = []; sent = []; screen = null;
-  server = { computerTask: true, company: "ACTIVE", computers: [row(MAC, "Studio Mac"), row(LAPTOP, "Laptop")], owner: true, race: () => {}, answers: asked => asked, nameDown: false };
+  ui.pushed = []; ui.alerts = []; ui.spoken = []; ui.focused = true; sent = []; screen = null;
+  server = { computerTask: true, company: "ACTIVE", computers: [row(MAC, "Studio Mac"), row(LAPTOP, "Laptop")], owner: true, race: () => {}, answers: asked => asked, nameDown: null, work: WORK };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
     const method = init.method ?? "GET";
     const body = init.body ? JSON.parse(init.body) : undefined;
     sent.push({ method, path, body });
     if (path === "/pipelines/p1") {
-      return reply({ id: "p1", companyId: "c1", company: { status: server.company }, name: "Tidy the inbox", description: null, status: "ACTIVE", steps: [], createdAt: "", ...(server.computerTask === undefined ? {} : { computerTask: server.computerTask }) });
+      return reply({ id: "p1", companyId: "c1", company: { status: server.company }, name: "Tidy the inbox", description: null, status: "ACTIVE", steps: [], createdAt: "", ...(server.computerTask === undefined ? {} : { computerTask: server.computerTask, computerWork: server.computerTask ? server.work : null }) });
     }
     if (path === "/executor/v1/computers") {
       if (server.computers === "down") return reply({ error: "down" }, 500);
@@ -80,13 +82,15 @@ beforeEach(async () => {
     }
     if (method === "PATCH" && path.startsWith("/executor/v1/computers/")) {
       const found = (server.computers as Row[]).find(c => path.endsWith(c.computerId));
-      if (!found || server.nameDown) return reply({ error: "refused" }, 409);
+      if (server.nameDown === 0) throw new TypeError("Network request failed");
+      if (!found || server.nameDown) return reply({ error: "refused" }, server.nameDown ?? 409);
       found.name = body.name;
       return reply(found);
     }
     if (path === "/pipelines/p1/run-on-computer") {
       server.race();
       if (!server.computerTask) return reply({ error: "no", code: "COMPUTER_TASK_REQUIRED" }, 409);
+      if (body.workHash !== server.work?.hash) return reply({ error: "no", code: "COMPUTER_TASK_CHANGED" }, 409);
       if (!server.owner) return reply({ error: "no", code: "COMPUTER_OWNER_REQUIRED" }, 403);
       if (server.company !== "ACTIVE") return reply({ error: "no", code: "COMPANY_NOT_ACTIVE" }, 409);
       if (!(server.computers as Row[]).some(c => c.computerId === body.targetComputerId)) return reply({ error: "no", code: "COMPUTER_UNAVAILABLE" }, 409);
@@ -119,10 +123,11 @@ describe("a launch for a chosen computer", () => {
   it("sends the confirmed computer, the company's own workflow and the budget in one request, and opens the run", async () => {
     await open();
     expect(says("codeTask.approveLater")).toBe(true);
+    expect(screen!.texts()).toContain(WORK.text);
     choose("Laptop", "bbbbbbbbbbbb");
     type(t("launch.budgetLabel"), "2.50");
     await run();
-    expect(starts()).toEqual([["/pipelines/p1/run-on-computer", { targetComputerId: LAPTOP, budget: { maxUsd: 2.5 } }]]);
+    expect(starts()).toEqual([["/pipelines/p1/run-on-computer", { targetComputerId: LAPTOP, workHash: WORK.hash, budget: { maxUsd: 2.5 } }]]);
     expect(ui.pushed).toEqual(["/runs/run-1"]);
     // The workflow and the list are read again between the tap and the start.
     const last = sent.map(s => s.path).lastIndexOf("/pipelines/p1/run-on-computer");
@@ -133,7 +138,9 @@ describe("a launch for a chosen computer", () => {
     await open();
     await run();
     expect(says("codeTask.chooseFirst")).toBe(true);
+    expect(ui.spoken).toEqual([t("codeTask.chooseFirst")]);
     screen!.press(spokenRow("Laptop", "bbbbbbbbbbbb"));
+    expect(says("codeTask.chooseFirst")).toBe(false);
     await run();
     expect(starts()).toEqual([]);
     expect(ui.pushed).toEqual([]);
@@ -188,6 +195,43 @@ describe("a launch for a chosen computer", () => {
     await run();
     expect(starts()).toHaveLength(1);
     expect(ui.pushed).toEqual([]);
+    expect(says("chat.startUnconfirmed")).toBe(true);
+  });
+
+  it.each([["the answer is lost", () => { throw new TypeError("Network request failed"); }],
+    ["the person has left", () => { ui.focused = false; throw new TypeError("Network request failed"); }]])("says that a run may exist when %s, and sends nothing again", async (_name, race) => {
+    server.race = race;
+    await open();
+    choose("Laptop", "bbbbbbbbbbbb");
+    await run();
+    expect(starts()).toHaveLength(1);
+    expect(ui.pushed).toEqual([]);
+    if (ui.focused) expect(says("chat.startUnconfirmed")).toBe(true);
+    expect(ui.alerts).toEqual(ui.focused ? [] : [t("chat.startUnconfirmed")]);
+  });
+
+  it("starts only the work on the screen: changed before the tap, changed on the way, or not told by the server", async () => {
+    const next = { text: `{ "command": "rm" }`, hash: "b2".repeat(32) };
+    await open();
+    choose("Laptop", "bbbbbbbbbbbb");
+    server.work = next;
+    await run();
+    expect(says("codeTask.changed")).toBe(true);
+    expect(starts()).toEqual([]);
+    expect(screen!.texts()).toContain(next.text);
+    server.race = () => { server.work = WORK; };
+    await run();
+    expect(starts()).toEqual([["/pipelines/p1/run-on-computer", { targetComputerId: LAPTOP, workHash: next.hash }]]);
+    expect(says("codeTask.changed")).toBe(true);
+    await screen!.settle();
+    expect(screen!.texts()).toContain(WORK.text);
+    screen!.unmount();
+    server.work = null;
+    await open();
+    choose("Laptop", "bbbbbbbbbbbb");
+    await run();
+    expect(starts()).toHaveLength(1);
+    expect(ui.pushed).toEqual([]);
   });
 
   it("an unreadable list starts nothing and can be read again", async () => {
@@ -217,17 +261,21 @@ describe("a computer without a name", () => {
     screen!.press(t("codeTask.nameSave"));
     expect(says("codeTask.nameRefused")).toBe(true);
     expect(sent.some(s => s.method === "PATCH")).toBe(false);
-    server.nameDown = true;
+    // No connection at all, a refusal, a fault: each keeps the form and what was typed, and says which it was.
     type(field, "Studio Mac");
-    screen!.press(t("codeTask.nameSave"));
-    await screen!.settle();
-    expect(says("codeTask.nameFailed")).toBe(true);
-    server.nameDown = false;
+    for (const [status, key] of [[0, "nameFailed"], [409, "nameDenied"], [500, "nameFailed"]] as const) {
+      server.nameDown = status;
+      screen!.press(t("codeTask.nameSave"));
+      await screen!.settle();
+      expect(says(`codeTask.${key}`)).toBe(true);
+      expect(screen!.all().find(n => n.type === "TextInput" && n.props.accessibilityLabel === field)!.props.value).toBe("Studio Mac");
+    }
+    server.nameDown = null;
     screen!.press(t("codeTask.nameSave"));
     await screen!.settle();
     choose("Studio Mac", "aaaaaaaaaaaa");
     await run();
-    expect(starts()).toEqual([["/pipelines/p1/run-on-computer", { targetComputerId: MAC }]]);
+    expect(starts()).toEqual([["/pipelines/p1/run-on-computer", { targetComputerId: MAC, workHash: WORK.hash }]]);
   });
 });
 
@@ -282,6 +330,10 @@ describe("reading the server", () => {
     expect(computerName("  Office\u200b  Mac ")).toBe("Office Mac");
     expect(computerName("x".repeat(64))).toHaveLength(64);
     for (const bad of ["", "  ", "---", "aaaaaaaaaaaa", "x".repeat(65)]) expect(computerName(bad), bad).toBeNull();
+  });
+  it("takes the work only whole", () => {
+    expect(taskWork({ computerWork: WORK })).toEqual(WORK);
+    for (const bad of [undefined, null, {}, { ...WORK, text: "" }, { ...WORK, hash: "x" }, { text: WORK.text }, { hash: WORK.hash }]) expect(taskWork({ computerWork: bad })).toBeNull();
   });
   it("knows only the refusals about the computer", () => {
     expect(refusalKey({ code: "COMPANY_NOT_ACTIVE" })).toBeNull();

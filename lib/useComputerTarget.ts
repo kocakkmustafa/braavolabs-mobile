@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Pipeline } from "./api";
+import { api, ApiError, type Pipeline } from "./api";
 import { NO_CHOICE, settleChoice, type ComputerChoice } from "./codeTaskChoice";
 import { planCodeTask, type CodeTaskPlan, type EnrolledComputer } from "./codeTaskDispatch";
-import { computerName, isComputerTask, parseComputers } from "./computerTarget";
+import { computerName, isComputerTask, parseComputers, taskWork } from "./computerTarget";
 import type { LaunchScope } from "./templateLaunch";
 
 type ReadOpts = { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean };
@@ -46,15 +46,21 @@ export function useComputerTarget(pipeline: Pipeline | null, token: string | nul
     return list && planCodeTask({ fresh, scope, computers: list, ...choice });
   };
 
-  /** Whether the server took the name. The list is read again either way. */
-  const rename = async (computerId: string, text: string): Promise<boolean> => {
+  /** What to tell the person, or null when the server took the name. Only then is the list read again: a failed read would
+   * take the form away together with what was typed and why it was not saved. */
+  const rename = async (computerId: string, text: string): Promise<NameProblem | null> => {
     const name = computerName(text);
-    if (!token || name === null) return false;
-    const done = await api.nameComputer(token, computerId, name).then(() => true, () => false);
+    if (!token || name === null) return "nameRefused";
+    try {
+      await api.nameComputer(token, computerId, name);
+    } catch (e) {
+      return e instanceof ApiError && [403, 404, 409].includes(e.status) ? "nameDenied" : "nameFailed";
+    }
     await reload();
-    return done;
+    return null;
   };
 
-  return { active, computers, choice, setChoice, reload, plan, rename };
+  return { active, work: active ? taskWork(pipeline) : null, computers, choice, setChoice, reload, plan, rename };
 }
+export type NameProblem = "nameRefused" | "nameDenied" | "nameFailed";
 export type ComputerTarget = ReturnType<typeof useComputerTarget>;

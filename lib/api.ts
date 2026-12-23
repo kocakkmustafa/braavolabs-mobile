@@ -1030,6 +1030,8 @@ export interface Pipeline {
   config?: unknown;
   /** KOD-02: true when this workflow runs on one of the person's computers. Absent while the server's switch is off. */
   computerTask?: boolean;
+  /** What a computer task will run, as text to read, and the hash the start sends back. Only next to `computerTask: true`. */
+  computerWork?: { text: string; hash: string } | null;
   /** ISO timestamp of the last run, or null if it has never run. */
   lastRunAt?: string | null;
   /** Optional schedule policy fields. Only compare fresh responses from both lists. */
@@ -1385,13 +1387,13 @@ export const api = {
     }),
   /** KOD-02: a run for one of the person's own computers. Its own URL: a server without it answers 404 instead of running anywhere. */
   runOnComputer: (
-    token: string, pipelineId: string, targetComputerId: string,
+    token: string, pipelineId: string, targetComputerId: string, workHash: string,
     opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean; budget?: LaunchBudget | null;
       costConsent?: { quoteId: string; upperBoundUsd: string | null } },
   ) =>
     apiFetch<Run & { targetComputerId?: unknown }>(`/pipelines/${encodeURIComponent(pipelineId)}/run-on-computer`, {
       method: "POST",
-      body: JSON.stringify({ targetComputerId, budget: launchBudget(opts?.budget), ...(opts?.costConsent ? { costConsent: opts.costConsent } : {}) }),
+      body: JSON.stringify({ targetComputerId, workHash, budget: launchBudget(opts?.budget), ...(opts?.costConsent ? { costConsent: opts.costConsent } : {}) }),
       token,
       forceCloud: opts?.forceCloud,
       canReplayAfterRefresh: opts?.canReplayAfterRefresh,

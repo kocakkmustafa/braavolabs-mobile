@@ -73,14 +73,21 @@ export function shortComputerId(computerId: string): string | null {
   return UUID.test(computerId) ? computerId.slice(-12) : null;
 }
 
-/** A date, a time or an IPv4 address standing on its own: digits everybody reads as such, never as a computer id. */
-const WRITTEN_NUMBER = new RegExp(`(?<![\\p{L}\\p{N}])(?:${[
+/** A date, a time or an IPv4 address standing on its own (not a part of "12:34:56:ab:cd:ef"): digits everybody reads as such, never as a computer id. */
+const WRITTEN_NUMBER = new RegExp(`(?<![\\p{L}\\p{N}][-:./]?)(?:${[
   "(?:19|20)\\d\\d([-./])(?:0?[1-9]|1[0-2])\\1(?:0?[1-9]|[12]\\d|3[01])",
   "(?:0?[1-9]|[12]\\d|3[01])([-./])(?:0?[1-9]|1[0-2])\\2(?:19|20)\\d\\d",
   "(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\\d|3[01])/(?:19|20)\\d\\d",
   "(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}",
   "(?:[01]?\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?",
-].join("|")})(?![\\p{L}\\p{N}])`, "gu");
+].join("|")})(?![-:./]?[\\p{L}\\p{N}])`, "gu");
+
+/** "٣" and "३" read as 3: every script writes its ten digits in one row, zero first. */
+const asciiDigit = (c: string) => {
+  let value = 0;
+  while (value < 9 && /\p{Nd}/u.test(String.fromCodePoint(c.codePointAt(0)! - value - 1))) value++;
+  return String(value);
+};
 
 /**
  * Display label without control, bidi, zero-width and blank filler characters, whitespace collapsed, 80 code points.
@@ -93,13 +100,18 @@ export function safeLabel(raw: unknown): string {
   const label = Array.from(clean).slice(0, 80).join("");
   // Compared without combining marks and with the Cyrillic twins of a, c, d, e read as Latin; other lookalikes are not covered.
   const plain = label.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
-    .replace(/[асԁе]/g, (c) => ({ "а": "a", "с": "c", "ԁ": "d", "е": "e" })[c] ?? c);
+    .replace(/[асԁе]/g, (c) => ({ "а": "a", "с": "c", "ԁ": "d", "е": "e" })[c] ?? c)
+    .replace(/\p{Nd}/gu, asciiDigit);
   // Dates, times and addresses leave a letter behind that is no hex digit, so what stands around them never joins up.
   const rest = plain.replace(WRITTEN_NUMBER, " x ");
   // From the start of EVERY word, also inside another match ("2026 12345678abcd"); spaced-out digits alone are fine, 12 in a row are not.
   const idLike = /\d{12}/.test(plain) ||
     Array.from(rest.matchAll(/(?<![\p{L}\p{N}])(?=((?:[0-9a-f][^\p{L}\p{N}]*){12}))/gu)).some((m) => /[a-f]/.test(m[1]));
-  return /[\p{L}\p{N}]/u.test(label) && !idLike ? label : "";
+  // The whole name is 12 hex once a "time" or "address" in it is counted again ("12:34 56ab cdef"); "Cafe 2024-12-22" is not meant.
+  const bare = plain.replace(/[^\p{L}\p{N}]/gu, "");
+  const left = rest.replace(/ x /g, " ").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const wholeId = /^[0-9a-f]{12}$/.test(bare) && /[a-f]/.test(bare) && (left.length > 1 || /\d/.test(left[0] ?? ""));
+  return /[\p{L}\p{N}]/u.test(label) && !idLike && !wholeId ? label : "";
 }
 
 export function planCodeTask(input: CodeTaskInput): CodeTaskPlan {

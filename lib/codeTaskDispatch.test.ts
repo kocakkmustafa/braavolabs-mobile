@@ -52,7 +52,7 @@ describe("planCodeTask", () => {
     const named = (label: string) => planCodeTask(base({ acknowledgedShortId: null, computers: [{ computerId: A, label, revoked: false }] }));
     for (const label of ["ㅤ", "⠀", "---", "bbbbbbbbbbbb", "Studio Mac, ID BBBB-bbbb bbbb", "ｂ".repeat(12), "bbbbbb️bbbbbb", "а".repeat(12),
       // An id behind a date, a year, an address or a time, also spaced out or right after another match.
-      "Backup 2024-12-22 1234abcd5678", "PC 2026 12345678abcd", "2026 12 3456 78abcd90ef12", "10.0.0.1 aaaa bbbb cccc", "15:30 1234-abcd-5678",
+      "Backup 2024-12-22 1234abcd5678", "PC 2026 12345678abcd", "2026 12 3456 78abcd90ef12", "10.0.0.1 aaaa bbbb cccc", "12:34:56:ab:cd:ef", "ab:cd:12:34:ef:56", "12:34 56ab cdef", "1.2.3.4 abcdef12", "١٢٣٤٥٦abcdef", "१२३४५६७८९०१२", "15:30 1234-abcd-5678",
       "2024-12-221234abcd5678", "x1 1234abcd5678", "123456789012"]) {
       expect(named(label), label).toEqual({ ok: false, block: "target_malformed" });
     }
