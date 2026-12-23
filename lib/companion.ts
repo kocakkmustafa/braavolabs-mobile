@@ -494,5 +494,21 @@ export function companionScopeKey(owner: { generation: number; userId: string | 
   return JSON.stringify([owner.generation, owner.userId, owner.tenantId, resource]);
 }
 
+/**
+ * Sessions (companionScopeKey) whose Stop is on its way. Outside the screens on purpose: leaving and reopening a
+ * session, or opening it as a chat, must not let another command overtake its Stop.
+ */
+export const stopsOnTheWay = (() => {
+  const keys = new Set<string>(), watchers = new Set<() => void>();
+  const tell = () => watchers.forEach(fn => fn());
+  return {
+    has: (key: string) => keys.has(key),
+    add: (key: string) => { keys.add(key); tell(); },
+    delete: (key: string) => { keys.delete(key); tell(); },
+    /** A screen showing the session draws its buttons again. */
+    watch: (fn: () => void) => { watchers.add(fn); return () => { watchers.delete(fn); }; },
+  };
+})();
+
 // Account records and session-bound phone enrollment only. No presence inference.
 export const SESSION_DIAGNOSTICS = false;

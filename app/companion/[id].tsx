@@ -32,6 +32,7 @@ import {
   RELAY_RECEIPTS,
   RELAY_RECEIPT_EVENTS,
   relaySignals,
+  stopsOnTheWay,
   trackedCommand,
   type FailedSteer,
   type RelaySignal,
@@ -65,8 +66,11 @@ function EventRow({
   decidedActionIds,
   onDecide,
   approvalsEnabled,
+  busy,
   cliSession,
 }: {
+  /** A Stop is on its way: no decision can be sent now. */
+  busy: boolean;
   cliSession: boolean;
   event: SessionEvent;
   decidedActionIds: Set<string>;
@@ -168,6 +172,7 @@ function EventRow({
           <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
             <Button
               variant="primary"
+              disabled={busy}
               onPress={() => onDecide(event.actionId, true)}
             >
               {t("companion.allow")}
@@ -176,12 +181,14 @@ function EventRow({
               cssInterop={false}
               accessibilityRole="button"
               accessibilityLabel={t("companion.deny")}
+              disabled={busy}
+              accessibilityState={{ disabled: busy }}
               onPress={() => onDecide(event.actionId, false)}
               style={({ pressed }) => ({
                 minHeight: 46,
                 paddingHorizontal: 14,
                 justifyContent: "center",
-                opacity: pressed ? 0.6 : 1,
+                opacity: busy ? 0.4 : pressed ? 0.6 : 1,
               })}
             >
               <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14.5, color: colors.textMuted }}>
@@ -351,8 +358,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const [metadata, setMetadata] = useState<RelaySession | null>(null);
   const [terminal, setTerminal] = useState(false);
   const actionInFlight = useRef(false);
-  // A Stop never waits behind another command: it has its own lock.
-  const stopInFlight = useRef(false);
+  // The order of the last Stop the relay took: what older commands still report counts less.
+  const stoppedOrder = useRef(0);
   const controlEpoch = useRef(0);
   const controlFresh = useRef(false);
   const sessionAvailable = useRef(false);
@@ -377,7 +384,9 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   };
   const [steerBusy, setSteerBusy] = useState(false);
   const [steerMsg, setSteerMsg] = useState<string | null>(null);
-  const [killBusy, setKillBusy] = useState(false);
+  const [, redraw] = useState(0);
+  useEffect(() => stopsOnTheWay.watch(() => redraw(n => n + 1)), []);
+  const killBusy = stopsOnTheWay.has(companionScopeKey(getAuthSessionSnapshot(), sessionId));
   const [loadError, setLoadError] = useState<string | null>(null);
   const afterRef = useRef(0);
   // Command receipts (RELAY_RECEIPTS, `cli` sessions): the turn the computer
@@ -447,7 +456,6 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
 
   const retireSession = useCallback(() => {
     sessionAvailable.current = false;
-    sessionOver.current = false;
     controlFresh.current = false;
     currentEvents.current = [];
     afterRef.current = 0;
@@ -572,7 +580,9 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   };
   const dispatch = async (command: ControlCommand, started = visit.current) => {
     const stopping = command.type === "kill";
-    if (!token || !sessionId || (!stopping && !current()) || stopInFlight.current ||
+    // A Stop never waits behind another command: it has its own lock, which outlives this screen.
+    const stopKey = companionScopeKey(getAuthSessionSnapshot(), sessionId);
+    if (!token || !sessionId || (!stopping && !current()) || stopsOnTheWay.has(stopKey) ||
       (!stopping && actionInFlight.current) || (command.type === "steer" && steerWait.current)) return;
     const owner = getAuthSessionSnapshot();
     const revision = controlEpoch.current;
@@ -586,7 +596,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     // Nothing else is sent (or sent again) while a Stop is on its way.
     let heldByStop = false;
     const maySend = () => {
-      heldByStop = !stopping && stopInFlight.current;
+      heldByStop = !stopping && stopsOnTheWay.has(stopKey);
       return canSend() && !heldByStop;
     };
     // The Stop question may have been open while the access token was refreshed.
@@ -595,9 +605,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       if (stopping) stopFailed(owner, t("companion.stopNotSent"));
       return;
     }
-    const lock = stopping ? stopInFlight : actionInFlight;
-    lock.current = true;
-    if (stopping) setKillBusy(true);
+    if (stopping) stopsOnTheWay.add(stopKey);
+    else actionInFlight.current = true;
     if (command.type === "steer") {
       setSteerBusy(true);
       setSteerMsg(null);
@@ -627,9 +636,12 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       const notify = received && command.type === "kill" && !receipted
         ? navigation.isFocused() && started === visit.current : canSend();
       if (tracked && !received) awaiting.current.delete(tracked.commandId);
+      if (stopping) stoppedOrder.current = order;
+      // Something newer is on screen (a Stop): an older message clears its words, not that text.
+      const overtaken = order < shownOrder.current;
       if (command.type === "steer" && latest.current === draft && !(receipted && staleCommand.current === tracked!.commandId)) {
         // The receipt's message is already on screen; clearing must not take it away.
-        if (receipted) setText("");
+        if (receipted || overtaken) setText("");
         else edit("");
       }
       if (command.type === "approve" || command.type === "reject") {
@@ -643,7 +655,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         steerWait.current = { commandId: tracked.commandId, turnId: tracked.turnId, polls: 4 };
         setAwaitingTurn(true);
       }
-      if (!notify || receipted) return;
+      if (!notify || receipted || overtaken) return;
       const decision = command.type === "approve" || command.type === "reject";
       const message = t(decision ? "companion.decisionSent" : received
         ? outcome.result.duplicate ? "companion.receipt.duplicate" : "companion.receipt.waiting" : "companion.commandRequested");
@@ -665,18 +677,24 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       }
       // Held back by a Stop: nothing was lost, the words and the question are still there.
       const notify = canSend() && !heldByStop;
-      if (stopping && !notify) {
-        // Left, switched off or access lost meanwhile. Without an answer it may still have arrived.
-        const status = e instanceof ApiError ? e.status : null;
-        if (valid() && (status === 403 || status === 404)) commandError(e);
-        stopFailed(owner, t(status === 0 || (status ?? 0) >= 500 ? "companion.commandUnknown" : "companion.stopNotSent"));
+      const failure = e instanceof ApiError ? e.status : null;
+      if (stopping && (!notify || failure === 404)) {
+        // Over already: a refused Stop changes nothing, and the feed stays.
+        if (failure === 404 && sessionOver.current) return;
+        // Left, switched off or access lost meanwhile. Without an answer it may still have arrived, and a 404
+        // is also what a session answers that an earlier Stop has ended.
+        if (valid() && (failure === 403 || failure === 404)) commandError(e);
+        stopFailed(owner, t(failure === 0 || failure === 404 || (failure ?? 0) >= 500 ? "companion.commandUnknown" : "companion.stopNotSent"));
         return;
       }
+      // The Stop sent after it ended the session: that is no loss of access.
+      if (!stopping && failure === 404 && order < stoppedOrder.current) return;
       // A vetoed refresh can surface the original 401. A real denial still
       // retires private data even if the originating draft or visit changed.
       if (!notify && !(valid() && e instanceof ApiError && [403, 404].includes(e.status))) return;
       const message = commandError(e);
       if (!notify) return;
+      if (command.type === "steer" && order < shownOrder.current) return; // its words are still in the field
       if (command.type === "steer") {
         setReceiptTone(null);
         setSteerMsg(message);
@@ -684,9 +702,9 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       } else Alert.alert(t("common.error"), message);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
-      lock.current = false;
+      if (stopping) stopsOnTheWay.delete(stopKey);
+      else actionInFlight.current = false;
       if (valid() && command.type === "steer") setSteerBusy(false);
-      if (valid() && command.type === "kill") setKillBusy(false);
     }
   };
 
@@ -868,6 +886,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
               event={e}
               cliSession={metadata?.surface === "cli" && metadata.sessionId === sessionId && e.sessionId === sessionId}
               approvalsEnabled={approvalsOnPhone && controlsFresh}
+              busy={killBusy}
               decidedActionIds={decidedActionIds}
               onDecide={decide}
             />

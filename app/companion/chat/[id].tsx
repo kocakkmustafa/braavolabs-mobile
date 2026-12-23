@@ -1,6 +1,7 @@
 import { useTheme } from "../../../lib/useTheme";
 import { type ComponentRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -21,6 +22,8 @@ import {
   sanitizeSessionEvents,
   shouldStopPolling,
   steerCommand,
+  companionScopeKey,
+  stopsOnTheWay,
 } from "../../../lib/companion";
 import { PANEL_INCLUDE, latestPanelSnapshot } from "../../../lib/companyPanel";
 import {
@@ -217,12 +220,14 @@ function DaemonChatScreen() {
   const [sentReady, setSentReady] = useState(() => (sessionId ? isSentHydrated(sessionId) : true));
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
-  const [stopBusy, setStopBusy] = useState(false);
+  const [, redraw] = useState(0);
+  useEffect(() => stopsOnTheWay.watch(() => redraw(n => n + 1)), []);
+  const stopKey = companionScopeKey(owner, sessionId);
+  const stopBusy = stopsOnTheWay.has(stopKey);
   const [now, setNow] = useState(() => Date.now());
   const afterRef = useRef(0);
   const pollingRef = useRef(false);
   const mounted = useRef(false);
-  const stopping = useRef(false);
   const [confirmed, setConfirmed] = useState<number | null>(null);
   const revision = useRef(0);
   const closed = useRef(false);
@@ -349,6 +354,7 @@ function DaemonChatScreen() {
   const sameTurn = () => getSent(sessionId).at(-1)?.id === local.at(-1)?.id;
   const send = async () => {
     if (!token || !sessionId || sendingRef.current || !ready || !canAct() || !sameTurn()) return;
+    if (stopsOnTheWay.has(stopKey)) return; // the draft stays
     const parsed = parseChatInput(draft);
     if (parsed.kind === "empty") return;
     if (parsed.kind === "too-long") {
@@ -382,7 +388,7 @@ function DaemonChatScreen() {
       at,
     };
     const canSend = () => canAct() && useAppStore.getState().aiConsentAt !== null &&
-      getSent(sessionId).at(-1)?.id === entry.id;
+      getSent(sessionId).at(-1)?.id === entry.id && !stopsOnTheWay.has(stopKey);
     setLocal((prev) => [...prev, entry]);
     setDraft("");
     setNotice(null);
@@ -418,30 +424,37 @@ function DaemonChatScreen() {
 
   const stop = async () => {
     const canStop = () => canAct() && sameTurn() && !isAwaitingStale(view, Date.now());
-    if (!token || !sessionId || stopping.current || !showStop || !canStop()) return;
-    stopping.current = true;
-    setStopBusy(true);
+    if (!token || !sessionId || stopsOnTheWay.has(stopKey) || !showStop || !canStop()) return;
+    // Always said, also after leaving the chat.
+    const stopLost = (message: string) => {
+      if (current()) setNotice(message);
+      else if (isAuthSessionCurrent(owner)) Alert.alert(t("common.error"), message);
+    };
+    stopsOnTheWay.add(stopKey);
     try {
       const outcome = await withOfflineFallback((opts) => {
         if (!canStop()) throw new Error();
         return api.sendRelayCommand(token, sessionId, killCommand(), { ...opts, canReplayAfterRefresh: canStop });
       });
+      if (outcome.ran && outcome.result?.success !== true) {
+        stopLost(t("companion.commandUnknown"));
+        return;
+      }
       if (outcome.ran && canStop()) {
-        if (outcome.result?.success !== true) {
-          setNotice(t("companion.commandUnknown"));
-          return;
-        }
         setNotice(null);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         void refresh();
       }
     } catch (e) {
-      if (!current()) return;
-      setNotice(canStop() ? errorMessage(e, t("relayChat.stopFailed")) : t("relayChat.stopFailed"));
+      if (!isAuthSessionCurrent(owner)) return;
+      const failure = e instanceof ApiError ? e.status : null;
+      // Without an answer it may have arrived; a 404 is also what an already ended session answers.
+      const unknown = failure === 0 || failure === 404 || (failure ?? 0) >= 500;
+      if (unknown || !current()) stopLost(t(unknown ? "companion.commandUnknown" : "companion.stopNotSent"));
+      else setNotice(canStop() ? errorMessage(e, t("relayChat.stopFailed")) : t("relayChat.stopFailed"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
-      stopping.current = false;
-      setStopBusy(false);
+      stopsOnTheWay.delete(stopKey);
     }
   };
 
@@ -479,7 +492,7 @@ function DaemonChatScreen() {
   const showCounter = trimmedLength >= COUNTER_FROM;
   // Wait for the first poll so a new message is anchored after the real
   // latest seq (see LocalChatEntry.afterSeq).
-  const sendDisabled = confirmed === null || !ready || !sendAllowed || trimmedLength === 0;
+  const sendDisabled = stopBusy || confirmed === null || !ready || !sendAllowed || trimmedLength === 0;
   const showStop = confirmed !== null && ready && stopAllowed && !(view.awaitingReply && stale);
 
   if (denied) return (
