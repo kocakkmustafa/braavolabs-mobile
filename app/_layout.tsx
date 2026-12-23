@@ -282,6 +282,10 @@ function RootStack() {
         options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
+        name="playbooks/index"
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
+      />
+      <Stack.Screen
         name="risks/index"
         options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />

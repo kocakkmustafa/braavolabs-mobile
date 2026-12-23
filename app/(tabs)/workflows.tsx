@@ -21,6 +21,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { SectionHead } from "../../components/SectionHead";
 import { EmptyState } from "../../components/EmptyState";
 import { useT, errorMessage } from "../../lib/i18n";
+import { PLAYBOOKS_PHONE } from "../../lib/decisionQueueConfig";
 
 // ─── status helpers ────────────────────────────────────────────────────────────
 
@@ -330,7 +331,8 @@ function WorkflowsScreen() {
         </View>
 
         {/* ── Pipelines section ── */}
-        <SectionHead title={t("workflows.pipelines")} />
+        <SectionHead title={t("workflows.pipelines")}
+          {...(PLAYBOOKS_PHONE ? { action: t("playbook.title"), onAction: () => router.push("/playbooks") } : {})} />
 
         {!loaded ? (
           <GlassCard style={{ marginBottom: 14 }} padding={16}>

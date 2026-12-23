@@ -11,6 +11,7 @@ import { launchBudget, type LaunchBudget } from "./templateLaunch";
  * choose this mode) to short-circuit every call with canned data —
  * useful for browsing the UI without a backend.
  */
+import { parsePlaybookPage, type PlaybookPage } from "./playbooks";
 import { SHOWS } from "./computerReview";
 import { getLocale, t } from "./i18n";
 import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
@@ -1335,6 +1336,18 @@ export const api = {
     ),
   getPipeline: (token: string, id: string) =>
     apiFetch<Pipeline>(`/pipelines/${id}`, { token, cache: "no-store" }),
+  /** EK1-08: one page of saved jobs, newest first; null when this server does not offer playbooks. */
+  listPlaybooks: async (token: string, cursor?: string): Promise<PlaybookPage | null> => {
+    try {
+      return parsePlaybookPage(await apiFetch<unknown>(
+        `/marketplace/templates/playbooks${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { token, cache: "no-store" }));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  savePlaybook: (token: string, runId: string) =>
+    apiFetch<unknown>("/marketplace/templates/playbooks/from-run", { method: "POST", body: JSON.stringify({ runId }), token }),
   /** SOH-09 b: PATCH /pipelines/:id/digest (owner/admin). Always sends maxCostUsd explicitly (number or null). */
   setPipelineDigest: (token: string, id: string, body: { enabled: boolean; maxCostUsd: number | null }) =>
     apiFetch<unknown>(`/pipelines/${encodeURIComponent(id)}/digest`, { method: "PATCH", body: JSON.stringify(body), token }),
