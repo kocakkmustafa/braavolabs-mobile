@@ -41,6 +41,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { radii } from "../../lib/theme";
 import { useT } from "../../lib/i18n";
 import { plansEmptyState } from "../../lib/plansView";
+import { SeatsCard, seatsOffered } from "../../components/SeatsCard";
 
 // ─── Tier feature bullet ─────────────────────────────────────────────────────
 function FeatureBullet({ label }: { label: string }) {
@@ -259,9 +260,13 @@ export default function PlansScreen() {
     feedback: PlanFeedback | null;
   }>({ owner: sessionGeneration, loadingId: null, restoring: false, feedback: null });
   // Hide the previous account's feedback in the first render, before effects.
-  const { loadingId, restoring, feedback } = operationState.owner === sessionGeneration
+  const { loadingId: planLoadingId, restoring, feedback } = operationState.owner === sessionGeneration
     ? operationState
     : { loadingId: null, restoring: false, feedback: null };
+  // EK4-04: a seat purchase shares the one native sheet, so it holds the buttons of this screen like a plan purchase.
+  const seatsShown = seatsOffered(Platform.OS);
+  const [seatsBusy, setSeatsBusy] = useState(false);
+  const loadingId = seatsBusy ? "seats" : planLoadingId;
   const navigation = useNavigation();
   const mounted = useRef(true);
   const [visit, setVisit] = useState(0);
@@ -612,6 +617,15 @@ export default function PlansScreen() {
               onPress={() => onPurchase(pkg)}
             />
           ))}
+
+        {seatsShown && (
+          <SeatsCard
+            key={sessionGeneration}
+            otherOperation={restoring || planLoadingId !== null}
+            onBusy={setSeatsBusy}
+            isCurrentVisit={isCurrentVisit}
+          />
+        )}
 
         {/* ── Feature matrix note ─────────────────────────────────── */}
         {status === "READY" && packages.length > 0 && (
