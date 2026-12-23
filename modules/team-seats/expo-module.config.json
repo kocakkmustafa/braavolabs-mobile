@@ -1,0 +1,4 @@
+{
+  "platforms": ["apple"],
+  "apple": { "podspecPath": "apple/TeamSeats.podspec", "modules": ["TeamSeatsModule"] }
+}
