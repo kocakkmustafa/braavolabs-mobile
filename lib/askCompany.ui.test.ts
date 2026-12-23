@@ -181,6 +181,27 @@ describe("Ask for one company", () => {
     expect(screen.texts()).toContain(t("askCompany.gone"));
   });
 
+  it("a limit that is reached after another pick failed is still seen", async () => {
+    const keyboard = (name: string) => ui.keyboard.get(name)!.forEach(run => run());
+    open();
+    await pickCompany();
+    screen.press(companyButton("Acme"));
+    await screen.settle();
+    server.gone = true;
+    screen.press("Acme");
+    await screen.settle();
+    expect(screen.texts()).toContain(t("askCompany.gone"));
+    server.gone = false;
+    server.over = true;
+    keyboard("keyboardDidShow");
+    ui.dismiss.mockClear();
+    await ask("expensive");
+    expect(ui.dismiss).toHaveBeenCalled();
+    keyboard("keyboardDidHide");
+    expect(screen.texts()).not.toContain(t("askCompany.gone"));
+    expect(screen.button(t("launch.raiseAction"))).toBeDefined();
+  });
+
   it("a pick that fails beside an open keyboard closes it, so the reason is seen", async () => {
     const keyboard = (name: string) => ui.keyboard.get(name)!.forEach(run => run());
     open();

@@ -49,8 +49,9 @@ export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise
     return () => { focused.current = false; };
   }, []));
   // What is said here must be seen, before the next question goes out: the keyboard makes room, on this screen only.
-  const said = problem ?? note;
-  useEffect(() => { if (said && focused.current) Keyboard.dismiss(); }, [said]);
+  useEffect(() => { if ((problem || note) && focused.current) Keyboard.dismiss(); }, [problem, note]);
+  // A note is newer than a list left open: it takes its place.
+  useEffect(() => { if (note) { setProblem(null); setOpen(false); } }, [note]);
   const load = async () => {
     const mine = ++reads.current;
     setList("loading");
