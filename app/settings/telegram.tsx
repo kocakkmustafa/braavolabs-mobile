@@ -1,3 +1,4 @@
+import { useCallback, useRef } from "react";
 import { ScrollView, View } from "react-native";
 import { Redirect } from "expo-router";
 import { BackHeader } from "../../components/BackHeader";
@@ -12,13 +13,15 @@ import { useTheme } from "../../lib/useTheme";
 export default function TelegramScreen() {
   const { colors } = useTheme();
   const generation = useAppStore(s => s.sessionGeneration);
+  const scroll = useRef<ScrollView>(null);
+  const toMessage = useCallback(() => scroll.current?.scrollTo({ y: 0, animated: false }), []);
   if (!telegramChannelEnabled()) return <Redirect href="/settings" />;
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
       <BackHeader title={telegramCopy("title")} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
-        <TelegramPanel key={generation} generation={generation} />
+      <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
+        <TelegramPanel key={generation} generation={generation} onMessage={toMessage} />
       </ScrollView>
     </View>
   );

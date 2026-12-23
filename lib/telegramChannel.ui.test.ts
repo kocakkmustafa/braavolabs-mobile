@@ -321,6 +321,28 @@ describe("jobs", () => {
     expect(screen.texts()).toContain(c("started"));
     expect(screen.texts()).not.toContain("Write the weekly summary");
   });
+  it("brings the answer to a tap into view: it stands above the button", async () => {
+    await signIn();
+    const scrollTo = vi.fn();
+    screen.all().find(n => n.type === "ScrollView")!.props.ref.current = { scrollTo };
+    screen.press(c("review"));
+    await screen.settle();
+    expect(scrollTo).not.toHaveBeenCalled();
+    screen.press(c("confirm"));
+    await screen.settle();
+    expect(screen.texts()).toContain(c("started"));
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 0, animated: false });
+
+    // A read nobody asked for fails: the person may be reading further down.
+    waitingAnswer = async () => reply({ error: "x" }, 500);
+    ui.appState.forEach(cb => cb("active"));
+    await screen.settle();
+    expect(screen.texts()).toContain(c("err.failed"));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    screen.press(c("refresh"));
+    await screen.settle();
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
   it("a cancelled plan sends nothing", async () => {
     await signIn();
     screen.press(c("review"));

@@ -1,5 +1,5 @@
 import { type ComponentRef, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Alert, Keyboard, Platform, ScrollView, Pressable, Text, View } from "react-native";
+import { Alert, Keyboard, ScrollView, Pressable, Text, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import { api, ApiError, OfflineBlockedError, type Pipeline } from "../lib/api";
 import { RUN_COST_CONSENT_PHONE } from "../lib/decisionQueueConfig";
@@ -11,7 +11,7 @@ import { approveOffer, buildOffer, checkApproval, parseQuoteReply, type Offer } 
 import { runCostCopy } from "../lib/runCostConsentCopy";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { acknowledgedRunId, launchBlockKey } from "../lib/templateLaunch";
-import { useAndroidKeyboard } from "../lib/useAndroidKeyboard";
+import { useKeyboardOpen } from "../lib/useKeyboardOpen";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 import { RunCostConsentSheet } from "./RunCostConsentSheet";
@@ -35,7 +35,7 @@ function startable(rows: unknown): Pipeline[] | null {
  * the text is not sent before the last one. The start goes through lib/templateLaunch.ts: a fresh company-scope check
  * before the POST and an acknowledged run after it. The receive path (ShareDraftControl, lib/shareDraft.ts) never imports this.
  */
-export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarted(text: string): void }) {
+export function DraftWorkflowStart({ text, onStarted, onStep }: { text: string; onStarted(text: string): void; /** The person is choosing or starting. */ onStep?(open: boolean): void }) {
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
@@ -53,11 +53,11 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   const mounted = useRef(true);
   // Company names, shown when the list spans more than one: two workflows may share a name.
   const [companies, setCompanies] = useState<Record<string, string>>({});
-  // Android: beside an open keyboard there is little room; the control then scrolls as a whole and gives way to the text box.
-  const keyboard = useAndroidKeyboard();
+  // Beside an open keyboard there is little room; the control then scrolls as a whole and gives way to the text box.
+  const keyboard = useKeyboardOpen();
   const boxRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
-  // A new step starts at its first sentence, not where the list was scrolled to.
-  useEffect(() => { boxRef.current?.scrollTo({ y: 0, animated: false }); }, [stage.kind]);
+  // A new step starts at its first line, not where the list was scrolled to; the screen makes room for it.
+  useEffect(() => { boxRef.current?.scrollTo({ y: 0, animated: false }); onStep?.(stage.kind !== "idle"); }, [stage.kind, onStep]);
   const shownText = useRef(text);
   useLayoutEffect(() => { shownText.current = text; }, [text]);
 
@@ -94,7 +94,7 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
     const token = useAppStore.getState().token;
     if (!token || listing.current || draftStartState(owner.generation).pending || !here(ticket)) return;
     listing.current = true;
-    if (Platform.OS === "android") Keyboard.dismiss(); // Choosing needs the room, not the keys.
+    Keyboard.dismiss(); // Choosing needs the room, not the keys.
     setFeedback(null);
     setStage({ kind: "loading" });
     try {
@@ -216,7 +216,6 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
   };
 
   const link = { minHeight: 44, justifyContent: "center" } as const;
-  const android = Platform.OS === "android";
   const cancel = <Button variant="ghost" onPress={() => setStage({ kind: "idle" })}>{t("common.cancel")}</Button>;
   const pick = (rows: Pipeline[]) => rows.map(row => (
     <Pressable key={row.id} accessibilityRole="button" onPress={() => setStage({ kind: "confirm", row })} style={link}>
@@ -243,24 +242,24 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
       ) : stage.kind === "pick" ? (
         <>
           <Text style={{ color: colors.textSecondary }}>{t("chat.startPick")}</Text>
-          <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled={android} keyboardShouldPersistTaps="handled">
+          <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
             {pick(stage.rows)}
           </ScrollView>
           {cancel}
         </>
       ) : (
-        <>
+        // Beside the keyboard the buttons come first: they stay in view, the sentence scrolls with the control.
+        <View style={{ flexDirection: keyboard ? "column-reverse" : "column", gap: 6 }}>
           <Text style={{ color: colors.textSecondary }}>{t("chat.startConfirm", { name: label(stage.row) })}</Text>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button loading={stage.kind === "starting"} onPress={() => void start(stage.row)}>{t("chat.startNow")}</Button>
             <Button variant="ghost" disabled={stage.kind === "starting"} onPress={() => setStage({ kind: "idle" })}>{t("common.cancel")}</Button>
           </View>
-        </>
+        </View>
       )}
     </>
   );
   const box = { gap: 6, paddingBottom: 8 };
-  if (!android) return <View style={box} testID="draft-workflow-start">{content}</View>;
   // The control is the only part of the composer that may get shorter (app/chat/index.tsx): what does not fit is scrolled to.
   return (
     <ScrollView cssInterop={false} ref={boxRef} testID="draft-workflow-start" keyboardShouldPersistTaps="handled" contentContainerStyle={box}

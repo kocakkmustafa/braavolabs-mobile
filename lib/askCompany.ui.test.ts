@@ -4,11 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // MAL-08: a question for one company, on the real chat screen with the real company and model pickers, api client, store
 // and translations, EXPO_PUBLIC_ASK_COMPANY ON. The server is synthetic but keeps the platform rule: a named company
 // binds the choices and, once its limit is reached, 402 SPEND_STOPPED. Not a device test and no live model.
-const ui = vi.hoisted(() => ({ push: vi.fn(), focus: [] as (() => void)[] }));
+const ui = vi.hoisted(() => ({ push: vi.fn(), focus: [] as (() => void)[], dismiss: vi.fn(), keyboard: new Map<string, Set<() => void>>() }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "Modal", "ActivityIndicator"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: () => {} }, NativeModules: {},
+  Keyboard: { dismiss: ui.dismiss, addListener: (name: string, run: () => void) => {
+    const set = ui.keyboard.get(name) ?? new Set<() => void>();
+    ui.keyboard.set(name, set.add(run));
+    return { remove: () => { set.delete(run); } };
+  } },
   AccessibilityInfo: { isReduceMotionEnabled: async () => true, addEventListener: () => ({ remove: () => {} }) },
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
@@ -137,6 +142,30 @@ describe("Ask for one company", () => {
     await ask("cheap");
     expect(last().body).toEqual({ prompt: "cheap", selection: LOCAL, companyId: "co-1" });
     expect(screen.button(t("launch.raiseAction"))).toBeUndefined();
+  });
+
+  it("beside an open keyboard the list and the notes wait, and come back when it closes", async () => {
+    const keyboard = (name: string) => ui.keyboard.get(name)!.forEach(run => run());
+    open();
+    keyboard("keyboardDidShow");
+    ui.dismiss.mockClear();
+    screen.press(companyButton(t("askCompany.none")));
+    expect(ui.dismiss).toHaveBeenCalledTimes(1);
+    await screen.settle();
+    expect(screen.button("Acme")).toBeUndefined();
+    keyboard("keyboardDidHide");
+    screen.press("Acme");
+    await screen.settle();
+
+    server.over = true;
+    keyboard("keyboardDidShow");
+    ui.dismiss.mockClear();
+    await ask("expensive");
+    expect(ui.dismiss).toHaveBeenCalled();
+    expect(screen.button(t("launch.raiseAction"))).toBeUndefined();
+    keyboard("keyboardDidHide");
+    expect(screen.texts()).toContain(t("askCompany.limitReached", { company: "Acme" }));
+    expect(screen.button(t("launch.raiseAction"))).toBeDefined();
   });
 
   it("another company starts again from the automatic model", async () => {

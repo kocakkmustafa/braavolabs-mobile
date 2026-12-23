@@ -3,7 +3,7 @@ import { DraftStartNotice } from "../../components/DraftStartNotice";
 import { DraftWorkflowStart } from "../../components/DraftWorkflowStart";
 import { useDraftStartState } from "../../lib/draftStart";
 import { announceCommand } from "../../lib/announceCommand";
-import { useAndroidKeyboard } from "../../lib/useAndroidKeyboard";
+import { useKeyboardOpen } from "../../lib/useKeyboardOpen";
 import { useTheme } from "../../lib/useTheme";
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -68,7 +68,9 @@ export default function ChatScreen() {
   const locale = useLocale();
   const [receipt, setReceipt] = useState<{ owner: number; message: ChatMessage; price: string | null } | null>(null);
   const insets = useSafeAreaInsets();
-  const keyboard = useAndroidKeyboard(); // It covers the navigation bar: no room for that bar then.
+  const keyboard = useKeyboardOpen(); // It covers the navigation bar: no room for that bar then.
+  /** The start control is past its first line: beside an open keyboard the choices for a question then make room for it. */
+  const [starts, setStarts] = useState(false);
   useAuthGuard();
   const token = useAppStore((s) => s.token);
   const sessionGeneration = useAppStore((s) => s.sessionGeneration);
@@ -395,6 +397,7 @@ export default function ChatScreen() {
     setSharedDraft(null);
     setDraft(current => current === text ? "" : current);
   }, []);
+  const startOffered = !!token && sharedDraft === sessionGeneration && !!draft.trim() && draft.trim().length <= 4000 && !busy;
   const sendDisabled = busy || starting || convClosing || companyPending || selectionBlocked || !draft.trim() || draft.trim().length > 4000;
 
   return (
@@ -404,6 +407,7 @@ export default function ChatScreen() {
         behavior="padding"
       >
         <ValarHeader trailing={<NowButton />} />
+        <View style={keyboard && starts && startOffered ? { display: "none" } : undefined}>
         {askCompanyEnabled() && token ? (
           <AskCompanyPicker
             key={`company-${sessionGeneration}`} token={token} busy={busy}
@@ -424,6 +428,7 @@ export default function ChatScreen() {
           onCancelLoad={cancelModelOptions}
           onApply={applyModelChoice}
         />
+        </View>
 
         {/* Show the current request policy before the user asks a question. */}
         {offlineMode ? (
@@ -451,8 +456,8 @@ export default function ChatScreen() {
         <ScrollView
           cssInterop={false}
           ref={scrollRef}
-          // Android, open keyboard: the messages give up all their room first, then the start control below; never the text box.
-          style={Platform.OS === "android" ? { flexBasis: 0 } : undefined}
+          // Open keyboard: the messages give up all their room first, then the start control below; never the text box.
+          style={{ flexBasis: 0 }}
           contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 18, gap: 18 }}
           keyboardDismissMode="interactive"
         >
@@ -541,11 +546,11 @@ export default function ChatScreen() {
         </ScrollView>
 
         {/* Composer — pill row (comp 01) */}
-        <View style={{ paddingHorizontal: 14, paddingBottom: keyboard ? 14 : Math.max(insets.bottom, 14), paddingTop: 4, ...(Platform.OS === "android" ? { flexShrink: 1 } : null) }}>
+        <View style={{ paddingHorizontal: 14, paddingBottom: keyboard ? 14 : Math.max(insets.bottom, 14), paddingTop: 4, flexShrink: 1 }}>
           {token && !draft && !busy && <ShareDraftControl key={sessionGeneration} generation={sessionGeneration} apply={importDraft} />}
           {token ? <DraftStartNotice generation={sessionGeneration} /> : null}
-          {token && sharedDraft === sessionGeneration && draft.trim() && draft.trim().length <= 4000 && !busy
-            ? <DraftWorkflowStart key={`start-${sessionGeneration}`} text={draft} onStarted={finishSharedStart} /> : null}
+          {startOffered
+            ? <DraftWorkflowStart key={`start-${sessionGeneration}`} text={draft} onStarted={finishSharedStart} onStep={setStarts} /> : null}
           {draft.trim().length > 4000 ? <Text accessibilityRole="alert" style={{ color: colors.warning, paddingBottom: 8 }}>{t("chat.promptTooLong")}</Text> : null}
           <View
             style={{

@@ -93,7 +93,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
       }
     },
     useCallback: (callback: (...args: any[]) => Promise<void>) => { callbacks.push(callback); return callback; },
-    requestAnimationFrame: vi.fn(), useAndroidKeyboard: () => false,
+    requestAnimationFrame: vi.fn(), useKeyboardOpen: () => false,
     Haptics: { selectionAsync: vi.fn(), notificationAsync: vi.fn(), NotificationFeedbackType: { Warning: "warning" } },
     Platform: { OS: "ios" }, I18nManager: { isRTL: false }, Alert: { alert }, revokePushTokenThenLogout: revokeLogout,
     Linking: { openURL }, openExternalUrl,
