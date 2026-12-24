@@ -1006,6 +1006,7 @@ const messages: Record<string, string> = {
   "approvals.valuesHidden": "I valori di questi campi non sono mostrati qui:",
   "approvals.valuesUnnamed": "Altri valori di input non mostrati qui: {n}",
   "approvals.artifactCut": "Questo testo è più lungo di quanto mostrato qui, quindi non può essere approvato qui. Puoi comunque negarlo e chiedere un testo più breve.",
+  "approvals.artifactChanged": "Il contatto o la sequenza di email è cambiato da quando l’agente ha chiesto, quindi le email non sono mostrate e la richiesta non può essere approvata. Puoi comunque rifiutarla; l’agente potrà chiedere di nuovo.",
   "drafts.tags": "Etichette",
   "drafts.changed": "La bozza è cambiata dopo che ti è stata mostrata. Questa approvazione non è stata registrata e non è stato inviato nulla. Rileggi la bozza.",
   "exact.sign": "carattere invisibile {code}",

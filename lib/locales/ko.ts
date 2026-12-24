@@ -1006,6 +1006,7 @@ const messages: Record<string, string> = {
   "approvals.valuesHidden": "다음 필드의 값은 여기에 표시되지 않습니다:",
   "approvals.valuesUnnamed": "여기에 표시되지 않은 다른 입력값: {n}",
   "approvals.artifactCut": "이 텍스트는 여기에 표시된 것보다 길어서 여기에서 승인할 수 없습니다. 거부하고 더 짧은 텍스트를 요청할 수는 있습니다.",
+  "approvals.artifactChanged": "에이전트가 요청한 뒤 연락처 또는 이메일 시퀀스가 변경되어 이메일이 표시되지 않으며 승인할 수 없습니다. 거부할 수는 있으며, 에이전트가 다시 요청할 수 있습니다.",
   "drafts.tags": "태그",
   "drafts.changed": "표시된 후에 초안이 변경되었습니다. 이 승인은 기록되지 않았고 아무것도 전송되지 않았습니다. 초안을 다시 읽어 주세요.",
   "exact.sign": "보이지 않는 문자 {code}",

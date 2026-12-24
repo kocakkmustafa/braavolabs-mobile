@@ -1009,6 +1009,7 @@ const ja: Record<string, string> = {
   "approvals.valuesHidden": "次の項目の値はここに表示されていません:",
   "approvals.valuesUnnamed": "ここに表示されていないその他の入力値: {n}",
   "approvals.artifactCut": "このテキストはここに表示されている部分より長いため、ここでは承認できません。拒否して、短いテキストを依頼することはできます。",
+  "approvals.artifactChanged": "エージェントが依頼した後に連絡先またはメールシーケンスが変更されたため、メールは表示されず、承認できません。却下することはできます。その後、エージェントが改めて依頼できます。",
   "drafts.tags": "タグ",
   "drafts.changed": "表示された後に下書きが変更されました。この承認は記録されず、何も送信されていません。下書きをもう一度読んでください。",
   "exact.sign": "見えない文字 {code}",

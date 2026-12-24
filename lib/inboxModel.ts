@@ -42,6 +42,8 @@ export interface InboxArtifact {
   source?: "draft" | "action";
   /** The server sent only the beginning. */
   cut?: boolean;
+  /** What the agent asked for does not fit the stored contact or sequence any more. */
+  changed?: boolean;
   /** The input fields of the pending action that are shown here. */
   shows?: string[];
 }
@@ -78,7 +80,7 @@ export function contentCut(a: Pick<Approval, "artifact" | "additionalText" | "ty
   // The agent's own words of a sandbox escape. An older server cut them at 200 without a sign.
   if (cutBehind(additionalText, 2_000) || additionalText?.length === 200) return true;
   if (!artifact || isGuessed(artifact)) return false;
-  return !!artifact.cut || (!artifact.shows && (cutBehind(artifact.body, 8_000) || cutBehind(artifact.title, 300)));
+  return !!artifact.cut || !!artifact.changed || (!artifact.shows && (cutBehind(artifact.body, 8_000) || cutBehind(artifact.title, 300)));
 }
 
 /** The whole question of an agent on the run page: an older server put only its first 2,000 characters into the description. */

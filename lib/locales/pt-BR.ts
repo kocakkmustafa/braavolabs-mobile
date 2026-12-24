@@ -1009,6 +1009,7 @@ const ptBR: Record<string, string> = {
   "approvals.valuesHidden": "Os valores destes campos não são exibidos aqui:",
   "approvals.valuesUnnamed": "Outros valores de entrada não exibidos aqui: {n}",
   "approvals.artifactCut": "Este texto é maior do que o exibido aqui e, por isso, não pode ser aprovado aqui. Você ainda pode negá-lo e pedir um texto mais curto.",
+  "approvals.artifactChanged": "O contato ou a sequência de e-mails mudou desde que o agente perguntou, por isso os e-mails não são exibidos e isto não pode ser aprovado. Você ainda pode rejeitar; o agente poderá perguntar de novo.",
   "drafts.tags": "Etiquetas",
   "drafts.changed": "O rascunho mudou depois de ser mostrado a você. Esta aprovação não foi registrada e nada foi enviado. Leia o rascunho novamente.",
   "exact.sign": "caractere invisível {code}",

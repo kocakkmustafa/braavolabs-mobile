@@ -1006,6 +1006,7 @@ const messages: Record<string, string> = {
   "approvals.valuesHidden": "Nilai bidang berikut tidak ditampilkan di sini:",
   "approvals.valuesUnnamed": "Nilai input lain yang tidak ditampilkan di sini: {n}",
   "approvals.artifactCut": "Teks ini lebih panjang daripada yang ditampilkan di sini, jadi tidak dapat disetujui di sini. Anda tetap dapat menolaknya dan meminta teks yang lebih pendek.",
+  "approvals.artifactChanged": "Kontak atau rangkaian email telah berubah sejak agen bertanya, jadi emailnya tidak ditampilkan dan permintaan ini tidak dapat disetujui. Anda tetap dapat menolaknya; agen dapat bertanya lagi.",
   "drafts.tags": "Tagar",
   "drafts.changed": "Draf berubah setelah ditampilkan kepada Anda. Persetujuan ini tidak dicatat dan tidak ada yang dikirim. Baca drafnya lagi.",
   "exact.sign": "karakter tak terlihat {code}",

@@ -1006,6 +1006,7 @@ const messages: Record<string, string> = {
   "approvals.valuesHidden": "此处未显示以下字段的值：",
   "approvals.valuesUnnamed": "此处未显示的其他输入值：{n}",
   "approvals.artifactCut": "此文本比这里显示的更长，因此无法在此处批准。你仍然可以拒绝，并要求提供更短的文本。",
+  "approvals.artifactChanged": "自智能体提出请求后，联系人或邮件序列已更改，因此不显示邮件，也无法批准。你仍然可以拒绝，智能体随后可以重新请求。",
   "drafts.tags": "标签",
   "drafts.changed": "草稿在向您显示后发生了更改。此次批准未被记录，也没有发送任何内容。请重新阅读草稿。",
   "exact.sign": "不可见字符 {code}",

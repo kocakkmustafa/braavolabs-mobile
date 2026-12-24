@@ -1006,6 +1006,7 @@ const messages: Record<string, string> = {
   "approvals.valuesHidden": "Wartości tych pól nie są tu pokazane:",
   "approvals.valuesUnnamed": "Inne wartości wejściowe, których tu nie pokazano: {n}",
   "approvals.artifactCut": "Ten tekst jest dłuższy niż to, co tu widać, więc nie można go tu zatwierdzić. Nadal możesz odmówić i poprosić o krótszy tekst.",
+  "approvals.artifactChanged": "Kontakt lub sekwencja e-maili zmieniły się od czasu pytania agenta, dlatego e-maile nie są pokazane i nie można tego zatwierdzić. Nadal możesz odmówić; agent może zapytać ponownie.",
   "drafts.tags": "Tagi",
   "drafts.changed": "Wersja robocza zmieniła się po tym, jak została Ci pokazana. To zatwierdzenie nie zostało zapisane i nic nie wysłano. Przeczytaj ją ponownie.",
   "exact.sign": "niewidoczny znak {code}",

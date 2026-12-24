@@ -172,6 +172,30 @@ describe("the Approvals tab", () => {
     expect((await mount({ type: "INPUT" })).card().props.onDecide).toBeUndefined();
   });
 
+  it("sends the no of a question that is cut, and never an answer or a yes to what is cut", async () => {
+    const sent = async (h: any) => {
+      h.calls.length = 0;
+      h.alerts.at(-1)[2].at(-1).onPress();
+      await tick();
+      return h.calls.filter((c: any[]) => c[0] === "post").map((c: any[]) => c.slice(3, 5));
+    };
+    const question = await mount({ type: "INPUT", description: "Which one", descriptionCut: true });
+    question.card().props.onDecide("REJECTED");
+    expect(await sent(question)).toEqual([["REJECTED", undefined]]);
+    const mail = await mount({ artifact: { kind: "email", title: "Hi", body: "Text", source: "action", cut: true } });
+    mail.card().props.onDecide("APPROVED");
+    expect(await sent(mail)).toEqual([]);
+  });
+
+  it("says that the contact or the sequence changed, in its own words, and offers no yes", async () => {
+    const artifact = { kind: "email", title: "s → Lead", body: "asked for news", source: "action", shows: ["contactName"], changed: true };
+    const drawn = card(await mount({ artifact: { ...artifact, cut: true } }));
+    expect(says(drawn, "approvals.artifactChanged")).toBe(true);
+    expect(says(drawn, "approvals.artifactCut")).toBe(false);
+    expect(all(drawn).some(n => n.props?.children === "approvals.approve")).toBe(false);
+    expect(contentCut({ artifact } as never)).toBe(true);
+  });
+
   it("asks for the yes and the no with the name of the action", async () => {
     const h = await mount({ description: "Pay​ 5" });
     for (const [decision, title, body] of [["APPROVED", "approvals.approveTitle", "approvals.approveBody"], ["REJECTED", "approvals.rejectTitle", "approvals.rejectBody"]]) {

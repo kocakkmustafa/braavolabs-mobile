@@ -1026,7 +1026,7 @@ function ApprovalCard({
         {showActions && kind === "decide" && !expired && !externalView && (
           <View style={{ gap: 8 }}>
           {contentCut(approval) ? (
-            <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t("approvals.artifactCut")}</Text>
+            <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t(approval.artifact?.changed ? "approvals.artifactChanged" : "approvals.artifactCut")}</Text>
           ) : null}
           <View style={{ flexDirection: "row", gap: 8 }}>
             {contentCut(approval) ? null : <Button

@@ -1,4 +1,4 @@
-import { normalizeApprovalDetails } from "./inboxModel";
+import { contentCut, normalizeApprovalDetails } from "./inboxModel";
 import { t } from "./i18n";
 import { AppState, Platform } from "react-native";
 import { DECISION_QUEUE_V2 } from "./decisionQueueConfig";
@@ -137,8 +137,11 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
     const original = visible.current.get(id);
     const revision = visit.current;
     const consent = useAppStore.getState().aiConsentAt;
-    const valid = card && original && original.content === JSON.stringify(card) &&
-      approvalCardKind(card) === (note === undefined ? "decide" : "answer") && navigation.isFocused();
+    const kind = card && approvalCardKind(card);
+    // A question that is not here as a whole takes no answer, only a no without a note; no other card that is cut takes a yes.
+    const fits = !!card && (contentCut(card) ? decision === "REJECTED" && note === undefined && (kind === "decide" || kind === "answer")
+      : kind === (note === undefined ? "decide" : "answer"));
+    const valid = fits && original && original.content === JSON.stringify(card) && navigation.isFocused();
     const eligible = () => !!valid && visit.current === revision && navigation.isFocused() &&
       visible.current.get(id) === original && JSON.stringify(card) === original?.content &&
       (note === undefined || (!!consent && useAppStore.getState().aiConsentAt === consent));
