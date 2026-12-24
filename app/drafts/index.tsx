@@ -6,7 +6,8 @@ import { useAppStore } from "../../lib/store";
 import { api, type Draft, type Company } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getDraftPresentation } from "../../lib/presentationLabels";
-import { canDecideDraft, canSendDraft, draftContentPreview, draftDecisionConfirmed } from "../../lib/draftPresentation";
+import { canDecideDraft, canSendDraft, draftContent, draftDecisionConfirmed } from "../../lib/draftPresentation";
+import { brief } from "../../lib/exactText";
 
 import { timeAgo } from "../../lib/timeAgo";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -14,6 +15,7 @@ import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
 import { StatusDot } from "../../components/StatusDot";
 import { EmptyState } from "../../components/EmptyState";
+import { ExactText } from "../../components/ExactText";
 import { Skeleton } from "../../components/Skeleton";
 import { Pill } from "../../components/Pill";
 import { Button } from "../../components/Button";
@@ -200,6 +202,14 @@ function DraftCard({
   const canDecide = canDecideDraft(draft.status, companyStatus);
   const canSend = canSendDraft(draft, companyStatus);
   const presentation = getDraftPresentation(draft.status);
+  const { text: message, rest } = draftContent(draft.content);
+  const parts = [{ text: message, json: false }, { text: rest, json: true }]
+    .flatMap(({ text, json }) => text === null ? [] : [{ text, json, start: brief(text) }]);
+  // What was opened, not that something was: a draft that changed meanwhile is opened again.
+  const whole = JSON.stringify([message, rest]);
+  const [opened, setOpened] = useState<string | null>(null);
+  const read = opened === whole || parts.every(part => part.start.whole);
+  const textStyle = { color: colors.textSecondary, fontSize: 13, lineHeight: 19.5, fontFamily: "Inter_400Regular" } as const;
 
   // Channel pill tone: linkedin/blog → plasma (purple slot), else arc (cyan slot)
   const channelTone: "cyan" | "purple" =
@@ -268,7 +278,10 @@ function DraftCard({
 
       {/* Title */}
       {draft.title && (
-        <Text
+        <ExactText
+          line
+          prose
+          text={draft.title}
           style={{
             color: colors.textPrimary,
             fontSize: 14.5,
@@ -277,37 +290,40 @@ function DraftCard({
             marginBottom: 4,
             letterSpacing: 0,
           }}
-        >
-          {draft.title}
-        </Text>
+        />
       )}
 
-      {/* Preview text with arc left-border */}
+      {/* All that is approved or sent, with arc left-border; a long draft opens in place. */}
       <View
         style={{
           borderLeftWidth: 2,
           borderLeftColor: colors.primary,
           paddingLeft: 11,
           marginBottom: canDecide ? 0 : 2,
+          gap: 8,
         }}
       >
-        <Text
-          numberOfLines={2}
-          style={{
-            color: colors.textSecondary,
-            fontSize: 13,
-            lineHeight: 19.5,
-            fontFamily: "Inter_400Regular",
-          }}
-        >
-          {draftContentPreview(draft.content) ?? t("drafts.previewUnavailable")}
-        </Text>
+        {parts.length === 0 ? <Text style={textStyle}>{t("drafts.previewUnavailable")}</Text> : null}
+        {parts.map(({ text, json, start }) => (
+          <ExactText
+            key={json ? "fields" : "text"}
+            dir={json ? "ltr" : "auto"}
+            prose={!json}
+            text={read || start.whole ? text : `${start.text}…`}
+            style={textStyle}
+          />
+        ))}
       </View>
+      {!read && (
+        <Button variant="ghost" onPress={() => setOpened(whole)} style={{ marginTop: 10 }} fullWidth>
+          {t("drafts.showAll")}
+        </Button>
+      )}
 
       <ReportOutputRow target={`draft:${draft.id}`} />
 
-      {/* Action row — only for pending drafts */}
-        {canDecide && (
+      {/* Action row — only for pending drafts whose whole text is on the screen */}
+        {canDecide && read && (
         <View style={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
           {canSend && (
             <Button

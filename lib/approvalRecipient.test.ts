@@ -188,8 +188,8 @@ const uuid = "e189dfc2-da00-4475-ba9f-34776bcc77e4";
 const pairedId = "p16_" + uuid;
 const recipient = { ...proof, runId: "pr16_" + uuid, approvalId: pairedId };
 const digest = async (text: string) => createHash("sha256").update(text).digest("hex");
-async function review() {
-  const input = { agentRole: "dev", configDigest: "a".repeat(64), gate: "step", name: "review", risk: null, stepIndex: 0, tool: null };
+async function review(name = "review") {
+  const input = { agentRole: "dev", configDigest: "a".repeat(64), gate: "step", name, risk: null, stepIndex: 0, tool: null };
   const toolName = "pipeline.step.review.v1";
   const body = JSON.stringify({ amountUsd: null, input, runId: recipient.runId, tenantId: "t1", toolName, type: "SPEND", v: 1 });
   return { companyId: "c1", pipelineId: "p1", surface: "desktop",
@@ -213,6 +213,19 @@ it("reads the exact change with a private authenticated POST and no legacy looku
   expect(String(url)).toMatch(new RegExp("/approvals/" + pairedId + "/paired/review$"));
   expect(options).toMatchObject({ method: "POST", body: "{}", cache: "no-store", redirect: "error",
     headers: { "X-Braavo-Pairing-Handle": handle } });
+});
+
+it("writes every character that shows nothing as its escape, and checks the change as it was sent", async () => {
+  const name = "a b­cㅤd️e\u{e0041}f‮g";
+  const value = await review(name);
+  reply(recipient);
+  reply(value);
+  reply(recipient);
+  const result = (await change())!;
+  const escaped = ["a", "00a0b", "00adc", "3164d", "fe0fe", "db40", "dc41f", "202eg"].join(String.fromCharCode(92) + "u");
+  expect(result.text).toContain(`"name": "${escaped}"`);
+  expect(JSON.parse(result.text).input).toEqual(value.action.input);
+  expect(result.delivery.actionHash).toBe(value.fields.actionHash);
 });
 
 it("takes the relay session of the review into the delivery and its binding, and no other extra key", async () => {

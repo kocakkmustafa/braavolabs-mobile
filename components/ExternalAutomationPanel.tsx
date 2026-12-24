@@ -3,6 +3,7 @@ import { Platform, Text, TextInput, View } from "react-native";
 import { useNavigation, usePathname, useRouter } from "expo-router";
 import { useApprovalPhone } from "./ApprovalPhone";
 import { Button } from "./Button";
+import { ExactText } from "./ExactText";
 import { useTheme } from "../lib/useTheme";
 import { radii } from "../lib/theme";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
@@ -139,7 +140,7 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
         <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 13, color: colors.textPrimary }}>
           {externalCopy(ACTION_COPY[view.action])}
         </Text>
-        <Text style={{ fontSize: 12, color: colors.textSecondary }} numberOfLines={1}>{view.targetId}</Text>
+        <ExactText dir="ltr" line text={view.targetId} style={{ fontSize: 12, lineHeight: 17, color: colors.textSecondary }} />
         <Text style={{ fontSize: 12.5, color: verdictColor }}>{externalCopy(health.verdict)}</Text>
         {health.basis === "started" ? <Text style={{ fontSize: 12, color: colors.textSecondary }}>{externalCopy("started")}</Text> : null}
         {health.pollError ? <Text style={{ fontSize: 12, color: colors.textSecondary }}>{externalCopy("pollError")}</Text> : null}

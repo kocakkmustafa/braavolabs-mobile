@@ -69,7 +69,7 @@ it("opens history separately and offers a proposal instead of immediate replacem
   history().onPress();
   expect(previous).toHaveBeenCalledOnce();
   const state = { stage: "confirm", content: "Earlier text", action: "RESTORE", confirm, cancel } as const;
-  expect(render(state).some(n => n.props.children === "Earlier text")).toBe(true);
+  expect(render(state).some(n => n.props.text === "Earlier text")).toBe(true);
   expect(buttons(state).map(b => b.children)).toEqual(["memory.restore", "common.cancel"]);
   buttons(state)[1].onPress();
   expect(confirm).not.toHaveBeenCalled();

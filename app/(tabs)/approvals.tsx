@@ -1,13 +1,13 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
 import { approvalAccessDenied, useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
 import { api, type Approval, type JobReceipt } from "../../lib/api";
 import {
-  INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, rejectedHistory, normalizeApprovalDetails, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
+  INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, rejectedHistory, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
   type InboxApprovalGroup, type InboxBucket, type InboxRun,
 } from "../../lib/inboxModel";
 import {
@@ -28,6 +28,7 @@ import {
   type ApprovalExpiry,
 } from "../../lib/decisionQueue";
 import { RunPlace } from "../../components/RunPlace";
+import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { ExactText } from "../../components/ExactText";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
@@ -787,6 +788,7 @@ function ApprovalCard({
         />
 
         {/* WHY — agent/context + time, text-mid 12px */}
+        {company ? <ExactText line text={company} style={{ fontSize: 12, color: colors.textSecondary, marginTop: 3, fontFamily: "Inter_400Regular", lineHeight: 17 }} /> : null}
         <Text
           style={{
             fontSize: 12,
@@ -796,7 +798,6 @@ function ApprovalCard({
             lineHeight: 17,
           }}
         >
-          {company ? `${company} · ` : ""}
           {timeAgo(approval.createdAt)}
         </Text>
 
@@ -877,6 +878,8 @@ function ApprovalCard({
             {/* Subject / title */}
             {approval.artifact.title ? (
               <ExactText
+                line
+                prose
                 text={approval.artifact.title}
                 style={{
                   fontSize: 13,
@@ -896,6 +899,7 @@ function ApprovalCard({
               contentContainerStyle={{ paddingHorizontal: 11, paddingVertical: 9 }}
             >
               <ExactText
+                prose
                 text={approval.artifact.body}
                 style={{
                   fontSize: 12,
@@ -1042,51 +1046,6 @@ function ApprovalCard({
           </View>
         )}
       </View>
-    </View>
-  );
-}
-
-/** Onay ayrıntıları: dört satır; eksik/bilinmeyen değer "Bilinmiyor" (asla boş ya da uydurma). */
-function ApprovalDetailsBlock({ approval }: { approval: Approval }) {
-  const { colors } = useTheme();
-  const t = useT();
-  const d = normalizeApprovalDetails(approval.details);
-  // Büyük yazı ölçeğinde etiket ve değer alt alta (etiket kelime ortasından kırılmasın).
-  const stacked = useWindowDimensions().fontScale > 1.3;
-  const unknown = t("approvals.details.unknown");
-  const rows: Array<[string, string, boolean]> = [
-    [t("approvals.details.risk"), d.risk ? t(`approvals.details.risk.${d.risk}`) : unknown, d.risk === null],
-    [t("approvals.details.permissions"), d.permissions ? d.permissions.join(", ") : unknown, d.permissions === null],
-    [t("approvals.details.dataTransfer"), d.dataTransfer ? d.dataTransfer.join(", ") : unknown, d.dataTransfer === null],
-    [
-      t("approvals.details.reversible"),
-      d.reversible === null ? unknown : d.reversible ? t("approvals.details.yes") : t("approvals.details.no"),
-      d.reversible === null,
-    ],
-  ];
-  return (
-    <View style={{ marginTop: 10, gap: 4 }}>
-      {rows.map(([label, value, isUnknown]) => (
-        <View
-          key={label}
-          accessible
-          accessibilityLabel={`${label}: ${value}`}
-          style={{ flexDirection: stacked ? "column" : "row", gap: stacked ? 0 : 8 }}
-        >
-          <Text style={{ fontSize: 11, color: colors.textFaint, fontFamily: "Inter_400Regular", ...(stacked ? {} : { width: 92 }) }}>{label}</Text>
-          <Text
-            style={{
-              ...(stacked ? {} : { flex: 1 }),
-              fontSize: 12,
-              lineHeight: 17,
-              color: isUnknown ? colors.textFaint : colors.textSecondary,
-              fontFamily: "Inter_400Regular",
-            }}
-          >
-            {value}
-          </Text>
-        </View>
-      ))}
     </View>
   );
 }

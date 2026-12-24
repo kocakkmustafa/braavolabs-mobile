@@ -7,6 +7,7 @@ import { parseGrantReview, splitReview } from "./computerReview";
 import { APPROVAL_FRAMES } from "./decisionQueueConfig";
 import { parsePhoneControl, PHONE_CONTROL_TOOL } from "./phoneControl";
 import { parseSitePermission, SITE_PERMISSION_TOOL } from "./sitePermission";
+import { hidden } from "./visibleText";
 
 type Reads = Parameters<typeof verifyRecipient>[2] & {
   pairedReview(token: string, id: string, handle: string, signal: AbortSignal): Promise<unknown>;
@@ -26,6 +27,10 @@ function canonical(value: unknown, depth = 0): string {
   return "{" + Object.keys(value).sort().map(key =>
     JSON.stringify(key) + ":" + canonical((value as Record<string, unknown>)[key], depth + 1)).join(",") + "}";
 }
+
+/** Every character that shows nothing as its JSON escape. The only line breaks are those between the JSON lines. For display only. */
+const escapeHidden = (json: string) => Array.from(json).map(char => char === "\n" || !hidden(char.codePointAt(0)!) ? char
+  : char.split("").map(unit => "\\u" + unit.charCodeAt(0).toString(16).padStart(4, "0")).join("")).join("");
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 function step(input: unknown) {
@@ -97,14 +102,13 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
       again.companyId !== scope.companyId || f.expiresAtMs <= Date.now()) return null;
   // Only show data from the verified bytes. Escape directional controls and invisible separators.
   const { toolName, amountUsd, input } = JSON.parse(body);
-  const text = JSON.stringify({
+  const text = escapeHidden(JSON.stringify({
     ...(effect ? { executionGrant: true } : site ? { sitePermission: true } : control ? { externalControl: true } : { reviewOnly: true }), snapshot: "At request time", surface: data.surface,
     companyId: scope.companyId, pipelineId: scope.pipelineId, runId: scope.runId,
     approvalId: id, actionId: f.actionId, toolName, amountUsd,
     // Shown in full above the details, with its invisible characters marked.
     input: computer ? splitReview(input).grant : click ? { ...input, windowTitle: undefined } : input,
-  }, null, 2)
-    .replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  }, null, 2));
   return { text, expiresAtMs: f.expiresAtMs, binding, effect, site, click, control, computer: computer && parseGrantReview(splitReview(input).review), fields: Object.freeze({ ...f }) as VerifiedFields,
     relaySessionId: relay ? data.relaySessionId as string : null };
 }

@@ -2,23 +2,37 @@ import { describe, expect, it } from "vitest";
 import {
   canDecideDraft,
   canSendDraft,
-  draftContentPreview,
+  draftContent,
   draftDecisionConfirmed,
   isOutboundEmailUiEnabled,
   OUTBOUND_EMAIL_UI_ENABLED,
 } from "./draftPresentation";
 
 describe("production Draft JSON presentation", () => {
-  it("shows the body and valid hashtags from a Prisma JSON object", () => {
-    expect(draftContentPreview({ body: "Launch note", hashtags: ["#brand", "news", "#brand", 7, "two words"] }))
-      .toBe("Launch note\n#brand #news");
+  it("shows the body and every hashtag, however many and as they are stored", () => {
+    const hashtags = Array.from({ length: 12 }, (_, i) => `#tag${i % 11}`);
+    expect(draftContent({ body: "Launch note ", hashtags })).toEqual({ text: `Launch note \n${hashtags.join(" ")}`, rest: null });
   });
 
-  it("accepts legacy text and never stringifies arbitrary objects or arrays", () => {
-    expect(draftContentPreview("  Legacy draft  ")).toBe("Legacy draft");
-    expect(draftContentPreview({ body: { private: "value" }, hashtags: [null, {}] })).toBeNull();
-    expect(draftContentPreview(["untrusted"])).toBeNull();
-    expect(draftContentPreview({ to: "private@example.invalid", subject: "Private" })).toBeNull();
+  it("leaves out nothing: tags that do not read as tags, other fields and other shapes are exact JSON", () => {
+    const hashtags = ["#brand", "news", "#brand", 7, "two words"];
+    const mixed = draftContent({ body: "Launch note", hashtags });
+    expect(mixed.text).toBe("Launch note");
+    expect(JSON.parse(mixed.rest!)).toEqual({ hashtags });
+    const mail = { to: "someone@example.invalid", subject: "Hello", body: "Text", cta: { url: "https://example.invalid" } };
+    expect(draftContent(mail).text).toBe("Text");
+    expect(JSON.parse(draftContent(mail).rest!)).toEqual({ to: mail.to, subject: mail.subject, cta: mail.cta });
+    expect(mail.body).toBe("Text"); // the draft itself is untouched
+    for (const odd of [{ body: { private: "value" }, hashtags: [null, {}] }, ["untrusted"], 7, false, "", { body: "" }]) {
+      const { text, rest } = draftContent(odd);
+      expect(text).toBeNull();
+      expect(JSON.parse(rest!)).toEqual(odd);
+    }
+  });
+
+  it("keeps legacy text sign for sign and says when there is nothing", () => {
+    expect(draftContent("  Legacy draft  ")).toEqual({ text: "  Legacy draft  ", rest: null });
+    for (const none of [null, undefined, {}]) expect(draftContent(none)).toEqual({ text: null, rest: null });
   });
 
   it("enables only pending actions in active workspaces", () => {

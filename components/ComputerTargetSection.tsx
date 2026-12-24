@@ -25,7 +25,7 @@ export function ComputerTargetSection({ target, disabled }: { target: ComputerTa
         <View style={{ gap: 6, marginBottom: 12 }}>
           <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 13 }}>{t("codeTask.workTitle")}</Text>
           {/* Whole, never cut: this is what the start agrees to. React Native swaps left and right in a right-to-left layout. */}
-          <ExactText dir="ltr" text={work.text} style={{ textAlign: I18nManager.isRTL ? "right" : "left", color: colors.textSecondary, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 12, lineHeight: 18 }} />
+          <ExactText dir="ltr" strict text={work.text} style={{ textAlign: I18nManager.isRTL ? "right" : "left", color: colors.textSecondary, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 12, lineHeight: 18 }} />
         </View>
       ) : null}
       <CodeTaskPicker computers={computers} choice={choice} onChange={setChoice} disabled={disabled} />
