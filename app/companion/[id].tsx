@@ -505,7 +505,12 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         const answer = sending ? await send(sending) : joined?.ran ? joined.result : null;
         if (answer?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
       },
-      onView: view => { if (mine() && channel.current) setLink({ view, companion: channel.current }); },
+      onView: view => {
+        if (!mine() || !channel.current) return;
+        // A Yes under the computer's old key may never have been read there: its question can be answered again.
+        if (view.step === "renewed") setDecidedActionIds(new Set());
+        setLink({ view, companion: channel.current });
+      },
       onEvents: opened => {
         if (!mine()) return; // a retired session has closed its channel
         currentEvents.current = mergeSessionEvents(currentEvents.current, opened);

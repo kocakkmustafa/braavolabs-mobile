@@ -1980,6 +1980,32 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
     stop();
   });
 
+  it("a Yes that met a new key of the computer can be given again", async () => {
+    const { phone, computer, tick, card, stop } = await sealedScreen();
+    await tick();
+    await (await card()).props.companion.allow();
+    await settle();
+    await computer.allow(phone.key);
+    await computer.ask("act-1", "Run it?");
+    let tree = await tick();
+    const row = () => tree.find(n => n.type === "EventRow" && n.props.event.actionId === "act-1")!;
+    // The key changed after this phone's last look: the sealed half no longer opens there.
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 25 * 60 * 60_000);
+    await computer.host.refresh();
+    now.mockRestore();
+    await row().props.onDecide("act-1", true);
+    expect(computer.acted).toEqual([]);
+    tree = await tick();
+    expect((await card()).props.view.step).toBe("renewed");
+    await (await card()).props.companion.retry();
+    await settle();
+    tree = await tick();
+    expect((await card()).props.view.step).toBe("open");
+    await row().props.onDecide("act-1", true);
+    expect(computer.acted).toEqual([{ type: "approve", actionId: "act-1" }]);
+    stop();
+  });
+
   it("a question whose text did not come sealed can only be denied, and Stop needs no sealed channel", async () => {
     const { f, computer, tick, stop } = await sealedScreen();
     computer.push({ type: "approval-request", actionId: "act-9", kind: "shell.exec", dialogText: "Sealed approval: open it on your paired device" });
