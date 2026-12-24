@@ -37,9 +37,10 @@ const shownText = (message: string) => visible(message).map(piece => piece.text)
 /**
  * AJS-10: link a Telegram chat, and answer here what was asked for there. Seeing and ending the
  * link needs the sign-in only; a code, the waiting messages and every yes also need the live
- * phone session (password, five minutes).
+ * phone session (password, five minutes). `onMessage`: a message now stands at the top of the
+ * panel; the buttons it answers may be far below it, so the screen brings it into view.
  */
-export function TelegramPanel({ generation }: { generation: number }) {
+export function TelegramPanel({ generation, onMessage }: { generation: number; onMessage?: () => void }) {
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
@@ -62,8 +63,10 @@ export function TelegramPanel({ generation }: { generation: number }) {
 
   const faultText = (fault: TelegramFault) => fault === "blocked" ? t("chat.errOfflineBlocked") : telegramCopy(`err.${fault}`);
   const outcomeText = outcome && (outcome.fault ? faultText(outcome.fault) : telegramCopy("started"));
-  const say = (text: string, error = false, reading = false) => {
+  const say = (text: string, error = false, reading = false, quiet = false) => {
     setNotice({ text, error, reading });
+    // Not asked for by a tap: the person may be reading further down.
+    if (!quiet) onMessage?.();
     // Android reads the live region below.
     if (Platform.OS === "ios") announceCommand(text);
   };
@@ -82,7 +85,7 @@ export function TelegramPanel({ generation }: { generation: number }) {
       if (current()) done(value);
     } catch (e) {
       if (current()) {
-        say(faultText(e instanceof TelegramError ? e.code : "failed"), true, reading);
+        say(faultText(e instanceof TelegramError ? e.code : "failed"), true, reading, quiet);
         failed?.();
       }
     } finally {
@@ -127,6 +130,8 @@ export function TelegramPanel({ generation }: { generation: number }) {
   refreshRef.current = () => { if (focused.current) refresh(true); };
   useFocusEffect(useCallback(() => {
     focused.current = true;
+    // It came while the person was away, and the screen may still stand further down.
+    if (readOutcome()) onMessage?.();
     refreshRef.current();
     const sub = AppState.addEventListener("change", state => {
       // The code links a chat to this account: not in an app-switcher picture. Coming back from Telegram reads again.
@@ -163,6 +168,7 @@ export function TelegramPanel({ generation }: { generation: number }) {
     heard.current = outcome;
     if (!outcomeText || !focused.current) return;
     if (Platform.OS === "ios") announceCommand(outcomeText);
+    onMessage?.();
     setShown(null);
     refreshRef.current();
   }, [outcome]);

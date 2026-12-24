@@ -7,9 +7,8 @@ import { useTheme } from "../lib/useTheme";
 
 /**
  * KOD-02 b: whether a launched code task was observed on the computer the person chose. Render it only from a fresh run
- * read. `live` must be the run screen's `computerUntil > Date.now()` (the lease of the computer observation, at most
- * 15 s), not its 60 s `fresh` window. The server, another computer or an unproven one is a warning.
- * Not mounted yet: no launch can name a computer (docs/code-task-dispatch.md).
+ * read. `live` must be the run screen's `hostComputerUntil > Date.now()` (the lease of the computer observation, at most
+ * 15 s, with or without RUN_LOCATION), not its 60 s window. The server, another computer or an unproven one is a warning.
  */
 export function CodeTaskMachineLine({ run, targetId, runId, live }: { run: RunDetail | null | undefined; targetId: string; runId: string; live: boolean }) {
   const { colors } = useTheme();

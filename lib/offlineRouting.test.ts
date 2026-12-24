@@ -122,6 +122,18 @@ describe("SOH-09 d digest setter", () => {
   });
 });
 
+describe("KOD-02 a run for a chosen computer", () => {
+  const id = "11111111-2222-4333-8444-aaaaaaaaaaaa";
+  it("starts on the server like every run; a computer's name generates nothing", () => {
+    expect(classifyPath("/pipelines/p1/run-on-computer", "POST", true)).toBe("server-run");
+    expect(classifyPath(`/executor/v1/computers/${id}`, "PATCH", true)).toBe("infra");
+  });
+  it("matches only these routes and methods", () => {
+    for (const m of ["POST", "PUT"]) expect(classifyPath(`/executor/v1/computers/${id}`, m, true)).toBe("unknown-write");
+    for (const p of ["/executor/v1/computers", `/executor/v1/computers/${id}/x`, "/executor/v1/computers/.."]) expect(classifyPath(p, "PATCH", true)).toBe("unknown-write");
+  });
+});
+
 describe("MAL-08 limit and agent settings of a company", () => {
   it("generate nothing, so they are sent with AI requests blocked", () => {
     expect(classifyPath("/companies/c1/budget", "PATCH", true)).toBe("infra");
