@@ -24,7 +24,7 @@ export async function loadModelsPerApp(token: string, phonesOnly = false): Promi
       phonesOnly ? { grants: [] } : apiFetch<unknown>("/media/caller-grants", { token }),
     ]);
     return {
-      installations: rows(apps, "installations").map(r => ({ applicationId: text(r.applicationId), enrolledAt: text(r.enrolledAt), name: maybe(r.name),
+      installations: rows(apps, "installations").map((r): AppInstallation => ({ applicationId: text(r.applicationId), enrolledAt: text(r.enrolledAt), name: maybe(r.name),
         app: r.app === "desktop" || r.app === "cli" || r.app === "phone" ? r.app : null }))
         .filter(i => !phonesOnly || i.applicationId.startsWith("phone:")),
       grants: rows(grants, "grants").map(r => ({ id: text(r.id), userId: text(r.userId), applicationId: text(r.applicationId), provider: text(r.provider),
