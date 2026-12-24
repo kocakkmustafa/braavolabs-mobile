@@ -80,7 +80,8 @@ export async function confirmRunCost(askCost: AskCost, request: QuoteRequest): P
  * more; null for any other refusal, which keeps its usual text. The new limit is shown on the person's next start.
  */
 export async function refusedCostText(e: unknown, approved: RunCostQuote, request: QuoteRequest): Promise<string | null> {
-  if (!(e instanceof ApiError) || (e.status !== 409 && e.status !== 400)) return null;
+  // Only a refusal of the consent itself: the id of a quote also moves with time, so any other refusal would read as "changed".
+  if (!(e instanceof ApiError) || !e.code?.startsWith("cost-consent-")) return null;
   const verdict = limitChanged(approved, await readQuote(request).catch(() => null));
   return verdict === "same" ? null : runCostCopy(verdict);
 }

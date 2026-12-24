@@ -9,9 +9,9 @@ Flow: read the quote -> show it -> the person presses "Approve and run" -> one s
 - Unbounded: no limit known. Shown as "Unknown", never as a dollar figure or zero; consent carries `null`.
 - A verified `0.000000` is a real zero limit and differs from unknown.
 - A malformed or inconsistent quote is refused ("cannot be read"); no run starts.
-- The approval must equal the offer shown. It expires 120 s after the offer was shown or at the server's `quote.validUntil`, whichever comes first. Without `validUntil` only the 120 s apply; a malformed one makes the whole quote unreadable. `validUntil` is compared with the phone's own clock: a clock that runs far ahead makes every offer expired.
+- The approval must equal the offer shown. It expires 120 s after the offer was shown, counted on the phone. `quote.validUntil` is never compared with the phone's clock, which may be wrong; a malformed one makes the whole quote unreadable, and a quote that ran out on the server is refused there.
 - Leaving closes the sheet and counts as "not approved": blur (another screen or tab), sign-out, another account, unmount. The waiting start ends and its lock is released; a press that arrives later, or belongs to an earlier sheet, does nothing. A rotated access token is not leaving.
-- A refused start is never resent. On the workflow screen and the workflows tab a 409/400 reads the quote again; if it moved the person sees "limit changed" and starts again. The draft start shows the general error text instead.
+- A refused start is never resent. On the workflow screen and the workflows tab a refused consent (`cost-consent-*`) reads the quote again; if it moved the person sees "limit changed" and starts again. The draft start shows the general error text instead.
 - If the server flag is OFF the quote says `consentRequired: false`; the phone still shows the offer, and the server ignores the consent.
 - Phone flag OFF, server flag ON: the 409 `cost-consent-required` reads "This version of the app cannot confirm the cost limit yet. Nothing was started." on all three starts, not the company conflict.
 

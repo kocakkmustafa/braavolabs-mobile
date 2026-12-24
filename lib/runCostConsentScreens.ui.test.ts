@@ -302,8 +302,8 @@ describe.each(rereading)("a refused start, flag ON: %s", name => {
     expect(to("run")).toHaveLength(1);
   });
 
-  it("another conflict with the same limit keeps the company text", async () => {
-    server.run = () => reply({ error: "conflict" }, 409);
+  it.each(["a", "b"])("another conflict keeps the company text, also when the quote id moved with time (%s)", async id => {
+    server.run = () => { server.quote = () => reply({ quote: quote({ quoteId: quoteId(id) }), consentRequired: true }); return reply({ error: "conflict" }, 409); };
     const caller = await mount(name);
     await caller.tap();
     await approve();
