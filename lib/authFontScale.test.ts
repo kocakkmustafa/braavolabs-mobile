@@ -100,7 +100,7 @@ function fixture(name: Name, os: OS = "android", initial: unknown[] = [], code =
   });
   const dimensions = vi.fn(() => ({ width: 390, height: 844, scale: 3, fontScale }));
   const render = runInNewContext(`${code}\n${name};`, {
-    exports: {}, element, Fragment: "Fragment", Platform: { OS: os },
+    exports: {}, element, Fragment: "Fragment", I18nManager: { isRTL: false }, Platform: { OS: os },
     useRevealAboveKeyboard: () => ({ section: {} }), useWindowDimensions: dimensions, useTheme: () => ({ colors }), useT: () => t,
     useState: (value: unknown) => {
       const slot = cursor++;

@@ -179,7 +179,7 @@ it.each(["stalled", "changed"])("clears paired data on %s renewal", async fault 
     render();
     const leave = ui.focus();
     await Promise.resolve();
-    expect(render().props.children).toBe("verified change");
+    expect(render().props.children).toBe("\u200everified change");
     expect(ui.read).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(fault === "changed" ? 5000 : 10000);
     expect(render().props.children).toBe("common.linkFailed");
@@ -250,7 +250,7 @@ it("shows what the computer will do above the details, says what a yes means, an
     await Promise.resolve();
     const [review, details] = render().props.children;
     expect(review.props).toEqual({ review: computer });
-    expect(details.props.children).toBe("details");
+    expect(details.props.children).toBe("\u200edetails");
     const [notice, approve] = render(1).props.children;
     expect(notice.props.children).toContain("your computer does exactly this, once");
     await approve.props.onPress();
@@ -276,7 +276,7 @@ it("takes no yes to a click before its picture is on the screen, and always a no
       const [question, details] = render().props.children;
       expect(question.type).toBe("ComputerClick");
       expect(question.props.click).toBe(click);
-      expect(details.props.children).toBe("details");
+      expect(details.props.children).toBe("\u200edetails");
       let [notice, approve, reject] = render(1).props.children;
       expect(notice.props.children).toContain("only for this place");
       expect(approve.props.disabled).toBe(true);

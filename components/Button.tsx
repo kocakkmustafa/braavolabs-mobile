@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { ActivityIndicator, Platform, Pressable, Text, View, ViewStyle, useWindowDimensions } from "react-native";
+import { ActivityIndicator, I18nManager, Platform, Pressable, Text, View, ViewStyle, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
 import { useTheme } from "../lib/useTheme";
@@ -42,6 +42,9 @@ export function Button({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     onPress?.();
   };
+  // Android measures an Arabic label a hair narrower than it draws it and breaks it in two although there is room: letters
+  // that join take no letter spacing, and a space at the end is measured but never moves a word to the next line.
+  const joined = Platform.OS === "android" && I18nManager.isRTL;
   const resolvedLabel =
     accessibilityLabel ?? (typeof children === "string" ? children : undefined);
 
@@ -89,12 +92,12 @@ export function Button({
                 fontWeight: "600",
                 fontSize: 14,
                 fontFamily: "Inter_600SemiBold",
-                letterSpacing: -0.1,
+                letterSpacing: joined ? 0 : -0.1,
                 flexShrink: 1,
                 textAlign: "center",
               }}
             >
-              {children}
+              {joined && typeof children === "string" ? `${children} ` : children}
             </Text>
             {iconRight && <Icon name={iconRight} size={18} color={tone} />}
           </>

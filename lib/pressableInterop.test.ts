@@ -120,7 +120,7 @@ function renderButton(mode: ColorMode, props: Props = {}) {
     Pressable: "Pressable", View: "View", Text: "Text", Icon: "Icon", ActivityIndicator: "ActivityIndicator",
     useTheme: () => ({ colors: getPalette(mode) }),
     useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
-    Platform: { OS: "android" },
+    I18nManager: { isRTL: false }, Platform: { OS: "android" },
     Haptics: { impactAsync, ImpactFeedbackStyle: { Light: "light" } },
   }) as (props: Props) => Element;
   const tree = render({ children: "Giriş yap", onPress, ...props });
@@ -221,7 +221,7 @@ it("keeps caller style precedence and custom accessibility text", () => {
 it.each(["idle", "pressed", "loading"])("actual ProviderButton preserves %s paint and geometry", state => {
   const { element } = runtime();
   const render = runInNewContext(`${providerCode}\nProviderButton;`, {
-    element, Fragment: "Fragment", StyleSheet: { create: (styles: unknown) => styles }, Platform: { OS: "android" },
+    element, Fragment: "Fragment", StyleSheet: { create: (styles: unknown) => styles }, I18nManager: { isRTL: false }, Platform: { OS: "android" },
     Pressable: "Pressable", View: "View", Text: "Text", ActivityIndicator: "ActivityIndicator",
   }) as (props: Props) => Element;
   const tree = render({ label: "Continue", background: "#1f2328", textColor: "#fff", loading: state === "loading", onPress: vi.fn(), icon: "icon" });

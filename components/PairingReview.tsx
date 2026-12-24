@@ -5,6 +5,7 @@ import { createPairingScan, PAIRING_SCAN, type ScanStage } from "../lib/pairingS
 import { useAppStore, getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { PAIRING_INTAKE, pairingIntake } from "../lib/pairingIntake";
 import { reviewPairing, type ReviewState } from "../lib/pairingReview";
+import { drawnLines } from "../lib/bidi";
 import { useTheme } from "../lib/useTheme";
 import { useT } from "../lib/i18n";
 import { approvalPhone, useApprovalPhone } from "./ApprovalPhone";
@@ -165,7 +166,7 @@ export function PairingReview({ phone }: { phone: NativePhone }) {
       )}
       {view.fingerprint && (
         <Text style={{ color: colors.textPrimary, writingDirection: "ltr", textAlign: "left" }}>
-          {view.fingerprint.match(/.{4}/g)?.join(" ")}
+          {drawnLines(view.fingerprint.match(/.{4}/g)?.join(" ") ?? "")}
         </Text>
       )}
       <Button variant="ghost" onPress={view.cancel}>{view.phase === "compare" || view.phase === "checking" ? t("pair.close") : t("common.cancel")}</Button>

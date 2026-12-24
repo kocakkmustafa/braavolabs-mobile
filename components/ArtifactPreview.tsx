@@ -6,6 +6,7 @@ import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import { remaining, verifyPreview, type Card, type ReviewSource } from "../lib/artifactPreview";
 import { draftReviewCopy } from "../lib/draftReviewCopy";
+import { drawnLines } from "../lib/bidi";
 import { reordered, visible } from "../lib/visibleText";
 import { computerReviewCopy } from "../lib/computerReviewCopy";
 import { openArtifact, type ArtifactGrant } from "../lib/artifactDecision";
@@ -64,9 +65,9 @@ export function ArtifactPreview({ card, ...answering }: { card: Card } & Answeri
       <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontWeight: "600" }}>
         {preview.kind} · {t("approvals.previewOnly")}
       </Text>
-      <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{preview.revision}</Text>
+      <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{drawnLines(preview.revision)}</Text>
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>SHA-256 {preview.digest}</Text>
-      <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{preview.text}</Text>
+      <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{drawnLines(preview.text, "auto")}</Text>
     </View>
   );
 }
@@ -140,9 +141,9 @@ function SignedReview({ grant, card, onSending, onAnswer, onUnavailable }: { gra
   return (
     <View style={{ gap: 8, marginTop: 12 }}>
       <Text accessibilityRole="header" style={{ color: colors.textPrimary }}>{draftReviewCopy(preview.kind === "PLAN" ? "plan" : "spec")}</Text>
-      <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{preview.revision}</Text>
+      <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{drawnLines(preview.revision)}</Text>
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>SHA-256 {preview.digest}</Text>
-      <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{shown(preview.text)}</Text>
+      <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{drawnLines(shown(preview.text), "auto")}</Text>
       {reordered(preview.text) && <>
         <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{computerReviewCopy("order")}</Text>
         <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24, writingDirection: "ltr" }}>{inOrder(preview.text)}</Text>
