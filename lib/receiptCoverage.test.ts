@@ -46,7 +46,7 @@ describe("run receipts on the phone (MAL-03, GOZ-04)", () => {
     expect(read()).toEqual([
       "Covered · nothing outside the receipts on this run",
       "Matched · receipts equal the recorded cost, agent by agent",
-      "• a · settled USD 0.000047 · recorded USD 0.000047",
+      "• a · settled USD\u00a00.000047 · recorded USD\u00a00.000047",
       "Model by model: matched",
     ]);
   });
@@ -55,17 +55,17 @@ describe("run receipts on the phone (MAL-03, GOZ-04)", () => {
     const tool = read({ coverage: uncovered, match: differs(), causes: causes({ status: "expected", toolMicroUsd: "10",
       agents: [{ agentId: "a", models: [model("m", "47", "47")], otherMicroUsd: "10" }] }) });
     expect(tool).toContain("Explained · the difference is paid tools or calls without a known price");
-    expect(tool).toContain("  Paid tools, no receipt expected: USD 0.000010");
+    expect(tool).toContain("  Paid tools, no receipt expected: USD\u00a00.000010");
     expect(tool.join("\n")).not.toMatch(/Covered|Matched|Not explained/);
     const gap = read({ coverage: coverage({ covered: false, outsideMicroUsd: "10" }), match: differs(), causes: causes({
       status: "unexplained", unexplainedMicroUsd: "10", modelStatus: "differs",
       agents: [{ agentId: "a", models: [model("m", "40", "57", "17"), model("n", "7", "0", "0", "7")], otherMicroUsd: "3" }],
       manager: { agentId: "a", ownMicroUsd: "40", runLevelMicroUsd: "57" } }) });
     expect(gap).toEqual(expect.arrayContaining([
-      "Not explained by any record: USD 0.000010", "Model by model: differs",
-      "• a / m · settled USD 0.000040 · recorded USD 0.000057", "    recorded beyond receipts: USD 0.000017",
-      "    receipts beyond recorded: USD 0.000007", "• a · recorded without a model: USD 0.000003",
-      "Manager · own calls USD 0.000040 · run cost outside the workers USD 0.000057",
+      "Not explained by any record: USD\u00a00.000010", "Model by model: differs",
+      "• a / m · settled USD\u00a00.000040 · recorded USD\u00a00.000057", "    recorded beyond receipts: USD\u00a00.000017",
+      "    receipts beyond recorded: USD\u00a00.000007", "• a · recorded without a model: USD\u00a00.000003",
+      "Manager · own calls USD\u00a00.000040 · run cost outside the workers USD\u00a00.000057",
     ]));
   });
 
@@ -181,7 +181,7 @@ describe("run receipts on the phone (MAL-03, GOZ-04)", () => {
   it("says a gap together with its agent, and isolates names and amounts in Arabic", () => {
     const show = () => mountScreen(() => createElement(RunReceipts, { runId: "r1", detail: { id: "r1", receiptUsage: usage({ coverage: uncovered, match: differs() }) } }))
       .all().filter(n => n.type === "Text");
-    expect(show().map(n => n.children.join(""))).toContain("• a · settled USD 0.000047 · recorded USD 0.000057\n    recorded beyond receipts: USD 0.000010");
+    expect(show().map(n => n.children.join(""))).toContain("• a · settled USD\u00a00.000047 · recorded USD\u00a00.000057\n    recorded beyond receipts: USD\u00a00.000010");
     setLocale("ar", { persist: false });
     expect(show().every(n => n.props.style.writingDirection === "rtl")).toBe(true);
     const side = () => [...new Set(show().map(n => n.props.style.textAlign))];
@@ -195,7 +195,7 @@ describe("run receipts on the phone (MAL-03, GOZ-04)", () => {
       expect(side()).toEqual(["right"]);
       setLocale("ar", { persist: false });
     } finally { layout.isRTL = false; }
-    expect(show().map(n => n.children.join("")).join("\n")).toContain("\u2068USD 0.000010\u2069");
+    expect(show().map(n => n.children.join("")).join("\n")).toContain("\u2068USD\u00a00.000010\u2069");
   });
 
   it("says not known for a run from before the per-model record", () => {
@@ -223,7 +223,7 @@ describe("run receipts on the phone (MAL-03, GOZ-04)", () => {
         .map(n => n.children.join(""));
       const all = texts.join("\n");
       expect(texts[0]).toBe(t("receipt.title"));
-      expect(all).toContain("USD 0.000010");
+      expect(all).toContain("USD\u00a00.000010");
       expect(all).not.toMatch(/receipt\.|\{\w+\}/);
       seen.add(all);
     }

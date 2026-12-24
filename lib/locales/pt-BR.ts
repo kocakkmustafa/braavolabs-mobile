@@ -1078,6 +1078,7 @@ const ptBR: Record<string, string> = {
   "relayChat.notSent": "Não enviada. Toque para editar e enviar novamente.",
   "relayChat.sendFailed": "Não foi possível enviar",
   "relayChat.stopFailed": "Não foi possível parar",
+  "relayChat.stopUnknown": "Não se sabe se o trabalho no seu computador parou. Em uma versão mais antiga da linha de comando Braavo, Parar não encerra uma rotina. Verifique no seu computador.",
   "relayChat.ended": "Este chat foi encerrado. Inicie o daemon no seu computador novamente para continuar.",
   "relayChat.reconnecting": "Conexão perdida. Tentando novamente…",
   "relayChat.chatBadge": "Chat",

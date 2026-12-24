@@ -704,7 +704,7 @@ function localizeMockEvent(e: SessionEvent): SessionEvent {
   const tr = getLocale() === "tr";
   if (e.type === "panel-snapshot") return mockPanelSnapshot(e.seq, tr);
   if (e.type === "audit" && e.summary === "{finding}") {
-    return { ...e, summary: tr ? "Pazar Analisti: 1 değişiklik: Pro plan fiyatı 19 → 24 USD" : "Market Analyst: 1 change: Pro plan price 19 → 24 USD" };
+    return { ...e, summary: tr ? "Pazar Analisti: 1 değişiklik: Pro plan fiyatı 19 → 24\u00a0USD" : "Market Analyst: 1 change: Pro plan price 19 → 24\u00a0USD" };
   }
   return e;
 }

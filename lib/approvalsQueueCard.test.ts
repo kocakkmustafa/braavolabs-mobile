@@ -49,6 +49,13 @@ describe("ApprovalCard draws the right controls per kind", () => {
     expect(input(drawn)).toBeUndefined();
   });
 
+  it("draws the reason, the title and the body as exact text: own direction per line, foreign signs marked", async () => {
+    const h = await mountWith("HANDOFF");
+    h.row.artifact = { title: "(1)", body: "{\n(2)\u202e\n}", kind: "message" };
+    const exact = drawCard(h).filter((n) => typeof n.type === "function" && typeof n.props?.text === "string").map((n) => n.props.text);
+    expect(exact).toEqual(["Which region should I deploy to?", "(1)", "{\n(2)\u202e\n}"]);
+  });
+
   it("INPUT: a text field and Send answer + Open details; no Approve, no Deny", async () => {
     const drawn = drawCard(await mountWith("INPUT"));
     expect(input(drawn)).toBeDefined();

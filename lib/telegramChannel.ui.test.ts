@@ -44,6 +44,8 @@ import { telegramCopy, TELEGRAM_COPY_FOR_TESTS, type TelegramCopyKey } from "./t
 
 const c = (key: TelegramCopyKey) => telegramCopy(key);
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
+/** A drawn line starts with a left-to-right mark; what is sent and hashed does not. */
+const LRM = "\u200e", MESSAGE = `${LRM}Write the weekly summary`;
 const planHash = "v1:" + "a".repeat(64);
 const card = (over: object = {}) => ({
   title: "Weekly summary", goal: "Write the summary", sources: [], steps: [{ title: "Collect", needsApproval: false, risk: "low" }],
@@ -172,7 +174,7 @@ describe("when a part fails or comes late", () => {
     await screen.settle();
     expect(screen.texts()).toEqual(expect.arrayContaining([c("ended"), c("notLinked")]));
     expect(screen.texts()).not.toContain(c("err.failed"));
-    expect(screen.texts()).not.toContain("Write the weekly summary");
+    expect(screen.texts()).not.toContain(MESSAGE);
   });
   it("a link that was read stays when the waiting list fails", async () => {
     linked = true;
@@ -199,7 +201,7 @@ describe("when a part fails or comes late", () => {
     readAnswer = null;
     free();
     await screen.settle();
-    expect(screen.texts()).toContain("Write the weekly summary");
+    expect(screen.texts()).toContain(MESSAGE);
   });
   it.each([[true, "started"], [false, "err.unconfirmed"]] as const)("the answer to a yes is kept for a person who left the screen (started: %s)", async (ok, text) => {
     let answer = (_: unknown) => {};
@@ -232,7 +234,7 @@ describe("when a part fails or comes late", () => {
     answer(reply({ status: "STARTED" }, 201));
     await screen.settle();
     expect(screen.texts()).not.toContain(c("started"));
-    expect(screen.texts()).not.toContain("Write the weekly summary");
+    expect(screen.texts()).not.toContain(MESSAGE);
   });
   it("blocked AI requests: the link can be ended and the list read, a plan is refused with its reason", async () => {
     linked = true;
@@ -307,19 +309,19 @@ describe("after the second review", () => {
 describe("jobs", () => {
   it("starts only after the plan was shown and confirmed, bound to that message and plan", async () => {
     await signIn();
-    expect(screen.texts()).toContain("Write the weekly summary");
+    expect(screen.texts()).toContain(MESSAGE);
     expect(screen.button(c("confirm"))).toBeUndefined();
     screen.press(c("review"));
     await screen.settle();
     expect(sent("/jobs/plan")[0].body).toEqual({ message: "Write the weekly summary", workspaceId: "co-1" });
-    expect(screen.texts()).toEqual(expect.arrayContaining(["Weekly summary", "1. Collect", "Estimated cost: $0.02 – $0.05", "Note from the server"]));
+    expect(screen.texts()).toEqual(expect.arrayContaining([`${LRM}Weekly summary`, `${LRM}1. Collect`, "Estimated cost: $0.02 – $0.05", `${LRM}Note from the server`]));
     expect(sent("/telegram/v1/confirm")).toEqual([]);
     screen.press(c("confirm"));
     await screen.settle();
     expect(sent("/telegram/v1/confirm").map(r => r.body)).toEqual([{ updateId: "71", companyId: "co-1", planHash, confirmed: true,
       messageDigest: createHash("sha256").update("Write the weekly summary").digest("hex") }]);
     expect(screen.texts()).toContain(c("started"));
-    expect(screen.texts()).not.toContain("Write the weekly summary");
+    expect(screen.texts()).not.toContain(MESSAGE);
   });
   it("brings the answer to a tap into view: it stands above the button", async () => {
     await signIn();
@@ -379,7 +381,7 @@ describe("jobs", () => {
     await signIn();
     screen.press(c("review"));
     await screen.settle();
-    expect(screen.texts()).toEqual(expect.arrayContaining(["Pay␣[U+202E]evil", c("costUnknown"), c("risky"), "1. Pay (needs approval)"]));
+    expect(screen.texts()).toEqual(expect.arrayContaining([`${LRM}Pay \u2066[U+202E]\u2069evil`, c("costUnknown"), c("risky"), `${LRM}1. Pay (needs approval)`]));
   });
   it.each([["chat", { intent: "chat" }, "notJob"], ["a broken plan", { intent: "job", card: {}, planHash }, "err.failed"]] as const)(
     "offers no yes for %s", async (_name, answer, text) => {
@@ -396,7 +398,7 @@ describe("jobs", () => {
     await screen.settle();
     approvalPhone.end();
     await screen.settle();
-    expect(screen.texts()).not.toContain("Write the weekly summary");
+    expect(screen.texts()).not.toContain(MESSAGE);
     expect(screen.button(c("confirm"))).toBeUndefined();
   });
 });

@@ -28,6 +28,7 @@ import {
   type ApprovalExpiry,
 } from "../../lib/decisionQueue";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
+import { ExactText } from "../../components/ExactText";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
 import { ArtifactPreview } from "../../components/ArtifactPreview";
 import { ARTIFACT_PREVIEW, DECISION_QUEUE_V2, INBOX_OBSERVATIONS } from "../../lib/decisionQueueConfig";
@@ -772,7 +773,8 @@ function ApprovalCard({
           </Text>
         ) : null}
         {/* WHAT — white, 14px medium */}
-        <Text
+        <ExactText
+          text={reason}
           style={{
             fontSize: 14,
             fontWeight: "500",
@@ -780,9 +782,7 @@ function ApprovalCard({
             fontFamily: "Inter_500Medium",
             lineHeight: 20,
           }}
-        >
-          {reason}
-        </Text>
+        />
 
         {/* WHY — agent/context + time, text-mid 12px */}
         <Text
@@ -874,7 +874,8 @@ function ApprovalCard({
 
             {/* Subject / title */}
             {approval.artifact.title ? (
-              <Text
+              <ExactText
+                text={approval.artifact.title}
                 style={{
                   fontSize: 13,
                   fontWeight: "600",
@@ -883,9 +884,7 @@ function ApprovalCard({
                   paddingHorizontal: 11,
                   paddingTop: 9,
                 }}
-              >
-                {approval.artifact.title}
-              </Text>
+              />
             ) : null}
 
             {/* Body — scrollable, capped height */}
@@ -894,16 +893,15 @@ function ApprovalCard({
               nestedScrollEnabled
               contentContainerStyle={{ paddingHorizontal: 11, paddingVertical: 9 }}
             >
-              <Text
+              <ExactText
+                text={approval.artifact.body}
                 style={{
                   fontSize: 12,
                   lineHeight: 18,
                   color: colors.textSecondary,
                   fontFamily: "Inter_400Regular",
                 }}
-              >
-                {approval.artifact.body}
-              </Text>
+              />
             </ScrollView>
           </View>
         ) : null}

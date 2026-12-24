@@ -123,7 +123,7 @@ describe("a launch for a chosen computer", () => {
   it("sends the confirmed computer, the company's own workflow and the budget in one request, and opens the run", async () => {
     await open();
     expect(says("codeTask.approveLater")).toBe(true);
-    expect(screen!.texts()).toContain(WORK.text);
+    expect(screen!.texts().join("")).toContain(`\u200e${WORK.text}`);
     choose("Laptop", "bbbbbbbbbbbb");
     type(t("launch.budgetLabel"), "2.50");
     await run();
@@ -218,13 +218,13 @@ describe("a launch for a chosen computer", () => {
     await run();
     expect(says("codeTask.changed")).toBe(true);
     expect(starts()).toEqual([]);
-    expect(screen!.texts()).toContain(next.text);
+    expect(screen!.texts().join("")).toContain(`\u200e${next.text}`);
     server.race = () => { server.work = WORK; };
     await run();
     expect(starts()).toEqual([["/pipelines/p1/run-on-computer", { targetComputerId: LAPTOP, workHash: next.hash }]]);
     expect(says("codeTask.changed")).toBe(true);
     await screen!.settle();
-    expect(screen!.texts()).toContain(WORK.text);
+    expect(screen!.texts().join("")).toContain(`\u200e${WORK.text}`);
     screen!.unmount();
     server.work = null;
     await open();

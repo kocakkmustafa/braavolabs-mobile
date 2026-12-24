@@ -56,6 +56,7 @@ import { isDaemonChatSession } from "../../lib/relayChat";
 import { createSealedCompanion, phoneCrypto, readableInSealed, SEALED_COMPANION, sealedSessions, type SealedCompanion, type SealedView } from "../../lib/sealedCompanion";
 import { secureStorage } from "../../lib/secureStorage";
 import { getRandomBytes } from "expo-crypto";
+import { ExactText } from "../../components/ExactText";
 import { SealedCompanionCard } from "../../components/SealedCompanionCard";
 import { relayKey, useHeldInstallation } from "../../components/PhoneInstallation";
 
@@ -158,7 +159,8 @@ function EventRow({
         >
           {t("companion.approvalTitle")}
         </Text>
-        <Text
+        <ExactText
+          text={sealedText === undefined ? event.dialogText : sealedText ?? t("sealed.noText")}
           style={{
             fontSize: 13,
             color: colors.warning,
@@ -166,9 +168,7 @@ function EventRow({
             lineHeight: 20,
             marginBottom: 12,
           }}
-        >
-          {sealedText === undefined ? event.dialogText : sealedText ?? t("sealed.noText")}
-        </Text>
+        />
         {decided ? (
           <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint }}>
             {t("companion.decisionSent")}

@@ -1078,6 +1078,7 @@ const messages: Record<string, string> = {
   "relayChat.notSent": "Nie wysłano. Dotknij, aby edytować i wysłać ponownie.",
   "relayChat.sendFailed": "Nie udało się wysłać",
   "relayChat.stopFailed": "Nie udało się zatrzymać",
+  "relayChat.stopUnknown": "Nie wiadomo, czy praca na twoim komputerze się zatrzymała. W starszej wersji wiersza poleceń Braavo Zatrzymaj nie kończy rutyny. Sprawdź na swoim komputerze.",
   "relayChat.ended": "Ten czat się zakończył. Uruchom ponownie demona na komputerze, aby kontynuować.",
   "relayChat.reconnecting": "Utracono połączenie. Ponawianie…",
   "relayChat.chatBadge": "Czat",

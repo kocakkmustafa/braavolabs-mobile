@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { AppState, Pressable, RefreshControl, ScrollView, Text, View, type TextStyle } from "react-native";
+import { AppState, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { ApiError } from "../lib/api";
 import { formatDate, useLocale, useT } from "../lib/i18n";
@@ -9,10 +9,10 @@ import {
 } from "../lib/orderedReviews";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { useTheme } from "../lib/useTheme";
-import { visible } from "../lib/visibleText";
 import { useApprovalPhone } from "./ApprovalPhone";
 import { BackHeader } from "./BackHeader";
 import { Button } from "./Button";
+import { ExactText as Exact } from "./ExactText";
 import { GlassCard } from "./GlassCard";
 import { MeshBackground } from "./MeshBackground";
 
@@ -61,21 +61,6 @@ const useTime = () => {
   useLocale(); // Draws again when the language changes.
   return (at: string) => formatDate(at, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
-
-/** The text as it is. A character that shows nothing or turns the text around it is drawn as a marked sign. */
-function Exact({ text, style, header }: { text: string; style?: TextStyle; header?: boolean }) {
-  const { colors } = useTheme();
-  return (
-    <Text accessibilityRole={header ? "header" : undefined} style={[{ color: colors.textPrimary, fontSize: 14, lineHeight: 20, writingDirection: "auto" }, style]}>
-      {visible(text).map((piece, i) => {
-        if (!piece.mark || piece.text === "↵") return piece.mark ? null : piece.text;
-        if (piece.text === "␣") return " ";
-        if (piece.text === "⇥") return "\t";
-        return <Text key={i} style={{ color: colors.warning, fontWeight: "700" }}>{`⁦${piece.text}⁩`}</Text>;
-      })}
-    </Text>
-  );
-}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const { colors } = useTheme();
@@ -219,7 +204,7 @@ function Body({ review }: { review: ReviewView }) {
       <Section title={say("connectors")}>{lines(review.connectors.map(c => `${c.name} · ${c.server} · ${c.title} · ${c.description}`), say("none"))}</Section>
       {review.connectors.map((c, i) => <View key={i}>{value(`${say("connectors")}: ${c.name}`, c.parameters)}</View>)}
       <Section title={say("models")}>{lines(facts, say("modelsNone"))}</Section>
-      <Section title={say("settings")}><Exact text={asText(step.config)} /></Section>
+      <Section title={say("settings")}><Exact dir="ltr" text={asText(step.config)} /></Section>
     </>
   );
 }

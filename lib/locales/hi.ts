@@ -1078,6 +1078,7 @@ const messages: Record<string, string> = {
   "relayChat.notSent": "नहीं भेजा गया। संपादित करके फिर से भेजने के लिए टैप करें।",
   "relayChat.sendFailed": "भेजा नहीं जा सका",
   "relayChat.stopFailed": "रोका नहीं जा सका",
+  "relayChat.stopUnknown": "पता नहीं कि आपके कंप्यूटर पर काम रुका या नहीं। Braavo की पुरानी कमांड लाइन में रोकें से रूटीन समाप्त नहीं होता। अपने कंप्यूटर पर देखें।",
   "relayChat.ended": "यह चैट समाप्त हो गई है। जारी रखने के लिए अपने कंप्यूटर पर डेमन फिर से शुरू करें।",
   "relayChat.reconnecting": "कनेक्शन टूट गया। फिर से कोशिश हो रही है…",
   "relayChat.chatBadge": "चैट",
