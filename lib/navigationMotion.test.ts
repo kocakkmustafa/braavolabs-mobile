@@ -15,7 +15,7 @@ for(const [file,name] of [["app/_layout.tsx","RootStack"],["app/(auth)/_layout.t
     const root=render();const tree=root.type==="Fragment"?root.children.find((child:any)=>child?.props?.screenOptions):root;expect(tree.props.screenOptions).toEqual({headerShown:false,contentStyle:{backgroundColor:"background"},animation:reduced?"none":"fade"});
     const cards=tree.children.filter((child:any)=>child.props.options);
     if(name==="RootStack"){
-      expect(cards).toHaveLength(18);expect(push).toHaveBeenCalledOnce();
+      expect(cards).toHaveLength(19);expect(push).toHaveBeenCalledOnce();
       for(const card of cards)expect(card.props.options).toEqual({presentation:"card",animation:reduced?"none":"slide_from_right"});
     }else expect(push).not.toHaveBeenCalled();
   });

@@ -49,7 +49,7 @@ const binding: Binding = {
   connectionId: "connection", sessionId: "work", assignmentRunId: "running", stepId: "step",
   attemptMs: 1, assignmentRevision: 2, revision: 3, windowId: 4, capturedAtMs: 9000,
   expiresAtMs: 15000, grantExpiresAtMs: 12000, bundleId: "app.example", actionHash: "v1:" + "a".repeat(64),
-  pngSha256: sha, x: 11, y: 7, pointsWidth: 16, pointsHeight: 10, op: "click",
+  pngSha256: sha, x: 11, y: 7, pointsWidth: 16, pointsHeight: 10, op: "click", windowTitle: "List", background: false,
 };
 const baseFrame = { mediaType: "image/png", pngBase64: bytes.toString("base64"), pngSha256: sha, width: 32, height: 20, expiresAtMs: 12000 };
 const reply = (over: Record<string, unknown> = {}) => ({
@@ -110,6 +110,7 @@ it("fails closed on scope, version, extra keys and wrong approval", async () => 
     reply({ extra: 1 }),
     reply({ binding: { ...binding, approvalId: "p16_22222222-2222-4222-8222-222222222222" } }),
     reply({ binding: { ...binding, extra: 1 } }),
+    reply({ binding: Object.fromEntries(Object.entries(binding).filter(([k]) => k !== "windowTitle")) }),
     reply({ frame: { ...baseFrame, mediaType: "image/jpeg" } }),
     reply({ frame: { ...baseFrame, width: 33 } }),
     reply({ frame: { ...baseFrame, expiresAtMs: now } }),

@@ -10,7 +10,7 @@ import { useTheme } from "../lib/useTheme";
 /**
  * KOD-02 b: which of the owner's computers a code task goes to. Two separate taps: pick a row, then tap that computer's
  * short id. Nothing is preselected. `computers` must be the server's list for this owner; null means it was not read.
- * The caller passes every newly read list through `settleChoice`. Controlled, sends nothing. Not mounted yet: the platform has no route that lists the computers (docs/code-task-dispatch.md).
+ * The caller passes every newly read list through `settleChoice`. Controlled, sends nothing. Mounted by ComputerTargetSection.
  */
 export function CodeTaskPicker({ computers, choice, onChange, disabled = false }: {
   computers: readonly EnrolledComputer[] | null;
@@ -31,7 +31,7 @@ export function CodeTaskPicker({ computers, choice, onChange, disabled = false }
         {(rows ?? []).map((row, index) => {
           const checked = row.usable && state.kind === "picked" && row.computerId === choice.targetId;
           const off = disabled || !row.usable;
-          const problem = row.usable ? "" : t(row.reason === "revoked" ? "codeTask.rowRevoked" : "codeTask.rowUnsafe");
+          const problem = row.usable ? "" : t(row.reason === "revoked" ? "codeTask.rowRevoked" : row.reason === "unnamed" ? "codeTask.rowUnnamed" : "codeTask.rowUnsafe");
           const spoken = [row.label, problem, row.shortId ? codeTaskSpoken("rowId", { id: row.shortId }) : ""].filter(Boolean).join(", ");
           return (
             <Pressable
@@ -41,7 +41,7 @@ export function CodeTaskPicker({ computers, choice, onChange, disabled = false }
               accessibilityState={{ checked, disabled: off }}
               disabled={off}
               onPress={() => { if (row.usable && !off) onChange(pickComputer(choice, row.computerId)); }}
-              style={{ minHeight: 48, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: checked ? colors.primary : colors.glassBorder, opacity: off ? 0.5 : 1 }}
+              style={{ minHeight: 48, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: checked ? colors.primary : colors.glassBorder, opacity: off && (row.usable || row.reason !== "unnamed") ? 0.5 : 1 }}
             >
               {row.label ? <Text style={{ color: checked ? colors.primary : colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 14 }}>{row.label}</Text> : null}
               {problem ? <Text style={note}>{problem}</Text> : null}

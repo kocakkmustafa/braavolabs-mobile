@@ -17,6 +17,10 @@ import { useT, useLocale } from "../../lib/i18n";
 import { revokePushTokenThenLogout } from "../../lib/notifications";
 import { emergencyStopFlow } from "../../lib/emergencyStop";
 import { MEMBER_PROVIDER_KEYS } from "../../lib/memberProviderKeys";
+import { telegramChannelEnabled } from "../../lib/telegramChannel";
+import { telegramCopy } from "../../lib/telegramCopy";
+import { externalAutomationEnabled } from "../../lib/externalAutomation";
+import { externalCopy } from "../../lib/externalAutomationCopy";
 import { scopeStopEnabled } from "../../lib/scopeStop";
 import { ScopeStopSection } from "../../components/ScopeStopSection";
 
@@ -521,6 +525,24 @@ export default function SettingsScreen() {
                 title={t("providerKeys.title")}
                 subtitle={t("providerKeys.subtitle")}
                 onPress={() => router.push("/settings/provider-keys")}
+              />
+            )}
+            {telegramChannelEnabled() && (
+              <MoreRow
+                icon="chat"
+                tone="cyan"
+                title={telegramCopy("title")}
+                subtitle={telegramCopy("subtitle")}
+                onPress={() => router.push("/settings/telegram")}
+              />
+            )}
+            {externalAutomationEnabled() && (
+              <MoreRow
+                icon="sync"
+                tone="cyan"
+                title={externalCopy("title")}
+                subtitle={externalCopy("subtitle")}
+                onPress={() => router.push("/settings/automations")}
               />
             )}
             <MoreRow

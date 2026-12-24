@@ -248,7 +248,7 @@ describe.each(each)("cost approval, flag ON: %s", name => {
     expect(ui.blur.size).toBe(0);
   });
 
-  it.each([["120 seconds", undefined, 120_001], ["the server's validUntil", 30_000, 30_001]])("an approval after %s is refused", async (_n, valid, after) => {
+  it.each([["is refused after 120 seconds", undefined, 120_001, 0], ["works while the phone's clock is ahead of the server's", -60_000, 30_001, 1]])("an approval %s", async (_n, valid, after, starts) => {
     const now = Date.now();
     const clock = vi.spyOn(Date, "now").mockReturnValue(now);
     if (valid) server.quote = () => reply({ quote: quote({ validUntil: new Date(now + valid).toISOString() }), consentRequired: true });
@@ -256,7 +256,8 @@ describe.each(each)("cost approval, flag ON: %s", name => {
     await caller.tap();
     clock.mockReturnValue(now + after);
     await approve();
-    expect(to("run")).toHaveLength(0);
+    expect(to("run")).toHaveLength(starts);
+    if (starts) return;
     expect(caller.said()).toContain(runCostCopy("expired"));
     expect(caller.startButton()!.props.disabled).toBeFalsy();
   });

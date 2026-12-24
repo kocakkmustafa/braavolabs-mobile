@@ -9,7 +9,8 @@ import { Input } from "./Input";
 import { Button } from "./Button";
 
 // Explicit sign-in before pairing only. A notification never prompts for a password.
-export function ApprovalPhonePanel({ generation }: { generation: number }) {
+// `verifyLabel`: used where the password is not about notifications and no pairing follows.
+export function ApprovalPhonePanel({ generation, verifyLabel }: { generation: number; verifyLabel?: string }) {
   const session = useApprovalPhone();
   const navigation = useNavigation();
   const { colors } = useTheme();
@@ -44,7 +45,7 @@ export function ApprovalPhonePanel({ generation }: { generation: number }) {
   }
   if (session) return (
     <View style={{ gap: 10 }}>
-      <Text style={{ color: colors.textPrimary }}>{session.enrolled() ? t("pair.enrolled") : t("pair.phoneActive")}</Text>
+      {!verifyLabel && <Text style={{ color: colors.textPrimary }}>{session.enrolled() ? t("pair.enrolled") : t("pair.phoneActive")}</Text>}
       <Button variant="ghost" onPress={() => { if (approvalPhone.read() === session) approvalPhone.end(); }}>
         {t("pair.close")}
       </Button>
@@ -58,7 +59,7 @@ export function ApprovalPhonePanel({ generation }: { generation: number }) {
         accessibilityLabel={t("login.passwordPlaceholder")} placeholder={t("login.passwordPlaceholder")}
         onChangeText={text => { password.current = text; }} />}
       <Button variant="ghost" loading={stage === "busy"} onPress={input ? submit : () => setStage("input")}>
-        {t("pair.phoneVerify")}
+        {verifyLabel ?? t("pair.phoneVerify")}
       </Button>
       {(input || stage === "busy") && <Button variant="ghost" onPress={cancel}>{t("common.cancel")}</Button>}
     </View>

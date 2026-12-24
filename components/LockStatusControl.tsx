@@ -3,12 +3,13 @@ import { AppState, NativeModules, Platform, Switch, Text, View } from "react-nat
 import { useNavigation } from "expo-router";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
-import { apiFetch, type HealthData } from "../lib/api";
+import { ApiError, apiFetch, type HealthData } from "../lib/api";
 import { getAuthSessionSnapshot } from "../lib/store";
-import { boundPendingCount } from "../lib/lockPending";
+import { boundPendingCount, listCut } from "../lib/lockPending";
 import { createLockFeed, LOCK_STATUS, SHORTCUT_STATUS, WATCH_STATUS, type LockBridge, type LockSample } from "../lib/lockStatus";
 
-type Props = { generation: number; sample: LockSample | null; refresh(): void };
+type Props = { generation: number; /** null: the last read gave no usable numbers. undefined: put away while the app is in the background. */
+  sample: LockSample | null | undefined; refresh(): void };
 
 export function LockStatusControl(props: Props) {
   if ((!LOCK_STATUS && !SHORTCUT_STATUS && !WATCH_STATUS) || Platform.OS !== "ios" || process.env.EXPO_PUBLIC_MOCK === "1") return null;
@@ -55,32 +56,47 @@ function Control({ generation, sample, refresh, bridge, destination }: Props & {
       inBackground = true;
       const { token } = getAuthSessionSnapshot();
       if (!token) return;
-      instance.background(() => {
+      const refreshOnce = () => instance.background(() => {
         const owner = getAuthSessionSnapshot();
         return owner.token === token && owner.generation === generation && navigation.isFocused() &&
           AppState.currentState === "background";
       }, async signal => {
         const options = { token, signal, cache: "no-store", redirect: "error", expectedStatus: 200,
           skipAuthRefresh: true, headers: { "Cache-Control": "no-store" } } as const;
+        let cut = false;
         const [metrics, runs, approvals] = await Promise.all([
           apiFetch<HealthData>("/dashboard/health", options),
           apiFetch<{ runs: unknown[] }>("/dashboard/runs?limit=1&offset=0", options),
-          apiFetch<unknown[]>("/approvals?status=PENDING", options),
-        ]);
+          apiFetch<unknown[]>("/approvals?status=PENDING", { ...options, onResponseHeaders: headers => { cut = listCut(headers); } }),
+        ]).catch(error => {
+          // The sign-in token ran out while the phone was locked. It is renewed when the app is in front again.
+          if (error instanceof ApiError && error.status === 401) return [null, null, null] as const;
+          throw error;
+        });
+        if (!metrics) return null;
         if (!Array.isArray(runs?.runs) || !Array.isArray(approvals)) throw new Error("Status unavailable");
-        const pending = boundPendingCount(metrics.pendingApprovals, approvals, Date.now());
+        const pending = boundPendingCount(metrics.pendingApprovals, approvals, Date.now(), cut);
         if (pending === null) throw new Error("Status unavailable");
         return { active: metrics.activeRuns, pending };
       });
+      const onPush = () => {
+        if (!inBackground) return;
+        instance.onWake(onPush);
+        refreshOnce();
+      };
+      instance.onWake(onPush);
+      refreshOnce();
     });
     return () => { if (subscription) subscription.remove(); off(); feed.current = null; instance.stop(); };
   }, [generation, bridge, navigation, destination]);
 
   useEffect(() => {
-    if (feed.current && !feed.current.update(sample, Date.now(), t("dashboard.kpiActiveRuns"), t("dashboard.pendingApprovals"))) {
+    // The lock screen keeps its numbers when the app leaves the front; the background reads renew or end them.
+    if (sample === undefined && destination === "lock") return;
+    if (feed.current && !feed.current.update(sample ?? null, Date.now(), t("dashboard.kpiActiveRuns"), t("dashboard.pendingApprovals"))) {
       setState(previous => previous === "denied" ? previous : "off");
     }
-  }, [sample, t]);
+  }, [sample, t, destination]);
 
   const unavailable = !sample || (destination === "lock" && !sample.active && !sample.pending);
   const label = t(destination === "shortcut" ? "dashboard.shortcutStatus" : destination === "watch" ? "dashboard.watchStatus" : "dashboard.lockStatus");

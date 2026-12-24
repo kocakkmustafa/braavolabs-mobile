@@ -2,7 +2,7 @@ import receipts from "./auditReceipt.fixture.json";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, setApiRefreshHook, setAuthSessionAccessor } from "./api";
 import { readRecipientTarget, type PhoneSession } from "./approvalRecipient";
-import { APPROVAL_PUSH_DETAIL } from "./approvalTarget";
+import { APPROVAL_PUSH_DETAIL, bindApprovalTap, chatAsk } from "./approvalTarget";
 
 import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
 import { readPairedChange } from "./pairedReview";
@@ -310,6 +310,27 @@ it.each(["REJECTED", "APPROVED"] as const)("signs the owner session for %s and a
     recipient.runId, pairedId, uuid, fields.actionHash, fields.nonce, fields.expiresAtMs, decision]);
   expect(verify("sha256", Buffer.from(text), { key: publicKey, dsaEncoding: "ieee-p1363" },
     Buffer.from(body.envelope.signature, "base64url"))).toBe(true);
+});
+
+// AJS-10: a decision asked for in the Telegram chat carries the message it answers, and only then.
+it.each([
+  ["the asked choice", "APPROVED", 60_000, pairedId, true], ["the other choice", "REJECTED", 60_000, pairedId, false],
+  ["a message out of time", "APPROVED", -1, pairedId, false], ["a message about another approval", "APPROVED", 60_000, "p16_other", false],
+] as const)("sends the signed decision for %s to the right route", async (_name, decision, left, about, viaChat) => {
+  const { fields } = await review();
+  bindApprovalTap(about, owner, { updateId: "77", decision: "APPROVED", until: Date.now() + left });
+  try {
+    reply({ success: true, approvalId: pairedId, decision, actionHash: fields.actionHash });
+    reply({ ...receipts.approved, decision, decidedAtMs: Date.now() });
+    const session = { ...phone, confirmDecision: async () => "A".repeat(86) };
+    expect(await submitReview(pairedId, decision, owner, session, current, async () => fields)).toBe(true);
+    const [url, options] = send.mock.calls[0];
+    expect(String(url).endsWith("/telegram/v1/decide")).toBe(viaChat);
+    expect(String(url).endsWith("/approvals/" + pairedId + "/paired/decide")).toBe(!viaChat);
+    // It answers once: nothing sent later goes to the chat's route.
+    expect(chatAsk(about, owner, "APPROVED")).toBeNull();
+    expect(JSON.parse(String(options!.body))).toEqual({ ...(viaChat && { updateId: "77" }), decision, confirmed: true, envelope: expect.any(Object) });
+  } finally { bindApprovalTap("", owner); }
 });
 
 it.each(["cancel", "revoked", "expired", "sessionId", "nonce", "deviceId", "lost", "wrong reply"])("blocks or retires %s", async fault => {

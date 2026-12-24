@@ -6,6 +6,7 @@ import * as Haptics from "expo-haptics";
 import { useNavigation, useRouter } from "expo-router";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, type Pipeline, type Run } from "../../lib/api";
+import { isComputerTask } from "../../lib/computerTarget";
 import { acknowledgedRunId, launchBlockKey } from "../../lib/templateLaunch";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
 import { consentUnsupportedText } from "../../lib/runCostConsentCopy";
@@ -25,6 +26,7 @@ import { SectionHead } from "../../components/SectionHead";
 import { EmptyState } from "../../components/EmptyState";
 import { RunCostConsentSheet } from "../../components/RunCostConsentSheet";
 import { useT, errorMessage } from "../../lib/i18n";
+import { PLAYBOOKS_PHONE } from "../../lib/decisionQueueConfig";
 
 // ─── status helpers ────────────────────────────────────────────────────────────
 
@@ -257,6 +259,11 @@ function WorkflowsScreen() {
               Alert.alert(t("common.error"), t(blockKey));
               return null;
             }
+            // KOD-02: the computer is chosen on the workflow's own screen; nothing starts from this list.
+            if (isComputerTask(fresh)) {
+              router.push(`/workflows/${id}`);
+              return null;
+            }
             // MAL-02: the same limit, sheet and exact approval as on the workflow screen; there is no budget field here.
             const cost = RUN_COST_CONSENT_PHONE
               ? await confirmRunCost(askCost, { token: sendToken, pipelineId: id, eligible, opts })
@@ -356,7 +363,8 @@ function WorkflowsScreen() {
         </View>
 
         {/* ── Pipelines section ── */}
-        <SectionHead title={t("workflows.pipelines")} />
+        <SectionHead title={t("workflows.pipelines")}
+          {...(PLAYBOOKS_PHONE ? { action: t("playbook.title"), onAction: () => router.push("/playbooks") } : {})} />
 
         {!loaded ? (
           <GlassCard style={{ marginBottom: 14 }} padding={16}>

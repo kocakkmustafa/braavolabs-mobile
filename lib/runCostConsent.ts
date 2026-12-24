@@ -11,7 +11,10 @@
 // - The server decides. A refused start (409/400) never resends on its own: the quote is read again; if the limit moved the person is told and starts again (the new limit is shown on that next start).
 
 export const RUN_COST_QUOTE_VERSION = "run-cost-quote.v1";
-/** How long one approval stays usable on the phone. The server's `validUntil`, when sent, can only shorten it. */
+/**
+ * How long one approval stays usable on the phone, counted on the phone alone: shorter than the 5 minutes the server gives
+ * every quote, and a wrong phone clock cannot block an approval. The server decides about its own `validUntil`.
+ */
 export const APPROVAL_TTL_MS = 120_000;
 
 export type CostStatus = "verified" | "unverified" | "unbounded";
@@ -23,8 +26,6 @@ export interface RunCostQuote {
   taskBudgetUsd: string | null;
   unverifiedReasons: string[];
   quoteId: string;
-  /** The server's own expiry of this quote (epoch ms); null when it sends none. */
-  validUntil: number | null;
 }
 export interface QuoteReply { quote: RunCostQuote; consentRequired: boolean }
 export interface CostConsent { quoteId: string; upperBoundUsd: string | null }
@@ -57,8 +58,7 @@ export function parseQuoteReply(raw: unknown, pipelineId: string): QuoteReply | 
   if (!Array.isArray(q.unverifiedReasons) || q.unverifiedReasons.length > 20 ||
     q.unverifiedReasons.some((r) => typeof r !== "string" || r.length === 0 || r.length > 80)) return null;
   const reasons = q.unverifiedReasons as string[];
-  const validUntil = q.validUntil === undefined ? null : isoTime(q.validUntil);
-  if (q.validUntil !== undefined && validUntil === null) return null;
+  if (q.validUntil !== undefined && isoTime(q.validUntil) === null) return null;
   // Status and amounts must agree; a verified limit always has a value, nothing else does.
   if (q.status === "verified" && (upper === null || reasons.length !== 0 || budget !== upper)) return null;
   if (q.status !== "verified" && upper !== null) return null;
@@ -67,7 +67,7 @@ export function parseQuoteReply(raw: unknown, pipelineId: string): QuoteReply | 
   return {
     consentRequired: raw.consentRequired,
     quote: { pipelineId, status: q.status, upperBoundUsd: upper as string | null, taskBudgetUsd: budget as string | null,
-      unverifiedReasons: [...reasons], quoteId: q.quoteId, validUntil },
+      unverifiedReasons: [...reasons], quoteId: q.quoteId },
   };
 }
 
@@ -111,12 +111,11 @@ export function approveOffer(offer: Offer): Approval {
 }
 
 export type ApprovalCheck = "ok" | "expired" | "mismatch";
-/** Right before sending: the approval is for this pipeline, fresh (counted from when the offer was shown, and not past the server's expiry), and still equals the offer shown. */
+/** Right before sending: the approval is for this pipeline, fresh (counted from when the offer was shown), and still equals the offer shown. */
 export function checkApproval(a: Approval, offer: Offer, pipelineId: string, now: number): ApprovalCheck {
   if (a.pipelineId !== pipelineId || a.quoteId !== offer.quote.quoteId || a.pipelineId !== offer.quote.pipelineId ||
     a.consent.quoteId !== offer.quote.quoteId || a.consent.upperBoundUsd !== offer.quote.upperBoundUsd) return "mismatch";
   if (!(now >= a.at) || now - a.at > APPROVAL_TTL_MS) return "expired";
-  if (offer.quote.validUntil !== null && now > offer.quote.validUntil) return "expired";
   return "ok";
 }
 
@@ -138,10 +137,13 @@ export function readRunApproval(raw: unknown): RunApproval | null {
   return { amount: formatUsd(raw.upperBoundUsd), at };
 }
 
+/** Starts `run.error`, and stands in a refused retry, when a run's approved limit is no longer enforced. */
+export const isLimitLost = (text: unknown): boolean => typeof text === "string" && text.includes("cost-limit-not-enforced");
+
 export type ReasonKey = "spend-cap-off" | "google" | "deepseek" | "custom" | "local" | "proxy" | "unknownProvider" | "other";
 const REASONS: Record<string, ReasonKey> = {
   "spend-cap-off": "spend-cap-off",
-  "provider-google-thinking-tokens-uncounted": "google",
+  "provider-google-price-unconfirmed": "google",
   "provider-deepseek-output-may-exceed-max-tokens": "deepseek",
   "provider-custom-endpoint-unmetered": "custom",
   "provider-local-remote-base-url": "local",

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, setAuthSessionAccessor } from "./api";
 import {
-  APPROVAL_TTL_MS, approveOffer, buildOffer, checkApproval, formatUsd, limitChanged, parseQuoteReply, readRunApproval, reasonKey,
+  APPROVAL_TTL_MS, approveOffer, buildOffer, checkApproval, formatUsd, isLimitLost, limitChanged, parseQuoteReply, readRunApproval, reasonKey,
 } from "./runCostConsent";
 import { consentUnsupportedText, RUN_COST_COPY_FOR_TESTS, runCostCopy } from "./runCostConsentCopy";
 import { RUN_COST_CONSENT_PHONE } from "./decisionQueueConfig";
@@ -86,18 +86,17 @@ describe("MAL-02 phone cost consent", () => {
     expect(checkApproval(a, o, PID, 999)).toBe("expired");
   });
 
-  it("expires at the server's validUntil or after 120 s, whichever comes first", () => {
+  it("expires 120 s after it was shown, whatever the server's time says", () => {
     const shownAt = Date.parse("2026-12-23T10:00:00Z");
     const check = (validUntil: string, after: number) => {
       const o = buildOffer(parseQuoteReply(reply(q({ validUntil })), PID)!.quote, shownAt);
       return checkApproval(approveOffer(o), o, PID, shownAt + after);
     };
-    expect(check("2026-12-23T10:00:30.000Z", 30_000)).toBe("ok");
-    expect(check("2026-12-23T10:00:30.000Z", 30_001)).toBe("expired");
-    expect(check("2026-12-23T13:00:30+03:00", 30_001)).toBe("expired");
+    // The phone's clock runs ahead of the server's: the approval still works.
+    expect(check("2026-12-23T09:00:00.000Z", APPROVAL_TTL_MS)).toBe("ok");
+    expect(check("2026-12-23T12:00:00+03:00", APPROVAL_TTL_MS + 1)).toBe("expired");
     expect(check("2026-12-23T10:08:00Z", APPROVAL_TTL_MS)).toBe("ok");
     expect(check("2026-12-23T10:08:00Z", APPROVAL_TTL_MS + 1)).toBe("expired");
-    expect(parseQuoteReply(reply(), PID)!.quote.validUntil).toBeNull();
   });
 
   it.each([null, "", "soon", 1798020000000, "2026-12-23", "2026-12-23T10:00:00", "2026-02-30T10:00:00Z", "2026-13-01T10:00:00Z", "2026-12-23T25:00:00Z", {}])(
@@ -149,8 +148,13 @@ describe("MAL-02 phone cost consent", () => {
     expect(limitChanged(shown, { ...shown, quoteId: "c".repeat(64) })).toBe("changed");
   });
 
+  it("recognises a run whose limit is no longer enforced", () => {
+    expect(isLimitLost("cost-limit-not-enforced: The approved cost limit can no longer be guaranteed.")).toBe(true);
+    for (const other of ["Step failed", "", null, undefined, 1]) expect(isLimitLost(other)).toBe(false);
+  });
+
   it("keeps unknown reason codes as other", () => {
-    expect(reasonKey("provider-google-thinking-tokens-uncounted")).toBe("google");
+    expect(reasonKey("provider-google-price-unconfirmed")).toBe("google");
     expect(reasonKey("brand-new-reason")).toBe("other");
     expect(reasonKey("constructor")).toBe("other");
   });

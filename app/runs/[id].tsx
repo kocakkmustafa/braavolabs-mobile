@@ -22,9 +22,15 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { computerLocation } from "../../lib/computerLocation";
+import { computerTargetEnabled } from "../../lib/computerTarget";
+import { CodeTaskMachineLine } from "../../components/CodeTaskMachineLine";
 import { RunCostApproval } from "../../components/RunCostApproval";
+import { isLimitLost } from "../../lib/runCostConsent";
+import { runCostCopy } from "../../lib/runCostConsentCopy";
 import { RunHostLine } from "../../components/RunHostLine";
 import { SpendStopNotice } from "../../components/SpendStopNotice";
+import { RunReceipts } from "../../components/RunReceipts";
+import { receiptsSettling } from "../../lib/receiptCoverage";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
@@ -38,6 +44,7 @@ import { mdToText } from "../../lib/markdown";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { ReportOutputRow } from "../../components/ReportOutput";
+import { SavePlaybookSection } from "../../components/SavePlaybookSection";
 import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
 import { Button } from "../../components/Button";
@@ -474,6 +481,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const loadInFlight = useRef(false);
   const stopInFlight = useRef(false);
   const stopRevision = useRef(0);
+  const settleReads = useRef(0);
   const [computerUntil, setComputerUntil] = useState(0);
   const computerExpiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [observedUntil, setObservedUntil] = useState(0);
@@ -602,7 +610,16 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   }, [load]);
 
   // Completion-based, foreground/focus-bound polling; no overlapping reads.
-  useFocusPoll(load, { intervalMs: 4000, enabled: Boolean(run && isLiveRunStatus(run.status)) });
+  // MAL-03: after a stop or the end, at most 15 more answers until the receipts are settled too. A failed read
+  // does not count, so a lost connection does not leave the screen on its error.
+  const settling = !!run && receiptsSettling(id, run) && settleReads.current < 15;
+  useFocusPoll(async signal => {
+    const before = currentRun.current;
+    await load(signal);
+    const now = currentRun.current;
+    if (now && isLiveRunStatus(now.status)) settleReads.current = 0;
+    else if (now && before && now !== before && !isLiveRunStatus(before.status)) settleReads.current++;
+  }, { intervalMs: 4000, enabled: Boolean(run && (isLiveRunStatus(run.status) || settling)) });
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -951,6 +968,10 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           <>
             {/* MOB-06 b: observed host (absent = unknown) and the spend-stop offers, both only from a fresh server read. */}
             {statusFresh ? <RunHostLine run={run} computerLive={hostComputerUntil > Date.now()} /> : null}
+            {/* KOD-02: a run started for one computer says whether it was seen there. */}
+            {statusFresh && computerTargetEnabled() && typeof run.targetComputerId === "string" ? (
+              <CodeTaskMachineLine run={run} targetId={run.targetComputerId} runId={id} live={hostComputerUntil > Date.now()} />
+            ) : null}
             {statusFresh ? <SpendStopNotice run={run} onEnd={canStop ? confirmStop : undefined} /> : null}
             <RunCostApproval value={run.costConsent} />
             {RUN_LOCATION && fresh && run.status === "RUNNING" && run.executionHost === "server" ? (
@@ -1003,7 +1024,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     opacity: 0.9,
                   }}
                 >
-                  {run.error}
+                  {isLimitLost(run.error) ? runCostCopy("limitLost") : run.error}
                 </Text>
 
                 {/* AI explain affordance (D2) — only for FAILED runs */}
@@ -1139,6 +1160,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
               </GlassCard>
             ) : null}
 
+            {token && !loadError && run.id === id ? <RunReceipts runId={id} detail={run} /> : null}
+
             {/* ── Burn meter (D3): live spend vs budget bar ── */}
             {cost != null ? (
               <BurnMeterCard
@@ -1239,6 +1262,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                 ))}
               </View>
             )}
+
+            {token ? <SavePlaybookSection token={token} runId={run.id} status={run.status} /> : null}
 
             {/* Report objectionable AI output (Apple 1.2 / Play AI-GC) */}
             <ReportOutputRow target={`run:${run.id}`} />
