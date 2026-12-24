@@ -3,7 +3,9 @@ import { Button } from "../components/Button";
 import { ComputerReview } from "../components/ComputerReview";
 import { ExactText } from "../components/ExactText";
 import { SealedCompanionCard } from "../components/SealedCompanionCard";
-import { drawnLines } from "./bidi";
+import { drawnLines, reordersLine } from "./bidi";
+import { brief, exactPieces, named } from "./exactText";
+import { reordered } from "./visibleText";
 
 // KOD-02, look of 2026-12-24: Android in Arabic drew "}" for a line that is only "{". Android ignores writingDirection and
 // takes a line's direction from its first strong sign; a line without one follows the layout and its brackets are mirrored.
@@ -17,7 +19,7 @@ vi.mock("react-native", () => ({
 vi.mock("expo-haptics", () => ({}));
 vi.mock("./i18n", () => ({ getLocale: () => "ar", useT: () => (key: string) => key }));
 vi.mock("../components/Icon", () => ({ Icon: "Icon" }));
-vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: { warning: "mark" } }) }));
+vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: { warning: "mark", surfaceVariant: "field" } }) }));
 
 const LRM = "‎";
 interface Node { type: unknown; props: { children?: unknown; style?: unknown } }
@@ -35,7 +37,10 @@ describe.each(["android", "ios"])("a text to be approved, in an Arabic app on %s
   beforeEach(() => { os.now = system; os.rtl = true; });
 
   it("draws every line of JSON left to right and changes no other character", () => {
-    const text = drawn(ExactText({ text: JSON_WORK, dir: "ltr" }));
+    const [main, , order] = find(ExactText({ text: JSON_WORK, dir: "ltr" }), "Text");
+    const text = drawn(main);
+    // The one line with Arabic letters beside digits stands below once more, in its own order.
+    expect(drawn(order)).toBe(`${LRM}‭  "note": "مرحبا (1)",‬`);
     expect(text.split("\n").map(side)).toEqual(JSON_WORK.split("\n").map(() => "left"));
     expect(text.split(LRM).join("")).toBe(JSON_WORK);
     expect(text.split("\n").every(line => line.startsWith(LRM) && line.lastIndexOf(LRM) === 0)).toBe(true);
@@ -66,6 +71,161 @@ describe.each(["android", "ios"])("a text to be approved, in an Arabic app on %s
     const card = SealedCompanionCard({ view: { step: "ask", computer: "12 34 56", phone: "78 90 12" }, companion: {} } as never);
     expect(find(card, "Text").map(drawn)).toEqual(expect.arrayContaining([`${LRM}12 34 56`, `${LRM}78 90 12`]));
     expect(find(card, "Text").some(n => (n.props as { selectable?: boolean }).selectable)).toBe(false);
+  });
+});
+
+describe("a text that is read in another order than it is written", () => {
+  const rows = (node: unknown) => find(node, "Text").filter(n => drawn(n).includes("‭")).map(drawn);
+  it("draws only such lines a second time, left to right as written", () => {
+    const text = "Pay 5 to me\nادفع 100 إلى bob\nمرحبا بك";
+    const node = ExactText({ text });
+    expect(drawn(find(node, "Text")[0])).toBe(`${LRM}Pay 5 to me\nادفع 100 إلى bob\nمرحبا بك`);
+    expect(rows(node)).toEqual([`${LRM}‭ادفع 100 إلى bob‬`]);
+  });
+  it("does so in a command whose Arabic words change places around a sign, and not for one Arabic word", () => {
+    expect(rows(ExactText({ text: "مرحبا, خطة", dir: "ltr" }))).toHaveLength(1);
+    expect(rows(ExactText({ text: "مرحبا, خطة" }))).toHaveLength(0);
+    expect(rows(ExactText({ text: "\"خطة\"", dir: "ltr" }))).toHaveLength(0);
+  });
+  it("does not take Arabic digits, commas or vowel signs for letters", () => {
+    for (const weak of ["٣٤ (1)", "،", "ً(1)", "٪"]) expect(drawnLines(weak, "auto")).toBe(LRM + weak);
+    for (const strong of ["ا (1)", "ש (1)", "پ"]) expect(drawnLines(strong, "auto")).toBe(strong);
+  });
+});
+
+describe("a sign that is drawn for a character nobody could see", () => {
+  const styled = (node: unknown) => find(node, "Text").filter(n => (n.props.style as { backgroundColor?: string } | undefined)?.backgroundColor === "field").map(drawn);
+  it("does not look or sound like the same letters in the text, and is explained", () => {
+    const node = ExactText({ text: "a​b [U+200B]" });
+    expect(styled(node)).toEqual(["⁦[U+200B]⁩"]);
+    expect((find(node, "Text")[0]!.props as { accessibilityLabel?: string }).accessibilityLabel).toBe("a exact.sign b [U+200B]");
+    expect(find(node, "Text").length).toBe(3); // the text, the sign in it and the explanation
+  });
+  it("needs neither label nor explanation when there is none", () => {
+    const node = ExactText({ text: "a [U+200B]\nb" });
+    expect(find(node, "Text")).toHaveLength(1);
+    expect((find(node, "Text")[0]!.props as { accessibilityLabel?: string }).accessibilityLabel).toBeUndefined();
+  });
+  it("shows a line break in a value of one line, which then has no second row", () => {
+    const node = ExactText({ text: "Read\n2. Approve", line: true });
+    expect(styled(node)).toEqual(["⁦↵⁩"]);
+    expect(drawn(find(node, "Text")[0])).not.toContain("\n");
+  });
+  it("shows doubled, edge and tab spaces of a command only", () => {
+    expect(styled(ExactText({ text: "rm  -r\tx ", strict: true, dir: "ltr" }))).toEqual(["␣", "␣", "⇥", "␣"].map(s => `⁦${s}⁩`));
+    expect(styled(ExactText({ text: "rm  -r\tx " }))).toEqual([]);
+    expect(drawn(ExactText({ text: "a \n b\t", dir: "ltr" }))).toBe(`${LRM}a \n${LRM} b\t`);
+  });
+  it.each(["❤️", "1️⃣", "\u{1f469}‍\u{1f4bb}", "\u{1f469}\u{1f3fd}‍\u{1f4bb}", "\u{1f3f3}️‍\u{1f308}", "10 EUR", "می‌خواهم"])(
+    "leaves %j in a message as it is, and marks it in a signed text", text => {
+      expect(styled(ExactText({ text, prose: true }))).toEqual([]);
+      expect(drawn(find(ExactText({ text, prose: true }), "Text")[0]).split(LRM).join("")).toBe(text);
+      expect(styled(ExactText({ text })).length).toBeGreaterThan(0);
+    });
+  it.each(["a️", "a‍b", "\u{1f469}‍x", "\u{1f4bb}‍\u{1f697}", "a‌b", "م‌", "  x", "x ", "a  b", "a​b"])(
+    "still marks %j in a message", text => {
+      expect(styled(ExactText({ text, prose: true })).length).toBeGreaterThan(0);
+    });
+});
+
+describe("numbers in Arabic digits", () => {
+  const second = (node: unknown) => find(node, "Text").filter(n => drawn(n).includes("‭")).length;
+  it.each(["Raise limit ١٠٠ → ٥٠٠", "۱۰ - ۵", "١٠٠ ٥٠٠",
+    "٢٠٢٦-١٢", "a ١ x ٢ = ٣", "\u{1e951} → \u{1e955}"])(
+    "change places without a letter, so %j is shown in its own order too", text => {
+      for (const dir of ["ltr", "auto"] as const) {
+        expect(reordersLine(text, dir)).toBe(true);
+        expect(second(ExactText({ text: `Hello\n${text}`, dir }))).toBe(1);
+      }
+      expect(reordered(`Hello\n${text}`)).toBe(true);
+    });
+  it.each(["Raise limit to ٥٠٠", "١٠٠ to ٥٠٠", "١٬٠٠٠٫٥",
+    "١٢:٣٠", "١\n٢", "100 → 500", "١ と ٢"])("keep their places in %j", text => {
+    for (const line of text.split("\n")) expect(reordersLine(line, "ltr")).toBe(false);
+    expect(reordered(text)).toBe(false);
+  });
+  it("are shown a second time in what the computer will type", () => {
+    const review = { op: "type", value: "١٠٠ → ٥٠٠", x: null, y: null, app: "com.apple.Notes",
+      target: { appName: "Notes", windowTitle: "Bank", field: null, background: false } } as unknown as Parameters<typeof ComputerReview>[0]["review"];
+    expect(find(ComputerReview({ review }), "Text").map(drawn).filter(row => row.includes("١٠٠"))).toHaveLength(2);
+  });
+});
+
+describe("unseen characters of ordinary writing in a message", () => {
+  const marks = (text: string, options: object = { prose: true }) => exactPieces(text, options).filter(piece => piece.mark).map(piece => piece.text);
+  const tags = (text: string) => Array.from(text, c => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join("");
+  it.each([
+    ["Persian, also with a vowel sign", "می‌خواهم میَ‌رود"],
+    ["French", "Prêt ! Vraiment ?! « Oui » : 12 500 €, 5 kg, (quoi ?)"],
+    ["a sign before the number", "€ 5 und § 12"],
+    ["Japanese", "　日本語です。　次の文\n　　次の段落"],
+    ["Hindi", "क्‍ष र्‍य"],
+    ["the flags of England, Scotland and Wales", ["gbeng", "gbsct", "gbwls"].map(name => `\u{1f3f4}${tags(name)}\u{e007f}`).join(" ")],
+  ])("leaves %s as it is", (_, text) => {
+    expect(marks(text)).toEqual([]);
+    expect(exactPieces(text, { prose: true }).map(piece => piece.text).join("")).toBe(text);
+    expect(marks(text, {}).length).toBeGreaterThan(0);
+  });
+  it.each([
+    ["after a letter that joins nothing", "د‌ب ا‌ب ر‌ب و‌ب", 4],
+    ["before a letter that joins nothing", "ب‌ء", 1],
+    ["in an address", "می‌خ@example.invalid https://example.invalid/می‌خ می‌خ.example", 3],
+    ["between words", "pay now to bob", 2],
+    ["between a number and a word", "5 apples 5 USDT", 2],
+    ["before punctuation that goes on, or after an address", "a ?b=1 example.invalid/a ?", 2],
+    ["as a wide space in other text", "a　b 　c", 2],
+    ["as three wide spaces at a start", "　　　日本", 3],
+    ["as a joiner elsewhere in Hindi", "क‍ष क्‍a", 2],
+    ["in another flag", `\u{1f3f4}${tags("usca")}\u{e007f}`, 5],
+    ["in a flag that says more", `\u{1f3f4}${tags("gbengx")}\u{e007f}`, 7],
+    ["in a flag without its end", `\u{1f3f4}${tags("gbeng")}`, 5],
+    ["in tags after a letter", `a${tags("gbeng")}\u{e007f}`, 6],
+  ])("marks what nobody could see %s", (_, text, count) => { expect(marks(text)).toHaveLength(count); });
+
+  it("leaves only the picture form of an emoji in the description of an approval", () => {
+    const options = { emoji: true };
+    for (const text of ["I ❤️ it", "1️⃣", "⚠️ ✔️"]) expect(marks(text, options)).toEqual([]);
+    for (const text of ["a️", "1️", "\u{1f4bb}️", "❤︎", "5 kg", "می‌خ"]) expect(marks(text, options)).toHaveLength(1);
+    expect(marks("❤️️", options)).toHaveLength(2);
+  });
+
+  it("reads a value that is no text without breaking, and names it", () => {
+    for (const [value, text] of [[{ a: 1 }, "{\"a\":1}"], [7, "7"], [["x"], "[\"x\"]"], [false, "false"], [null, ""], [undefined, ""]] as const) {
+      expect(brief(value)).toEqual({ text, whole: true });
+      expect(named(value)).toBe(text);
+    }
+  });
+
+  it("names an approval on one short line, with its unseen characters", () => {
+    expect(named(" Pay​ 5\nto bob ")).toBe("Pay[U+200B] 5 ↵ to bob");
+    expect(named("x".repeat(120))).toBe("x".repeat(120));
+    expect(named("x".repeat(5000))).toBe(`${"x".repeat(120)}…`);
+  });
+});
+
+describe("a long text without spaces", () => {
+  // Read again around each of its signs it took seconds and stopped the screen.
+  it.each([["letters", "ب\u200c"], ["tags", "\u{e0061}"], ["no-break spaces", "a\u00a0!"]])("of %s is drawn at once", (_name, part) => {
+    const from = performance.now();
+    exactPieces(part.repeat(Math.ceil(20_000 / part.length)), { prose: true });
+    expect(performance.now() - from).toBeLessThan(1_500);
+  });
+  it("with thousands of unseen characters is one marked run", () => {
+    const text = "a\u200b".repeat(5_000) + "\nend";
+    const drawn = find(ExactText({ text, prose: true }), "Text");
+    expect(drawn.length).toBeLessThan(10);
+    expect(JSON.stringify(drawn[0])).toContain("U+200B");
+    expect(JSON.stringify(drawn[0])).toContain("end");
+  });
+  it("with many lines and nothing unseen is drawn as it is", () => {
+    const text = "line\n".repeat(1_000);
+    const drawn = find(ExactText({ text, prose: true }), "Text");
+    expect(drawn).toHaveLength(1);
+  });
+  it("counts as an address, so its unseen characters are marked", () => {
+    const signs = (text: string) => exactPieces(text, { prose: true }).filter(piece => piece.mark).length;
+    expect(signs("می\u200cشود")).toBe(0);
+    expect(signs("ب".repeat(150) + "\u200cب")).toBe(1);
   });
 });
 

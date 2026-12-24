@@ -7,6 +7,7 @@ import {
 } from "../lib/callerGrants";
 import { useLocale, useT } from "../lib/i18n";
 import { removeInstallation } from "../lib/phoneInstallation";
+import { phoneProofEnabled } from "../lib/callerStatement";
 import { phoneProofText, type PhoneProofCopyKey } from "../lib/phoneProofCopy";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { useTheme } from "../lib/useTheme";
@@ -27,6 +28,7 @@ export function ModelsPerApp() {
   const locale = useLocale();
   const say = (key: PhoneProofCopyKey, vars?: Record<string, string>) => phoneProofText(key, vars, locale);
   const own = useOwnInstallation();
+  const phonesOnly = !phoneProofEnabled(); // sealed sessions alone: the connected phones and how to remove one
   const [view, setView] = useState<Lists | "loading" | "off" | "error">("loading");
   const [note, setNote] = useState<PhoneProofCopyKey | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +45,7 @@ export function ModelsPerApp() {
   const refresh = useCallback(async () => {
     const read = ++reads.current;
     const mine = phoneInstallation?.held() ?? null;
-    const got = await loadModelsPerApp(getAuthSessionSnapshot().token ?? "").catch(() => "error" as const);
+    const got = await loadModelsPerApp(getAuthSessionSnapshot().token ?? "", !phoneProofEnabled()).catch(() => "error" as const);
     if (!alive.current || !isAuthSessionCurrent(session.current) || read !== reads.current) return;
     setView(got);
     // Taken away elsewhere: this phone stops saying that it can prove itself.
@@ -73,7 +75,7 @@ export function ModelsPerApp() {
   const ask = (title: string, how: string, action: string, onPress: () => void) => {
     if (!lock.current) Alert.alert(title, how, [{ text: t("common.cancel"), style: "cancel" }, { text: action, style: "destructive", onPress }]);
   };
-  const askRemove = (id: string, name: string) => ask(say("askRemove", { name }), say("removeHow"), say("remove"), () => void change(async token => {
+  const askRemove = (id: string, name: string) => ask(say("askRemove", { name }), say(phonesOnly ? "removePhoneHow" : "removeHow"), say("remove"), () => void change(async token => {
     try { await removeInstallation(token, id); } catch { return "unclear"; }
     await phoneInstallation?.forget(id);
     return "removed";
@@ -124,7 +126,7 @@ export function ModelsPerApp() {
   return (
     <View style={{ gap: 12 }}>
       <GlassCard><PhoneProofStep onChange={() => void refresh()} /></GlassCard>
-      <Text style={body}>{say("intro")}</Text>
+      {!phonesOnly && <Text style={body}>{say("intro")}</Text>}
       {note && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={strong}>{say(note)}</Text>}
       {typeof view === "string" ? (
         <GlassCard style={{ gap: 10 }}>
@@ -132,15 +134,15 @@ export function ModelsPerApp() {
           {view !== "loading" && <Button variant="ghost" onPress={reload}>{say("reload")}</Button>}
         </GlassCard>
       ) : <>
-        <Text accessibilityRole="header" style={{ ...strong, fontSize: 15.5 }}>{say("apps")}</Text>
-        {view.installations.length === 0 && <Text style={body}>{say("noApps")}</Text>}
+        <Text accessibilityRole="header" style={{ ...strong, fontSize: 15.5 }}>{say(phonesOnly ? "phones" : "apps")}</Text>
+        {view.installations.length === 0 && <Text style={body}>{say(phonesOnly ? "noPhones" : "noApps")}</Text>}
         {view.installations.map(i => {
           const name = nameOf(i), grants = view.grants.filter(g => g.applicationId === i.applicationId);
           return (
             <GlassCard key={i.applicationId} style={{ gap: 10 }}>
               <Text accessibilityRole="header" style={strong}>{name}</Text>
               <Text style={body}>{[say(isOwn(i) ? "thisPhone" : i.app ?? "unknownApp"), say("since", { when: when(i.enrolledAt) })].join("\n")}</Text>
-              {grants.length ? grants.map(g => grant(g, name)) : <Text style={body}>{say("none")}</Text>}
+              {grants.length ? grants.map(g => grant(g, name)) : !phonesOnly && <Text style={body}>{say("none")}</Text>}
               {i.applicationId.startsWith("phone:") && (
                 <Button variant="danger" disabled={busy} accessibilityLabel={`${say("remove")}: ${name}`}
                   onPress={() => askRemove(i.applicationId.slice(6), name)}>{say("remove")}</Button>
@@ -183,7 +185,7 @@ export function ModelsPerApp() {
             <Button loading={busy} disabled={!ready} onPress={() => { if (ready) void change(async token => RESULT[await addGrant(token, ready)]); }}>{say("allow")}</Button>
             <Button variant="ghost" disabled={busy} onPress={() => setForm(null)}>{t("common.cancel")}</Button>
           </GlassCard>
-        ) : view.installations.length > 0 && (
+        ) : !phonesOnly && view.installations.length > 0 && (
           <Button disabled={busy} onPress={() => {
             setNote(null);
             setForm({ app: view.installations[0].applicationId, provider: "FAL", model: "", voice: "" });

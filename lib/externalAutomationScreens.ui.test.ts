@@ -185,6 +185,18 @@ describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScree
     if (Screen === ApprovalScreen) expect(sees(c("approved"))).toBe(true);
   });
 
+  it("shows the whole name of what is approved, however long, above the button", async () => {
+    const targetId = `flow-${"9".repeat(55)}`;
+    row = pinned("PAUSE");
+    row.controlReview = { ...row.controlReview, targetId };
+    await open(Screen as any);
+    const drawn = screen!.all().filter(n => n.type === "Text" && [n.props.children].flat(5).includes(targetId));
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]!.props.numberOfLines).toBeUndefined();
+    await tap(c("approve"));
+    expect(posts).toEqual([{ decision: "APPROVED", controlReview: { ...review("PAUSE"), targetId } }]);
+  });
+
   it("STOP asks for a reason first, says so, and sends it", async () => {
     row = pinned("STOP");
     await open(Screen as any);

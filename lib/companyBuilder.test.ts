@@ -107,6 +107,7 @@ function screen() {
     "../lib/phoneProofCopy": { connectPhoneText: (code: unknown) => code === "CALLER_IDENTITY_REQUIRED" ? "connect" : null },
     "../lib/store": { getAuthSessionSnapshot: () => ({ token: "token" }), isAuthSessionCurrent: () => ownerCurrent },
     "../lib/useTheme": { useTheme: () => ({ colors: {} }) },
+    "./ExactText": { ExactText: "ExactText" },
     "./Input": {},
   };
   const exports: any = {};
@@ -182,8 +183,10 @@ it("shows each pipeline in runner order without changing the draft sent for revi
   const nodes = ui.render();
   const confirmIndex = nodes.findIndex(n => n.title === "Onayla ve oluştur");
   expect(confirmIndex).toBeGreaterThan(0);
-  expect(nodes.slice(0, confirmIndex).filter(n => n.selectable).map(n => n.children)).toEqual([
-    expect.stringContaining(preview.pattern), "1. Research · reporter", "2. Publish · editor", "1. Save · archivist",
+  expect(nodes.slice(0, confirmIndex).filter(n => n.selectable).map(n => n.children)).toEqual([expect.stringContaining(preview.pattern)]);
+  // Drawn by ExactText, each on one line: a line break in a name cannot make a step of its own.
+  expect(nodes.slice(0, confirmIndex).filter(n => n.line && /^\d+\. /.test(n.text)).map(n => n.text)).toEqual([
+    "1. Research · reporter", "2. Publish · editor", "1. Save · archivist",
   ]);
   await nodes[confirmIndex].onPress();
   expect(send.mock.calls.map(([url]) => url)).toEqual(["/companies/build", path, path + "/confirm"]);

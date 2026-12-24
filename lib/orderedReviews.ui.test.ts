@@ -114,6 +114,12 @@ describe("reading", () => {
     expect(shown().split("[U+202E]").length - 1).toBeGreaterThanOrEqual(6);
   });
 
+  it("a line break in a reviewer's name cannot draw a reviewer of its own", async () => {
+    view = { ...view, reviewers: [{ ...view.reviewers[0], name: "Ada\n2. Cy" }, ...view.reviewers.slice(1)] };
+    await open();
+    expect(shown()).toContain("1. Ada⁦↵⁩2. Cy");
+  });
+
   it("shows a tool's parameters and whose keys pay, gives a hidden value no fingerprint, and says when an ended review shows something else", async () => {
     view = { ...view, models: { ...view.models, ownerProviders: ["ANTHROPIC"] }, input: text("Hello", { redacted: true, sha256: null }), memory: [],
       connectors: [{ ...view.connectors[0], parameters: text("which contact", { sha256: "e".repeat(64) }) }] };
@@ -299,6 +305,14 @@ describe("the list and the way in", () => {
       expect(row.props.accessibilityLabel).toContain(part);
     screen.press(row.props.accessibilityLabel);
     expect(ui.push).toHaveBeenCalledWith({ pathname: "/reviews/[runId]", params: { runId: "run1" } });
+  });
+
+  it("says a character nobody can see in the label of a row, as it is drawn", async () => {
+    list.items[0] = { ...list.items[0], stepName: "Send​ it" };
+    screen = mountScreen(() => createElement(OrderedReviewList)); await screen.settle();
+    const row = screen.all().find(n => String(n.props.accessibilityLabel).startsWith("Send"))!;
+    expect(row.props.accessibilityLabel).toContain(t("exact.sign", { code: "U+200B" }));
+    expect(row.props.accessibilityLabel).not.toContain("​");
   });
 
   it("an empty list and a failed one are told apart", async () => {

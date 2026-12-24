@@ -134,6 +134,12 @@ describe("a launch for a chosen computer", () => {
     expect(sent.slice(last - 2, last).map(s => s.path)).toEqual(["/pipelines/p1", "/executor/v1/computers"]);
   });
 
+  it("draws doubled spaces, edge spaces and tabs of the work as signs", async () => {
+    server.work = { ...WORK, text: "rm  a\tb " };
+    await open();
+    expect(screen!.texts()).toContain("‎rm⁦␣⁩⁦␣⁩a⁦⇥⁩b⁦␣⁩");
+  });
+
   it("starts nothing without a choice, and nothing before the id is confirmed", async () => {
     await open();
     await run();

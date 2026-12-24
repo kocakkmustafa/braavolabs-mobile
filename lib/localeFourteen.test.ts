@@ -45,6 +45,16 @@ describe("actual fourteen-locale lookup, cardinal and display contracts", () => 
       expect(t("approvals.expiresIn", { time: "X" })).not.toBe(en.soon);
     }
   });
+  it.each(SUPPORTED_LOCALES)("%s says in its own words what is left out, signed elsewhere, guessed or changed", locale => {
+    for (const key of ["approvals.details.cut", "approvals.details.target", "approvals.details.agentText", "approvals.signedOpen", "approvals.signedElsewhere",
+      "approvals.clickOnly", "approvals.scrollMore", "approvals.artifactGuessed", "approvals.valuesHidden", "approvals.valuesUnnamed", "approvals.artifactCut", "approvals.artifactChanged", "drafts.tags", "drafts.changed"]) {
+      setLocale("en", { persist: false });
+      const en = t(key);
+      setLocale(locale, { persist: false });
+      expect(t(key)).not.toBe(key);
+      if (locale !== "en") expect(t(key)).not.toBe(en);
+    }
+  });
   it.each([[0,"many"],[1,"one"],[2,"few"],[5,"many"],[12,"many"],[21,"many"],[22,"few"],[1.5,"other"]] as const)("Polish %s is %s in Intl and fallback", (n, category) => {
     expect(cardinalCategory("pl", n)).toBe(category);
     vi.stubGlobal("Intl", {}); expect(cardinalCategory("pl", n)).toBe(category);

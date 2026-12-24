@@ -36,6 +36,58 @@ export interface InboxArtifact {
   kind: "email" | "social_post" | "message" | "content";
   title?: string;
   body: string;
+  /** Only the latest draft of the workspace: nothing ties it to this approval, so it is never shown as its content. */
+  guessed?: boolean;
+  /** An older server says only this: content of a "draft" is always the latest draft of the workspace. */
+  source?: "draft" | "action";
+  /** The server sent only the beginning. */
+  cut?: boolean;
+  /** What the agent asked for does not fit the stored contact or sequence any more. */
+  changed?: boolean;
+  /** The input fields of the pending action that are shown here. */
+  shows?: string[];
+}
+
+/** Whether the content shown is only a recent draft that nothing ties to the approval. */
+export const isGuessed = (artifact: InboxArtifact): boolean => !!artifact.guessed || artifact.source === "draft";
+
+/** The input fields of the pending action whose values the server keeps to itself; `more`: how many it does not even name. Null: none. */
+export function hiddenFields(a: Pick<Approval, "details" | "artifact">): { names: string; more: number } | null {
+  if (!isObj(a.details)) return null;
+  const structured = a.details.dataTransferStructured;
+  const raw = isObj(structured) && structured.kind === "input_fields" && Array.isArray(structured.fields) ? structured.fields : [];
+  const named = raw.filter((field): field is string => typeof field === "string" && field.length > 0);
+  const own = a.artifact && !isGuessed(a.artifact) ? a.artifact : null;
+  // An older server does not say which fields it took. With two of a kind it can be either: then neither counts as shown.
+  const first = (fields: string[]) => { const found = fields.filter(field => named.includes(field)); return found.length === 1 ? found[0]! : ""; };
+  const shown = !own ? [] : Array.isArray(own.shows) ? own.shows
+    : [own.title ? first(["subject", "title"]) : "", first(["body", "content", "message", "post", "text", "prompt", "draftBody"])];
+  const hidden = named.filter(field => !shown.includes(field));
+  // A field that is shown but not named was counted with the unnamed ones.
+  const more = typeof a.details.unlistedFields === "number" ? a.details.unlistedFields - shown.filter(field => field && !named.includes(field)).length : 0;
+  return hidden.length || more > 0 ? { names: hidden.join(", "), more: Math.max(0, more) } : null;
+}
+
+const cutBehind = (value: unknown, length: number) => typeof value === "string" && value.length > length && value.endsWith("…");
+/** Nobody approves content of which only the beginning is here. An older server only ends it with a sign, behind a fixed length.
+ * The same rule as on the web (platform `packages/ui/lib/approvalReading.ts`). */
+export function contentCut(a: Pick<Approval, "artifact" | "additionalText" | "type" | "details" | "descriptionCut">): boolean {
+  const { artifact, additionalText } = a;
+  // The question itself is longer than what the server sends.
+  if (a.descriptionCut) return true;
+  // What an escape would reach is not here at all: a stored target that the server could not read.
+  if (a.type === "SANDBOX_ESCAPE" && !escapeTexts(a).target) return true;
+  // The agent's own words of a sandbox escape. An older server cut them at 200 without a sign.
+  if (cutBehind(additionalText, 2_000) || additionalText?.length === 200) return true;
+  if (!artifact || isGuessed(artifact)) return false;
+  return !!artifact.cut || !!artifact.changed || (!artifact.shows && (cutBehind(artifact.body, 8_000) || cutBehind(artifact.title, 300)));
+}
+
+/** The whole question of an agent on the run page: an older server put only its first 2,000 characters into the description. */
+export function wholeQuestion(a: { description?: string | null; metadata?: unknown }): string {
+  const question = isObj(a.metadata) ? a.metadata.question : null;
+  const start = a.description ?? "";
+  return typeof question === "string" && question.length > start.length && question.startsWith(start) ? question : start;
 }
 
 export type ApprovalArtifact = InboxArtifact;
@@ -48,33 +100,47 @@ export interface ApprovalDetails {
   permissions: string[] | null;
   dataTransfer: string[] | null;
   reversible: boolean | null;
+  /** Something of the two lists is not in here: the card says so, and nothing is approved on this part alone. */
+  cut?: true;
 }
 
 const DETAIL_MAX_ITEMS = 10;
 const DETAIL_MAX_LEN = 200;
 
-const detailList = (v: unknown): string[] | null => {
-  if (!Array.isArray(v)) return null;
-  const out = v
-    .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
-    .slice(0, DETAIL_MAX_ITEMS)
-    .map((s) => (s.length > DETAIL_MAX_LEN ? s.slice(0, DETAIL_MAX_LEN) : s));
-  return out.length > 0 ? out : null;
+const detailList = (v: unknown, full: boolean): { items: string[] | null; cut: boolean } => {
+  if (!Array.isArray(v)) return { items: null, cut: false };
+  const read = v.filter((s): s is string => typeof s === "string" && s.trim().length > 0);
+  const items = full ? read : read.slice(0, DETAIL_MAX_ITEMS).map((s) => s.slice(0, DETAIL_MAX_LEN));
+  // With no readable item at all the row says "Unknown".
+  return items.length === 0 ? { items: null, cut: false }
+    : { items, cut: read.length < v.length || items.length < read.length || items.some((s, i) => s !== read[i]) };
 };
 
 /**
  * Eski sunucu (alan yok), bozuk gövde ya da bilinmeyen değer → ilgili alan null ("Bilinmiyor").
  * Asla fırlatmaz: `details` opsiyoneldir, eksikliği ekranı bozmaz. `reversible` yalnız boolean.
+ * `full`: every readable item in its whole length, for the card on which the whole approval is read.
  */
-export function normalizeApprovalDetails(raw: unknown): ApprovalDetails {
+export function normalizeApprovalDetails(raw: unknown, full = false): ApprovalDetails {
   if (!isObj(raw)) return { risk: null, permissions: null, dataTransfer: null, reversible: null };
   const risk = raw.risk === "low" || raw.risk === "medium" || raw.risk === "high" ? raw.risk : null;
+  const permissions = detailList(raw.permissions, full), dataTransfer = detailList(raw.dataTransfer, full);
   return {
     risk,
-    permissions: detailList(raw.permissions),
-    dataTransfer: detailList(raw.dataTransfer),
+    permissions: permissions.items,
+    dataTransfer: dataTransfer.items,
     reversible: typeof raw.reversible === "boolean" ? raw.reversible : null,
+    ...(permissions.cut || dataTransfer.cut ? { cut: true as const } : {}),
   };
+}
+
+/** What a sandbox escape reaches, in full, and the words the agent added. The description and the details carry only a
+ * shortened line. Null: the server sent none. */
+export function escapeTexts(a: Pick<Approval, "details" | "additionalText">): { target: string | null; agentText: string | null } {
+  const structured = isObj(a.details) ? a.details.dataTransferStructured : null;
+  const target = isObj(structured) && structured.kind === "sandbox_escape" ? structured.target : null;
+  const text = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : null);
+  return { target: text(target), agentText: text(a.additionalText) };
 }
 
 /** GET /approvals satırı (list-select.ts `projectApprovalRow`): `metadata` yalnız `toolName`. */
@@ -94,6 +160,10 @@ export interface Approval {
   artifact?: InboxArtifact | null;
   /** Opsiyonel (eski sunucuda yok); okurken `normalizeApprovalDetails(a.details)` kullan. */
   details?: unknown;
+  /** Only sandbox escapes: the agent's own words. Read with `escapeTexts`. */
+  additionalText?: string | null;
+  /** The question is longer than what the server sends (20,000 characters). */
+  descriptionCut?: boolean;
 }
 export interface InboxApprovalGroup { runId: string; runTitle: string | null; approvals: Approval[] }
 export interface InboxApprovalGroupsPage { groups: InboxApprovalGroup[]; nextCursor: string | null }

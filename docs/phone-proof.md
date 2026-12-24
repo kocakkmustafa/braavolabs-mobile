@@ -1,14 +1,16 @@
 # Phone proof and "Models per app" (EK1-06, phone)
 
 Phone side of the platform contract in `packages/api/src/modules/media/caller-identity.md`.
-Build flag `EXPO_PUBLIC_PHONE_PROOF=1`, **OFF** by default. With the flag off no native call is made and every request
-is exactly as before. The step also needs a live pairing: phone approval sessions, trusted devices and the phone key
+Build flag `EXPO_PUBLIC_PHONE_PROOF=1`, **OFF** by default. With the flag off no request
+carries a proof. Sealed sessions (`EXPO_PUBLIC_SEALED_RELAY`, `docs/sealed-companion.md`) use the same key and the same
+step, so with that flag alone the step is shown too; with both off no native call is made and every request is exactly
+as before. The step also needs a live pairing: phone approval sessions, trusted devices and the phone key
 plugin, all of which are OFF.
 
 - **Key.** One lasting P-256 key per API address, workspace and account (`native/phone-key/InstallationKey`): Secure
   Enclave on iPhone, Android Keystore (StrongBox first, then the ordinary store) on Android. It asks for no
   fingerprint, works only while the phone is unlocked and never leaves the phone. It signs only the two texts in
-  `lib/callerStatement.ts`; the natives check them with the same patterns (tested).
+  `lib/callerStatement.ts` and the sealed-session binding in `lib/relaySigner.ts`; the natives check them with the same patterns (tested).
 - **Step.** "Let this phone prove itself for messages and runs" makes the key, and the paired key approves it with one
   fingerprint (`confirmInstallation`; no other operation accepts that text). The phone counts as connected only after
   the server's 201. A failure or a lost answer removes the key here and on the server; the person starts again.

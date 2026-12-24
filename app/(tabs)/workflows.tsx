@@ -17,6 +17,7 @@ import { useFocusPoll } from "../../lib/useFocusPoll";
 import { compactNumber, currency, percent } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
 import { describeJob, jobState, JOB_STATE_DOT, JOB_STATE_LABEL_KEY } from "../../lib/pipelines";
+import { RunPlace } from "../../components/RunPlace";
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
 import { GlassCard } from "../../components/GlassCard";
@@ -556,6 +557,7 @@ function WorkflowsScreen() {
                     >
                       {timeAgo(r.startedAt)}
                     </Text>
+                    <RunPlace run={r} />
                   </View>
 
                   {/* cost */}

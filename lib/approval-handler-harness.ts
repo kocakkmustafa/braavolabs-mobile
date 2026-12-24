@@ -13,6 +13,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
     session: { token: "synthetic-token", tenantId: "synthetic-tenant", revision: 1, generation: 1, userId: "synthetic-user" },
     response: { success: true, decision: "APPROVED" }, polls: [],
     row: { id: "synthetic-approval", status: "PENDING", type: "HANDOFF", details: { risk: "low", reversible: true }, description: "Synthetic takeover", reason: "Synthetic takeover", runId: "synthetic-run", createdAt: "2026-10-06T00:00:00Z", amountUsd: null, costUsd: 0, payload: {}, artifact: null } };
+  h.ApiError = class extends Error { constructor(readonly status: number, message: string, readonly code?: string) { super(message); } };
   let stateCursor = 0, refCursor = 0, effectCursor = 0, memoCursor = 0;
   const state = () => ({ ...h.session, sessionGeneration: h.session.generation, sessionRevision: h.session.revision,
     _hydrated: true, user: { id: h.session.userId },
@@ -96,7 +97,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name === "expo-haptics") return { NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" }, notificationAsync: (kind: string) => { h.feedback.push(kind); }, impactAsync() {}, selectionAsync() {} };
       if (name === "expo-router") return { useNavigation: () => navigation, useRouter: () => ({ push: (target: string) => { h.calls.push(["push", target]); }, replace() {} }) };
       if (name.endsWith("/safeOpenUrl")) return { openExternalUrl: (url: string) => h.openUrl(url) };
-      if (name.endsWith("/api")) return { api, isCanonicalPaidPlan: (plan: string) => plan === "INDIVIDUAL" };
+      if (name.endsWith("/api")) return { api, ApiError: h.ApiError, isCanonicalPaidPlan: (plan: string) => plan === "INDIVIDUAL" };
       if (name.endsWith("/store")) return { getTabDecisions, useAppStore: store, captureAuthSession: () => ({ ...h.session }), getAuthSessionSnapshot: () => ({ ...h.session }), isAuthSessionCurrent: current };
       if (name.endsWith("/useAuthGuard")) return { useAuthGuard: () => ({ token: h.session.token, hydrated: true }) };
       if (name.endsWith("/useTheme")) return { useTheme: () => ({ colors: new Proxy({}, { get: () => "#222222" }) }) };
@@ -115,11 +116,13 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name.endsWith("/activity")) return { filterActivity: (rows: any) => rows };
       if (name.endsWith("/format")) return new Proxy({ currency: () => "$0" }, { get: (obj: any, key: any) => key in obj ? obj[key] : () => "U" });
       if (name.endsWith("/theme")) return { radii: {} };
-      if (name.endsWith("/approvalTarget")) return { get APPROVAL_EXPIRY_HISTORY() { return h.expiryHistory === true; }, validTarget: (id: unknown) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id) };
+      if (name.endsWith("/approvalTarget")) return { get APPROVAL_PUSH_DETAIL() { return h.pushDetail === true; }, get APPROVAL_EXPIRY_HISTORY() { return h.expiryHistory === true; },
+        bindApprovalTap: (id: string, owner: any) => { h.calls.push(["tap", id, owner.userId]); return "synthetic-tap"; }, validTarget: (id: unknown) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id) };
+      if (name.endsWith("/approvalRecipient")) return { phoneMatches: () => h.phonePaired === true };
       // Build constant of BRA-241 (lib/decisionQueueConfig.ts): the test switches it per run with h.decisionQueueV2.
       if (name.endsWith("/decisionQueueConfig")) return { get ARTIFACT_PREVIEW() { return h.artifactPreview === true; }, get INBOX_OBSERVATIONS() { return h.observations === true; }, get DECISION_QUEUE_V2() { return h.decisionQueueV2 === true; } };
       // These are production decision modules, deliberately NOT mocked.
-      if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|lockPending|pipelines|scheduleDisclosure|timeAgo|workspaceEmptyState|useDisclosureLink)$/.test(name)) {
+      if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|lockPending|pipelines|scheduleDisclosure|timeAgo|workspaceEmptyState|useDisclosureLink|exactText|visibleText|draftPresentation)$/.test(name)) {
         const absolute = resolve(dirname(path), name + ".ts");
         if (!existsSync(absolute)) throw new Error("Missing production helper: " + absolute);
         const production = load(absolute);
@@ -130,7 +133,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       }
       return placeholder;
     };
-    runInNewContext("(function(require,module,exports){" + code + "\n})", { console, setTimeout, clearTimeout })(requireLocal, mod, mod.exports);
+    runInNewContext("(function(require,module,exports){" + code + "\n})", { console, setTimeout, clearTimeout, process: { env: {} } })(requireLocal, mod, mod.exports);
     cache.set(path, mod.exports); return mod.exports;
   }
   const Component = load(file).default;

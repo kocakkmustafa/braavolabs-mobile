@@ -7,10 +7,9 @@ import { useTheme } from "../lib/useTheme";
 import { remaining, verifyPreview, type Card, type ReviewSource } from "../lib/artifactPreview";
 import { draftReviewCopy } from "../lib/draftReviewCopy";
 import { drawnLines } from "../lib/bidi";
-import { reordered, visible } from "../lib/visibleText";
-import { computerReviewCopy } from "../lib/computerReviewCopy";
 import { openArtifact, type ArtifactGrant } from "../lib/artifactDecision";
 import type { ApprovalDecision } from "../lib/approvalDecision";
+import { ExactText } from "./ExactText";
 
 // Provided by DraftReviewPanel alone, from the authenticated phone session.
 export const ArtifactSource = createContext<ReviewSource | ArtifactGrant | null>(null);
@@ -67,16 +66,10 @@ export function ArtifactPreview({ card, ...answering }: { card: Card } & Answeri
       </Text>
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{drawnLines(preview.revision)}</Text>
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>SHA-256 {preview.digest}</Text>
-      <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{drawnLines(preview.text, "auto")}</Text>
+      <ExactText text={preview.text} style={{ fontSize: 16, lineHeight: 24 }} />
     </View>
   );
 }
-
-// The digest covers characters that show nothing. Lines, tabs and spaces stay as they are; the rest is named in its place.
-const layout: Record<string, string> = { "↵": "", "⇥": "\t", "␣": " " };
-const shown = (text: string) => visible(text).map(piece => piece.mark ? layout[piece.text] ?? piece.text : piece.text).join("");
-// Each line left to right in the order it is signed. As in ComputerReview, the direction signs are ours: a text that has its own is refused.
-const inOrder = (text: string) => shown(text).replace(/[^\n]+/g, line => `\u200e\u202d${line}\u202c`);
 
 type Review = NonNullable<Awaited<ReturnType<typeof openArtifact>>>;
 type Phase = "ready" | "sending" | "unknown" | ApprovalDecision;
@@ -143,11 +136,8 @@ function SignedReview({ grant, card, onSending, onAnswer, onUnavailable }: { gra
       <Text accessibilityRole="header" style={{ color: colors.textPrimary }}>{draftReviewCopy(preview.kind === "PLAN" ? "plan" : "spec")}</Text>
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{drawnLines(preview.revision)}</Text>
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>SHA-256 {preview.digest}</Text>
-      <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{drawnLines(shown(preview.text), "auto")}</Text>
-      {reordered(preview.text) && <>
-        <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{computerReviewCopy("order")}</Text>
-        <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24, writingDirection: "ltr" }}>{inOrder(preview.text)}</Text>
-      </>}
+      {/* The digest covers characters that show nothing: they are named in their place. */}
+      <ExactText text={preview.text} style={{ fontSize: 16, lineHeight: 24 }} />
       {phase === "ready" ? <>
         <Button title={t("approvals.approve")} onPress={() => void submit("APPROVED")} />
         <Button title={t("approvals.reject")} onPress={() => void submit("REJECTED")} />

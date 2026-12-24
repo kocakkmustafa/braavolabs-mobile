@@ -1,10 +1,11 @@
 import { ApiError, apiFetch, type AuthSessionSnapshot, type CallerRequest } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import {
-  callerInput, canonicalJson, enrollmentInput, installationSeed, installationUuid, isCallerInput, isEnrollmentInput,
+  type Account, callerInput, canonicalJson, enrollmentInput, installationSeed, installationUuid, isCallerInput, isEnrollmentInput,
   type Installation,
 } from "./callerStatement";
 import { pushSessionId } from "./pushOwnership";
+import { isLastingRelayInput, lastingKid } from "./relaySigner";
 
 type Result = (value: unknown) => void;
 /** native/phone-key/InstallationKey: a value, null (none, or refused) or false (the store could not be read or changed). */
@@ -30,6 +31,13 @@ type Deps = {
 /** `login`: the sign-in this key was made in. `live` only after the server's 201; anything else is only there to be removed. */
 type Kept = Installation & Readonly<{ api: string; login: string; live: boolean }>;
 
+/** ONY-15: this phone's lasting key for sealed sessions. `signal` ends with the key, the login or the account. */
+export type RelayKey = Account & Readonly<{
+  kid: string; publicKey: string; signal: AbortSignal;
+  /** Signs only an agreement statement of a sealed session under this very id. Asks for nothing. */
+  sign(statement: string): Promise<string>;
+}>;
+
 const SLOT = "braavolabs-phone-installation";
 /** A request never waits longer than this for its proof; it then goes without. */
 const SIGN_MS = 3_000;
@@ -45,10 +53,21 @@ export function createPhoneInstallation(deps: Deps) {
   let kept: Kept | null = null;
   /** The server refused a proof of this installation: it no longer counts as connected, so the person can connect again. */
   let refused: string | null = null;
+  /** The sealed session said so. The server's list names every key that was not removed, so it cannot take this back. */
+  let uncounted = false;
   let queue: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
   const tell = () => listeners.forEach(fn => fn());
-  const set = (next: Kept | null) => { kept = next; refused = null; tell(); };
+  let life = new AbortController();
+  const set = (next: Kept | null) => {
+    const before = life;
+    life = new AbortController();
+    kept = next;
+    refused = null;
+    uncounted = false;
+    before.abort();
+    tell();
+  };
 
   const matches = (k: Kept, who: AuthSessionSnapshot, token = who.token) => k.live && k.api === api && !!who.token &&
     k.tenantId === who.tenantId && k.userId === who.userId && k.login === pushSessionId(who.token) && k.login === pushSessionId(token);
@@ -122,23 +141,51 @@ export function createPhoneInstallation(deps: Deps) {
     return `1.phone.${k.installationId}.${k.keyId}.${requestId}.${at}.${signature}`;
   }
 
+  /** The server says whether it counts this installation. The key itself stays until another one replaces it. */
+  function counted(installationId: string, yes: boolean, bySession = true) {
+    if (kept?.installationId !== installationId || (yes && uncounted && !bySession)) return;
+    if (bySession) uncounted = !yes;
+    if (yes === (refused !== installationId)) return;
+    refused = yes ? null : installationId;
+    tell();
+  }
+
   return {
     /** The installation this sign-in can prove itself with. */
     current: () => { const id = current()?.installationId; return id && id !== refused ? id : null; },
     /** The same, also after a refusal: it goes on signing, because the refusal may have been a wrong clock or a fault. */
     held: () => current()?.installationId ?? null,
-    refusedProof(proof: string) {
-      const id = kept?.installationId;
-      if (id && id !== refused && proof.split(".")[2] === id) { refused = id; tell(); }
-    },
+    refusedProof(proof: string) { counted(proof.split(".")[2], false, false); },
     /** The server still lists it. */
-    listed(installationId: string) { if (refused === installationId) { refused = null; tell(); } },
+    listed(installationId: string) { counted(installationId, true, false); },
+    counted: (installationId: string, yes: boolean) => counted(installationId, yes),
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     sign(request: CallerRequest): Promise<string | null> {
       return new Promise(resolve => {
         const timer = setTimeout(resolve, SIGN_MS, null);
         void prove(request).catch(() => null).then(value => { clearTimeout(timer); resolve(value); });
       });
+    },
+
+    /** Null without a live key of this login, or while the phone's store cannot be read. */
+    async relayKey(): Promise<RelayKey | null> {
+      await loaded.catch(() => {});
+      const k = current();
+      if (!k) return null;
+      const { signal } = life;
+      const found = await native((b, r) => b.read(k.api, k.tenantId, k.userId, r));
+      const publicKey = typeof found === "string" && found.startsWith(k.keyId + ".") ? found.slice(k.keyId.length + 1) : "";
+      if (signal.aborted || current() !== k || !/^04[0-9a-f]{128}$/.test(publicKey)) return null;
+      return {
+        tenantId: k.tenantId, userId: k.userId, kid: lastingKid(k.installationId, k.keyId), publicKey, signal,
+        async sign(statement) {
+          const mine = () => !signal.aborted && current() === k;
+          if (!mine() || !isLastingRelayInput(statement, k.installationId, k.keyId)) throw unavailable();
+          const signature = await native((b, r) => b.sign(k.api, k.tenantId, k.userId, statement, r));
+          if (!mine() || typeof signature !== "string" || !SIGNATURE.test(signature)) throw unavailable();
+          return signature;
+        },
+      };
     },
 
     /**

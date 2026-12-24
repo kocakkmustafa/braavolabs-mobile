@@ -118,7 +118,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
     RUN_DOT: {}, radii: {}, currency: String, percent: String, compactNumber: String, timeAgo: String,
     ...Object.fromEntries(["View", "Text", "ScrollView", "RefreshControl", "MeshBackground",
       "Header", "Skeleton", "EmptyState", "GlassCard", "StatusDot", "SectionHead", "WorkflowRow",
-      "KpiTile", "Pressable", "LinearGradient"].map(name => [name, name])),
+      "KpiTile", "Pressable", "LinearGradient", "RunPlace"].map(name => [name, name])),
   }) as () => Node;
   const rerender = () => { index = 0; refIndex = 0; effectIndex = 0; return elements(render()); };
   const nodes = rerender();

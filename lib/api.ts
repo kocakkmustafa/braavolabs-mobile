@@ -81,6 +81,7 @@ export function isCanonicalPaidPlan(plan: unknown): plan is CanonicalPaidPlan {
   return typeof plan === "string" && CANONICAL_PAID_PLAN_SET.has(plan);
 }
 import { classifyPath, routeGeneration } from "./offlineRouting";
+import { stampRuns } from "./runPlace";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
 import type { AnySealedFrame } from "./relay-sealed-core";
 import { assertApiBaseTrusted } from "./apiHostTrust";
@@ -1101,7 +1102,7 @@ export interface RunStepDetail {
   costUsd?: number | string | null;
   toolCalls?: Array<{ id: string; toolName: string; status: string; durationMs?: number; error?: string | null }>;
 }
-export const RUN_LOCATION = false;
+export const RUN_LOCATION = process.env.EXPO_PUBLIC_RUN_LOCATION === "1";
 
 export interface RunDetail {
   receiptUsage?: unknown;
@@ -1127,7 +1128,7 @@ export interface RunDetail {
   createdAt?: string;
   completedAt?: string | null;
   steps?: RunStepDetail[];
-  approvals?: Array<{ id: string; type?: string; status: string; description?: string }>;
+  approvals?: Array<{ id: string; type?: string; status: string; description?: string; descriptionCut?: boolean; metadata?: { question?: unknown; closedBy?: string } }>;
   pipeline?: { id?: string; name?: string; company?: { name?: string } };
 }
 /** Pre-run cost estimate (GET /pipelines/:id/cost-estimate). Always a range
@@ -1160,7 +1161,10 @@ export interface Draft {
   title: string;
   content: unknown;
   status: "PENDING" | "APPROVED" | "PUBLISHED" | "REJECTED" | "ARCHIVED";
+  scheduledAt?: string | null;
+  metadata?: unknown;
   createdAt: string;
+  updatedAt?: string;
 }
 export interface ActivityLog {
   id: string;
@@ -1300,7 +1304,7 @@ export const api = {
     apiFetch<{ runs: Run[]; total: number }>(
       `/dashboard/runs?limit=${limit}&offset=${offset}`,
       { token },
-    ),
+    ).then(answer => stampRuns(answer)),
   activityLog: (token: string, limit = 50, offset = 0) =>
     apiFetch<{ logs: ActivityLog[]; total: number }>(
       `/dashboard/activity?limit=${limit}&offset=${offset}`,
@@ -1555,7 +1559,7 @@ export const api = {
     apiFetch<unknown>(`/approvals?status=PENDING&groupBy=run&limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { token }).then(parseApprovalGroupsPage),
   /** `GET /runs?bucket=`: gövde `{ runs, nextCursor }`. */
   inboxRuns: (token: string, bucket: InboxBucket, cursor?: string | null) =>
-    apiFetch<unknown>(`/runs?bucket=${bucket}&limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { token }).then(parseRunsPage),
+    apiFetch<unknown>(`/runs?bucket=${bucket}&limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { token }).then(parseRunsPage).then(page => stampRuns(page)),
   /** Koşu makbuzu; 404 `receipt_not_found` = henüz yok. */
   runReceipt: (token: string, runId: string) =>
     apiFetch<unknown>(`/runs/${encodeURIComponent(runId)}/receipt`, { token }).then(parseReceipt),
@@ -1579,10 +1583,11 @@ export const api = {
   // Drafts
   listDrafts: (token: string, companyId: string) =>
     apiFetch<Draft[]>(`/drafts?companyId=${companyId}`, { token }),
-  approveDraft: (token: string, id: string, send = false, opts?: { forceCloud?: boolean }) =>
+  /** `expectedUpdatedAt`: of the draft that was read. The server refuses another version (409 DRAFT_CHANGED); an older one ignores it. */
+  approveDraft: (token: string, id: string, send = false, opts?: { forceCloud?: boolean }, expectedUpdatedAt?: string) =>
     apiFetch<Draft>(`/drafts/${id}/approve`, {
       method: "POST",
-      body: JSON.stringify({ send }),
+      body: JSON.stringify({ send, expectedUpdatedAt }),
       token,
       forceCloud: opts?.forceCloud,
     }),

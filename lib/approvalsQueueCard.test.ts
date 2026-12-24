@@ -26,7 +26,9 @@ const text = (n: any): string => (typeof n.props?.children === "string" ? n.prop
 
 async function mountWith(type: string | undefined) {
   const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/approvals.tsx"), "mobile", "queue");
-  h.row = { ...h.row, type, description: "Which region should I deploy to?" };
+  h.row = { ...h.row, type, description: "Which region should I deploy to?",
+    // An escape whose target is not readable is never offered for a yes (lib/approvalReading.test.ts).
+    ...(type === "SANDBOX_ESCAPE" ? { details: { dataTransferStructured: { kind: "sandbox_escape", target: "/tmp/x" } } } : {}) };
   await h.mount();
   return h;
 }
@@ -47,6 +49,15 @@ describe("ApprovalCard draws the right controls per kind", () => {
     expect(labels(drawn)).not.toContain("approvals.openDetails");
     expect(labels(drawn)).not.toContain("runDetail.sendAnswer");
     expect(input(drawn)).toBeUndefined();
+  });
+
+  it("a sandbox escape without a readable target: no Approve, Deny stays", async () => {
+    for (const target of [undefined, "", 7]) {
+      const h = await mountWith("SANDBOX_ESCAPE");
+      h.row.details = { dataTransferStructured: { kind: "sandbox_escape", target } };
+      expect(labels(drawCard(h))).not.toContain("approvals.approve");
+      expect(labels(drawCard(h))).toContain("approvals.deny");
+    }
   });
 
   it("draws the reason, the title and the body as exact text: own direction per line, foreign signs marked", async () => {

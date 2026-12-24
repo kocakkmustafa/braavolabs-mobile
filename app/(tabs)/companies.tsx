@@ -12,7 +12,7 @@ import { radii } from "../../lib/theme";
 import { timeAgo, timeUntil } from "../../lib/timeAgo";
 import { confirmedFailurePauses, describeJob, SHOW_SCHEDULE_FAILURE_PAUSE } from "../../lib/pipelines";
 import { useFocusPoll } from "../../lib/useFocusPoll";
-import { inspectSchedule, locationLabel, SCHEDULE_LOCATION, scheduleDisclosure, serverSchedule } from "../../lib/scheduleDisclosure";
+import { checkLocationLabel, inspectSchedule, locationLabel, SCHEDULE_LOCATION, scheduleDisclosure, serverSchedule } from "../../lib/scheduleDisclosure";
 import { getLocale, useT } from "../../lib/i18n";
 import { CompanyBuilder } from "../../components/CompanyBuilder";
 import { Header } from "../../components/Header";
@@ -459,7 +459,7 @@ export default function CompaniesScreen() {
                         {observe && !offline && pl.serverDispatch && due && !loadError && (
                           <Pressable accessibilityRole="button" disabled={offline} onPress={() => inspect(pl)}>
                             <Text style={{ color: colors.textPrimary }}>
-                              {getLocale() === "tr" ? "Çalışma yerini kontrol et" : "Check run location"}
+                              {checkLocationLabel(getLocale())}
                             </Text>
                             <Text style={{ color: colors.textMuted }}>
                               {locationLabel(getLocale(), result?.job === pl ? result.value : null, offline)}

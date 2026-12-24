@@ -23,9 +23,10 @@ const nodes = (node: any, out: any[] = []): any[] => {
 const text = (n: any): string => (typeof n.props?.children === "string" ? n.props.children : "");
 const tick = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
-async function mountWith(type: string | undefined) {
+const escape = (target?: string) => ({ dataTransferStructured: { kind: "sandbox_escape", ...(target ? { target } : {}) } });
+async function mountWith(type: string | undefined, details?: object) {
   const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
-  h.row = { ...h.row, type, description: "Which region should I deploy to?" };
+  h.row = { ...h.row, type, description: "Which region should I deploy to?", ...(details ? { details: { ...h.row.details, ...details } } : {}) };
   await h.mount();
   return h;
 }
@@ -40,9 +41,15 @@ function buttons(h: any): Record<string, any> {
 const labels = (h: any) => Object.keys(buttons(h));
 
 describe("home waiting card: decide types keep Approve / Deny exactly", () => {
-  it.each(["SPEND", "HANDOFF", "EXTERNAL_CONTROL", "SANDBOX_ESCAPE", undefined])("%s", async (type) => {
+  it.each(["SPEND", "HANDOFF", "EXTERNAL_CONTROL", undefined])("%s", async (type) => {
     const h = await mountWith(type);
     expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
+  });
+
+  // This card draws no target: a readable one is read, and approved, on the full card (approvalsQueueCard.test.ts).
+  it.each([["readable", escape("/tmp/x")], ["missing", escape()], ["empty", escape("")]])("a sandbox escape, target %s: Deny, and the way to the full card", async (_name, details) => {
+    const h = await mountWith("SANDBOX_ESCAPE", details);
+    expect(labels(h).sort()).toEqual(["approvals.openDetails", "dashboard.deny"]);
   });
 
   it("Approve still asks for confirmation and then sends APPROVED without a note", async () => {
@@ -52,6 +59,15 @@ describe("home waiting card: decide types keep Approve / Deny exactly", () => {
     await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
     await tick();
     expect(h.calls.filter((c: any[]) => c[0] === "post").map((c: any[]) => c.slice(2, 5))).toEqual([["synthetic-approval", "APPROVED", undefined]]);
+  });
+});
+
+describe("home waiting card: input values the server keeps to itself", () => {
+  it("are read about on the full card before the yes", async () => {
+    const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
+    h.row = { ...h.row, type: "SPEND", description: "Pay", details: { dataTransferStructured: { kind: "input_fields", tool: "ad_spend", fields: ["budget"] } } };
+    await h.mount();
+    expect(labels(h).sort()).toEqual(["approvals.openDetails", "dashboard.deny"]);
   });
 });
 
@@ -245,5 +261,113 @@ describe("home waiting card: buttons name their approval, deny confirms first (B
     await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
     await tick();
     expect(h.calls.filter((c: any[]) => c[0] === "post").map((c: any[]) => c.slice(2, 5))).toEqual([["synthetic-approval", "REJECTED", undefined]]);
+  });
+});
+
+describe("home waiting card: Approve only for what the card draws in full", () => {
+  async function mountRow(row: Record<string, unknown>) {
+    const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
+    h.row = { ...h.row, type: "SPEND", ...row };
+    await h.mount();
+    return h;
+  }
+  const drawn = (h: any) => { const el = cardEl(h); return nodes(el.type(el.props)); };
+  /** The texts the card hands to ExactText. */
+  const exact = (h: any) => drawn(h).filter((n) => typeof n.props.text === "string").map((n) => n.props.text);
+
+  it("an ordinary short approval is drawn whole and approved from the card, sent as it was", async () => {
+    const description = "Send 3 e-mails\nto last week's list";
+    const h = await mountRow({ description, details: undefined, run: { pipeline: { company: { name: "Acme" } } } });
+    expect(exact(h)).toEqual([description, "Acme"]);
+    expect(drawn(h).filter((n) => n.props.text).every((n) => n.props.numberOfLines === undefined)).toBe(true);
+    expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
+    buttons(h)["approvals.approve"].props.onPress();
+    await h.alerts.at(-1)[2].find((b: any) => b.style !== "cancel").onPress();
+    await tick();
+    expect(h.calls.filter((c: any[]) => c[0] === "post").map((c: any[]) => c.slice(2, 5))).toEqual([["synthetic-approval", "APPROVED", undefined]]);
+  });
+
+  it("draws the details the approval names, so they do not stand in the way", async () => {
+    const h = await mountRow({ details: { risk: "high", permissions: ["mail.send"] } });
+    expect(drawn(h).some((n) => n.props.approval?.details?.risk === "high")).toBe(true);
+    expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
+  });
+
+  it.each([
+    ["an artifact", { artifact: { type: "email", title: "Hi", body: "Text" } }],
+    ["a long text", { description: `${"word ".repeat(200)}END` }],
+    ["many lines", { description: `${"a\n".repeat(20)}END` }],
+    ["a sandbox escape with its full target", { details: { dataTransferStructured: { kind: "sandbox_escape", target: "/srv/END" } } }],
+    ["a sandbox escape with the agent's words", { additionalText: "because END" }],
+    ["details of which a part is not drawn", { details: { risk: "low", permissions: Array.from({ length: 11 }, (_, i) => `p${i}`) } }],
+  ])("%s: only the full card and Deny", async (_, row) => {
+    const h = await mountRow(row);
+    expect(labels(h).sort()).toEqual(["approvals.openDetails", "dashboard.deny"]);
+    expect(drawn(h).some((n) => text(n) === "approvals.readAll")).toBe(true);
+    expect(exact(h).join("")).not.toContain("END");
+    h.calls = [];
+    buttons(h)["approvals.openDetails"].props.onPress();
+    await tick();
+    expect(h.calls).toContainEqual(["push", "/(tabs)/approvals"]);
+    expect(h.postCount()).toBe(0);
+    buttons(h)["dashboard.deny"].props.onPress();
+    expect(h.alerts.at(-1)[0]).toBe("dashboard.confirmDenyTitle");
+  });
+
+  it("a computer click: the full card and Deny, and it does not promise an approval there", async () => {
+    const h = await mountRow({ metadata: { toolName: "computer.click.v1" } });
+    expect(labels(h).sort()).toEqual(["approvals.openDetails", "dashboard.deny"]);
+    expect(drawn(h).some((n) => text(n) === "approvals.clickOnly")).toBe(true);
+    h.calls = [];
+    buttons(h)["approvals.openDetails"].props.onPress();
+    expect(h.calls).toContainEqual(["push", "/(tabs)/approvals"]);
+    expect(h.postCount()).toBe(0);
+  });
+
+  const review = "p16_00000000-0000-4000-8000-000000000001";
+  async function mountSigned(build: boolean, paired: boolean) {
+    const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
+    h.pushDetail = build;
+    h.phonePaired = paired;
+    h.row = { ...h.row, id: review, type: "SPEND" };
+    await h.mount();
+    return h;
+  }
+  it("a signed review opens where it is signed, with no Deny the server would refuse", async () => {
+    const h = await mountSigned(true, true);
+    expect(labels(h)).toEqual(["approvals.openDetails"]);
+    expect(drawn(h).some((n) => text(n) === "approvals.signedOpen")).toBe(true);
+    h.calls = [];
+    buttons(h)["approvals.openDetails"].props.onPress();
+    expect(h.calls).toEqual([["tap", review, "synthetic-user"], ["push", { pathname: "/approval/[id]", params: { id: review, tap: "synthetic-tap" } }]]);
+    expect(h.postCount()).toBe(0);
+  });
+
+  it.each([[true, false], [false, true]])("a signed review this phone cannot open (build %s, paired %s) says where it is decided", async (build, paired) => {
+    const h = await mountSigned(build, paired);
+    expect(labels(h)).toEqual([]);
+    expect(drawn(h).some((n) => text(n) === "approvals.signedElsewhere")).toBe(true);
+  });
+
+  it("a description that is no text does not break the screen and is shown as it came", async () => {
+    const h = await mountRow({ description: { act: "pay" }, details: undefined, run: { pipeline: { company: { name: 7 } } } });
+    expect(exact(h)).toEqual(["{\"act\":\"pay\"}", "7"]);
+  });
+
+  it("the dialogs name the action, short, with its unseen characters", async () => {
+    const h = await mountRow({ description: `Pay​ 5\n${"x".repeat(300)}` });
+    for (const [button, body] of [["approvals.approve", "dashboard.confirmApproveBody"], ["dashboard.deny", "dashboard.confirmDenyBody"]] as const) {
+      buttons(h)[button].props.onPress();
+      const said: string = h.alerts.at(-1)[1];
+      expect(said.startsWith(`${body}\n\nPay[U+200B] 5 ↵ xxx`)).toBe(true);
+      expect(said.endsWith("x…")).toBe(true);
+      expect(said.length).toBeLessThan(200);
+    }
+  });
+
+  it("names a character that shows nothing in the button label too", async () => {
+    const h = await mountRow({ description: "Pay​ 5" });
+    expect(buttons(h)["approvals.approve"].props.accessibilityLabel).toContain("exact.sign");
+    expect(buttons(h)["approvals.approve"].props.accessibilityLabel).not.toContain("​");
   });
 });

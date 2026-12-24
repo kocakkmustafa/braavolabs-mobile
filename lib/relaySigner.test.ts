@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 import { expect, it } from "vitest";
 import { bindingStatement } from "./relay-sealed-core";
-import { isRelayInput, relayKid, relayTail } from "./relaySigner";
+import { isLastingRelayInput, isRelayInput, lastingKid, relayKid, relayTail } from "./relaySigner";
 
 const id = "c".repeat(32), device = "phone:" + id, own = "key:" + id;
 const pub = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO_-";
@@ -30,4 +31,26 @@ it("keeps the pattern identical on both platforms, after enrollment only", () =>
   const bridge = read("PhoneKeyPackage.java");
   expect(bridge).toContain("@ReactMethod public synchronized void signRelay(");
   expect(bridge).toContain("() -> finished && RelayInput.valid(input, id)");
+});
+
+it("the lasting key takes the same statement only under its own id, and neither key takes the other's", () => {
+  const installation = "6bdf77a9-e2f5-8ac0-806a-02fe6ab9e322", key = randomUUID();
+  const good = bindingStatement(lastingKid(installation, key), pub, session, 30_900_000);
+  expect(isLastingRelayInput(good, installation, key)).toBe(true);
+  expect(isRelayInput(good, device, own)).toBe(false);
+  expect(isLastingRelayInput(bindingStatement(relayKid(device, own), pub, session, 30_900_000), installation, key)).toBe(false);
+  for (const bad of ["", good + "\n", " " + good, good.replace(".v1", ".v2"), good.replace(pub, pub + "A"), good.replace("sess_", "x_"), good.replace(installation, key),
+    good.replace("30900000", "0"), good.replaceAll("\n", "\r\n"), JSON.stringify(["braavo.caller", 1, "ES256"])]) expect(isLastingRelayInput(bad, installation, key), bad).toBe(false);
+});
+
+it("both native lasting keys carry the same pattern beside their two other texts", () => {
+  const read = (file: string) => readFileSync(new URL("../native/phone-key/" + file, import.meta.url), "utf8");
+  const prefix = "braavo.relay.agreement.v1\\nphone.";
+  const swift = read("InstallationInput.swift"), java = read("InstallationInput.java");
+  expect(swift).toContain("#/" + relayTail.source.slice(1, -1) + "/#");
+  expect(swift).toContain(prefix);
+  expect(java).toContain(prefix);
+  expect(java).toContain("matches(RelayInput.TAIL)");
+  expect(read("InstallationKey.swift")).toContain("|| InstallationInput.relay(input, installationId: installationId, keyId: keyId)");
+  expect(read("InstallationKey.java")).toContain("!InstallationInput.relay(input, installationId, keyId)) return null;");
 });
