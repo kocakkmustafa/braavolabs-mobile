@@ -1,27 +1,28 @@
 import type { Company, Draft } from "./api";
 
-function nonemptyText(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
+/**
+ * All of a draft, sign for sign. Prisma Draft.content is JSON, while older clients may have stored text.
+ * `text`: the message with its hashtags. `rest`: every other field, and a value of another shape, as exact JSON.
+ */
+export function draftContent(content: unknown): { text: string | null; rest: string | null } {
+  const json = (value: unknown) => JSON.stringify(value, null, 2) ?? null;
+  if (content === null || content === undefined) return { text: null, rest: null };
+  if (typeof content === "string" && content) return { text: content, rest: null };
+  if (typeof content !== "object" || Array.isArray(content)) return { text: null, rest: json(content) };
 
-/** Prisma Draft.content is JSON, while older clients may have stored text. */
-export function draftContentPreview(content: unknown): string | null {
-  const legacyText = nonemptyText(content);
-  if (legacyText) return legacyText;
-  if (content === null || typeof content !== "object" || Array.isArray(content)) return null;
-
-  const record = content as Record<string, unknown>;
-  const body = nonemptyText(record.body);
-  const hashtags = Array.isArray(record.hashtags)
-    ? record.hashtags
-        .filter((tag): tag is string => typeof tag === "string")
-        .map((tag) => tag.trim())
-        .filter((tag) => /^#?[^\s#]{1,64}$/u.test(tag))
-        .slice(0, 8)
-        .map((tag) => `#${tag.replace(/^#/, "")}`)
-    : [];
-  const tags = [...new Set(hashtags)].filter((tag) => !body?.includes(tag)).join(" ");
-  return [body, tags || null].filter(Boolean).join("\n") || null;
+  const rest = { ...content } as Record<string, unknown>;
+  const lines: string[] = [];
+  if (typeof rest.body === "string" && rest.body) {
+    lines.push(rest.body);
+    delete rest.body;
+  }
+  // Written as they are stored; tags that would not read as such stay in the JSON.
+  const tags = rest.hashtags;
+  if (Array.isArray(tags) && tags.length > 0 && tags.every((tag) => typeof tag === "string" && /^#[^\s#]{1,64}$/u.test(tag))) {
+    lines.push(tags.join(" "));
+    delete rest.hashtags;
+  }
+  return { text: lines.join("\n") || null, rest: Object.keys(rest).length ? json(rest) : null };
 }
 
 /** Only active workspaces may approve or publish pending content. */
