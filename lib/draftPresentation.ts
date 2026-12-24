@@ -30,6 +30,14 @@ export function draftContent(content: unknown): { text: string | null; tags?: st
   };
 }
 
+/** What belongs to a draft beside its content: when it goes out and what was stored with it. Null: nothing. */
+export function draftExtras(draft: Pick<Draft, "scheduledAt" | "metadata">): string | null {
+  const { scheduledAt, metadata } = draft;
+  const empty = metadata === null || metadata === undefined || (typeof metadata === "object" && Object.keys(metadata).length === 0);
+  const extras = { ...(scheduledAt ? { scheduledAt } : {}), ...(empty ? {} : { metadata }) };
+  return Object.keys(extras).length ? JSON.stringify(extras, null, 2) : null;
+}
+
 /** Only active workspaces may approve or publish pending content. */
 export function canDecideDraft(status: Draft["status"], companyStatus: Company["status"] | undefined): boolean {
   return status === "PENDING" && companyStatus === "ACTIVE";

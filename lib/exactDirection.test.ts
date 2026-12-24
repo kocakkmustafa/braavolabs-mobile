@@ -203,6 +203,20 @@ describe("unseen characters of ordinary writing in a message", () => {
   });
 });
 
+describe("a long text without spaces", () => {
+  // Read again around each of its signs it took seconds and stopped the screen.
+  it.each([["letters", "ب\u200c"], ["tags", "\u{e0061}"], ["no-break spaces", "a\u00a0!"]])("of %s is drawn at once", (_name, part) => {
+    const from = performance.now();
+    exactPieces(part.repeat(Math.ceil(20_000 / part.length)), { prose: true });
+    expect(performance.now() - from).toBeLessThan(1_500);
+  });
+  it("counts as an address, so its unseen characters are marked", () => {
+    const signs = (text: string) => exactPieces(text, { prose: true }).filter(piece => piece.mark).length;
+    expect(signs("می\u200cشود")).toBe(0);
+    expect(signs("ب".repeat(150) + "\u200cب")).toBe(1);
+  });
+});
+
 describe("a button label", () => {
   const label = () => find(Button({ children: "إعادة المحاولة" }), "Text")[0]!;
   it("has room to stay on one line in Arabic on Android", () => {

@@ -4,8 +4,8 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { getDraftPresentation } from "./presentationLabels";
-import { canDecideDraft, canSendDraft, draftContent } from "./draftPresentation";
-import { brief } from "./exactText";
+import { canDecideDraft, canSendDraft, draftContent, draftExtras } from "./draftPresentation";
+import { brief, named } from "./exactText";
 
 const text = readFileSync(new URL("../app/drafts/index.tsx", import.meta.url), "utf8");
 const source = ts.createSourceFile("drafts.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -51,7 +51,9 @@ function renderCard(status: (typeof statuses)[number], options: { companyStatus?
       ? canSendDraft
       : (d: Parameters<typeof canSendDraft>[0], s: Parameters<typeof canSendDraft>[1]) => canSendDraft(d, s, options.outboundEmail),
     draftContent,
+    draftExtras,
     brief,
+    named,
     useRef: () => shown,
     useEffect: (effect: () => () => void) => { state.leave?.(); state.leave = effect(); },
     useState: (initial: unknown) => [state.opened ?? initial, (next: unknown) => { state.opened = next; }],

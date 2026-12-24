@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalDetailsBlock } from "../components/ApprovalDetailsBlock";
 import { ScrollBox } from "../components/ScrollBox";
+import { hiddenFields } from "./inboxModel";
 import { screenHarness } from "./approval-handler-harness";
 
 // What stands on the card on which a whole approval is read. The function bodies are run; this is no device proof.
@@ -53,6 +54,25 @@ describe("the details of an approval", () => {
   });
 });
 
+describe("what the server keeps to itself", () => {
+  const details = (fields: string[], unlistedFields?: number) => ({ dataTransferStructured: { kind: "input_fields", tool: "t", fields }, unlistedFields });
+  const artifact = { kind: "email" as const, title: "Hi", body: "Text", source: "action" as const };
+  it("names the fields whose values are not on the card", () => {
+    const fields = details(["to", "subject", "body", "amount"]);
+    expect(hiddenFields({ details: fields, artifact: { ...artifact, shows: ["subject", "body"] } })).toBe("to, amount");
+    expect(hiddenFields({ details: fields, artifact })).toBe("to, amount");
+    expect(hiddenFields({ details: fields, artifact: { ...artifact, source: "draft" } })).toBe("to, subject, body, amount");
+    expect(hiddenFields({ details: details(["subject", "body"]), artifact })).toBeNull();
+    expect(hiddenFields({ details: details(["a"], 3), artifact: { ...artifact, shows: ["body"] } })).toBe("a, +2");
+    for (const odd of [null, 7, {}, { dataTransferStructured: { kind: "input_fields", fields: "x" } }]) expect(hiddenFields({ details: odd })).toBeNull();
+  });
+  it("the full card says so", () => {
+    const block = (full: boolean) => all(ApprovalDetailsBlock({ approval: { details: details(["to"]) }, full }));
+    expect(block(true).some(n => n.props?.text === "approvals.valuesHidden")).toBe(true);
+    expect(block(false).some(n => n.props?.text === "approvals.valuesHidden")).toBe(false);
+  });
+});
+
 describe("a text in a box that scrolls", () => {
   const draw = () => { hook.at = 0; return ScrollBox({ maxHeight: 180, children: null }); };
   const box = () => all(draw()).find(n => n.type === "ScrollView")!.props;
@@ -88,6 +108,26 @@ describe("the Approvals tab", () => {
     expect(order.indexOf("approvals.artifactGuessed")).toBeGreaterThan(-1);
     expect(order.indexOf("approvals.artifactGuessed")).toBeLessThan(order.indexOf("approvals.artifactKind.email"));
     expect(says(card(await mount({ artifact })), "approvals.artifactGuessed")).toBe(false);
+  });
+
+  it("takes the draft of an older server, which only names its source, for a guess", async () => {
+    const artifact = { kind: "email", title: "Hi", body: "Text", source: "draft" };
+    expect(says(card(await mount({ artifact })), "approvals.artifactGuessed")).toBe(true);
+    expect(says(card(await mount({ artifact: { ...artifact, source: "action" } })), "approvals.artifactGuessed")).toBe(false);
+  });
+
+  it("offers no yes for content of which only the beginning is here, but keeps the no", async () => {
+    const artifact = { kind: "email", title: "Hi", body: "Text", source: "action" };
+    const cut = card(await mount({ artifact: { ...artifact, cut: true } }));
+    expect(says(cut, "approvals.artifactCut")).toBe(true);
+    const buttons = (node: unknown) => all(node).map(n => n.props?.children).filter(c => c === "approvals.approve" || c === "approvals.deny");
+    expect(buttons(cut)).toEqual(["approvals.deny"]);
+    // A guessed draft is not the content of the approval, so its length decides nothing.
+    for (const whole of [artifact, { ...artifact, source: "draft", cut: true }]) {
+      const drawn = card(await mount({ artifact: whole }));
+      expect(says(drawn, "approvals.artifactCut")).toBe(false);
+      expect(buttons(drawn)).toEqual(["approvals.approve", "approvals.deny"]);
+    }
   });
 
   it("asks for the yes and the no with the name of the action", async () => {
@@ -126,6 +166,18 @@ describe("approving a draft", () => {
     const other = await decide({}, (h) => { throw new h.ApiError(409, "decided"); });
     expect(other.h.alerts).toEqual([["common.error", "decided"]]);
     expect(other.reads).toBe(1);
+  });
+
+  it("stays in the workspace that was chosen while the answer was on its way", async () => {
+    for (const fails of [false, true]) {
+      const { h, reads } = await decide({ companyId: "c1" }, (screen) => {
+        screen.find((n: any) => n.props?.renderLabel).props.onChange("c2");
+        if (fails) throw new screen.ApiError(409, "decided");
+        return { status: "APPROVED" };
+      });
+      expect(reads).toBe(0);
+      expect(h.alerts).toHaveLength(fails ? 1 : 0);
+    }
   });
 });
 

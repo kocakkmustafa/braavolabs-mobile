@@ -3,6 +3,7 @@ import {
   canDecideDraft,
   canSendDraft,
   draftContent,
+  draftExtras,
   draftDecisionConfirmed,
   isOutboundEmailUiEnabled,
   OUTBOUND_EMAIL_UI_ENABLED,
@@ -45,6 +46,13 @@ describe("production Draft JSON presentation", () => {
   it("keeps legacy text sign for sign and says when there is nothing", () => {
     expect(draftContent("  Legacy draft  ")).toEqual({ text: "  Legacy draft  ", rest: null });
     for (const none of [null, undefined, {}]) expect(draftContent(none)).toEqual({ text: null, rest: null });
+  });
+
+  it("shows when a draft goes out and what was stored with it, and nothing when there is nothing", () => {
+    for (const none of [{}, { scheduledAt: null, metadata: {} }, { metadata: null }]) expect(draftExtras(none)).toBeNull();
+    const at = "2026-12-24T10:00:00.000Z";
+    expect(JSON.parse(draftExtras({ scheduledAt: at, metadata: { link: "x" } })!)).toEqual({ scheduledAt: at, metadata: { link: "x" } });
+    expect(JSON.parse(draftExtras({ metadata: "odd" })!)).toEqual({ metadata: "odd" });
   });
 
   it("enables only pending actions in active workspaces", () => {

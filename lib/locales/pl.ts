@@ -1003,6 +1003,8 @@ const messages: Record<string, string> = {
   "approvals.clickOnly": "To kliknięcie na komputerze. Nie można go zatwierdzić z tej listy. Szczegóły pokazują jego obraz, jeśli istnieje.",
   "approvals.scrollMore": "Jest więcej tekstu. Przewiń w tym polu do końca.",
   "approvals.artifactGuessed": "To tylko niedawna wersja robocza. Może nie należeć do tej prośby.",
+  "approvals.valuesHidden": "Niepokazane tutaj wartości pól: {fields}.",
+  "approvals.artifactCut": "Ten tekst jest dłuższy niż to, co tu widać, więc nie można go zatwierdzić na tym telefonie. Nadal możesz go odrzucić.",
   "drafts.tags": "Tagi",
   "drafts.changed": "Wersja robocza zmieniła się po tym, jak została Ci pokazana. To zatwierdzenie nie zostało zapisane i nic nie wysłano. Przeczytaj ją ponownie.",
   "exact.sign": "niewidoczny znak {code}",

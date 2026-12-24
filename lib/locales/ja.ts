@@ -1006,6 +1006,8 @@ const ja: Record<string, string> = {
   "approvals.clickOnly": "これはパソコン上のクリックです。この一覧からは承認できません。画像がある場合は詳細に表示されます。",
   "approvals.scrollMore": "テキストに続きがあります。この枠内を最後までスクロールしてください。",
   "approvals.artifactGuessed": "これは最近の下書きにすぎません。このリクエストのものではない可能性があります。",
+  "approvals.valuesHidden": "ここに表示されていない値: {fields}",
+  "approvals.artifactCut": "このテキストはここに表示されている部分より長いため、このスマートフォンでは承認できません。拒否することはできます。",
   "drafts.tags": "タグ",
   "drafts.changed": "表示された後に下書きが変更されました。この承認は記録されず、何も送信されていません。下書きをもう一度読んでください。",
   "exact.sign": "見えない文字 {code}",

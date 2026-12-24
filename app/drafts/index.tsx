@@ -6,8 +6,8 @@ import { useAppStore } from "../../lib/store";
 import { api, ApiError, type Draft, type Company } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getDraftPresentation } from "../../lib/presentationLabels";
-import { canDecideDraft, canSendDraft, draftContent, draftDecisionConfirmed } from "../../lib/draftPresentation";
-import { brief } from "../../lib/exactText";
+import { canDecideDraft, canSendDraft, draftContent, draftDecisionConfirmed, draftExtras } from "../../lib/draftPresentation";
+import { brief, named } from "../../lib/exactText";
 
 import { timeAgo } from "../../lib/timeAgo";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -34,6 +34,8 @@ export default function DraftsScreen() {
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const requestId = useRef(0);
+  // The workspace on the screen now, for an answer that arrives after another one was chosen.
+  const selected = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -45,6 +47,7 @@ export default function DraftsScreen() {
       const target = cs.some((c) => c.id === activeCompanyId)
         ? activeCompanyId
         : cs[0]?.id ?? null;
+      selected.current = target;
       setActiveCompanyId(target);
       if (target) {
         const ds = await api.listDrafts(token, target);
@@ -119,6 +122,7 @@ export default function DraftsScreen() {
             ++requestId.current;
             setDrafts([]);
             setLoaded(false);
+            selected.current = companyId;
             setActiveCompanyId(companyId);
           }}
           renderLabel={(companyId) => companies.find((c) => c.id === companyId)?.name ?? companyId}
@@ -172,13 +176,13 @@ export default function DraftsScreen() {
                     } else {
                       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                     }
-                    await load();
+                    if (selected.current === activeCompanyId) await load();
                   } catch (e) {
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
                     const changed = e instanceof ApiError && e.status === 409 && e.code === "DRAFT_CHANGED";
                     Alert.alert(t("common.error"), changed ? t("drafts.changed") : errorMessage(e, t("drafts.actionFailed")));
                     // A refusal can also touch the draft, and only the version now stored can be approved.
-                    await load();
+                    if (selected.current === activeCompanyId) await load();
                   }
                 }}
               />
@@ -206,10 +210,11 @@ function DraftCard({
   const canSend = canSendDraft(draft, companyStatus);
   const presentation = getDraftPresentation(draft.status);
   const { text: message, tags, rest } = draftContent(draft.content);
-  const parts = ([["text", message], ["tags", tags], ["fields", rest]] as const)
+  const extras = draftExtras(draft);
+  const parts = ([["text", message], ["tags", tags], ["fields", rest], ["extras", extras]] as const)
     .flatMap(([part, text]) => text === null || text === undefined ? [] : [{ part, text, start: brief(text) }]);
   // What was opened, not that something was: a draft that changed meanwhile is opened again.
-  const whole = JSON.stringify([message, tags, rest]);
+  const whole = JSON.stringify([message, tags, rest, extras]);
   // The version on the screen. A dialog that was asked about another one approves nothing.
   const version = JSON.stringify([whole, draft.title, draft.channel, draft.type, draft.updatedAt]);
   const shown = useRef<string | null>(version);
@@ -257,7 +262,7 @@ function DraftCard({
           marginBottom: 10,
         }}
       >
-        <Pill tone={channelTone}>{draft.channel ?? t("drafts.channelUnspecified")}</Pill>
+        <Pill tone={channelTone}>{draft.channel ? named(draft.channel) : t("drafts.channelUnspecified")}</Pill>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <StatusDot
@@ -288,6 +293,10 @@ function DraftCard({
           {timeAgo(draft.createdAt)}
         </Text>
       </View>
+
+      <Text style={{ fontSize: 11, color: colors.textFaint, fontFamily: "Inter_400Regular", marginBottom: 4 }}>
+        {t(draft.type === "EMAIL" ? "approvals.artifactKind.email" : draft.type === "SOCIAL_POST" ? "approvals.artifactKind.social_post" : "approvals.artifactKind.content")}
+      </Text>
 
       {/* Title */}
       {draft.title && (
@@ -321,7 +330,7 @@ function DraftCard({
           <View key={part}>
             {part === "tags" ? <Text style={{ color: colors.textFaint, fontSize: 11, fontFamily: "Inter_400Regular" }}>{t("drafts.tags")}</Text> : null}
             <ExactText
-              dir={part === "fields" ? "ltr" : "auto"}
+              dir={part === "fields" || part === "extras" ? "ltr" : "auto"}
               prose={part === "text"}
               text={read || start.whole ? text : `${start.text}…`}
               style={textStyle}

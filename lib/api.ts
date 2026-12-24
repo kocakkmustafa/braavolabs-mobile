@@ -1161,6 +1161,8 @@ export interface Draft {
   title: string;
   content: unknown;
   status: "PENDING" | "APPROVED" | "PUBLISHED" | "REJECTED" | "ARCHIVED";
+  scheduledAt?: string | null;
+  metadata?: unknown;
   createdAt: string;
   updatedAt?: string;
 }

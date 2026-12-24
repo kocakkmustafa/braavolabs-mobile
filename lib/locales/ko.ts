@@ -1003,6 +1003,8 @@ const messages: Record<string, string> = {
   "approvals.clickOnly": "컴퓨터에서의 클릭입니다. 이 목록에서는 승인할 수 없습니다. 이미지가 있으면 세부 정보에 표시됩니다.",
   "approvals.scrollMore": "텍스트가 더 있습니다. 이 상자 안에서 끝까지 스크롤하세요.",
   "approvals.artifactGuessed": "최근 초안일 뿐입니다. 이 요청과 관련이 없을 수 있습니다.",
+  "approvals.valuesHidden": "여기에 표시되지 않은 값: {fields}",
+  "approvals.artifactCut": "이 텍스트는 여기에 표시된 것보다 길어서 이 휴대폰에서 승인할 수 없습니다. 거부는 할 수 있습니다.",
   "drafts.tags": "태그",
   "drafts.changed": "표시된 후에 초안이 변경되었습니다. 이 승인은 기록되지 않았고 아무것도 전송되지 않았습니다. 초안을 다시 읽어 주세요.",
   "exact.sign": "보이지 않는 문자 {code}",
