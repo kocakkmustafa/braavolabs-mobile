@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState } from "react";
-import { AppState, Platform, ScrollView, Text, View } from "react-native";
+import { AppState, NativeModules, Platform, ScrollView, Text, View } from "react-native";
 import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { readPairedChange } from "../../lib/pairedReview";
 import { readExecutionResult, type BoundEffect, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
 import { executionCopy } from "../../lib/executionResultCopy";
 import { lookUpDecision, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
+import { connectWatch, forgetWatch, offerToWatch, watchDecide, watchLink, watchOffer, watchReviews, type WatchBridge } from "../../lib/watchLink";
+import { watchCopy } from "../../lib/watchCopy";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { externalControlView } from "../../lib/externalAutomation";
@@ -73,6 +75,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const [picture] = useState(() => ({ shown: false }));
   const [canApprove, setCanApprove] = useState(false);
   const onPicture = useCallback((shown: boolean) => { picture.shown = shown; setCanApprove(shown); }, [picture]);
+  // MOB-12: the same review on the Watch. `run` connects it or offers the review again.
+  const [watch, setWatch] = useState<{ note: "offered" | "lost" | "notSent" | null; run: (() => void) | null } | null>(null);
   const [execution, setExecution] = useState<{ result: ExecutionResult | "loading"; check(): void } | null>(null);
   const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
   useFocusEffect(useCallback(() => {
@@ -81,12 +85,18 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
     let stopVisit: (() => void) | undefined;
     let renewal: ReturnType<typeof setTimeout> | undefined;
     let expiry: ReturnType<typeof setTimeout> | undefined;
+    let stopWatch: (() => void) | undefined;
+    // After a Watch that did not answer or sent nothing, the person asks again: no offer by itself.
+    let watchNote: "lost" | "notSent" | null = null;
     const decisions = getTabDecisions();
     const clear = () => {
       visit++;
       sending = false;
       stopVisit?.();
       stopVisit = undefined;
+      stopWatch?.();
+      stopWatch = undefined;
+      setWatch(null);
       setAction(null);
       setOutcome(null);
       setInFlight(null);
@@ -174,19 +184,69 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           void holdStop(review.delivery, owner, phone);
           setExecutesOnce(!!review.execution);
           setSite(review.site ?? null);
+          const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
+            pin?.tap === tap && pin.binding === review.binding && Date.now() < review.expiresAtMs;
+          const hide = () => {
+            sending = true;
+            clearTimeout(renewal);
+            clearTimeout(expiry);
+            stopWatch?.();
+            stopWatch = undefined;
+            setWatch(null);
+            setChange(null);
+            setAction(null);
+          };
+          const showOnWatch = () => {
+            const bridge = NativeModules.BraavoWatchStatus as WatchBridge | undefined;
+            // A site permission is asked in the phone's own words, so it stays on the phone.
+            if (review.site || !phone.confirmWatch || typeof bridge?.nextTap !== "function") return;
+            const again = () => {
+              if (sending || !eligible() || pin?.rejected) return;
+              watchNote = null;
+              if (watchLink(phone)) return offer();
+              hide();
+              void connectWatch(bridge, owner, phone).then(ok => {
+                if (ticket !== visit) return;
+                if (!ok) watchNote = "lost";
+                // While the app is inactive nothing is drawn; coming back to the front loads it.
+                if (AppState.currentState === "active") load();
+                else clear();
+              });
+            };
+            const offer = () => {
+              const link = watchLink(phone);
+              if (!link || watchNote) return setWatch({ note: watchNote, run: again });
+              setWatch({ note: "offered", run: null });
+              stopWatch = offerToWatch(link, watchOffer(id, review.text, link.approvals && !review.computer && !review.click),
+                () => !sending && eligible(), choice => {
+                  if (sending || !eligible() || !pin || pin.rejected) return;
+                  pin.rejected = true;
+                  hide();
+                  const { execution, delivery } = review;
+                  void submitDecision({ id, owner, phone, choice, visible: eligible, here: () => current() && navigation.isFocused(),
+                    review: { execution, decide: watchDecide(link, { id, actionHash: delivery.actionHash, owner, phone }) } }).then(done => {
+                    if (ticket !== visit) return;
+                    // Nothing left this phone, so the request is as open as before.
+                    if (!done.known) { watchNote = "notSent"; if (pin?.tap === tap) pin.rejected = false; }
+                    if (AppState.currentState === "active") load();
+                    else clear();
+                  });
+                }, keyGone => {
+                  if (keyGone) forgetWatch(phone);
+                  watchNote = "lost";
+                  if (ticket === visit && !sending) setWatch({ note: "lost", run: again });
+                });
+            };
+            offer();
+          };
+          if (Platform.OS === "ios" && watchReviews()) showOnWatch();
           if (phone.confirmDecision && typeof review.decide === "function") setAction({
             async submit(choice) {
-              const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
-                pin?.tap === tap && pin.binding === review.binding && Date.now() < review.expiresAtMs;
               if (sending || !eligible() || !pin || pin.rejected) return;
               // No yes to a click whose picture is not on the screen. A no is always possible.
               if (choice === "APPROVED" && review.click && !picture.shown) return;
-              sending = true;
               pin.rejected = true;
-              clearTimeout(renewal);
-              clearTimeout(expiry);
-              setChange(null);
-              setAction(null);
+              hide();
               // Only the check before the POST depends on the screen: the outcome is kept for
               // a later visit, and drawn here only when this visit is still on screen.
               const here = () => current() && navigation.isFocused();
@@ -297,6 +357,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <Text style={{ color: colors.textPrimary }}>{computer ? computerReviewCopy("notice") : click ? computerReviewCopy("clickNotice") : site ? sitePermissionCopy(site) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
           <Button variant="primary" disabled={!!click && !canApprove} onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
+          {watch?.note && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>{watchCopy(watch.note)}</Text>}
+          {watch?.run && <Button variant="ghost" onPress={watch.run}>{watchCopy("connect")}</Button>}
         </>}
         {!outcome && inFlight?.state === "unknown" && (inFlight.looking
           ? <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{t("common.loading")}</Text>

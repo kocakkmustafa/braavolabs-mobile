@@ -1,6 +1,7 @@
 import type { PhoneSession } from "./approvalRecipient";
 import type { ProvisionedPhone } from "./pairingEnrollment";
 import { artifactPrefix, isArtifactInput } from "./artifactSigner";
+import { enrollmentPrefix, isEnrollmentInput } from "./watchEnrollment";
 import { isStopInput, StopNotAsked, stopPrefix } from "./stopSigner";
 
 type Result = (value: unknown) => void;
@@ -12,6 +13,8 @@ export type PhoneBridge = {
   // AJS-08 b dedicated operation: accepts only the braavo.signed-stop v1 input.
   // Answers false when no prompt could be shown (the app did not have focus).
   signStop?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
+  // MOB-12 dedicated operation, iPhone only: accepts only the braavo.watch-enrollment v1 input.
+  signWatch?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   close(ticket: string): void;
 };
 
@@ -25,7 +28,7 @@ export type NativePhone = ProvisionedPhone & { authenticating(): boolean };
 export const decisionTail = /^"[A-Za-z0-9_:-]{1,200}","(?:pr16|pex)_[0-9a-f-]{36}","p16_[0-9a-f-]{36}","[0-9a-f-]{36}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]$/;
 
 export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, ticket: string,
-  lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string; stop?: string; approve?: string; reject?: string },
+  lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string; stop?: string; watch?: string; approve?: string; reject?: string },
   foreground: (signal: AbortSignal) => Promise<void>): Promise<NativePhone> {
   const { userId, tenantId, generation } = session;
   let released = false;
@@ -122,6 +125,12 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
         const { stop } = labels;
         const valid = !!bridge.signStop && !!stop && isStopInput(input, stopPrefix(tenantId, userId, deviceId, keyId), Date.now());
         return confirm(valid, signal, cb => bridge.signStop!(ticket, input, stop!, labels.cancel, cb));
+      },
+      // Only braavo.watch-enrollment v1: it lets a Watch key decide, and decides nothing itself.
+      async confirmWatch(input: string, signal: AbortSignal) {
+        const { watch } = labels;
+        const valid = !!bridge.signWatch && !!watch && isEnrollmentInput(input, enrollmentPrefix(tenantId, userId, deviceId, keyId), Date.now());
+        return confirm(valid, signal, cb => bridge.signWatch!(ticket, input, watch!, labels.cancel, cb));
       },
       async signES256(input: string, signal: AbortSignal) {
         if (session.enrolled() || !live() || busy || step === "done" || signal.aborted || input.length > 768 || !expected(input)) throw denied();

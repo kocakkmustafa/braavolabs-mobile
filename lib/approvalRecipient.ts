@@ -15,7 +15,10 @@ export type PhoneSession = Readonly<{
   confirmArtifact?(input: string, signal: AbortSignal): Promise<string>;
   // AJS-08 b: the enrolled key's dedicated braavo.signed-stop v1 signer.
   confirmStop?(input: string, signal: AbortSignal): Promise<string>;
+  // MOB-12: the enrolled key's dedicated braavo.watch-enrollment v1 signer (iPhone only).
+  confirmWatch?(input: string, signal: AbortSignal): Promise<string>;
   credential?: () => Readonly<{ deviceId: string; keyId: string }> | null;
+  publicKey?: () => string | null;
   active: () => boolean;
   handle: () => string | null;
 }>;

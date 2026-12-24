@@ -15,6 +15,8 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
   let signer: ProvisionedPhone["confirmDecision"];
   let artifactSigner: ProvisionedPhone["confirmArtifact"];
   let stopSigner: ProvisionedPhone["confirmStop"];
+  let watchSigner: ProvisionedPhone["confirmWatch"];
+  let publicKey: string | null = null;
   let credential: Readonly<{ deviceId: string; keyId: string }> | null = null;
   let stop: (() => void) | null = null;
   const listeners = new Set<() => void>();
@@ -43,7 +45,8 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
     };
     function close() {
       if (signal.aborted) return;
-      signer = artifactSigner = stopSigner = undefined;
+      signer = artifactSigner = stopSigner = watchSigner = undefined;
+      publicKey = null;
       secret = null;
       credential = null;
       pairing = enrolled = false;
@@ -100,7 +103,16 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
             if (session?.signal === signal) close();
             throw Error("Unavailable");
           }
-        }, credential: () => valid() ? credential : null, enrolled: () => enrolled && valid(), active: valid, handle: () => valid() ? secret : null });
+        },
+        async confirmWatch(input: string, request: AbortSignal) {
+          if (!valid() || !enrolled || !watchSigner) throw Error("Unavailable");
+          try { return await watchSigner(input, request); }
+          catch (e) {
+            if (e instanceof StopNotAsked) throw e;
+            if (session?.signal === signal) close();
+            throw Error("Unavailable");
+          }
+        }, publicKey: () => valid() && enrolled ? publicKey : null, credential: () => valid() ? credential : null, enrolled: () => enrolled && valid(), active: valid, handle: () => valid() ? secret : null });
       notify();
       return true;
     } catch {
@@ -116,7 +128,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
       pairing = true;
       const binding = Object.freeze({ deviceId: key.deviceId, keyId: key.keyId });
       return enrollmentPort(expected, getOwner(), key, () => {
-        if (session === expected && expected.active()) { signer = key.confirmDecision; artifactSigner = key.confirmArtifact; stopSigner = key.confirmStop; credential = binding; enrolled = true; notify(); }
+        if (session === expected && expected.active()) { signer = key.confirmDecision; artifactSigner = key.confirmArtifact; stopSigner = key.confirmStop; watchSigner = key.confirmWatch; publicKey = key.publicKey; credential = binding; enrolled = true; notify(); }
       }, failed => {
         if (session !== expected) return;
         if (failed && expected.active()) failedGeneration = expected.generation;
