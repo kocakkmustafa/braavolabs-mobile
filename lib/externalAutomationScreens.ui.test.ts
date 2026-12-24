@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // MOB-14: a silent automation push to the list, and a pinned control decided from the home card and from the approval
 // screen, with EXPO_PUBLIC_EXTERNAL_AUTOMATION on (and once off). Real screens, store, api client and translations; the
 // network and the native modules are synthetic. Not a device test.
-const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any, pushed: [] as any[] }));
+const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any, pushed: [] as any[], replaced: [] as any[], path: "/", focused: true }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image", "KeyboardAvoidingView"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
@@ -15,9 +15,9 @@ vi.mock("react-native", () => ({
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
 vi.mock("expo-router", () => {
-  const navigation = { isFocused: () => true, addListener: () => () => {} };
-  const router = { push: (to: unknown) => { ui.pushed.push(to); }, replace: () => {}, back: () => {}, canGoBack: () => true };
-  return { useNavigation: () => navigation, useRouter: () => router, usePathname: () => "/", useLocalSearchParams: () => ({ id: "ap-1", tap: ui.tap }), Redirect: "Redirect",
+  const navigation = { isFocused: () => ui.focused, addListener: () => () => {} };
+  const router = { push: (to: unknown) => { ui.pushed.push(to); }, replace: (to: unknown) => { ui.replaced.push(to); }, back: () => {}, canGoBack: () => true };
+  return { useNavigation: () => navigation, useRouter: () => router, usePathname: () => ui.path, useLocalSearchParams: () => ({ id: "ap-1", tap: ui.tap }), Redirect: "Redirect",
     useIsFocused: () => true, useFocusEffect: (cb: () => void) => useEffect(cb, [cb]) };
 });
 // The Face ID prompt itself is loaded at the call and has no stand-in here.
@@ -85,7 +85,7 @@ beforeEach(async () => {
   setLocale("en", { persist: false });
   // A new sign-in for each test: what is remembered about a decision belongs to one sign-in.
   useAppStore.getState().setAuth(`session-${++session}`, "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
-  ui.face = true; ui.said = []; ui.pushed = []; posts = []; paths = [];
+  ui.face = true; ui.said = []; ui.pushed = []; ui.replaced = []; ui.path = "/"; ui.focused = true; posts = []; paths = [];
   ui.tap = bindApprovalTap("ap-1", getAuthSessionSnapshot());
   ui.phone = { signal: new AbortController().signal };
   Object.defineProperty(ui, "row", { configurable: true, get: () => row });
@@ -129,6 +129,20 @@ describe("the phone's own key (OTO-02)", () => {
     expect(asked).toEqual([{}]);
     expect(posts).toEqual([]);
     expect(ui.pushed).toEqual([{ pathname: "/approval/[id]", params: { id: granted, tap: expect.any(String) } }]);
+  });
+  it("asked from the approval screen, the review takes its place", async () => {
+    ui.path = "/approval/ap-1";
+    await open(ApprovalScreen as any);
+    await tap(c("signOnPhone"));
+    expect(ui.pushed).toEqual([]);
+    expect(ui.replaced).toEqual([{ pathname: "/approval/[id]", params: { id: granted, tap: expect.any(String) } }]);
+  });
+  it("opens nothing over another screen", async () => {
+    answer = () => { ui.focused = false; return reply({ approvalId: granted }); };
+    await open(DashboardScreen as any);
+    await tap(c("signOnPhone"));
+    expect(asked).toEqual([{}]);
+    expect(ui.pushed).toEqual([]);
   });
   it("refused: says so, and the ordinary answer still works", async () => {
     answer = () => reply({ error: "no" }, 404);

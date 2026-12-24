@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useNavigation, usePathname, useRouter } from "expo-router";
 import { useApprovalPhone } from "./ApprovalPhone";
 import { Button } from "./Button";
 import { useTheme } from "../lib/useTheme";
@@ -32,6 +32,8 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
   const writeReason = (text: string) => { reasonDrafts.set(key, text); setReason(text); };
   const phone = useApprovalPhone();
   const router = useRouter();
+  const navigation = useNavigation();
+  const onApproval = usePathname().startsWith("/approval/");
   const [signing, setSigning] = useState<"no" | "asking" | "unavailable">("no");
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -115,8 +117,13 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
     if (!mounted.current) return;
     if (!granted || busy() || !isAuthSessionCurrent(snap)) { setSigning("unavailable"); return; }
     setSigning("no");
+    // The person went somewhere else meanwhile: nothing opens over it. Asked again, the same grant comes back.
+    if (!navigation.isFocused()) return;
     const tap = bindApprovalTap(granted, snap);
-    if (tap) router.push({ pathname: "/approval/[id]", params: { id: granted, tap } });
+    if (!tap) return;
+    // The new review ends the link of the screen it was asked from, so that screen is not kept behind it.
+    const to = { pathname: "/approval/[id]", params: { id: granted, tap } } as const;
+    if (onApproval) router.replace(to); else router.push(to);
   };
 
   const verdictColor = health.verdict === "OK" ? colors.text3 : colors.errorTone;
