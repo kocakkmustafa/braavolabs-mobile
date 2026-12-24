@@ -21,7 +21,7 @@ import java.util.*;
 
 public final class PhoneKeyPackage implements ReactPackage {
     public List<NativeModule> createNativeModules(ReactApplicationContext context) {
-        return Collections.singletonList(new PhoneKey(context));
+        return Arrays.asList(new PhoneKey(context), new InstallationKey(context));
     }
     public List<ViewManager> createViewManagers(ReactApplicationContext context) {
         return Collections.emptyList();
@@ -145,6 +145,11 @@ public final class PhoneKeyPackage implements ReactPackage {
         // The request may come while a system sheet has focus, so it waits like a Stop.
         @ReactMethod public synchronized void signRelay(String ticket, String input, String title, String cancel, Callback result) {
             focused(ticket, input, title, cancel, result, 20, () -> finished && RelayInput.valid(input, id));
+        }
+
+        // EK1-06: this key vouches for the lasting key of this phone, through InstallationInput only.
+        @ReactMethod public synchronized void signInstallation(String ticket, String input, String title, String cancel, Callback result) {
+            focused(ticket, input, title, cancel, result, 20, () -> finished && InstallationInput.approval(input, scope, id, System.currentTimeMillis()));
         }
 
         // The Stop confirmation dialog, or the alert of a failed Stop, may hold window focus.

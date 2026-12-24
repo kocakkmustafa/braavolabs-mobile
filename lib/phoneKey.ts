@@ -2,6 +2,7 @@ import type { PhoneSession } from "./approvalRecipient";
 import type { ProvisionedPhone } from "./pairingEnrollment";
 import { artifactPrefix, isArtifactInput } from "./artifactSigner";
 import { isRelayInput } from "./relaySigner";
+import { isInstallationApproval } from "./callerStatement";
 import { isStopInput, StopNotAsked, stopPrefix } from "./stopSigner";
 
 type Result = (value: unknown) => void;
@@ -16,6 +17,8 @@ export type PhoneBridge = {
   // ONY-15 dedicated operation: accepts only the agreement statement of a sealed relay session.
   // Answers false like signStop.
   signRelay?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
+  // EK1-06 dedicated operation: accepts only the braavo.phone-installation input. false as for signStop.
+  signInstallation?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   close(ticket: string): void;
 };
 
@@ -132,6 +135,11 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
         const { relay } = labels;
         const valid = !!bridge.signRelay && !!relay && isRelayInput(input, deviceId, keyId);
         return confirm(valid, signal, cb => bridge.signRelay!(ticket, input, relay!, labels.cancel, cb));
+      },
+      // EK1-06: only the text that vouches for the lasting key of this phone.
+      async confirmInstallation(input: string, title: string, signal: AbortSignal) {
+        const valid = !!bridge.signInstallation && !!title && isInstallationApproval(input, { tenantId, userId, deviceId, keyId }, Date.now());
+        return confirm(valid, signal, cb => bridge.signInstallation!(ticket, input, title, labels.cancel, cb));
       },
       async signES256(input: string, signal: AbortSignal) {
         if (session.enrolled() || !live() || busy || step === "done" || signal.aborted || input.length > 768 || !expected(input)) throw denied();

@@ -17,6 +17,8 @@ export type PhoneSession = Readonly<{
   confirmStop?(input: string, signal: AbortSignal): Promise<string>;
   // ONY-15: the enrolled key's dedicated signer for a sealed relay session.
   confirmRelay?(input: string, signal: AbortSignal): Promise<string>;
+  // EK1-06: the enrolled key vouches for the lasting key of this phone.
+  confirmInstallation?(input: string, title: string, signal: AbortSignal): Promise<string>;
   // The public half is there for this phone's own letters (fingerprint).
   credential?: () => Readonly<{ deviceId: string; keyId: string; publicKey?: string }> | null;
   active: () => boolean;

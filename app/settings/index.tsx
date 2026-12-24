@@ -19,6 +19,8 @@ import { emergencyStopFlow } from "../../lib/emergencyStop";
 import { MEMBER_PROVIDER_KEYS } from "../../lib/memberProviderKeys";
 import { telegramChannelEnabled } from "../../lib/telegramChannel";
 import { telegramCopy } from "../../lib/telegramCopy";
+import { phoneProofEnabled } from "../../lib/callerStatement";
+import { phoneProofText } from "../../lib/phoneProofCopy";
 import { externalAutomationEnabled } from "../../lib/externalAutomation";
 import { externalCopy } from "../../lib/externalAutomationCopy";
 import { scopeStopEnabled } from "../../lib/scopeStop";
@@ -534,6 +536,15 @@ export default function SettingsScreen() {
                 title={telegramCopy("title")}
                 subtitle={telegramCopy("subtitle")}
                 onPress={() => router.push("/settings/telegram")}
+              />
+            )}
+            {phoneProofEnabled() && (
+              <MoreRow
+                icon="vpn_key"
+                tone="cyan"
+                title={phoneProofText("title")}
+                subtitle={phoneProofText("subtitle")}
+                onPress={() => router.push("/settings/models-per-app")}
               />
             )}
             {externalAutomationEnabled() && (

@@ -160,6 +160,29 @@ public final class StopFocusTest {
         t.phone.sign(ID, approve.replace("pr16_", "pex_"), "Approve", "Cancel", a -> { });
         check(BiometricPrompt.count == 1, "prompt for an execution grant");
 
+        // EK1-06: only signInstallation takes the text that vouches for the lasting key, and nothing else.
+        String vouch = "[\"braavo.phone-installation\",1,\"ES256\"," + TENANT + ",\"phone:" + ID + "\",\"key:" + ID + "\",\""
+            + uuid.replace("-46e2-", "-86e2-") + "\",\"" + uuid + "\",\"04" + "ab".repeat(64) + "\"," + System.currentTimeMillis() + "]";
+        for (int other = 0; other < 3; other++) {
+            t = new StopFocusTest();
+            List<Object> denied = t.results;
+            com.facebook.react.bridge.Callback to = a -> denied.add(a[0]);
+            if (other == 0) t.phone.sign(ID, vouch, "x", "Cancel", to);
+            else if (other == 1) t.phone.signStop(ID, vouch, "x", "Cancel", to);
+            else t.phone.signInstallation(ID, input(), "x", "Cancel", to);
+            t.only(DENIED, true, "text of another operation " + other);
+            check(BiometricPrompt.count == 0, "no prompt for the text of another operation");
+        }
+        t = new StopFocusTest();
+        List<Object> vouched = t.results;
+        t.activity.focused = false;
+        t.phone.signInstallation(ID, vouch, "Stop title", "Cancel", a -> vouched.add(a[0]));
+        until(Long.MAX_VALUE);
+        t.only(NOT_ASKED, true, "vouching without focus");
+        t.activity.focused = true;
+        t.phone.signInstallation(ID, vouch, "Stop title", "Cancel", a -> vouched.add(a[0]));
+        t.signs();
+
         // A retired or foreign ticket stays a denial and never prompts.
         t = new StopFocusTest();
         t.activity.focused = false;

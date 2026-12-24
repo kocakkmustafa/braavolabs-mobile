@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, OfflineBlockedError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
 import { replyPrice, chatUsageLine, chatErrorText, toAssistantMessage, type ChatMessage } from "../../lib/chat";
+import { connectPhoneText } from "../../lib/phoneProofCopy";
 import { chatMotion } from "../../lib/brandMotion";
 import {
   chatConversationsEnabled, conversationTotalKey, parseConversationClosed, parseConversationId, parseConversationUsage,
@@ -310,6 +311,7 @@ export default function ChatScreen() {
         const text2 =
           e instanceof OfflineBlockedError
             ? t("chat.errOfflineBlocked")
+            : e instanceof ApiError && connectPhoneText(e.code) ? connectPhoneText(e.code)!
             : limitStop ? t("askCompany.limitReached", { company: askCompanyRef.current?.company?.name ?? "" })
             : companyGone ? t("askCompany.gone")
             : unbound ? t("askCompany.unsupported")

@@ -9,6 +9,7 @@ import { PhoneRegistration } from "./PhoneRegistration";
 import { PHONE_APPROVAL_SESSIONS } from "../lib/approvalPhone";
 import { APPROVAL_PUSH_DETAIL } from "../lib/approvalTarget";
 import { draftReviewEnabled } from "../lib/draftReview";
+import { PhoneProofStep } from "./PhoneProofStep";
 import { ApprovalPhonePanel } from "./ApprovalPhonePanel";
 import { DraftReviewPanel } from "./DraftReviewPanel";
 import { Input } from "./Input";
@@ -23,6 +24,7 @@ export function TrustedDevices({ generation }: { generation: number }) {
       {PHONE_APPROVAL_SESSIONS && APPROVAL_PUSH_DETAIL && <PhoneRegistration key={generation} generation={generation} />}
       {PHONE_APPROVAL_SESSIONS && APPROVAL_PUSH_DETAIL && draftReviewEnabled() &&
         <DraftReviewPanel key={`drafts-${generation}`} generation={generation} />}
+      {PHONE_APPROVAL_SESSIONS && APPROVAL_PUSH_DETAIL && <PhoneProofStep key={`phone-proof-${generation}`} quiet />}
       <Panel key={`devices-${generation}`} generation={generation} />
     </>
   );

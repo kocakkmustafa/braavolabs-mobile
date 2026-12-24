@@ -9,7 +9,7 @@ function copy(dir, files) {
 }
 
 function ios(project, root) {
-  const files = ["PhoneKey.swift", "PhoneKey.m"];
+  const files = ["PhoneKey.swift", "PhoneKey.m", "InstallationInput.swift", "InstallationKey.swift"];
   copy(path.join(root, "PhoneKey"), files);
   for (const file of files) {
     const source = "PhoneKey/" + file;
@@ -22,7 +22,8 @@ function android(contents, root) {
   const anchor = "PackageList(this).packages.apply {";
   const registration = "add(com.braavolabs.phonekey.PhoneKeyPackage())";
   if (contents.split(anchor).length !== 2) throw new Error("Unknown Android package list");
-  copy(path.join(root, "app/src/main/java/com/braavolabs/phonekey"), ["PhoneKeyPackage.java", "Es256.java", "ArtifactInput.java", "StopInput.java", "RelayInput.java"]);
+  copy(path.join(root, "app/src/main/java/com/braavolabs/phonekey"), ["PhoneKeyPackage.java", "Es256.java", "ArtifactInput.java", "StopInput.java",
+    "RelayInput.java", "InstallationInput.java", "InstallationKey.java"]);
   return contents.includes(registration) ? contents : contents.replace(anchor, anchor + "\n          " + registration);
 }
 

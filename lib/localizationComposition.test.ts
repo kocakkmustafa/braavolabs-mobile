@@ -46,6 +46,7 @@ function languageRuntime(storageResult: Promise<string | null>, deviceLocale = "
       if (name === "./locales/ja") return { default: JA };
       if (name === "./format") return { setFormatLocaleAccessor: vi.fn() };
       if (name === "./requestLocale") return requestLocale;
+      if (name === "./phoneProofCopy") return { connectPhoneText: () => null };
       if (name === "react-native") return { I18nManager: direction, Platform: { OS: "ios" } };
       if (name === "@react-native-async-storage/async-storage") return { default: storage };
       if (name === "react") return { useSyncExternalStore: () => undefined };
@@ -180,6 +181,7 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
     "expo-status-bar": { StatusBar: "StatusBar" },
     "expo-notifications": { setBadgeCountAsync: vi.fn().mockResolvedValue(undefined) },
     "../components/FindingBanner": { FindingBanner: "FindingBanner" },
+    "../components/PhoneInstallation": {},
     "../components/ClosedAccountNotice": { ClosedAccountNotice: "ClosedAccountNotice" },
   };
   runInNewContext(compile("app/_layout.tsx"), {

@@ -16,6 +16,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
   let artifactSigner: ProvisionedPhone["confirmArtifact"];
   let stopSigner: ProvisionedPhone["confirmStop"];
   let relaySigner: ProvisionedPhone["confirmRelay"];
+  let installationSigner: ProvisionedPhone["confirmInstallation"];
   let credential: Readonly<{ deviceId: string; keyId: string; publicKey: string }> | null = null;
   let stop: (() => void) | null = null;
   const listeners = new Set<() => void>();
@@ -44,7 +45,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
     };
     function close() {
       if (signal.aborted) return;
-      signer = artifactSigner = stopSigner = relaySigner = undefined;
+      signer = artifactSigner = stopSigner = relaySigner = installationSigner = undefined;
       secret = null;
       credential = null;
       pairing = enrolled = false;
@@ -110,6 +111,15 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
             if (session?.signal === signal) close();
             throw Error("Unavailable");
           }
+        },
+        async confirmInstallation(input: string, title: string, request: AbortSignal) {
+          if (!valid() || !enrolled || !installationSigner) throw Error("Unavailable");
+          try { return await installationSigner(input, title, request); }
+          catch (e) {
+            if (e instanceof StopNotAsked) throw e;
+            if (session?.signal === signal) close();
+            throw Error("Unavailable");
+          }
         }, credential: () => valid() ? credential : null, enrolled: () => enrolled && valid(), active: valid, handle: () => valid() ? secret : null });
       notify();
       return true;
@@ -126,7 +136,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
       pairing = true;
       const binding = Object.freeze({ deviceId: key.deviceId, keyId: key.keyId, publicKey: key.publicKey });
       return enrollmentPort(expected, getOwner(), key, () => {
-        if (session === expected && expected.active()) { signer = key.confirmDecision; artifactSigner = key.confirmArtifact; stopSigner = key.confirmStop; relaySigner = key.confirmRelay; credential = binding; enrolled = true; notify(); }
+        if (session === expected && expected.active()) { signer = key.confirmDecision; artifactSigner = key.confirmArtifact; stopSigner = key.confirmStop; relaySigner = key.confirmRelay; installationSigner = key.confirmInstallation; credential = binding; enrolled = true; notify(); }
       }, failed => {
         if (session !== expected) return;
         if (failed && expected.active()) failedGeneration = expected.generation;
