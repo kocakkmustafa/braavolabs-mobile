@@ -7,12 +7,13 @@ function configure(project, config, ios) {
   const objects = project.hash.project.objects;
   const dir = path.join(ios, name);
   fs.mkdirSync(dir, { recursive: true });
-  for (const file of ["WatchCounts.swift", "WatchStatusApp.swift", "WatchDecision.swift", "WatchBridge.swift", "WatchBridge.m"]) {
+  for (const file of ["WatchCounts.swift", "WatchStatusApp.swift", "WatchDecision.swift", "WatchLink.swift", "WatchBridge.swift", "WatchBridge.m"]) {
     fs.copyFileSync(path.join(__dirname, "../native/watch-status", file), path.join(dir, file));
   }
   const labels = require("../native/watch-status/labels.json");
   const strings = {};
-  for (const [index, key] of ["active", "pending", "unavailable", "review", "phoneOnly"].entries()) {
+  for (const [index, key] of ["active", "pending", "unavailable", "review", "phoneOnly",
+    "approve", "reject", "approveOnPhone", "sending", "approved", "rejected", "unknown", "notSent"].entries()) {
     const localizations = {};
     for (const [locale, values] of Object.entries(labels)) {
       localizations[locale] = { stringUnit: { state: "translated", value: values[index] } };
@@ -33,8 +34,8 @@ function configure(project, config, ios) {
   // Use xcode's Watch embedding phase but compile a single-target SwiftUI app.
   const target = project.addTarget(name, "watch2_app", name, config.ios.bundleIdentifier + ".watchkitapp");
   target.pbxNativeTarget.productType = '"com.apple.product-type.application"';
-  // MOB-12: the Watch-only decision signer compiles into the Watch target only, never the phone host.
-  project.addBuildPhase([name + "/WatchCounts.swift", name + "/WatchStatusApp.swift", name + "/WatchDecision.swift"], "PBXSourcesBuildPhase", "Sources", target.uuid);
+  // MOB-12: the Watch-only decision signer and its desk compile into the Watch target only, never the phone host.
+  project.addBuildPhase([name + "/WatchCounts.swift", name + "/WatchStatusApp.swift", name + "/WatchDecision.swift", name + "/WatchLink.swift"], "PBXSourcesBuildPhase", "Sources", target.uuid);
   project.addBuildPhase([name + "/Localizable.xcstrings"], "PBXResourcesBuildPhase", "Resources", target.uuid);
   for (const ref of Object.values(objects.PBXFileReference)) {
     if (ref.path?.includes(name + "/Localizable.xcstrings")) ref.lastKnownFileType = "text.json.xcstrings";

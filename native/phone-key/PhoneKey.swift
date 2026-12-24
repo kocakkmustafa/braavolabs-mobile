@@ -90,6 +90,24 @@ final class PhoneKey: NSObject {
         authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
     }
 
+    // MOB-12: a dedicated enrolled-key operation for braavo.watch-enrollment v1 only: it lets one
+    // Watch key decide for this account. No other operation accepts it and it accepts no decision.
+    // Pattern matches lib/watchEnrollment.ts byte for byte.
+    @objc func signWatch(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
+        // Not in front: nothing was asked, so false, which retires nothing.
+        if ticket == id, UIApplication.shared.applicationState != .active { result([false]); return }
+        guard finished, ticket == id, let key, context == nil,
+              input.utf8.count <= 1152, input.utf8.allSatisfy({ $0 < 128 }),
+              let expires = Double(input.dropLast().suffix(13)) else { result([NSNull()]); return }
+        let now = Date().timeIntervalSince1970 * 1000
+        let prefix = "[\"braavo.watch-enrollment\",1,\"ES256\",\(scope),\"phone:\(id)\",\"key:\(id)\","
+        guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/"watch:[a-f0-9]{32}","wkey:[a-f0-9]{32}","04[0-9a-f]{128}",[1-9][0-9]{3,6},[1-9][0-9]{12}\]/#) != nil,
+              expires > now, expires <= now + 120_000 else {
+            result([NSNull()]); return
+        }
+        authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
+    }
+
     // AJS-08 b: a dedicated enrolled-key operation for braavo.signed-stop v1 only.
     // No other operation accepts it and it accepts no decision.
     // Pattern matches lib/stopSigner.ts byte for byte.

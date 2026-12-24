@@ -11,7 +11,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("expo-crypto", () => ({ randomUUID: () => "403e6e5c-9ad6-46e2-b643-6f244f89bb32" }));
 vi.mock("expo-router", () => ({ useFocusEffect: () => {}, useNavigation: () => ({ isFocused: () => true }) }));
-vi.mock("./i18n", () => ({ useT: () => (key: string) => "text of " + key }));
+vi.mock("./i18n", () => ({ getLocale: () => "tr", useT: () => (key: string) => "text of " + key }));
 vi.mock("./draftReviewCopy", () => ({ draftReviewCopy: (key: string) => "draft text of " + key }));
 vi.mock("./phoneKey", () => ({ openPhoneKey: ui.open }));
 vi.mock("./pairingIntake", () => ({ PAIRING_INTAKE: true }));
@@ -24,7 +24,7 @@ it("gives the native prompts their own translated titles, the Stop title include
   const tree = PhoneRegistration({ generation: 1 })!;
   await tree.props.children[1].props.onPress();
   expect(ui.open).toHaveBeenCalledExactlyOnceWith(ui.bridge, ui.session, "403e6e5c9ad646e2b6436f244f89bb32", expect.any(AbortSignal), {
-    proof: "text of pair.send", enroll: "text of pair.enroll", cancel: "text of common.cancel", stop: "text of signedStop.sign",
+    proof: "text of pair.send", enroll: "text of pair.enroll", cancel: "text of common.cancel", stop: "text of signedStop.sign", watch: "Apple Watch’unun karar vermesine izin ver",
     approve: "text of approvals.approve", reject: "text of approvals.reject", relay: "text of sealed.sign",
     approveDraft: "draft text of signApprove", rejectDraft: "draft text of signReject",
   }, expect.any(Function));
