@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, Text, View, type TextInput } from "react-native";
 import { announceCommand } from "../lib/announceCommand";
 import { useLocale, useT } from "../lib/i18n";
@@ -29,7 +29,7 @@ export function SecondStep({ id }: { id: number }) {
   const rtl = useLocale() === "ar";
   const { colors } = useTheme();
   const { scroll, section } = useRevealAboveKeyboard();
-  const field = useRef<TextInput | null>(null);
+  const field = useRef<ComponentRef<typeof TextInput> | null>(null);
   const sending = useRef(false);
   const [recovery, setRecovery] = useState(false);
   const [code, setCode] = useState("");

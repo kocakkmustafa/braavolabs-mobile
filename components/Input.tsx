@@ -1,4 +1,4 @@
-import { ReactNode, Ref, useState } from "react";
+import { ComponentRef, ReactNode, Ref, useState } from "react";
 import { TextInput, View, TextInputProps } from "react-native";
 import { Icon } from "./Icon";
 import { useTheme } from "../lib/useTheme";
@@ -6,7 +6,7 @@ import { useTheme } from "../lib/useTheme";
 interface InputProps extends TextInputProps {
   icon?: string;
   /** The native field, for a caller that puts the focus back. */
-  ref?: Ref<TextInput>;
+  ref?: Ref<ComponentRef<typeof TextInput>>;
   /** Right-aligned slot — typically a visibility toggle. */
   trailing?: ReactNode;
 }
