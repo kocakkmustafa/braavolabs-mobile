@@ -1004,7 +1004,9 @@ const messages: Record<string, string> = {
   "companion.historyLimited": "Hanya aktivitas terbaru (hingga 500 peristiwa). Peristiwa sebelumnya tidak ditampilkan di sini; periksa komputer lokal.",
   "companion.commandUnknown": "Hasil belum diketahui. Periksa sesi lokal sebelum mencoba lagi.",
   "sealed.title": "Sesi pribadi: server meneruskannya tetapi tidak dapat membacanya.",
-  "sealed.noPhone": "Daftarkan dulu ponsel ini untuk persetujuan di Pengaturan. Setelah itu ponsel dapat membuka sesi ini.",
+  "sealed.noPhone": "Ponsel ini tidak terhubung pada proses masuk ini. Di Pengaturan, pada perangkat tepercaya, daftarkan untuk persetujuan, lalu lakukan langkah yang mengizinkannya membuktikan diri.",
+  "sealed.reconnect": "Server tidak lagi mengakui ponsel ini. Mungkin sudah dihapus atau dikeluarkan. Hubungkan lagi di Pengaturan.",
+  "sealed.oldServer": "Server ini terlalu lama untuk sesi pribadi di ponsel. Tidak ada yang ditandatangani atau dikirim.",
   "sealed.ask": "Komputer ini baru bagi ponsel ini. Bandingkan hurufnya dengan yang ada di komputer. Jika berbeda, jangan lanjutkan.",
   "sealed.changed": "Komputer ini menampilkan kunci yang berbeda dari yang Anda izinkan. Sesi tidak dibuka.",
   "sealed.ready": "Anda sudah pernah mengizinkan komputer ini.",
@@ -1017,7 +1019,6 @@ const messages: Record<string, string> = {
   "sealed.match": "Hurufnya cocok",
   "sealed.sign": "Buka sesi pribadi",
   "sealed.noText": "Teks pertanyaan ini belum sampai di ponsel ini. Anda hanya dapat menolaknya.",
-  "sealed.renewed": "Komputer membuat kunci baru. Buka lagi sesi ini untuk melanjutkan.",
   "sealed.notPrivate": "Sesi ini tidak pribadi: server dapat membacanya.",
   "companion.stopNotSent": "Penghentian tidak terkirim. Buka sesi lalu coba lagi.",
   // MOB-07 command receipts

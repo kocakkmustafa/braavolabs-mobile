@@ -4,6 +4,7 @@ import { API_BASE, apiFetch, setApiRefreshHook, setAuthSessionAccessor, setCalle
 import type { PhoneSession } from "./approvalRecipient";
 import { canonicalJson, installationSeed, installationUuid, isInstallationApproval, phoneProofEnabled } from "./callerStatement";
 import { createPhoneInstallation, LoginWithoutId, type InstallationBridge } from "./phoneInstallation";
+import { bindingStatement } from "./relay-sealed-core";
 import { StopNotAsked } from "./stopSigner";
 
 // The real flow with the real api client. The server and the native store are synthetic: software keys, no device.
@@ -303,5 +304,65 @@ describe("the end", () => {
     expect(own.current()).not.toBeNull();
     await own.forget(own.current()!);
     expect([own.current(), store.size, disk.size]).toEqual([null, 0, 0]);
+  });
+});
+
+describe("the key of a sealed session (ONY-15)", () => {
+  const statement = (kid: string) => bindingStatement(kid, "A".repeat(43), "sess_" + randomUUID(), 30_900_000);
+
+  it("is the lasting key under its own id, asks for nothing and signs only its own agreement statement", async () => {
+    const own = boot();
+    expect(await own.relayKey()).toBeNull();
+    await enroll(own);
+    confirm.mockClear();
+    const key = (await own.relayKey())!;
+    const [stored] = [...store.values()];
+    expect(key).toMatchObject({ tenantId: "t1", userId: "u1", kid: `phone.${own.held()}.${stored.keyId}`, publicKey: stored.pub });
+    const text = statement(key.kid);
+    expect(proves(text, await key.sign(text), key.publicKey)).toBe(true);
+    bridge.sign.mockClear();
+    for (const other of [statement(`phone.${randomUUID()}.${stored.keyId}`), statement("device.x.y"), text + "\n", "[]", ""]) await expect(key.sign(other)).rejects.toThrow();
+    expect(bridge.sign).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["signing out", (own: ReturnType<typeof boot>) => own.signOut(owner.token!)],
+    ["another login", async () => { become({ token: access(randomUUID()) }); }],
+    ["another account", async () => { become({ userId: "u2" }); }],
+    ["a removal in the list", (own: ReturnType<typeof boot>) => own.forget(own.held()!)],
+    ["connecting again", (own: ReturnType<typeof boot>) => enroll(own)],
+  ])("%s ends it at once, and it signs nothing after that", async (_, change) => {
+    const own = boot();
+    await enroll(own);
+    const key = (await own.relayKey())!;
+    let ended = false;
+    key.signal.addEventListener("abort", () => { ended = true; });
+    await change(own);
+    expect(ended).toBe(true);
+    bridge.sign.mockClear();
+    await expect(key.sign(statement(key.kid))).rejects.toThrow();
+    expect(bridge.sign).not.toHaveBeenCalled();
+    expect((await own.relayKey())?.kid).not.toBe(key.kid);
+  });
+
+  it("a refreshed token of the same login keeps it; a store that cannot be read gives none for now", async () => {
+    const own = boot();
+    await enroll(own);
+    const key = (await own.relayKey())!;
+    become({ token: access(login), generation: 2 });
+    expect(key.signal.aborted).toBe(false);
+    expect((await own.relayKey())?.kid).toBe(key.kid);
+    bridge.read.mockImplementationOnce((_a, _t, _u, done) => done(false));
+    expect(await own.relayKey()).toBeNull();
+    expect((await own.relayKey())?.kid).toBe(key.kid);
+  });
+
+  it("a signature that comes back after the key has ended is not used", async () => {
+    const own = boot();
+    await enroll(own);
+    const key = (await own.relayKey())!;
+    bridge.sign.mockImplementationOnce((a, t, u, input, done) => { const k = store.get(at(a, t, u))!; become({ userId: "u2" }); done(signed(input, k.priv)); });
+    await expect(key.sign(statement(key.kid))).rejects.toThrow();
   });
 });

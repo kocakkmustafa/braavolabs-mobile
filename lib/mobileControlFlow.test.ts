@@ -36,7 +36,8 @@ import * as panel from "./companyPanel";
 import * as protocol from "./companion";
 import * as relayChat from "./relayChat";
 import * as sealedCompanion from "./sealedCompanion";
-import { fakeComputer, pairedPhone } from "./sealedCompanion.fixture";
+import type { RelayKey } from "./phoneInstallation";
+import { fakeComputer, lastingPhone } from "./sealedCompanion.fixture";
 import { COMPANY_MASCOT, companionMotion, companionMotionStatus, runMotion } from "./brandMotion";
 import { isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey } from "./runStatus";
 import { currency } from "./format";
@@ -71,7 +72,7 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
 let signIns = 0; // Stop outcomes outlive the run screen, so every run fixture is a sign-in of its own.
-function fixture(screen: keyof typeof screens, opts: { generation?: number; reread?: (runId: string) => void; costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: any[]) => unknown; diagnosis?: boolean; clock?: DateConstructor; receipts?: boolean; sealed?: boolean } = {}) {
+function fixture(screen: keyof typeof screens, opts: { generation?: number; reread?: (runId: string) => void; costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: any[]) => unknown; diagnosis?: boolean; clock?: DateConstructor; receipts?: boolean; sealed?: boolean; lasting?: RelayKey } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z", ...(opts.sealed ? { sealed: true } : {}) }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
@@ -158,6 +159,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     },
     runSpend, receiptsSettling, observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
     computerLocation, RUN_LOCATION: opts.location ?? false,
+    relayKey: async () => opts.lasting ?? null, useHeldInstallation: () => opts.lasting?.kid ?? null,
     phoneMatches, useApprovalPhone: () => opts.phone ?? null, noteRunStatus, onStopOutcome, stopOutcome, rereadStop: opts.reread ?? rereadStop,
     // A synthetic record goes through the real store, as in signedStop.ts.
     heldStop: (runId: string, owner: typeof session, ...rest: unknown[]) => {
@@ -1937,18 +1939,20 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
   const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r)); };
   async function sealedScreen(sealed = true) {
     vault.items.clear();
-    const phone = pairedPhone({ userId: "synthetic-user", tenantId: "synthetic-tenant", generation: 1 });
+    const phone = lastingPhone({ userId: "synthetic-user", tenantId: "synthetic-tenant" });
     const computer = await fakeComputer("fixture-session", [phone.key]);
+    const server = { withheld: false };
     fetcher.mockImplementation(async (url: string, init: { method?: string; body?: string } = {}) => {
-      if (url.includes("/sealed-peers")) return ok(computer.peers());
+      if (url.includes("/sealed-peers")) return ok(computer.peers(phone.key));
       if (init.method === "POST") { await computer.take(JSON.parse(init.body!)); return ok({ success: true }); }
-      return ok(computer.page(Number(/after=(\d+)/.exec(url)![1])));
+      const page = computer.page(Number(/after=(\d+)/.exec(url)![1]));
+      return ok(server.withheld ? { ...page, events: page.events.filter(e => !String(e.type).startsWith("sealed")), sealed: "refused" } : page);
     });
-    const f = fixture("companion", { sealed, phone: phone.session });
+    const f = fixture("companion", { sealed, lasting: phone.relay });
     const show = async () => { f.rerender(); await settle(); return f.rerender(); };
     const tick = async () => { await f.load(); await settle(); return show(); };
     const card = async () => (await show()).find(n => n.type === "SealedCompanionCard")!;
-    return { f, phone, computer, show, tick, card, stop: () => { f.unmount(); computer.host.stop(); } };
+    return { f, phone, computer, server, show, tick, card, stop: () => { f.unmount(); computer.host.stop(); } };
   }
 
   it("whole path: letters, allow on both sides, private text, a message and a Yes in two halves", async () => {
@@ -1995,14 +1999,35 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
     now.mockRestore();
     await row().props.onDecide("act-1", true);
     expect(computer.acted).toEqual([]);
-    tree = await tick();
-    expect((await card()).props.view.step).toBe("renewed");
-    await (await card()).props.companion.retry();
-    await settle();
+    await tick(); // the phone answers the new key by itself
+    expect(phone.signed).toHaveLength(2);
     tree = await tick();
     expect((await card()).props.view.step).toBe("open");
     await row().props.onDecide("act-1", true);
     expect(computer.acted).toEqual([{ type: "approve", actionId: "act-1" }]);
+    stop();
+  });
+
+  it("when the server keeps the frames back the session closes, and after that it is read from the start", async () => {
+    const { phone, computer, server, tick, card, stop } = await sealedScreen();
+    await tick();
+    await (await card()).props.companion.allow();
+    await settle();
+    await computer.allow(phone.key);
+    await tick();
+    expect((await card()).props.view.step).toBe("open");
+    server.withheld = true;
+    await computer.host.event({ type: "agent-turn", summary: "kept back" });
+    let tree = await tick();
+    expect((await card()).props.view.step).toBe("reconnect");
+    expect(tree.some(n => n.type === "CompanionSteerComposer")).toBe(false);
+    server.withheld = false;
+    await tick();
+    (await card()).props.companion.open();
+    await tick();
+    tree = await tick();
+    expect((await card()).props.view.step).toBe("open");
+    expect(tree.filter(n => n.type === "EventRow").map(n => n.props.event.summary)).toEqual(["kept back"]);
     stop();
   });
 
@@ -2032,7 +2057,7 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
     await f.rerender().find(n => n.type === "CompanionSteerComposer")!.props.onSend();
     expect(computer.acted).toEqual([]);
     expect(f.rerender().find(n => n.type === "CompanionSteerComposer")!.props.value).toHaveLength(4001);
-    const again = fixture("companion", { sealed: true, phone: phone.session });
+    const again = fixture("companion", { sealed: true, lasting: phone.relay });
     vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
     computer.push({ type: "agent-turn", summary: "words of the server" });
     await again.load();

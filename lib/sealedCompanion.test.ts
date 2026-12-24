@@ -8,7 +8,7 @@ import type { SessionEvent } from "./companion";
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
 import { eventMac, fingerprint, open, seal, wrapFor, type SealedFrame } from "./relay-sealed-core";
 import { createSealedCompanion, decodeText, encodeText, readableInSealed, sealedSessions, type SealedStep, type SealedView } from "./sealedCompanion";
-import { fakeComputer, identity, pairedPhone, testCrypto as c } from "./sealedCompanion.fixture";
+import { fakeComputer, identity, lastingPhone, testCrypto as c } from "./sealedCompanion.fixture";
 
 const owner = { userId: "user", tenantId: "tenant", generation: 1 };
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r => setImmediate(r)); };
@@ -17,14 +17,14 @@ afterEach(() => { closing.splice(0).forEach(o => o.close()); setLocale("en", { p
 
 async function setup(items = new Map<string, string>()) {
   const sessionId = `sess_${randomUUID()}`;
-  const phone = pairedPhone(owner);
-  const now = { phone: phone as ReturnType<typeof pairedPhone> | null, peers: null as unknown, refuse: false };
+  const phone = lastingPhone(owner);
+  const now = { phone: phone as ReturnType<typeof lastingPhone> | null, peers: null as unknown, refuse: false, withheld: false };
   const computer = await fakeComputer(sessionId, [phone.key]);
   const store = { getItem: async (k: string) => items.get(k) ?? null, setItem: async (k: string, v: string) => { items.set(k, v); } };
   const seen: SessionEvent[] = [], steps: SealedStep[] = [];
   const companion = createSealedCompanion({
-    sessionId, ...owner, crypto: c, store, phone: () => now.phone?.session ?? null,
-    peers: async () => now.peers ?? computer.peers(),
+    sessionId, ...owner, crypto: c, store, phone: async () => now.phone?.relay ?? null,
+    peers: async () => now.peers ?? computer.peers(now.phone?.key),
     post: async frame => { if (now.refuse) throw new Error("409"); await computer.take(frame as unknown as Record<string, unknown>); },
     onEvents: e => { seen.push(...e); }, onView: v => { steps.push(v.step); },
   });
@@ -33,7 +33,8 @@ async function setup(items = new Map<string, string>()) {
   const poll = async () => {
     const page = computer.page(after);
     after = page.lastSeq;
-    companion.receive(page.events);
+    // While the server keeps sealed frames back it gives the rest and says so.
+    if (companion.receive(now.withheld ? page.events.filter(e => !String(e.type).startsWith("sealed")) : page.events, now.withheld)) after = 0;
     await settle();
   };
   return { sessionId, phone, now, computer, companion, items, seen, steps, poll, view: (): SealedView => companion.view(),
@@ -113,7 +114,7 @@ it("remembers the computer for this account only, and refuses another key under 
   await f.companion.load();
   expect(f.view().step).toBe("ready");
   const stranger = identity(f.computer.me.kid);
-  f.now.peers = { ...f.computer.peers(), host: { kid: stranger.kid, publicKey: stranger.publicKey } };
+  f.now.peers = { ...f.computer.peers(f.phone.key), host: { kid: stranger.kid, publicKey: stranger.publicKey } };
   await f.companion.load();
   expect(f.view().step).toBe("changed");
   await f.companion.allow();
@@ -122,8 +123,8 @@ it("remembers the computer for this account only, and refuses another key under 
   expect(f.view().step).toBe("changed");
   expect([...f.items.keys()]).toEqual([expect.stringMatching(/^bv\.relay\.computer\.[0-9a-f]{32}$/)]);
   const other = createSealedCompanion({ sessionId: f.sessionId, ...owner, tenantId: "other", crypto: c,
-    store: { getItem: async k => f.items.get(k) ?? null, setItem: async () => {} }, phone: () => ({ ...f.phone.session, tenantId: "other" }),
-    peers: async () => f.computer.peers(), post: async () => {}, onEvents: () => {}, onView: () => {} });
+    store: { getItem: async k => f.items.get(k) ?? null, setItem: async () => {} }, phone: async () => ({ ...f.phone.relay, tenantId: "other" }),
+    peers: async () => f.computer.peers(f.phone.key), post: async () => {}, onEvents: () => {}, onView: () => {} });
   closing.push(other);
   await other.load();
   expect(other.view().step).toBe("ask");
@@ -150,7 +151,7 @@ it("never uses an answer that is not this session's computer", async () => {
   expect(f.phone.signed).toEqual([]);
 });
 
-it("without a registered phone nothing is asked; when the key goes, the session closes; a new one joins again", async () => {
+it("without a lasting key nothing is asked; when the key goes, the session closes; a new one joins again", async () => {
   const f = await setup();
   f.now.phone = null;
   await f.companion.load();
@@ -166,7 +167,7 @@ it("without a registered phone nothing is asked; when the key goes, the session 
   f.phone.end();
   expect(f.view().step).toBe("noPhone");
   await expect(f.companion.steer("late")).rejects.toThrow();
-  const next = pairedPhone(owner);
+  const next = lastingPhone(owner);
   f.computer.phones.push(next.key);
   f.now.phone = next;
   await f.companion.load();
@@ -194,14 +195,14 @@ it("offers another try after a refused join, without a second signature", async 
   expect(f.phone.signed).toHaveLength(1);
 });
 
-it("one tap is one signature: old keys in the buffer are skipped, and a new key later waits for the owner", async () => {
+it("old keys in the buffer are skipped; the first join is a tap, and a new key of the computer later needs none", async () => {
   const f = await setup();
   const rotate = async () => { // a phone that leaves the server's list starts a new epoch
-    const extra = pairedPhone(owner);
+    const extra = lastingPhone(owner);
     f.computer.phones.push(extra.key);
     await f.computer.allow(extra.key);
     const join = createSealedCompanion({ sessionId: f.sessionId, ...owner, crypto: c, store: { getItem: async () => null, setItem: async () => {} },
-      phone: () => extra.session, peers: async () => f.computer.peers(), post: async frame => f.computer.take(frame as never), onEvents: () => {}, onView: () => {} });
+      phone: async () => extra.relay, peers: async () => f.computer.peers(extra.key), post: async frame => f.computer.take(frame as never), onEvents: () => {}, onView: () => {} });
     closing.push(join);
     await join.load();
     join.receive(f.computer.events);
@@ -223,13 +224,70 @@ it("one tap is one signature: old keys in the buffer are skipped, and a new key 
   expect(f.view().step).toBe("open");
   await rotate();
   await f.poll();
-  expect(f.view().step).toBe("renewed");
-  expect(f.phone.signed).toHaveLength(1);
+  expect(f.phone.signed).toHaveLength(2);
+  expect(f.view().step).toBe("announced"); // until the computer's answer is read, nothing is sent under the old key
   await expect(f.companion.steer("old key")).rejects.toThrow();
-  await f.companion.retry();
   await f.poll();
   expect(f.view().step).toBe("open");
   expect(f.phone.signed).toHaveLength(2);
+});
+
+it("a key of another account or workspace is no key of this session", async () => {
+  const f = await setup();
+  for (const other of [{ tenantId: "other" }, { userId: "other" }]) {
+    f.now.phone = { ...f.phone, relay: { ...f.phone.relay, ...other } };
+    await f.companion.load();
+    expect(f.view()).toEqual({ step: "noPhone" });
+  }
+});
+
+it("a phone the server does not count is told to connect again, and a server from before lasting keys to be too old; nothing is signed", async () => {
+  const f = await setup();
+  f.computer.phones.length = 0; // removed, or signed out elsewhere
+  await f.companion.load();
+  expect(f.view().step).toBe("reconnect");
+  const { you: _, ...old } = f.computer.peers(f.phone.key);
+  f.now.peers = old;
+  await f.companion.retry();
+  expect(f.view().step).toBe("oldServer");
+  await f.companion.allow();
+  f.companion.open();
+  await settle();
+  // Another key than this phone's own is not this phone.
+  f.now.peers = { ...old, you: identity(`phone.${randomUUID()}.${randomUUID()}`).kid };
+  await f.companion.retry();
+  expect(f.view().step).toBe("reconnect");
+  expect(f.phone.signed).toEqual([]);
+  expect(f.computer.commands).toEqual([]);
+});
+
+it("when the server keeps the frames back the session closes at once; once connected again it is read from the start", async () => {
+  const f = await setup();
+  await f.companion.load();
+  await f.companion.allow();
+  await f.poll();
+  await f.computer.allow(f.phone.key);
+  await f.computer.host.event({ type: "agent-turn", summary: "one" });
+  await f.poll();
+  expect(f.view().step).toBe("open");
+  f.now.withheld = true;
+  await f.computer.host.event({ type: "agent-turn", summary: "two" });
+  await f.poll();
+  expect(f.view().step).toBe("reconnect");
+  await expect(f.companion.steer("late")).rejects.toThrow();
+  expect(f.texts()).toEqual(["one"]);
+  const next = lastingPhone(owner);
+  f.computer.phones.push(next.key);
+  await f.computer.allow(next.key);
+  f.now.phone = next;
+  f.now.withheld = false;
+  await f.poll(); // over: this page is dropped, and the next one starts at 0
+  expect(f.view().step).toBe("ready");
+  f.companion.open();
+  await f.poll();
+  await f.poll();
+  expect(f.view().step).toBe("open");
+  expect(new Set(f.texts())).toEqual(new Set(["one", "two"]));
 });
 
 it("remembers sealed sessions per account, the newest forty", async () => {
@@ -251,7 +309,7 @@ it("drops readable content of a sealed session", () => {
 });
 
 it("has every text in every language", () => {
-  const names = ["title", "noPhone", "ask", "changed", "ready", "waiting", "announced", "locked", "failed", "computer", "phone", "match", "sign", "noText", "renewed", "notPrivate"];
+  const names = ["title", "noPhone", "ask", "changed", "ready", "waiting", "announced", "locked", "failed", "computer", "phone", "match", "sign", "noText", "reconnect", "oldServer", "notPrivate"];
   const titles = new Set<string>();
   for (const locale of SUPPORTED_LOCALES) {
     setLocale(locale, { persist: false });

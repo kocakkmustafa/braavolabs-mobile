@@ -285,6 +285,23 @@ it("with the switch off there is no screen, no step and no native call", async (
   expect(off.phoneInstallation).toBeNull();
 });
 
+it("with sealed sessions alone the step and the key are there, but no request carries a proof", async () => {
+  vi.stubEnv("EXPO_PUBLIC_PHONE_PROOF", "0");
+  vi.stubEnv("EXPO_PUBLIC_SEALED_RELAY", "1");
+  vi.resetModules();
+  const api = await import("./api"), signer = vi.spyOn(api, "setCallerSigner");
+  const { setBeforeLogout } = await import("./notifications");
+  vi.mocked(setBeforeLogout).mockClear();
+  const only = await import("../components/PhoneInstallation");
+  expect(only.phoneInstallation).not.toBeNull();
+  expect(await only.relayKey()).toBeNull(); // nobody has taken the step yet
+  expect(signer).not.toHaveBeenCalled();
+  expect(setBeforeLogout).toHaveBeenCalledWith(only.phoneInstallation!.signOut); // signing out still ends the key first
+  vi.stubEnv("EXPO_PUBLIC_MOCK", "1");
+  vi.resetModules();
+  expect((await import("../components/PhoneInstallation")).phoneInstallation).toBeNull();
+});
+
 it("has every text in every language, with the same places to fill", () => {
   const places = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
   expect(Object.keys(PHONE_PROOF_COPY).sort()).toEqual([...SUPPORTED_LOCALES].sort());

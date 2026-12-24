@@ -1,6 +1,6 @@
-// EK1-06: the only two texts the lasting installation key of this phone signs, `braavo.caller` (one request) and
-// `braavo.phone-installation` (its own enrollment, which the paired key approves). Contract: platform
-// media/caller-identity.md. InstallationInput.swift and InstallationInput.java carry these exact patterns (tested).
+// EK1-06: two of the three texts the lasting installation key of this phone signs, `braavo.caller` (one request) and
+// `braavo.phone-installation` (its own enrollment, which the paired key approves). The third is the agreement statement
+// of a sealed relay session (relaySigner.ts). Contract: platform media/caller-identity.md. InstallationInput.swift and InstallationInput.java carry these exact patterns (tested).
 
 /** Build flag, OFF. Expo inlines EXPO_PUBLIC_* at build time; only "1" turns it on. */
 export function phoneProofEnabled(): boolean {

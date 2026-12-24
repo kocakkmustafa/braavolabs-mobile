@@ -1,14 +1,13 @@
 /**
  * A sealed relay session on this phone (ONY-15): which computer the owner
- * allowed here, joining with the paired phone key, and the opened content as
+ * allowed here, joining with this phone's lasting key, and the opened content as
  * ordinary companion events. Contract: platform docs/relay-sealed-envelope.md.
  *
  * No react-native or expo import: storage, randomness and the network come in.
  */
 import { sha256 } from "@noble/hashes/sha2.js";
-import type { PhoneSession } from "./approvalRecipient";
 import { isBaseSessionEvent, sanitizeSessionEvents, type ApprovalRequestEvent, type SessionEvent } from "./companion";
-import { relayKid } from "./relaySigner";
+import type { RelayKey } from "./phoneInstallation";
 import { fingerprint, isPublicKey, isSealedPayload, parseSealed, RELAY_BUFFER, type AnySealedFrame, type SealedCrypto, type SealedPeer } from "./relay-sealed-core";
 import { nobleSealedCrypto } from "./relay-sealed-noble";
 import { SealedPhone } from "./relay-sealed-phone";
@@ -95,13 +94,15 @@ export function sealedSessions(store: Store, { tenantId, userId }: Account) {
 // ── one session ─────────────────────────────────────────────────────────
 
 /**
- * `noPhone`: this phone is not registered (or its key is gone). `ask`: a new
- * computer, the owner compares the letters. `changed`: another key under an
- * allowed computer, never opened. `ready`: allowed before, one tap joins.
- * `announced`: the owner still has to allow this phone on the computer.
- * `renewed`: the computer made a new key; joining again is the owner's tap.
+ * `noPhone`: this phone has no lasting key in this login. `reconnect`: it has
+ * one, but the server does not count it (any more): connect this phone again.
+ * `oldServer`: the server does not know lasting keys yet; nothing is signed.
+ * `ask`: a new computer, the owner compares the letters. `changed`: another key
+ * under an allowed computer, never opened. `ready`: allowed before, one tap
+ * joins; later keys of the computer in this session need no tap. `announced`:
+ * the owner still has to allow this phone on the computer.
  */
-export type SealedStep = "loading" | "noPhone" | "ask" | "changed" | "ready" | "waiting" | "renewed" | "announced" | "locked" | "open" | "failed";
+export type SealedStep = "loading" | "noPhone" | "reconnect" | "oldServer" | "ask" | "changed" | "ready" | "waiting" | "announced" | "locked" | "open" | "failed";
 export type SealedView = Readonly<{ step: SealedStep; computer?: string; phone?: string }>;
 
 /** The offline choice and the re-check before a resend, as for a readable command. */
@@ -113,9 +114,10 @@ export interface SealedCompanionOptions {
   userId: string;
   crypto: SealedCrypto;
   store: Store;
-  phone(): PhoneSession | null;
+  /** This phone's lasting key in this login, or null. */
+  phone(): Promise<RelayKey | null>;
   peers(): Promise<unknown>;
-  /** `sending`: what the owner's command came with; absent for a key frame, which follows the owner's tap to join. */
+  /** `sending`: what the owner's command came with; absent for a key frame. The first one follows the owner's tap to join. */
   post(frame: AnySealedFrame, sending?: Sending): Promise<void>;
   onEvents(events: SessionEvent[]): void;
   onView(view: SealedView): void;
@@ -134,7 +136,9 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
   const pins = computers(o.store, o);
   let view: SealedView = { step: "loading" };
   let host: SealedPeer | null = null;
-  let session: { phone: PhoneSession; sealed: SealedPhone; end(): void } | null = null;
+  let me: RelayKey | null = null;
+  let session: { sealed: SealedPhone; end(): void } | null = null;
+  let withheld = false; // the server keeps sealed frames back from this phone
   let turn = 0; // a later load, a new phone or closing retires what is still on its way
   let closed = false;
   let sending: Sending = {};
@@ -144,15 +148,10 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
 
   const show = (step: SealedStep) => {
     if (closed) return;
-    const own = o.phone()?.credential?.()?.publicKey;
-    view = Object.freeze({ step, ...(host ? { computer: fingerprint(c, host.publicKey) } : {}), ...(own ? { phone: fingerprint(c, own) } : {}) });
+    view = Object.freeze({ step, ...(host ? { computer: fingerprint(c, host.publicKey) } : {}), ...(me ? { phone: fingerprint(c, me.publicKey) } : {}) });
     o.onView(view);
   };
-  const usable = () => {
-    const phone = o.phone();
-    return phone && !phone.signal.aborted && phone.active() && phone.enrolled() && phone.confirmRelay &&
-      phone.tenantId === o.tenantId && phone.userId === o.userId && phone.credential?.()?.publicKey ? phone : null;
-  };
+  const usable = (key: RelayKey | null) => !!key && !key.signal.aborted && key.tenantId === o.tenantId && key.userId === o.userId;
   const end = () => {
     session?.end();
     session = null;
@@ -161,27 +160,33 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
   async function load(): Promise<void> {
     const mine = ++turn;
     end();
-    host = null;
-    if (!usable()) return show("noPhone");
+    host = me = null;
     show("loading");
     try {
-      const found = hostOf(await o.peers(), o.sessionId);
+      const key = await o.phone();
+      if (mine !== turn || closed) return;
+      if (!usable(key)) return show("noPhone");
+      me = key;
+      const answer = await o.peers();
+      const found = hostOf(answer, o.sessionId);
       const known = await pins.known(found);
       if (mine !== turn || closed) return;
+      if (!usable(key)) { me = null; return show("noPhone"); }
+      // `you`: the key the server counts for this login. A server from before lasting keys does not say.
+      const { you } = answer as { you?: unknown };
+      if (you !== key!.kid) return show(you === undefined ? "oldServer" : "reconnect");
       host = found;
-      show(!usable() ? "noPhone" : known === "new" ? "ask" : known === "same" ? "ready" : "changed");
+      show(known === "new" ? "ask" : known === "same" ? "ready" : "changed");
     } catch { if (mine === turn) show("failed"); }
   }
 
   function start() {
-    const phone = usable();
-    const credential = phone?.credential?.();
-    if (!phone || !credential || !host) return show("noPhone");
+    const key = me;
+    if (!key || !usable(key) || !host) { me = null; return show("noPhone"); }
     end();
-    const kid = relayKid(credential.deviceId, credential.keyId);
     const sealed = new SealedPhone({
       sessionId: o.sessionId, crypto: c, host,
-      me: { kid, sign: statement => phone.confirmRelay!(statement, phone.signal) },
+      me: key,
       post: frame => frame.type === "sealed" ? o.post(frame, sending) : o.post(frame),
       onState: state => { if (session?.sealed === sealed) show(state); },
       onEvents: shown => {
@@ -191,9 +196,9 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
           .filter(event => isBaseSessionEvent(event) && event.type !== "status" && event.type !== "approval-request"));
       },
     });
-    const gone = () => { if (session?.sealed === sealed) { end(); show("noPhone"); } };
-    phone.signal.addEventListener("abort", gone);
-    session = { phone, sealed, end() { phone.signal.removeEventListener("abort", gone); sealed.close(); } };
+    const gone = () => { if (session?.sealed === sealed) { end(); me = null; show("noPhone"); } };
+    key.signal.addEventListener("abort", gone);
+    session = { sealed, end() { key.signal.removeEventListener("abort", gone); sealed.close(); } };
     show("waiting");
     for (const frame of frames) void sealed.receive(frame);
   }
@@ -212,11 +217,28 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
     },
     open() { if (view.step === "ready") start(); },
     retry() {
-      if ((view.step === "locked" || view.step === "renewed" || view.step === "announced") && session) return session.sealed.join();
-      return view.step === "failed" ? load() : Promise.resolve();
+      if ((view.step === "locked" || view.step === "announced") && session) return session.sealed.join();
+      return ["failed", "noPhone", "reconnect", "oldServer"].includes(view.step) ? load() : Promise.resolve();
     },
-    /** A page from the relay. Everything that is not sealed is left to the caller. */
-    receive(raw: readonly unknown[] | undefined | null) {
+    /**
+     * A page from the relay. Everything that is not sealed is left to the caller. `refused`: the server keeps the
+     * sealed frames back, because this login has no live lasting key. True once that is over: read again from 0.
+     */
+    receive(raw: readonly unknown[] | undefined | null, refused = false): boolean {
+      if (refused) {
+        if (!withheld) {
+          withheld = true;
+          frames.length = 0;
+          places.clear();
+          if (me) { turn++; end(); show("reconnect"); }
+        }
+        return false;
+      }
+      if (withheld) {
+        withheld = false;
+        if (view.step === "reconnect") void load();
+        return true;
+      }
       for (const item of Array.isArray(raw) ? raw : []) {
         if (!isSealedPayload(item)) continue;
         const frame = parseSealed(item);
@@ -230,6 +252,7 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
         if (frames.length > RELAY_BUFFER) frames.shift();
         void session?.sealed.receive(item);
       }
+      return false;
     },
     /** The text of a readable approval request, or null while Yes must stay unavailable. */
     dialog(request: Pick<ApprovalRequestEvent, "actionId" | "kind" | "dialogText">): string | null {

@@ -1,8 +1,8 @@
 import Foundation
 import CryptoKit
 
-// EK1-06: the two texts of the lasting installation key, and the one the paired key approves for it.
-// Same patterns as lib/callerStatement.ts and InstallationInput.java (checked by test).
+// EK1-06, ONY-15: the three texts of the lasting installation key, and the one the paired key approves for it.
+// Same patterns as lib/callerStatement.ts, lib/relaySigner.ts and InstallationInput.java (checked by test).
 enum InstallationInput {
     // scope: "tenant","user" with the quotes, both already checked.
     static func caller(_ input: String, scope: String, installationId: String, keyId: String, now: Double) -> Bool {
@@ -21,6 +21,13 @@ enum InstallationInput {
         return input[..<own.lowerBound].dropFirst(prefix.count).wholeMatch(of: #/"phone:([0-9a-f]{32})","key:\1",/#) != nil
             && input[own.upperBound...].wholeMatch(of: #/[1-9][0-9]{12}\]/#) != nil
             && fresh(input.dropLast().suffix(13), now)
+    }
+
+    // The agreement statement of a sealed relay session, only for this key's own id. It starts with a word, never with "[".
+    static func relay(_ input: String, installationId: String, keyId: String) -> Bool {
+        let prefix = "braavo.relay.agreement.v1\nphone.\(installationId).\(keyId)\n"
+        return input.utf8.count <= 1152 && plain(input) && input.hasPrefix(prefix)
+            && input.dropFirst(prefix.count).wholeMatch(of: #/[A-Za-z0-9_-]{43}\nsess_[A-Za-z0-9_-]{1,64}\n[1-9][0-9]{0,9}/#) != nil
     }
 
     static func approval(_ input: String, scope: String, id: String, now: Double) -> Bool {

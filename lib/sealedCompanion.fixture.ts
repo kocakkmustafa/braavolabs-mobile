@@ -1,11 +1,11 @@
 // Test only: a computer with the CLI's and desktop's own host engine
 // (relay-sealed-host.fixture.ts is their file) behind a stand-in relay that
-// keeps the server's contract, and a paired phone with a software key.
+// keeps the server's contract, and a phone whose lasting key is a software key.
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
-import type { PhoneSession } from "./approvalRecipient";
+import type { RelayKey } from "./phoneInstallation";
 import type { SealedPeer } from "./relay-sealed-core";
 import { SealedHost } from "./relay-sealed-host.fixture";
-import { relayKid } from "./relaySigner";
+import { lastingKid } from "./relaySigner";
 import { phoneCrypto } from "./sealedCompanion";
 
 export const testCrypto = phoneCrypto(n => new Uint8Array(randomBytes(n)));
@@ -19,18 +19,15 @@ export function identity(kid: string) {
   };
 }
 
-export function pairedPhone(owner: { userId: string; tenantId: string; generation: number }) {
-  const id = randomBytes(16).toString("hex");
-  const deviceId = "phone:" + id, keyId = "key:" + id;
-  const key = identity(relayKid(deviceId, keyId));
+export function lastingPhone(owner: { userId: string; tenantId: string }) {
+  const key = identity(lastingKid(randomUUID(), randomUUID()));
   const life = new AbortController();
   const signed: string[] = [];
-  const session: PhoneSession = {
-    ...owner, signal: life.signal, active: () => !life.signal.aborted, enrolled: () => !life.signal.aborted, handle: () => null,
-    credential: () => life.signal.aborted ? null : { deviceId, keyId, publicKey: key.publicKey },
-    confirmRelay: async input => { signed.push(input); return key.sign(input); },
+  const relay: RelayKey = {
+    tenantId: owner.tenantId, userId: owner.userId, kid: key.kid, publicKey: key.publicKey, signal: life.signal,
+    sign: async input => { if (life.signal.aborted) throw new Error("gone"); signed.push(input); return key.sign(input); },
   };
-  return { key, session, signed, end: () => life.abort() };
+  return { key, relay, signed, end: () => life.abort() };
 }
 
 export async function fakeComputer(sessionId: string, phones: SealedPeer[]) {
@@ -50,10 +47,11 @@ export async function fakeComputer(sessionId: string, phones: SealedPeer[]) {
     async take(command: Record<string, unknown>) {
       commands.push(command);
       if (String(command.type).startsWith("sealed")) await host.receive(command);
-      else host.readable(command);
+      else { host.readable(command); await new Promise(r => setImmediate(r)); } // the computer reads its phones before a Yes counts
     },
     page: (after = 0) => ({ events: events.slice(after), lastSeq: events.length, ended: false }),
-    peers: () => ({ sessionId, host: { kid: me.kid, publicKey: me.publicKey }, phones }),
+    /** The server's answer to the login of `you`: the key it counts for that login, or null. */
+    peers: (you?: SealedPeer) => ({ sessionId, host: { kid: me.kid, publicKey: me.publicKey }, phones, you: you && phones.some(p => p.kid === you.kid) ? you.kid : null }),
     async ask(actionId: string, text: string) { push(await host.approval(actionId, "shell.exec", text)); },
   };
 }
