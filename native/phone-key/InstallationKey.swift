@@ -87,7 +87,8 @@ final class InstallationKey: NSObject {
         let installationId = InstallationInput.installationId(scope: account.scope, publicKey: publicKey)
         guard InstallationInput.caller(input, scope: account.scope, installationId: installationId, keyId: keyId, now: now)
                 || InstallationInput.enrollment(input, scope: account.scope, installationId: installationId, keyId: keyId,
-                                                publicKey: publicKey, now: now),
+                                                publicKey: publicKey, now: now)
+                || InstallationInput.relay(input, installationId: installationId, keyId: keyId),
               let signature = try? key.signature(for: Data(input.utf8)) else { result([NSNull()]); return }
         result([signature.rawRepresentation.base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")

@@ -117,7 +117,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     MEMBER_PROVIDER_KEYS: false,
     scopeStopEnabled: () => false,
     telegramChannelEnabled: () => false,
-    phoneProofEnabled: () => false,
+    phoneProofEnabled: () => false, phoneKeyEnabled: () => false,
     externalAutomationEnabled: () => false,
     isCanonicalPaidPlan: (plan: unknown) => plan === "TEAM",
     revokePushTokenThenLogout: calls.revokeLogout, openExternalUrl: calls.openExternal,

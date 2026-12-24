@@ -1085,7 +1085,9 @@ const EN: Dict = {
 
   "companion.commandUnknown": "The result is unknown. Check the local session before retrying.",
   "sealed.title": "Private session: the server passes it on but cannot read it.",
-  "sealed.noPhone": "Register this phone for approvals in Settings first. Then it can open this session.",
+  "sealed.noPhone": "This phone is not connected in this sign-in. In Settings, under trusted devices, register it for approvals, then do the step that lets it prove itself.",
+  "sealed.reconnect": "The server no longer counts this phone. It may have been removed or signed out. Connect it again in Settings.",
+  "sealed.oldServer": "This server is too old for private sessions on a phone. Nothing was signed or sent.",
   "sealed.ask": "This computer is new to this phone. Compare the letters with the ones on the computer. If they differ, do not continue.",
   "sealed.changed": "This computer shows a different key than the one you allowed. The session was not opened.",
   "sealed.ready": "You allowed this computer before.",
@@ -1098,7 +1100,6 @@ const EN: Dict = {
   "sealed.match": "The letters match",
   "sealed.sign": "Open private session",
   "sealed.noText": "The text of this question has not arrived on this phone. You can only deny it.",
-  "sealed.renewed": "The computer made a new key. Open the session again to go on.",
   "sealed.notPrivate": "This session is not private: the server can read it.",
   "companion.stopNotSent": "The Stop was not sent. Open the session and try again.",
   // MOB-07 command receipts
@@ -2361,7 +2362,9 @@ const TR: Dict = {
 
   "companion.commandUnknown": "Sonuç bilinmiyor. Tekrar denemeden önce yerel oturumu kontrol edin.",
   "sealed.title": "Özel oturum: sunucu iletir ama okuyamaz.",
-  "sealed.noPhone": "Önce Ayarlar'da bu telefonu onaylar için kaydet. Sonra bu oturumu açabilir.",
+  "sealed.noPhone": "Bu telefon bu oturum açmada bağlı değil. Ayarlar'da güvenilen cihazlar altında onaylar için kaydet, sonra kendini kanıtlamasını sağlayan adımı yap.",
+  "sealed.reconnect": "Sunucu bu telefonu artık saymıyor. Kaldırılmış ya da oturumu kapatılmış olabilir. Ayarlar'dan yeniden bağla.",
+  "sealed.oldServer": "Bu sunucu telefonda özel oturumlar için fazla eski. Hiçbir şey imzalanmadı ya da gönderilmedi.",
   "sealed.ask": "Bu bilgisayar bu telefon için yeni. Harfleri bilgisayardakilerle karşılaştır. Farklıysa devam etme.",
   "sealed.changed": "Bu bilgisayar, izin verdiğinden farklı bir anahtar gösteriyor. Oturum açılmadı.",
   "sealed.ready": "Bu bilgisayara daha önce izin verdin.",
@@ -2374,7 +2377,6 @@ const TR: Dict = {
   "sealed.match": "Harfler aynı",
   "sealed.sign": "Özel oturumu aç",
   "sealed.noText": "Bu sorunun metni bu telefona ulaşmadı. Yalnız reddedebilirsin.",
-  "sealed.renewed": "Bilgisayar yeni bir anahtar oluşturdu. Devam etmek için oturumu yeniden aç.",
   "sealed.notPrivate": "Bu oturum özel değil: sunucu okuyabilir.",
   "companion.stopNotSent": "Durdurma isteği gönderilmedi. Oturumu açıp yeniden deneyin.",
   // MOB-07 command receipts
@@ -3637,7 +3639,9 @@ const ES: Dict = {
 
   "companion.commandUnknown": "Se desconoce el resultado. Revisa la sesión local antes de reintentar.",
   "sealed.title": "Sesión privada: el servidor la transmite, pero no puede leerla.",
-  "sealed.noPhone": "Primero registra este teléfono para aprobaciones en Ajustes. Después podrá abrir esta sesión.",
+  "sealed.noPhone": "Este teléfono no está conectado en este inicio de sesión. En Ajustes, en dispositivos de confianza, regístralo para aprobaciones y luego haz el paso que le permite identificarse.",
+  "sealed.reconnect": "El servidor ya no cuenta este teléfono. Puede que se haya quitado o que se haya cerrado la sesión. Conéctalo de nuevo en Ajustes.",
+  "sealed.oldServer": "Este servidor es demasiado antiguo para sesiones privadas en un teléfono. No se firmó ni se envió nada.",
   "sealed.ask": "Este equipo es nuevo para este teléfono. Compara las letras con las del equipo. Si son distintas, no continúes.",
   "sealed.changed": "Este equipo muestra una clave distinta de la que permitiste. La sesión no se abrió.",
   "sealed.ready": "Ya permitiste este equipo antes.",
@@ -3650,7 +3654,6 @@ const ES: Dict = {
   "sealed.match": "Las letras coinciden",
   "sealed.sign": "Abrir sesión privada",
   "sealed.noText": "El texto de esta pregunta no ha llegado a este teléfono. Solo puedes rechazarla.",
-  "sealed.renewed": "El equipo creó una clave nueva. Abre la sesión otra vez para continuar.",
   "sealed.notPrivate": "Esta sesión no es privada: el servidor puede leerla.",
   "companion.stopNotSent": "La detención no se envió. Abre la sesión y vuelve a intentarlo.",
   // MOB-07 command receipts
@@ -4913,7 +4916,9 @@ const DE: Dict = {
 
   "companion.commandUnknown": "Das Ergebnis ist unbekannt. Prüfen Sie vor einem erneuten Versuch die lokale Sitzung.",
   "sealed.title": "Private Sitzung: Der Server leitet sie weiter, kann sie aber nicht lesen.",
-  "sealed.noPhone": "Registrieren Sie dieses Telefon zuerst in den Einstellungen für Freigaben. Danach kann es diese Sitzung öffnen.",
+  "sealed.noPhone": "Dieses Telefon ist in dieser Anmeldung nicht verbunden. Registrieren Sie es in den Einstellungen unter den vertrauenswürdigen Geräten für Freigaben und führen Sie dann den Schritt aus, mit dem es sich ausweisen darf.",
+  "sealed.reconnect": "Der Server zählt dieses Telefon nicht mehr. Es wurde vielleicht entfernt oder abgemeldet. Verbinden Sie es in den Einstellungen erneut.",
+  "sealed.oldServer": "Dieser Server ist zu alt für private Sitzungen auf einem Telefon. Es wurde nichts signiert oder gesendet.",
   "sealed.ask": "Dieser Computer ist für dieses Telefon neu. Vergleichen Sie die Zeichen mit denen am Computer. Wenn sie abweichen, fahren Sie nicht fort.",
   "sealed.changed": "Dieser Computer zeigt einen anderen Schlüssel als den, den Sie erlaubt haben. Die Sitzung wurde nicht geöffnet.",
   "sealed.ready": "Diesen Computer haben Sie bereits erlaubt.",
@@ -4926,7 +4931,6 @@ const DE: Dict = {
   "sealed.match": "Die Zeichen stimmen überein",
   "sealed.sign": "Private Sitzung öffnen",
   "sealed.noText": "Der Text dieser Frage ist auf diesem Telefon nicht angekommen. Sie können nur ablehnen.",
-  "sealed.renewed": "Der Computer hat einen neuen Schlüssel erstellt. Öffnen Sie die Sitzung erneut, um fortzufahren.",
   "sealed.notPrivate": "Diese Sitzung ist nicht privat: Der Server kann sie lesen.",
   "companion.stopNotSent": "Der Stopp wurde nicht gesendet. Öffne die Sitzung und versuche es erneut.",
   // MOB-07 command receipts
@@ -6189,7 +6193,9 @@ const FR: Dict = {
 
   "companion.commandUnknown": "Le résultat est inconnu. Vérifiez la session locale avant de réessayer.",
   "sealed.title": "Session privée : le serveur la transmet mais ne peut pas la lire.",
-  "sealed.noPhone": "Enregistrez d'abord ce téléphone pour les approbations dans les Réglages. Il pourra ensuite ouvrir cette session.",
+  "sealed.noPhone": "Ce téléphone n'est pas connecté dans cette session de connexion. Dans les Réglages, sous les appareils de confiance, enregistrez-le pour les approbations, puis faites l'étape qui lui permet de s'identifier.",
+  "sealed.reconnect": "Le serveur ne compte plus ce téléphone. Il a peut-être été retiré ou déconnecté. Reconnectez-le dans les Réglages.",
+  "sealed.oldServer": "Ce serveur est trop ancien pour les sessions privées sur un téléphone. Rien n'a été signé ni envoyé.",
   "sealed.ask": "Cet ordinateur est nouveau pour ce téléphone. Comparez les lettres avec celles de l'ordinateur. Si elles diffèrent, ne continuez pas.",
   "sealed.changed": "Cet ordinateur présente une clé différente de celle que vous avez autorisée. La session n'a pas été ouverte.",
   "sealed.ready": "Vous avez déjà autorisé cet ordinateur.",
@@ -6202,7 +6208,6 @@ const FR: Dict = {
   "sealed.match": "Les lettres correspondent",
   "sealed.sign": "Ouvrir la session privée",
   "sealed.noText": "Le texte de cette question n'est pas arrivé sur ce téléphone. Vous pouvez seulement refuser.",
-  "sealed.renewed": "L'ordinateur a créé une nouvelle clé. Rouvrez la session pour continuer.",
   "sealed.notPrivate": "Cette session n'est pas privée : le serveur peut la lire.",
   "companion.stopNotSent": "L'arrêt n'a pas été envoyé. Ouvrez la session et réessayez.",
   // MOB-07 command receipts
@@ -7465,7 +7470,9 @@ const AR: Dict = {
 
   "companion.commandUnknown": "النتيجة غير معروفة. تحقق من الجلسة المحلية قبل إعادة المحاولة.",
   "sealed.title": "جلسة خاصة: ينقلها الخادم لكنه لا يستطيع قراءتها.",
-  "sealed.noPhone": "سجّل هذا الهاتف للموافقات في الإعدادات أولاً. بعدها يمكنه فتح هذه الجلسة.",
+  "sealed.noPhone": "هذا الهاتف غير متصل في تسجيل الدخول هذا. في الإعدادات، ضمن الأجهزة الموثوقة، سجّله للموافقات ثم نفّذ الخطوة التي تتيح له إثبات هويته.",
+  "sealed.reconnect": "لم يعد الخادم يعتدّ بهذا الهاتف. ربما أُزيل أو سُجّل خروجه. صِله مجددًا من الإعدادات.",
+  "sealed.oldServer": "هذا الخادم قديم جدًا للجلسات الخاصة على الهاتف. لم يُوقَّع أو يُرسل أي شيء.",
   "sealed.ask": "هذا الحاسوب جديد على هذا الهاتف. قارن الأحرف بالأحرف الظاهرة على الحاسوب. إذا اختلفت فلا تتابع.",
   "sealed.changed": "يعرض هذا الحاسوب مفتاحًا مختلفًا عن المفتاح الذي سمحت به. لم تُفتح الجلسة.",
   "sealed.ready": "سمحت بهذا الحاسوب من قبل.",
@@ -7478,7 +7485,6 @@ const AR: Dict = {
   "sealed.match": "الأحرف متطابقة",
   "sealed.sign": "فتح الجلسة الخاصة",
   "sealed.noText": "لم يصل نص هذا السؤال إلى هذا الهاتف. يمكنك الرفض فقط.",
-  "sealed.renewed": "أنشأ الحاسوب مفتاحًا جديدًا. افتح الجلسة مجددًا للمتابعة.",
   "sealed.notPrivate": "هذه الجلسة ليست خاصة: يستطيع الخادم قراءتها.",
   "companion.stopNotSent": "لم يُرسل طلب الإيقاف. افتح الجلسة وأعد المحاولة.",
   // MOB-07 command receipts

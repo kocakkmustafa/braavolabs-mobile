@@ -1023,7 +1023,9 @@ const ptBR: Record<string, string> = {
   "oauth.failed": "Falha ao entrar — tente novamente.",
   "companion.commandUnknown": "O resultado é desconhecido. Verifique a sessão local antes de tentar novamente.",
   "sealed.title": "Sessão privada: o servidor a repassa, mas não consegue lê-la.",
-  "sealed.noPhone": "Primeiro registre este celular para aprovações nos Ajustes. Depois ele poderá abrir esta sessão.",
+  "sealed.noPhone": "Este celular não está conectado neste login. Nos Ajustes, em dispositivos confiáveis, registre-o para aprovações e depois faça a etapa que permite que ele se identifique.",
+  "sealed.reconnect": "O servidor não reconhece mais este celular. Ele pode ter sido removido ou desconectado. Conecte-o de novo nos Ajustes.",
+  "sealed.oldServer": "Este servidor é antigo demais para sessões privadas no celular. Nada foi assinado nem enviado.",
   "sealed.ask": "Este computador é novo para este celular. Compare as letras com as do computador. Se forem diferentes, não continue.",
   "sealed.changed": "Este computador mostra uma chave diferente da que você permitiu. A sessão não foi aberta.",
   "sealed.ready": "Você já permitiu este computador antes.",
@@ -1036,7 +1038,6 @@ const ptBR: Record<string, string> = {
   "sealed.match": "As letras são iguais",
   "sealed.sign": "Abrir sessão privada",
   "sealed.noText": "O texto desta pergunta não chegou a este celular. Você só pode recusar.",
-  "sealed.renewed": "O computador criou uma nova chave. Abra a sessão de novo para continuar.",
   "sealed.notPrivate": "Esta sessão não é privada: o servidor consegue lê-la.",
   "companion.stopNotSent": "A parada não foi enviada. Abra a sessão e tente de novo.",
   // MOB-07 command receipts

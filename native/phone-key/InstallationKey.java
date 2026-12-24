@@ -98,7 +98,8 @@ public final class InstallationKey extends ReactContextBaseJavaModule {
             String installationId = InstallationInput.installationId(scope, publicKey);
             long now = System.currentTimeMillis();
             if (!InstallationInput.caller(input, scope, installationId, keyId, now) &&
-                !InstallationInput.enrollment(input, scope, installationId, keyId, publicKey, now)) return null;
+                !InstallationInput.enrollment(input, scope, installationId, keyId, publicKey, now) &&
+                !InstallationInput.relay(input, installationId, keyId)) return null;
             Signature signer = Signature.getInstance("SHA256withECDSA");
             signer.initSign((PrivateKey)store.getKey(alias, null));
             signer.update(input.getBytes(StandardCharsets.UTF_8));

@@ -56,9 +56,9 @@ import { isDaemonChatSession } from "../../lib/relayChat";
 import { createSealedCompanion, phoneCrypto, readableInSealed, SEALED_COMPANION, sealedSessions, type SealedCompanion, type SealedView } from "../../lib/sealedCompanion";
 import { secureStorage } from "../../lib/secureStorage";
 import { getRandomBytes } from "expo-crypto";
-import { useApprovalPhone } from "../../components/ApprovalPhone";
 import { ExactText } from "../../components/ExactText";
 import { SealedCompanionCard } from "../../components/SealedCompanionCard";
+import { relayKey, relayKeyCounted, useHeldInstallation } from "../../components/PhoneInstallation";
 
 // RN has no EventSource — this screen polls while the session is live,
 // exactly like app/runs/[id].tsx does for server-orchestrated runs (see
@@ -476,14 +476,11 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   };
 
   // ONY-15: a sealed session. The channel lives as long as this screen shows the session.
-  const phoneSession = useApprovalPhone();
-  const phoneNow = useRef(phoneSession);
-  phoneNow.current = phoneSession;
+  const lastingKey = useHeldInstallation();
   const channel = useRef<SealedCompanion | null>(null);
   const [link, setLink] = useState<{ view: SealedView; companion: SealedCompanion } | null>(null);
   const sealed = SEALED_COMPANION && metadata?.sealed === true;
-  const enrolled = phoneSession?.enrolled() === true;
-  useEffect(() => { if (sealed) void channel.current?.load(); }, [sealed, phoneSession, enrolled]);
+  useEffect(() => { if (sealed) void channel.current?.load(); }, [sealed, lastingKey]);
   useEffect(() => () => { channel.current?.close(); channel.current = null; }, []);
   const openChannel = () => {
     if (channel.current) return channel.current;
@@ -495,21 +492,28 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       if (!mine() || !now) throw new Error("Unavailable");
       return now;
     };
+    let answered: { forceCloud?: boolean } = {};
     return channel.current = createSealedCompanion({
       sessionId, tenantId: owner.tenantId!, userId: owner.userId!, crypto: phoneCrypto(getRandomBytes), store: secureStorage,
-      phone: () => phoneNow.current,
+      phone: relayKey, counted: relayKeyCounted,
       peers: async () => api.relaySealedPeers(bearer(), sessionId),
-      post: async (frame, sending) => {
-        // Joining follows a tap of its own, so it asks about offline mode itself; a command was already asked.
+      post: async (frame, sending, tapped) => {
+        // A join that follows a tap asks about offline mode itself; a command was already asked. A later join happens by
+        // itself and goes with the last answer, never with a question out of nowhere: if it may not go, the card offers a try.
         const send = (opts: typeof sending) => api.sendRelayCommand(bearer(), sessionId, frame, opts);
-        const joined = sending ? null : await withOfflineFallback(opts => send({ ...opts, canReplayAfterRefresh: mine }));
+        const joining = async (opts?: { forceCloud?: boolean }) => {
+          const result = await send({ ...opts, canReplayAfterRefresh: mine });
+          answered = opts ?? {};
+          return result;
+        };
+        const joined = sending ? null : tapped ? await withOfflineFallback(joining) : { ran: true as const, result: await joining(answered) };
         const answer = sending ? await send(sending) : joined?.ran ? joined.result : null;
         if (answer?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
       },
       onView: view => {
         if (!mine() || !channel.current) return;
-        // A Yes under the computer's old key may never have been read there: its question can be answered again.
-        if (view.step === "renewed") setDecidedActionIds(new Set());
+        // The computer has a new key. A Yes under the old one may never have been read there: its question can be answered again.
+        if (view.step === "waiting") setDecidedActionIds(new Set());
         setLink({ view, companion: channel.current });
       },
       onEvents: opened => {
@@ -595,7 +599,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       // moves past them.
       const isSealed = SEALED_COMPANION && session?.sealed === true;
       const known = sanitizeSessionEvents(result.events).filter(e => isBaseSessionEvent(e) && (!isSealed || readableInSealed(e)));
-      if (isSealed) openChannel().receive(result.events);
+      // Frames that were kept back come only when the session is read again from the start.
+      if (isSealed && openChannel().receive(result.events, result.sealed === "refused")) afterRef.current = 0;
       if (known.length > 0) {
         currentEvents.current = mergeSessionEvents(currentEvents.current, known);
         setEvents(currentEvents.current);

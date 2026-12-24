@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { useLocale } from "../lib/i18n";
+import { phoneProofEnabled } from "../lib/callerStatement";
 import { phoneProofText } from "../lib/phoneProofCopy";
 import { LoginWithoutId } from "../lib/phoneInstallation";
 import { StopNotAsked } from "../lib/stopSigner";
@@ -25,6 +26,8 @@ export function PhoneProofStep({ quiet, onChange }: { quiet?: boolean; onChange?
   const ready = session?.enrolled() ?? false;
   if (!phoneInstallation || (quiet && !own && !ready && !note)) return null;
   const say = (key: Parameters<typeof phoneProofText>[0]) => phoneProofText(key, {}, locale);
+  // With sealed sessions alone the key signs no message and no run, so nothing here says so.
+  const [asking, about, connected] = phoneProofEnabled() ? ["ask", "askNote", "on"] as const : ["sealedAsk", "sealedNote", "sealedOn"] as const;
 
   async function start() {
     if (!session || !phoneInstallation || visit.current) return;
@@ -32,7 +35,7 @@ export function PhoneProofStep({ quiet, onChange }: { quiet?: boolean; onChange?
     setBusy(true);
     setNote(null);
     let result: typeof note = null;
-    try { await phoneInstallation.enroll(session, say("ask"), attempt.signal); }
+    try { await phoneInstallation.enroll(session, say(asking), attempt.signal); }
     catch (e) { result = e instanceof StopNotAsked ? "notAsked" : e instanceof LoginWithoutId ? "signInAgain" : "failed"; }
     visit.current = null;
     if (attempt.signal.aborted) return;
@@ -45,8 +48,8 @@ export function PhoneProofStep({ quiet, onChange }: { quiet?: boolean; onChange?
   return (
     <View style={{ gap: 10, marginBottom: 12 }}>
       {note && <Text accessibilityRole="alert" style={{ ...body, color: colors.textPrimary }}>{say(note)}</Text>}
-      <Text accessibilityLiveRegion="polite" style={body}>{say(own ? "on" : ready ? "askNote" : "how")}</Text>
-      {!own && ready && <Button loading={busy} onPress={() => void start()}>{say("ask")}</Button>}
+      <Text accessibilityLiveRegion="polite" style={body}>{say(own ? connected : ready ? about : "how")}</Text>
+      {!own && ready && <Button loading={busy} onPress={() => void start()}>{say(asking)}</Button>}
     </View>
   );
 }

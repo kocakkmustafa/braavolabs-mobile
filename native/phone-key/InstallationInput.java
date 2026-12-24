@@ -5,8 +5,8 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.Locale;
 
-// EK1-06: the two texts of the lasting installation key, and the one the paired key approves for it.
-// Same patterns as lib/callerStatement.ts and InstallationInput.swift (checked by test).
+// EK1-06, ONY-15: the three texts of the lasting installation key, and the one the paired key approves for it.
+// Same patterns as lib/callerStatement.ts, lib/relaySigner.ts and InstallationInput.swift (checked by test).
 final class InstallationInput {
     static final String HEAD = "\\[\"braavo\\.caller\",1,\"ES256\",\"(?:media\\.generate|(?:POST|PUT|PATCH|DELETE) (?!/auth/|/device-pairing/|/executor/v1/)/[A-Za-z0-9._~!$&()*+,;=:@%/?-]{0,1023})";
     static final String TAIL = "\"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\",[1-9][0-9]{12},\"[0-9a-f]{64}\"\\]";
@@ -28,6 +28,12 @@ final class InstallationInput {
         return input.length() <= 2048 && at >= prefix.length() && input.startsWith(prefix)
             && input.substring(prefix.length(), at).matches(DEVICE)
             && input.substring(at + own.length()).matches("[1-9][0-9]{12}\\]") && fresh(last(input), nowMs);
+    }
+
+    // The agreement statement of a sealed relay session, only for this key's own id. It starts with a word, never with "[".
+    static boolean relay(String input, String installationId, String keyId) {
+        String prefix = "braavo.relay.agreement.v1\nphone." + installationId + "." + keyId + "\n";
+        return input.length() <= 1152 && input.startsWith(prefix) && input.substring(prefix.length()).matches(RelayInput.TAIL);
     }
 
     static boolean approval(String input, String scope, String id, long nowMs) {

@@ -20,6 +20,7 @@ public final class InstallationInputTest {
 
     private static boolean caller(String input) { return InstallationInput.caller(input, SCOPE, INSTALLATION, KID, NOW); }
     private static boolean own(String input) { return InstallationInput.enrollment(input, SCOPE, INSTALLATION, KID, PUB, NOW); }
+    private static boolean relay(String input) { return InstallationInput.relay(input, INSTALLATION, KID); }
     private static boolean approval(String input) { return InstallationInput.approval(input, SCOPE, ID, NOW); }
     private static void check(boolean condition, String what) { if (!condition) throw new AssertionError(what); }
 
@@ -48,6 +49,15 @@ public final class InstallationInputTest {
         check(!own(enroll(ID, INSTALLATION, PUB, NOW - 30001)) && !approval(enroll(ID, INSTALLATION, PUB, NOW + 5001)), "time");
         check(!approval(mine.replace("]", ",\"APPROVED\"]")) && !approval(mine.replace("phone-installation", "signed-approval")), "no decision");
         check(!StopInput.valid(mine, SCOPE, ID, NOW) && !ArtifactInput.valid(mine, SCOPE, ID), "no Stop, no review");
+
+        String agreement = "A".repeat(43), session = "sess_" + UUID.randomUUID();
+        String join = "braavo.relay.agreement.v1\nphone." + INSTALLATION + "." + KID + "\n" + agreement + "\n" + session + "\n30900000";
+        check(relay(join) && !caller(join) && !own(join) && !approval(join) && !RelayInput.valid(join, ID), "a sealed session");
+        check(!relay(good) && !relay(mine), "nothing else as a sealed session");
+        for (String bad : new String[] { join + "\n", " " + join, join.replace(".v1", ".v2"), join.replace(INSTALLATION, KID), join.replace("phone.", "device."),
+            join.replace("." + KID, "." + UUID.randomUUID()), join.replace(agreement, agreement + "A"), join.replace("sess_", "x_"),
+            join.replace("30900000", "0"), join.replace("30900000", "030900000"), join.replace("\n", "\r\n"), join.replace(session, session + "\nx"), "" })
+            check(!relay(bad), "changed: " + bad);
         System.out.println("InstallationInputTest passed");
     }
 }

@@ -18,7 +18,7 @@ export function SealedCompanionCard({ view, companion }: { view: SealedView; com
       <Text style={{ color: colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 16, letterSpacing: 1 }}>{drawnLines(value)}</Text>
     </View>
   ) : null;
-  const alert = step === "changed" || step === "failed" || step === "locked";
+  const alert = step === "changed" || step === "failed" || step === "locked" || step === "reconnect" || step === "oldServer";
   return (
     <View style={{ marginHorizontal: 16, marginBottom: 8, padding: 12, backgroundColor: colors.surface, borderRadius: radii.sm,
       borderWidth: 1, borderColor: colors.glassBorder }}>
@@ -33,8 +33,7 @@ export function SealedCompanionCard({ view, companion }: { view: SealedView; com
       {step === "ask" || step === "announced" ? letters(t("sealed.phone"), phone) : null}
       {step === "ask" ? <View style={{ marginTop: 12 }}><Button variant="primary" onPress={() => { void companion.allow(); }}>{t("sealed.match")}</Button></View> : null}
       {step === "ready" ? <View style={{ marginTop: 12 }}><Button variant="primary" onPress={() => companion.open()}>{t("sealed.sign")}</Button></View> : null}
-      {step === "renewed" ? <View style={{ marginTop: 12 }}><Button variant="primary" onPress={() => { void companion.retry(); }}>{t("sealed.sign")}</Button></View> : null}
-      {step === "locked" || step === "failed" || step === "announced" ? <View style={{ marginTop: 12 }}><Button variant="ghost" onPress={() => { void companion.retry(); }}>{t("common.retry")}</Button></View> : null}
+      {step === "locked" || step === "failed" || step === "announced" || step === "reconnect" || step === "oldServer" ? <View style={{ marginTop: 12 }}><Button variant="ghost" onPress={() => { void companion.retry(); }}>{t("common.retry")}</Button></View> : null}
     </View>
   );
 }

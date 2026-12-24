@@ -124,14 +124,17 @@ public final class InstallationKeyTest {
             + System.currentTimeMillis() + ",\"" + "0a".repeat(32) + "\"]";
         String enroll = "[\"braavo.phone-installation\",1,\"ES256\",\"t1\",\"u1\",\"phone:" + device + "\",\"key:" + device + "\",\"" + id + "\",\"" + kid
             + "\",\"" + pub + "\"," + System.currentTimeMillis() + "]";
-        for (String input : new String[] { call, enroll }) {
+        String join = "braavo.relay.agreement.v1\nphone." + id + "." + kid + "\n" + "A".repeat(43) + "\nsess_" + UUID.randomUUID() + "\n30900000";
+        for (String input : new String[] { call, enroll, join }) {
             String signature = (String)ask(r -> phone.sign(api, "t1", "u1", input, r));
             check(signature.matches("[A-Za-z0-9_-]{86}") && verifies(input, signature, key), "signs " + input);
         }
         for (String input : new String[] { "", "[]", call.replace("\"phone\"", "\"executor\""), call.replace("/runs", "/auth/logout"),
-            enroll.replace("phone-installation", "signed-approval"), enroll.replace(pub, "04" + "ab".repeat(64)) })
+            enroll.replace("phone-installation", "signed-approval"), enroll.replace(pub, "04" + "ab".repeat(64)),
+            join.replace("." + kid, "." + UUID.randomUUID()), join.replace(id, kid), join.replace("phone.", "device.") })
             check(ask(r -> phone.sign(api, "t1", "u1", input, r)) == null, "refuses " + input);
         check(ask(r -> phone.sign(api, "t1", "u2", call, r)) == null, "another account");
+        check(ask(r -> phone.sign(api, "t1", "u2", join, r)) == null, "another account's sealed session");
 
         check(Boolean.TRUE.equals(ask(r -> phone.remove(api, "t1", "u2", r))) && KEYS.size() == 1, "removes only its own");
         check(Boolean.TRUE.equals(ask(r -> phone.remove(api, "t1", "u1", r))) && KEYS.isEmpty(), "removed");

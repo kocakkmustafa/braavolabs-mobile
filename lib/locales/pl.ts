@@ -1023,7 +1023,9 @@ const messages: Record<string, string> = {
   "companion.historyLimited": "Tylko ostatnia aktywność (do 500 zdarzeń). Wcześniejsze zdarzenia nie są tu widoczne; sprawdź komputer lokalny.",
   "companion.commandUnknown": "Wynik jest nieznany. Sprawdź sesję lokalną przed ponowieniem.",
   "sealed.title": "Sesja prywatna: serwer ją przekazuje, ale nie może jej odczytać.",
-  "sealed.noPhone": "Najpierw zarejestruj ten telefon do zatwierdzeń w Ustawieniach. Potem będzie mógł otworzyć tę sesję.",
+  "sealed.noPhone": "Ten telefon nie jest połączony w tym logowaniu. W Ustawieniach, w zaufanych urządzeniach, zarejestruj go do zatwierdzeń, a potem wykonaj krok, który pozwala mu się potwierdzać.",
+  "sealed.reconnect": "Serwer nie uznaje już tego telefonu. Mógł zostać usunięty lub wylogowany. Połącz go ponownie w Ustawieniach.",
+  "sealed.oldServer": "Ten serwer jest zbyt stary na prywatne sesje w telefonie. Nic nie podpisano ani nie wysłano.",
   "sealed.ask": "Ten komputer jest nowy dla tego telefonu. Porównaj litery z tymi na komputerze. Jeśli są inne, nie kontynuuj.",
   "sealed.changed": "Ten komputer pokazuje inny klucz niż ten, na który zezwolono. Sesja nie została otwarta.",
   "sealed.ready": "Ten komputer ma już Twoją zgodę.",
@@ -1036,7 +1038,6 @@ const messages: Record<string, string> = {
   "sealed.match": "Litery są zgodne",
   "sealed.sign": "Otwórz sesję prywatną",
   "sealed.noText": "Treść tego pytania nie dotarła na ten telefon. Możesz tylko odmówić.",
-  "sealed.renewed": "Komputer utworzył nowy klucz. Otwórz sesję ponownie, aby kontynuować.",
   "sealed.notPrivate": "Ta sesja nie jest prywatna: serwer może ją odczytać.",
   "companion.stopNotSent": "Zatrzymanie nie zostało wysłane. Otwórz sesję i spróbuj ponownie.",
   // MOB-07 command receipts

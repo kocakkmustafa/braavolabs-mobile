@@ -116,6 +116,8 @@ export interface RelayEventsPoll {
   events: SessionEvent[];
   lastSeq: number;
   ended: boolean;
+  /** Sealed frames were asked for and kept back: this login has no live lasting phone key (ONY-15). */
+  sealed?: "refused";
 }
 
 export type ControlCommand =

@@ -47,6 +47,17 @@ enum InstallationInputCheck {
         check(!own(enroll(at: now - 30_001)) && !approval(enroll(at: now + 5_001)), "time of an enrollment")
         check(!approval(mine.replacingOccurrences(of: "]", with: ",\"APPROVED\"]"))
             && !approval(mine.replacingOccurrences(of: "phone-installation", with: "signed-approval")), "no decision")
+
+        func relay(_ s: String) -> Bool { InstallationInput.relay(s, installationId: installation, keyId: kid) }
+        let agreement = String(repeating: "A", count: 43), session = "sess_" + uuid()
+        let join = "braavo.relay.agreement.v1\nphone.\(installation).\(kid)\n\(agreement)\n\(session)\n30900000"
+        check(relay(join) && !caller(join) && !own(join) && !approval(join), "a sealed session")
+        check(!relay(good) && !relay(mine), "nothing else as a sealed session")
+        for (from, to) in [("30900000", "30900000\n"), ("braavo", " braavo"), (".v1", ".v2"), (installation, kid), ("phone.", "device."), ("." + kid, "." + uuid()),
+                           (agreement, agreement + "A"), ("sess_", "x_"), ("30900000", "0"), ("30900000", "030900000"), ("\n", "\r\n"), (session, session + "\nx")] {
+            check(!relay(join.replacingOccurrences(of: from, with: to)), "changed: \(from)")
+        }
+        check(!relay(""), "empty")
         print("installation-input passed")
     }
 }

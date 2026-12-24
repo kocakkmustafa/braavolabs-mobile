@@ -1023,7 +1023,9 @@ const messages: Record<string, string> = {
   "companion.historyLimited": "최근 활동만 표시합니다(최대 500개 이벤트). 이전 이벤트는 여기에 표시되지 않습니다. 로컬 컴퓨터를 확인하세요.",
   "companion.commandUnknown": "결과를 알 수 없습니다. 다시 시도하기 전에 로컬 세션을 확인하세요.",
   "sealed.title": "비공개 세션: 서버는 전달만 하고 읽을 수 없습니다.",
-  "sealed.noPhone": "먼저 설정에서 이 휴대폰을 승인용으로 등록하세요. 그러면 이 세션을 열 수 있습니다.",
+  "sealed.noPhone": "이 휴대폰은 현재 로그인에 연결되어 있지 않습니다. 설정의 신뢰할 수 있는 기기에서 승인용으로 등록한 다음, 스스로를 증명하도록 허용하는 단계를 진행하세요.",
+  "sealed.reconnect": "서버가 이 휴대폰을 더 이상 인정하지 않습니다. 제거되었거나 로그아웃되었을 수 있습니다. 설정에서 다시 연결하세요.",
+  "sealed.oldServer": "이 서버는 오래되어 휴대폰의 비공개 세션을 지원하지 않습니다. 아무것도 서명되거나 전송되지 않았습니다.",
   "sealed.ask": "이 휴대폰에서 처음 보는 컴퓨터입니다. 글자를 컴퓨터에 표시된 글자와 비교하세요. 다르면 계속하지 마세요.",
   "sealed.changed": "이 컴퓨터가 허용한 것과 다른 키를 표시합니다. 세션을 열지 않았습니다.",
   "sealed.ready": "이전에 허용한 컴퓨터입니다.",
@@ -1036,7 +1038,6 @@ const messages: Record<string, string> = {
   "sealed.match": "글자가 일치합니다",
   "sealed.sign": "비공개 세션 열기",
   "sealed.noText": "이 질문의 내용이 이 휴대폰에 도착하지 않았습니다. 거부만 할 수 있습니다.",
-  "sealed.renewed": "컴퓨터가 새 키를 만들었습니다. 계속하려면 세션을 다시 여세요.",
   "sealed.notPrivate": "이 세션은 비공개가 아닙니다. 서버가 읽을 수 있습니다.",
   "companion.stopNotSent": "중지를 보내지 못했습니다. 세션을 열고 다시 시도하세요.",
   // MOB-07 command receipts

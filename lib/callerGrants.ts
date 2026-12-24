@@ -16,15 +16,17 @@ const rows = (raw: unknown, name: string): Row[] => {
 const text = (v: unknown) => { if (typeof v !== "string" || !v || v.length > 300) throw new Error("Unexpected answer"); return v; };
 const maybe = (v: unknown) => v === null || v === undefined ? null : text(v);
 
-/** "off": this server does not have it (404). Anything unreadable throws. */
-export async function loadModelsPerApp(token: string): Promise<{ installations: AppInstallation[]; grants: CallerGrant[] } | "off"> {
+/** "off": this server does not have it (404). Anything unreadable throws. `phonesOnly`: no grants are asked for. */
+export async function loadModelsPerApp(token: string, phonesOnly = false): Promise<{ installations: AppInstallation[]; grants: CallerGrant[] } | "off"> {
   try {
     const [apps, grants] = await Promise.all([
-      apiFetch<unknown>("/media/caller-grants/installations", { token }), apiFetch<unknown>("/media/caller-grants", { token }),
+      apiFetch<unknown>("/media/caller-grants/installations", { token }),
+      phonesOnly ? { grants: [] } : apiFetch<unknown>("/media/caller-grants", { token }),
     ]);
     return {
-      installations: rows(apps, "installations").map(r => ({ applicationId: text(r.applicationId), enrolledAt: text(r.enrolledAt), name: maybe(r.name),
-        app: r.app === "desktop" || r.app === "cli" || r.app === "phone" ? r.app : null })),
+      installations: rows(apps, "installations").map((r): AppInstallation => ({ applicationId: text(r.applicationId), enrolledAt: text(r.enrolledAt), name: maybe(r.name),
+        app: r.app === "desktop" || r.app === "cli" || r.app === "phone" ? r.app : null }))
+        .filter(i => !phonesOnly || i.applicationId.startsWith("phone:")),
       grants: rows(grants, "grants").map(r => ({ id: text(r.id), userId: text(r.userId), applicationId: text(r.applicationId), provider: text(r.provider),
         model: text(r.model), voice: maybe(r.voice), grantedAt: text(r.grantedAt) })),
     };
