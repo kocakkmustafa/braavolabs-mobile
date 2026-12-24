@@ -34,7 +34,8 @@ function elements(tree: unknown): Node[] {
 
 function renderCard(status: (typeof statuses)[number], options: { companyStatus?: "ACTIVE" | "DRAFT" | "PAUSED" | "ARCHIVED"; content?: unknown; channel?: string | null; draftType?: "EMAIL" | "SOCIAL_POST" | "BLOG_POST" | "AD_COPY" | "VIDEO_SCRIPT"; outboundEmail?: boolean } = {}) {
   const onDecide = vi.fn();
-  const state: { opened?: unknown } = {};
+  const state: { opened?: unknown; leave?: () => void } = {};
+  const shown: { current: unknown } = { current: null };
   const alert = vi.fn<(title: string, body: string, buttons: AlertButton[]) => void>();
   const render = runInNewContext(`${compiledCard}\nDraftCard;`, {
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]): Node => ({
@@ -51,6 +52,8 @@ function renderCard(status: (typeof statuses)[number], options: { companyStatus?
       : (d: Parameters<typeof canSendDraft>[0], s: Parameters<typeof canSendDraft>[1]) => canSendDraft(d, s, options.outboundEmail),
     draftContent,
     brief,
+    useRef: () => shown,
+    useEffect: (effect: () => () => void) => { state.leave?.(); state.leave = effect(); },
     useState: (initial: unknown) => [state.opened ?? initial, (next: unknown) => { state.opened = next; }],
     timeAgo: () => "time-label",
     Alert: { alert },
@@ -67,7 +70,7 @@ function renderCard(status: (typeof statuses)[number], options: { companyStatus?
   };
   const again = () => render({ draft, companyStatus: options.companyStatus ?? "ACTIVE", onDecide });
   const tree = again();
-  return { tree, nodes: elements(tree), draft, onDecide, alert, again: () => elements(again()) };
+  return { tree, nodes: elements(tree), draft, onDecide, alert, leave: () => state.leave!(), again:() => elements(again()) };
 }
 /** The values the card hands to ExactText, title first. */
 const exact = (nodes: Node[]) => nodes.filter(node => node.type === "ExactText").map(node => node.props.text);
@@ -89,7 +92,8 @@ describe("draft output reporting source contract", () => {
     expect(report[0].props).toEqual({ target: `draft:${draft.id}` });
     // A direct card child cannot be hidden inside the pending-only action row.
     expect(tree.children).toContain(report[0]);
-    expect(exact(nodes)).toEqual(["Draft title", `AI output for ${status}`, JSON.stringify({ hashtags: ["release"] }, null, 2)]);
+    expect(exact(nodes)).toEqual(["Draft title", `AI output for ${status}`, "release"]);
+    expect(nodes.filter(node => node.type === "Text" && node.children.includes("drafts.tags"))).toHaveLength(1);
     expect(onDecide).not.toHaveBeenCalled();
     expect(alert).not.toHaveBeenCalled();
   });
@@ -165,6 +169,42 @@ describe("draft output reporting source contract", () => {
     expect(nodes.find(node => node.type === "ReportOutputRow")?.props.target).toBe(`draft:${draft.id}`);
   });
 
+  it.each(["DRAFT", "PAUSED", "ARCHIVED"] as const)("draws a plain tag of a %s workspace as it is stored, without a # of our own", companyStatus => {
+    const { nodes } = renderCard("PENDING", { companyStatus, content: { body: "Reviewable draft", hashtags: ["safe"] } });
+    expect(exact(nodes)).toEqual(["Draft title", "Reviewable draft", "safe"]);
+  });
+
+  it("draws nothing for an empty list of tags", () => {
+    const { nodes } = renderCard("PENDING", { content: { body: "Reviewable draft", hashtags: [] } });
+    expect(exact(nodes)).toEqual(["Draft title", "Reviewable draft"]);
+    expect(nodes.some(node => node.type === "Text" && node.children.includes("drafts.tags"))).toBe(false);
+  });
+
+  it.each([["the text", { content: { body: "Another text" } }], ["the title", { title: "Another title" }], ["the version", { updatedAt: "2026-09-08T00:00:01Z" }]])(
+    "an open dialog approves nothing once %s changed behind it", (_, change) => {
+      const { nodes, draft, again, onDecide, alert } = renderCard("PENDING", { outboundEmail: true });
+      for (const button of nodes.filter(node => node.type === "Button")) (button.props.onPress as () => void)();
+      const dialogs = alert.mock.calls.map(call => call[2]);
+      expect(dialogs).toHaveLength(2);
+      Object.assign(draft, change);
+      again();
+      for (const choices of dialogs) choices.find(choice => choice.style !== "cancel")!.onPress!();
+      expect(onDecide).not.toHaveBeenCalled();
+      expect(alert.mock.calls.slice(2)).toEqual([["common.error", "drafts.changed"], ["common.error", "drafts.changed"]]);
+    });
+
+  it("an open dialog approves after a poll that changed nothing, and nothing once the card is gone", () => {
+    const { nodes, again, leave, onDecide, alert } = renderCard("PENDING");
+    (nodes.find(node => node.type === "Button")!.props.onPress as () => void)();
+    const yes = alert.mock.calls[0]![2].find(choice => choice.style !== "cancel")!.onPress!;
+    again();
+    yes();
+    expect(onDecide).toHaveBeenCalledExactlyOnceWith(false);
+    leave();
+    yes();
+    expect(onDecide).toHaveBeenCalledOnce();
+  });
+
   it("renders malformed JSON content and absent channel without a React object child", () => {
     const content = { body: { nested: "not text" }, hashtags: [42] };
     const { nodes } = renderCard("PENDING", { content, channel: null });
@@ -201,7 +241,7 @@ describe("draft output reporting source contract", () => {
     expect(callbacks).toHaveLength(1);
     const callback = callbacks[0].getText(source);
     expect(callback).toContain("(send && !canSendDraft(d, activeCompany?.status))");
-    expect(callback).toMatch(/withOfflineFallback\(\(opts\)\s*=>\s*api\.approveDraft\(token, d\.id, send, opts\)/);
+    expect(callback).toMatch(/withOfflineFallback\(\(opts\)\s*=>\s*api\.approveDraft\(token, d\.id, send, opts, d\.updatedAt\)/);
     expect(callback).toContain("if (!outcome.ran) return;");
     expect(callback.indexOf("if (!outcome.ran) return;")).toBeLessThan(callback.indexOf("await load();"));
     expect(callback).not.toContain("reportContent");

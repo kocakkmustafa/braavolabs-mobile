@@ -1162,6 +1162,7 @@ export interface Draft {
   content: unknown;
   status: "PENDING" | "APPROVED" | "PUBLISHED" | "REJECTED" | "ARCHIVED";
   createdAt: string;
+  updatedAt?: string;
 }
 export interface ActivityLog {
   id: string;
@@ -1580,10 +1581,11 @@ export const api = {
   // Drafts
   listDrafts: (token: string, companyId: string) =>
     apiFetch<Draft[]>(`/drafts?companyId=${companyId}`, { token }),
-  approveDraft: (token: string, id: string, send = false, opts?: { forceCloud?: boolean }) =>
+  /** `expectedUpdatedAt`: of the draft that was read. The server refuses another version (409 DRAFT_CHANGED); an older one ignores it. */
+  approveDraft: (token: string, id: string, send = false, opts?: { forceCloud?: boolean }, expectedUpdatedAt?: string) =>
     apiFetch<Draft>(`/drafts/${id}/approve`, {
       method: "POST",
-      body: JSON.stringify({ send }),
+      body: JSON.stringify({ send, expectedUpdatedAt }),
       token,
       forceCloud: opts?.forceCloud,
     }),

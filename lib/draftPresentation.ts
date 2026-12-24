@@ -2,9 +2,10 @@ import type { Company, Draft } from "./api";
 
 /**
  * All of a draft, sign for sign. Prisma Draft.content is JSON, while older clients may have stored text.
- * `text`: the message with its hashtags. `rest`: every other field, and a value of another shape, as exact JSON.
+ * `text`: the message with its hashtags. `tags`: a list of tags of which one or more are stored without a "#", as they are
+ * stored. `rest`: every other field, and a value of another shape, as exact JSON.
  */
-export function draftContent(content: unknown): { text: string | null; rest: string | null } {
+export function draftContent(content: unknown): { text: string | null; tags?: string; rest: string | null } {
   const json = (value: unknown) => JSON.stringify(value, null, 2) ?? null;
   if (content === null || content === undefined) return { text: null, rest: null };
   if (typeof content === "string" && content) return { text: content, rest: null };
@@ -16,13 +17,17 @@ export function draftContent(content: unknown): { text: string | null; rest: str
     lines.push(rest.body);
     delete rest.body;
   }
-  // Written as they are stored; tags that would not read as such stay in the JSON.
-  const tags = rest.hashtags;
-  if (Array.isArray(tags) && tags.length > 0 && tags.every((tag) => typeof tag === "string" && /^#[^\s#]{1,64}$/u.test(tag))) {
-    lines.push(tags.join(" "));
-    delete rest.hashtags;
-  }
-  return { text: lines.join("\n") || null, rest: Object.keys(rest).length ? json(rest) : null };
+  // Written as they are stored; tags that would not read as such (a space in one, another shape) stay in the JSON.
+  const stored = rest.hashtags;
+  const tags = Array.isArray(stored) && stored.every((tag) => typeof tag === "string" && /^\S{1,65}$/u.test(tag)) ? stored.join(" ") : null;
+  if (tags !== null) delete rest.hashtags;
+  const signed = tags !== null && (stored as string[]).every((tag) => /^#[^#]+$/u.test(tag));
+  if (tags && signed) lines.push(tags);
+  return {
+    text: lines.join("\n") || null,
+    ...(tags && !signed ? { tags } : {}),
+    rest: Object.keys(rest).length ? json(rest) : null,
+  };
 }
 
 /** Only active workspaces may approve or publish pending content. */

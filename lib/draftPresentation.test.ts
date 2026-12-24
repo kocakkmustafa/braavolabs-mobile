@@ -30,6 +30,18 @@ describe("production Draft JSON presentation", () => {
     }
   });
 
+  it("draws tags stored without a # as they are, and nothing for an empty list", () => {
+    expect(draftContent({ body: "Launch note", hashtags: [] })).toEqual({ text: "Launch note", rest: null });
+    expect(draftContent({ hashtags: [] })).toEqual({ text: null, rest: null });
+    expect(draftContent({ body: "Launch note", hashtags: ["release"] })).toEqual({ text: "Launch note", tags: "release", rest: null });
+    expect(draftContent({ hashtags: ["#brand", "news", "a#b"] })).toEqual({ text: null, tags: "#brand news a#b", rest: null });
+    for (const hashtags of [["two words"], ["a", ""], ["a b"], ["x".repeat(66)], "news"]) {
+      const { tags, rest } = draftContent({ hashtags });
+      expect(tags).toBeUndefined();
+      expect(JSON.parse(rest!)).toEqual({ hashtags });
+    }
+  });
+
   it("keeps legacy text sign for sign and says when there is nothing", () => {
     expect(draftContent("  Legacy draft  ")).toEqual({ text: "  Legacy draft  ", rest: null });
     for (const none of [null, undefined, {}]) expect(draftContent(none)).toEqual({ text: null, rest: null });

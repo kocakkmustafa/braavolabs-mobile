@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, RefreshControl, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
-import { api, type Draft, type Company } from "../../lib/api";
+import { api, ApiError, type Draft, type Company } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getDraftPresentation } from "../../lib/presentationLabels";
 import { canDecideDraft, canSendDraft, draftContent, draftDecisionConfirmed } from "../../lib/draftPresentation";
@@ -160,7 +160,7 @@ export default function DraftsScreen() {
                   if (!token || !canDecideDraft(d.status, activeCompany?.status) || (send && !canSendDraft(d, activeCompany?.status))) return;
                   try {
                     const outcome = await withOfflineFallback((opts) =>
-                      api.approveDraft(token, d.id, send, opts),
+                      api.approveDraft(token, d.id, send, opts, d.updatedAt),
                     );
                     if (!outcome.ran) return;
                     if (!draftDecisionConfirmed(send, outcome.result.status)) {
@@ -175,7 +175,10 @@ export default function DraftsScreen() {
                     await load();
                   } catch (e) {
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-                    Alert.alert(t("common.error"), errorMessage(e, t("drafts.actionFailed")));
+                    const changed = e instanceof ApiError && e.status === 409 && e.code === "DRAFT_CHANGED";
+                    Alert.alert(t("common.error"), changed ? t("drafts.changed") : errorMessage(e, t("drafts.actionFailed")));
+                    // A refusal can also touch the draft, and only the version now stored can be approved.
+                    await load();
                   }
                 }}
               />
@@ -202,11 +205,18 @@ function DraftCard({
   const canDecide = canDecideDraft(draft.status, companyStatus);
   const canSend = canSendDraft(draft, companyStatus);
   const presentation = getDraftPresentation(draft.status);
-  const { text: message, rest } = draftContent(draft.content);
-  const parts = [{ text: message, json: false }, { text: rest, json: true }]
-    .flatMap(({ text, json }) => text === null ? [] : [{ text, json, start: brief(text) }]);
+  const { text: message, tags, rest } = draftContent(draft.content);
+  const parts = ([["text", message], ["tags", tags], ["fields", rest]] as const)
+    .flatMap(([part, text]) => text === null || text === undefined ? [] : [{ part, text, start: brief(text) }]);
   // What was opened, not that something was: a draft that changed meanwhile is opened again.
-  const whole = JSON.stringify([message, rest]);
+  const whole = JSON.stringify([message, tags, rest]);
+  // The version on the screen. A dialog that was asked about another one approves nothing.
+  const version = JSON.stringify([whole, draft.title, draft.channel, draft.type, draft.updatedAt]);
+  const shown = useRef<string | null>(version);
+  useEffect(() => {
+    shown.current = version;
+    return () => { shown.current = null; };
+  }, [version]);
   const [opened, setOpened] = useState<string | null>(null);
   const read = opened === whole || parts.every(part => part.start.whole);
   const textStyle = { color: colors.textSecondary, fontSize: 13, lineHeight: 19.5, fontFamily: "Inter_400Regular" } as const;
@@ -227,7 +237,10 @@ function DraftCard({
         { text: t("common.cancel"), style: "cancel" },
         {
           text: send ? t("drafts.publish") : t("drafts.approve"),
-          onPress: () => onDecide(send),
+          onPress: () => {
+            if (shown.current !== version) return Alert.alert(t("common.error"), t("drafts.changed"));
+            return onDecide(send);
+          },
         },
       ],
     );
@@ -304,14 +317,16 @@ function DraftCard({
         }}
       >
         {parts.length === 0 ? <Text style={textStyle}>{t("drafts.previewUnavailable")}</Text> : null}
-        {parts.map(({ text, json, start }) => (
-          <ExactText
-            key={json ? "fields" : "text"}
-            dir={json ? "ltr" : "auto"}
-            prose={!json}
-            text={read || start.whole ? text : `${start.text}…`}
-            style={textStyle}
-          />
+        {parts.map(({ part, text, start }) => (
+          <View key={part}>
+            {part === "tags" ? <Text style={{ color: colors.textFaint, fontSize: 11, fontFamily: "Inter_400Regular" }}>{t("drafts.tags")}</Text> : null}
+            <ExactText
+              dir={part === "fields" ? "ltr" : "auto"}
+              prose={part === "text"}
+              text={read || start.whole ? text : `${start.text}…`}
+              style={textStyle}
+            />
+          </View>
         ))}
       </View>
       {!read && (
