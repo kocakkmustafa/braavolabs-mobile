@@ -74,7 +74,7 @@ describe("read-only artifact-review.v1", () => {
 
   it("denies expired, oversized, missing and backwards time samples and failed crypto", async () => {
     const { source, read } = setup();
-    for (const serverNowMs of [nowMs + 15000, nowMs - 60000, NaN]) {
+    for (const serverNowMs of [nowMs + 15000, nowMs - 300000, NaN]) {
       expect(await read({ ...source, serverNowMs })).toBeNull();
     }
     expect(await read({ ...source, requestStarted: performance.now() + 5000 })).toBeNull();

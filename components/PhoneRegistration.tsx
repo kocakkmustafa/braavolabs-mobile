@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { AppState, NativeModules, Platform, Text } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useNavigation } from "expo-router";
+import { draftReviewCopy } from "../lib/draftReviewCopy";
 import { useT } from "../lib/i18n";
 import { openPhoneKey, type NativePhone, type PhoneBridge } from "../lib/phoneKey";
 import { PAIRING_INTAKE } from "../lib/pairingIntake";
@@ -63,7 +64,8 @@ export function PhoneRegistration({ generation }: { generation: number }) {
       if (!bridge || (Platform.OS !== "android" && Platform.OS !== "ios")) throw new Error("Unavailable");
       const key = await openPhoneKey(bridge, session, randomUUID().replaceAll("-", ""), attempt.signal,
         { proof: t("pair.send"), enroll: t("pair.enroll"), cancel: t("common.cancel"), stop: t("signedStop.sign"), relay: t("sealed.sign"),
-          approve: t("approvals.approve"), reject: t("approvals.reject") }, foreground);
+          approve: t("approvals.approve"), reject: t("approvals.reject"),
+          approveDraft: draftReviewCopy("signApprove"), rejectDraft: draftReviewCopy("signReject") }, foreground);
       if (attempt.signal.aborted || approvalPhone.read() !== session || !session.active()) return;
       ready.current = true;
       setPhone(key);
