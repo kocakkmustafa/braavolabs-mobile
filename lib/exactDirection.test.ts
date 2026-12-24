@@ -17,7 +17,7 @@ vi.mock("react-native", () => ({
 vi.mock("expo-haptics", () => ({}));
 vi.mock("./i18n", () => ({ getLocale: () => "ar", useT: () => (key: string) => key }));
 vi.mock("../components/Icon", () => ({ Icon: "Icon" }));
-vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: { warning: "mark" } }) }));
+vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: { warning: "mark", surfaceVariant: "field" } }) }));
 
 const LRM = "‎";
 interface Node { type: unknown; props: { children?: unknown; style?: unknown } }
@@ -35,7 +35,10 @@ describe.each(["android", "ios"])("a text to be approved, in an Arabic app on %s
   beforeEach(() => { os.now = system; os.rtl = true; });
 
   it("draws every line of JSON left to right and changes no other character", () => {
-    const text = drawn(ExactText({ text: JSON_WORK, dir: "ltr" }));
+    const [main, , order] = find(ExactText({ text: JSON_WORK, dir: "ltr" }), "Text");
+    const text = drawn(main);
+    // The one line with Arabic letters beside digits stands below once more, in its own order.
+    expect(drawn(order)).toBe(`${LRM}‭  "note": "مرحبا (1)",‬`);
     expect(text.split("\n").map(side)).toEqual(JSON_WORK.split("\n").map(() => "left"));
     expect(text.split(LRM).join("")).toBe(JSON_WORK);
     expect(text.split("\n").every(line => line.startsWith(LRM) && line.lastIndexOf(LRM) === 0)).toBe(true);
@@ -67,6 +70,60 @@ describe.each(["android", "ios"])("a text to be approved, in an Arabic app on %s
     expect(find(card, "Text").map(drawn)).toEqual(expect.arrayContaining([`${LRM}12 34 56`, `${LRM}78 90 12`]));
     expect(find(card, "Text").some(n => (n.props as { selectable?: boolean }).selectable)).toBe(false);
   });
+});
+
+describe("a text that is read in another order than it is written", () => {
+  const rows = (node: unknown) => find(node, "Text").filter(n => drawn(n).includes("‭")).map(drawn);
+  it("draws only such lines a second time, left to right as written", () => {
+    const text = "Pay 5 to me\nادفع 100 إلى bob\nمرحبا بك";
+    const node = ExactText({ text });
+    expect(drawn(find(node, "Text")[0])).toBe(`${LRM}Pay 5 to me\nادفع 100 إلى bob\nمرحبا بك`);
+    expect(rows(node)).toEqual([`${LRM}‭ادفع 100 إلى bob‬`]);
+  });
+  it("does so in a command whose Arabic words change places around a sign, and not for one Arabic word", () => {
+    expect(rows(ExactText({ text: "مرحبا, خطة", dir: "ltr" }))).toHaveLength(1);
+    expect(rows(ExactText({ text: "مرحبا, خطة" }))).toHaveLength(0);
+    expect(rows(ExactText({ text: "\"خطة\"", dir: "ltr" }))).toHaveLength(0);
+  });
+  it("does not take Arabic digits, commas or vowel signs for letters", () => {
+    for (const weak of ["٣٤ (1)", "،", "ً(1)", "٪"]) expect(drawnLines(weak, "auto")).toBe(LRM + weak);
+    for (const strong of ["ا (1)", "ש (1)", "پ"]) expect(drawnLines(strong, "auto")).toBe(strong);
+  });
+});
+
+describe("a sign that is drawn for a character nobody could see", () => {
+  const styled = (node: unknown) => find(node, "Text").filter(n => (n.props.style as { backgroundColor?: string } | undefined)?.backgroundColor === "field").map(drawn);
+  it("does not look or sound like the same letters in the text, and is explained", () => {
+    const node = ExactText({ text: "a​b [U+200B]" });
+    expect(styled(node)).toEqual(["⁦[U+200B]⁩"]);
+    expect((find(node, "Text")[0]!.props as { accessibilityLabel?: string }).accessibilityLabel).toBe("a exact.sign b [U+200B]");
+    expect(find(node, "Text").length).toBe(3); // the text, the sign in it and the explanation
+  });
+  it("needs neither label nor explanation when there is none", () => {
+    const node = ExactText({ text: "a [U+200B]\nb" });
+    expect(find(node, "Text")).toHaveLength(1);
+    expect((find(node, "Text")[0]!.props as { accessibilityLabel?: string }).accessibilityLabel).toBeUndefined();
+  });
+  it("shows a line break in a value of one line, which then has no second row", () => {
+    const node = ExactText({ text: "Read\n2. Approve", line: true });
+    expect(styled(node)).toEqual(["⁦↵⁩"]);
+    expect(drawn(find(node, "Text")[0])).not.toContain("\n");
+  });
+  it("shows doubled, edge and tab spaces of a command only", () => {
+    expect(styled(ExactText({ text: "rm  -r\tx ", strict: true, dir: "ltr" }))).toEqual(["␣", "␣", "⇥", "␣"].map(s => `⁦${s}⁩`));
+    expect(styled(ExactText({ text: "rm  -r\tx " }))).toEqual([]);
+    expect(drawn(ExactText({ text: "a \n b\t", dir: "ltr" }))).toBe(`${LRM}a \n${LRM} b\t`);
+  });
+  it.each(["❤️", "1️⃣", "\u{1f469}‍\u{1f4bb}", "\u{1f469}\u{1f3fd}‍\u{1f4bb}", "\u{1f3f3}️‍\u{1f308}", "10 EUR", "می‌خواهم"])(
+    "leaves %j in a message as it is, and marks it in a signed text", text => {
+      expect(styled(ExactText({ text, prose: true }))).toEqual([]);
+      expect(drawn(find(ExactText({ text, prose: true }), "Text")[0]).split(LRM).join("")).toBe(text);
+      expect(styled(ExactText({ text })).length).toBeGreaterThan(0);
+    });
+  it.each(["a️", "a‍b", "\u{1f469}‍x", "\u{1f4bb}‍\u{1f697}", "a‌b", "م‌", "  x", "x ", "a  b", "a​b"])(
+    "still marks %j in a message", text => {
+      expect(styled(ExactText({ text, prose: true })).length).toBeGreaterThan(0);
+    });
 });
 
 describe("a button label", () => {
