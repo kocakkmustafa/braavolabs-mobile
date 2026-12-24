@@ -104,7 +104,7 @@ describe("draft review on the phone", () => {
     expect(screen.texts()).toContain(c("none"));
     publish("1. Read all of it\n2. Sign​ it");
     await poll();
-    expect(screen.texts()).toEqual(expect.arrayContaining([c("title"), c("read"), c("plan"), "1. Read all of it\n2. Sign[U+200B] it", review.revision]));
+    expect(screen.texts()).toEqual(expect.arrayContaining([c("title"), c("read"), c("plan"), "\u200e1. Read all of it\n\u200e2. Sign[U+200B] it", `\u200e${review.revision}`]));
     const press = button(t("approvals.approve"))!.props.onPress;
     press(); press();
     await settle();
@@ -132,7 +132,7 @@ describe("draft review on the phone", () => {
 
     publish("Second");
     await poll();
-    expect(screen.texts()).toContain("Second");
+    expect(screen.texts()).toContain("\u200eSecond");
     onSign = () => front("background");
     button(t("approvals.approve"))!.props.onPress();
     await settle();
@@ -162,8 +162,8 @@ describe("draft review on the phone", () => {
     const old = button(t("approvals.approve"))!.props.onPress;
     publish("Second");
     await poll();
-    expect(screen.texts()).toContain("Second");
-    expect(screen.texts()).not.toContain("First");
+    expect(screen.texts()).toContain("\u200eSecond");
+    expect(screen.texts().join()).not.toContain("First");
     old();
     await settle();
     expect(sent("decide")).toHaveLength(0);
@@ -199,7 +199,7 @@ describe("draft review on the phone", () => {
   it("shows a text of two writing directions a second time in its signed order, and names stacked signs", async () => {
     publish("احذف 12 files\nplain e\u0301\u0301\u0301");
     await poll();
-    expect(screen.texts()).toContain("احذف 12 files\nplain e\u0301\u0301[U+0301]");
+    expect(screen.texts()).toContain("احذف 12 files\n\u200eplain e\u0301\u0301[U+0301]");
     expect(screen.texts()).toContain("\u200e\u202dاحذف 12 files\u202c\n\u200e\u202dplain e\u0301\u0301[U+0301]\u202c");
   });
 
