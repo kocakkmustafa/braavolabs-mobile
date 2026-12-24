@@ -23,7 +23,9 @@ import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { useTheme } from "../../lib/useTheme";
 import { useT } from "../../lib/i18n";
 import { computerReviewCopy } from "../../lib/computerReviewCopy";
-import type { ComputerReview as Review } from "../../lib/computerReview";
+import type { GrantReview as Review } from "../../lib/computerReview";
+import { commandReviewCopy } from "../../lib/commandReviewCopy";
+import { CommandReview } from "../../components/CommandReview";
 import { ComputerReview } from "../../components/ComputerReview";
 import { ComputerClick } from "../../components/ComputerClick";
 import type { ComputerClick as Click } from "../../lib/computerClick";
@@ -69,7 +71,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const [site, setSite] = useState<SitePermission | null>(null);
   // OTO-02: the automation the signed bytes pause or resume.
   const [phoneControl, setPhoneControl] = useState<PhoneControl | null>(null);
-  // BIL-02 e: what the computer will type, press or scroll, to read before the yes.
+  // BIL-02 e, EK2-04: what the computer will type, press, scroll or run, to read before the yes.
   const [computer, setComputer] = useState<Review | null>(null);
   // BIL-05: where it will click. `picture` holds whether its picture is on the screen now.
   const [click, setClick] = useState<Click | null>(null);
@@ -272,7 +274,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         ) : inFlight ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{executionCopy(inFlight.state === "pending" ? "sending" : "unknown")}</Text>
         ) : change !== null && computer ? <>
-          <ComputerReview review={computer} />
+          {"command" in computer ? <CommandReview review={computer} /> : <ComputerReview review={computer} />}
           <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{change}</Text>
         </> : change !== null && click ? <>
           <ComputerClick click={click} onShown={onPicture} />
@@ -299,7 +301,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             }} />
         )}
         {change !== null && action && <>
-          <Text style={{ color: colors.textPrimary }}>{computer ? computerReviewCopy("notice") : click ? computerReviewCopy("clickNotice") : site ? sitePermissionCopy(site) : phoneControl ? phoneControlCopy(phoneControl) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
+          <Text style={{ color: colors.textPrimary }}>{computer ? ("command" in computer ? commandReviewCopy("notice") : computerReviewCopy("notice")) : click ? computerReviewCopy("clickNotice") : site ? sitePermissionCopy(site) : phoneControl ? phoneControlCopy(phoneControl) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
           <Button variant="primary" disabled={!!click && !canApprove} onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
         </>}
