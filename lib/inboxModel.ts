@@ -49,26 +49,31 @@ export interface InboxArtifact {
 /** Whether the content shown is only a recent draft that nothing ties to the approval. */
 export const isGuessed = (artifact: InboxArtifact): boolean => !!artifact.guessed || artifact.source === "draft";
 
-/** The input fields of the pending action whose values the server keeps to itself, as one line. Null: there are none. */
-export function hiddenFields(a: Pick<Approval, "details" | "artifact">): string | null {
+/** The input fields of the pending action whose values the server keeps to itself; `more`: how many it does not even name. Null: none. */
+export function hiddenFields(a: Pick<Approval, "details" | "artifact">): { names: string; more: number } | null {
   if (!isObj(a.details)) return null;
   const structured = a.details.dataTransferStructured;
   const raw = isObj(structured) && structured.kind === "input_fields" && Array.isArray(structured.fields) ? structured.fields : [];
   const named = raw.filter((field): field is string => typeof field === "string" && field.length > 0);
   const own = a.artifact && !isGuessed(a.artifact) ? a.artifact : null;
-  // An older server does not say which fields it took: the first of each list, as it chooses them.
-  const first = (fields: string[]) => fields.find(field => named.includes(field)) ?? "";
+  // An older server does not say which fields it took. With two of a kind it can be either: then neither counts as shown.
+  const first = (fields: string[]) => { const found = fields.filter(field => named.includes(field)); return found.length === 1 ? found[0]! : ""; };
   const shown = !own ? [] : Array.isArray(own.shows) ? own.shows
     : [own.title ? first(["subject", "title"]) : "", first(["body", "content", "message", "post", "text", "prompt", "draftBody"])];
   const hidden = named.filter(field => !shown.includes(field));
   // A field that is shown but not named was counted with the unnamed ones.
   const more = typeof a.details.unlistedFields === "number" ? a.details.unlistedFields - shown.filter(field => field && !named.includes(field)).length : 0;
-  if (more > 0) hidden.push("+" + more);
-  return hidden.length ? hidden.join(", ") : null;
+  return hidden.length || more > 0 ? { names: hidden.join(", "), more: Math.max(0, more) } : null;
 }
 
-/** Nobody approves content of which only the beginning is here. */
-export const contentCut = (a: Pick<Approval, "artifact">): boolean => !!a.artifact && !isGuessed(a.artifact) && !!a.artifact.cut;
+const cutBehind = (value: unknown, length: number) => typeof value === "string" && value.length > length && value.endsWith("…");
+/** Nobody approves content of which only the beginning is here. An older server only ends it with a sign, behind a fixed length. */
+export function contentCut({ artifact, additionalText }: Pick<Approval, "artifact" | "additionalText">): boolean {
+  // The agent's own words of a sandbox escape.
+  if (cutBehind(additionalText, 2_000)) return true;
+  if (!artifact || isGuessed(artifact)) return false;
+  return !!artifact.cut || (!artifact.shows && (cutBehind(artifact.body, 8_000) || cutBehind(artifact.title, 300)));
+}
 
 export type ApprovalArtifact = InboxArtifact;
 

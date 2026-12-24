@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalDetailsBlock } from "../components/ApprovalDetailsBlock";
 import { ScrollBox } from "../components/ScrollBox";
-import { hiddenFields } from "./inboxModel";
+import { contentCut, hiddenFields } from "./inboxModel";
 import { screenHarness } from "./approval-handler-harness";
 
 // What stands on the card on which a whole approval is read. The function bodies are run; this is no device proof.
@@ -59,17 +59,30 @@ describe("what the server keeps to itself", () => {
   const artifact = { kind: "email" as const, title: "Hi", body: "Text", source: "action" as const };
   it("names the fields whose values are not on the card", () => {
     const fields = details(["to", "subject", "body", "amount"]);
-    expect(hiddenFields({ details: fields, artifact: { ...artifact, shows: ["subject", "body"] } })).toBe("to, amount");
-    expect(hiddenFields({ details: fields, artifact })).toBe("to, amount");
-    expect(hiddenFields({ details: fields, artifact: { ...artifact, source: "draft" } })).toBe("to, subject, body, amount");
+    expect(hiddenFields({ details: fields, artifact: { ...artifact, shows: ["subject", "body"] } })).toEqual({ names: "to, amount", more: 0 });
+    expect(hiddenFields({ details: fields, artifact })).toEqual({ names: "to, amount", more: 0 });
+    expect(hiddenFields({ details: fields, artifact: { ...artifact, source: "draft" } })).toEqual({ names: "to, subject, body, amount", more: 0 });
     expect(hiddenFields({ details: details(["subject", "body"]), artifact })).toBeNull();
-    expect(hiddenFields({ details: details(["a"], 3), artifact: { ...artifact, shows: ["body"] } })).toBe("a, +2");
+    expect(hiddenFields({ details: details(["a"], 3), artifact: { ...artifact, shows: ["body"] } })).toEqual({ names: "a", more: 2 });
+    // An older server took one of the two and does not say which.
+    expect(hiddenFields({ details: details(["body", "content"]), artifact: { ...artifact, title: undefined } })).toEqual({ names: "body, content", more: 0 });
     for (const odd of [null, 7, {}, { dataTransferStructured: { kind: "input_fields", fields: "x" } }]) expect(hiddenFields({ details: odd })).toBeNull();
   });
   it("the full card says so", () => {
-    const block = (full: boolean) => all(ApprovalDetailsBlock({ approval: { details: details(["to"]) }, full }));
-    expect(block(true).some(n => n.props?.text === "approvals.valuesHidden")).toBe(true);
-    expect(block(false).some(n => n.props?.text === "approvals.valuesHidden")).toBe(false);
+    const block = (full: boolean) => all(ApprovalDetailsBlock({ approval: { details: details(["to"], 2) }, full }));
+    expect(block(true).find(n => n.props?.text === "to")!.props).toMatchObject({ dir: "ltr", line: true });
+    for (const key of ["approvals.valuesHidden", "approvals.valuesUnnamed"]) {
+      expect(says(block(true), key)).toBe(true);
+      expect(says(block(false), key)).toBe(false);
+    }
+  });
+  it("content that an older server cut, or the cut words of an agent, count as cut", () => {
+    expect(contentCut({ artifact: { ...artifact, body: "b".repeat(8_000) + "…" } })).toBe(true);
+    expect(contentCut({ artifact: { ...artifact, title: "t".repeat(300) + "…" } })).toBe(true);
+    expect(contentCut({ artifact: { ...artifact, body: "b".repeat(8_000) + "…", shows: ["body"] } })).toBe(false);
+    expect(contentCut({ artifact: { ...artifact, body: "Wait…" } })).toBe(false);
+    expect(contentCut({ additionalText: "a".repeat(2_000) + "…" })).toBe(true);
+    expect(contentCut({ additionalText: "Because…" })).toBe(false);
   });
 });
 

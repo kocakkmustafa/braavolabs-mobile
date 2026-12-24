@@ -47,7 +47,7 @@ describe("actual fourteen-locale lookup, cardinal and display contracts", () => 
   });
   it.each(SUPPORTED_LOCALES)("%s says in its own words what is left out, signed elsewhere, guessed or changed", locale => {
     for (const key of ["approvals.details.cut", "approvals.details.target", "approvals.details.agentText", "approvals.signedOpen", "approvals.signedElsewhere",
-      "approvals.clickOnly", "approvals.scrollMore", "approvals.artifactGuessed", "approvals.valuesHidden", "approvals.artifactCut", "drafts.tags", "drafts.changed"]) {
+      "approvals.clickOnly", "approvals.scrollMore", "approvals.artifactGuessed", "approvals.valuesHidden", "approvals.valuesUnnamed", "approvals.artifactCut", "drafts.tags", "drafts.changed"]) {
       setLocale("en", { persist: false });
       const en = t(key);
       setLocale(locale, { persist: false });

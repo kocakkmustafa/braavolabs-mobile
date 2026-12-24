@@ -6,7 +6,7 @@ import { useAppStore } from "../../lib/store";
 import { api, ApiError, type Draft, type Company } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { getDraftPresentation } from "../../lib/presentationLabels";
-import { canDecideDraft, canSendDraft, draftContent, draftDecisionConfirmed, draftExtras } from "../../lib/draftPresentation";
+import { canDecideDraft, canSendDraft, draftContent, draftDecisionConfirmed, draftExtras, draftTime } from "../../lib/draftPresentation";
 import { brief, named } from "../../lib/exactText";
 
 import { timeAgo } from "../../lib/timeAgo";
@@ -21,7 +21,7 @@ import { Pill } from "../../components/Pill";
 import { Button } from "../../components/Button";
 import { FilterPills } from "../../components/FilterPills";
 import { ReportOutputRow } from "../../components/ReportOutput";
-import { useT, errorMessage } from "../../lib/i18n";
+import { formatDate, useT, errorMessage } from "../../lib/i18n";
 
 export default function DraftsScreen() {
   const { colors } = useTheme();
@@ -211,12 +211,13 @@ function DraftCard({
   const presentation = getDraftPresentation(draft.status);
   const { text: message, tags, rest } = draftContent(draft.content);
   const extras = draftExtras(draft);
+  const goesOut = draftTime(draft);
   const parts = ([["text", message], ["tags", tags], ["fields", rest], ["extras", extras]] as const)
     .flatMap(([part, text]) => text === null || text === undefined ? [] : [{ part, text, start: brief(text) }]);
   // What was opened, not that something was: a draft that changed meanwhile is opened again.
   const whole = JSON.stringify([message, tags, rest, extras]);
   // The version on the screen. A dialog that was asked about another one approves nothing.
-  const version = JSON.stringify([whole, draft.title, draft.channel, draft.type, draft.updatedAt]);
+  const version = JSON.stringify([whole, draft.title, draft.channel, draft.type, draft.scheduledAt, draft.updatedAt]);
   const shown = useRef<string | null>(version);
   useEffect(() => {
     shown.current = version;
@@ -297,6 +298,11 @@ function DraftCard({
       <Text style={{ fontSize: 11, color: colors.textFaint, fontFamily: "Inter_400Regular", marginBottom: 4 }}>
         {t(draft.type === "EMAIL" ? "approvals.artifactKind.email" : draft.type === "SOCIAL_POST" ? "approvals.artifactKind.social_post" : "approvals.artifactKind.content")}
       </Text>
+      {goesOut ? (
+        <Text style={{ fontSize: 12, color: colors.textSecondary, fontFamily: "Inter_400Regular", marginBottom: 4 }}>
+          {t("job.stateScheduled")}: {formatDate(goesOut, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+        </Text>
+      ) : null}
 
       {/* Title */}
       {draft.title && (
