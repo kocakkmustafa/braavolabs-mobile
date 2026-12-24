@@ -467,10 +467,11 @@ describe("the connection", () => {
     expect(decide).toHaveBeenCalledOnce();
   });
 
-  it.each(["switches off", "Android", "site permission", "older app"])("is not offered: %s", async cause => {
+  it.each(["switches off", "Android", "site permission", "pause or resume", "older app"])("is not offered: %s", async cause => {
     if (cause === "switches off") flags.on = false;
     if (cause === "Android") ui.os = "android";
     if (cause === "site permission") extra = { site: { site: "example.test", duration: "once" } };
+    if (cause === "pause or resume") extra = { control: { action: "PAUSE", targetId: "wf_1" } };
     if (cause === "older app") ui.bridge = {};
     await open();
     expect(screen().press(watchCopy("connect"))).toBeUndefined();

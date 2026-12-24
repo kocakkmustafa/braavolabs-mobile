@@ -91,7 +91,7 @@ JSON after the head `decide-v1:`, live messages only (both apps in front), never
   review leaves the iPhone screen or is decided there.
 - A Watch can approve only when the server says so at the enrolment, the whole text
   fits (2,000 characters) and the review needs no picture or typed text to be read.
-  Otherwise it can only reject. A site permission is not offered to the Watch.
+  Otherwise it can only reject. A site permission and a pause or resume of an outside automation are not offered to the Watch.
 - The pairing handle, the phone key and the phone's signatures are in no message.
 
 ## Server routes

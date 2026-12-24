@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import { isRelayInput, relayKid } from "./relaySigner";
 import { SUPPORTED_LOCALES } from "./localeRegistry";
 import { WATCH_COPY_FOR_TESTS } from "./watchCopy";
 import { enrollmentInput, enrollmentPrefix, enrollmentTailSource, isEnrollmentInput, parseEnrolled, parseWatchKey, possessionInput, WATCH_VALID_SEC } from "./watchEnrollment";
@@ -32,6 +33,14 @@ it("signs only a fresh enrolment of a Watch key by this phone", () => {
   expect(ok({ validForSec: 600 })).toBe(false);
   expect(isEnrollmentInput(possessionInput(e), prefix, now)).toBe(false);
   expect(isEnrollmentInput(enrollmentInput(e) + " ", prefix, now)).toBe(false);
+});
+
+it("shares no text with the sealed session's operation of the same phone key", () => {
+  const relay = `braavo.relay.agreement.v1\n${relayKid(e.phoneDeviceId, e.phoneKeyId)}\n${"A".repeat(43)}\nsess_1\n1`;
+  expect(isRelayInput(relay, e.phoneDeviceId, e.phoneKeyId)).toBe(true);
+  expect(isEnrollmentInput(relay, prefix, now)).toBe(false);
+  expect(isEnrollmentInput(enrollmentInput(e), prefix, now)).toBe(true);
+  expect(isRelayInput(enrollmentInput(e), e.phoneDeviceId, e.phoneKeyId)).toBe(false);
 });
 
 it("keeps both natives on the same texts", () => {

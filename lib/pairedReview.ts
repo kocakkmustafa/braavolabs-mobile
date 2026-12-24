@@ -5,6 +5,7 @@ import { EXECUTION_TOOL, parseExecutionInput, type BoundEffect, type SignedDecis
 import { CLICK_TOOL, parseComputerClick } from "./computerClick";
 import { parseComputerReview, splitReview } from "./computerReview";
 import { APPROVAL_FRAMES } from "./decisionQueueConfig";
+import { parsePhoneControl, PHONE_CONTROL_TOOL } from "./phoneControl";
 import { parseSitePermission, SITE_PERMISSION_TOOL } from "./sitePermission";
 
 type Reads = Parameters<typeof verifyRecipient>[2] & {
@@ -82,9 +83,11 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
   const click = APPROVAL_FRAMES && action.toolName === CLICK_TOOL && data.surface === "desktop" ? parseComputerClick(action.input, {
     approvalId: id, approvalRunId: scope.runId, pipelineId: scope.pipelineId, companyId: scope.companyId, actionId: f.actionId,
     actionHash: String(f.actionHash), expiresAtMs: f.expiresAtMs }) : null;
-  if (!review && !effect && !site && !click) return null;
+  // OTO-02: a waiting n8n pause or resume, answered with this phone's key on such a separate run.
+  const control = action.toolName === PHONE_CONTROL_TOOL ? parsePhoneControl(action.input, { actionId: f.actionId, approvalRunId: scope.runId }) : null;
+  if (!review && !effect && !site && !click && !control) return null;
   // An execution grant names its relay session in the signed bytes too.
-  if (relay && (effect || click) && (action.input as Record<string, unknown>).relaySessionId !== data.relaySessionId) return null;
+  if (relay && (effect || click || control) && (action.input as Record<string, unknown>).relaySessionId !== data.relaySessionId) return null;
   const body = canonical({ v: 1, tenantId: f.tenantId, runId: f.runId, type: "SPEND", ...action });
   if (body.length > 16384 || f.actionHash !== "v1:" + await digest(body) || !live()) return null;
   // Local comparison only. No signature, receipt or execution authority.
@@ -95,14 +98,14 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
   // Only show data from the verified bytes. Escape directional controls and invisible separators.
   const { toolName, amountUsd, input } = JSON.parse(body);
   const text = JSON.stringify({
-    ...(effect ? { executionGrant: true } : site ? { sitePermission: true } : { reviewOnly: true }), snapshot: "At request time", surface: data.surface,
+    ...(effect ? { executionGrant: true } : site ? { sitePermission: true } : control ? { externalControl: true } : { reviewOnly: true }), snapshot: "At request time", surface: data.surface,
     companyId: scope.companyId, pipelineId: scope.pipelineId, runId: scope.runId,
     approvalId: id, actionId: f.actionId, toolName, amountUsd,
     // Shown in full above the details, with its invisible characters marked.
     input: computer ? splitReview(input).grant : click ? { ...input, windowTitle: undefined } : input,
   }, null, 2)
     .replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-  return { text, expiresAtMs: f.expiresAtMs, binding, effect, site, click, computer: computer && parseComputerReview(splitReview(input).review), fields: Object.freeze({ ...f }) as VerifiedFields,
+  return { text, expiresAtMs: f.expiresAtMs, binding, effect, site, click, control, computer: computer && parseComputerReview(splitReview(input).review), fields: Object.freeze({ ...f }) as VerifiedFields,
     relaySessionId: relay ? data.relaySessionId as string : null };
 }
 
@@ -110,13 +113,15 @@ export async function readPairedChange(...args: Parameters<typeof verifiedChange
   const original = await verifiedChange(...args);
   if (!original) return null;
   const [id, owner, , phone, current] = args;
-  const { text, expiresAtMs, binding, effect, site, computer, click, fields, relaySessionId } = original;
+  const { text, expiresAtMs, binding, effect, site, computer, click, control, fields, relaySessionId } = original;
   return {
     text, expiresAtMs, binding,
     // The effect the signed bytes bind (execution grant only), for the result read.
     execution: effect as BoundEffect | null,
     // The site and duration the signed bytes allow (site permission only).
     site,
+    // The automation the signed bytes pause or resume (OTO-02 only).
+    control,
     // What the computer will type, press or scroll (readable execution grant only).
     computer,
     // Where the computer will click. A yes needs its picture on the screen.
