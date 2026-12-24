@@ -1069,6 +1069,7 @@ export interface RunStepDetail {
   name: string;
   stepIndex: number;
   status: string;
+  startedAt?: string | null;
   reasoning?: string;
   costUsd?: number | string | null;
   toolCalls?: Array<{ id: string; toolName: string; status: string; durationMs?: number; error?: string | null }>;
@@ -1080,6 +1081,7 @@ export interface RunDetail {
   costAttribution?: unknown;
   executionHost?: "server" | "unknown" | "computer";
   executionAssignment?: unknown;
+  computerAsleep?: unknown;
   workSessionUsage?: unknown;
   /** KOD-02: the computer this run was started for; sent to the run's owner only. */
   targetComputerId?: string;

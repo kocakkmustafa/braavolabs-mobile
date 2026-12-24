@@ -1,4 +1,4 @@
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { clearDraftStartWarning, useDraftStartState } from "../lib/draftStart";
 import { useT } from "../lib/i18n";
@@ -25,7 +25,6 @@ export function DraftStartNotice({ generation }: { generation: number }) {
       </Pressable>
     </>
   );
-  if (Platform.OS !== "android") return <View style={{ paddingBottom: 8 }} testID="draft-start-unconfirmed">{content}</View>;
   // Beside an open keyboard it gives way to the text box, as the start control does (app/chat/index.tsx).
   return (
     <ScrollView testID="draft-start-unconfirmed" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 8 }} style={{ flexGrow: 0, flexShrink: 1 }}>

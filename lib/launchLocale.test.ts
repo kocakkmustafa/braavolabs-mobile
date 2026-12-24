@@ -4,7 +4,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem
 import { t, setLocale, SUPPORTED_LOCALES } from "./i18n";
 
 // MOB-06 b copy (launch budget field, observed host, spend stop) lives in lib/i18n.ts and lib/locales/*.
-const KEYS = ["budgetLabel", "budgetHint", "budgetInvalid", "hostLabel", "hostComputer", "hostServer", "hostUnknown",
+const KEYS = ["budgetLabel", "budgetHint", "budgetInvalid", "hostLabel", "hostComputer", "hostServer", "hostUnknown", "hostAsleep",
   "stopTitle", "stopBody", "stopNoAction", "raiseAction", "endAction"].map(k => `launch.${k}`);
 
 afterEach(() => setLocale("en", { persist: false }));
