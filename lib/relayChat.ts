@@ -421,12 +421,15 @@ export interface AcceptedStop { /** Last event seen when Stop was pressed. */ se
  */
 export const acceptedStops = new Map<string, AcceptedStop>();
 
-/** What the screen says about a Stop: "waiting" and "unknown" until the computer closes a turn or says it is idle. */
+/** The last event with which the computer closed a turn or said it is not running (0: none). */
+export function lastStopAnswer(events: SessionEvent[]): number {
+  return sanitizeSessionEvents(events).reduce((seq, e) =>
+    e.type === "agent-turn" || (e.type === "status" && e.state !== "running") ? Math.max(seq, e.seq) : seq, 0);
+}
+
+/** What the screen says about a Stop. An answered Stop is forgotten by the screen: the relay keeps its events only for a while. */
 export function stopAnswerState(stop: AcceptedStop | undefined, events: SessionEvent[], now: number): "none" | "waiting" | "unknown" {
-  if (!stop) return "none";
-  const answered = sanitizeSessionEvents(events).some(e =>
-    e.seq > stop.seq && (e.type === "agent-turn" || (e.type === "status" && e.state !== "running")));
-  if (answered) return "none";
+  if (!stop || lastStopAnswer(events) > stop.seq) return "none";
   return now - stop.at >= STOP_ANSWER_TIMEOUT_MS ? "unknown" : "waiting";
 }
 

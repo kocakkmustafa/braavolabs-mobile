@@ -43,6 +43,7 @@ import {
   daemonChatHost,
   isAwaitingStale,
   parseChatInput,
+  lastStopAnswer,
   stopAnswerState,
   type ChatBubble,
   type LocalChatEntry,
@@ -73,6 +74,8 @@ import { secureStorage } from "../../../lib/secureStorage";
 const POLL_LIVE_MS = 1000;
 const POLL_IDLE_MS = 2500;
 /** Show the remaining-characters counter once the draft gets close. */
+/** How long a Stop waits for a message still being sent, so that it does not overtake it. */
+const SEND_BEFORE_STOP_MS = 10_000;
 const COUNTER_FROM = MAX_CHAT_MESSAGE_CHARS - 500;
 
 // The relay does not echo user turns back, so what the phone sent is kept
@@ -249,6 +252,8 @@ function DaemonChatScreen() {
     isAuthSessionCurrent(owner), [navigation, owner]);
   const canAct = () => current() && confirmed !== null && confirmed === revision.current;
   const sendingRef = useRef(false);
+  const sending = useRef<Promise<void> | null>(null); // a Stop goes out behind the message it is meant for
+  const answered = useRef(0);
   const stops = useRef(0); // a message sent before a Stop does not write over what is said about it
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
@@ -293,6 +298,8 @@ function DaemonChatScreen() {
       if (known.some(e => e.sessionId !== sessionId)) throw new Error();
       afterRef.current = nextPollAfter(afterRef.current, result);
       if (known.length > 0) setEvents((prev) => mergeSessionEvents(prev, known));
+      answered.current = Math.max(answered.current, lastStopAnswer(known));
+      if (answered.current > (acceptedStops.get(stopKey)?.seq ?? Infinity)) acceptedStops.delete(stopKey);
       // A delayed command must not be replayed against another turn.
       if (known.some(e => e.type === "status" || e.type === "agent-turn" ||
           (e.type === "output" && !view.running))) revision.current++;
@@ -324,7 +331,7 @@ function DaemonChatScreen() {
     } finally {
       pollingRef.current = false;
     }
-  }, [token, sessionId, current, retire, denied, ended, view.running]);
+  }, [token, sessionId, stopKey, current, retire, denied, ended, view.running]);
 
   const snapshot = useMemo(() => latestPanelSnapshot(events), [events]);
   const ready = loadedOnce && sentReady;
@@ -392,6 +399,8 @@ function DaemonChatScreen() {
 
     if (useAppStore.getState().aiConsentAt === null) return;
     sendingRef.current = true;
+    let sent!: () => void;
+    sending.current = new Promise<void>(resolve => { sent = resolve; });
     const before = stops.current;
     const at = Date.now();
     const entry: LocalChatEntry = {
@@ -433,11 +442,14 @@ function DaemonChatScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       sendingRef.current = false;
+      sending.current = null;
+      sent();
     }
   };
 
   const stop = async () => {
-    const canStop = () => canAct() && sameTurn();
+    let turn = confirmed;
+    const canStop = () => current() && turn !== null && turn === revision.current && sameTurn();
     if (!token || !sessionId || stopsOnTheWay.has(stopKey) || !showStop || !canStop()) return;
     // Always said, also after leaving the chat.
     const stopLost = (message: string) => {
@@ -448,6 +460,13 @@ function DaemonChatScreen() {
     stops.current++;
     const seq = Math.max(afterRef.current, view.lastSeq);
     try {
+      if (sending.current) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([sending.current, new Promise<void>(resolve => { timer = setTimeout(resolve, SEND_BEFORE_STOP_MS); })]);
+        clearTimeout(timer);
+        // What the computer said meanwhile belongs to that same message.
+        if (!closed.current) turn = revision.current;
+      }
       const outcome = await withOfflineFallback((opts) => {
         if (!canStop()) throw new Error();
         return api.sendRelayCommand(token, sessionId, killCommand(), { ...opts, canReplayAfterRefresh: canStop });
@@ -456,7 +475,7 @@ function DaemonChatScreen() {
         stopLost(t("companion.commandUnknown"));
         return;
       }
-      if (outcome.ran) {
+      if (outcome.ran && answered.current <= seq) {
         acceptedStops.set(stopKey, { seq, at: Date.now() });
         if (current()) setNow(Date.now());
       }

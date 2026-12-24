@@ -76,6 +76,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
   let sent: relayChat.LocalChatEntry[] = opts.sent ?? [];
+  const firstSent = sent;
   const navigation = {
     isFocused: () => true,
     blur: () => {},
@@ -128,7 +129,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     useNavigation: () => navigation,
     useSafeAreaInsets: () => ({ bottom: 0 }), getSent: () => sent, isSentHydrated: () => true, subscribeSent: () => () => {}, hydrateSent: () => {}, requestAnimationFrame: () => 0,
     updateSent: (_id: string, fn: (rows: relayChat.LocalChatEntry[]) => relayChat.LocalChatEntry[]) => { sent = fn(sent); },
-    ...panel, Pill: "Pill", SectionTitle: "SectionTitle", POLL_MS: 3000, timeAgo: () => "now", timeUntil: () => null, POLL_IDLE_MS: 2500, POLL_LIVE_MS: 1000, COUNTER_FROM: 3500,
+    ...panel, Pill: "Pill", SectionTitle: "SectionTitle", POLL_MS: 3000, timeAgo: () => "now", timeUntil: () => null, POLL_IDLE_MS: 2500, POLL_LIVE_MS: 1000, COUNTER_FROM: 3500, SEND_BEFORE_STOP_MS: 10_000,
     MicButton: "MicButton", Bubble: "Bubble", IconSend: "IconSend", IconStop: "IconStop",
     useAppStore: Object.assign((select: (state: unknown) => unknown) => select(getState()), { getState }),
     getTabDecisions: () => shared, getAuthSessionSnapshot: () => ({ ...session }),
@@ -187,7 +188,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
   return { changeAppState: (state: string) => {
     appState.currentState = state;
     changes.forEach(fn => fn(state));
-  }, rerender, store, shared, push, sent: () => sent, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
+  }, rerender, store, shared, push, sent: () => sent, /** The effect that hands the shared thread to the screen does not run here. */ showSent: () => { state[state.indexOf(firstSent)] = sent; }, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -2495,6 +2496,37 @@ describe("MOB-07 Stop after /run", () => {
     expect(f.says("relayChat.stopUnknown")).toBe(false);
     expect(f.button("stop")).toBeUndefined();
     expect(f.rerender().filter(n => n.type === "Bubble").at(-1)!.props.bubble).toMatchObject({ text: "Stopped: Morning brief", state: "done" });
+  });
+
+  it("does not overtake a /run that is still being sent", async () => {
+    const f = open(undefined, []);
+    f.read.mockResolvedValue(page(3));
+    await f.load();
+    f.rerender().find(n => n.type === "TextInput")!.props.onChangeText("/run routine-a");
+    let accept!: () => void;
+    f.post.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ success: true }); }));
+    f.button("send")!.props.onPress();
+    f.showSent();
+    f.button("stop")!.props.onPress();
+    await settle();
+    expect(f.post).toHaveBeenCalledTimes(1);
+    f.read.mockResolvedValue(page(4, status(4, "running")));
+    await f.load();
+    accept();
+    await settle();
+    expect(f.post.mock.calls.map(c => c[2].type)).toEqual(["steer", "kill"]);
+  });
+
+  it("an answered Stop is forgotten, so an emptied relay history does not turn it into not known", async () => {
+    const f = open();
+    f.read.mockResolvedValue(page(4, status(4, "running")));
+    await f.load();
+    f.button("stop")!.props.onPress();
+    await settle();
+    expect(relayChat.acceptedStops.size).toBe(1);
+    f.read.mockResolvedValue(page(6, answer(5, "Stopped: Morning brief"), status(6, "idle")));
+    await f.load();
+    expect(relayChat.acceptedStops.size).toBe(0);
   });
 
   it("already finished: no Stop is offered", async () => {
