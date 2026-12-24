@@ -53,6 +53,8 @@ import { StatusDot } from "../../../components/StatusDot";
 import { Skeleton } from "../../../components/Skeleton";
 import { ReportOutputRow } from "../../../components/ReportOutput";
 import { MicButton, SpeakButton } from "../../../components/VoiceControls";
+import { SEALED_COMPANION, sealedSessions } from "../../../lib/sealedCompanion";
+import { secureStorage } from "../../../lib/secureStorage";
 
 /**
  * Daemon chat over the relay (plan 1.4): chat with the Braavo daemon on the
@@ -275,6 +277,12 @@ function DaemonChatScreen() {
     const valid = () => current() && start === revision.current && !signal?.aborted;
     pollingRef.current = true;
     try {
+      // Nothing is shown or sent here before this: controls wait for the first good poll.
+      if (SEALED_COMPANION && await sealedSessions(secureStorage, { tenantId: owner.tenantId!, userId: owner.userId! }).has(sessionId)) {
+        if (valid()) router.replace(`/companion/${sessionId}` as never);
+        return;
+      }
+      if (!valid()) return;
       const result = await api.pollRelayEvents(token, sessionId, afterRef.current, { include: PANEL_INCLUDE, signal });
       if (!valid()) return;
       if (!Array.isArray(result.events) || !Number.isSafeInteger(result.lastSeq) ||

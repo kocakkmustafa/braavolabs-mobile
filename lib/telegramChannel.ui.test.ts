@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The server is synthetic and keeps the platform's contract of /telegram/v1. Not a device test.
 const ui = vi.hoisted(() => ({ appState: new Set<(state: string) => void>(), push: vi.fn(), open: vi.fn(async (_url: string) => true), signing: true }));
 vi.mock("react-native", () => ({
-  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "ActivityIndicator"].map(n => [n, n])),
+  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "ActivityIndicator"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { currentState: "active", addEventListener: (_: string, cb: (state: string) => void) => { ui.appState.add(cb); return { remove: () => ui.appState.delete(cb) }; } },
   AccessibilityInfo: { announceForAccessibility: () => {} }, NativeModules: {},
@@ -320,6 +320,28 @@ describe("jobs", () => {
       messageDigest: createHash("sha256").update("Write the weekly summary").digest("hex") }]);
     expect(screen.texts()).toContain(c("started"));
     expect(screen.texts()).not.toContain("Write the weekly summary");
+  });
+  it("brings the answer to a tap into view: it stands above the button", async () => {
+    await signIn();
+    const scrollTo = vi.fn();
+    screen.all().find(n => n.type === "ScrollView")!.props.ref.current = { scrollTo };
+    screen.press(c("review"));
+    await screen.settle();
+    expect(scrollTo).not.toHaveBeenCalled();
+    screen.press(c("confirm"));
+    await screen.settle();
+    expect(screen.texts()).toContain(c("started"));
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ y: 0, animated: false });
+
+    // A read nobody asked for fails: the person may be reading further down.
+    waitingAnswer = async () => reply({ error: "x" }, 500);
+    ui.appState.forEach(cb => cb("active"));
+    await screen.settle();
+    expect(screen.texts()).toContain(c("err.failed"));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    screen.press(c("refresh"));
+    await screen.settle();
+    expect(scrollTo).toHaveBeenCalledTimes(2);
   });
   it("a cancelled plan sends nothing", async () => {
     await signIn();

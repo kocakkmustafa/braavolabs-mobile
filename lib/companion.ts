@@ -27,6 +27,8 @@ export interface RelaySession {
   cwd?: string;
   status: RelaySessionStatus;
   createdAt: string;
+  /** ONY-15: content passes the relay only sealed (lib/sealedCompanion.ts). */
+  sealed?: boolean;
 }
 
 interface SessionEventBase {
@@ -122,6 +124,9 @@ export type ControlCommand =
   | { type: "reject"; actionId: string }
   | { type: "kill"; commandId?: string };
 
+/** The relay protocol's limit for one message. */
+export const RELAY_MESSAGE_MAX = 4000;
+
 // ─── Relay commands v2 (command receipts) ───────────────────────────────────
 // Build flag, OFF unless exactly "1". Off: no ids are sent and nothing opts in.
 export const RELAY_RECEIPTS = process.env.EXPO_PUBLIC_RELAY_RECEIPTS === "1";
@@ -130,6 +135,8 @@ export const COMMAND_OUTCOMES = [
   "written", "signalled", "refused_stale_turn", "refused_not_running",
   "refused_busy", "refused_invalid", "write_failed",
   "refused_redacted", "refused_settings", "refused_not_steerable", "refused_program",
+  // Told by the relay: the computer did not take it within 10 minutes.
+  "refused_expired",
 ] as const;
 export type CommandOutcome = typeof COMMAND_OUTCOMES[number];
 
