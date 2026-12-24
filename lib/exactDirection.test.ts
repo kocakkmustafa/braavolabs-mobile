@@ -65,6 +65,7 @@ describe.each(["android", "ios"])("a text to be approved, in an Arabic app on %s
     expect(drawnLines("{\nplan\nخطة\n}", "auto")).toBe(`${LRM}{\n${LRM}plan\nخطة\n${LRM}}`);
     const card = SealedCompanionCard({ view: { step: "ask", computer: "12 34 56", phone: "78 90 12" }, companion: {} } as never);
     expect(find(card, "Text").map(drawn)).toEqual(expect.arrayContaining([`${LRM}12 34 56`, `${LRM}78 90 12`]));
+    expect(find(card, "Text").some(n => (n.props as { selectable?: boolean }).selectable)).toBe(false);
   });
 });
 

@@ -4,15 +4,16 @@ import { useTheme } from "../lib/useTheme";
 import { visible } from "../lib/visibleText";
 
 /** A text somebody agrees to, as it is. A character that shows nothing or turns the text around it is drawn as a marked sign,
- * and every line has a direction of its own on both systems. "ltr" is for commands, code, paths, addresses and JSON. */
-export function ExactText({ text, style, header, dir = "auto", selectable }: {
-  text: string; style?: TextStyle; header?: boolean; dir?: "auto" | "ltr"; selectable?: boolean;
+ * and every line has a direction of its own on both systems. "ltr" is for commands, code, paths, addresses and JSON.
+ * Never selectable: a copy would carry the signs that are only drawn. */
+export function ExactText({ text, style, header, dir = "auto" }: {
+  text: string; style?: TextStyle; header?: boolean; dir?: "auto" | "ltr";
 }) {
   const { colors } = useTheme();
   const signs = lineSigns(text, dir);
   let line = 0;
   return (
-    <Text selectable={selectable} accessibilityRole={header ? "header" : undefined}
+    <Text accessibilityRole={header ? "header" : undefined}
       style={[{ color: colors.textPrimary, fontSize: 14, lineHeight: 20, writingDirection: dir }, style]}>
       {signs[0]}
       {visible(text).map((piece, i) => {

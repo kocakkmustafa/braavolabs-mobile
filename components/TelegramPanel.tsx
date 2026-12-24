@@ -21,6 +21,7 @@ import { visible } from "../lib/visibleText";
 import { useApprovalPhone } from "./ApprovalPhone";
 import { ApprovalPhonePanel } from "./ApprovalPhonePanel";
 import { Button } from "./Button";
+import { ExactText } from "./ExactText";
 import { GlassCard } from "./GlassCard";
 
 type Waiting = { jobs: WaitingJob[]; decisions: WaitingDecision[] };
@@ -257,7 +258,7 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
           {!waiting.jobs.length && !waiting.decisions.length && <Text style={muted}>{telegramCopy("none")}</Text>}
           {waiting.jobs.map(job => (
             <GlassCard key={job.updateId} style={{ gap: 10 }}>
-              <Text style={primary}>{shownText(job.message)}</Text>
+              <ExactText text={job.message} />
               {shown?.job.updateId !== job.updateId
                 ? <Button variant="ghost" disabled={busy} onPress={() => void plan(job)}
                   accessibilityLabel={`${telegramCopy("review")}: ${Array.from(shownText(job.message)).slice(0, 80).join("")}`}>{telegramCopy("review")}</Button>
@@ -291,15 +292,15 @@ function Plan({ plan, busy, confirm, cancel }: { plan: JobPlan; busy: boolean; c
   const muted = { color: colors.textMuted };
   return (
     <>
-      <Text role="heading" style={{ ...primary, fontWeight: "600" }}>{plan.title}</Text>
-      <Text style={primary}>{plan.goal}</Text>
+      <ExactText header text={plan.title} style={{ fontWeight: "600" }} />
+      <ExactText text={plan.goal} />
       {plan.steps.map((step, i) => (
-        <Text key={i} style={primary}>{`${i + 1}. ${step.title}${step.needsApproval ? ` (${telegramCopy("needsApproval")})` : ""}`}</Text>
+        <ExactText key={i} text={`${i + 1}. ${step.title}${step.needsApproval ? ` (${telegramCopy("needsApproval")})` : ""}`} />
       ))}
       <Text style={primary}>
         {plan.cost ? telegramCopy("cost", { cost: `${formatCost(plan.cost.low)} – ${formatCost(plan.cost.high)}` }) : telegramCopy("costUnknown")}
       </Text>
-      {plan.warnings.map((warning, i) => <Text key={i} style={muted}>{warning}</Text>)}
+      {plan.warnings.map((warning, i) => <ExactText key={i} text={warning} style={muted} />)}
       {plan.needsApproval && <Text style={{ color: colors.danger }}>{telegramCopy("risky")}</Text>}
       <Button loading={busy} onPress={confirm}>{telegramCopy("confirm")}</Button>
       <Button variant="ghost" disabled={busy} onPress={cancel}>{t("common.cancel")}</Button>

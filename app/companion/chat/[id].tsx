@@ -73,9 +73,9 @@ import { secureStorage } from "../../../lib/secureStorage";
 // relaxed while idle.
 const POLL_LIVE_MS = 1000;
 const POLL_IDLE_MS = 2500;
-/** Show the remaining-characters counter once the draft gets close. */
 /** How long a Stop waits for a message still being sent, so that it does not overtake it. */
 const SEND_BEFORE_STOP_MS = 10_000;
+/** Show the remaining-characters counter once the draft gets close. */
 const COUNTER_FROM = MAX_CHAT_MESSAGE_CHARS - 500;
 
 // The relay does not echo user turns back, so what the phone sent is kept
