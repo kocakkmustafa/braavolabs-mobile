@@ -117,8 +117,10 @@ export interface SealedCompanionOptions {
   /** This phone's lasting key in this login, or null. */
   phone(): Promise<RelayKey | null>;
   peers(): Promise<unknown>;
-  /** `sending`: what the owner's command came with; absent for a key frame. The first one follows the owner's tap to join. */
-  post(frame: AnySealedFrame, sending?: Sending): Promise<void>;
+  /** Whether the server counts this phone's key: a key it does not count can be replaced in Settings. */
+  counted?(kid: string, yes: boolean): void;
+  /** `sending`: what the owner's command came with; absent for a key frame. `tapped`: that key frame follows a tap of the owner. */
+  post(frame: AnySealedFrame, sending?: Sending, tapped?: boolean): Promise<void>;
   onEvents(events: SessionEvent[]): void;
   onView(view: SealedView): void;
 }
@@ -142,6 +144,7 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
   let turn = 0; // a later load, a new phone or closing retires what is still on its way
   let closed = false;
   let sending: Sending = {};
+  let tapped = false;
   // What the relay delivered: a phone that registers later still needs the key frame.
   const frames: unknown[] = [];
   const places = new Map<string, { seq: number; ts: string }>();
@@ -174,6 +177,7 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
       if (!usable(key)) { me = null; return show("noPhone"); }
       // `you`: the key the server counts for this login. A server from before lasting keys does not say.
       const { you } = answer as { you?: unknown };
+      if (you !== undefined) o.counted?.(key!.kid, you === key!.kid);
       if (you !== key!.kid) return show(you === undefined ? "oldServer" : "reconnect");
       host = found;
       show(known === "new" ? "ask" : known === "same" ? "ready" : "changed");
@@ -187,7 +191,12 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
     const sealed = new SealedPhone({
       sessionId: o.sessionId, crypto: c, host,
       me: key,
-      post: frame => frame.type === "sealed" ? o.post(frame, sending) : o.post(frame),
+      post: frame => {
+        if (frame.type === "sealed") return o.post(frame, sending);
+        const byHand = tapped;
+        tapped = false;
+        return o.post(frame, undefined, byHand);
+      },
       onState: state => { if (session?.sealed === sealed) show(state); },
       onEvents: shown => {
         if (session?.sealed !== sealed) return;
@@ -198,6 +207,7 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
     });
     const gone = () => { if (session?.sealed === sealed) { end(); me = null; show("noPhone"); } };
     key.signal.addEventListener("abort", gone);
+    tapped = true; // only the owner's tap comes here
     session = { sealed, end() { key.signal.removeEventListener("abort", gone); sealed.close(); } };
     show("waiting");
     for (const frame of frames) void sealed.receive(frame);
@@ -217,7 +227,7 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
     },
     open() { if (view.step === "ready") start(); },
     retry() {
-      if ((view.step === "locked" || view.step === "announced") && session) return session.sealed.join();
+      if ((view.step === "locked" || view.step === "announced") && session) { tapped = true; return session.sealed.join(); }
       return ["failed", "noPhone", "reconnect", "oldServer"].includes(view.step) ? load() : Promise.resolve();
     },
     /**
@@ -230,7 +240,7 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
           withheld = true;
           frames.length = 0;
           places.clear();
-          if (me) { turn++; end(); show("reconnect"); }
+          if (me) { turn++; end(); o.counted?.(me.kid, false); show("reconnect"); }
         }
         return false;
       }

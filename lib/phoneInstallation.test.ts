@@ -358,6 +358,25 @@ describe("the key of a sealed session (ONY-15)", () => {
     expect((await own.relayKey())?.kid).toBe(key.kid);
   });
 
+  it("a key the server does not count can be connected again and stays until then; another key's answer changes nothing", async () => {
+    const own = boot();
+    await enroll(own);
+    const id = own.held()!;
+    own.counted(randomUUID(), false);
+    expect(own.current()).toBe(id);
+    own.counted(id, false);
+    own.counted(randomUUID(), false);
+    expect(own.current()).toBeNull();
+    expect(own.held()).toBe(id);
+    expect((await own.relayKey())!.kid.split(".")[1]).toBe(id);
+    own.counted(id, true);
+    expect(own.current()).toBe(id);
+    own.counted(id, false);
+    await enroll(own);
+    expect(own.current()).not.toBeNull();
+    expect(own.current()).not.toBe(id);
+  });
+
   it("a signature that comes back after the key has ended is not used", async () => {
     const own = boot();
     await enroll(own);

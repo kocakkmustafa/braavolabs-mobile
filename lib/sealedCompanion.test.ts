@@ -22,10 +22,16 @@ async function setup(items = new Map<string, string>()) {
   const computer = await fakeComputer(sessionId, [phone.key]);
   const store = { getItem: async (k: string) => items.get(k) ?? null, setItem: async (k: string, v: string) => { items.set(k, v); } };
   const seen: SessionEvent[] = [], steps: SealedStep[] = [];
+  const counted: [string, boolean][] = [], taps: unknown[] = [];
   const companion = createSealedCompanion({
     sessionId, ...owner, crypto: c, store, phone: async () => now.phone?.relay ?? null,
     peers: async () => now.peers ?? computer.peers(now.phone?.key),
-    post: async frame => { if (now.refuse) throw new Error("409"); await computer.take(frame as unknown as Record<string, unknown>); },
+    counted: (kid, yes) => { counted.push([kid, yes]); },
+    post: async (frame, _sending, tapped) => {
+      if (frame.type === "sealed-key") taps.push(tapped);
+      if (now.refuse) throw new Error("409");
+      await computer.take(frame as unknown as Record<string, unknown>);
+    },
     onEvents: e => { seen.push(...e); }, onView: v => { steps.push(v.step); },
   });
   closing.push(companion, { close: () => computer.host.stop() });
@@ -37,7 +43,7 @@ async function setup(items = new Map<string, string>()) {
     if (companion.receive(now.withheld ? page.events.filter(e => !String(e.type).startsWith("sealed")) : page.events, now.withheld)) after = 0;
     await settle();
   };
-  return { sessionId, phone, now, computer, companion, items, seen, steps, poll, view: (): SealedView => companion.view(),
+  return { sessionId, phone, now, computer, companion, items, seen, steps, counted, taps, poll, view: (): SealedView => companion.view(),
     texts: () => seen.map(e => (e as { summary?: string }).summary) };
 }
 
@@ -193,6 +199,24 @@ it("offers another try after a refused join, without a second signature", async 
   await f.companion.retry();
   expect(f.view().step).toBe("announced");
   expect(f.phone.signed).toHaveLength(1);
+  expect(f.taps).toEqual([true, true]); // both follow a tap, so both may ask about offline mode
+});
+
+it("a refused join is tried again by itself at the computer's next key, and that one is no tap", async () => {
+  const f = await setup();
+  await f.companion.load();
+  await f.poll();
+  f.now.refuse = true;
+  await f.companion.allow();
+  await settle();
+  expect(f.view().step).toBe("locked");
+  f.now.refuse = false;
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 25 * 60 * 60_000); // the computer changes its key
+  await f.computer.host.refresh();
+  now.mockRestore();
+  await f.poll();
+  expect(f.view().step).toBe("announced");
+  expect(f.taps).toEqual([true, false]);
 });
 
 it("old keys in the buffer are skipped; the first join is a tap, and a new key of the computer later needs none", async () => {
@@ -243,13 +267,17 @@ it("a key of another account or workspace is no key of this session", async () =
 
 it("a phone the server does not count is told to connect again, and a server from before lasting keys to be too old; nothing is signed", async () => {
   const f = await setup();
+  await f.companion.load();
+  expect(f.counted).toEqual([[f.phone.key.kid, true]]);
   f.computer.phones.length = 0; // removed, or signed out elsewhere
   await f.companion.load();
   expect(f.view().step).toBe("reconnect");
+  expect(f.counted.at(-1)).toEqual([f.phone.key.kid, false]);
   const { you: _, ...old } = f.computer.peers(f.phone.key);
   f.now.peers = old;
   await f.companion.retry();
   expect(f.view().step).toBe("oldServer");
+  expect(f.counted).toHaveLength(2); // it said nothing about the key
   await f.companion.allow();
   f.companion.open();
   await settle();
@@ -274,6 +302,7 @@ it("when the server keeps the frames back the session closes at once; once conne
   await f.computer.host.event({ type: "agent-turn", summary: "two" });
   await f.poll();
   expect(f.view().step).toBe("reconnect");
+  expect(f.counted.at(-1)).toEqual([f.phone.key.kid, false]);
   await expect(f.companion.steer("late")).rejects.toThrow();
   expect(f.texts()).toEqual(["one"]);
   const next = lastingPhone(owner);

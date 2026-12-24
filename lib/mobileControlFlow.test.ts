@@ -160,7 +160,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     },
     runSpend, receiptsSettling, observedSources, RUN_COST_ATTRIBUTION: opts.costs ?? false,
     computerLocation, RUN_LOCATION: opts.location ?? false,
-    relayKey: async () => opts.lasting ?? null, useHeldInstallation: () => opts.lasting?.kid ?? null,
+    relayKey: async () => opts.lasting ?? null, relayKeyCounted: () => {}, useHeldInstallation: () => opts.lasting?.kid ?? null,
     phoneMatches, useApprovalPhone: () => opts.phone ?? null, noteRunStatus, onStopOutcome, stopOutcome, rereadStop: opts.reread ?? rereadStop,
     // A synthetic record goes through the real store, as in signedStop.ts.
     heldStop: (runId: string, owner: typeof session, ...rest: unknown[]) => {
@@ -2006,6 +2006,30 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
     expect((await card()).props.view.step).toBe("open");
     await row().props.onDecide("act-1", true);
     expect(computer.acted).toEqual([{ type: "approve", actionId: "act-1" }]);
+    stop();
+  });
+
+  it("asks about offline mode only after a tap; a join by itself waits on the card instead", async () => {
+    const { phone, computer, tick, card, stop } = await sealedScreen();
+    await tick();
+    await (await card()).props.companion.allow();
+    await settle();
+    await computer.allow(phone.key);
+    await tick();
+    expect((await card()).props.view.step).toBe("open");
+    setOfflineModeAccessor(() => true);
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 25 * 60 * 60_000);
+    await computer.host.refresh();
+    now.mockRestore();
+    native.alert.mockClear();
+    await tick();
+    expect((await card()).props.view.step).toBe("locked");
+    expect(native.alert).not.toHaveBeenCalled();
+    void (await card()).props.companion.retry();
+    await settle();
+    expect(native.alert).toHaveBeenCalledTimes(1);
+    expect(native.alert.mock.calls[0]![0]).toBe(t("offline.cloudRunTitle"));
+    setOfflineModeAccessor(() => false);
     stop();
   });
 

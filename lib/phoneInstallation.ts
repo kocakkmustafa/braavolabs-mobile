@@ -138,17 +138,22 @@ export function createPhoneInstallation(deps: Deps) {
     return `1.phone.${k.installationId}.${k.keyId}.${requestId}.${at}.${signature}`;
   }
 
+  /** The server says whether it counts this installation. The key itself stays until another one replaces it. */
+  function counted(installationId: string, yes: boolean) {
+    if (kept?.installationId !== installationId || yes === (refused !== installationId)) return;
+    refused = yes ? null : installationId;
+    tell();
+  }
+
   return {
     /** The installation this sign-in can prove itself with. */
     current: () => { const id = current()?.installationId; return id && id !== refused ? id : null; },
     /** The same, also after a refusal: it goes on signing, because the refusal may have been a wrong clock or a fault. */
     held: () => current()?.installationId ?? null,
-    refusedProof(proof: string) {
-      const id = kept?.installationId;
-      if (id && id !== refused && proof.split(".")[2] === id) { refused = id; tell(); }
-    },
+    refusedProof(proof: string) { counted(proof.split(".")[2], false); },
     /** The server still lists it. */
-    listed(installationId: string) { if (refused === installationId) { refused = null; tell(); } },
+    listed(installationId: string) { counted(installationId, true); },
+    counted,
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     sign(request: CallerRequest): Promise<string | null> {
       return new Promise(resolve => {

@@ -58,7 +58,7 @@ import { secureStorage } from "../../lib/secureStorage";
 import { getRandomBytes } from "expo-crypto";
 import { ExactText } from "../../components/ExactText";
 import { SealedCompanionCard } from "../../components/SealedCompanionCard";
-import { relayKey, useHeldInstallation } from "../../components/PhoneInstallation";
+import { relayKey, relayKeyCounted, useHeldInstallation } from "../../components/PhoneInstallation";
 
 // RN has no EventSource — this screen polls while the session is live,
 // exactly like app/runs/[id].tsx does for server-orchestrated runs (see
@@ -491,23 +491,21 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       if (!mine() || !now) throw new Error("Unavailable");
       return now;
     };
-    let answered: { forceCloud?: boolean } | null = null;
+    let answered: { forceCloud?: boolean } = {};
     return channel.current = createSealedCompanion({
       sessionId, tenantId: owner.tenantId!, userId: owner.userId!, crypto: phoneCrypto(getRandomBytes), store: secureStorage,
-      phone: relayKey,
+      phone: relayKey, counted: relayKeyCounted,
       peers: async () => api.relaySealedPeers(bearer(), sessionId),
-      post: async (frame, sending) => {
-        // The first join follows a tap of its own, so it asks about offline mode itself; a command was already asked.
-        // A later join happens by itself and goes with the answer of before, never with a question out of nowhere.
+      post: async (frame, sending, tapped) => {
+        // A join that follows a tap asks about offline mode itself; a command was already asked. A later join happens by
+        // itself and goes with the last answer, never with a question out of nowhere: if it may not go, the card offers a try.
         const send = (opts: typeof sending) => api.sendRelayCommand(bearer(), sessionId, frame, opts);
         const joining = async (opts?: { forceCloud?: boolean }) => {
           const result = await send({ ...opts, canReplayAfterRefresh: mine });
           answered = opts ?? {};
           return result;
         };
-        const again = answered;
-        answered = null;
-        const joined = sending ? null : again ? { ran: true as const, result: await joining(again) } : await withOfflineFallback(joining);
+        const joined = sending ? null : tapped ? await withOfflineFallback(joining) : { ran: true as const, result: await joining(answered) };
         const answer = sending ? await send(sending) : joined?.ran ? joined.result : null;
         if (answer?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
       },

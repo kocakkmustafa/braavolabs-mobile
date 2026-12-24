@@ -28,7 +28,7 @@ vi.mock("../components/BackHeader", () => ({ BackHeader: ({ title }: { title: st
 
 import { readFileSync } from "node:fs";
 import ModelsPerAppScreen from "../app/settings/models-per-app";
-import { phoneInstallation } from "../components/PhoneInstallation";
+import { phoneInstallation, relayKeyCounted } from "../components/PhoneInstallation";
 import { PhoneProofStep } from "../components/PhoneProofStep";
 import { errorMessage, messageForApiStatus, setLocale, SUPPORTED_LOCALES } from "./i18n";
 import { connectPhoneText, PHONE_PROOF_COPY, phoneProofText as say } from "./phoneProofCopy";
@@ -111,6 +111,19 @@ describe("the step on this phone", () => {
     screen.unmount();
     screen = mountScreen(() => createElement(PhoneProofStep, { quiet: true }));
     expect(screen.all()).toEqual([]);
+  });
+
+  it("offers the step again when the sealed session says the server does not count this phone", async () => {
+    pair();
+    await open();
+    await press(say("ask"));
+    const kid = `phone.${phoneInstallation!.held()}.${randomUUID()}`;
+    relayKeyCounted(kid, false);
+    await screen.settle();
+    expect(screen.button(say("ask"))).toBeDefined();
+    relayKeyCounted(kid, true);
+    await screen.settle();
+    expect(shown()).toContain(say("on"));
   });
 
   it("offers the step again when the server refuses this phone and cannot name it", async () => {
@@ -300,6 +313,28 @@ it("with sealed sessions alone the step and the key are there, but no request ca
   vi.stubEnv("EXPO_PUBLIC_MOCK", "1");
   vi.resetModules();
   expect((await import("../components/PhoneInstallation")).phoneInstallation).toBeNull();
+});
+
+it("with sealed sessions alone the screen lists only the phones, says what the step is for, and removes a lost one", async () => {
+  vi.stubEnv("EXPO_PUBLIC_PHONE_PROOF", "0");
+  vi.stubEnv("EXPO_PUBLIC_SEALED_RELAY", "1");
+  const lost = randomUUID();
+  installations.push({ applicationId: "phone:" + lost, app: "phone", name: null, enrolledAt: AT });
+  pair();
+  const read = vi.mocked(fetch);
+  await open();
+  expect(read.mock.calls.map(([url]) => String(url)).filter(url => url.endsWith("/media/caller-grants"))).toEqual([]);
+  expect(shown()).toContain(say("phones"));
+  expect(shown()).toContain(say("sealedNote"));
+  expect(shown()).not.toContain("Studio");
+  for (const key of ["title", "intro", "none", "askNote"] as const) expect(shown()).not.toContain(say(key));
+  expect(screen.button(say("sealedAsk"))).toBeDefined();
+  const remove = screen.all().find(n => String(n.props.accessibilityLabel ?? "").startsWith(say("remove")))!;
+  await press(remove.props.accessibilityLabel);
+  expect(question()[1]).toBe(say("removePhoneHow"));
+  await agree();
+  expect(sent.map(s => [s.method, s.path])).toEqual([["DELETE", "/media/phone-installations/" + lost]]);
+  expect(shown()).toContain(say("noPhones"));
 });
 
 it("has every text in every language, with the same places to fill", () => {
