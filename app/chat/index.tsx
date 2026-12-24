@@ -31,7 +31,7 @@ import { AskCompanyPicker } from "../../components/AskCompanyPicker";
 import { askCompanyEnabled, companyRefusalText, isCompanyLimitStop, keepAskCompany, keptAskCompany, type AskCompany, type AskCompanyNote } from "../../lib/askCompany";
 import { AskSelectionProtocolError, AskSelectionUnsupportedError, isAskSelectionAvailable, type AskChoiceState, type AskOptionsStatus, type AskSelection } from "../../lib/askSelection";
 
-import { useLocale, useT } from "../../lib/i18n";
+import { useT } from "../../lib/i18n";
 import { useAuthGuard } from "../../lib/useAuthGuard";
 import { NowButton } from "../../components/NowSheet";
 import { ValarHeader, ValarStatusLine, ValarEmpty } from "../../components/ValarChat";
@@ -65,7 +65,6 @@ function IconSend({ disabled }: { disabled: boolean }) {
 export default function ChatScreen() {
   const { colors } = useTheme();
   const t = useT();
-  const locale = useLocale();
   const [receipt, setReceipt] = useState<{ owner: number; message: ChatMessage; price: string | null } | null>(null);
   const insets = useSafeAreaInsets();
   const keyboard = useAndroidKeyboard(); // It covers the navigation bar: no room for that bar then.
@@ -88,7 +87,9 @@ export default function ChatScreen() {
   const convRef = useRef<{ gen: number; id: string } | null>(null);
   const [convOpenGen, setConvOpenGen] = useState<number | null>(null);
   const [convClosing, setConvClosing] = useState(false);
-  const [convResult, setConvResult] = useState<{ gen: number; total: ConversationTotal | "failed" | "offline" } | null>(null);
+  const [convResult, setConvResult] = useState<{ gen: number; total: ConversationTotal | "failed" | "offline"; own?: ReadonlySet<string> } | null>(null);
+  // The messages that belong to a server conversation, by its id. Messages outlive a restart and a closed chat, this does not.
+  const convMessages = useRef<{ id: string; messages: Set<string> }>({ id: "", messages: new Set() });
   const setConv = (next: { gen: number; id: string } | null) => { convRef.current = next; setConvOpenGen(next ? next.gen : null); };
   // Only a result observed here can celebrate; restored history stays quiet.
   const [motionResult, setMotionResult] = useState<ChatMessage | null>(null);
@@ -261,6 +262,10 @@ export default function ChatScreen() {
             const id = await api.openChatConversation(token).then(parseConversationId, () => null);
             if (id) { conversationId = id; setConv({ gen: session.generation, id }); }
           }
+          if (conversationId) {
+            if (convMessages.current.id !== conversationId) convMessages.current = { id: conversationId, messages: new Set() };
+            convMessages.current.messages.add(`u${now}`);
+          }
         }
         const raw = choice
           ? await api.selectedCascade(token, prompt, choice, conversationId, companyId)
@@ -268,6 +273,7 @@ export default function ChatScreen() {
         if (!isAuthSessionCurrent(session)) return;
         if (companyId) setSavedCompany(current => current && { ...current, note: null });
         const response = toAssistantMessage(raw, Date.now(), t("chat.emptyAnswer"));
+        if (conversationId) convMessages.current.messages.add(response.id);
         setMessages([
           ...useAppStore.getState().chatMessages,
           response,
@@ -358,7 +364,9 @@ export default function ChatScreen() {
         (): ConversationTotal => ({ kind: "unknown", reason: "unreadable" }),
       );
       // A newer conversation may have started meanwhile: its row must not sit next to this total.
-      if (isAuthSessionCurrent(session) && convRef.current === null) setConvResult({ gen: open.gen, total: usage });
+      if (isAuthSessionCurrent(session) && convRef.current === null) {
+        setConvResult({ gen: open.gen, total: usage, own: convMessages.current.id === open.id ? convMessages.current.messages : new Set() });
+      }
     } catch (e) {
       if (isAuthSessionCurrent(session)) setConvResult({ gen: open.gen, total: e instanceof OfflineBlockedError ? "offline" : "failed" });
     } finally {
@@ -370,8 +378,13 @@ export default function ChatScreen() {
     const key = conversationTotalKey(convResult.total);
     if (typeof convResult.total === "string" || convResult.total.kind !== "total") return t(key);
     const { usd, calls } = convResult.total;
-    return t(key, { usd, calls, n: calls }); // n picks the plural form
+    const total = t(key, { usd, calls, n: calls }); // n picks the plural form
+    // Decided at every drawing: another chat screen or a question that never left may add messages under a total that is already shown.
+    return messages.some(m => m.role !== "error" && !convResult.own?.has(m.id)) ? `${total}\n${t("chat.convPartial")}` : total;
   })();
+  // A failed close says nothing about the total, so there the unknown total stays.
+  const usageLine = chatUsageLine(t, sessionGeneration, messages[messages.length - 1], busy || offlineMode || !token ? null : receipt,
+    chatConversationsEnabled() && convTotalText !== null && convResult?.total !== "failed");
   // Android reads the live region below; iOS has none and is told once per result.
   useEffect(() => {
     if (Platform.OS === "ios" && convTotalText !== null) announceCommand(convTotalText);
@@ -518,8 +531,7 @@ export default function ChatScreen() {
 
           {messages.length > 0 && (
             <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint, lineHeight: 18 }}>
-              {chatUsageLine(locale, sessionGeneration, messages[messages.length - 1], busy || offlineMode || !token ? null : receipt)}{"\n"}
-              {t("chat.desktopNudge")}
+              {[usageLine, t("chat.desktopNudge")].filter(Boolean).join("\n")}
             </Text>
           )}
           {chatConversationsEnabled() && token && convOpenGen === sessionGeneration && !busy && (
