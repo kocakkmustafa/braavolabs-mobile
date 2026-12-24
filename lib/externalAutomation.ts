@@ -17,6 +17,7 @@
  */
 import { decideFailureKind } from "./decisionQueue";
 import { api, apiFetch } from "./api";
+import { parseControls, type Controls } from "./externalControl";
 
 /** Build flag, OFF. Expo inlines EXPO_PUBLIC_* at build time; only "1" turns it on. */
 export function externalAutomationEnabled(): boolean {
@@ -170,7 +171,13 @@ export async function fetchHealth(token: string, connectionId: string, now: () =
   } catch { return UNKNOWN_HEALTH; }
 }
 
-export interface ExternalConnectionRow { id: string; label: string; platform: string; enabled: boolean }
+export interface ExternalConnectionRow {
+  id: string; label: string; platform: string; enabled: boolean;
+  /** What this person can do here now; an older server says nothing, then there is nothing. */
+  controls: Controls; lastPolledAt: string | null;
+  /** The last read failed: its time says nothing about how old the history is. */
+  pollFailed: boolean;
+}
 
 /** The connections this person may see. A row that cannot be read is refused with the whole list: never a shorter one. */
 export async function fetchConnections(token: string): Promise<ExternalConnectionRow[]> {
@@ -179,7 +186,8 @@ export async function fetchConnections(token: string): Promise<ExternalConnectio
   const rows = raw.map((r): ExternalConnectionRow => {
     if (!isObj(r) || typeof r.id !== "string" || !ID.test(r.id) || typeof r.label !== "string" ||
         typeof r.platform !== "string" || typeof r.enabled !== "boolean") throw new Error("Unreadable connection");
-    return { id: r.id, label: r.label, platform: r.platform, enabled: r.enabled };
+    return { id: r.id, label: r.label, platform: r.platform, enabled: r.enabled,
+      controls: parseControls(r.controls), lastPolledAt: iso(r.lastPolledAt) ? r.lastPolledAt : null, pollFailed: r.status === "ERROR" };
   });
   if (new Set(rows.map(r => r.id)).size !== rows.length) throw new Error("Repeated connection");
   return rows;

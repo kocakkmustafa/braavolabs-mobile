@@ -17,6 +17,6 @@ Belongs to the release process, not to code sessions:
 3. Protected single-registration sender (`PAIRED_PRIVATE_PUSH`) enabled on the
    platform, then build with `EXPO_PUBLIC_DESTINATION_PROOF=1`. No code change;
    any other value is off. The enrollment screens themselves are still behind
-   their own constants (`PHONE_APPROVAL_SESSIONS`, `PAIRING_INTAKE`,
+   their own build switches, `EXPO_PUBLIC_` and the name (`PHONE_APPROVAL_SESSIONS`, `PAIRING_INTAKE`,
    `APPROVAL_PUSH_DETAIL`).
 Founder gates: entering push credentials. The public 2.0 store release is the founder's; a proof build is not.

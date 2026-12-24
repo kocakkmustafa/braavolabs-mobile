@@ -1,6 +1,6 @@
 import { decodePairing } from "./pairingIntake";
 
-export const PAIRING_SCAN = false;
+export const PAIRING_SCAN = process.env.EXPO_PUBLIC_PAIRING_SCAN === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 type Port = {
   android: boolean;
   permission(): Promise<boolean>;

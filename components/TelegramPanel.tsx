@@ -16,8 +16,8 @@ import {
   telegram, TelegramError, type ChatLink, type JobPlan, type LinkCode, type TelegramFault, type WaitingDecision, type WaitingJob,
 } from "../lib/telegramChannel";
 import { telegramCopy } from "../lib/telegramCopy";
+import { spokenText } from "../lib/exactText";
 import { useTheme } from "../lib/useTheme";
-import { visible } from "../lib/visibleText";
 import { useApprovalPhone } from "./ApprovalPhone";
 import { ApprovalPhonePanel } from "./ApprovalPhonePanel";
 import { Button } from "./Button";
@@ -33,8 +33,6 @@ const watchers = new Set<() => void>();
 const setOutcome = (next: Outcome | null) => { lastOutcome = next; watchers.forEach(fn => fn()); };
 const watchOutcome = (fn: () => void) => { watchers.add(fn); return () => { watchers.delete(fn); }; };
 const readOutcome = () => lastOutcome;
-
-const shownText = (message: string) => visible(message).map(piece => piece.text).join("");
 
 /**
  * AJS-10: link a Telegram chat, and answer here what was asked for there. Seeing and ending the
@@ -261,7 +259,7 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
               <ExactText text={job.message} />
               {shown?.job.updateId !== job.updateId
                 ? <Button variant="ghost" disabled={busy} onPress={() => void plan(job)}
-                  accessibilityLabel={`${telegramCopy("review")}: ${Array.from(shownText(job.message)).slice(0, 80).join("")}`}>{telegramCopy("review")}</Button>
+                  accessibilityLabel={`${telegramCopy("review")}: ${spokenText(job.message, t)}`}>{telegramCopy("review")}</Button>
                 : !shown.plan ? <Text style={muted}>{telegramCopy("notJob")}</Text>
                   : <Plan plan={shown.plan} busy={busy} confirm={() => confirm(phone, job, shown.plan!)} cancel={() => setShown(null)} />}
             </GlassCard>
@@ -292,15 +290,15 @@ function Plan({ plan, busy, confirm, cancel }: { plan: JobPlan; busy: boolean; c
   const muted = { color: colors.textMuted };
   return (
     <>
-      <ExactText header text={plan.title} style={{ fontWeight: "600" }} />
+      <ExactText header line text={plan.title} style={{ fontWeight: "600" }} />
       <ExactText text={plan.goal} />
       {plan.steps.map((step, i) => (
-        <ExactText key={i} text={`${i + 1}. ${step.title}${step.needsApproval ? ` (${telegramCopy("needsApproval")})` : ""}`} />
+        <ExactText key={i} line text={`${i + 1}. ${step.title}${step.needsApproval ? ` (${telegramCopy("needsApproval")})` : ""}`} />
       ))}
       <Text style={primary}>
         {plan.cost ? telegramCopy("cost", { cost: `${formatCost(plan.cost.low)} – ${formatCost(plan.cost.high)}` }) : telegramCopy("costUnknown")}
       </Text>
-      {plan.warnings.map((warning, i) => <ExactText key={i} text={warning} style={muted} />)}
+      {plan.warnings.map((warning, i) => <ExactText key={i} line text={warning} style={muted} />)}
       {plan.needsApproval && <Text style={{ color: colors.danger }}>{telegramCopy("risky")}</Text>}
       <Button loading={busy} onPress={confirm}>{telegramCopy("confirm")}</Button>
       <Button variant="ghost" disabled={busy} onPress={cancel}>{t("common.cancel")}</Button>

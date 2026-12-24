@@ -1,14 +1,16 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
 import { approvalAccessDenied, useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
 import { api, type Approval, type JobReceipt } from "../../lib/api";
 import {
-  INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, rejectedHistory, normalizeApprovalDetails, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
+  INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, rejectedHistory, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
   type InboxApprovalGroup, type InboxBucket, type InboxRun,
+  contentCut,
+  isGuessed,
 } from "../../lib/inboxModel";
 import {
   ANSWER_MAX_CHARS,
@@ -27,8 +29,12 @@ import {
   type ApprovalCardKind,
   type ApprovalExpiry,
 } from "../../lib/decisionQueue";
+import { RunPlace } from "../../components/RunPlace";
+import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { ExactText } from "../../components/ExactText";
+import { ScrollBox } from "../../components/ScrollBox";
+import { asText, named } from "../../lib/exactText";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
 import { ArtifactPreview } from "../../components/ArtifactPreview";
 import { ARTIFACT_PREVIEW, DECISION_QUEUE_V2, INBOX_OBSERVATIONS } from "../../lib/decisionQueueConfig";
@@ -359,9 +365,11 @@ export default function ApprovalsScreen() {
   };
 
   const decide = (id: string, decision: "APPROVED" | "REJECTED") => {
+    // The dialog names what it asks about: the card can be out of sight behind it.
+    const what = named(asText(allPending.find((row) => row.id === id)?.description) || t("approvals.reasonFallback"));
     Alert.alert(
       decision === "APPROVED" ? t("approvals.approveTitle") : t("approvals.rejectTitle"),
-      decision === "APPROVED" ? t("approvals.approveBody") : t("approvals.rejectBody"),
+      `${decision === "APPROVED" ? t("approvals.approveBody") : t("approvals.rejectBody")}\n\n${what}`,
       [
         { text: t("common.cancel"), style: "cancel" },
         {
@@ -609,6 +617,7 @@ function RunCard({ run, receipt, onReceipt, outcome }: { run: InboxRun; outcome?
         {run.pipeline?.name ?? t("inbox.jobUntitled")}
       </Text>
       {meta ? <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 3, fontFamily: "Inter_400Regular" }}>{meta}</Text> : null}
+      <RunPlace run={run} />
       <View style={{ flexDirection: "row", marginTop: 10 }}>
         <Pressable
           cssInterop={false}
@@ -741,7 +750,7 @@ function ApprovalCard({
     );
   }
   // Pick a contextual icon by reason keyword.
-  const reason = approval.description ?? t("approvals.reasonFallback");
+  const reason = asText(approval.description) || t("approvals.reasonFallback");
   const icon =
     /email|mail/i.test(reason)
       ? "mail"
@@ -751,7 +760,7 @@ function ApprovalCard({
       ? "shopping_cart"
       : "verified_user";
 
-  const company = approval.run?.pipeline?.company?.name ?? "";
+  const company = asText(approval.run?.pipeline?.company?.name);
   const amount = approvalAmount(approval);
 
   return (
@@ -774,6 +783,7 @@ function ApprovalCard({
         ) : null}
         {/* WHAT — white, 14px medium */}
         <ExactText
+          emoji
           text={reason}
           style={{
             fontSize: 14,
@@ -785,6 +795,7 @@ function ApprovalCard({
         />
 
         {/* WHY — agent/context + time, text-mid 12px */}
+        {company ? <ExactText line text={company} style={{ fontSize: 12, color: colors.textSecondary, marginTop: 3, fontFamily: "Inter_400Regular", lineHeight: 17 }} /> : null}
         <Text
           style={{
             fontSize: 12,
@@ -794,7 +805,6 @@ function ApprovalCard({
             lineHeight: 17,
           }}
         >
-          {company ? `${company} · ` : ""}
           {timeAgo(approval.createdAt)}
         </Text>
 
@@ -826,6 +836,12 @@ function ApprovalCard({
               overflow: "hidden",
             }}
           >
+            {/* Only the latest draft of the workspace: said first, so that it is not read as what is approved. */}
+            {isGuessed(approval.artifact) ? (
+              <Text style={{ paddingHorizontal: 11, paddingTop: 9, fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>
+                {t("approvals.artifactGuessed")}
+              </Text>
+            ) : null}
             {/* Header row: kind + AI-generated label */}
             <View
               style={{
@@ -875,6 +891,8 @@ function ApprovalCard({
             {/* Subject / title */}
             {approval.artifact.title ? (
               <ExactText
+                line
+                prose
                 text={approval.artifact.title}
                 style={{
                   fontSize: 13,
@@ -888,12 +906,9 @@ function ApprovalCard({
             ) : null}
 
             {/* Body — scrollable, capped height */}
-            <ScrollView
-              style={{ maxHeight: 180 }}
-              nestedScrollEnabled
-              contentContainerStyle={{ paddingHorizontal: 11, paddingVertical: 9 }}
-            >
+            <ScrollBox maxHeight={180}>
               <ExactText
+                prose
                 text={approval.artifact.body}
                 style={{
                   fontSize: 12,
@@ -902,12 +917,12 @@ function ApprovalCard({
                   fontFamily: "Inter_400Regular",
                 }}
               />
-            </ScrollView>
+            </ScrollBox>
           </View>
         ) : null}
 
         {/* DETAILS (BRA-UX-MOB-01) — risk / yetki / veri / geri alınabilirlik; kaynak yoksa "Bilinmiyor". */}
-        <ApprovalDetailsBlock approval={approval} />
+        <ApprovalDetailsBlock approval={approval} full />
 
         {/* CONSEQUENCES (BRA-241 / MOB-08, DECISION_QUEUE_V2): what approve and reject will do, before the choice. */}
         {DECISION_QUEUE_V2 && showActions && kind === "decide" && !expired && approval.status === "PENDING" ? (
@@ -1001,8 +1016,12 @@ function ApprovalCard({
 
         {/* ACTIONS — Approve is the single primary button; Deny is secondary. */}
         {showActions && kind === "decide" && !expired && !externalView && (
+          <View style={{ gap: 8 }}>
+          {contentCut(approval) ? (
+            <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t("approvals.artifactCut")}</Text>
+          ) : null}
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button
+            {contentCut(approval) ? null : <Button
               variant="primary"
               onPress={() => onDecide?.("APPROVED")}
               disabled={disabled}
@@ -1011,7 +1030,7 @@ function ApprovalCard({
               fullWidth
             >
               {t("approvals.approve")}
-            </Button>
+            </Button>}
             <Button
               variant="ghost"
               onPress={() => onDecide?.("REJECTED")}
@@ -1022,6 +1041,7 @@ function ApprovalCard({
             >
               {t("approvals.deny")}
             </Button>
+          </View>
           </View>
         )}
 
@@ -1040,51 +1060,6 @@ function ApprovalCard({
           </View>
         )}
       </View>
-    </View>
-  );
-}
-
-/** Onay ayrıntıları: dört satır; eksik/bilinmeyen değer "Bilinmiyor" (asla boş ya da uydurma). */
-function ApprovalDetailsBlock({ approval }: { approval: Approval }) {
-  const { colors } = useTheme();
-  const t = useT();
-  const d = normalizeApprovalDetails(approval.details);
-  // Büyük yazı ölçeğinde etiket ve değer alt alta (etiket kelime ortasından kırılmasın).
-  const stacked = useWindowDimensions().fontScale > 1.3;
-  const unknown = t("approvals.details.unknown");
-  const rows: Array<[string, string, boolean]> = [
-    [t("approvals.details.risk"), d.risk ? t(`approvals.details.risk.${d.risk}`) : unknown, d.risk === null],
-    [t("approvals.details.permissions"), d.permissions ? d.permissions.join(", ") : unknown, d.permissions === null],
-    [t("approvals.details.dataTransfer"), d.dataTransfer ? d.dataTransfer.join(", ") : unknown, d.dataTransfer === null],
-    [
-      t("approvals.details.reversible"),
-      d.reversible === null ? unknown : d.reversible ? t("approvals.details.yes") : t("approvals.details.no"),
-      d.reversible === null,
-    ],
-  ];
-  return (
-    <View style={{ marginTop: 10, gap: 4 }}>
-      {rows.map(([label, value, isUnknown]) => (
-        <View
-          key={label}
-          accessible
-          accessibilityLabel={`${label}: ${value}`}
-          style={{ flexDirection: stacked ? "column" : "row", gap: stacked ? 0 : 8 }}
-        >
-          <Text style={{ fontSize: 11, color: colors.textFaint, fontFamily: "Inter_400Regular", ...(stacked ? {} : { width: 92 }) }}>{label}</Text>
-          <Text
-            style={{
-              ...(stacked ? {} : { flex: 1 }),
-              fontSize: 12,
-              lineHeight: 17,
-              color: isUnknown ? colors.textFaint : colors.textSecondary,
-              fontFamily: "Inter_400Regular",
-            }}
-          >
-            {value}
-          </Text>
-        </View>
-      ))}
     </View>
   );
 }

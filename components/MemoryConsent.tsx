@@ -6,6 +6,7 @@ import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import type { MemoryChoice, MemoryCompany, MemoryReview } from "../lib/memoryConsent";
 import { Button } from "./Button";
+import { ExactText } from "./ExactText";
 
 export const MemoryReviewContext = createContext<MemoryReview | null>(null);
 
@@ -71,8 +72,8 @@ export function MemoryConsent({ company, confirm, onDismiss }: {
   return (
     <View style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 16, gap: 12, marginBottom: 16 }}>
       <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontWeight: "600" }}>{t("memory.scope")}</Text>
-      <Text style={{ color: colors.textSecondary }}>{candidate.companyName} · {candidate.companyId}</Text>
-      <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{candidate.content}</Text>
+      <ExactText line text={`${candidate.companyName} · ${candidate.companyId}`} style={{ color: colors.textSecondary }} />
+      <ExactText text={candidate.content} style={{ fontSize: 16, lineHeight: 24 }} />
       {!confirm && <Text style={{ color: colors.textSecondary }}>{t("memory.localOnly")}</Text>}
       <View accessibilityRole="radiogroup">
         {(["APPROVE", "REJECT"] as const).map(choice => (

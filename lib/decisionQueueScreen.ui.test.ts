@@ -193,7 +193,8 @@ describe("home card, DECISION_QUEUE_V2 on", () => {
   it("a question, an unknown type and an expired request offer no choice, so no consequences", async () => {
     server.rows = [row("a", { type: "INPUT" }), row("b", { type: "FUTURE" }), row("c", { status: "EXPIRED" })];
     await mount();
-    expect(screen.texts()).toContain("Request a");
+    // The whole text, behind the left-to-right sign that every such line is drawn with (lib/bidi.ts).
+    expect(screen.texts()).toContain("‎Request a");
     expect(byId("approval-consequences")).toEqual([]);
   });
 

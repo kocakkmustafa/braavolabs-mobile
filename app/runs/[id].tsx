@@ -47,6 +47,7 @@ import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { ReportOutputRow } from "../../components/ReportOutput";
 import { SavePlaybookSection } from "../../components/SavePlaybookSection";
+import { ExactText } from "../../components/ExactText";
 import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
 import { Button } from "../../components/Button";
@@ -1194,7 +1195,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     {t("runDetail.askUserTitle")}
                   </Text>
                 </View>
-                <Text
+                <ExactText
+                  text={pendingInput.description ?? ""}
                   style={{
                     fontSize: 13,
                     color: colors.textPrimary,
@@ -1202,9 +1204,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     lineHeight: 19,
                     marginBottom: 12,
                   }}
-                >
-                  {pendingInput.description}
-                </Text>
+                />
                 <TextInput
                   key={pendingInput.id}
                   value={answer}

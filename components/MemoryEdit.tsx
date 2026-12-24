@@ -4,6 +4,7 @@ import { changed, type EditView } from "../lib/memoryEdit";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
+import { ExactText } from "./ExactText";
 
 function Draft({ original, editor }: { original: string; editor: Extract<EditView, { stage: "draft" }> }) {
   const [text, setText] = useState(original);
@@ -40,7 +41,7 @@ export function MemoryEdit({ original, editor }: { original: string; editor: Edi
   return (
     <View style={{ gap: 10 }}>
       <Text accessibilityRole="header" style={{ color: colors.textSecondary }}>{t(editor.stage === "confirm" && editor.action === "RESTORE" ? "memory.previous" : "memory.proposed")}</Text>
-      <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{editor.content}</Text>
+      <ExactText text={editor.content} style={{ fontSize: 16, lineHeight: 24 }} />
       {editor.stage === "pending" && <>
         <Button onPress={editor.preview}>{t("memory.reviewEdit")}</Button>
         <Button variant="ghost" onPress={editor.withdraw}>{labels.UNDO}</Button>

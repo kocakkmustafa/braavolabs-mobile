@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
-import { RefreshControl, ScrollView, Text, View } from "react-native";
-import { Redirect, useFocusEffect } from "expo-router";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
 import { GlassCard } from "../../components/GlassCard";
@@ -10,6 +10,7 @@ import {
   type ExternalConnectionRow, type HealthVerdict, type HealthView,
 } from "../../lib/externalAutomation";
 import { externalCopy } from "../../lib/externalAutomationCopy";
+import { controlCopy } from "../../lib/externalControlCopy";
 import { formatDate, useT } from "../../lib/i18n";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useTheme } from "../../lib/useTheme";
@@ -19,7 +20,7 @@ const REFRESH_MS = 60_000;
 const ORDER: Record<HealthVerdict, number> = { LATE: 0, NO_SUCCESS: 1, UNKNOWN: 2, OK: 3 };
 type Shown = { rows: ExternalConnectionRow[]; health: Map<string, HealthView> };
 
-/** MOB-14: are the connected automations still working? Only looks: nothing is started, paused or changed here. */
+/** MOB-14: are the connected automations still working? Only looks; one opens with its history and controls. */
 export default function AutomationsScreen() {
   const generation = useAppStore(s => s.sessionGeneration);
   if (!externalAutomationEnabled()) return <Redirect href="/settings" />;
@@ -29,6 +30,7 @@ export default function AutomationsScreen() {
 function Automations() {
   const { colors } = useTheme();
   const t = useT();
+  const router = useRouter();
   const [shown, setShown] = useState<Shown | "loading" | "error">("loading");
   const [reading, setReading] = useState(false);
   const visit = useRef(0);
@@ -72,7 +74,8 @@ function Automations() {
           const health = shown.health.get(row.id) ?? UNKNOWN_HEALTH;
           return (
             <GlassCard key={row.id} style={{ gap: 4 }}>
-              <View accessible style={{ gap: 4 }}>
+              <Pressable accessibilityRole="button" accessibilityHint={controlCopy("openDetails")} style={{ gap: 4, minHeight: 44 }}
+                onPress={() => router.push({ pathname: "/settings/automation/[id]", params: { id: row.id } })}>
                 <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>{row.label}</Text>
                 <Text style={muted}>{row.platform}</Text>
                 {!row.enabled ? <Text style={muted}>{externalCopy("paused")}</Text> : <>
@@ -83,7 +86,8 @@ function Automations() {
                   {health.basis === "started" ? <Text style={muted}>{externalCopy("started")}</Text> : null}
                   {health.verdict !== "UNKNOWN" && health.pollError ? <Text style={muted}>{externalCopy("pollError")}</Text> : null}
                 </>}
-              </View>
+                <Text style={{ color: colors.textPrimary, textDecorationLine: "underline" }}>{controlCopy("history")}</Text>
+              </Pressable>
             </GlassCard>
           );
         }) : null}
