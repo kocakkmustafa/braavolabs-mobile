@@ -933,6 +933,8 @@ const messages: Record<string, string> = {
   "sealed.match": "Hurufnya cocok",
   "sealed.sign": "Buka sesi pribadi",
   "sealed.noText": "Teks pertanyaan ini belum sampai di ponsel ini. Anda hanya dapat menolaknya.",
+  "sealed.renewed": "Komputer membuat kunci baru. Buka lagi sesi ini untuk melanjutkan.",
+  "sealed.notPrivate": "Sesi ini tidak pribadi: server dapat membacanya.",
   "companion.stopNotSent": "Penghentian tidak terkirim. Buka sesi lalu coba lagi.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Terkirim. Komputer belum menjawab.",

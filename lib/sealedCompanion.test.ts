@@ -7,7 +7,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem
 import type { SessionEvent } from "./companion";
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
 import { eventMac, fingerprint, open, seal, wrapFor, type SealedFrame } from "./relay-sealed-core";
-import { createSealedCompanion, decodeText, encodeText, readableInSealed, type SealedStep, type SealedView } from "./sealedCompanion";
+import { createSealedCompanion, decodeText, encodeText, readableInSealed, sealedSessions, type SealedStep, type SealedView } from "./sealedCompanion";
 import { fakeComputer, identity, pairedPhone, testCrypto as c } from "./sealedCompanion.fixture";
 
 const owner = { userId: "user", tenantId: "tenant", generation: 1 };
@@ -120,8 +120,7 @@ it("remembers the computer for this account only, and refuses another key under 
   f.companion.open();
   await settle();
   expect(f.view().step).toBe("changed");
-  expect([...f.items.keys()]).toEqual([expect.stringMatching(/^bv\.relay\.computers\.[0-9a-f]{32}$/)]);
-  expect([...f.items.values()][0]!.length).toBeLessThan(200); // ten of them fit one secure-storage entry
+  expect([...f.items.keys()]).toEqual([expect.stringMatching(/^bv\.relay\.computer\.[0-9a-f]{32}$/)]);
   const other = createSealedCompanion({ sessionId: f.sessionId, ...owner, tenantId: "other", crypto: c,
     store: { getItem: async k => f.items.get(k) ?? null, setItem: async () => {} }, phone: () => ({ ...f.phone.session, tenantId: "other" }),
     peers: async () => f.computer.peers(), post: async () => {}, onEvents: () => {}, onView: () => {} });
@@ -130,13 +129,13 @@ it("remembers the computer for this account only, and refuses another key under 
   expect(other.view().step).toBe("ask");
 });
 
-it("stops instead of asking again when the stored computers cannot be read", async () => {
+it("refuses instead of asking again when the stored computer is damaged", async () => {
   const f = await setup();
   await f.companion.load();
   await f.companion.allow();
   f.items.set([...f.items.keys()][0]!, "{");
   await f.companion.load();
-  expect(f.view().step).toBe("failed");
+  expect(f.view().step).toBe("changed");
 });
 
 it("never uses an answer that is not this session's computer", async () => {
@@ -195,6 +194,55 @@ it("offers another try after a refused join, without a second signature", async 
   expect(f.phone.signed).toHaveLength(1);
 });
 
+it("one tap is one signature: old keys in the buffer are skipped, and a new key later waits for the owner", async () => {
+  const f = await setup();
+  const rotate = async () => { // a phone that leaves the server's list starts a new epoch
+    const extra = pairedPhone(owner);
+    f.computer.phones.push(extra.key);
+    await f.computer.allow(extra.key);
+    const join = createSealedCompanion({ sessionId: f.sessionId, ...owner, crypto: c, store: { getItem: async () => null, setItem: async () => {} },
+      phone: () => extra.session, peers: async () => f.computer.peers(), post: async frame => f.computer.take(frame as never), onEvents: () => {}, onView: () => {} });
+    closing.push(join);
+    await join.load();
+    join.receive(f.computer.events);
+    await join.allow();
+    await settle();
+    f.computer.phones.pop();
+    await f.computer.host.refresh();
+  };
+  await rotate();
+  await rotate();
+  expect(new Set(f.computer.events.filter(e => e.type === "sealed-key").map(e => e.epoch)).size).toBe(3);
+  await f.poll();
+  await f.companion.load();
+  await f.companion.allow();
+  await settle();
+  expect(f.phone.signed).toHaveLength(1);
+  await f.computer.allow(f.phone.key);
+  await f.poll();
+  expect(f.view().step).toBe("open");
+  await rotate();
+  await f.poll();
+  expect(f.view().step).toBe("renewed");
+  expect(f.phone.signed).toHaveLength(1);
+  await expect(f.companion.steer("old key")).rejects.toThrow();
+  await f.companion.retry();
+  await f.poll();
+  expect(f.view().step).toBe("open");
+  expect(f.phone.signed).toHaveLength(2);
+});
+
+it("remembers sealed sessions per account, the newest forty", async () => {
+  const items = new Map<string, string>();
+  const store = { getItem: async (k: string) => items.get(k) ?? null, setItem: async (k: string, v: string) => { items.set(k, v); } };
+  const mine = sealedSessions(store, owner);
+  for (let i = 0; i < 45; i++) await mine.add("sess_" + i);
+  await mine.add("sess_44");
+  expect([await mine.has("sess_44"), await mine.has("sess_5"), await mine.has("sess_4"), await mine.has("sess_x")]).toEqual([true, true, false, false]);
+  expect(await sealedSessions(store, { ...owner, tenantId: "other" }).has("sess_44")).toBe(false);
+  expect([...items.values()][0]!.length).toBeLessThan(2000);
+});
+
 it("drops readable content of a sealed session", () => {
   const at = { sessionId: "s", seq: 1, ts: "" };
   expect(([{ ...at, type: "status", state: "idle" }, { ...at, type: "approval-request", actionId: "a", kind: "k", dialogText: "d" },
@@ -203,7 +251,7 @@ it("drops readable content of a sealed session", () => {
 });
 
 it("has every text in every language", () => {
-  const names = ["title", "noPhone", "ask", "changed", "ready", "waiting", "announced", "locked", "failed", "computer", "phone", "match", "sign", "noText"];
+  const names = ["title", "noPhone", "ask", "changed", "ready", "waiting", "announced", "locked", "failed", "computer", "phone", "match", "sign", "noText", "renewed", "notPrivate"];
   const titles = new Set<string>();
   for (const locale of SUPPORTED_LOCALES) {
     setLocale(locale, { persist: false });

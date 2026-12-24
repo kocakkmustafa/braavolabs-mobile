@@ -5,6 +5,7 @@
  *
  * No react-native or expo import: storage, randomness and the network come in.
  */
+import { sha256 } from "@noble/hashes/sha2.js";
 import type { PhoneSession } from "./approvalRecipient";
 import { isBaseSessionEvent, sanitizeSessionEvents, type ApprovalRequestEvent, type SessionEvent } from "./companion";
 import { relayKid } from "./relaySigner";
@@ -55,32 +56,38 @@ export function decodeText(bytes: Uint8Array): string {
 export const phoneCrypto = (random: (length: number) => Uint8Array): SealedCrypto =>
   nobleSealedCrypto({ random, encode: encodeText, decode: decodeText });
 
-// ── computers the owner allowed on this phone ───────────────────────────
+// ── what this phone remembers, per account ──────────────────────────────
 
-interface Pin { kid: string; key: string }
-const MAX_PINS = 10; // one secure-storage entry holds about 2 kB
-const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, "0")).join("");
+const digest = (text: string) => [...sha256(encodeText(text)).subarray(0, 16)].map(b => b.toString(16).padStart(2, "0")).join("");
 type Store = { getItem(name: string): Promise<string | null>; setItem(name: string, value: string): Promise<void> };
+type Account = Readonly<{ tenantId: string; userId: string }>;
 
-function computers(c: SealedCrypto, store: Store, tenantId: string, userId: string) {
-  const digest = (text: string) => hex(c.sha256(c.encode(text)).subarray(0, 16));
-  const name = `bv.relay.computers.${digest(`${tenantId}\n${userId}`)}`;
-  const read = async (): Promise<Pin[]> => {
-    const raw = await store.getItem(name);
-    if (raw === null) return [];
-    // Unreadable is not "never seen": the caller stops instead of asking again.
-    const pins = JSON.parse(raw) as unknown;
-    if (!Array.isArray(pins) || !pins.every(p => typeof p?.kid === "string" && typeof p?.key === "string")) throw new Error("pins");
-    return pins as Pin[];
-  };
+/** Computers the owner allowed: one entry each, so none is ever forgotten to make room. */
+function computers(store: Store, { tenantId, userId }: Account) {
+  const name = (host: SealedPeer) => `bv.relay.computer.${digest(`${tenantId}\n${userId}\n${host.kid}`)}`;
   return {
     async known(host: SealedPeer): Promise<"new" | "same" | "changed"> {
-      const pin = (await read()).find(p => p.kid === host.kid);
-      return !pin ? "new" : pin.key === digest(host.publicKey) ? "same" : "changed";
+      const pin = await store.getItem(name(host));
+      return pin === null ? "new" : pin === digest(host.publicKey) ? "same" : "changed";
     },
-    async allow(host: SealedPeer) {
-      const pins = (await read()).filter(p => p.kid !== host.kid);
-      await store.setItem(name, JSON.stringify([...pins, { kid: host.kid, key: digest(host.publicKey) }].slice(-MAX_PINS)));
+    allow: (host: SealedPeer) => store.setItem(name(host), digest(host.publicKey)),
+  };
+}
+
+const MAX_SESSIONS = 40; // one secure-storage entry holds about 2 kB
+/**
+ * Sessions this phone has seen sealed. The server says which sessions are
+ * sealed; once it has said so it cannot take it back and have the owner's
+ * words sent readable.
+ */
+export function sealedSessions(store: Store, { tenantId, userId }: Account) {
+  const name = `bv.relay.sealed.${digest(`${tenantId}\n${userId}`)}`;
+  const read = async () => (await store.getItem(name) ?? "").split(" ").filter(Boolean);
+  return {
+    has: async (sessionId: string) => (await read()).includes(digest(sessionId)),
+    async add(sessionId: string) {
+      const seen = await read(), id = digest(sessionId);
+      if (!seen.includes(id)) await store.setItem(name, [...seen, id].slice(-MAX_SESSIONS).join(" "));
     },
   };
 }
@@ -92,9 +99,13 @@ function computers(c: SealedCrypto, store: Store, tenantId: string, userId: stri
  * computer, the owner compares the letters. `changed`: another key under an
  * allowed computer, never opened. `ready`: allowed before, one tap joins.
  * `announced`: the owner still has to allow this phone on the computer.
+ * `renewed`: the computer made a new key; joining again is the owner's tap.
  */
-export type SealedStep = "loading" | "noPhone" | "ask" | "changed" | "ready" | "waiting" | "announced" | "locked" | "open" | "failed";
+export type SealedStep = "loading" | "noPhone" | "ask" | "changed" | "ready" | "waiting" | "renewed" | "announced" | "locked" | "open" | "failed";
 export type SealedView = Readonly<{ step: SealedStep; computer?: string; phone?: string }>;
+
+/** The offline choice and the re-check before a resend, as for a readable command. */
+export type Sending = { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean };
 
 export interface SealedCompanionOptions {
   sessionId: string;
@@ -104,7 +115,8 @@ export interface SealedCompanionOptions {
   store: Store;
   phone(): PhoneSession | null;
   peers(): Promise<unknown>;
-  post(frame: AnySealedFrame, forceCloud: boolean): Promise<void>;
+  /** `sending`: what the owner's command came with; absent for a key frame, which follows the owner's tap to join. */
+  post(frame: AnySealedFrame, sending?: Sending): Promise<void>;
   onEvents(events: SessionEvent[]): void;
   onView(view: SealedView): void;
 }
@@ -119,13 +131,13 @@ function hostOf(answer: unknown, sessionId: string): SealedPeer {
 
 export function createSealedCompanion(o: SealedCompanionOptions) {
   const { crypto: c } = o;
-  const pins = computers(c, o.store, o.tenantId, o.userId);
+  const pins = computers(o.store, o);
   let view: SealedView = { step: "loading" };
   let host: SealedPeer | null = null;
   let session: { phone: PhoneSession; sealed: SealedPhone; end(): void } | null = null;
   let turn = 0; // a later load, a new phone or closing retires what is still on its way
   let closed = false;
-  let forceCloud = false;
+  let sending: Sending = {};
   // What the relay delivered: a phone that registers later still needs the key frame.
   const frames: unknown[] = [];
   const places = new Map<string, { seq: number; ts: string }>();
@@ -170,7 +182,7 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
     const sealed = new SealedPhone({
       sessionId: o.sessionId, crypto: c, host,
       me: { kid, sign: statement => phone.confirmRelay!(statement, phone.signal) },
-      post: frame => o.post(frame, forceCloud),
+      post: frame => frame.type === "sealed" ? o.post(frame, sending) : o.post(frame),
       onState: state => { if (session?.sealed === sealed) show(state); },
       onEvents: shown => {
         if (session?.sealed !== sealed) return;
@@ -200,7 +212,7 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
     },
     open() { if (view.step === "ready") start(); },
     retry() {
-      if (view.step === "locked" && session) return session.sealed.join();
+      if ((view.step === "locked" || view.step === "renewed" || view.step === "announced") && session) return session.sealed.join();
       return view.step === "failed" ? load() : Promise.resolve();
     },
     /** A page from the relay. Everything that is not sealed is left to the caller. */
@@ -223,16 +235,16 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
     dialog(request: Pick<ApprovalRequestEvent, "actionId" | "kind" | "dialogText">): string | null {
       return view.step === "open" ? session?.sealed.dialog(request) ?? null : null;
     },
-    async steer(message: string, force = false) {
+    async steer(message: string, how: Sending = {}) {
       if (view.step !== "open" || !session) throw new Error("Unavailable");
-      forceCloud = force;
-      try { await session.sealed.steer({ message }); } finally { forceCloud = false; }
+      sending = how;
+      try { await session.sealed.steer({ message }); } finally { sending = {}; }
     },
     /** The sealed half of a Yes; the caller sends the readable one after it. */
-    async approve(actionId: string, force = false) {
+    async approve(actionId: string, how: Sending = {}) {
       if (view.step !== "open" || !session) throw new Error("Unavailable");
-      forceCloud = force;
-      try { await session.sealed.approve(actionId); } finally { forceCloud = false; }
+      sending = how;
+      try { await session.sealed.approve(actionId); } finally { sending = {}; }
     },
     close() {
       closed = true;

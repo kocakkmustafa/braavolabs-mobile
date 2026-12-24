@@ -40,8 +40,9 @@ export const DAEMON_CHAT_LABEL_PREFIX = "Braavo chat";
 /** Server/daemon bound for one steer message (relay MAX_TEXT_LEN). */
 export const MAX_CHAT_MESSAGE_CHARS = 4000;
 
-export function isDaemonChatSession(session: Pick<RelaySession, "label">): boolean {
-  return (session.label ?? "").trimStart().startsWith(DAEMON_CHAT_LABEL_PREFIX);
+export function isDaemonChatSession(session: Pick<RelaySession, "label" | "sealed">): boolean {
+  // A sealed session has no label (ONY-15); one that claims both must not reach the chat, which sends readable text.
+  return session.sealed !== true && (session.label ?? "").trimStart().startsWith(DAEMON_CHAT_LABEL_PREFIX);
 }
 
 /** "Braavo chat · mac-mini" → "mac-mini"; null when the label carries no host. */

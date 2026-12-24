@@ -994,6 +994,8 @@ const EN: Dict = {
   "sealed.match": "The letters match",
   "sealed.sign": "Open private session",
   "sealed.noText": "The text of this question has not arrived on this phone. You can only deny it.",
+  "sealed.renewed": "The computer made a new key. Open the session again to go on.",
+  "sealed.notPrivate": "This session is not private: the server can read it.",
   "companion.stopNotSent": "The Stop was not sent. Open the session and try again.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Sent. The computer has not answered yet.",
@@ -2074,6 +2076,8 @@ const TR: Dict = {
   "sealed.match": "Harfler aynı",
   "sealed.sign": "Özel oturumu aç",
   "sealed.noText": "Bu sorunun metni bu telefona ulaşmadı. Yalnız reddedebilirsin.",
+  "sealed.renewed": "Bilgisayar yeni bir anahtar oluşturdu. Devam etmek için oturumu yeniden aç.",
+  "sealed.notPrivate": "Bu oturum özel değil: sunucu okuyabilir.",
   "companion.stopNotSent": "Durdurma isteği gönderilmedi. Oturumu açıp yeniden deneyin.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Gönderildi. Bilgisayar henüz yanıt vermedi.",
@@ -3154,6 +3158,8 @@ const ES: Dict = {
   "sealed.match": "Las letras coinciden",
   "sealed.sign": "Abrir sesión privada",
   "sealed.noText": "El texto de esta pregunta no ha llegado a este teléfono. Solo puedes rechazarla.",
+  "sealed.renewed": "El equipo creó una clave nueva. Abre la sesión otra vez para continuar.",
+  "sealed.notPrivate": "Esta sesión no es privada: el servidor puede leerla.",
   "companion.stopNotSent": "La detención no se envió. Abre la sesión y vuelve a intentarlo.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Enviado. La computadora aún no ha respondido.",
@@ -4234,6 +4240,8 @@ const DE: Dict = {
   "sealed.match": "Die Zeichen stimmen überein",
   "sealed.sign": "Private Sitzung öffnen",
   "sealed.noText": "Der Text dieser Frage ist auf diesem Telefon nicht angekommen. Sie können nur ablehnen.",
+  "sealed.renewed": "Der Computer hat einen neuen Schlüssel erstellt. Öffnen Sie die Sitzung erneut, um fortzufahren.",
+  "sealed.notPrivate": "Diese Sitzung ist nicht privat: Der Server kann sie lesen.",
   "companion.stopNotSent": "Der Stopp wurde nicht gesendet. Öffne die Sitzung und versuche es erneut.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Gesendet. Der Computer hat noch nicht geantwortet.",
@@ -5314,6 +5322,8 @@ const FR: Dict = {
   "sealed.match": "Les lettres correspondent",
   "sealed.sign": "Ouvrir la session privée",
   "sealed.noText": "Le texte de cette question n'est pas arrivé sur ce téléphone. Vous pouvez seulement refuser.",
+  "sealed.renewed": "L'ordinateur a créé une nouvelle clé. Rouvrez la session pour continuer.",
+  "sealed.notPrivate": "Cette session n'est pas privée : le serveur peut la lire.",
   "companion.stopNotSent": "L'arrêt n'a pas été envoyé. Ouvrez la session et réessayez.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Envoyé. L'ordinateur n'a pas encore répondu.",
@@ -6394,6 +6404,8 @@ const AR: Dict = {
   "sealed.match": "الأحرف متطابقة",
   "sealed.sign": "فتح الجلسة الخاصة",
   "sealed.noText": "لم يصل نص هذا السؤال إلى هذا الهاتف. يمكنك الرفض فقط.",
+  "sealed.renewed": "أنشأ الحاسوب مفتاحًا جديدًا. افتح الجلسة مجددًا للمتابعة.",
+  "sealed.notPrivate": "هذه الجلسة ليست خاصة: يستطيع الخادم قراءتها.",
   "companion.stopNotSent": "لم يُرسل طلب الإيقاف. افتح الجلسة وأعد المحاولة.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "أُرسل. لم يردّ الحاسوب بعد.",

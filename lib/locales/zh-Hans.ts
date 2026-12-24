@@ -933,6 +933,8 @@ const messages: Record<string, string> = {
   "sealed.match": "字符一致",
   "sealed.sign": "打开私密会话",
   "sealed.noText": "此问题的内容尚未到达此手机。您只能拒绝。",
+  "sealed.renewed": "计算机已生成新密钥。请重新打开会话以继续。",
+  "sealed.notPrivate": "此会话不是私密会话：服务器可以读取。",
   "companion.stopNotSent": "停止指令未发送。请打开会话后重试。",
   // MOB-07 command receipts
   "companion.receipt.waiting": "已发送。电脑尚未回复。",

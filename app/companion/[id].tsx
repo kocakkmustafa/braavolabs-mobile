@@ -29,6 +29,7 @@ import {
   sanitizeSessionEvents,
   shouldStopPolling,
   steerCommand,
+  RELAY_MESSAGE_MAX,
   RELAY_RECEIPTS,
   RELAY_RECEIPT_EVENTS,
   relaySignals,
@@ -52,7 +53,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { BrandMascot } from "../../components/BrandMascot";
 import { companionMotion, companionMotionStatus } from "../../lib/brandMotion";
 import { isDaemonChatSession } from "../../lib/relayChat";
-import { createSealedCompanion, phoneCrypto, readableInSealed, SEALED_COMPANION, type SealedCompanion, type SealedView } from "../../lib/sealedCompanion";
+import { createSealedCompanion, phoneCrypto, readableInSealed, SEALED_COMPANION, sealedSessions, type SealedCompanion, type SealedView } from "../../lib/sealedCompanion";
 import { secureStorage } from "../../lib/secureStorage";
 import { getRandomBytes } from "expo-crypto";
 import { useApprovalPhone } from "../../components/ApprovalPhone";
@@ -497,8 +498,11 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       sessionId, tenantId: owner.tenantId!, userId: owner.userId!, crypto: phoneCrypto(getRandomBytes), store: secureStorage,
       phone: () => phoneNow.current,
       peers: async () => api.relaySealedPeers(bearer(), sessionId),
-      post: async (frame, forceCloud) => {
-        const answer = await api.sendRelayCommand(bearer(), sessionId, frame, { canReplayAfterRefresh: mine, ...(forceCloud ? { forceCloud } : {}) });
+      post: async (frame, sending) => {
+        // Joining follows a tap of its own, so it asks about offline mode itself; a command was already asked.
+        const send = (opts: typeof sending) => api.sendRelayCommand(bearer(), sessionId, frame, opts);
+        const joined = sending ? null : await withOfflineFallback(opts => send({ ...opts, canReplayAfterRefresh: mine }));
+        const answer = sending ? await send(sending) : joined?.ran ? joined.result : null;
         if (answer?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
       },
       onView: view => { if (mine() && channel.current) setLink({ view, companion: channel.current }); },
@@ -543,7 +547,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     try {
       // Before the first list answer the surface is unknown: opt in, or the replayed turn is lost.
       const include = [...((metadata ? sendsReceipts(metadata) : RELAY_RECEIPTS) ? RELAY_RECEIPT_EVENTS : []),
-        ...(SEALED_COMPANION && metadata?.sealed !== false ? ["sealed"] : [])];
+        ...(SEALED_COMPANION && (!metadata || metadata.sealed) ? ["sealed"] : [])];
       const result = await api.pollRelayEvents(token, sessionId, afterRef.current, include.length ? { signal, include } : { signal });
       if (!valid()) return;
       // Navigation query strings are never trusted as private metadata.
@@ -556,7 +560,14 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         if (!found) throw new ApiError(404, "Session unavailable");
         status = found.status;
         session = found;
-        setMetadata(found);
+        if (SEALED_COMPANION) {
+          const seen = sealedSessions(secureStorage, { tenantId: owner.tenantId!, userId: owner.userId! });
+          if (found.sealed === true) await seen.add(sessionId);
+          // Sealed once is sealed for good: the server cannot take it back.
+          else if (await seen.has(sessionId)) session = { ...found, sealed: true };
+          if (!valid()) return;
+        }
+        setMetadata(session);
       }
       afterRef.current = nextPollAfter(afterRef.current, result);
       if (sendsReceipts(session)) relaySignals(result.events).forEach(onSignal);
@@ -708,9 +719,12 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         if (!sealed || (command.type !== "steer" && command.type !== "approve")) return readable();
         const companion = channel.current;
         if (!companion) throw new Error("Command no longer available");
-        if (command.type === "steer") return companion.steer(command.message, opts?.forceCloud).then((): Awaited<ReturnType<typeof readable>> => ({ success: true }));
+        const how = { ...opts, canReplayAfterRefresh: maySend };
+        // The server cannot measure a sealed message, and the computer drops a longer one without a word.
+        if (command.type === "steer" && command.message.length > RELAY_MESSAGE_MAX) throw new ApiError(400, "Message too long");
+        if (command.type === "steer") return companion.steer(command.message, how).then((): Awaited<ReturnType<typeof readable>> => ({ success: true }));
         // A Yes has two halves: the computer needs the sealed one, the server records the readable one.
-        return companion.approve(command.actionId, opts?.forceCloud).then(() => {
+        return companion.approve(command.actionId, how).then(() => {
           if (!maySend()) throw new Error("Command no longer available");
           return readable();
         });
@@ -942,6 +956,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       )}
 
       {sealed && link && isLive ? <SealedCompanionCard {...link} /> : null}
+      {SEALED_COMPANION && metadata && !sealed ? <Text style={{ color: colors.textMuted, paddingHorizontal: 16, paddingBottom: 8 }}>{t("sealed.notPrivate")}</Text> : null}
       <Text accessibilityRole="text" style={{ color: colors.textMuted, paddingHorizontal: 16, paddingBottom: 8 }}>{t("companion.historyLimited")}</Text>
       {steerMsg && !controlsFresh ? (
         <Text accessibilityRole="alert" style={receiptTone ? { color: colors[receiptTone], paddingHorizontal: 16 } : undefined}>{steerMsg}</Text>

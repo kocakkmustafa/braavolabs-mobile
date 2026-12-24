@@ -933,6 +933,8 @@ const messages: Record<string, string> = {
   "sealed.match": "Le lettere coincidono",
   "sealed.sign": "Apri sessione privata",
   "sealed.noText": "Il testo di questa domanda non è arrivato su questo telefono. Puoi solo rifiutare.",
+  "sealed.renewed": "Il computer ha creato una nuova chiave. Riapri la sessione per continuare.",
+  "sealed.notPrivate": "Questa sessione non è privata: il server può leggerla.",
   "companion.stopNotSent": "L'arresto non è stato inviato. Apri la sessione e riprova.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Inviato. Il computer non ha ancora risposto.",

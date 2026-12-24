@@ -933,6 +933,8 @@ const messages: Record<string, string> = {
   "sealed.match": "글자가 일치합니다",
   "sealed.sign": "비공개 세션 열기",
   "sealed.noText": "이 질문의 내용이 이 휴대폰에 도착하지 않았습니다. 거부만 할 수 있습니다.",
+  "sealed.renewed": "컴퓨터가 새 키를 만들었습니다. 계속하려면 세션을 다시 여세요.",
+  "sealed.notPrivate": "이 세션은 비공개가 아닙니다. 서버가 읽을 수 있습니다.",
   "companion.stopNotSent": "중지를 보내지 못했습니다. 세션을 열고 다시 시도하세요.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "보냈습니다. 컴퓨터가 아직 응답하지 않았습니다.",

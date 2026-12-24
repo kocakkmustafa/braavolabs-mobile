@@ -933,6 +933,8 @@ const messages: Record<string, string> = {
   "sealed.match": "अक्षर मेल खाते हैं",
   "sealed.sign": "निजी सत्र खोलें",
   "sealed.noText": "इस सवाल का पाठ इस फ़ोन पर नहीं पहुँचा। आप केवल अस्वीकार कर सकते हैं।",
+  "sealed.renewed": "कंप्यूटर ने नई कुंजी बनाई है। जारी रखने के लिए सत्र फिर खोलें।",
+  "sealed.notPrivate": "यह सत्र निजी नहीं है: सर्वर इसे पढ़ सकता है।",
   "companion.stopNotSent": "रोकने का अनुरोध नहीं भेजा गया। सत्र खोलें और फिर कोशिश करें।",
   // MOB-07 command receipts
   "companion.receipt.waiting": "भेज दिया गया। कंप्यूटर ने अभी जवाब नहीं दिया है।",

@@ -933,6 +933,8 @@ const ja: Record<string, string> = {
   "sealed.match": "文字は一致しています",
   "sealed.sign": "非公開セッションを開く",
   "sealed.noText": "この質問の本文がこのスマートフォンに届いていません。拒否だけできます。",
+  "sealed.renewed": "コンピューターが新しい鍵を作成しました。続けるにはセッションをもう一度開いてください。",
+  "sealed.notPrivate": "このセッションは非公開ではありません。サーバーが読むことができます。",
   "companion.stopNotSent": "停止は送信されていません。セッションを開いて、もう一度お試しください。",
   // MOB-07 command receipts
   "companion.receipt.waiting": "送信しました。パソコンからの応答はまだありません。",

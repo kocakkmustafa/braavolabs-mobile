@@ -124,6 +124,9 @@ export type ControlCommand =
   | { type: "reject"; actionId: string }
   | { type: "kill"; commandId?: string };
 
+/** The relay protocol's limit for one message. */
+export const RELAY_MESSAGE_MAX = 4000;
+
 // ─── Relay commands v2 (command receipts) ───────────────────────────────────
 // Build flag, OFF unless exactly "1". Off: no ids are sent and nothing opts in.
 export const RELAY_RECEIPTS = process.env.EXPO_PUBLIC_RELAY_RECEIPTS === "1";

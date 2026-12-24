@@ -124,7 +124,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     useLocalSearchParams: () => ({ id: "fixture-session", surface: "cli", status: "running" }),
     useRouter: () => ({ push, replace: push }), URLSearchParams,
     useNavigation: () => navigation,
-    useSafeAreaInsets: () => ({ bottom: 0 }), getSent: () => sent, isSentHydrated: () => true,
+    useSafeAreaInsets: () => ({ bottom: 0 }), getSent: () => sent, isSentHydrated: () => true, subscribeSent: () => () => {}, hydrateSent: () => {}, requestAnimationFrame: () => 0,
     updateSent: (_id: string, fn: (rows: relayChat.LocalChatEntry[]) => relayChat.LocalChatEntry[]) => { sent = fn(sent); },
     ...panel, Pill: "Pill", SectionTitle: "SectionTitle", POLL_MS: 3000, timeAgo: () => "now", timeUntil: () => null, POLL_IDLE_MS: 2500, POLL_LIVE_MS: 1000, COUNTER_FROM: 3500,
     MicButton: "MicButton", Bubble: "Bubble", IconSend: "IconSend", IconStop: "IconStop",
@@ -1962,6 +1962,46 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
     await f.alert.mock.calls.at(-1)![2].find((b: { style: string }) => b.style === "destructive").onPress();
     expect(computer.acted.at(-1)).toEqual({ type: "kill" });
     stop();
+  });
+
+  it("the server cannot take the seal back, and a too long message is not called sent", async () => {
+    const { f, phone, computer, card, tick, stop } = await sealedScreen();
+    await tick();
+    await (await card()).props.companion.allow();
+    await settle();
+    await computer.allow(phone.key);
+    await tick();
+    f.rerender().find(n => n.type === "CompanionSteerComposer")!.props.onChange("x".repeat(4001));
+    await f.rerender().find(n => n.type === "CompanionSteerComposer")!.props.onSend();
+    expect(computer.acted).toEqual([]);
+    expect(f.rerender().find(n => n.type === "CompanionSteerComposer")!.props.value).toHaveLength(4001);
+    const again = fixture("companion", { sealed: true, phone: phone.session });
+    vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
+    computer.push({ type: "agent-turn", summary: "words of the server" });
+    await again.load();
+    const tree = again.rerender();
+    expect(tree.some(n => n.type === "EventRow")).toBe(false);
+    expect(tree.some(n => n.type === "CompanionSteerComposer")).toBe(false);
+    again.unmount();
+    stop();
+  });
+
+  it("a session never seen sealed is said to be not private; the chat turns a sealed one away", async () => {
+    vault.items.clear();
+    const open = fixture("companion", { sealed: true });
+    vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
+    fetcher.mockResolvedValue(ok({ events: [event(1)], lastSeq: 1, ended: false }));
+    await open.load();
+    const tree = open.rerender();
+    expect(tree.some(n => n.children.includes(t("sealed.notPrivate")))).toBe(true);
+    expect(tree.some(n => n.type === "EventRow")).toBe(true);
+    await sealedCompanion.sealedSessions(vault, { tenantId: "synthetic-tenant", userId: "synthetic-user" }).add("fixture-session");
+    fetcher.mockClear();
+    const chat = fixture("daemon", { sealed: true });
+    await chat.load();
+    expect(chat.push).toHaveBeenCalledExactlyOnceWith("/companion/fixture-session");
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(relayChat.isDaemonChatSession({ label: "Braavo chat · mac", sealed: true })).toBe(false);
   });
 
   it("switched off: nothing opts in, nothing is asked, the feed is as before", async () => {

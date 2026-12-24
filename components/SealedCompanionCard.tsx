@@ -31,7 +31,8 @@ export function SealedCompanionCard({ view, companion }: { view: SealedView; com
       {step === "ask" || step === "announced" ? letters(t("sealed.phone"), phone) : null}
       {step === "ask" ? <View style={{ marginTop: 12 }}><Button variant="primary" onPress={() => { void companion.allow(); }}>{t("sealed.match")}</Button></View> : null}
       {step === "ready" ? <View style={{ marginTop: 12 }}><Button variant="primary" onPress={() => companion.open()}>{t("sealed.sign")}</Button></View> : null}
-      {step === "locked" || step === "failed" ? <View style={{ marginTop: 12 }}><Button variant="ghost" onPress={() => { void companion.retry(); }}>{t("common.retry")}</Button></View> : null}
+      {step === "renewed" ? <View style={{ marginTop: 12 }}><Button variant="primary" onPress={() => { void companion.retry(); }}>{t("sealed.sign")}</Button></View> : null}
+      {step === "locked" || step === "failed" || step === "announced" ? <View style={{ marginTop: 12 }}><Button variant="ghost" onPress={() => { void companion.retry(); }}>{t("common.retry")}</Button></View> : null}
     </View>
   );
 }

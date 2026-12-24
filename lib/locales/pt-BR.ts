@@ -933,6 +933,8 @@ const ptBR: Record<string, string> = {
   "sealed.match": "As letras são iguais",
   "sealed.sign": "Abrir sessão privada",
   "sealed.noText": "O texto desta pergunta não chegou a este celular. Você só pode recusar.",
+  "sealed.renewed": "O computador criou uma nova chave. Abra a sessão de novo para continuar.",
+  "sealed.notPrivate": "Esta sessão não é privada: o servidor consegue lê-la.",
   "companion.stopNotSent": "A parada não foi enviada. Abra a sessão e tente de novo.",
   // MOB-07 command receipts
   "companion.receipt.waiting": "Enviado. O computador ainda não respondeu.",
