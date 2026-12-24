@@ -212,6 +212,7 @@ async function renderDetail(getPipeline: () => Promise<unknown>, mutate: Mutate 
     getAuthSessionSnapshot: () => ({ token: "tok" }), useLayoutEffect: vi.fn(), useMemo: (init: () => unknown) => init(),
     useAppStore: (sel: (s: unknown) => unknown) => sel({ token: "tok", aiConsentAt: null, setConsentSheetVisible: vi.fn() }),
     api: { getPipeline: get, pipelineCostEstimate: vi.fn(async () => null), triggerRun: vi.fn() },
+    useRunCostConsent: () => ({ sheet: { offer: null } }),
     createSequence, detailFailure, detailView, showStaleNotice, getCompanyRunBlockKey,
     ApiError: class extends Error { constructor(public status: number) { super("api"); } },
     withOfflineFallback: vi.fn(), errorMessage: () => "", Haptics: {}, performance, setTimeout: () => 0,

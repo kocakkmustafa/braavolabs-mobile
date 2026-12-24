@@ -15,8 +15,17 @@ the signed action hash covers every character of it. Contract: platform
   alike are not marked.
 - The details below it (the bound effect) leave the review out, because it stands above in full.
 - The app is shown by its name and its identifier; two apps can have one name.
-- `X-Braavo-Shows: computer.input.v1` goes with the review read and with the decision. A version without this
+- `X-Braavo-Shows: computer.input.v1, computer.command.v1` goes with the review read and with the decision. A version without this
   screen does not send it; the server then gives it no review and takes no yes from it. A no is always taken.
 - The text may be private. It is held only while the screen shows it: never stored, logged or put in a push.
 
 The words are in `lib/computerReviewCopy.ts`, in all 14 languages.
+
+## One ssh or docker command (EK2-04, DGR-04, OFF)
+
+The same grant can show one command that the computer runs: `computer.command.v1` with `remote`, `target`
+and `command` (platform `remote-input.ts`). `lib/commandReview.ts` takes only printable ASCII and only a
+command that names the target shown above it. `components/CommandReview.tsx` draws the server, container or
+image and the whole command, left to right in every language. The words are in `lib/commandReviewCopy.ts`.
+The platform has to know this review before an app with it is released: an older platform compares the header
+with `computer.input.v1` alone.

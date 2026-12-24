@@ -90,6 +90,37 @@ final class PhoneKey: NSObject {
         authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
     }
 
+    // EKP-08: a dedicated enrolled-key operation for one ordered review of a workflow step.
+    // No other operation accepts it and it accepts nothing else.
+    // Pattern matches lib/orderedSigner.ts byte for byte.
+    @objc func signOrdered(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
+        guard UIApplication.shared.applicationState == .active, finished, ticket == id, let key, context == nil,
+              input.utf8.count <= 1152 else { result([NSNull()]); return }
+        let prefix = "[\"braavo.signed-approval\",1,\"ES256\",\(scope),\"phone:\(id)\",\"key:\(id)\","
+        guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/"[A-Za-z0-9_:-]{1,200}","[A-Za-z0-9_:-]{1,200}","ordered-review:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}","step:(?:0|[1-9][0-9]{0,3}):(?:0|[1-9][0-9]{0,3})","v1:[a-f0-9]{64}","[a-f0-9]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]/#) != nil else {
+            result([NSNull()]); return
+        }
+        authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
+    }
+
+    // MOB-12: a dedicated enrolled-key operation for braavo.watch-enrollment v1 only: it lets one
+    // Watch key decide for this account. No other operation accepts it and it accepts no decision.
+    // Pattern matches lib/watchEnrollment.ts byte for byte.
+    @objc func signWatch(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
+        // Not in front: nothing was asked, so false, which retires nothing.
+        if ticket == id, UIApplication.shared.applicationState != .active { result([false]); return }
+        guard finished, ticket == id, let key, context == nil,
+              input.utf8.count <= 1152, input.utf8.allSatisfy({ $0 < 128 }),
+              let expires = Double(input.dropLast().suffix(13)) else { result([NSNull()]); return }
+        let now = Date().timeIntervalSince1970 * 1000
+        let prefix = "[\"braavo.watch-enrollment\",1,\"ES256\",\(scope),\"phone:\(id)\",\"key:\(id)\","
+        guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/"watch:[a-f0-9]{32}","wkey:[a-f0-9]{32}","04[0-9a-f]{128}",[1-9][0-9]{3,6},[1-9][0-9]{12}\]/#) != nil,
+              expires > now, expires <= now + 120_000 else {
+            result([NSNull()]); return
+        }
+        authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
+    }
+
     // AJS-08 b: a dedicated enrolled-key operation for braavo.signed-stop v1 only.
     // No other operation accepts it and it accepts no decision.
     // Pattern matches lib/stopSigner.ts byte for byte.
@@ -120,6 +151,17 @@ final class PhoneKey: NSObject {
         guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/[A-Za-z0-9_-]{43}\nsess_[A-Za-z0-9_-]{1,64}\n[1-9][0-9]{0,9}/#) != nil else {
             result([NSNull()]); return
         }
+        authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
+    }
+
+    // EK1-06: a dedicated enrolled-key operation that vouches for the lasting key of this phone.
+    // No other operation accepts that text and it accepts no other (InstallationInput).
+    @objc func signInstallation(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
+        // Not in front: nothing was asked, as for signStop.
+        if ticket == id, UIApplication.shared.applicationState != .active { result([false]); return }
+        guard finished, ticket == id, let key, context == nil,
+              InstallationInput.approval(input, scope: scope, id: id, now: Date().timeIntervalSince1970 * 1000)
+        else { result([NSNull()]); return }
         authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
     }
 

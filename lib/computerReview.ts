@@ -2,11 +2,13 @@
 // effect-review.ts, "Readable review" in execution-grant.md). It is a part of the execution grant, so
 // the signed action hash covers every character of it. It may be private: it is only drawn.
 
+import { parseCommandReview, type CommandReview } from "./commandReview";
 import { APPROVAL_FRAMES } from "./decisionQueueConfig";
 
-/** What this version shows, sent with the review read and the decision. Without its name here the server
- * gives and takes neither. A click is named only by a build that can show its picture. */
-export const SHOWS = { get "X-Braavo-Shows"() { return APPROVAL_FRAMES ? "computer.input.v1, computer.click.v1" : "computer.input.v1"; } };
+/** Every readable review this version shows (EK2-04 added the command), sent with the review read and the
+ * decision. Without its name here the server gives and takes neither. A click is named only by a build that
+ * can show its picture. */
+export const SHOWS = { get "X-Braavo-Shows"() { return `computer.input.v1, computer.command.v1${APPROVAL_FRAMES ? ", computer.click.v1" : ""}`; } };
 
 export type ComputerReview = Readonly<{
   app: string; op: "type" | "key" | "scroll"; value: string; x: number | null; y: number | null;
@@ -39,6 +41,10 @@ export function parseComputerReview(input: unknown): ComputerReview | null {
   return Object.freeze({ app, op: op as ComputerReview["op"], value, x: x as number | null, y: y as number | null,
     target: Object.freeze({ appName, windowId, windowTitle, field: field as { role: string; label: string } | null, ...(behind ? { background: true as const } : {}) }) });
 }
+
+/** What the grant shows: input for an app, or one command. Null: this version cannot show it. */
+export type GrantReview = ComputerReview | CommandReview;
+export const parseGrantReview = (input: unknown): GrantReview | null => parseComputerReview(input) ?? parseCommandReview(input);
 
 /** The grant without its review, for the parser of the effect it binds. */
 export function splitReview(input: unknown): { grant: unknown; review: unknown } {

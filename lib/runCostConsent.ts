@@ -11,7 +11,10 @@
 // - The server decides. A refused start (409/400) never resends on its own: the quote is read again; if the limit moved the person is told and starts again (the new limit is shown on that next start).
 
 export const RUN_COST_QUOTE_VERSION = "run-cost-quote.v1";
-/** How long one approval stays usable on the phone. The server has no expiry; the phone adds one. */
+/**
+ * How long one approval stays usable on the phone, counted on the phone alone: shorter than the 5 minutes the server gives
+ * every quote, and a wrong phone clock cannot block an approval. The server decides about its own `validUntil`.
+ */
 export const APPROVAL_TTL_MS = 120_000;
 
 export type CostStatus = "verified" | "unverified" | "unbounded";
@@ -31,6 +34,17 @@ const DECIMAL = /^\d{1,12}\.\d{6}$/;
 const QUOTE_ID = /^[0-9a-f]{64}$/;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+/** A full ISO time with a zone as epoch ms, else null. Some engines roll "02-30" over to March; that is refused here. */
+function isoTime(v: unknown): number | null {
+  const m = typeof v === "string" ? ISO_TIME.exec(v) : null;
+  if (!m) return null;
+  const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (day.getUTCMonth() !== Number(m[2]) - 1 || day.getUTCDate() !== Number(m[3])) return null;
+  const at = Date.parse(m[0]);
+  return Number.isFinite(at) ? at : null;
+}
+
 /** Strict read of the server reply for `pipelineId`. Anything else is null (fail closed). */
 export function parseQuoteReply(raw: unknown, pipelineId: string): QuoteReply | null {
   if (!isObj(raw) || typeof raw.consentRequired !== "boolean" || !isObj(raw.quote)) return null;
@@ -44,6 +58,7 @@ export function parseQuoteReply(raw: unknown, pipelineId: string): QuoteReply | 
   if (!Array.isArray(q.unverifiedReasons) || q.unverifiedReasons.length > 20 ||
     q.unverifiedReasons.some((r) => typeof r !== "string" || r.length === 0 || r.length > 80)) return null;
   const reasons = q.unverifiedReasons as string[];
+  if (q.validUntil !== undefined && isoTime(q.validUntil) === null) return null;
   // Status and amounts must agree; a verified limit always has a value, nothing else does.
   if (q.status === "verified" && (upper === null || reasons.length !== 0 || budget !== upper)) return null;
   if (q.status !== "verified" && upper !== null) return null;
@@ -110,10 +125,25 @@ export function limitChanged(shown: RunCostQuote, fresh: RunCostQuote | null): "
   return fresh.quoteId === shown.quoteId && fresh.upperBoundUsd === shown.upperBoundUsd ? "same" : "changed";
 }
 
+/** The approval recorded with a run. `amount` null = approved without a verified limit, never an amount or zero. */
+export interface RunApproval { amount: string | null; at: number }
+/** Strict read of `costConsent` on GET /runs/:id. Absent, null or malformed is null: nothing is claimed then. */
+export function readRunApproval(raw: unknown): RunApproval | null {
+  if (!isObj(raw)) return null;
+  const at = isoTime(raw.consentedAt);
+  if (at === null) return null;
+  if (raw.status === "unverified" || raw.status === "unbounded") return { amount: null, at };
+  if (raw.status !== "verified" || typeof raw.upperBoundUsd !== "string" || !DECIMAL.test(raw.upperBoundUsd)) return null;
+  return { amount: formatUsd(raw.upperBoundUsd), at };
+}
+
+/** Starts `run.error`, and stands in a refused retry, when a run's approved limit is no longer enforced. */
+export const isLimitLost = (text: unknown): boolean => typeof text === "string" && text.includes("cost-limit-not-enforced");
+
 export type ReasonKey = "spend-cap-off" | "google" | "deepseek" | "custom" | "local" | "proxy" | "unknownProvider" | "other";
 const REASONS: Record<string, ReasonKey> = {
   "spend-cap-off": "spend-cap-off",
-  "provider-google-thinking-tokens-uncounted": "google",
+  "provider-google-price-unconfirmed": "google",
   "provider-deepseek-output-may-exceed-max-tokens": "deepseek",
   "provider-custom-endpoint-unmetered": "custom",
   "provider-local-remote-base-url": "local",

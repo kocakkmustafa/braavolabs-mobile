@@ -13,12 +13,19 @@ export type PhoneSession = Readonly<{
   confirmDecision?(input: string, signal: AbortSignal): Promise<string>;
   // KOD-07: the enrolled key's dedicated artifact-review.v1 signer.
   confirmArtifact?(input: string, signal: AbortSignal): Promise<string>;
+  // EKP-08: the enrolled key's dedicated signer for one ordered review.
+  confirmOrdered?(input: string, signal: AbortSignal): Promise<string>;
   // AJS-08 b: the enrolled key's dedicated braavo.signed-stop v1 signer.
   confirmStop?(input: string, signal: AbortSignal): Promise<string>;
+  // MOB-12: the enrolled key's dedicated braavo.watch-enrollment v1 signer (iPhone only).
+  confirmWatch?(input: string, signal: AbortSignal): Promise<string>;
   // ONY-15: the enrolled key's dedicated signer for a sealed relay session.
   confirmRelay?(input: string, signal: AbortSignal): Promise<string>;
+  // EK1-06: the enrolled key vouches for the lasting key of this phone.
+  confirmInstallation?(input: string, title: string, signal: AbortSignal): Promise<string>;
   // The public half is there for this phone's own letters (fingerprint).
   credential?: () => Readonly<{ deviceId: string; keyId: string; publicKey?: string }> | null;
+  publicKey?: () => string | null;
   active: () => boolean;
   handle: () => string | null;
 }>;

@@ -24,11 +24,15 @@ import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppSt
 import { computerLocation } from "../../lib/computerLocation";
 import { computerTargetEnabled } from "../../lib/computerTarget";
 import { CodeTaskMachineLine } from "../../components/CodeTaskMachineLine";
+import { RunCostApproval } from "../../components/RunCostApproval";
+import { isLimitLost } from "../../lib/runCostConsent";
+import { runCostCopy } from "../../lib/runCostConsentCopy";
 import { RunHostLine } from "../../components/RunHostLine";
 import { RunExecutorLine } from "../../components/RunExecutorLine";
 import { SpendStopNotice } from "../../components/SpendStopNotice";
 import { RunReceipts } from "../../components/RunReceipts";
 import { receiptsSettling } from "../../lib/receiptCoverage";
+import { OrderedReviewsNotice } from "../../components/OrderedReviews";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
@@ -928,6 +932,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           />
         }
       >
+        {token && run && run.id === id && <OrderedReviewsNotice runId={run.id} />}
         {token && run && run.id === id && <RunChat id={run.id} eligible={answerHere} />}
         {canStop ? (
           <Button
@@ -972,6 +977,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
               <CodeTaskMachineLine run={run} targetId={run.targetComputerId} runId={id} live={hostComputerUntil > Date.now()} />
             ) : null}
             {statusFresh ? <SpendStopNotice run={run} onEnd={canStop ? confirmStop : undefined} /> : null}
+            <RunCostApproval value={run.costConsent} />
             {RUN_LOCATION && fresh && run.status === "RUNNING" && run.executionHost === "server" ? (
               <Text style={{ color: colors.textPrimary, marginBottom: 12 }}>{t("runDetail.onServer")}</Text>
             ) : null}
@@ -1022,7 +1028,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     opacity: 0.9,
                   }}
                 >
-                  {run.error}
+                  {isLimitLost(run.error) ? runCostCopy("limitLost") : run.error}
                 </Text>
 
                 {/* AI explain affordance (D2) — only for FAILED runs */}

@@ -9,10 +9,9 @@
 // result says "unknown" so the user checks on the iPhone. A phone review,
 // signature, pairing handle or receipt is never forwarded and never accepted.
 //
-// OFF: WATCH_ONE_TAP (lib/watchOneTapFlag.ts) and WATCH_DECISIONS are false,
-// both are read on every tap, and nothing calls this. The server issuer,
-// enrolled Watch key and committed record need shared schema (MOB-12 request);
-// the Watch UI (native/watch-status) keeps the phone-only hint until then.
+// OFF: WATCH_ONE_TAP (lib/watchOneTapFlag.ts) and WATCH_DECISIONS are false and
+// both are read on every tap. lib/watchLink.ts is the one caller; without it the
+// Watch (native/watch-status) keeps the phone-only hint.
 import {
   WATCH_DECISIONS,
   committedWatchDecision,

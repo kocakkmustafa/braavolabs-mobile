@@ -1,4 +1,4 @@
-import { I18nManager, Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
 import { useTheme } from "../lib/useTheme";
@@ -101,7 +101,7 @@ export function MoreRow({
             </Text>
           )}
         </View>
-        <Icon name={I18nManager.isRTL ? "chevron_left" : "chevron_right"} size={20} color={colors.textFaint} />
+        <Icon name="chevron_right" size={20} color={colors.textFaint} />
       </View>
     </Pressable>
   );

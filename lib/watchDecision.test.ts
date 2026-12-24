@@ -56,7 +56,8 @@ describe("MOB-12 Watch decision contract", () => {
       "maxWindowMs: Int64 = " + WATCH_GRANT_MAX_MS.toLocaleString("en").replace(",", "_"),
     );
     expect(swift).toContain("bytes.count <= 1024");
-    expect(swift.match(/wholeMatch\(of:/g)).toHaveLength(4);
+    // Four for a decision, two for the iPhone ids of a possession text.
+    expect(swift.match(/wholeMatch\(of:/g)).toHaveLength(6);
     expect(swift).not.toContain("firstMatch");
   });
 

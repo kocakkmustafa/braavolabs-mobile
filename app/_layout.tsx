@@ -26,6 +26,7 @@ import { initI18n, t } from "../lib/i18n";
 import { BackgroundShield } from "../components/BackgroundShield";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { FindingBanner } from "../components/FindingBanner";
+import "../components/PhoneInstallation";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 // Once at cold start, before any route can start a share. Never on foreground.
@@ -289,6 +290,14 @@ function RootStack() {
       />
       <Stack.Screen
         name="risks/index"
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
+      />
+      <Stack.Screen
+        name="reviews/index"
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
+      />
+      <Stack.Screen
+        name="reviews/[runId]"
         options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen

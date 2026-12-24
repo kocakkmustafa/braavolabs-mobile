@@ -13,6 +13,8 @@ const allowed: [string, string][] = [
   ["DELETE", "/users/me"], ["PATCH", "/companies/c1"],
   ["DELETE", "/companies/c1"], ["POST", "/billing/iap/verify"],
   ["POST", "/auth/pairing-session"], ["POST", "/telegram/v1/link"], ["DELETE", "/telegram/v1/link"], ["POST", "/telegram/v1/pending"],
+  ["POST", "/media/phone-installations"], ["DELETE", "/media/phone-installations/i1"],
+  ["POST", "/media/caller-grants"], ["DELETE", "/media/caller-grants/g1"],
 ];
 const reads = [
   "/users/me", "/dashboard/health", "/dashboard/usage", "/dashboard/finance",

@@ -17,6 +17,7 @@ const SERVER_RUN_PATTERNS: RegExp[] = [
   /^\/pipelines\/[^/]+\/run-on-computer$/, // runOnComputer (POST)
   /^\/runs\/[^/]+\/steer$/, //           steerRun       (POST)
   /^\/approvals\/[^/]+\/decide$/, //     decideApproval (POST) — ask_user answer + SPEND
+  /^\/pipelines\/ordered-reviews\/[^/]+\/decide$/, // a signature that may start the step (EKP-08)
   /^\/drafts\/[^/]+\/approve$/, //       approveDraft   (POST)
   // sendRelayCommand (POST) — Companion channel (Slice 3): steer/approve/
   // reject/kill a session running on the user's OWN desktop/CLI over the
@@ -107,6 +108,9 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
   if (m === "PATCH" && /^\/companies\/[^\s/?#\\%]+\/(budget|agents\/[^\s/?#\\%]+)$/.test(p)) return "infra";
   // EKP-03: adding or removing one's own provider key generates nothing. This route and these methods only.
   if ((m === "PUT" || m === "DELETE") && /^\/member-provider-keys\/[A-Za-z0-9_-]+\/[A-Z]+$/.test(p)) return "infra";
+  // EK1-06: this phone's own proof and the models an app may use. They generate nothing. These routes and methods only.
+  if (m === "POST" && (p === "/media/phone-installations" || p === "/media/caller-grants")) return "infra";
+  if (m === "DELETE" && /^\/media\/(phone-installations|caller-grants)\/[A-Za-z0-9_-]+$/.test(p)) return "infra";
   // Existing API contract: GET/HEAD are reads. Known AI paths above still win.
   return m === "GET" || m === "HEAD" ? "infra" : "unknown-write";
 }
