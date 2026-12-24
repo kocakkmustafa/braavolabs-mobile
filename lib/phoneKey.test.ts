@@ -122,11 +122,50 @@ it("denies Stop signing when the native module lacks the dedicated operation", a
   expect(f.native.sign).toHaveBeenCalledTimes(2);
 });
 
+it("signs an ordered review only through its own native operation, and names what is asked", async () => {
+  let enrolled = false;
+  const f = setup(() => enrolled);
+  const signOrdered = vi.fn<NonNullable<PhoneBridge["signOrdered"]>>((_id, _input, _title, _cancel, done) => done(raw));
+  const key = await openPhoneKey({ ...f.native, signOrdered }, {
+    userId: "user", tenantId: "tenant", generation: 1, active: () => !f.session.signal.aborted,
+    enrolled: () => enrolled, handle: () => null, signal: f.session.signal,
+  }, ticket, f.life.signal, { proof: "proof", enroll: "enroll", cancel: "cancel", approve: "allow", reject: "refuse" }, f.foreground);
+  await expect(key.confirmOrdered!(review(), f.action.signal)).rejects.toThrow(); // not enrolled
+  await key.signES256(proof, f.action.signal);
+  await key.signES256(enroll, f.action.signal);
+  enrolled = true;
+  for (const bad of [review("INPUT"), review("APPROVED", reviewId), review("APPROVED", "p16_" + reviewId), review().replace("user", "other"), review() + " "])
+    await expect(key.confirmOrdered!(bad, f.action.signal)).rejects.toThrow();
+  await expect(key.confirmDecision!(review(), f.action.signal)).rejects.toThrow();
+  await expect(key.confirmArtifact!(review(), f.action.signal)).rejects.toThrow();
+  expect(signOrdered).not.toHaveBeenCalled();
+  expect(await key.confirmOrdered!(review(), f.action.signal)).toBe(raw);
+  expect(await key.confirmOrdered!(review("REJECTED"), f.action.signal)).toBe(raw);
+  expect(signOrdered.mock.calls.map(call => call.slice(0, 4))).toEqual([[ticket, review(), "allow", "cancel"], [ticket, review("REJECTED"), "refuse", "cancel"]]);
+  expect(f.native.sign).toHaveBeenCalledTimes(2);
+});
+
+it("denies an ordered review when the native module lacks the dedicated operation", async () => {
+  let enrolled = false;
+  const f = setup(() => enrolled);
+  const key = await f.open();
+  await key.signES256(proof, f.action.signal);
+  await key.signES256(enroll, f.action.signal);
+  enrolled = true;
+  await expect(key.confirmOrdered!(review(), f.action.signal)).rejects.toThrow();
+  expect(f.native.sign).toHaveBeenCalledTimes(2);
+});
+
+const reviewId = "403e6e5c-9ad6-46e2-b643-6f244f89bb32";
+const review = (decision = "APPROVED", approval = "ordered-review:" + reviewId) => JSON.stringify(["braavo.signed-approval", 1, "ES256", "tenant", "user", ...binding,
+  "origin", "run", approval, "step:0:0", "v1:" + digest, reviewId.replace(/-/g, ""), 1797590000000, decision]);
+
 it("signs the agreement of a sealed relay session only through its own native operation", async () => {
   let enrolled = false;
   const f = setup(() => enrolled);
   const signRelay = vi.fn<NonNullable<PhoneBridge["signRelay"]>>((_id, _input, _title, _cancel, done) => done(raw));
-  const key = await openPhoneKey({ ...f.native, signRelay }, {
+  const signOrdered = vi.fn<NonNullable<PhoneBridge["signOrdered"]>>((_id, _input, _title, _cancel, done) => done(raw));
+  const key = await openPhoneKey({ ...f.native, signRelay, signOrdered }, {
     userId: "user", tenantId: "tenant", generation: 1, active: () => !f.session.signal.aborted,
     enrolled: () => enrolled, handle: () => null, signal: f.session.signal,
   }, ticket, f.life.signal, { proof: "proof", enroll: "enroll", cancel: "cancel", stop: "stop", relay: "open title" }, f.foreground);
@@ -136,8 +175,10 @@ it("signs the agreement of a sealed relay session only through its own native op
   await key.signES256(enroll, f.action.signal);
   enrolled = true;
   for (const bad of [good + "\n", good.replace(ticket, "d".repeat(32)), enroll]) await expect(key.confirmRelay!(bad, f.action.signal)).rejects.toThrow();
-  for (const other of [key.confirmStop!, key.confirmDecision!, key.confirmArtifact!]) await expect(other(good, f.action.signal)).rejects.toThrow();
+  for (const other of [key.confirmStop!, key.confirmDecision!, key.confirmArtifact!, key.confirmOrdered!]) await expect(other(good, f.action.signal)).rejects.toThrow();
+  await expect(key.confirmRelay!(review(), f.action.signal)).rejects.toThrow();
   expect(signRelay).not.toHaveBeenCalled();
+  expect(signOrdered).not.toHaveBeenCalled();
   expect(await key.confirmRelay!(good, f.action.signal)).toBe(raw);
   expect(signRelay).toHaveBeenCalledExactlyOnceWith(ticket, good, "open title", "cancel", expect.any(Function));
   expect(f.native.sign).toHaveBeenCalledTimes(2);

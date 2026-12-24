@@ -131,6 +131,11 @@ public final class PhoneKeyPackage implements ReactPackage {
             authorize(ticket, input, title, cancel, result, null, () -> finished && ArtifactInput.valid(input, scope, id));
         }
 
+        // EKP-08: one ordered review of a workflow step only, through OrderedInput.
+        @ReactMethod public synchronized void signOrdered(String ticket, String input, String title, String cancel, Callback result) {
+            authorize(ticket, input, title, cancel, result, null, () -> finished && OrderedInput.valid(input, scope, id));
+        }
+
         @ReactMethod public synchronized void sign(String ticket, String input, String title, String cancel, Callback result) {
             authorize(ticket, input, title, cancel, result, null, () -> consume(input));
         }

@@ -14,6 +14,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
   let enrolled = false;
   let signer: ProvisionedPhone["confirmDecision"];
   let artifactSigner: ProvisionedPhone["confirmArtifact"];
+  let orderedSigner: ProvisionedPhone["confirmOrdered"];
   let stopSigner: ProvisionedPhone["confirmStop"];
   let watchSigner: ProvisionedPhone["confirmWatch"];
   let relaySigner: ProvisionedPhone["confirmRelay"];
@@ -45,7 +46,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
     };
     function close() {
       if (signal.aborted) return;
-      signer = artifactSigner = stopSigner = watchSigner = relaySigner = undefined;
+      signer = artifactSigner = orderedSigner = stopSigner = watchSigner = relaySigner = undefined;
       secret = null;
       credential = null;
       pairing = enrolled = false;
@@ -88,6 +89,14 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
         async confirmArtifact(input: string, request: AbortSignal) {
           if (!valid() || !enrolled || !artifactSigner) throw Error("Unavailable");
           try { return await artifactSigner(input, request); }
+          catch {
+            if (session?.signal === signal) close();
+            throw Error("Unavailable");
+          }
+        },
+        async confirmOrdered(input: string, request: AbortSignal) {
+          if (!valid() || !enrolled || !orderedSigner) throw Error("Unavailable");
+          try { return await orderedSigner(input, request); }
           catch {
             if (session?.signal === signal) close();
             throw Error("Unavailable");
@@ -136,7 +145,7 @@ export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscri
       pairing = true;
       const binding = Object.freeze({ deviceId: key.deviceId, keyId: key.keyId, publicKey: key.publicKey });
       return enrollmentPort(expected, getOwner(), key, () => {
-        if (session === expected && expected.active()) { signer = key.confirmDecision; artifactSigner = key.confirmArtifact; stopSigner = key.confirmStop; watchSigner = key.confirmWatch; relaySigner = key.confirmRelay; credential = binding; enrolled = true; notify(); }
+        if (session === expected && expected.active()) { signer = key.confirmDecision; artifactSigner = key.confirmArtifact; orderedSigner = key.confirmOrdered; stopSigner = key.confirmStop; watchSigner = key.confirmWatch; relaySigner = key.confirmRelay; credential = binding; enrolled = true; notify(); }
       }, failed => {
         if (session !== expected) return;
         if (failed && expected.active()) failedGeneration = expected.generation;

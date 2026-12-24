@@ -22,7 +22,7 @@ function android(contents, root) {
   const anchor = "PackageList(this).packages.apply {";
   const registration = "add(com.braavolabs.phonekey.PhoneKeyPackage())";
   if (contents.split(anchor).length !== 2) throw new Error("Unknown Android package list");
-  copy(path.join(root, "app/src/main/java/com/braavolabs/phonekey"), ["PhoneKeyPackage.java", "Es256.java", "ArtifactInput.java", "StopInput.java", "RelayInput.java"]);
+  copy(path.join(root, "app/src/main/java/com/braavolabs/phonekey"), ["PhoneKeyPackage.java", "Es256.java", "ArtifactInput.java", "OrderedInput.java", "StopInput.java", "RelayInput.java"]);
   return contents.includes(registration) ? contents : contents.replace(anchor, anchor + "\n          " + registration);
 }
 
