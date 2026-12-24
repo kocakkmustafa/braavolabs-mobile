@@ -32,8 +32,18 @@ describe("G05 single-use pairing intake", () => {
       expect(redirectSystemPath({ path, initial: true })).toBe("/");
       expect(redirectSystemPath({ path, initial: false })).toBeNull();
     }
-    for (const path of ["braavolabs://oauth/github/callback?code=test", "braavolabs://pairing", "/settings", "/chat"]) {
+    for (const path of ["braavolabs://pairing", "/settings", "/chat"]) {
       expect(redirectSystemPath({ path, initial: true })).toBe(path);
+    }
+  });
+
+  it("keeps the GitHub answer out of the router: nowhere while the app runs, the start of the app otherwise", () => {
+    for (const path of ["braavolabs://oauth/github/callback?code=test&state=x", "braavolabs:///oauth/github/callback", "/oauth/github/callback?code=test", "BRAAVOLABS://OAUTH/GITHUB/CALLBACK#x"]) {
+      expect(redirectSystemPath({ path, initial: false })).toBeNull();
+      expect(redirectSystemPath({ path, initial: true })).toBe("/");
+    }
+    for (const path of ["/oauth/github/callbacks", "/oauth/github", "/chat?next=/oauth/github/callback"]) {
+      for (const initial of [true, false]) expect(redirectSystemPath({ path, initial })).toBe(path);
     }
   });
 
