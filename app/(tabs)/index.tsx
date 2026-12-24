@@ -60,7 +60,7 @@ import { phoneMatches } from "../../lib/approvalRecipient";
 import { useApprovalPhone } from "../../components/ApprovalPhone";
 import { Icon } from "../../components/Icon";
 import { initials } from "../../lib/format";
-import { approvalAmount, escapeTexts, normalizeApprovalDetails } from "../../lib/inboxModel";
+import { approvalAmount, escapeTexts, hiddenFields, normalizeApprovalDetails } from "../../lib/inboxModel";
 import {
   approvalActionLabel,
   homeExpiryKey,
@@ -319,7 +319,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   const click = approval.metadata?.toolName === "computer.click.v1";
   const escape = escapeTexts(approval);
   // Approve covers all of the approval. What this card does not draw is read on the full card first.
-  const readFirst = decides && (!whole || !!approval.artifact || signed || click ||
+  const readFirst = decides && (!whole || !!approval.artifact || signed || click || hiddenFields(approval) !== null ||
     !!escape.target || !!escape.agentText || !!normalizeApprovalDetails(approval.details).cut);
   const readText = signed ? (onOpenSigned ? "approvals.signedOpen" : "approvals.signedElsewhere") : click ? "approvals.clickOnly" : "approvals.readAll";
   const openFull = signed ? onOpenSigned : onReadAll;

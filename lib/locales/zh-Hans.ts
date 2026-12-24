@@ -1003,6 +1003,8 @@ const messages: Record<string, string> = {
   "approvals.clickOnly": "这是电脑上的一次点击，无法从此列表批准。如有图片，会显示在详情中。",
   "approvals.scrollMore": "还有更多文字。请在此框内滚动到末尾。",
   "approvals.artifactGuessed": "这只是最近的一份草稿，可能不属于此请求。",
+  "approvals.valuesHidden": "此处未显示以下字段的值：{fields}。",
+  "approvals.artifactCut": "此文本比这里显示的更长，因此无法在此手机上批准。你仍然可以拒绝。",
   "drafts.tags": "标签",
   "drafts.changed": "草稿在向您显示后发生了更改。此次批准未被记录，也没有发送任何内容。请重新阅读草稿。",
   "exact.sign": "不可见字符 {code}",

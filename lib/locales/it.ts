@@ -1003,6 +1003,8 @@ const messages: Record<string, string> = {
   "approvals.clickOnly": "È un clic su un computer. Non può essere approvato da questo elenco. I dettagli ne mostrano l’immagine, se c’è.",
   "approvals.scrollMore": "C’è altro testo. Scorri in questo riquadro fino alla fine.",
   "approvals.artifactGuessed": "È solo una bozza recente. Potrebbe non appartenere a questa richiesta.",
+  "approvals.valuesHidden": "Non mostrati qui: i valori di {fields}.",
+  "approvals.artifactCut": "Questo testo è più lungo di quanto mostrato qui, quindi non può essere approvato su questo telefono. Puoi comunque rifiutarlo.",
   "drafts.tags": "Etichette",
   "drafts.changed": "La bozza è cambiata dopo che ti è stata mostrata. Questa approvazione non è stata registrata e non è stato inviato nulla. Rileggi la bozza.",
   "exact.sign": "carattere invisibile {code}",

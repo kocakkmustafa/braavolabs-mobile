@@ -2,7 +2,7 @@ import { Text, View, useWindowDimensions } from "react-native";
 import type { Approval } from "../lib/api";
 import { spokenText, type ExactOptions } from "../lib/exactText";
 import { useT } from "../lib/i18n";
-import { escapeTexts, normalizeApprovalDetails } from "../lib/inboxModel";
+import { escapeTexts, hiddenFields, normalizeApprovalDetails } from "../lib/inboxModel";
 import { useTheme } from "../lib/useTheme";
 import { ExactText } from "./ExactText";
 
@@ -11,11 +11,12 @@ interface Row { label: string; value: string; unknown?: boolean; dir?: "ltr"; op
 /** Onay ayrıntıları: dört satır; eksik/bilinmeyen değer "Bilinmiyor" (asla boş ya da uydurma).
  * `full`: the card on which the whole approval is read. Nothing is shortened there, and a sandbox escape shows its whole
  * target and the agent's words. Wherever something is left out, the block says so. */
-export function ApprovalDetailsBlock({ approval, full = false }: { approval: Pick<Approval, "details" | "additionalText">; full?: boolean }) {
+export function ApprovalDetailsBlock({ approval, full = false }: { approval: Pick<Approval, "details" | "additionalText" | "artifact">; full?: boolean }) {
   const { colors } = useTheme();
   const t = useT();
   const d = normalizeApprovalDetails(approval.details, full);
   const { target, agentText } = full ? escapeTexts(approval) : { target: null, agentText: null };
+  const hidden = full ? hiddenFields(approval) : null;
   // Büyük yazı ölçeğinde etiket ve değer alt alta (etiket kelime ortasından kırılmasın).
   const stacked = useWindowDimensions().fontScale > 1.3;
   const row = (label: string, value: string | null | undefined): Row =>
@@ -53,6 +54,13 @@ export function ApprovalDetailsBlock({ approval, full = false }: { approval: Pic
           </View>
         </View>
       ))}
+      {hidden ? (
+        <ExactText
+          line
+          text={t("approvals.valuesHidden", { fields: hidden })}
+          style={{ fontSize: 12, lineHeight: 17, color: colors.warning, fontFamily: "Inter_500Medium" }}
+        />
+      ) : null}
       {d.cut ? <Text style={{ fontSize: 12, lineHeight: 17, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t("approvals.details.cut")}</Text> : null}
     </View>
   );

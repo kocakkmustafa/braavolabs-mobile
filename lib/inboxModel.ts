@@ -38,7 +38,37 @@ export interface InboxArtifact {
   body: string;
   /** Only the latest draft of the workspace: nothing ties it to this approval, so it is never shown as its content. */
   guessed?: boolean;
+  /** An older server says only this: content of a "draft" is always the latest draft of the workspace. */
+  source?: "draft" | "action";
+  /** The server sent only the beginning. */
+  cut?: boolean;
+  /** The input fields of the pending action that are shown here. */
+  shows?: string[];
 }
+
+/** Whether the content shown is only a recent draft that nothing ties to the approval. */
+export const isGuessed = (artifact: InboxArtifact): boolean => !!artifact.guessed || artifact.source === "draft";
+
+/** The input fields of the pending action whose values the server keeps to itself, as one line. Null: there are none. */
+export function hiddenFields(a: Pick<Approval, "details" | "artifact">): string | null {
+  if (!isObj(a.details)) return null;
+  const structured = a.details.dataTransferStructured;
+  const raw = isObj(structured) && structured.kind === "input_fields" && Array.isArray(structured.fields) ? structured.fields : [];
+  const named = raw.filter((field): field is string => typeof field === "string" && field.length > 0);
+  const own = a.artifact && !isGuessed(a.artifact) ? a.artifact : null;
+  // An older server does not say which fields it took: the first of each list, as it chooses them.
+  const first = (fields: string[]) => fields.find(field => named.includes(field)) ?? "";
+  const shown = !own ? [] : Array.isArray(own.shows) ? own.shows
+    : [own.title ? first(["subject", "title"]) : "", first(["body", "content", "message", "post", "text", "prompt", "draftBody"])];
+  const hidden = named.filter(field => !shown.includes(field));
+  // A field that is shown but not named was counted with the unnamed ones.
+  const more = typeof a.details.unlistedFields === "number" ? a.details.unlistedFields - shown.filter(field => field && !named.includes(field)).length : 0;
+  if (more > 0) hidden.push("+" + more);
+  return hidden.length ? hidden.join(", ") : null;
+}
+
+/** Nobody approves content of which only the beginning is here. */
+export const contentCut = (a: Pick<Approval, "artifact">): boolean => !!a.artifact && !isGuessed(a.artifact) && !!a.artifact.cut;
 
 export type ApprovalArtifact = InboxArtifact;
 

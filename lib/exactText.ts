@@ -32,12 +32,14 @@ const FLAGS = ["gbeng", "gbsct", "gbwls"].map(name =>
 const isTag = (char: string | undefined) => !!char && char.codePointAt(0)! >= 0xe0000 && char.codePointAt(0)! <= 0xe0fff;
 const isSpace = (char: string | undefined) => char === undefined || /\s/.test(char);
 
-/** The word around `i`, up to the spaces beside it. */
-function wordAt(chars: string[], i: number): string {
+const WORD_CHARS = 100;
+/** Whether the word around `i`, up to the spaces beside it, can be an address. No ordinary word is as long as the limit:
+ * one that is counts as an address, and a long text without spaces is not read again for each of its signs. */
+function inAddress(chars: string[], i: number): boolean {
   let from = i, to = i;
-  while (!isSpace(chars[from - 1])) from--;
-  while (!isSpace(chars[to + 1])) to++;
-  return chars.slice(from, to + 1).join("");
+  while (!isSpace(chars[from - 1])) if (i - --from > WORD_CHARS) return true;
+  while (!isSpace(chars[to + 1])) if (++to - i > WORD_CHARS) return true;
+  return ADDRESS.test(chars.slice(from, to + 1).join(""));
 }
 
 /** Whether the unseen character at `i` is where ordinary writing puts it. */
@@ -46,8 +48,8 @@ function ordinary(chars: string[], i: number): boolean {
   const seen = (char: string) => char !== "" && !/\s/.test(char) && !hidden(char.codePointAt(0)!);
   if (isTag(chars[i])) {
     let from = i, to = i;
-    while (isTag(chars[from - 1])) from--;
-    while (isTag(chars[to + 1])) to++;
+    while (i - from < 8 && isTag(chars[from - 1])) from--;
+    while (to - i < 8 && isTag(chars[to + 1])) to++;
     return chars[from - 1] === "\u{1f3f4}" && FLAGS.includes(chars.slice(from, to + 1).join(""));
   }
   switch (chars[i].codePointAt(0)) {
@@ -57,13 +59,13 @@ function ordinary(chars: string[], i: number): boolean {
       const next = chars.slice(i + 1, i + 12).join("");
       return before === "«" || after === "»" || (DIGIT.test(before) && (DIGIT.test(after) || UNIT.test(next))) ||
         (BEFORE_NUMBER.test(before) && DIGIT.test(after)) ||
-        (/^[;:!?]+(?:$|[\s)\]"'»”’])/.test(next) && !ADDRESS.test(wordAt(chars, i - 1)));
+        (/^[;:!?]+(?:$|[\s)\]"'»”’])/.test(next) && !inAddress(chars, i - 1));
     }
     // The Persian non-joiner: only where it keeps two letters apart that would join.
     case 0x200c: {
       let at = i - 1;
       while (VOWEL_SIGN.test(chars[at] ?? "")) at--;
-      return JOINS.test(chars[at] ?? "") && ARABIC.test(after) && !UNJOINED.test(after) && !ADDRESS.test(wordAt(chars, i));
+      return JOINS.test(chars[at] ?? "") && ARABIC.test(after) && !UNJOINED.test(after) && !inAddress(chars, i);
     }
     // A wide space: one or two at the start of a paragraph, or one in Japanese or Chinese text.
     case 0x3000: {

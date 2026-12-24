@@ -55,6 +55,15 @@ describe("home waiting card: decide types keep Approve / Deny exactly", () => {
   });
 });
 
+describe("home waiting card: input values the server keeps to itself", () => {
+  it("are read about on the full card before the yes", async () => {
+    const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
+    h.row = { ...h.row, type: "SPEND", description: "Pay", details: { dataTransferStructured: { kind: "input_fields", tool: "ad_spend", fields: ["budget"] } } };
+    await h.mount();
+    expect(labels(h).sort()).toEqual(["approvals.openDetails", "dashboard.deny"]);
+  });
+});
+
 describe("home waiting card: a question (INPUT) is answered, never approved", () => {
   it("draws one Answer button; no Approve, no Deny", async () => {
     const h = await mountWith("INPUT");

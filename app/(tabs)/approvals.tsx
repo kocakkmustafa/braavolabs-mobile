@@ -9,6 +9,8 @@ import { api, type Approval, type JobReceipt } from "../../lib/api";
 import {
   INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, rejectedHistory, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
   type InboxApprovalGroup, type InboxBucket, type InboxRun,
+  contentCut,
+  isGuessed,
 } from "../../lib/inboxModel";
 import {
   ANSWER_MAX_CHARS,
@@ -835,7 +837,7 @@ function ApprovalCard({
             }}
           >
             {/* Only the latest draft of the workspace: said first, so that it is not read as what is approved. */}
-            {approval.artifact.guessed ? (
+            {isGuessed(approval.artifact) ? (
               <Text style={{ paddingHorizontal: 11, paddingTop: 9, fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>
                 {t("approvals.artifactGuessed")}
               </Text>
@@ -1014,8 +1016,12 @@ function ApprovalCard({
 
         {/* ACTIONS — Approve is the single primary button; Deny is secondary. */}
         {showActions && kind === "decide" && !expired && !externalView && (
+          <View style={{ gap: 8 }}>
+          {contentCut(approval) ? (
+            <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t("approvals.artifactCut")}</Text>
+          ) : null}
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button
+            {contentCut(approval) ? null : <Button
               variant="primary"
               onPress={() => onDecide?.("APPROVED")}
               disabled={disabled}
@@ -1024,7 +1030,7 @@ function ApprovalCard({
               fullWidth
             >
               {t("approvals.approve")}
-            </Button>
+            </Button>}
             <Button
               variant="ghost"
               onPress={() => onDecide?.("REJECTED")}
@@ -1035,6 +1041,7 @@ function ApprovalCard({
             >
               {t("approvals.deny")}
             </Button>
+          </View>
           </View>
         )}
 
