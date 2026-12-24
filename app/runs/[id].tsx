@@ -25,6 +25,7 @@ import { computerLocation } from "../../lib/computerLocation";
 import { computerTargetEnabled } from "../../lib/computerTarget";
 import { CodeTaskMachineLine } from "../../components/CodeTaskMachineLine";
 import { RunHostLine } from "../../components/RunHostLine";
+import { RunExecutorLine } from "../../components/RunExecutorLine";
 import { SpendStopNotice } from "../../components/SpendStopNotice";
 import { RunReceipts } from "../../components/RunReceipts";
 import { receiptsSettling } from "../../lib/receiptCoverage";
@@ -965,6 +966,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           <>
             {/* MOB-06 b: observed host (absent = unknown) and the spend-stop offers, both only from a fresh server read. */}
             {statusFresh ? <RunHostLine run={run} computerLive={hostComputerUntil > Date.now()} /> : null}
+            <RunExecutorLine run={run} fresh={statusFresh} computerLive={hostComputerUntil > Date.now()} />
             {/* KOD-02: a run started for one computer says whether it was seen there. */}
             {statusFresh && computerTargetEnabled() && typeof run.targetComputerId === "string" ? (
               <CodeTaskMachineLine run={run} targetId={run.targetComputerId} runId={id} live={hostComputerUntil > Date.now()} />
