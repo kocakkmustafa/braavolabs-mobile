@@ -122,6 +122,27 @@ it("denies Stop signing when the native module lacks the dedicated operation", a
   expect(f.native.sign).toHaveBeenCalledTimes(2);
 });
 
+it("signs the agreement of a sealed relay session only through its own native operation", async () => {
+  let enrolled = false;
+  const f = setup(() => enrolled);
+  const signRelay = vi.fn<NonNullable<PhoneBridge["signRelay"]>>((_id, _input, _title, _cancel, done) => done(raw));
+  const key = await openPhoneKey({ ...f.native, signRelay }, {
+    userId: "user", tenantId: "tenant", generation: 1, active: () => !f.session.signal.aborted,
+    enrolled: () => enrolled, handle: () => null, signal: f.session.signal,
+  }, ticket, f.life.signal, { proof: "proof", enroll: "enroll", cancel: "cancel", stop: "stop", relay: "open title" }, f.foreground);
+  const good = `braavo.relay.agreement.v1\ndevice.${binding.join(".")}\n${"A".repeat(43)}\nsess_1\n7`;
+  await expect(key.confirmRelay!(good, f.action.signal)).rejects.toThrow(); // not enrolled
+  await key.signES256(proof, f.action.signal);
+  await key.signES256(enroll, f.action.signal);
+  enrolled = true;
+  for (const bad of [good + "\n", good.replace(ticket, "d".repeat(32)), enroll]) await expect(key.confirmRelay!(bad, f.action.signal)).rejects.toThrow();
+  for (const other of [key.confirmStop!, key.confirmDecision!, key.confirmArtifact!]) await expect(other(good, f.action.signal)).rejects.toThrow();
+  expect(signRelay).not.toHaveBeenCalled();
+  expect(await key.confirmRelay!(good, f.action.signal)).toBe(raw);
+  expect(signRelay).toHaveBeenCalledExactlyOnceWith(ticket, good, "open title", "cancel", expect.any(Function));
+  expect(f.native.sign).toHaveBeenCalledTimes(2);
+});
+
 const ticket = "c".repeat(32);
 const pub = "04" + "ab".repeat(64);
 const digest = "a".repeat(64);

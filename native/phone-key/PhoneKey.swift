@@ -108,6 +108,21 @@ final class PhoneKey: NSObject {
         authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
     }
 
+    // ONY-15: a dedicated enrolled-key operation for the agreement statement of a sealed relay session only.
+    // No other operation accepts it: every other input starts with "[".
+    // Pattern matches lib/relaySigner.ts byte for byte.
+    @objc func signRelay(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
+        // Not in front: nothing was asked, so false, which retires nothing.
+        if ticket == id, UIApplication.shared.applicationState != .active { result([false]); return }
+        guard finished, ticket == id, let key, context == nil,
+              input.utf8.count <= 1152, input.utf8.allSatisfy({ $0 < 128 && $0 != 13 }) else { result([NSNull()]); return }
+        let prefix = "braavo.relay.agreement.v1\ndevice.phone:\(id).key:\(id)\n"
+        guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/[A-Za-z0-9_-]{43}\nsess_[A-Za-z0-9_-]{1,64}\n[1-9][0-9]{0,9}/#) != nil else {
+            result([NSNull()]); return
+        }
+        authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
+    }
+
     private func authorize(_ ticket: String, key: SecureEnclave.P256.Signing.PrivateKey, input: String,
                            title: String, cancel: String, result: @escaping ([Any]) -> Void) {
         let auth = LAContext()
