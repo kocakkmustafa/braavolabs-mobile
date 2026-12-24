@@ -1,4 +1,5 @@
 import { Text, View } from "react-native";
+import { drawnLines } from "../lib/bidi";
 import { useT } from "../lib/i18n";
 import { radii } from "../lib/theme";
 import { useTheme } from "../lib/useTheme";
@@ -13,7 +14,8 @@ export function SealedCompanionCard({ view, companion }: { view: SealedView; com
   const letters = (label: string, value: string | undefined) => value ? (
     <View style={{ marginTop: 10 }}>
       <Text style={{ color: colors.textFaint, fontFamily: "Inter_400Regular", fontSize: 12 }}>{label}</Text>
-      <Text selectable style={{ color: colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 16, letterSpacing: 1 }}>{value}</Text>
+      {/* Not selectable: a copy would carry the drawn direction sign. */}
+      <Text style={{ color: colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 16, letterSpacing: 1 }}>{drawnLines(value)}</Text>
     </View>
   ) : null;
   const alert = step === "changed" || step === "failed" || step === "locked";

@@ -1077,6 +1077,7 @@ const messages: Record<string, string> = {
   "relayChat.notSent": "Non inviato. Tocca per modificarlo e inviarlo di nuovo.",
   "relayChat.sendFailed": "Impossibile inviare",
   "relayChat.stopFailed": "Impossibile interrompere",
+  "relayChat.stopUnknown": "Non si sa se il lavoro sul tuo computer si è fermato. In una versione precedente della riga di comando Braavo, Interrompi non termina una routine. Controlla sul tuo computer.",
   "relayChat.ended": "Questa chat è terminata. Avvia di nuovo il daemon sul tuo computer per continuare.",
   "relayChat.reconnecting": "Connessione persa. Nuovo tentativo…",
   "relayChat.chatBadge": "Chat",

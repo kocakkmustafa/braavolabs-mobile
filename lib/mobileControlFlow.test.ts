@@ -71,11 +71,12 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
 let signIns = 0; // Stop outcomes outlive the run screen, so every run fixture is a sign-in of its own.
-function fixture(screen: keyof typeof screens, opts: { generation?: number; reread?: (runId: string) => void; costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: any[]) => unknown; diagnosis?: boolean; clock?: DateConstructor; receipts?: boolean; sealed?: boolean } = {}) {
+function fixture(screen: keyof typeof screens, opts: { generation?: number; reread?: (runId: string) => void; costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: any[]) => unknown; diagnosis?: boolean; clock?: DateConstructor; sent?: relayChat.LocalChatEntry[]; receipts?: boolean; sealed?: boolean } = {}) {
   if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z", ...(opts.sealed ? { sealed: true } : {}) }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
-  let sent: relayChat.LocalChatEntry[] = [];
+  let sent: relayChat.LocalChatEntry[] = opts.sent ?? [];
+  const firstSent = sent;
   const navigation = {
     isFocused: () => true,
     blur: () => {},
@@ -128,7 +129,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     useNavigation: () => navigation,
     useSafeAreaInsets: () => ({ bottom: 0 }), getSent: () => sent, isSentHydrated: () => true, subscribeSent: () => () => {}, hydrateSent: () => {}, requestAnimationFrame: () => 0,
     updateSent: (_id: string, fn: (rows: relayChat.LocalChatEntry[]) => relayChat.LocalChatEntry[]) => { sent = fn(sent); },
-    ...panel, Pill: "Pill", SectionTitle: "SectionTitle", POLL_MS: 3000, timeAgo: () => "now", timeUntil: () => null, POLL_IDLE_MS: 2500, POLL_LIVE_MS: 1000, COUNTER_FROM: 3500,
+    ...panel, Pill: "Pill", SectionTitle: "SectionTitle", POLL_MS: 3000, timeAgo: () => "now", timeUntil: () => null, POLL_IDLE_MS: 2500, POLL_LIVE_MS: 1000, COUNTER_FROM: 3500, SEND_BEFORE_STOP_MS: 10_000,
     MicButton: "MicButton", Bubble: "Bubble", IconSend: "IconSend", IconStop: "IconStop",
     useAppStore: Object.assign((select: (state: unknown) => unknown) => select(getState()), { getState }),
     getTabDecisions: () => shared, getAuthSessionSnapshot: () => ({ ...session }),
@@ -187,7 +188,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
   return { changeAppState: (state: string) => {
     appState.currentState = state;
     changes.forEach(fn => fn(state));
-  }, rerender, store, shared, push, sent: () => sent, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
+  }, rerender, store, shared, push, sent: () => sent, /** The effect that hands the shared thread to the screen does not run here. */ showSent: () => { state[state.indexOf(firstSent)] = sent; }, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -2439,6 +2440,149 @@ describe("MOB-03 daemon chat recovery", () => {
   });
 });
 
+describe("MOB-07 Stop after /run", () => {
+  const later = (ms: number) => { const at = Date.now() + ms; return class extends Date { static now() { return at; } } as DateConstructor; };
+  const status = (seq: number, state: "running" | "idle") => ({ ...event(seq), type: "status" as const, state });
+  const answer = (seq: number, summary: string) => ({ ...event(seq), type: "agent-turn" as const, summary });
+  const page = (lastSeq: number, ...events: unknown[]) => ({ events, lastSeq, ended: false }) as never;
+  const ran = { id: "u1", text: "/run routine-a", kind: "company" as const, afterSeq: 3, at: Date.now() };
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+  const open = (clock?: DateConstructor, sent = [ran]) => {
+    const f = fixture("daemon", { clock, sent });
+    const read = vi.spyOn(api, "pollRelayEvents");
+    const post = vi.spyOn(api, "sendRelayCommand").mockResolvedValue({ success: true });
+    const button = (name: string) => f.rerender().find(n => n.props.accessibilityLabel === t("relayChat." + name));
+    const says = (key: string) => f.rerender().some(n => n.children.includes(t(key)));
+    return { ...f, read, post, button, says };
+  };
+  beforeEach(() => relayChat.acceptedStops.clear());
+  afterEach(() => relayChat.acceptedStops.clear());
+
+  it("while /run waits: Stop is sent, and the screen does not call it stopped", async () => {
+    const f = open();
+    f.read.mockResolvedValue(page(3));
+    await f.load();
+    f.button("stop")!.props.onPress();
+    await settle();
+    expect(f.post.mock.calls.map(c => c[2])).toEqual([{ type: "kill" }]);
+    expect(f.says("companion.commandRequested")).toBe(true);
+    expect(f.says("relayChat.stopped")).toBe(false);
+  });
+
+  it("while /run waits on a silent computer: Stop is still offered, beside Send", async () => {
+    const f = open(later(relayChat.AWAIT_REPLY_TIMEOUT_MS + 1));
+    f.read.mockResolvedValue(page(3));
+    await f.load();
+    expect(f.says("relayChat.waitingStale")).toBe(true);
+    expect(f.button("send")).toBeDefined();
+    f.button("stop")!.props.onPress();
+    await settle();
+    expect(f.post.mock.calls.map(c => c[2])).toEqual([{ type: "kill" }]);
+  });
+
+  it("while it runs, also after the chat was left and opened again: Stop is there, and the computer's answer ends the wait", async () => {
+    const first = open();
+    first.read.mockResolvedValue(page(4, status(4, "running")));
+    await first.load();
+    first.unmount();
+    const f = open();
+    f.read.mockResolvedValueOnce(page(4, status(4, "running")));
+    await f.load();
+    f.read.mockResolvedValue(page(6, answer(5, "Stopped: Morning brief"), status(6, "idle")));
+    f.button("stop")!.props.onPress();
+    await settle();
+    expect(f.post).toHaveBeenCalledTimes(1);
+    expect(f.says("companion.commandRequested")).toBe(false);
+    expect(f.says("relayChat.stopUnknown")).toBe(false);
+    expect(f.button("stop")).toBeUndefined();
+    expect(f.rerender().filter(n => n.type === "Bubble").at(-1)!.props.bubble).toMatchObject({ text: "Stopped: Morning brief", state: "done" });
+  });
+
+  it("does not overtake a /run that is still being sent", async () => {
+    const f = open(undefined, []);
+    f.read.mockResolvedValue(page(3));
+    await f.load();
+    f.rerender().find(n => n.type === "TextInput")!.props.onChangeText("/run routine-a");
+    let accept!: () => void;
+    f.post.mockReturnValueOnce(new Promise(resolve => { accept = () => resolve({ success: true }); }));
+    f.button("send")!.props.onPress();
+    f.showSent();
+    f.button("stop")!.props.onPress();
+    await settle();
+    expect(f.post).toHaveBeenCalledTimes(1);
+    f.read.mockResolvedValue(page(4, status(4, "running")));
+    await f.load();
+    accept();
+    await settle();
+    expect(f.post.mock.calls.map(c => c[2].type)).toEqual(["steer", "kill"]);
+  });
+
+  it("an answered Stop is forgotten, so an emptied relay history does not turn it into not known", async () => {
+    const f = open();
+    f.read.mockResolvedValue(page(4, status(4, "running")));
+    await f.load();
+    f.button("stop")!.props.onPress();
+    await settle();
+    expect(relayChat.acceptedStops.size).toBe(1);
+    f.read.mockResolvedValue(page(6, answer(5, "Stopped: Morning brief"), status(6, "idle")));
+    await f.load();
+    expect(relayChat.acceptedStops.size).toBe(0);
+  });
+
+  it("already finished: no Stop is offered", async () => {
+    const f = open();
+    f.read.mockResolvedValue(page(6, status(4, "running"), answer(5, "Morning brief: ran"), status(6, "idle")));
+    await f.load();
+    expect(f.button("stop")).toBeUndefined();
+  });
+
+  it("an accepted Stop nobody answers is said to be not known, in plain words, also after reopening", async () => {
+    const first = open();
+    first.read.mockResolvedValue(page(3));
+    await first.load();
+    first.button("stop")!.props.onPress();
+    await settle();
+    first.unmount();
+    // A later "running" is not an answer: an older command line posts it when the routine ends.
+    const f = open(later(relayChat.STOP_ANSWER_TIMEOUT_MS + 1_000));
+    f.read.mockResolvedValueOnce(page(4, status(4, "running")));
+    await f.load();
+    expect(f.says("relayChat.stopUnknown")).toBe(true);
+    expect(f.says("companion.commandRequested")).toBe(false);
+    f.read.mockResolvedValueOnce(page(6, answer(5, "Morning brief: ran"), status(6, "idle")));
+    await f.load();
+    expect(f.says("relayChat.stopUnknown")).toBe(false);
+  });
+
+  it.each([
+    ["lost answer", new ApiError(0, "offline")],
+    ["another member's run", new ApiError(404, "Session not found")],
+  ])("%s: not called stopped or requested", async (_, error) => {
+    const f = open();
+    f.read.mockResolvedValue(page(4, status(4, "running")));
+    await f.load();
+    f.post.mockRejectedValueOnce(error);
+    f.button("stop")!.props.onPress();
+    await settle();
+    expect(f.says("companion.commandUnknown")).toBe(true);
+    expect(f.says("companion.commandRequested")).toBe(false);
+    expect(f.says("relayChat.stopped")).toBe(false);
+    expect(relayChat.acceptedStops.size).toBe(0);
+  });
+
+  it("a Stop of one account is not told to another", async () => {
+    const f = open();
+    f.read.mockResolvedValue(page(4, status(4, "running")));
+    await f.load();
+    f.button("stop")!.props.onPress();
+    await settle();
+    expect([...relayChat.acceptedStops.keys()]).toEqual([protocol.companionScopeKey(f.session, "fixture-session")]);
+    const other = fixture("daemon", { generation: 77, sent: [ran] });
+    await other.load();
+    expect(other.rerender().some(n => n.children.includes(t("companion.commandRequested")))).toBe(false);
+  });
+});
+
 describe("MOB-03 desktop account diagnosis", () => {
   const row = (sessionId: string, surface = "desktop", status = "active") =>
     ({ sessionId, surface, status, label: "private-host", cwd: "/private/folder" });
@@ -2926,7 +3070,7 @@ it("reads settled run details through polling and ignores late account responses
     return f.rerender().filter(n => n.props.selectable && String(n.children).includes("USD"));
   };
   for (const data of [usage, { ...usage, settled: { ...settled, tokens: null } }]) {
-    expect((await poll(data)).map(n => n.children)).toEqual([["USD 0.000017\n• a  USD 0.000017\n    ↳ m  USD 0.000017"]]);
+    expect((await poll(data)).map(n => n.children)).toEqual([["USD\u00a00.000017\n• a  USD\u00a00.000017\n    ↳ m  USD\u00a00.000017"]]);
   }
   for (const bad of [undefined, { ...usage, revision: 2, pending: 0 },
     { ...usage, settled: { ...settled, agents: [agent, agent] } }]) expect(await poll(bad)).toEqual([]);

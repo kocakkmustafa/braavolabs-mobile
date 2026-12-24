@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { I18nManager, Platform, Text, TextInput, View } from "react-native";
 import { announceCommand } from "../lib/announceCommand";
-import { LTR_TEXT } from "../lib/bidi";
 import { computerRows } from "../lib/codeTaskChoice";
 import { codeTaskShown, codeTaskSpoken } from "../lib/codeTaskSpoken";
 import { computerName } from "../lib/computerTarget";
@@ -10,6 +9,7 @@ import type { ComputerTarget, NameProblem } from "../lib/useComputerTarget";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 import { CodeTaskPicker } from "./CodeTaskPicker";
+import { ExactText } from "./ExactText";
 import { Skeleton } from "./Skeleton";
 
 /** KOD-02: on a workflow that runs on a computer, which one, and a name for a computer that has none. Starts nothing. */
@@ -25,7 +25,7 @@ export function ComputerTargetSection({ target, disabled }: { target: ComputerTa
         <View style={{ gap: 6, marginBottom: 12 }}>
           <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 13 }}>{t("codeTask.workTitle")}</Text>
           {/* Whole, never cut: this is what the start agrees to. React Native swaps left and right in a right-to-left layout. */}
-          <Text selectable style={{ ...LTR_TEXT, textAlign: I18nManager.isRTL ? "right" : "left", color: colors.textSecondary, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 12, lineHeight: 18 }}>{work.text}</Text>
+          <ExactText dir="ltr" text={work.text} style={{ textAlign: I18nManager.isRTL ? "right" : "left", color: colors.textSecondary, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 12, lineHeight: 18 }} />
         </View>
       ) : null}
       <CodeTaskPicker computers={computers} choice={choice} onChange={setChoice} disabled={disabled} />

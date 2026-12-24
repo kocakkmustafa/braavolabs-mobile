@@ -37,7 +37,7 @@ const UNTIL = new Date(Date.now() + 3_600_000).toISOString();
 const text = (s: string, o: object = {}) => ({ text: s, length: s.length, cut: false, redacted: false, sha256: "b".repeat(64), ...o });
 const card = (o: object = {}) => ({
   runId: "run1", stepIndex: 1, position: 0, reviewerCount: 2, attempt: 1,
-  step: { name: "Send the offer", agentRole: "writer", config: { tone: "short" } }, agent: { systemPrompt: "Write politely", tools: ["email"], model: "m1" },
+  step: { name: "Send the offer", agentRole: "writer", config: { tone: "short", note: "مرحبا (1)" } }, agent: { systemPrompt: "Write politely", tools: ["email"], model: "m1" },
   companyName: "Acme", inputFrom: ["Research"], input: text("Hello\nworld"), memory: [{ key: "plan", ...text("remember") }],
   models: { mode: null, autoSelection: false, localEngine: false, ownerProviders: [], providers: [{ provider: "P", model: "m1", endpoint: null }] },
   connectors: [{ name: "crm", title: "CRM / sales", description: "Reads contacts", server: "s1", parameters: text("which contact") }], earlierAttempts: [], requester: { userId: "B", name: "Bo" },
@@ -92,7 +92,7 @@ describe("reading", () => {
   it("shows everything the signature covers, cut and hidden values named as such", async () => {
     view = { ...view, input: text("Hello", { length: 9000, cut: true, redacted: true }) };
     await open();
-    for (const part of ["Send the offer", "writer", "Hello", "remember", "Write politely", "email", "crm · s1 · CRM / sales · Reads contacts", "P · m1", '"tone": "short"', "Ada", "Cy", "Bo", "b".repeat(64)])
+    for (const part of ["Send the offer", "writer", "Hello", "remember", "Write politely", "email", "crm · s1 · CRM / sales · Reads contacts", "P · m1", '"tone": "short"', '\u200e  "note": "مرحبا (1)"', "Ada", "Cy", "Bo", "b".repeat(64)])
       expect(shown()).toContain(part);
     expect(shown()).toContain(t("orderedReviews.cut", { shown: 5, total: 9000 }));
     expect(says("redacted")).toBe(true);

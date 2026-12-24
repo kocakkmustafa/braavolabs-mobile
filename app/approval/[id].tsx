@@ -22,6 +22,7 @@ import { phoneMatches, readRecipientTarget, verifyRecipient, type PhoneSession }
 import { api, type Approval } from "../../lib/api";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useDisclosureLink } from "../../lib/useDisclosureLink";
+import { drawnLines } from "../../lib/bidi";
 import { useTheme } from "../../lib/useTheme";
 import { useT } from "../../lib/i18n";
 import { computerReviewCopy } from "../../lib/computerReviewCopy";
@@ -340,12 +341,12 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{executionCopy(inFlight.state === "pending" ? "sending" : "unknown")}</Text>
         ) : change !== null && computer ? <>
           {"command" in computer ? <CommandReview review={computer} /> : <ComputerReview review={computer} />}
-          <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{change}</Text>
+          <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{drawnLines(change)}</Text>
         </> : change !== null && click ? <>
           <ComputerClick click={click} onShown={onPicture} />
-          <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{change}</Text>
+          <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{drawnLines(change)}</Text>
         </> : change !== null ? (
-          <Text style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{change}</Text>
+          <Text style={{ color: colors.textPrimary, writingDirection: "ltr" }}>{drawnLines(change)}</Text>
         ) : typeof result === "string" ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
             {settledControl ? externalCopy(settledControl) : t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}

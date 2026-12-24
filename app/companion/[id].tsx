@@ -57,6 +57,7 @@ import { createSealedCompanion, phoneCrypto, readableInSealed, SEALED_COMPANION,
 import { secureStorage } from "../../lib/secureStorage";
 import { getRandomBytes } from "expo-crypto";
 import { useApprovalPhone } from "../../components/ApprovalPhone";
+import { ExactText } from "../../components/ExactText";
 import { SealedCompanionCard } from "../../components/SealedCompanionCard";
 
 // RN has no EventSource — this screen polls while the session is live,
@@ -158,7 +159,8 @@ function EventRow({
         >
           {t("companion.approvalTitle")}
         </Text>
-        <Text
+        <ExactText
+          text={sealedText === undefined ? event.dialogText : sealedText ?? t("sealed.noText")}
           style={{
             fontSize: 13,
             color: colors.warning,
@@ -166,9 +168,7 @@ function EventRow({
             lineHeight: 20,
             marginBottom: 12,
           }}
-        >
-          {sealedText === undefined ? event.dialogText : sealedText ?? t("sealed.noText")}
-        </Text>
+        />
         {decided ? (
           <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: colors.textFaint }}>
             {t("companion.decisionSent")}

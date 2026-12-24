@@ -31,7 +31,7 @@ export function toFiniteNumber(value: unknown): number {
 export function currency(value: number | string | null | undefined, fractionDigits = 2): string {
   const number = knownNumber(value);
   if (number === null) return "—";
-  return formattedNumber(number, { style: "currency", currency: "USD", minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }, `USD ${number.toFixed(fractionDigits)}`);
+  return formattedNumber(number, { style: "currency", currency: "USD", minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }, `USD\u00a0${number.toFixed(fractionDigits)}`);
 }
 
 /** Two decimals, and more for an amount under one cent: it is never shown as $0.00. */
@@ -40,7 +40,7 @@ export function smallCurrency(value: number | string | null | undefined): string
   if (number === 0 || number >= 0.01) return currency(value, 2);
   // The first two digits that are not zero (0.0042 -> 4 decimals), within what Intl accepts.
   const digits = Math.min(20, Math.ceil(-Math.log10(number)) + 1);
-  return formattedNumber(Number(value), { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: digits }, `USD ${Number(value).toFixed(digits)}`);
+  return formattedNumber(Number(value), { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: digits }, `USD\u00a0${Number(value).toFixed(digits)}`);
 }
 
 /** A plain number in the person's language, at most two decimals. */

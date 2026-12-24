@@ -1077,6 +1077,7 @@ const messages: Record<string, string> = {
   "relayChat.notSent": "전송되지 않았습니다. 탭하여 수정하고 다시 보내세요.",
   "relayChat.sendFailed": "보낼 수 없습니다",
   "relayChat.stopFailed": "중지할 수 없습니다",
+  "relayChat.stopUnknown": "컴퓨터의 작업이 중지되었는지 알 수 없습니다. 이전 버전의 Braavo 명령줄에서는 중지를 눌러도 루틴이 끝나지 않습니다. 컴퓨터에서 확인하세요.",
   "relayChat.ended": "이 채팅이 종료되었습니다. 계속하려면 컴퓨터에서 데몬을 다시 시작하세요.",
   "relayChat.reconnecting": "연결이 끊어졌습니다. 다시 시도하는 중…",
   "relayChat.chatBadge": "채팅",

@@ -14,7 +14,7 @@ function money(x: unknown): x is string {
 }
 function usd(x: string) {
   const padded = x.padStart(7, "0");
-  return "USD " + padded.slice(0, -6) + "." + padded.slice(-6);
+  return "USD\u00a0" + padded.slice(0, -6) + "." + padded.slice(-6);
 }
 
 function models(rows: unknown) {

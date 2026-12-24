@@ -1077,6 +1077,7 @@ const ja: Record<string, string> = {
   "relayChat.notSent": "未送信です。タップして編集し、再送信してください。",
   "relayChat.sendFailed": "送信できませんでした",
   "relayChat.stopFailed": "停止できませんでした",
+  "relayChat.stopUnknown": "コンピューターでの作業が停止したかどうかは分かりません。古いバージョンの Braavo コマンドラインでは、停止してもルーティンは終了しません。コンピューターで確認してください。",
   "relayChat.ended": "このチャットは終了しました。続けるには、コンピューターでデーモンを再起動してください。",
   "relayChat.reconnecting": "接続が切れました。再試行しています…",
   "relayChat.chatBadge": "チャット",
