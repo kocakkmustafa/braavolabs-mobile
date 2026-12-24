@@ -84,7 +84,12 @@ function Automation({ id, generation }: { id: string; generation: number }) {
   // Whichever page is open when the answer comes reads the new state, also when the one that asked was left.
   const seen = useRef(phase.k);
   useEffect(() => {
-    if (phase.k === "done" && seen.current !== "done") void load();
+    if (phase.k === "done" && seen.current !== "done") {
+      // What was read before says nothing any more: no button of the old state behind the card.
+      setFlows("loading");
+      setRuns("loading");
+      void load();
+    }
     seen.current = phase.k;
   }, [phase.k, load]);
 

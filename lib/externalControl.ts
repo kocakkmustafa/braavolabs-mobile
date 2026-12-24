@@ -145,9 +145,9 @@ export function useControl(key: string): ControlPhase {
   const read = () => readControl(key);
   return useSyncExternalStore(watch, read, read);
 }
-/** The person left the page: a question is withdrawn, a request on its way and an unclear answer stay. */
+/** The person left the page: a question is withdrawn; a request on its way and an answer that sends the person to the platform stay. */
 export function leaveControl(key: string): void {
   const phase = readControl(key);
-  if (phase.k === "sending" || (phase.k === "done" && phase.result === "controlUnknown") || phase.k === "idle") return;
+  if (phase.k === "sending" || (phase.k === "done" && (phase.result === "controlUnknown" || phase.result === "controlAlready")) || phase.k === "idle") return;
   writeControl(key, IDLE);
 }
