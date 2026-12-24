@@ -36,12 +36,14 @@ import {
 } from "../../../lib/relayChatStorage";
 import {
   MAX_CHAT_MESSAGE_CHARS,
+  acceptedStops,
   buildDaemonChatView,
   canSendChat,
   canStopChat,
   daemonChatHost,
   isAwaitingStale,
   parseChatInput,
+  stopAnswerState,
   type ChatBubble,
   type LocalChatEntry,
 } from "../../../lib/relayChat";
@@ -339,13 +341,15 @@ function DaemonChatScreen() {
     enabled: Boolean(sessionId) && !ended && !denied,
   });
 
-  // Clock for the "your computer may be offline" hint while awaiting.
+  const stopAnswer = stopAnswerState(acceptedStops.get(stopKey), events, now);
+  const ticking = view.awaitingReply || stopAnswer === "waiting";
+  // Clock for the "your computer may be offline" hint while awaiting, and for a Stop without an answer.
   useEffect(() => {
-    if (!view.awaitingReply) return;
+    if (!ticking) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 5000);
     return () => clearInterval(timer);
-  }, [view.awaitingReply]);
+  }, [ticking]);
 
   const lastBubble = view.bubbles[view.bubbles.length - 1];
   const scrollKey = `${view.bubbles.length}:${lastBubble && lastBubble.kind === "assistant" ? lastBubble.text.length : 0}`;
@@ -442,6 +446,7 @@ function DaemonChatScreen() {
     };
     stopsOnTheWay.add(stopKey);
     stops.current++;
+    const seq = Math.max(afterRef.current, view.lastSeq);
     try {
       const outcome = await withOfflineFallback((opts) => {
         if (!canStop()) throw new Error();
@@ -450,6 +455,10 @@ function DaemonChatScreen() {
       if (outcome.ran && outcome.result?.success !== true) {
         stopLost(t("companion.commandUnknown"));
         return;
+      }
+      if (outcome.ran) {
+        acceptedStops.set(stopKey, { seq, at: Date.now() });
+        if (current()) setNow(Date.now());
       }
       if (outcome.ran && canStop()) {
         setNotice(null);
@@ -504,7 +513,8 @@ function DaemonChatScreen() {
   // Wait for the first poll so a new message is anchored after the real
   // latest seq (see LocalChatEntry.afterSeq).
   const sendDisabled = stopBusy || confirmed === null || !ready || !sendAllowed || trimmedLength === 0;
-  const showStop = confirmed !== null && ready && stopAllowed && !(view.awaitingReply && stale);
+  // Also after a long silence: a /run waiting on a sleeping computer can still be stopped. Send is then offered beside it.
+  const showStop = confirmed !== null && ready && stopAllowed;
 
   if (denied) return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -633,7 +643,14 @@ function DaemonChatScreen() {
           ))
         )}
 
-        {ready && confirmed !== null && view.awaitingReply ? (
+        {ready && !ended && stopAnswer !== "none" ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{ fontFamily: "Inter_400Regular", fontSize: 12, lineHeight: 17, color: stopAnswer === "unknown" ? colors.warning : colors.textFaint }}
+          >
+            {stopAnswer === "unknown" ? t("relayChat.stopUnknown") : t("companion.commandRequested")}
+          </Text>
+        ) : ready && confirmed !== null && view.awaitingReply ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             {!stale ? <StatusDot status="running" size={6} ping /> : null}
             <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12, color: stale ? colors.warning : colors.textFaint }}>
@@ -738,7 +755,8 @@ function DaemonChatScreen() {
               >
                 <IconStop color={colors.danger} />
               </Pressable>
-            ) : (
+            ) : null}
+            {!showStop || stale ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t("relayChat.send")}
@@ -756,7 +774,7 @@ function DaemonChatScreen() {
               >
                 <IconSend color={sendDisabled || tooLong ? colors.textFaint : colors.onPrimary} />
               </Pressable>
-            )}
+            ) : null}
           </View>
         </View>
       ) : null}

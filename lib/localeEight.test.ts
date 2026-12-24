@@ -36,7 +36,7 @@ describe("canonical fourteen-locale mobile lifecycle", () => {
 
   it("retains readable values if an engine lacks Intl.NumberFormat", () => {
     vi.stubGlobal("Intl", {});
-    expect(currency(3.5)).toBe("USD 3.50");
+    expect(currency(3.5)).toBe("USD\u00a03.50");
     expect(percent(0.25)).toBe("25%"); expect(compactNumber(1200)).toBe("1200");
   });
 

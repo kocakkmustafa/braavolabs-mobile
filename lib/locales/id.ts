@@ -1077,6 +1077,7 @@ const messages: Record<string, string> = {
   "relayChat.notSent": "Tidak terkirim. Ketuk untuk mengedit dan mengirim lagi.",
   "relayChat.sendFailed": "Tidak dapat mengirim",
   "relayChat.stopFailed": "Tidak dapat menghentikan",
+  "relayChat.stopUnknown": "Belum diketahui apakah pekerjaan di komputer Anda berhenti. Pada baris perintah Braavo versi lama, Hentikan tidak mengakhiri rutinitas. Periksa di komputer Anda.",
   "relayChat.ended": "Obrolan ini telah berakhir. Jalankan lagi daemon di komputer Anda untuk melanjutkan.",
   "relayChat.reconnecting": "Koneksi terputus. Mencoba lagi…",
   "relayChat.chatBadge": "Obrolan",

@@ -1077,6 +1077,7 @@ const messages: Record<string, string> = {
   "relayChat.notSent": "未发送。轻点即可编辑并重新发送。",
   "relayChat.sendFailed": "无法发送",
   "relayChat.stopFailed": "无法停止",
+  "relayChat.stopUnknown": "尚不清楚您电脑上的工作是否已停止。在旧版 Braavo 命令行中，“停止”不会结束例行任务。请在您的电脑上查看。",
   "relayChat.ended": "此聊天已结束。请在您的电脑上重新启动守护进程以继续。",
   "relayChat.reconnecting": "连接已断开。正在重试…",
   "relayChat.chatBadge": "聊天",

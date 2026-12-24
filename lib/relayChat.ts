@@ -10,7 +10,8 @@
  *   phone → daemon  steer { message }  one user turn (≤ 4000 chars);
  *                                       "/new" and "/model PROVIDER/model" are
  *                                       whole-message commands
- *                   kill               aborts the in-flight turn
+ *                   kill               aborts the in-flight turn and the routines
+ *                                       started with /run in this chat
  *   daemon → phone  status running → output { textB64 }* → agent-turn { summary }
  *                   → status idle      (summary starts with "error:" on failure)
  *
@@ -404,6 +405,29 @@ export function canSendChat(
 /** The stop control is offered while a turn is in flight or being awaited. */
 export function canStopChat(view: Pick<DaemonChatView, "running" | "awaitingReply">, ended: boolean): boolean {
   return !ended && (view.running || view.awaitingReply);
+}
+
+// ─── A Stop the relay accepted (MOB-07) ─────────────────────────────────────
+
+/** The daemon answers a Stop within 10 s ("stopped", "not stopped", "not known yet"); after this the screen says it is not known. */
+export const STOP_ANSWER_TIMEOUT_MS = 20_000;
+
+export interface AcceptedStop { /** Last event seen when Stop was pressed. */ seq: number; at: number }
+
+/**
+ * The last accepted Stop per session (companionScopeKey). Outside the screen on purpose: after leaving and reopening the
+ * chat a Stop without an answer must still be told. The relay taking a Stop is not a stopped routine: an older command
+ * line does not end a routine and says nothing.
+ */
+export const acceptedStops = new Map<string, AcceptedStop>();
+
+/** What the screen says about a Stop: "waiting" and "unknown" until the computer closes a turn or says it is idle. */
+export function stopAnswerState(stop: AcceptedStop | undefined, events: SessionEvent[], now: number): "none" | "waiting" | "unknown" {
+  if (!stop) return "none";
+  const answered = sanitizeSessionEvents(events).some(e =>
+    e.seq > stop.seq && (e.type === "agent-turn" || (e.type === "status" && e.state !== "running")));
+  if (answered) return "none";
+  return now - stop.at >= STOP_ANSWER_TIMEOUT_MS ? "unknown" : "waiting";
 }
 
 // ─── Persisting the phone's sent messages ───────────────────────────────────
