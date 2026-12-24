@@ -54,10 +54,13 @@ import { Button } from "../../components/Button";
 import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { ExactText } from "../../components/ExactText";
-import { brief, spokenText } from "../../lib/exactText";
+import { asText, brief, named, spokenText } from "../../lib/exactText";
+import { APPROVAL_PUSH_DETAIL, bindApprovalTap } from "../../lib/approvalTarget";
+import { phoneMatches } from "../../lib/approvalRecipient";
+import { useApprovalPhone } from "../../components/ApprovalPhone";
 import { Icon } from "../../components/Icon";
 import { initials } from "../../lib/format";
-import { approvalAmount } from "../../lib/inboxModel";
+import { approvalAmount, escapeTexts, normalizeApprovalDetails } from "../../lib/inboxModel";
 import {
   approvalActionLabel,
   homeExpiryKey,
@@ -294,6 +297,8 @@ interface ApprovalCardProps {
   onOpen: () => void;
   /** The Approvals tab, where the whole approval is drawn. */
   onReadAll: () => void;
+  /** A signed review (`p16_`): its own screen, where it is read and signed. Absent when this phone cannot open it. */
+  onOpenSigned?: () => void;
   /** BRA-539: the note to show (server-expired, or "probably expired" from the phone clock, flag on only). */
   expiryKey?: "approvals.expired" | "approvals.expiredProbably" | null;
   /** MOB-14 (flag OFF): a control the server pinned to one review is decided with that review, as on the Approvals tab. */
@@ -301,18 +306,23 @@ interface ApprovalCardProps {
   onExternalSettled?: () => void;
 }
 
-function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, expiryKey = null, externalView = null, onExternalSettled }: ApprovalCardProps) {
+function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, onOpenSigned, expiryKey = null, externalView = null, onExternalSettled }: ApprovalCardProps) {
   const { colors } = useTheme();
   const t = useT();
-  const { text, whole } = brief(approval.description || t("dashboard.approvalRequired"));
+  const { text, whole } = brief(asText(approval.description) || t("dashboard.approvalRequired"));
   const title = whole ? text : `${text}…`;
-  const spoken = spokenText(title, t);
-  const company = approval.run?.pipeline?.company?.name;
+  const spoken = spokenText(title, t, { emoji: true });
+  const company = asText(approval.run?.pipeline?.company?.name);
   const decides = kind === "decide";
-  // Approve covers all of the approval. What this card does not draw is read on the full card first; the two signed kinds are
-  // refused by the plain buttons there too.
-  const readFirst = decides && (!whole || !!approval.artifact || approval.id.startsWith("p16_") ||
-    approval.metadata?.toolName === "computer.click.v1");
+  // A signed review is approved and denied only with this phone's signature, on its own screen.
+  const signed = approval.id.startsWith("p16_");
+  const click = approval.metadata?.toolName === "computer.click.v1";
+  const escape = escapeTexts(approval);
+  // Approve covers all of the approval. What this card does not draw is read on the full card first.
+  const readFirst = decides && (!whole || !!approval.artifact || signed || click ||
+    !!escape.target || !!escape.agentText || !!normalizeApprovalDetails(approval.details).cut);
+  const readText = signed ? (onOpenSigned ? "approvals.signedOpen" : "approvals.signedElsewhere") : click ? "approvals.clickOnly" : "approvals.readAll";
+  const openFull = signed ? onOpenSigned : onReadAll;
   const deny = (
     <Button
       variant="ghost"
@@ -343,6 +353,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, ex
     >
       {/* what */}
       <ExactText
+        emoji
         text={title}
         style={{
           fontFamily: "SpaceGrotesk_700Bold",
@@ -393,11 +404,13 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, ex
       {/* actions */}
       {readFirst ? (
         <View style={{ gap: 8 }}>
-          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>{t("approvals.readAll")}</Text>
-          <Button variant="primary" fullWidth onPress={onReadAll} accessibilityLabel={approvalActionLabel(t("approvals.openDetails"), spoken)}>
-            {t("approvals.openDetails")}
-          </Button>
-          {externalView ? null : deny}
+          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>{t(readText)}</Text>
+          {openFull ? (
+            <Button variant="primary" fullWidth onPress={openFull} accessibilityLabel={approvalActionLabel(t("approvals.openDetails"), spoken)}>
+              {t("approvals.openDetails")}
+            </Button>
+          ) : null}
+          {externalView || signed ? null : deny}
         </View>
       ) : decides && externalView ? (
         <ExternalAutomationPanel view={externalView} onSettled={() => onExternalSettled?.()} />
@@ -615,6 +628,9 @@ export default function DashboardScreen() {
   // or slower dashboard requests finish.
   const runLinks = useRef<Run[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
+  // The same conditions as the screen of a signed review: without them it only leads back to the Approvals tab.
+  const phone = useApprovalPhone();
+  const signsHere = APPROVAL_PUSH_DETAIL && phoneMatches(phone, getAuthSessionSnapshot());
   const [approvalStale, setApprovalStale] = useState(false);
   const approvalLinks = useRef<Approval[]>([]);
   const publishApprovals = useCallback((rows: Approval[]) => {
@@ -773,26 +789,30 @@ export default function DashboardScreen() {
     }
   }, [fetchAll]);
 
+  // The dialog names what it asks about: the card can be out of sight behind it.
+  const question = useCallback((id: string, body: string) =>
+    `${body}\n\n${named(asText(approvals.find(row => row.id === id)?.description) || t("dashboard.approvalRequired"))}`, [approvals, t]);
+
   const handleApprove = useCallback(
     (id: string) => {
       if (!token) return;
-      Alert.alert(t("dashboard.confirmApproveTitle"), t("dashboard.confirmApproveBody"), [
+      Alert.alert(t("dashboard.confirmApproveTitle"), question(id, t("dashboard.confirmApproveBody")), [
         { text: t("common.cancel"), style: "cancel" },
         { text: t("approvals.approve"), style: "default", onPress: prepareDecision(id, "APPROVED") },
       ]);
     },
-    [token, prepareDecision, t],
+    [token, prepareDecision, question, t],
   );
 
   const handleDeny = useCallback(
     (id: string) => {
       if (!token) return;
-      Alert.alert(t("dashboard.confirmDenyTitle"), t("dashboard.confirmDenyBody"), [
+      Alert.alert(t("dashboard.confirmDenyTitle"), question(id, t("dashboard.confirmDenyBody")), [
         { text: t("common.cancel"), style: "cancel" },
         { text: t("dashboard.deny"), style: "destructive", onPress: prepareDecision(id, "REJECTED") },
       ]);
     },
-    [token, prepareDecision, t],
+    [token, prepareDecision, question, t],
   );
 
   // Greeting line matching mock: "X runs streaming · Y approvals waiting"
@@ -1049,6 +1069,10 @@ export default function DashboardScreen() {
                     router.push(`/runs/${appr.runId}`);
                   }}
                   onReadAll={() => { if (isCurrentVisit()) router.push("/(tabs)/approvals"); }}
+                  onOpenSigned={signsHere && appr.id.startsWith("p16_") ? () => {
+                    const tap = isCurrentVisit() ? bindApprovalTap(appr.id, getAuthSessionSnapshot()) : null;
+                    if (tap) router.push({ pathname: "/approval/[id]", params: { id: appr.id, tap } });
+                  } : undefined}
                 />
               );
             })}

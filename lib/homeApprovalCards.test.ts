@@ -281,8 +281,9 @@ describe("home waiting card: Approve only for what the card draws in full", () =
     ["an artifact", { artifact: { type: "email", title: "Hi", body: "Text" } }],
     ["a long text", { description: `${"word ".repeat(200)}END` }],
     ["many lines", { description: `${"a\n".repeat(20)}END` }],
-    ["a signed review", { id: "p16_1" }],
-    ["a computer click", { metadata: { toolName: "computer.click.v1" } }],
+    ["a sandbox escape with its full target", { details: { dataTransferStructured: { kind: "sandbox_escape", target: "/srv/END" } } }],
+    ["a sandbox escape with the agent's words", { additionalText: "because END" }],
+    ["details of which a part is not drawn", { details: { risk: "low", permissions: Array.from({ length: 11 }, (_, i) => `p${i}`) } }],
   ])("%s: only the full card and Deny", async (_, row) => {
     const h = await mountRow(row);
     expect(labels(h).sort()).toEqual(["approvals.openDetails", "dashboard.deny"]);
@@ -295,6 +296,57 @@ describe("home waiting card: Approve only for what the card draws in full", () =
     expect(h.postCount()).toBe(0);
     buttons(h)["dashboard.deny"].props.onPress();
     expect(h.alerts.at(-1)[0]).toBe("dashboard.confirmDenyTitle");
+  });
+
+  it("a computer click: the full card and Deny, and it does not promise an approval there", async () => {
+    const h = await mountRow({ metadata: { toolName: "computer.click.v1" } });
+    expect(labels(h).sort()).toEqual(["approvals.openDetails", "dashboard.deny"]);
+    expect(drawn(h).some((n) => text(n) === "approvals.clickOnly")).toBe(true);
+    h.calls = [];
+    buttons(h)["approvals.openDetails"].props.onPress();
+    expect(h.calls).toContainEqual(["push", "/(tabs)/approvals"]);
+    expect(h.postCount()).toBe(0);
+  });
+
+  const review = "p16_00000000-0000-4000-8000-000000000001";
+  async function mountSigned(build: boolean, paired: boolean) {
+    const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
+    h.pushDetail = build;
+    h.phonePaired = paired;
+    h.row = { ...h.row, id: review, type: "SPEND" };
+    await h.mount();
+    return h;
+  }
+  it("a signed review opens where it is signed, with no Deny the server would refuse", async () => {
+    const h = await mountSigned(true, true);
+    expect(labels(h)).toEqual(["approvals.openDetails"]);
+    expect(drawn(h).some((n) => text(n) === "approvals.signedOpen")).toBe(true);
+    h.calls = [];
+    buttons(h)["approvals.openDetails"].props.onPress();
+    expect(h.calls).toEqual([["tap", review, "synthetic-user"], ["push", { pathname: "/approval/[id]", params: { id: review, tap: "synthetic-tap" } }]]);
+    expect(h.postCount()).toBe(0);
+  });
+
+  it.each([[true, false], [false, true]])("a signed review this phone cannot open (build %s, paired %s) says where it is decided", async (build, paired) => {
+    const h = await mountSigned(build, paired);
+    expect(labels(h)).toEqual([]);
+    expect(drawn(h).some((n) => text(n) === "approvals.signedElsewhere")).toBe(true);
+  });
+
+  it("a description that is no text does not break the screen and is shown as it came", async () => {
+    const h = await mountRow({ description: { act: "pay" }, details: undefined, run: { pipeline: { company: { name: 7 } } } });
+    expect(exact(h)).toEqual(["{\"act\":\"pay\"}", "7"]);
+  });
+
+  it("the dialogs name the action, short, with its unseen characters", async () => {
+    const h = await mountRow({ description: `Pay​ 5\n${"x".repeat(300)}` });
+    for (const [button, body] of [["approvals.approve", "dashboard.confirmApproveBody"], ["dashboard.deny", "dashboard.confirmDenyBody"]] as const) {
+      buttons(h)[button].props.onPress();
+      const said: string = h.alerts.at(-1)[1];
+      expect(said.startsWith(`${body}\n\nPay[U+200B] 5 ↵ xxx`)).toBe(true);
+      expect(said.endsWith("x…")).toBe(true);
+      expect(said.length).toBeLessThan(200);
+    }
   });
 
   it("names a character that shows nothing in the button label too", async () => {

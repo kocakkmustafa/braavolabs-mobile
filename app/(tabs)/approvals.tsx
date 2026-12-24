@@ -31,6 +31,8 @@ import { RunPlace } from "../../components/RunPlace";
 import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { ExactText } from "../../components/ExactText";
+import { ScrollBox } from "../../components/ScrollBox";
+import { asText, named } from "../../lib/exactText";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
 import { ArtifactPreview } from "../../components/ArtifactPreview";
 import { ARTIFACT_PREVIEW, DECISION_QUEUE_V2, INBOX_OBSERVATIONS } from "../../lib/decisionQueueConfig";
@@ -361,9 +363,11 @@ export default function ApprovalsScreen() {
   };
 
   const decide = (id: string, decision: "APPROVED" | "REJECTED") => {
+    // The dialog names what it asks about: the card can be out of sight behind it.
+    const what = named(asText(allPending.find((row) => row.id === id)?.description) || t("approvals.reasonFallback"));
     Alert.alert(
       decision === "APPROVED" ? t("approvals.approveTitle") : t("approvals.rejectTitle"),
-      decision === "APPROVED" ? t("approvals.approveBody") : t("approvals.rejectBody"),
+      `${decision === "APPROVED" ? t("approvals.approveBody") : t("approvals.rejectBody")}\n\n${what}`,
       [
         { text: t("common.cancel"), style: "cancel" },
         {
@@ -744,7 +748,7 @@ function ApprovalCard({
     );
   }
   // Pick a contextual icon by reason keyword.
-  const reason = approval.description ?? t("approvals.reasonFallback");
+  const reason = asText(approval.description) || t("approvals.reasonFallback");
   const icon =
     /email|mail/i.test(reason)
       ? "mail"
@@ -754,7 +758,7 @@ function ApprovalCard({
       ? "shopping_cart"
       : "verified_user";
 
-  const company = approval.run?.pipeline?.company?.name ?? "";
+  const company = asText(approval.run?.pipeline?.company?.name);
   const amount = approvalAmount(approval);
 
   return (
@@ -777,6 +781,7 @@ function ApprovalCard({
         ) : null}
         {/* WHAT — white, 14px medium */}
         <ExactText
+          emoji
           text={reason}
           style={{
             fontSize: 14,
@@ -829,6 +834,12 @@ function ApprovalCard({
               overflow: "hidden",
             }}
           >
+            {/* Only the latest draft of the workspace: said first, so that it is not read as what is approved. */}
+            {approval.artifact.guessed ? (
+              <Text style={{ paddingHorizontal: 11, paddingTop: 9, fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>
+                {t("approvals.artifactGuessed")}
+              </Text>
+            ) : null}
             {/* Header row: kind + AI-generated label */}
             <View
               style={{
@@ -893,11 +904,7 @@ function ApprovalCard({
             ) : null}
 
             {/* Body — scrollable, capped height */}
-            <ScrollView
-              style={{ maxHeight: 180 }}
-              nestedScrollEnabled
-              contentContainerStyle={{ paddingHorizontal: 11, paddingVertical: 9 }}
-            >
+            <ScrollBox maxHeight={180}>
               <ExactText
                 prose
                 text={approval.artifact.body}
@@ -908,12 +915,12 @@ function ApprovalCard({
                   fontFamily: "Inter_400Regular",
                 }}
               />
-            </ScrollView>
+            </ScrollBox>
           </View>
         ) : null}
 
         {/* DETAILS (BRA-UX-MOB-01) — risk / yetki / veri / geri alınabilirlik; kaynak yoksa "Bilinmiyor". */}
-        <ApprovalDetailsBlock approval={approval} />
+        <ApprovalDetailsBlock approval={approval} full />
 
         {/* CONSEQUENCES (BRA-241 / MOB-08, DECISION_QUEUE_V2): what approve and reject will do, before the choice. */}
         {DECISION_QUEUE_V2 && showActions && kind === "decide" && !expired && approval.status === "PENDING" ? (

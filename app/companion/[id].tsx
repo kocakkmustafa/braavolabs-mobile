@@ -160,6 +160,7 @@ function EventRow({
           {t("companion.approvalTitle")}
         </Text>
         <ExactText
+          strict
           text={sealedText === undefined ? event.dialogText : sealedText ?? t("sealed.noText")}
           style={{
             fontSize: 13,
