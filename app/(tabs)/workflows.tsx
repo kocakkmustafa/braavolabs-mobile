@@ -8,6 +8,9 @@ import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../..
 import { api, ApiError, type Pipeline, type Run } from "../../lib/api";
 import { isComputerTask } from "../../lib/computerTarget";
 import { acknowledgedRunId, launchBlockKey } from "../../lib/templateLaunch";
+import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
+import { consentUnsupportedText } from "../../lib/runCostConsentCopy";
+import { confirmRunCost, refusedCostText, useRunCostConsent } from "../../lib/useRunCostConsent";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -21,6 +24,7 @@ import { StatusDot } from "../../components/StatusDot";
 import { Skeleton } from "../../components/Skeleton";
 import { SectionHead } from "../../components/SectionHead";
 import { EmptyState } from "../../components/EmptyState";
+import { RunCostConsentSheet } from "../../components/RunCostConsentSheet";
 import { useT, errorMessage } from "../../lib/i18n";
 import { PLAYBOOKS_PHONE } from "../../lib/decisionQueueConfig";
 
@@ -85,6 +89,8 @@ function WorkflowsScreen() {
   const [triggeringId, setTriggeringId] = useState<string | null>(null);
 
   const [owner] = useState(getAuthSessionSnapshot);
+  // MAL-02: the cost offer awaiting the person's answer (flag RUN_COST_CONSENT_PHONE, OFF).
+  const { askCost, sheet: costSheet } = useRunCostConsent(owner, navigation);
   const visibleRows = useRef<Pipeline[] | null>(null);
 
   const [expandedRuns, setExpandedRuns] = useState(false);
@@ -258,7 +264,26 @@ function WorkflowsScreen() {
               router.push(`/workflows/${id}`);
               return null;
             }
-            const run = await api.triggerRun(sendToken, id, undefined, { ...opts, canReplayAfterRefresh: eligible });
+            // MAL-02: the same limit, sheet and exact approval as on the workflow screen; there is no budget field here.
+            const cost = RUN_COST_CONSENT_PHONE
+              ? await confirmRunCost(askCost, { token: sendToken, pipelineId: id, eligible, opts })
+              : null;
+            if (cost && !cost.consent) {
+              if (cost.text) Alert.alert(t("common.error"), cost.text);
+              return null;
+            }
+            const startToken = useAppStore.getState().token;
+            if (!startToken || !eligible()) return null;
+            let run;
+            try {
+              run = await api.triggerRun(startToken, id, undefined, { ...opts, canReplayAfterRefresh: eligible, costConsent: cost?.consent });
+            } catch (e) {
+              // Never resent on its own. If the limit moved, say so; the person starts again and sees the new limit.
+              const text = cost ? await refusedCostText(e, cost.quote, { token: startToken, pipelineId: id, eligible, opts }) : null;
+              if (!text) throw e;
+              if (eligible()) Alert.alert(t("common.error"), text);
+              return null;
+            }
             // Same route contract as workflow detail. Never retry a POST
             // just because its acknowledgement was missing or malformed.
             const runId = acknowledgedRunId(run, { pipelineId: id, companyId });
@@ -277,16 +302,16 @@ function WorkflowsScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         Alert.alert(
           t("common.error"),
-          e instanceof ApiError && e.status === 409
+          consentUnsupportedText(e) ?? (e instanceof ApiError && e.status === 409
             ? t("workflowDetail.companyConflict")
-            : errorMessage(e, t("workflows.startRunFailed")),
+            : errorMessage(e, t("workflows.startRunFailed"))),
         );
       } finally {
         triggerInFlight.current = null;
         if (visibleRows.current) setTriggeringId(null);
       }
     },
-    [currentPipeline, navigation, owner, router, setConsentSheetVisible, t],
+    [askCost, currentPipeline, navigation, owner, router, setConsentSheetVisible, t],
   );
 
   // Was `status === RUNNING|ACTIVE`, which no endpoint ever sends — the
@@ -306,6 +331,7 @@ function WorkflowsScreen() {
         title={t("nav.workflowsTitle")}
         subtitle={t("workflows.subtitle", { scheduled: scheduledCount, total: stats.totalRuns ?? "—" })}
       />
+      <RunCostConsentSheet {...costSheet} />
 
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 32 }}

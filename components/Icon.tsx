@@ -1,7 +1,8 @@
 import { useTheme } from "../lib/useTheme";
 import { MaterialIcons } from "@expo/vector-icons";
 import { ComponentProps } from "react";
-import { I18nManager } from "react-native";
+import { useLocale } from "../lib/i18n";
+import { layoutIsRtl } from "../lib/layoutDirection";
 import { iconMirrorStyle } from "../lib/iconDirection";
 
 type MIName = ComponentProps<typeof MaterialIcons>["name"];
@@ -85,5 +86,5 @@ export function Icon({ name, size = 20, color }: IconProps) {
   const resolved =
     NAME_OVERRIDES[name] ??
     ((name.replace(/_/g, "-") as MIName) || ("help" as MIName));
-  return <MaterialIcons name={resolved} size={size} color={color ?? colors.textPrimary} style={iconMirrorStyle(name, I18nManager.isRTL)} />;
+  return <MaterialIcons name={resolved} size={size} color={color ?? colors.textPrimary} style={iconMirrorStyle(name, layoutIsRtl(useLocale()))} />;
 }

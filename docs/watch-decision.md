@@ -1,12 +1,13 @@
 # Watch decisions (MOB-12)
 
-Status: OFF. Nothing calls this code and the Watch status plugin is disabled;
-`WATCH_DECISIONS = false` marks the intent but is not itself a gate yet.
+Status: OFF. `WATCH_DECISIONS`, `WATCH_ONE_TAP` and `WATCH_STATUS` are false and the
+Watch plugin is disabled in `app.json`. All four are needed; the server has its own
+switch (`WATCH_DECISIONS`, and `WATCH_APPROVALS` before a Watch may approve).
 
 A Watch approve or reject needs its own proof. A phone review, phone signature,
 pairing handle or phone receipt never travels to the Watch and never counts as a
-Watch decision. Until the server pieces below exist, the Watch keeps showing
-counts and the "review on your iPhone" hint only (#166, #224).
+Watch decision. With the switches off the Watch keeps showing counts and the
+"review on your iPhone" hint only (#166, #224).
 
 ## What is in the app
 
@@ -18,13 +19,23 @@ counts and the "review on your iPhone" hint only (#166, #224).
   for each signature, no software fallback (nil when the enclave is missing, as
   in the simulator). The key and the used-grant set live only in memory for the
   current Watch app session, so local single use is a backstop; the server's
-  single-use consume is the authority. It signs only the Watch input for its
+  single-use consume is the authority. It signs only for the approval and the
+  choice that were just tapped, and only the Watch input for its
   own ids (ASCII, byte-exact prefix), once per grant, inside a 120 second
   window. A grant is spent before signing, so a failed attempt is not retried.
 - `scripts/check-watch-decision.swift`: host check of the same signer with a
   software key (single use, failed attempt spends the grant, expiry, phone
   protocol, phone artifact tail, non-ASCII variant and adjacent shapes refused,
   signature verifies). Run by hand; not wired into CI.
+- `lib/watchEnrollment.ts`: the two enrolment texts (below). `PhoneKey.swift`
+  `signWatch` signs the first one only, with Face ID or Touch ID.
+- `lib/watchLink.ts`: connects the Watch once per phone session, offers the
+  review that is open in front, takes one tap and runs `docs/watch-one-tap.md`.
+  `app/approval/[id].tsx` is its only caller; the outcome is kept and looked up
+  by `lib/approvalDecisionFlow.ts`, as for a decision on the phone.
+- `native/watch-status/WatchLink.swift` (Watch only) holds the Watch side's
+  states; `WatchBridge.swift` (phone host) only carries messages.
+  `scripts/check-watch-link.swift` runs the Watch side on a Mac. By hand too.
 - The phone only checks the signature's format when relaying; it does not hold
   the Watch public key. The server verifies the signature.
 
@@ -42,24 +53,55 @@ counts and the "review on your iPhone" hint only (#166, #224).
   `v1:<64 hex>`, `nonce` 32 base64url, `expiresAtMs` at most 120 s ahead.
 - Signature: raw r||s, base64url, 86 characters.
 
-## Server contract still needed (not built)
+## Enrolment
 
-1. Watch enrollment: a Watch key enrolled from the Watch itself, bound to the
-   user, tenant and live phone pairing, with its own device and key ids,
-   revocation and expiry. A phone key is never accepted as a Watch key.
-2. Issuer: one live grant per approval and Watch key, short expiry, bound to the
-   live user/session and the exact action hash; issuing a new grant revokes the
-   old one.
-3. Decide: verify the Watch signature over the exact input above, consume the
-   grant once (single-use row), and commit the approval decision and a Watch
-   decision record in the same transaction.
-4. Receipt: `{receiptId: "wr1_<uuid>", grantId, approvalId, actionHash,
-watchKeyId, decision, decidedAtMs, committed: true}` read in a fresh
-   transaction. `committedWatchDecision` accepts only that exact record.
+Both texts end at most 120 s ahead (the app asks for 90 s). The server checks both.
 
-When the Watch UI is wired, call `sign` off the main thread with an
-`LAContext`, as `PhoneKey.swift` does: a passcode prompt must not block the UI,
-and a failed prompt spends that grant.
+```
+phone key: ["braavo.watch-enrollment",1,"ES256",tenantId,userId,phoneDeviceId,phoneKeyId,
+            watchDeviceId,watchKeyId,watchPublicKey,validForSec,expiresAtMs]
+Watch key: ["braavo.watch-possession",1,"ES256",tenantId,userId,phoneDeviceId,phoneKeyId,
+            watchDeviceId,watchKeyId,watchPublicKey,expiresAtMs]
+```
 
-The tables for 1–4 are shared schema; the request is filed with coordination
-(MOB-12 schema request). No route, flag or UI is wired until it is merged.
+The Watch builds its text itself. Tenant and user ids never start with a device
+namespace (`phone:`, `key:`, `watch:`, `wkey:`), in any letter case, on the phone, the
+Watch and the server.
+
+## Messages between iPhone and Watch
+
+JSON after the head `decide-v1:`, live messages only (both apps in front), never queued.
+
+| Message | From | Content | Answer |
+| --- | --- | --- | --- |
+| `enroll` | iPhone | tenant, user, phoneDevice, phoneKey, expiresAtMs | device, key, publicKey, signature |
+| `offer` | iPhone | round, approvalId, text, whole, canApprove; repeated every 8 s | ok |
+| `clear` | iPhone | round | ok |
+| `tap` | Watch | round, approvalId, decision | `ok` or `no` |
+| `sign` | iPhone | round, input | signature |
+| `result` | iPhone | round, approvalId, status `APPROVED`, `REJECTED`, `UNKNOWN` or `NOT_SENT` | ok |
+
+- `round` names one showing of a review on the iPhone. A tap, a grant to sign or a
+  result of an older showing counts nowhere, and a new showing replaces a tap whose
+  result was lost.
+- Leaving the review while the Watch is asked sends nothing: the review opens again.
+- A refused Face ID at the enrolment ends the phone session, as at every other prompt
+  of that key.
+- The offer goes away on the Watch 25 s after the last repeat, and at once when the
+  review leaves the iPhone screen or is decided there.
+- A Watch can approve only when the server says so at the enrolment, the whole text
+  fits (2,000 characters) and the review needs no picture or typed text to be read.
+  Otherwise it can only reject. A site permission and a pause or resume of an outside automation are not offered to the Watch.
+- The pairing handle, the phone key and the phone's signatures are in no message.
+
+## Server routes
+
+`POST /watch-decisions/v1/{keys,grants,decisions,receipt}` with the account's token
+and the phone's pairing handle. A grant is refused by the phone unless it names the
+approval and the action hash of the review on its screen. The receipt is
+`{receiptId: "wr1_<uuid>", grantId, approvalId, actionHash, watchKeyId, decision,
+decidedAtMs, committed: true}`; `committedWatchDecision` accepts only that exact record.
+
+## Not checked yet
+
+The Secure Enclave, the passcode prompt and live messages need a real Watch and iPhone.

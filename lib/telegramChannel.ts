@@ -23,9 +23,10 @@ const DECIDE_MARGIN_MS = 15_000;
  * unavailable: refused without a reason (channel off, phone session gone, not the owner).
  * company: the account does not own exactly one company. closed: the message is no longer open.
  * unconfirmed: a start was sent and may have happened. notStarted: the server refused the start for certain. blocked: the setting that blocks AI requests; nothing left the phone.
+ * connect: the server wants proof of this phone first (EK1-06); nothing was done.
  * password: the sign-in was renewed, which ended the phone session; nothing was done.
  */
-export type TelegramFault = "auth" | "company" | "rate" | "unavailable" | "closed" | "unconfirmed" | "notStarted" | "blocked" | "password" | "failed";
+export type TelegramFault = "auth" | "company" | "rate" | "unavailable" | "closed" | "unconfirmed" | "notStarted" | "blocked" | "password" | "connect" | "failed";
 export class TelegramError extends Error {
   constructor(readonly code: TelegramFault) {
     super(code);
@@ -56,6 +57,7 @@ function classify(e: unknown): Error {
   if (e instanceof OfflineBlockedError) return new TelegramError("blocked");
   if (e instanceof ApiError) {
     if (e.status === 401) return new TelegramError("auth");
+    if (e.code === "CALLER_IDENTITY_REQUIRED") return new TelegramError("connect");
     if (e.status === 429) return new TelegramError("rate");
     if (e.status === 404) return new TelegramError("unavailable");
   }

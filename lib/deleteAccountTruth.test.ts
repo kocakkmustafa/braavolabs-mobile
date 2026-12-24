@@ -9,6 +9,7 @@ import { DICTIONARY_BINDINGS } from "./testing/localeCatalogues";
 import { pluralMessage } from "./localePlural";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 import { SessionChangedError } from "./api";
+import { connectPhoneText } from "./phoneProofCopy";
 
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
 vi.mock("./secureStorage", () => ({ secureStorage: {
@@ -115,7 +116,7 @@ expect(declarations).toHaveLength(variables.size + functions.size);
 const i18nCode = compile(declarations.map(node => node.getText(messages)).join("\n"));
 
 function translations(locale: Locale, os: PlatformName): Translator {
-  const context = { exports: {} as Translator, Platform: { OS: os }, activeLocale: locale, pluralMessage, ...DICTIONARY_BINDINGS };
+  const context = { exports: {} as Translator, Platform: { OS: os }, activeLocale: locale, pluralMessage, connectPhoneText, ...DICTIONARY_BINDINGS };
   runInNewContext(i18nCode, context, { timeout: 1000 });
   return context.exports;
 }

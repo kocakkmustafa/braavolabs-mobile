@@ -1,12 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 // The knob must stay inside its track and change sides with the value, in both reading directions.
-const native = vi.hoisted(() => ({ isRTL: false }));
+const native = vi.hoisted(() => ({ isRTL: false, locale: "en" }));
 vi.mock("react", async original => ({
   ...(await original<object>()), useEffect: () => undefined, useRef: (value: unknown) => ({ current: value }),
 }));
 vi.mock("react-native", () => ({
-  I18nManager: native, Pressable: "Pressable",
+  I18nManager: native, Platform: { OS: "ios" }, Pressable: "Pressable",
   Animated: { Value: class {
     constructor(private at: number) {}
     interpolate({ outputRange }: { outputRange: number[] }) { return outputRange[this.at]; }
@@ -15,7 +15,7 @@ vi.mock("react-native", () => ({
 vi.mock("expo-haptics", () => ({ selectionAsync: async () => undefined }));
 vi.mock("../components/NativeAnimated", () => ({ AnimatedView: "AnimatedView" }));
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
-vi.mock("./i18n", () => ({ useT: () => (key: string) => key }));
+vi.mock("./i18n", () => ({ useT: () => (key: string) => key, useLocale: () => native.locale }));
 vi.mock("./useReducedMotion", () => ({ useReducedMotion: () => true }));
 
 type Box = { props: { style: { width: number; start: number; transform: { translateX: number }[] }; children: Box } };

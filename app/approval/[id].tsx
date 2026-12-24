@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState } from "react";
-import { AppState, Platform, ScrollView, Text, View } from "react-native";
+import { AppState, NativeModules, Platform, ScrollView, Text, View } from "react-native";
 import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { readPairedChange } from "../../lib/pairedReview";
 import { readExecutionResult, type BoundEffect, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
 import { executionCopy } from "../../lib/executionResultCopy";
 import { lookUpDecision, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
+import { connectWatch, forgetWatch, offerToWatch, watchDecide, watchLink, watchOffer, watchReviews, type WatchBridge } from "../../lib/watchLink";
+import { watchCopy } from "../../lib/watchCopy";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
 import { phoneControlCopy, type PhoneControl } from "../../lib/phoneControl";
 import { ApprovalCard } from "../(tabs)/approvals";
@@ -23,7 +25,9 @@ import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { useTheme } from "../../lib/useTheme";
 import { useT } from "../../lib/i18n";
 import { computerReviewCopy } from "../../lib/computerReviewCopy";
-import type { ComputerReview as Review } from "../../lib/computerReview";
+import type { GrantReview as Review } from "../../lib/computerReview";
+import { commandReviewCopy } from "../../lib/commandReviewCopy";
+import { CommandReview } from "../../components/CommandReview";
 import { ComputerReview } from "../../components/ComputerReview";
 import { ComputerClick } from "../../components/ComputerClick";
 import type { ComputerClick as Click } from "../../lib/computerClick";
@@ -69,13 +73,15 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const [site, setSite] = useState<SitePermission | null>(null);
   // OTO-02: the automation the signed bytes pause or resume.
   const [phoneControl, setPhoneControl] = useState<PhoneControl | null>(null);
-  // BIL-02 e: what the computer will type, press or scroll, to read before the yes.
+  // BIL-02 e, EK2-04: what the computer will type, press, scroll or run, to read before the yes.
   const [computer, setComputer] = useState<Review | null>(null);
   // BIL-05: where it will click. `picture` holds whether its picture is on the screen now.
   const [click, setClick] = useState<Click | null>(null);
   const [picture] = useState(() => ({ shown: false }));
   const [canApprove, setCanApprove] = useState(false);
   const onPicture = useCallback((shown: boolean) => { picture.shown = shown; setCanApprove(shown); }, [picture]);
+  // MOB-12: the same review on the Watch. `run` connects it or offers the review again.
+  const [watch, setWatch] = useState<{ note: "offered" | "lost" | "notSent" | null; run: (() => void) | null } | null>(null);
   const [execution, setExecution] = useState<{ result: ExecutionResult | "loading"; check(): void } | null>(null);
   const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
   useFocusEffect(useCallback(() => {
@@ -84,12 +90,21 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
     let stopVisit: (() => void) | undefined;
     let renewal: ReturnType<typeof setTimeout> | undefined;
     let expiry: ReturnType<typeof setTimeout> | undefined;
+    let stopWatch: (() => void) | undefined;
+    let onScreen = new AbortController();
+    // After a Watch that did not answer or sent nothing, the person asks again: no offer by itself.
+    let watchNote: "lost" | "notSent" | null = null;
     const decisions = getTabDecisions();
     const clear = () => {
       visit++;
+      onScreen.abort();
+      onScreen = new AbortController();
       sending = false;
       stopVisit?.();
       stopVisit = undefined;
+      stopWatch?.();
+      stopWatch = undefined;
+      setWatch(null);
       setAction(null);
       setOutcome(null);
       setInFlight(null);
@@ -179,19 +194,71 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           setExecutesOnce(!!review.execution);
           setSite(review.site ?? null);
           setPhoneControl(review.control ?? null);
+          const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
+            pin?.tap === tap && pin.binding === review.binding && Date.now() < review.expiresAtMs;
+          const hide = () => {
+            sending = true;
+            clearTimeout(renewal);
+            clearTimeout(expiry);
+            stopWatch?.();
+            stopWatch = undefined;
+            setWatch(null);
+            setChange(null);
+            setAction(null);
+          };
+          const showOnWatch = () => {
+            const bridge = NativeModules.BraavoWatchStatus as WatchBridge | undefined;
+            // A site permission and a pause or resume are asked in the phone's own words, so they stay on the phone.
+            if (review.site || review.control || !phone.confirmWatch || typeof bridge?.nextTap !== "function") return;
+            const again = () => {
+              if (sending || !eligible() || pin?.rejected) return;
+              watchNote = null;
+              if (watchLink(phone)) return offer();
+              hide();
+              void connectWatch(bridge, owner, phone, onScreen.signal).then(ok => {
+                if (ticket !== visit) return;
+                if (!ok) watchNote = "lost";
+                // While the app is inactive nothing is drawn; coming back to the front loads it.
+                if (AppState.currentState === "active") load();
+                else clear();
+              });
+            };
+            const offer = () => {
+              const link = watchLink(phone);
+              if (!link || watchNote) return setWatch({ note: watchNote, run: again });
+              setWatch({ note: "offered", run: null });
+              const shown = watchOffer(id, review.text, link.approvals && !review.computer && !review.click);
+              stopWatch = offerToWatch(link, shown,
+                () => !sending && eligible(), choice => {
+                  if (sending || !eligible() || !pin || pin.rejected) return;
+                  // The pin stays as it is until something was sent: leaving before that opens the review again.
+                  hide();
+                  const { execution, delivery } = review;
+                  void submitDecision({ id, owner, phone, choice, visible: eligible, here: () => current() && navigation.isFocused(),
+                    review: { execution, decide: watchDecide(link, { id, round: shown.round, actionHash: delivery.actionHash, owner, phone, visit: onScreen.signal }) } }).then(done => {
+                    if (done.known && pin?.tap === tap) pin.rejected = true;
+                    if (ticket !== visit) return;
+                    // Nothing left this phone, so the request is as open as before.
+                    if (!done.known) watchNote = "notSent";
+                    if (AppState.currentState === "active") load();
+                    else clear();
+                  });
+                }, keyGone => {
+                  if (keyGone) forgetWatch(phone);
+                  watchNote = "lost";
+                  if (ticket === visit && !sending) setWatch({ note: "lost", run: again });
+                });
+            };
+            offer();
+          };
+          if (Platform.OS === "ios" && watchReviews()) showOnWatch();
           if (phone.confirmDecision && typeof review.decide === "function") setAction({
             async submit(choice) {
-              const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
-                pin?.tap === tap && pin.binding === review.binding && Date.now() < review.expiresAtMs;
               if (sending || !eligible() || !pin || pin.rejected) return;
               // No yes to a click whose picture is not on the screen. A no is always possible.
               if (choice === "APPROVED" && review.click && !picture.shown) return;
-              sending = true;
               pin.rejected = true;
-              clearTimeout(renewal);
-              clearTimeout(expiry);
-              setChange(null);
-              setAction(null);
+              hide();
               // Only the check before the POST depends on the screen: the outcome is kept for
               // a later visit, and drawn here only when this visit is still on screen.
               const here = () => current() && navigation.isFocused();
@@ -272,7 +339,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         ) : inFlight ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{executionCopy(inFlight.state === "pending" ? "sending" : "unknown")}</Text>
         ) : change !== null && computer ? <>
-          <ComputerReview review={computer} />
+          {"command" in computer ? <CommandReview review={computer} /> : <ComputerReview review={computer} />}
           <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>{change}</Text>
         </> : change !== null && click ? <>
           <ComputerClick click={click} onShown={onPicture} />
@@ -299,9 +366,11 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             }} />
         )}
         {change !== null && action && <>
-          <Text style={{ color: colors.textPrimary }}>{computer ? computerReviewCopy("notice") : click ? computerReviewCopy("clickNotice") : site ? sitePermissionCopy(site) : phoneControl ? phoneControlCopy(phoneControl) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
+          <Text style={{ color: colors.textPrimary }}>{computer ? ("command" in computer ? commandReviewCopy("notice") : computerReviewCopy("notice")) : click ? computerReviewCopy("clickNotice") : site ? sitePermissionCopy(site) : phoneControl ? phoneControlCopy(phoneControl) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
           <Button variant="primary" disabled={!!click && !canApprove} onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
+          {watch?.note && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>{watchCopy(watch.note)}</Text>}
+          {watch?.run && <Button variant="ghost" onPress={watch.run}>{watchCopy("connect")}</Button>}
         </>}
         {!outcome && inFlight?.state === "unknown" && (inFlight.looking
           ? <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{t("common.loading")}</Text>

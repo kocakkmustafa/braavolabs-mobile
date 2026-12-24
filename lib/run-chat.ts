@@ -87,7 +87,8 @@ export class ChatEditor {
   status = "";
   draft = "";
 
-  constructor(private chat: ReturnType<typeof runChat>, readonly labels: ReturnType<typeof chatLabels>) {}
+  constructor(private chat: ReturnType<typeof runChat>, readonly labels: ReturnType<typeof chatLabels>,
+    private explain: (error: unknown) => string | null = () => null) {}
 
   setDraft(value: string) { if (!this.busy) this.draft = value; }
 
@@ -133,7 +134,7 @@ export class ChatEditor {
         this.draft = "";
         this.status = this.labels.saved;
       }
-    } catch { this.status = this.labels.failed; }
+    } catch (error) { this.status = this.explain(error) ?? this.labels.failed; }
     finally { this.busy = false; }
   }
 }

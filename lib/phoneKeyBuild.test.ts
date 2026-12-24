@@ -24,8 +24,11 @@ it("registers exactly once on both Expo templates", () => {
     expect(registered.match(/PhoneKeyPackage\(\)/g)).toHaveLength(1);
     expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/PhoneKeyPackage.java"))).toBe(true);
     expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/ArtifactInput.java"))).toBe(true);
+    expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/OrderedInput.java"))).toBe(true);
     expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/StopInput.java"))).toBe(true);
     expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/RelayInput.java"))).toBe(true);
+    expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/InstallationInput.java"))).toBe(true);
+    expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/InstallationKey.java"))).toBe(true);
     expect(() => plugin.android("unknown", dir)).toThrow();
     const file = join(dir, "project.pbxproj");
     writeFileSync(file, template("ios/HelloWorld.xcodeproj/project.pbxproj"));
@@ -35,6 +38,8 @@ it("registers exactly once on both Expo templates", () => {
     const sources = project.writeSync().split("/* Begin PBXSourcesBuildPhase section */")[1].split("/* End PBXSourcesBuildPhase section */")[0];
     expect(sources.match(/PhoneKey.swift in Sources/g)).toHaveLength(1);
     expect(sources.match(/PhoneKey.m in Sources/g)).toHaveLength(1);
+    expect(sources.match(/InstallationInput.swift in Sources/g)).toHaveLength(1);
+    expect(sources.match(/InstallationKey.swift in Sources/g)).toHaveLength(1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -47,8 +52,19 @@ it.skipIf(!jdk && !process.env.CI)("passes the native Java tests, the Android fo
     const sources = readdirSync(native, { recursive: true, encoding: "utf8" }).filter(f => f.endsWith(".java"));
     execFileSync("javac", ["-d", out, ...sources.map(f => join(native, f))], { stdio: "pipe" });
     const tests = sources.filter(f => /^tests.[A-Za-z0-9]+Test\.java$/.test(f)).map(f => f.slice(6, -5));
-    expect(tests.sort()).toEqual(["ArtifactInputTest", "Es256Test", "RelayInputTest", "StopFocusTest", "StopInputTest"]);
+    expect(tests.sort()).toEqual(["ArtifactInputTest", "Es256Test", "InstallationInputTest", "InstallationKeyTest", "OrderedInputTest", "RelayInputTest", "StopFocusTest", "StopInputTest"]);
     // A failed check exits non-zero, which throws here.
     for (const name of tests) execFileSync("java", ["-ea", "-cp", out, "com.braavolabs.phonekey." + name], { stdio: "pipe" });
+  } finally { rmSync(out, { recursive: true, force: true }); }
+}, 120_000);
+
+const swift = process.platform === "darwin" && spawnSync("xcrun", ["swiftc", "--version"]).status === 0;
+it.skipIf(!swift)("passes the same installation checks in Swift", () => {
+  const out = mkdtempSync(join(tmpdir(), "phone-key-swift-"));
+  const native = join(__dirname, "../native/phone-key");
+  try {
+    execFileSync("xcrun", ["swiftc", "-parse-as-library", join(native, "InstallationInput.swift"),
+      join(native, "tests/installation-input.swift"), "-o", join(out, "check")], { stdio: "pipe" });
+    execFileSync(join(out, "check"), { stdio: "pipe" });
   } finally { rmSync(out, { recursive: true, force: true }); }
 }, 120_000);

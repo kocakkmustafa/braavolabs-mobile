@@ -2,6 +2,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { mobileRunChat } from "../lib/run-chat-api";
 import { useLocale } from "../lib/i18n";
+import { connectPhoneText } from "../lib/phoneProofCopy";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { ChatEditor, chatLabels } from "../lib/run-chat";
 import { useTheme } from "../lib/useTheme";
@@ -30,7 +31,8 @@ function Panel({ id, eligible }: Props) {
     const controller = new AbortController();
     visit.current = eligible;
     const editor = new ChatEditor(mobileRunChat(id, controller.signal, () =>
-      isAuthSessionCurrent(owner) ? getAuthSessionSnapshot().token : null, () => visit.current), labels);
+      isAuthSessionCurrent(owner) ? getAuthSessionSnapshot().token : null, () => visit.current), labels,
+      error => connectPhoneText((error as { code?: unknown } | null)?.code));
     setSession({ editor, controller });
     void editor.act("page").then(render);
   }

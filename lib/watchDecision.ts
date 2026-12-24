@@ -10,15 +10,16 @@
 // phone's phone:/key: ids, and the protocol name differs from
 // braavo.signed-approval, so neither signer accepts the other's input.
 //
-// OFF: nothing calls this yet. The server issuer, the enrolled Watch key and
-// the committed decision record need shared schema (MOB-12 schema request).
+// OFF. The one caller is lib/watchLink.ts, behind this flag, WATCH_ONE_TAP and WATCH_STATUS.
 export const WATCH_DECISIONS = false;
 
 export const WATCH_PROTOCOL = "braavo.watch-decision";
 export const WATCH_GRANT_MAX_MS = 120_000;
 
-// Tenant and user ids never take a device namespace (phone:, key:, watch:, wkey:).
-export const scopeIdSource = "(?!(phone|key|watch|wkey):)[A-Za-z0-9_:-]{1,200}";
+// Tenant and user ids never take a device namespace (phone:, key:, watch:, wkey:), in any case,
+// as isPhoneProof below reads them. Spelled out because Swift carries the same text (tested).
+export const scopeIdSource =
+  "(?!([Pp][Hh][Oo][Nn][Ee]|[Kk][Ee][Yy]|[Ww][Aa][Tt][Cc][Hh]|[Ww][Kk][Ee][Yy]):)[A-Za-z0-9_:-]{1,200}";
 const scopeId = new RegExp("^" + scopeIdSource + "$");
 const watchDevice = /^watch:[a-f0-9]{32}$/;
 const watchKey = /^wkey:[a-f0-9]{32}$/;

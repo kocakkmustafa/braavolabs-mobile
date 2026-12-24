@@ -3,7 +3,7 @@ import type { AuthSessionSnapshot } from "./api";
 import { phoneMatches, verifyRecipient, type PhoneSession } from "./approvalRecipient";
 import { EXECUTION_TOOL, parseExecutionInput, type BoundEffect, type SignedDecision } from "./executionResult";
 import { CLICK_TOOL, parseComputerClick } from "./computerClick";
-import { parseComputerReview, splitReview } from "./computerReview";
+import { parseGrantReview, splitReview } from "./computerReview";
 import { APPROVAL_FRAMES } from "./decisionQueueConfig";
 import { parsePhoneControl, PHONE_CONTROL_TOOL } from "./phoneControl";
 import { parseSitePermission, SITE_PERMISSION_TOOL } from "./sitePermission";
@@ -69,10 +69,10 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
   // on a separate server-created approval run that binds exactly one effect.
   const review = action.toolName === "pipeline.step.review.v1" && scope.runId.startsWith("pr16_") &&
     uuid.test(scope.runId.slice(5)) && uuid.test(f.actionId) && step(action.input);
-  // The grant of a text, keys or a scroll also carries what the person must read (BIL-02 e). A review
+  // The grant of a text, keys, a scroll or a command also carries what the person must read (BIL-02 e, EK2-04). A review
   // this version cannot show in full is no review: nothing is shown and nothing can be approved.
   const { grant, review: asked } = splitReview(action.toolName === EXECUTION_TOOL ? action.input : null);
-  const computer = asked === undefined ? null : parseComputerReview(asked);
+  const computer = asked === undefined ? null : parseGrantReview(asked);
   if (asked !== undefined && !computer) return null;
   const effect = action.toolName === EXECUTION_TOOL
     ? parseExecutionInput(grant, { actionId: f.actionId, approvalRunId: scope.runId }) : null;
@@ -105,7 +105,7 @@ async function verifiedChange(id: string, owner: AuthSessionSnapshot, api: Reads
     input: computer ? splitReview(input).grant : click ? { ...input, windowTitle: undefined } : input,
   }, null, 2)
     .replace(/[\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-  return { text, expiresAtMs: f.expiresAtMs, binding, effect, site, click, control, computer: computer && parseComputerReview(splitReview(input).review), fields: Object.freeze({ ...f }) as VerifiedFields,
+  return { text, expiresAtMs: f.expiresAtMs, binding, effect, site, click, control, computer: computer && parseGrantReview(splitReview(input).review), fields: Object.freeze({ ...f }) as VerifiedFields,
     relaySessionId: relay ? data.relaySessionId as string : null };
 }
 
@@ -122,7 +122,7 @@ export async function readPairedChange(...args: Parameters<typeof verifiedChange
     site,
     // The automation the signed bytes pause or resume (OTO-02 only).
     control,
-    // What the computer will type, press or scroll (readable execution grant only).
+    // What the computer will type, press, scroll or run (readable execution grant only).
     computer,
     // Where the computer will click. A yes needs its picture on the screen.
     click,

@@ -2,8 +2,7 @@
 
 Status: OFF. `WATCH_ONE_TAP = false` (`lib/watchOneTapFlag.ts`) and MOB-12's
 `WATCH_DECISIONS = false`; every tap reads both and is refused unless both are
-on. There is no parameter that overrides them. Nothing calls it yet, and the
-Watch keeps showing counts and the "review on your iPhone" hint (#166, #224).
+on. There is no parameter that overrides them. `lib/watchLink.ts` is its one caller.
 
 Built on MOB-12 (`lib/watchDecision.ts`, `docs/watch-decision.md`).
 
@@ -43,15 +42,13 @@ server:
   the user checks on the iPhone.
 - `committed`: the server's committed record matches this tap exactly.
 
-## Still needed before it can be switched on
+## Around it
 
-- Server: Watch enrollment, grant issuer, signature verify with single-use
-  consume and the committed decision record (shared schema, MOB-12 request).
-  The server must enforce single use per grant and at most one committed
-  decision per approval: the phone ledger and lock live in memory for one
-  instance (use one per app) and do not survive an app restart.
-- Transport: `askWatch` over WatchConnectivity to `WatchDecisionKey.sign` (off
-  the main thread with an `LAContext`), and `submit` to the server route.
-- Watch UI: approve/reject buttons in `native/watch-status` showing the three
-  results, replacing the phone-only hint only when the flag is on.
-- Real Watch checks (Secure Enclave is not available in the Watch simulator).
+- Enrolment, messages, screens and routes: `docs/watch-decision.md`.
+- The server enforces single use per grant and at most one committed decision per
+  approval: the phone ledger and lock live in memory (one instance in
+  `lib/watchLink.ts`) and do not survive an app restart.
+- `unknown` after the envelope left the phone is shown as "not known" and can be
+  looked up; before that point nothing was sent and the review opens again.
+- Whole path with the switches on: `lib/watchReview.test.ts`.
+- Real Watch checks are open (Secure Enclave is not available in the Watch simulator).

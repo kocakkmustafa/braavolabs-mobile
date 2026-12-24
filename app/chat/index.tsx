@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, ApiError, OfflineBlockedError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
 import { replyPrice, chatUsageLine, chatErrorText, toAssistantMessage, type ChatMessage } from "../../lib/chat";
+import { connectPhoneText } from "../../lib/phoneProofCopy";
 import { chatMotion } from "../../lib/brandMotion";
 import {
   chatConversationsEnabled, conversationTotalKey, parseConversationClosed, parseConversationId, parseConversationUsage,
@@ -310,6 +311,7 @@ export default function ChatScreen() {
         const text2 =
           e instanceof OfflineBlockedError
             ? t("chat.errOfflineBlocked")
+            : e instanceof ApiError && connectPhoneText(e.code) ? connectPhoneText(e.code)!
             : limitStop ? t("askCompany.limitReached", { company: askCompanyRef.current?.company?.name ?? "" })
             : companyGone ? t("askCompany.gone")
             : unbound ? t("askCompany.unsupported")
@@ -386,6 +388,10 @@ export default function ChatScreen() {
     // Decided at every drawing: another chat screen or a question that never left may add messages under a total that is already shown.
     return messages.some(m => m.role !== "error" && !convResult.own?.has(m.id)) ? `${total}\n${t("chat.convPartial")}` : total;
   })();
+  // The total comes in below the long chat: bring it into view when it appears.
+  useEffect(() => {
+    if (convTotalText !== null) requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+  }, [convTotalText]);
   // A failed close says nothing about the total, so there the unknown total stays.
   const usageLine = chatUsageLine(t, sessionGeneration, messages[messages.length - 1], busy || offlineMode || !token ? null : receipt,
     chatConversationsEnabled() && convTotalText !== null && convResult?.total !== "failed");
@@ -475,6 +481,8 @@ export default function ChatScreen() {
           style={{ flexBasis: 0 }}
           contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 18, gap: 18 }}
           keyboardDismissMode="interactive"
+          // With the keyboard open the first tap on a control inside (Close chat and show total, Retry) must reach it, not only close the keyboard.
+          keyboardShouldPersistTaps="handled"
         >
           {messages.length === 0 ? (
             <ValarEmpty onPick={pickSuggestion} />

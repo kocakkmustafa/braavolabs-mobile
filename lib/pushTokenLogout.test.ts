@@ -48,6 +48,7 @@ import {
   resolvePushTokenForSession,
   revokePushTokenForLogout,
   revokePushTokenThenLogout,
+  setBeforeLogout,
   syncPushToken,
 } from "./notifications";
 
@@ -112,6 +113,24 @@ describe("push-token logout lifecycle", () => {
     expect(apiMock.revokePushSession.mock.invocationCallOrder[0]).toBeLessThan(
       apiMock.logout.mock.invocationCallOrder[0],
     );
+  });
+
+  it("lets this phone's proof end on the server before the login does, and logs out when that fails", async () => {
+    let settle!: (error?: Error) => void;
+    const work = vi.fn(() => new Promise((done, fail) => { settle = e => { if (e) fail(e); else done(null); }; }));
+    setBeforeLogout(work);
+    try {
+      for (const error of [undefined, new Error("offline")]) {
+        apiMock.logout.mockClear();
+        const out = revokePushTokenThenLogout("old-jwt");
+        expect(work).toHaveBeenLastCalledWith("old-jwt");
+        await new Promise(done => setTimeout(done, 5));
+        expect(apiMock.logout).not.toHaveBeenCalled();
+        settle(error);
+        await out;
+        expect(apiMock.logout).toHaveBeenCalledTimes(1);
+      }
+    } finally { setBeforeLogout(null); }
   });
 
   it("retries transient revocation failures before logging out", async () => {

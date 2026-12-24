@@ -1,7 +1,10 @@
 import type { PhoneSession } from "./approvalRecipient";
 import type { ProvisionedPhone } from "./pairingEnrollment";
 import { artifactPrefix, isArtifactInput } from "./artifactSigner";
+import { isOrderedInput, orderedPrefix } from "./orderedSigner";
+import { enrollmentPrefix, isEnrollmentInput } from "./watchEnrollment";
 import { isRelayInput } from "./relaySigner";
+import { isInstallationApproval } from "./callerStatement";
 import { isStopInput, StopNotAsked, stopPrefix } from "./stopSigner";
 
 type Result = (value: unknown) => void;
@@ -10,12 +13,18 @@ export type PhoneBridge = {
   sign(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   // KOD-07 dedicated operation: accepts only the #638 artifact-review.v1 input.
   signArtifact?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
+  // EKP-08 dedicated operation: accepts only the input of one ordered review.
+  signOrdered?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   // AJS-08 b dedicated operation: accepts only the braavo.signed-stop v1 input.
   // Answers false when no prompt could be shown (the app did not have focus).
   signStop?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
+  // MOB-12 dedicated operation, iPhone only: accepts only the braavo.watch-enrollment v1 input.
+  signWatch?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   // ONY-15 dedicated operation: accepts only the agreement statement of a sealed relay session.
   // Answers false like signStop.
   signRelay?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
+  // EK1-06 dedicated operation: accepts only the braavo.phone-installation input. false as for signStop.
+  signInstallation?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   close(ticket: string): void;
 };
 
@@ -29,7 +38,7 @@ export type NativePhone = ProvisionedPhone & { authenticating(): boolean };
 export const decisionTail = /^"[A-Za-z0-9_:-]{1,200}","(?:pr16|pex)_[0-9a-f-]{36}","p16_[0-9a-f-]{36}","[0-9a-f-]{36}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]$/;
 
 export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, ticket: string,
-  lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string; stop?: string; relay?: string; approve?: string; reject?: string },
+  lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string; stop?: string; watch?: string; relay?: string; approve?: string; reject?: string; approveDraft?: string; rejectDraft?: string },
   foreground: (signal: AbortSignal) => Promise<void>): Promise<NativePhone> {
   const { userId, tenantId, generation } = session;
   let released = false;
@@ -118,8 +127,14 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
       // Separate from confirmDecision which keeps its own shape (decisionTail) only.
       async confirmArtifact(input: string, signal: AbortSignal) {
         const valid = !!bridge.signArtifact && isArtifactInput(input, artifactPrefix(tenantId, userId, deviceId, keyId));
-        const title = input.endsWith('"APPROVED"]') ? "Approve plan or spec" : "Reject plan or spec";
+        const title = input.endsWith('"APPROVED"]') ? labels.approveDraft ?? "Approve plan or spec" : labels.rejectDraft ?? "Reject plan or spec";
         return confirm(valid, signal, cb => bridge.signArtifact!(ticket, input, title, labels.cancel, cb));
+      },
+      // One ordered review of a workflow step: it lets the step run, so the prompt never says "review only".
+      async confirmOrdered(input: string, signal: AbortSignal) {
+        const valid = !!bridge.signOrdered && isOrderedInput(input, orderedPrefix(tenantId, userId, deviceId, keyId));
+        const title = input.endsWith('"APPROVED"]') ? labels.approve ?? "Approve" : labels.reject ?? "Reject";
+        return confirm(valid, signal, cb => bridge.signOrdered!(ticket, input, title, labels.cancel, cb));
       },
       // Only braavo.signed-stop v1: no decision operation accepts it, and it accepts no decision.
       async confirmStop(input: string, signal: AbortSignal) {
@@ -127,11 +142,22 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
         const valid = !!bridge.signStop && !!stop && isStopInput(input, stopPrefix(tenantId, userId, deviceId, keyId), Date.now());
         return confirm(valid, signal, cb => bridge.signStop!(ticket, input, stop!, labels.cancel, cb));
       },
+      // Only braavo.watch-enrollment v1: it lets a Watch key decide, and decides nothing itself.
+      async confirmWatch(input: string, signal: AbortSignal) {
+        const { watch } = labels;
+        const valid = !!bridge.signWatch && !!watch && isEnrollmentInput(input, enrollmentPrefix(tenantId, userId, deviceId, keyId), Date.now());
+        return confirm(valid, signal, cb => bridge.signWatch!(ticket, input, watch!, labels.cancel, cb));
+      },
       // Only the agreement statement of a sealed relay session, bound to this phone's own key id.
       async confirmRelay(input: string, signal: AbortSignal) {
         const { relay } = labels;
         const valid = !!bridge.signRelay && !!relay && isRelayInput(input, deviceId, keyId);
         return confirm(valid, signal, cb => bridge.signRelay!(ticket, input, relay!, labels.cancel, cb));
+      },
+      // EK1-06: only the text that vouches for the lasting key of this phone.
+      async confirmInstallation(input: string, title: string, signal: AbortSignal) {
+        const valid = !!bridge.signInstallation && !!title && isInstallationApproval(input, { tenantId, userId, deviceId, keyId }, Date.now());
+        return confirm(valid, signal, cb => bridge.signInstallation!(ticket, input, title, labels.cancel, cb));
       },
       async signES256(input: string, signal: AbortSignal) {
         if (session.enrolled() || !live() || busy || step === "done" || signal.aborted || input.length > 768 || !expected(input)) throw denied();

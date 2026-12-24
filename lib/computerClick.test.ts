@@ -105,7 +105,7 @@ describe("the phone link of a click", () => {
     expect(change).toMatchObject({ execution: null, computer: null, site: null });
     expect(change!.text).not.toContain("New message");
     expect(change!.delivery.executingRunId).toBe("run_1");
-    expect(new Headers(send.mock.calls[1][1]!.headers).get("X-Braavo-Shows")).toBe("computer.input.v1, computer.click.v1");
+    expect(new Headers(send.mock.calls[1][1]!.headers).get("X-Braavo-Shows")).toBe("computer.input.v1, computer.command.v1, computer.click.v1");
   });
   it("refuses another title or picture than the signed one, and another relay session", async () => {
     for (const over of [{ windowTitle: "Other" }, { pngSha256: "d".repeat(64) }, { background: true }]) {
@@ -119,6 +119,6 @@ describe("the phone link of a click", () => {
   it("shows nothing to approve while this build cannot show the picture", async () => {
     ui.frames = false;
     expect(await read(await answer())).toBeNull();
-    expect(new Headers(send.mock.calls[1][1]!.headers).get("X-Braavo-Shows")).toBe("computer.input.v1"); // so the server says "update"
+    expect(new Headers(send.mock.calls[1][1]!.headers).get("X-Braavo-Shows")).toBe("computer.input.v1, computer.command.v1"); // so the server says "update"
   });
 });
