@@ -164,7 +164,8 @@ it("signs the agreement of a sealed relay session only through its own native op
   let enrolled = false;
   const f = setup(() => enrolled);
   const signRelay = vi.fn<NonNullable<PhoneBridge["signRelay"]>>((_id, _input, _title, _cancel, done) => done(raw));
-  const key = await openPhoneKey({ ...f.native, signRelay }, {
+  const signOrdered = vi.fn<NonNullable<PhoneBridge["signOrdered"]>>((_id, _input, _title, _cancel, done) => done(raw));
+  const key = await openPhoneKey({ ...f.native, signRelay, signOrdered }, {
     userId: "user", tenantId: "tenant", generation: 1, active: () => !f.session.signal.aborted,
     enrolled: () => enrolled, handle: () => null, signal: f.session.signal,
   }, ticket, f.life.signal, { proof: "proof", enroll: "enroll", cancel: "cancel", stop: "stop", relay: "open title" }, f.foreground);
@@ -174,8 +175,10 @@ it("signs the agreement of a sealed relay session only through its own native op
   await key.signES256(enroll, f.action.signal);
   enrolled = true;
   for (const bad of [good + "\n", good.replace(ticket, "d".repeat(32)), enroll]) await expect(key.confirmRelay!(bad, f.action.signal)).rejects.toThrow();
-  for (const other of [key.confirmStop!, key.confirmDecision!, key.confirmArtifact!]) await expect(other(good, f.action.signal)).rejects.toThrow();
+  for (const other of [key.confirmStop!, key.confirmDecision!, key.confirmArtifact!, key.confirmOrdered!]) await expect(other(good, f.action.signal)).rejects.toThrow();
+  await expect(key.confirmRelay!(review(), f.action.signal)).rejects.toThrow();
   expect(signRelay).not.toHaveBeenCalled();
+  expect(signOrdered).not.toHaveBeenCalled();
   expect(await key.confirmRelay!(good, f.action.signal)).toBe(raw);
   expect(signRelay).toHaveBeenCalledExactlyOnceWith(ticket, good, "open title", "cancel", expect.any(Function));
   expect(f.native.sign).toHaveBeenCalledTimes(2);
