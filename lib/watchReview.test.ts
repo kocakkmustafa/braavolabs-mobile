@@ -304,6 +304,23 @@ describe("a decision on the Watch", () => {
     expect(prompt).toHaveBeenCalledOnce();
   });
 
+  it("does not hold the review up for a grant that hangs when the phone is put away", async () => {
+    ui.fetch.mockImplementation((path: string, options: { signal: AbortSignal } & Parameters<typeof server.fetch>[1]) => path.endsWith("/grants")
+      ? new Promise((_, reject) => options.signal.addEventListener("abort", () => reject(new Error("Aborted")))) : server.fetch(path, options));
+    await connect();
+    watch.tap("REJECTED");
+    await settle();
+    ui.app = "background";
+    ui.change("background");
+    ui.app = "active";
+    ui.change("active");
+    await settle();
+    expect(watch.status).toBe("NOT_SENT");
+    screen().press("approvals.reject")!();
+    await settle();
+    expect(decide).toHaveBeenCalledOnce();
+  });
+
   it("keeps a sent decision when the phone is put away, and never offers it again", async () => {
     let answer = () => {};
     ui.fetch.mockImplementation(async (path: string, options: never) => {

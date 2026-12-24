@@ -69,9 +69,10 @@ const parse = (value: unknown): unknown => {
 const tell = async (bridge: WatchBridge, message: Record<string, unknown>, signal: AbortSignal, ms = REPLY_MS) =>
   parse(await once(ms, signal, done => bridge.tell(JSON.stringify(message), done)));
 
-const post = (path: string, owner: AuthSessionSnapshot, phone: PhoneSession, handle: string, expectedStatus: number, body: unknown) =>
+const post = (path: string, owner: AuthSessionSnapshot, phone: PhoneSession, handle: string, expectedStatus: number, body: unknown,
+  signal = phone.signal) =>
   apiFetch<unknown>("/watch-decisions/v1/" + path, {
-    token: owner.token!, signal: phone.signal, method: "POST", body: JSON.stringify(body), cache: "no-store", redirect: "error",
+    token: owner.token!, signal, method: "POST", body: JSON.stringify(body), cache: "no-store", redirect: "error",
     expectedStatus, skipAuthRefresh: true, headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
   });
 
@@ -194,7 +195,7 @@ const oneTap = createWatchOneTap({
 /**
  * One tap of the Watch, from its grant to the server's committed record. It has the shape of a
  * phone review's `decide`, so lib/approvalDecisionFlow.ts keeps its outcome like any other.
- * The end of the `visit` stops it only while the Watch is asked: nothing was sent then.
+ * The end of the `visit` stops it until the decision is sent: the grant and the Watch are waited for no longer.
  */
 export function watchDecide(link: WatchLink, args: {
   id: string; round: number; actionHash: string; owner: AuthSessionSnapshot; phone: PhoneSession; visit: AbortSignal;
@@ -212,7 +213,7 @@ export function watchDecide(link: WatchLink, args: {
     let grantId: string | null = null;
     try {
       if (!handle || !live()) return false;
-      const raw = await post("grants", owner, phone, handle, 201, { approvalId: id, watchKeyId: link.watchKeyId }) as WatchGrant | null;
+      const raw = await post("grants", owner, phone, handle, 201, { approvalId: id, watchKeyId: link.watchKeyId }, visit) as WatchGrant | null;
       // Only for the very action that was shown, this Watch and this account. The rest is parsed by the tap.
       if (!raw || raw.approvalId !== id || raw.actionHash !== actionHash || raw.watchKeyId !== link.watchKeyId ||
           raw.watchDeviceId !== link.watchDeviceId || raw.tenantId !== owner.tenantId || raw.userId !== owner.userId ||

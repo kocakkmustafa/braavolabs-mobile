@@ -32,6 +32,7 @@ final class WatchDesk: ObservableObject {
     @Published private(set) var state = State.idle
     @Published private(set) var offer: Offer?
     private var key: WatchDecisionKey?
+    private var enrolment = 0
     private var choice: Choice?
     private var since = ContinuousClock.now
     private let open: Open
@@ -87,10 +88,13 @@ final class WatchDesk: ObservableObject {
         else { reply(Self.no); return }
         hide()
         key = nil
+        enrolment += 1
+        let mine = enrolment
         work {
             let signature = fresh.possession(phoneDevice: phoneDevice, phoneKey: phoneKey, expiresAtMs: expiry)
             self.back {
-                guard let signature else { reply(Self.no); return }
+                // A prompt of an older question that is answered late does not replace a newer key.
+                guard let signature, mine == self.enrolment else { reply(Self.no); return }
                 self.key = fresh
                 reply(Self.json(["device": device, "key": keyId, "signature": signature,
                                  "publicKey": fresh.publicKey.map { String(format: "%02x", $0) }.joined()]))
