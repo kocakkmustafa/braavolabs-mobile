@@ -29,8 +29,9 @@ struct CheckWatchLink {
     }
     static let enroll: [String: Any] = ["kind": "enroll", "tenant": "t_1", "user": "u_1", "phoneDevice": "phone:" + String(repeating: "a", count: 32),
         "phoneKey": "key:" + String(repeating: "b", count: 32), "expiresAtMs": now + 90_000]
+    static var round: Int64 = 1
     static func offer(_ approve: Bool = false, whole: Bool = true, id: String = approval, text: String = "Synthetic review") -> [String: Any] {
-        ["kind": "offer", "approvalId": id, "text": text, "whole": whole, "canApprove": approve]
+        ["kind": "offer", "round": round, "approvalId": id, "text": text, "whole": whole, "canApprove": approve]
     }
     static func input(_ watch: [String: Any], _ decision: String, id: String = approval) -> String {
         WatchDecision.prefix(tenant: "t_1", user: "u_1", device: watch["device"] as! String, key: watch["key"] as! String)! +
@@ -38,7 +39,7 @@ struct CheckWatchLink {
             String(repeating: "N", count: 32) + "\",\(now + 60_000),\"\(decision)\"]"
     }
     static func ok(_ answer: [String: Any]) -> Bool { answer["ok"] as? Bool == true }
-    static func result(_ status: String, id: String = approval) -> [String: Any] { ["kind": "result", "approvalId": id, "status": status] }
+    static func result(_ status: String, id: String = approval) -> [String: Any] { ["kind": "result", "round": round, "approvalId": id, "status": status] }
 
     static func main() {
         // Nothing before an enrolment; foreign, broken and unknown messages are refused.
@@ -57,23 +58,22 @@ struct CheckWatchLink {
 
         // No signature without a tap. An offer that hides part of the text can never be approved.
         precondition(ok(ask(desk, offer())) && desk.state == .offered)
-        precondition(ask(desk, ["kind": "sign", "input": input(watch, "REJECTED")])["signature"] == nil)
+        precondition(ask(desk, ["kind": "sign", "round": round, "input": input(watch, "REJECTED")])["signature"] == nil)
         precondition(!ok(ask(desk, offer(true, whole: false))))
         precondition(desk.choose(.approved) == nil && desk.state == .offered)
         precondition(ok(ask(desk, offer(text: "Synthetic review, repeated"))) && desk.offer?.text == "Synthetic review, repeated")
 
         // One tap, one signature, only for this approval and this choice.
         let tap = desk.choose(.rejected)!
-        let sent = try! JSONSerialization.jsonObject(with: tap.dropFirst(WatchDesk.head.count)) as! [String: String]
-        precondition(sent == ["kind": "tap", "approvalId": approval, "decision": "REJECTED"])
+        let sent = try! JSONSerialization.jsonObject(with: tap.dropFirst(WatchDesk.head.count)) as! [String: Any]
+        precondition(sent as NSDictionary == ["kind": "tap", "round": 1, "approvalId": approval, "decision": "REJECTED"] as NSDictionary)
         precondition(desk.state == .sending && desk.choose(.rejected) == nil)
-        precondition(!ok(ask(desk, offer())) && desk.state == .sending) // a repeat on its way does not undo the tap
-        precondition(ok(ask(desk, ["kind": "clear"])) && desk.state == .sending)
+        precondition(ok(ask(desk, offer())) && desk.state == .sending) // a repeat on its way does not undo the tap
         desk.rest()
         precondition(desk.state == .sending)
-        let signature = ask(desk, ["kind": "sign", "input": input(watch, "REJECTED")])["signature"] as! String
+        let signature = ask(desk, ["kind": "sign", "round": round, "input": input(watch, "REJECTED")])["signature"] as! String
         precondition(signature.count == 86)
-        precondition(ask(desk, ["kind": "sign", "input": input(watch, "REJECTED")])["signature"] == nil)
+        precondition(ask(desk, ["kind": "sign", "round": round, "input": input(watch, "REJECTED")])["signature"] == nil)
         desk.notTaken() // a lost reply to the tap: the iPhone did take it
         precondition(desk.state == .sending)
         precondition(!ok(ask(desk, result("REJECTED", id: "p16_other"))) && desk.state == .sending)
@@ -83,13 +83,27 @@ struct CheckWatchLink {
         // A grant for the other choice or another approval gets no signature, and spends the tap.
         for bad in [input(watch, "APPROVED"), input(watch, "REJECTED", id: "p16_21111111-2222-4333-8444-555555555555")] {
             precondition(ok(ask(desk, offer(true))) && desk.choose(.rejected) != nil)
-            precondition(ask(desk, ["kind": "sign", "input": bad])["signature"] == nil)
-            precondition(ask(desk, ["kind": "sign", "input": input(watch, "REJECTED")])["signature"] == nil)
+            precondition(ask(desk, ["kind": "sign", "round": round, "input": bad])["signature"] == nil)
+            precondition(ask(desk, ["kind": "sign", "round": round, "input": input(watch, "REJECTED")])["signature"] == nil)
             precondition(ok(ask(desk, result("NOT_SENT"))) && desk.state == .notSent)
         }
         // "Approved" is never shown for a review that could not be approved here; an odd status is not known.
         precondition(ok(ask(desk, offer())) && desk.choose(.rejected) != nil && ok(ask(desk, result("APPROVED"))) && desk.state == .unknown)
         precondition(ok(ask(desk, offer(true))) && desk.choose(.approved) != nil && ok(ask(desk, result("APPROVED"))) && desk.state == .approved)
+
+        // The iPhone let go of the review in the moment of the tap: nothing was sent.
+        precondition(ok(ask(desk, offer())) && desk.choose(.rejected) != nil)
+        precondition(ok(ask(desk, ["kind": "clear", "round": round])) && desk.state == .notSent)
+        // A lost result does not hold the next review up, and what is late for the old one counts nowhere.
+        precondition(ok(ask(desk, offer())) && desk.choose(.rejected) != nil)
+        precondition(ask(desk, ["kind": "sign", "round": round, "input": input(watch, "REJECTED")])["signature"] != nil)
+        let old = result("REJECTED"), oldClear: [String: Any] = ["kind": "clear", "round": round]
+        round = 2
+        precondition(ok(ask(desk, offer())) && desk.state == .offered)
+        precondition(ok(ask(desk, oldClear)) && desk.state == .offered)
+        precondition(desk.choose(.rejected) != nil && !ok(ask(desk, old)) && desk.state == .sending)
+        precondition(ask(desk, ["kind": "sign", "round": 1, "input": input(watch, "REJECTED")])["signature"] == nil)
+        precondition(ok(ask(desk, result("NOT_SENT"))) && desk.state == .notSent)
 
         // Time: an offer that is not repeated goes, a tap without an outcome is not known, an outcome is put away.
         let start = ContinuousClock.now

@@ -15,14 +15,15 @@ final class WatchDesk: ObservableObject {
     static let endLife: Duration = .seconds(60)
     static let enrollWindowMs: Int64 = 120_000
 
-    struct Offer: Equatable { let id: String; let text: String; let whole: Bool; let canApprove: Bool }
+    // `round` names one showing of a review on the iPhone. What belongs to an older one counts nowhere.
+    struct Offer: Equatable { let round: Int64; let id: String; let text: String; let whole: Bool; let canApprove: Bool }
     enum State: Equatable { case idle, offered, sending, approved, rejected, unknown, notSent }
     enum Choice: String { case approved = "APPROVED", rejected = "REJECTED" }
 
     private struct Message: Decodable {
         let kind: String
         var tenant, user, phoneDevice, phoneKey, approvalId, text, input, status: String?
-        var expiresAtMs: Int64?
+        var expiresAtMs, round: Int64?
         var whole, canApprove: Bool?
     }
     typealias Open = (_ tenant: String, _ user: String, _ device: String, _ key: String) -> WatchDecisionKey?
@@ -65,7 +66,9 @@ final class WatchDesk: ObservableObject {
         case "enroll": enroll(message, reply)
         case "offer": reply(show(message, now) ? Self.yes : Self.no)
         case "clear":
-            if state == .offered { hide() }
+            if state == .offered, message.round == offer?.round { hide() }
+            // The iPhone let go of this review before it used the tap: nothing was signed.
+            if message.round == offer?.round { notTaken() }
             reply(Self.yes)
         case "sign": sign(message, reply)
         case "result": reply(settle(message) ? Self.yes : Self.no)
@@ -96,9 +99,12 @@ final class WatchDesk: ObservableObject {
     }
 
     private func show(_ m: Message, _ now: ContinuousClock.Instant) -> Bool {
-        guard key != nil, state != .sending, let id = m.approvalId, let text = m.text, !text.isEmpty,
+        guard key != nil, let round = m.round, let id = m.approvalId, let text = m.text, !text.isEmpty,
               let whole = m.whole, let canApprove = m.canApprove, whole || !canApprove else { return false }
-        let next = Offer(id: id, text: text, whole: whole, canApprove: canApprove)
+        // A repeat that was on its way when the person tapped does not undo the tap. A new showing does:
+        // the iPhone is past the old one, and shows its outcome itself.
+        if state == .sending, round == offer?.round { return true }
+        let next = Offer(round: round, id: id, text: text, whole: whole, canApprove: canApprove)
         if offer != next { offer = next }
         if state != .offered { state = .offered }
         choice = nil
@@ -113,7 +119,7 @@ final class WatchDesk: ObservableObject {
         choice = picked
         state = .sending
         since = now
-        return Self.head + Self.json(["kind": "tap", "approvalId": offer.id, "decision": picked.rawValue])
+        return Self.head + Self.json(["kind": "tap", "round": offer.round, "approvalId": offer.id, "decision": picked.rawValue])
     }
 
     // The iPhone did not take the tap: nothing was signed.
@@ -125,7 +131,7 @@ final class WatchDesk: ObservableObject {
 
     private func sign(_ m: Message, _ reply: @escaping Reply) {
         // The tap is spent here: one tap makes at most one signature.
-        guard state == .sending, let key, let offer, let picked = choice, let input = m.input else { reply(Self.no); return }
+        guard state == .sending, let key, let offer, m.round == offer.round, let picked = choice, let input = m.input else { reply(Self.no); return }
         choice = nil
         let now = nowMs()
         work {
@@ -136,7 +142,7 @@ final class WatchDesk: ObservableObject {
 
     // Only the iPhone knows the server's answer. Anything else it says is "not known".
     private func settle(_ m: Message) -> Bool {
-        guard state == .sending, let offer, m.approvalId == offer.id else { return false }
+        guard state == .sending, let offer, m.round == offer.round, m.approvalId == offer.id else { return false }
         switch m.status {
         case "APPROVED" where offer.canApprove: finish(.approved)
         case "REJECTED": finish(.rejected)

@@ -46,6 +46,10 @@ export function watchLink(phone: PhoneSession): WatchLink | null {
 /** The Watch app lost its key (it restarted) or did not answer: it has to be connected again. */
 export const forgetWatch = (phone: PhoneSession) => { links.delete(phone); };
 
+// One of our messages names the offer it belongs to, so that an answer or a tap of an older one counts nowhere.
+let lastRound = 0;
+const nextRound = () => (lastRound = Math.max(lastRound + 1, Date.now()));
+
 function once(ms: number, signal: AbortSignal, send: (result: (value: unknown) => void) => void) {
   return new Promise<unknown>(resolve => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -79,22 +83,23 @@ const handleOf = (owner: AuthSessionSnapshot, phone: PhoneSession) => {
 /**
  * Enrols the Watch in this phone session: the Watch makes a key and signs that it holds it, this
  * phone's key signs that this Watch may decide, the server checks both. False: nothing was enrolled.
+ * `visit` ends with the screen that asked: afterwards the phone's key is not asked any more.
  */
-export async function connectWatch(bridge: WatchBridge, owner: AuthSessionSnapshot, phone: PhoneSession): Promise<boolean> {
+export async function connectWatch(bridge: WatchBridge, owner: AuthSessionSnapshot, phone: PhoneSession, visit: AbortSignal): Promise<boolean> {
   try {
     const handle = handleOf(owner, phone);
     const phoneKey = phone.credential?.();
     const phonePublicKey = phone.publicKey?.();
     const { tenantId, userId } = owner;
-    const live = () => isSnapshotSessionCurrent(owner) && phoneMatches(phone, owner) && phone.handle() === handle &&
+    const live = () => !visit.aborted && isSnapshotSessionCurrent(owner) && phoneMatches(phone, owner) && phone.handle() === handle &&
       phone.credential?.()?.keyId === phoneKey?.keyId;
     if (!watchReviews() || process.env.EXPO_PUBLIC_MOCK === "1" || !handle || !phoneKey || !phonePublicKey || !phone.confirmWatch ||
         !tenantId || !userId || !live()) return false;
-    if (await once(REPLY_MS, phone.signal, done => bridge.link(done)) !== true || !live()) return false;
+    if (await once(REPLY_MS, visit, done => bridge.link(done)) !== true || !live()) return false;
     const expiresAtMs = Date.now() + WATCH_ENROLLMENT_ASK_MS;
     const { deviceId: phoneDeviceId, keyId: phoneKeyId } = phoneKey;
     const watch = parseWatchKey(await tell(bridge, { kind: "enroll", tenant: tenantId, user: userId, phoneDevice: phoneDeviceId,
-      phoneKey: phoneKeyId, expiresAtMs }, phone.signal, WATCH_ENROLLMENT_ASK_MS), tenantId, userId);
+      phoneKey: phoneKeyId, expiresAtMs }, visit, WATCH_ENROLLMENT_ASK_MS), tenantId, userId);
     if (!watch || !live()) return false;
     const { watchDeviceId, watchKeyId, publicKey, watchSignature } = watch;
     const phoneSignature = await phone.confirmWatch(enrollmentInput({ tenantId, userId, phoneDeviceId, phoneKeyId,
@@ -113,13 +118,14 @@ export function watchOffer(id: string, text: string, approvable: boolean) {
   const whole = text.length <= WATCH_TEXT_MAX;
   // Never half a surrogate pair at the cut.
   const shown = whole ? text : text.slice(0, WATCH_TEXT_MAX).replace(/[\ud800-\udbff]$/, "");
-  return { kind: "offer", approvalId: id, text: shown, whole, canApprove: whole && approvable };
+  return { kind: "offer", round: nextRound(), approvalId: id, text: shown, whole, canApprove: whole && approvable };
 }
 
 /**
  * Offers one review until `stop` is called or a tap is taken. `onTap` gets a choice made for
  * exactly this approval; a yes that was not offered is never handed on. `onLost`: the Watch did not
  * answer, or it answered that it has no key any more (`keyGone`: it has to be connected again).
+ * `onTap` also gets the round of the offer, which the decision's messages carry.
  */
 export function offerToWatch(link: WatchLink, offer: ReturnType<typeof watchOffer>, live: () => boolean,
   onTap: (choice: WatchChoice) => void, onLost: (keyGone: boolean) => void): () => void {
@@ -133,7 +139,8 @@ export function offerToWatch(link: WatchLink, offer: ReturnType<typeof watchOffe
     // The Watch keeps showing "sent" while its own tap is being handled; its result follows.
     if (!taken) {
       link.bridge.endTap();
-      try { link.bridge.tell(JSON.stringify({ kind: "clear" }), () => {}); } catch { /* the Watch forgets it by itself */ }
+      // A tap that the phone took in this very moment, but that comes too late, ends with it too: nothing was sent.
+      try { link.bridge.tell(JSON.stringify({ kind: "clear", round: offer.round }), () => {}); } catch { /* the Watch forgets it by itself */ }
     }
   };
   const repeat = async () => {
@@ -147,10 +154,14 @@ export function offerToWatch(link: WatchLink, offer: ReturnType<typeof watchOffe
     if (over.signal.aborted) return;
     link.bridge.nextTap(message => {
       if (over.signal.aborted || message === null) return;
-      const tap = parse(message) as { kind?: unknown; approvalId?: unknown; decision?: unknown } | null;
+      const tap = parse(message) as { kind?: unknown; round?: unknown; approvalId?: unknown; decision?: unknown } | null;
       const choice = tap?.decision;
-      if (tap?.kind !== "tap" || tap.approvalId !== offer.approvalId || (choice !== "REJECTED" && !(choice === "APPROVED" && offer.canApprove)) ||
-          !live()) return listen();
+      if (tap?.kind !== "tap" || tap.round !== offer.round || tap.approvalId !== offer.approvalId || (choice !== "REJECTED" && !(choice === "APPROVED" && offer.canApprove)) ||
+          !live()) {
+        // Not a choice for this offer: the Watch is told that nothing was sent, and may choose again.
+        try { link.bridge.tell(JSON.stringify({ kind: "clear", round: tap?.round }), () => {}); } catch { /* as above */ }
+        return listen();
+      }
       taken = true;
       stop();
       onTap(choice);
@@ -183,9 +194,12 @@ const oneTap = createWatchOneTap({
 /**
  * One tap of the Watch, from its grant to the server's committed record. It has the shape of a
  * phone review's `decide`, so lib/approvalDecisionFlow.ts keeps its outcome like any other.
+ * The end of the `visit` stops it only while the Watch is asked: nothing was sent then.
  */
-export function watchDecide(link: WatchLink, args: { id: string; actionHash: string; owner: AuthSessionSnapshot; phone: PhoneSession }) {
-  const { id, actionHash, owner, phone } = args;
+export function watchDecide(link: WatchLink, args: {
+  id: string; round: number; actionHash: string; owner: AuthSessionSnapshot; phone: PhoneSession; visit: AbortSignal;
+}) {
+  const { id, round, actionHash, owner, phone, visit } = args;
   return async (choice: WatchChoice, visible: () => boolean,
     onReceipt?: (receipt: Readonly<{ decision: WatchChoice; decidedAtMs: number }>) => void, watch?: PostWatch): Promise<boolean> => {
     const handle = handleOf(owner, phone);
@@ -193,6 +207,8 @@ export function watchDecide(link: WatchLink, args: { id: string; actionHash: str
       phone.handle() === handle;
     let result: OneTapResult | null = null;
     let sent = false;
+    let ended = false;
+    let keyGone = false;
     let grantId: string | null = null;
     try {
       if (!handle || !live()) return false;
@@ -218,7 +234,8 @@ export function watchDecide(link: WatchLink, args: { id: string; actionHash: str
       };
       jobs.set(grantId, {
         async ask(input) {
-          const answer = await tell(link.bridge, { kind: "sign", input }, phone.signal, raw.expiresAtMs - Date.now()) as { signature?: unknown } | null;
+          const answer = await tell(link.bridge, { kind: "sign", round, input }, visit, raw.expiresAtMs - Date.now()) as { signature?: unknown } | null;
+          keyGone = !!answer && !answer.signature;
           return answer?.signature ?? null;
         },
         async submit(envelope) {
@@ -226,23 +243,25 @@ export function watchDecide(link: WatchLink, args: { id: string; actionHash: str
           sent = true;
           watch?.sent(read);
           return keep(await post("decisions", owner, phone, handle, 200, { approvalId: id, envelope }).catch(e => {
-            if (turnedAway(e)) { sent = false; watch?.refused(); }
+            // After the time limit the person was told "not known", and may still look it up.
+            if (!ended && turnedAway(e)) { sent = false; watch?.refused(); }
             throw e;
           }));
         },
       });
       result = await oneTap.tap(raw, choice);
       if (result.status !== "committed" || box.decidedAtMs === null) {
-        // No signature: the Watch app may have restarted, and with it its key is gone.
-        if (result.status === "unknown" && result.reason === "no_signature") forgetWatch(phone);
+        // The Watch answered without a signature: its app may have restarted, and with it its key is gone.
+        if (keyGone) forgetWatch(phone);
         return false;
       }
       onReceipt?.(Object.freeze({ decision: choice, decidedAtMs: box.decidedAtMs }));
       return true;
     } catch { return false; } finally {
+      ended = true;
       if (grantId) jobs.delete(grantId);
       const status = result?.status === "committed" ? choice : sent ? "UNKNOWN" : "NOT_SENT";
-      try { link.bridge.tell(JSON.stringify({ kind: "result", approvalId: id, status }), () => {}); } catch { /* it says "look at the iPhone" by itself */ }
+      try { link.bridge.tell(JSON.stringify({ kind: "result", round, approvalId: id, status }), () => {}); } catch { /* it says "look at the iPhone" by itself */ }
     }
   };
 }

@@ -75,12 +75,18 @@ JSON after the head `decide-v1:`, live messages only (both apps in front), never
 | Message | From | Content | Answer |
 | --- | --- | --- | --- |
 | `enroll` | iPhone | tenant, user, phoneDevice, phoneKey, expiresAtMs | device, key, publicKey, signature |
-| `offer` | iPhone | approvalId, text, whole, canApprove; repeated every 8 s | ok |
-| `clear` | iPhone | | ok |
-| `tap` | Watch | approvalId, decision | `ok` or `no` |
-| `sign` | iPhone | input | signature |
-| `result` | iPhone | approvalId, status `APPROVED`, `REJECTED`, `UNKNOWN` or `NOT_SENT` | ok |
+| `offer` | iPhone | round, approvalId, text, whole, canApprove; repeated every 8 s | ok |
+| `clear` | iPhone | round | ok |
+| `tap` | Watch | round, approvalId, decision | `ok` or `no` |
+| `sign` | iPhone | round, input | signature |
+| `result` | iPhone | round, approvalId, status `APPROVED`, `REJECTED`, `UNKNOWN` or `NOT_SENT` | ok |
 
+- `round` names one showing of a review on the iPhone. A tap, a grant to sign or a
+  result of an older showing counts nowhere, and a new showing replaces a tap whose
+  result was lost.
+- Leaving the review while the Watch is asked sends nothing: the review opens again.
+- A refused Face ID at the enrolment ends the phone session, as at every other prompt
+  of that key.
 - The offer goes away on the Watch 25 s after the last repeat, and at once when the
   review leaves the iPhone screen or is decided there.
 - A Watch can approve only when the server says so at the enrolment, the whole text

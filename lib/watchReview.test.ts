@@ -80,18 +80,25 @@ const checks = (input: string, hex: string, signature: string) => verify("sha256
 const hex32 = () => randomUUID().replaceAll("-", "");
 
 /** Behaves as native/watch-status/WatchLink.swift does (scripts/check-watch-link.swift runs the real one). */
+type Watch = {
+  reachable: boolean; sees: null | Record<string, unknown>; choice: string | null; status: unknown; told: string[];
+  tamper(signature: string): string; late: (() => void) | null; slow: boolean; lose(): void;
+  tap(decision: string, approvalId?: unknown, round?: unknown): boolean; listening(): boolean;
+  bridge: { link(result: (ok: unknown) => void): void; nextTap(result: (m: unknown) => void): void; endTap(): void;
+    tell(message: string, result: (reply: unknown) => void): void };
+};
 function createWatch() {
   let key: { device: string; key: string; pair: ReturnType<typeof pair>; owner: string[] } | null = null;
   let tapResult: ((m: unknown) => void) | null = null;
-  const watch = {
+  const watch: Watch = {
     reachable: true, sees: null as null | Record<string, unknown>, choice: null as string | null, status: null as unknown, told: [] as string[],
-    tamper: (signature: string) => signature,
+    tamper: (signature: string) => signature, late: null as (() => void) | null, slow: false,
     lose() { key = null; },
-    tap(decision: string, approvalId = watch.sees?.approvalId) {
+    tap(decision: string, approvalId = watch.sees?.approvalId, round = watch.sees?.round) {
       const listener = tapResult;
       tapResult = null;
       watch.choice = decision;
-      listener?.(JSON.stringify({ kind: "tap", approvalId, decision }));
+      listener?.(JSON.stringify({ kind: "tap", round, approvalId, decision }));
       return !!listener;
     },
     listening: () => !!tapResult,
@@ -110,11 +117,13 @@ function createWatch() {
             m.tenant, m.user, m.phoneDevice, m.phoneKey, key.device, key.key, publicKey, m.expiresAtMs]), key.pair.privateKey) }));
         }
         if (m.kind === "offer") { if (key) watch.sees = m; return result(JSON.stringify({ ok: !!key })); }
-        if (m.kind === "clear") { watch.sees = null; return result('{"ok":true}'); }
+        if (m.kind === "clear") { if (m.round === watch.sees?.round) watch.sees = null; return result('{"ok":true}'); }
+        if (m.round !== watch.sees?.round) return result('{"ok":false}');
         if (m.kind === "result") { watch.status = m.status; watch.sees = null; return result('{"ok":true}'); }
         const prefix = key && watchPrefix(key.owner[0], key.owner[1], key.device, key.key);
         const fine = key && prefix && m.input.startsWith(prefix) && m.input.includes(`"${watch.sees?.approvalId}"`) && m.input.endsWith(`"${watch.choice}"]`);
-        result(JSON.stringify(fine ? { signature: watch.tamper(es256(m.input, key!.pair.privateKey)) } : { ok: false }));
+        const answer = () => result(JSON.stringify(fine ? { signature: watch.tamper(es256(m.input, key!.pair.privateKey)) } : { ok: false }));
+        if (watch.slow) watch.late = answer; else answer();
       },
     },
   };
@@ -225,7 +234,7 @@ describe("a decision on the Watch", () => {
     await connect();
     expect(prompt).toHaveBeenCalledOnce();
     expect(isEnrollmentInput(prompt.mock.calls[0][0], enrollmentPrefix("t_1", "u_1", phoneDevice, phoneKey), Date.now())).toBe(true);
-    expect(watch.sees).toEqual({ kind: "offer", approvalId: ui.id, text: "Synthetic review", whole: true, canApprove: false });
+    expect(watch.sees).toEqual({ kind: "offer", round: expect.any(Number), approvalId: ui.id, text: "Synthetic review", whole: true, canApprove: false });
     expect(screen().texts).toContain(watchCopy("offered"));
     expect(watch.tap("REJECTED")).toBe(true);
     await settle();
@@ -262,11 +271,59 @@ describe("a decision on the Watch", () => {
       expect(watch.listening()).toBe(true);
     });
 
-  it("ignores a tap for another approval", async () => {
+  it.each([["another approval", "p16_" + randomUUID(), undefined], ["an older showing", undefined, 1]])("ignores a tap for %s", async (_, id, round) => {
     await connect();
-    watch.tap("REJECTED", "p16_" + randomUUID());
+    watch.tap("REJECTED", id, round);
     await settle();
     expect(server.calls).toEqual(["keys"]);
+    expect(watch.listening()).toBe(true);
+  });
+
+  it("opens the review again when the phone was put away while the Watch was asked", async () => {
+    watch.slow = true;
+    await connect();
+    watch.tap("REJECTED");
+    await settle();
+    expect(watch.late).toBeTruthy();
+    ui.app = "background";
+    ui.change("background");
+    await settle();
+    expect(watch.status).toBe("NOT_SENT");
+    watch.late!(); // the passcode came too late
+    await settle();
+    expect(server.calls).toEqual(["keys", "grants"]);
+    ui.app = "active";
+    ui.change("active");
+    await settle();
+    expect(screen().press("approvals.reject")).toBeDefined();
+    // The key is still good: the review is offered again and can be decided.
+    watch.slow = false;
+    watch.tap("REJECTED");
+    await settle();
+    expect(server.committed).toMatchObject({ decision: "REJECTED" });
+    expect(prompt).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a sent decision when the phone is put away, and never offers it again", async () => {
+    let answer = () => {};
+    ui.fetch.mockImplementation(async (path: string, options: never) => {
+      const reply = await server.fetch(path, options);
+      if (path.endsWith("/decisions")) await new Promise<void>(r => { answer = r; });
+      return reply;
+    });
+    await connect();
+    watch.tap("REJECTED");
+    await settle();
+    ui.app = "background";
+    ui.change("background");
+    ui.app = "active";
+    ui.change("active");
+    await settle();
+    expect(screen().texts).toContain(executionCopy("sending"));
+    answer();
+    await settle();
+    expect(screen().texts).toContain("approvals.rejected");
+    expect(server.calls).toEqual(["keys", "grants", "decisions"]);
   });
 
   it("looks a lost answer up and never sends the decision twice", async () => {
@@ -330,9 +387,31 @@ describe("a decision on the Watch", () => {
 });
 
 describe("the connection", () => {
-  it.each(["no Watch", "refused prompt", "server"])("leaves the review open on the phone after a failure: %s", async cause => {
+  it("ends the phone session with a refused prompt, as every prompt of this key does", async () => {
+    // lib/approvalPhone.ts closes the session; lib/approvalPhone.test.ts holds the same for the other prompts.
+    prompt.mockImplementation(async () => { lifetime.abort(); throw new Error("Synthetic"); });
+    await connect();
+    expect(server.calls).toEqual([]);
+    expect(watch.sees).toBeNull();
+    ui.index = 0;
+    expect(ApprovalRoute().type).toBe("Redirect");
+  });
+
+  it("does not ask the phone's key once the screen that wanted it is gone", async () => {
+    const { tell } = watch.bridge;
+    let late = () => {};
+    watch.bridge.tell = (message, result) => { late = () => tell(message, result); };
+    await connect();
+    leave();
+    late();
+    await settle();
+    expect(prompt).not.toHaveBeenCalled();
+    expect(server.calls).toEqual([]);
+  });
+
+  it.each(["no Watch", "phone not in front", "server"])("leaves the review open on the phone after a failure: %s", async cause => {
     if (cause === "no Watch") watch.reachable = false;
-    if (cause === "refused prompt") prompt.mockRejectedValue(new Error("Synthetic"));
+    if (cause === "phone not in front") prompt.mockRejectedValue(new Error("Synthetic"));
     if (cause === "server") ui.fetch.mockRejectedValue(new Error("Synthetic"));
     await connect();
     expect(watch.sees).toBeNull();

@@ -86,11 +86,14 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
     let renewal: ReturnType<typeof setTimeout> | undefined;
     let expiry: ReturnType<typeof setTimeout> | undefined;
     let stopWatch: (() => void) | undefined;
+    let onScreen = new AbortController();
     // After a Watch that did not answer or sent nothing, the person asks again: no offer by itself.
     let watchNote: "lost" | "notSent" | null = null;
     const decisions = getTabDecisions();
     const clear = () => {
       visit++;
+      onScreen.abort();
+      onScreen = new AbortController();
       sending = false;
       stopVisit?.();
       stopVisit = undefined;
@@ -205,7 +208,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               watchNote = null;
               if (watchLink(phone)) return offer();
               hide();
-              void connectWatch(bridge, owner, phone).then(ok => {
+              void connectWatch(bridge, owner, phone, onScreen.signal).then(ok => {
                 if (ticket !== visit) return;
                 if (!ok) watchNote = "lost";
                 // While the app is inactive nothing is drawn; coming back to the front loads it.
@@ -217,17 +220,19 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               const link = watchLink(phone);
               if (!link || watchNote) return setWatch({ note: watchNote, run: again });
               setWatch({ note: "offered", run: null });
-              stopWatch = offerToWatch(link, watchOffer(id, review.text, link.approvals && !review.computer && !review.click),
+              const shown = watchOffer(id, review.text, link.approvals && !review.computer && !review.click);
+              stopWatch = offerToWatch(link, shown,
                 () => !sending && eligible(), choice => {
                   if (sending || !eligible() || !pin || pin.rejected) return;
-                  pin.rejected = true;
+                  // The pin stays as it is until something was sent: leaving before that opens the review again.
                   hide();
                   const { execution, delivery } = review;
                   void submitDecision({ id, owner, phone, choice, visible: eligible, here: () => current() && navigation.isFocused(),
-                    review: { execution, decide: watchDecide(link, { id, actionHash: delivery.actionHash, owner, phone }) } }).then(done => {
+                    review: { execution, decide: watchDecide(link, { id, round: shown.round, actionHash: delivery.actionHash, owner, phone, visit: onScreen.signal }) } }).then(done => {
+                    if (done.known && pin?.tap === tap) pin.rejected = true;
                     if (ticket !== visit) return;
                     // Nothing left this phone, so the request is as open as before.
-                    if (!done.known) { watchNote = "notSent"; if (pin?.tap === tap) pin.rejected = false; }
+                    if (!done.known) watchNote = "notSent";
                     if (AppState.currentState === "active") load();
                     else clear();
                   });
