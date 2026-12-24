@@ -11,7 +11,9 @@ vi.mock("./api", () => ({ get RUN_LOCATION() { return ui.on; } }));
 vi.mock("./i18n", () => ({ useT: () => (key: string) => key }));
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
 import { RunPlace } from "../components/RunPlace";
+import { parseRunsPage } from "./inboxModel";
 import { mountScreen } from "./screenMount";
+import { stampRuns } from "./runPlace";
 import { checkLocationLabel, locationLabel } from "./scheduleDisclosure";
 import { SUPPORTED_LOCALES } from "./localeRegistry";
 
@@ -24,7 +26,7 @@ const draw = async (run: object) => {
   screen = mountScreen(() => createElement(RunPlace, { run: row }));
 };
 const text = () => screen!.all().find(n => n.type === "Text")?.children.join("") ?? null;
-const run = (executionHost: unknown, status = "RUNNING") => ({ id: "r", status, executionHost });
+const run = (executionHost: unknown, status = "RUNNING") => stampRuns({ runs: [{ id: "r", status, executionHost }] }).runs[0];
 beforeEach(() => { ui.on = true; vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] }); });
 afterEach(() => { close(); vi.useRealTimers(); });
 
@@ -58,6 +60,24 @@ it("drops an answer after 60 seconds, also when the app slept, and a new mount d
   vi.setSystemTime(Date.now() + 61_000);
   ui.app.forEach(call => call("active"));
   expect(text()).toBeNull();
+});
+
+it("counts from the arrival of the answer, not from the first drawing, and a row of unknown age shows nothing", async () => {
+  const late = run("computer");
+  vi.advanceTimersByTime(60_000);
+  stampRuns({ runs: [late] });
+  await draw(late);
+  expect(text()).toBeNull();
+  await draw({ id: "r", status: "RUNNING", executionHost: "server" });
+  expect(text()).toBeNull();
+  for (const odd of [{ runs: null }, { runs: [null, "x"] }]) expect(stampRuns(odd)).toBe(odd);
+});
+
+it("both lists note the arrival, and the rows stay the same objects", () => {
+  const api = readFileSync("lib/api.ts", "utf8");
+  expect(api.match(/stampRuns\((answer|page)\)/g)).toEqual(["stampRuns(answer)", "stampRuns(page)"]);
+  const rows = [{ id: "a" }];
+  expect((parseRunsPage({ runs: rows, nextCursor: null }) as { runs: object[] }).runs[0]).toBe(rows[0]);
 });
 
 it.each(["app/(tabs)/index.tsx", "app/(tabs)/workflows.tsx", "app/(tabs)/approvals.tsx"])("%s draws it on its run rows", file => {

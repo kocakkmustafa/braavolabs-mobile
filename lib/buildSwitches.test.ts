@@ -58,6 +58,14 @@ it.each(CONSTANTS)("%s opens %s only with the exact value 1", async (name, const
   }
 });
 
+it("outbound email is the one switch that opens with true, not with 1", async () => {
+  for (const value of [undefined, "", "0", "1", "true"]) {
+    vi.resetModules();
+    vi.stubEnv("EXPO_PUBLIC_OUTBOUND_EMAIL", value);
+    expect((await import("./draftPresentation")).OUTBOUND_EMAIL_UI_ENABLED).toBe(value === "true");
+  }
+});
+
 it("without a value the native config is the plain one, with nothing added", () => {
   expect(configure({ config: expo })).toBe(expo);
   expect(opened(expo)).toEqual([]);
@@ -65,6 +73,7 @@ it("without a value the native config is the plain one, with nothing added", () 
 
 it.each(NATIVE)("%s comes into the build with %s and nothing else does", (plugin, name) => {
   vi.stubEnv(name, "1");
+  vi.stubEnv("EXPO_PUBLIC_ENV", "development");
   const result = configure({ config: expo });
   expect(opened(result)).toEqual([`./plugins/${plugin}.cjs`]);
   expect(result.plugins).toHaveLength(expo.plugins.length);
@@ -87,6 +96,13 @@ it.each([["EAS_BUILD_PROFILE"], ["EXPO_PUBLIC_ENV"]])("a production build (%s) w
     expect(configure({ config: expo })).toBe(expo);
     vi.stubEnv(name, undefined);
   }
+});
+
+it.each([undefined, "", "prod", "Production", "staging"])("a build that says it is %s cannot open a switch", env => {
+  vi.stubEnv("EXPO_PUBLIC_ENV", env);
+  expect(configure({ config: expo })).toBe(expo);
+  vi.stubEnv("EXPO_PUBLIC_WATCH_DECISIONS", "1");
+  expect(() => configure({ config: expo })).toThrow("Set EXPO_PUBLIC_ENV to development or preview to open EXPO_PUBLIC_WATCH_DECISIONS");
 });
 
 it("a preview build may open a switch", () => {

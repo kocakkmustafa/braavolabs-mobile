@@ -1,6 +1,7 @@
 const path = require("node:path");
 
 // Build switches of features that are not open yet. "1" opens one in this build, any other value leaves it off.
+// One older switch is different: EXPO_PUBLIC_OUTBOUND_EMAIL opens with "true" (lib/draftPresentation.ts).
 const SWITCHES = [
   "EXPO_PUBLIC_APPROVAL_FRAMES",
   "EXPO_PUBLIC_APPROVAL_PUSH_DETAIL",
@@ -46,9 +47,15 @@ function isOn(name) {
 
 function checkRelease() {
   const { EAS_BUILD_PROFILE, EXPO_PUBLIC_ENV } = process.env;
-  if (EAS_BUILD_PROFILE !== "production" && EXPO_PUBLIC_ENV !== "production") return;
   const open = SWITCHES.filter((name) => !RELEASED.includes(name) && ![undefined, "", "0"].includes(process.env[name]));
-  if (open.length) throw new Error(`A production build must not set ${open.join(", ")}`);
+  if (!open.length) return;
+  if (EAS_BUILD_PROFILE === "production" || EXPO_PUBLIC_ENV === "production") {
+    throw new Error(`A production build must not set ${open.join(", ")}`);
+  }
+  // A build that does not say what it is could be a store build made by hand.
+  if (!["development", "preview"].includes(EXPO_PUBLIC_ENV)) {
+    throw new Error(`Set EXPO_PUBLIC_ENV to development or preview to open ${open.join(", ")}`);
+  }
 }
 
 function withNative(config) {

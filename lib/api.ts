@@ -81,6 +81,7 @@ export function isCanonicalPaidPlan(plan: unknown): plan is CanonicalPaidPlan {
   return typeof plan === "string" && CANONICAL_PAID_PLAN_SET.has(plan);
 }
 import { classifyPath, routeGeneration } from "./offlineRouting";
+import { stampRuns } from "./runPlace";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
 import type { AnySealedFrame } from "./relay-sealed-core";
 import { assertApiBaseTrusted } from "./apiHostTrust";
@@ -1300,7 +1301,7 @@ export const api = {
     apiFetch<{ runs: Run[]; total: number }>(
       `/dashboard/runs?limit=${limit}&offset=${offset}`,
       { token },
-    ),
+    ).then(answer => stampRuns(answer)),
   activityLog: (token: string, limit = 50, offset = 0) =>
     apiFetch<{ logs: ActivityLog[]; total: number }>(
       `/dashboard/activity?limit=${limit}&offset=${offset}`,
@@ -1555,7 +1556,7 @@ export const api = {
     apiFetch<unknown>(`/approvals?status=PENDING&groupBy=run&limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { token }).then(parseApprovalGroupsPage),
   /** `GET /runs?bucket=`: gövde `{ runs, nextCursor }`. */
   inboxRuns: (token: string, bucket: InboxBucket, cursor?: string | null) =>
-    apiFetch<unknown>(`/runs?bucket=${bucket}&limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { token }).then(parseRunsPage),
+    apiFetch<unknown>(`/runs?bucket=${bucket}&limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { token }).then(parseRunsPage).then(page => stampRuns(page)),
   /** Koşu makbuzu; 404 `receipt_not_found` = henüz yok. */
   runReceipt: (token: string, runId: string) =>
     apiFetch<unknown>(`/runs/${encodeURIComponent(runId)}/receipt`, { token }).then(parseReceipt),

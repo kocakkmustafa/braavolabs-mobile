@@ -7,9 +7,16 @@ export function runPlace(run: object): "server" | "computer" | null {
   return status === "RUNNING" && (executionHost === "server" || executionHost === "computer") ? executionHost : null;
 }
 
-/** Until when the answer this row came with may be shown. Every answer makes new row objects, so a row's age starts when it is first drawn. */
-export function runPlaceUntil(run: object, now = Date.now()): number {
-  const first = seen.get(run) ?? now;
-  seen.set(run, first);
-  return first + FRESH_MS;
+/** Notes when these rows arrived. Called where the answer comes in: a row can be drawn for the first time much later ("Load more"). */
+export function stampRuns<T extends { runs: unknown }>(answer: T, now = Date.now()): T {
+  if (Array.isArray(answer?.runs)) {
+    for (const run of answer.runs) if (run && typeof run === "object" && !seen.has(run)) seen.set(run, now);
+  }
+  return answer;
+}
+
+/** Until when the place of this row may be shown. A row whose arrival is not known shows none. */
+export function runPlaceUntil(run: object): number {
+  const arrived = seen.get(run);
+  return arrived === undefined ? 0 : arrived + FRESH_MS;
 }

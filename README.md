@@ -266,7 +266,7 @@ Quick cheat:
 | Local native development     | `pnpm start` (Mac LAN IP in `.env`)                 |
 | Internal preview build  | `eas login && eas init && eas build -p ios --profile preview` |
 | Production iOS submit   | `eas build -p ios --profile production && eas submit -p ios`  |
-| OTA hotfix (no review)  | `eas update --branch production -m "fix: …"`        |
+| OTA hotfix (no review)  | `EXPO_PUBLIC_ENV=production eas update --branch production -m "fix: …"` |
 | TypeScript health check | `pnpm lint`                                         |
 
 ## Licensing
