@@ -5,7 +5,7 @@ import { exactPieces, spokenText, type ExactOptions } from "../lib/exactText";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 
-const MANY = 600;
+const MANY = 300;
 /** A text somebody agrees to, as it is. A character that shows nothing or turns the text around it is drawn as a marked sign,
  * and every line has a direction of its own on both systems. "ltr" is for commands, code, paths, addresses and JSON.
  * A line that is read in another order than it is written is drawn a second time in its own order.
@@ -24,7 +24,7 @@ export function ExactText({ text, style, header, dir = "auto", ...options }: {
   const mark = (sign: string, key: string) =>
     <Text key={key} style={{ color: colors.warning, backgroundColor: colors.surfaceVariant, fontWeight: "700" }}>{`⁦${sign}⁩`}</Text>;
   // Thousands of drawn signs would stop the screen: then the whole text is one marked run, with the signs in it.
-  const many = pieces.length > MANY;
+  const many = pieces.filter(piece => piece.mark).length > MANY;
   let line = 0;
   const main = (
     <Text accessibilityRole={header ? "header" : undefined} accessibilityLabel={marked ? spokenText(text, t, options) : undefined}
