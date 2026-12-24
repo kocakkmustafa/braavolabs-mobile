@@ -2031,6 +2031,9 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
     const chat = fixture("daemon", { sealed: true });
     await chat.load();
     expect(chat.push).toHaveBeenCalledExactlyOnceWith("/companion/fixture-session");
+    const company = fixture("panel", { sealed: true });
+    await company.load();
+    expect(company.push).toHaveBeenCalledExactlyOnceWith("/companion/fixture-session");
     expect(fetcher).not.toHaveBeenCalled();
     expect(relayChat.isDaemonChatSession({ label: "Braavo chat · mac", sealed: true })).toBe(false);
   });
