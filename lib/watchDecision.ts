@@ -11,7 +11,8 @@
 // braavo.signed-approval, so neither signer accepts the other's input.
 //
 // OFF. The one caller is lib/watchLink.ts, behind this flag, WATCH_ONE_TAP and WATCH_STATUS.
-export const WATCH_DECISIONS = false;
+export const WATCH_DECISIONS =
+  process.env.EXPO_PUBLIC_WATCH_DECISIONS === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 
 export const WATCH_PROTOCOL = "braavo.watch-decision";
 export const WATCH_GRANT_MAX_MS = 120_000;

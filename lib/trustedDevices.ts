@@ -1,6 +1,7 @@
 import { apiFetch, type AuthSessionSnapshot } from "./api";
 
-export const TRUSTED_DEVICES = false;
+export const TRUSTED_DEVICES =
+  process.env.EXPO_PUBLIC_TRUSTED_DEVICES === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 export type Device = Readonly<{ deviceId: string; keyId: string }>;
 type Post = (action: "list" | "revoke", body: Record<string, unknown>) => Promise<unknown>;
 

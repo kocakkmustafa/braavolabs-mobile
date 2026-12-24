@@ -1101,7 +1101,7 @@ export interface RunStepDetail {
   costUsd?: number | string | null;
   toolCalls?: Array<{ id: string; toolName: string; status: string; durationMs?: number; error?: string | null }>;
 }
-export const RUN_LOCATION = false;
+export const RUN_LOCATION = process.env.EXPO_PUBLIC_RUN_LOCATION === "1";
 
 export interface RunDetail {
   receiptUsage?: unknown;

@@ -3,7 +3,8 @@ import { apiFetch, type AuthSessionSnapshot } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
 import { StopNotAsked } from "./stopSigner";
 
-export const PHONE_APPROVAL_SESSIONS = false;
+export const PHONE_APPROVAL_SESSIONS =
+  process.env.EXPO_PUBLIC_PHONE_APPROVAL_SESSIONS === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 const MAX_AGE = 300_000;
 
 export function createApprovalPhone(getOwner: () => AuthSessionSnapshot, subscribe: (change: () => void) => () => void,

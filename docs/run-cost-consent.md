@@ -1,6 +1,6 @@
 # Run cost limit and approval on the phone (MAL-02 mobile, BRA-426)
 
-Flag: `RUN_COST_CONSENT_PHONE` in `lib/decisionQueueConfig.ts`, OFF. Server side: platform #792 and its MAL-02 follow-up (`POST /pipelines/:id/cost-quote`, `costConsent { quoteId, upperBoundUsd }` on `/run`, server flag `RUN_COST_CONSENT`).
+Build switch: `EXPO_PUBLIC_RUN_COST_CONSENT=1` (`RUN_COST_CONSENT_PHONE` in `lib/decisionQueueConfig.ts`), OFF. Server side: platform #792 and its MAL-02 follow-up (`POST /pipelines/:id/cost-quote`, `costConsent { quoteId, upperBoundUsd }` on `/run`, server flag `RUN_COST_CONSENT`).
 
 Flow: read the quote -> show it -> the person presses "Approve and run" -> one start request carrying exactly that quote id and limit. All three starts of a workflow by a person use it: Run on the workflow screen, Run on the workflows tab, and the start from an imported draft (`components/DraftWorkflowStart.tsx`). The shared part is `lib/useRunCostConsent.ts`; each screen keeps its own lock, eligibility rules and way of showing a text.
 

@@ -1,7 +1,8 @@
 import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 
 // No enrollment until independent key provisioning and origin delegation exist.
-export const PAIRING_INTAKE = false;
+// The same build switch puts the native phone key into the app (app.config.js).
+export const PAIRING_INTAKE = process.env.EXPO_PUBLIC_PAIRING_INTAKE === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 
 type Identity = { tenantId: string; userId: string; deviceId: string; keyId: string };
 type Review = (card: { confirm(): void; cancel(): void }) => void;

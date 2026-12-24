@@ -36,7 +36,7 @@ export function scheduleDisclosure(locale: string): string {
 }
 
 // Separate opt-in until the trusted executor is deployed.
-export const SCHEDULE_LOCATION = false;
+export const SCHEDULE_LOCATION = process.env.EXPO_PUBLIC_SCHEDULE_LOCATION === "1";
 type Job = { id: string; companyId: string | null };
 type Observation = { host: "computer" | "server"; runId: string; suffix?: string; until: number };
 function object(value: unknown): value is Record<string, unknown> {

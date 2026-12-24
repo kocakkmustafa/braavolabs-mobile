@@ -2,7 +2,8 @@ import type { AuthSessionSnapshot, RunDetail } from "./api";
 import type { Approval, ApprovalsPage } from "./inboxModel";
 
 // Separate from the decision queue rollout. Enable only after device review.
-export const APPROVAL_PUSH_DETAIL = false;
+export const APPROVAL_PUSH_DETAIL =
+  process.env.EXPO_PUBLIC_APPROVAL_PUSH_DETAIL === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 // Requires the server's APPROVAL_EXPIRY_NOTIFICATIONS readback.
 export const APPROVAL_EXPIRY_HISTORY = false;
 

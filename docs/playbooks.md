@@ -2,7 +2,7 @@
 
 A playbook is a job saved from one approved run. Every start stays within that run's limits; the server enforces them.
 
-- Build switch: `PLAYBOOKS_PHONE` in `lib/decisionQueueConfig.ts`, OFF. While off nothing is drawn and nothing is sent.
+- Build switch: `EXPO_PUBLIC_PLAYBOOKS=1` (`PLAYBOOKS_PHONE` in `lib/decisionQueueConfig.ts`), OFF. While off nothing is drawn and nothing is sent.
 - Server switch: `PLAYBOOK_CAPTURE`. While off the list answers 404 and the phone shows no "Save as playbook".
 - `GET /marketplace/templates/playbooks?cursor=` gives the list, `POST /marketplace/templates/playbooks/from-run` saves a run.
 - Entry points: "Playbooks" beside the job list, "Save as playbook" at the end of a completed run.
