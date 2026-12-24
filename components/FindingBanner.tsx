@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { api } from "../lib/api";
-import { useAppStore } from "../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import { isDaemonChatSession, parseFinding, stepFindingWatch } from "../lib/relayChat";
@@ -15,6 +15,8 @@ import {
   saveSeenFindingSeq,
 } from "../lib/relayChatStorage";
 import { presentFindingNotification } from "../lib/notifications";
+import { SEALED_COMPANION, sealedSessions } from "../lib/sealedCompanion";
+import { secureStorage } from "../lib/secureStorage";
 
 /**
  * Finding notifications (FK-14). The user's daemon posts an `audit` event to
@@ -75,6 +77,7 @@ export function FindingBanner() {
   const tick = useCallback(async () => {
     if (!token || busyRef.current) return;
     busyRef.current = true;
+    const owner = getAuthSessionSnapshot();
     try {
       const { sessions } = await api.listRelaySessions(token);
       const live = sessions.filter((s) => s.status !== "ended");
@@ -82,6 +85,9 @@ export function FindingBanner() {
       void pruneSessionHistory(new Set(live.map((s) => s.sessionId)));
       const chats = live.filter(isDaemonChatSession).slice(0, MAX_WATCHED);
       for (const chat of chats) {
+        // A readable finding in a session this phone knows as sealed did not come from the computer.
+        if (SEALED_COMPANION && await sealedSessions(secureStorage, { tenantId: owner.tenantId!, userId: owner.userId! }).has(chat.sessionId)) continue;
+        if (!isAuthSessionCurrent(owner)) return;
         let seen = seenRef.current.get(chat.sessionId);
         if (seen === undefined) seen = await loadSeenFindingSeq(chat.sessionId);
         const poll = await api.pollRelayEvents(token, chat.sessionId, seen ?? 0);

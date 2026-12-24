@@ -17,7 +17,10 @@ export type PhoneSession = Readonly<{
   confirmOrdered?(input: string, signal: AbortSignal): Promise<string>;
   // AJS-08 b: the enrolled key's dedicated braavo.signed-stop v1 signer.
   confirmStop?(input: string, signal: AbortSignal): Promise<string>;
-  credential?: () => Readonly<{ deviceId: string; keyId: string }> | null;
+  // ONY-15: the enrolled key's dedicated signer for a sealed relay session.
+  confirmRelay?(input: string, signal: AbortSignal): Promise<string>;
+  // The public half is there for this phone's own letters (fingerprint).
+  credential?: () => Readonly<{ deviceId: string; keyId: string; publicKey?: string }> | null;
   active: () => boolean;
   handle: () => string | null;
 }>;

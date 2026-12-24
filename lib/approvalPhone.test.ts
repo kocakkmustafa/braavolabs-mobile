@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
+import { StopNotAsked } from "./stopSigner";
 import { createApprovalPhone, PHONE_APPROVAL_SESSIONS } from "./approvalPhone";
 import { setApiRefreshHook } from "./api";
 
@@ -192,4 +193,28 @@ it("exposes the enrolled key's ordered review signer only after enrollment and r
   expect(session.signal.aborted).toBe(true);
   await expect(session.confirmOrdered!("review", session.signal)).rejects.toThrow();
   expect(confirmOrdered).toHaveBeenCalledTimes(2);
+});
+
+it("exposes the enrolled key's relay signer and public key; only a refusal retires them, not a missed prompt", async () => {
+  const { phone, owner } = setup();
+  send.mockResolvedValueOnce(Response.json({ handle }, { status: 201 }));
+  expect(await phone.start("synthetic", form().signal)).toBe(true);
+  const session = phone.read()!;
+  const binding = { deviceId: "device", keyId: "key" }, publicKey = "04" + "a".repeat(128);
+  const confirmRelay = vi.fn(async (input: string) => {
+    if (input === "unfocused") throw new StopNotAsked("Not asked");
+    return input === "join" ? "A".repeat(86) : Promise.reject(Error("denied"));
+  });
+  const port = phone.pairing(session, { ...owner, ...binding, signal: session.signal, publicKey, signES256: async () => "A".repeat(86), confirmRelay })!;
+  await expect(session.confirmRelay!("join", session.signal)).rejects.toThrow();
+  expect(session.credential!()).toBeNull();
+  send.mockResolvedValueOnce(Response.json(binding));
+  await port.enroll!("qr", "input", () => true);
+  expect(session.credential!()).toEqual({ ...binding, publicKey });
+  expect(await session.confirmRelay!("join", session.signal)).toBe("A".repeat(86));
+  await expect(session.confirmRelay!("unfocused", session.signal)).rejects.toBeInstanceOf(StopNotAsked);
+  expect(session.signal.aborted).toBe(false);
+  await expect(session.confirmRelay!("other", session.signal)).rejects.toThrow();
+  expect(session.signal.aborted).toBe(true);
+  expect(session.credential!()).toBeNull();
 });

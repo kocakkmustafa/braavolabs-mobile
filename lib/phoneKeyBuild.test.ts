@@ -26,6 +26,7 @@ it("registers exactly once on both Expo templates", () => {
     expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/ArtifactInput.java"))).toBe(true);
     expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/OrderedInput.java"))).toBe(true);
     expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/StopInput.java"))).toBe(true);
+    expect(existsSync(join(dir, "app/src/main/java/com/braavolabs/phonekey/RelayInput.java"))).toBe(true);
     expect(() => plugin.android("unknown", dir)).toThrow();
     const file = join(dir, "project.pbxproj");
     writeFileSync(file, template("ios/HelloWorld.xcodeproj/project.pbxproj"));
@@ -47,7 +48,7 @@ it.skipIf(!jdk && !process.env.CI)("passes the native Java tests, the Android fo
     const sources = readdirSync(native, { recursive: true, encoding: "utf8" }).filter(f => f.endsWith(".java"));
     execFileSync("javac", ["-d", out, ...sources.map(f => join(native, f))], { stdio: "pipe" });
     const tests = sources.filter(f => /^tests.[A-Za-z0-9]+Test\.java$/.test(f)).map(f => f.slice(6, -5));
-    expect(tests.sort()).toEqual(["ArtifactInputTest", "Es256Test", "OrderedInputTest", "StopFocusTest", "StopInputTest"]);
+    expect(tests.sort()).toEqual(["ArtifactInputTest", "Es256Test", "OrderedInputTest", "RelayInputTest", "StopFocusTest", "StopInputTest"]);
     // A failed check exits non-zero, which throws here.
     for (const name of tests) execFileSync("java", ["-ea", "-cp", out, "com.braavolabs.phonekey." + name], { stdio: "pipe" });
   } finally { rmSync(out, { recursive: true, force: true }); }

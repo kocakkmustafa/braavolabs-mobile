@@ -35,9 +35,14 @@ import { SUPPORTED_LOCALES, setLocale, t, errorMessage } from "./i18n";
 import * as panel from "./companyPanel";
 import * as protocol from "./companion";
 import * as relayChat from "./relayChat";
+import * as sealedCompanion from "./sealedCompanion";
+import { fakeComputer, pairedPhone } from "./sealedCompanion.fixture";
 import { COMPANY_MASCOT, companionMotion, companionMotionStatus, runMotion } from "./brandMotion";
 import { isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey } from "./runStatus";
 import { currency } from "./format";
+
+// Secure storage of the phone, for the sealed session only.
+const vault = { items: new Map<string, string>(), getItem: async (k: string) => vault.items.get(k) ?? null, setItem: async (k: string, v: string) => { vault.items.set(k, v); } };
 
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
 function nodes(value: unknown): Node[] {
@@ -66,8 +71,8 @@ const compiled = Object.fromEntries(Object.entries({ ...screens, poll: ["./useFo
 // Execute the actual screen/event closures and real API adapter. Hooks and RN
 // nodes are controlled; fetch is synthetic. This is not native render evidence.
 let signIns = 0; // Stop outcomes outlive the run screen, so every run fixture is a sign-in of its own.
-function fixture(screen: keyof typeof screens, opts: { generation?: number; reread?: (runId: string) => void; costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: any[]) => unknown; diagnosis?: boolean; clock?: DateConstructor; receipts?: boolean } = {}) {
-  if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
+function fixture(screen: keyof typeof screens, opts: { generation?: number; reread?: (runId: string) => void; costs?: boolean; location?: boolean; consent?: string | null; timed?: boolean; mascot?: boolean; phone?: PhoneSession; record?: () => Promise<string>; held?: (...args: any[]) => unknown; diagnosis?: boolean; clock?: DateConstructor; receipts?: boolean; sealed?: boolean } = {}) {
+  if (screen === "companion") vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z", ...(opts.sealed ? { sealed: true } : {}) }] });
   const currentScope = { current: "scope-A" };
   const push = vi.fn();
   let sent: relayChat.LocalChatEntry[] = [];
@@ -99,6 +104,8 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
   const session = { generation: opts.generation ?? (screen === "run" ? ++signIns : 1), token: "synthetic-token" as string | null, userId: "synthetic-user", tenantId: "synthetic-tenant" };
   const store = { approvalsOnPhone: true, aiConsentAt: opts.consent === undefined ? "synthetic-consent" : opts.consent, setConsentSheetVisible: vi.fn() };
   const getState = () => ({ ...store, token: session.token });
+  const effects: { deps: unknown[]; end?: () => void }[] = [];
+  let effectSlot = 0;
   let focused = false;
   const changes = new Set<(state: string) => void>();
   const appState = { currentState: "active", addEventListener: (_: string, fn: (state: string) => void) => {
@@ -119,7 +126,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     useLocalSearchParams: () => ({ id: "fixture-session", surface: "cli", status: "running" }),
     useRouter: () => ({ push, replace: push }), URLSearchParams,
     useNavigation: () => navigation,
-    useSafeAreaInsets: () => ({ bottom: 0 }), getSent: () => sent, isSentHydrated: () => true,
+    useSafeAreaInsets: () => ({ bottom: 0 }), getSent: () => sent, isSentHydrated: () => true, subscribeSent: () => () => {}, hydrateSent: () => {}, requestAnimationFrame: () => 0,
     updateSent: (_id: string, fn: (rows: relayChat.LocalChatEntry[]) => relayChat.LocalChatEntry[]) => { sent = fn(sent); },
     ...panel, Pill: "Pill", SectionTitle: "SectionTitle", POLL_MS: 3000, timeAgo: () => "now", timeUntil: () => null, POLL_IDLE_MS: 2500, POLL_LIVE_MS: 1000, COUNTER_FROM: 3500,
     MicButton: "MicButton", Bubble: "Bubble", IconSend: "IconSend", IconStop: "IconStop",
@@ -135,7 +142,13 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     useRef: (initial: unknown) => refs[ref++] ??= { current: initial },
     useCallback: (fn: () => Promise<void>) => { if (slot > 0 && !load) load = fn; return fn; },
     useMemo: (fn: () => unknown) => fn(),
-    useEffect: vi.fn(),
+    // Only the sealed session's own effects need to run; the others stay as they were for every test.
+    useEffect: opts.sealed ? (effect: () => (() => void) | undefined, deps: unknown[]) => {
+      const at = effectSlot++, before = effects[at];
+      if (before && before.deps.every((d, i) => d === deps[i])) return;
+      before?.end?.();
+      effects[at] = { deps, end: effect() };
+    } : vi.fn(),
     useLayoutEffect: (effect: () => () => void) => {
       if ((screen === "run" || screen === "companion" || screen === "list" || screen === "daemon" || screen === "panel") && !cleanups.length) cleanups.push(effect());
     },
@@ -160,15 +173,16 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency, computerTargetEnabled,
     RELAY_RECEIPTS: opts.receipts ?? false,
+    ...sealedCompanion, SEALED_COMPANION: opts.sealed ?? false, getRandomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)), secureStorage: vault,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
-    withOfflineFallback, useApprovalDecision, checkAnswer, decideFailureKind, ANSWER_MAX_CHARS,
+    SealedCompanionCard: "SealedCompanionCard", OrderedReviewsNotice: "OrderedReviewsNotice", withOfflineFallback, useApprovalDecision, checkAnswer, decideFailureKind, ANSWER_MAX_CHARS,
     Haptics: { selectionAsync: vi.fn(), notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
       "KeyboardAvoidingView", "MeshBackground", "Pressable", "Icon", "StatusDot", "BrandMascot", "EventRow", "CompanionSteerComposer",
-      "RunChat", "RunHostLine", "OrderedReviewsNotice", "CodeTaskMachineLine", "SpendStopNotice", "RunReceipts", "SavePlaybookSection", "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
+      "RunChat", "RunHostLine", "CodeTaskMachineLine", "SpendStopNotice", "RunReceipts", "SavePlaybookSection", "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
   }) as () => Node;
-  const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
+  const rerender = () => { slot = 0; ref = 0; effectSlot = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
   return { changeAppState: (state: string) => {
     appState.currentState = state;
@@ -796,6 +810,17 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(f.announce).not.toHaveBeenCalledWith(t("companion.receipt.refused_busy"));
     await late(two, "written");
     expect(shown(f)).toBe(t("companion.receipt.written"));
+  });
+
+  it.each([[["one", "two", "three"], ""], [["one"], "a new draft"], [["one", "two"], "a new draft"]])("a refusal names the words that found no room in the field (%j, draft %j)", async (sent, draft) => {
+    const f = await live();
+    for (const words of sent) { relayOn(); await steer(f, words); }
+    if (draft) composer(f)!.onChange(draft);
+    await page(f, bodies().map(b => signal({ type: "command-receipt", commandId: b.commandId, outcome: "refused_expired" })));
+    expect(composer(f)!.value).toBe(draft || "one");
+    expect(shown(f)).toBe(`${t("companion.receipt.refused_expired")} ${(draft ? sent : sent.slice(1)).map(w => `“${w}”`).join(" ")}`);
+    composer(f)!.onChange("next");
+    expect(shown(f)).toBeFalsy();
   });
 
   it("still shows a steer's receipt when a later Stop could not be sent", async () => {
@@ -1905,6 +1930,149 @@ describe("relay command lifetime", () => {
     f.navigation.blur();
     await submit();
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a sealed session on the companion screen (ONY-15)", () => {
+  const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r)); };
+  async function sealedScreen(sealed = true) {
+    vault.items.clear();
+    const phone = pairedPhone({ userId: "synthetic-user", tenantId: "synthetic-tenant", generation: 1 });
+    const computer = await fakeComputer("fixture-session", [phone.key]);
+    fetcher.mockImplementation(async (url: string, init: { method?: string; body?: string } = {}) => {
+      if (url.includes("/sealed-peers")) return ok(computer.peers());
+      if (init.method === "POST") { await computer.take(JSON.parse(init.body!)); return ok({ success: true }); }
+      return ok(computer.page(Number(/after=(\d+)/.exec(url)![1])));
+    });
+    const f = fixture("companion", { sealed, phone: phone.session });
+    const show = async () => { f.rerender(); await settle(); return f.rerender(); };
+    const tick = async () => { await f.load(); await settle(); return show(); };
+    const card = async () => (await show()).find(n => n.type === "SealedCompanionCard")!;
+    return { f, phone, computer, show, tick, card, stop: () => { f.unmount(); computer.host.stop(); } };
+  }
+
+  it("whole path: letters, allow on both sides, private text, a message and a Yes in two halves", async () => {
+    const { f, phone, computer, tick, card, stop } = await sealedScreen();
+    computer.push({ type: "agent-turn", summary: "readable words of somebody else" });
+    await tick();
+    expect((await card()).props.view.step).toBe("ask");
+    expect((await tick()).some(n => n.type === "CompanionSteerComposer")).toBe(false);
+    await (await card()).props.companion.allow();
+    await settle();
+    expect((await card()).props.view.step).toBe("announced");
+    await computer.allow(phone.key);
+    await computer.host.event({ type: "agent-turn", summary: "private words" });
+    await computer.ask("act-1", "Run the private command?");
+    let tree = await tick();
+    expect((await card()).props.view.step).toBe("open");
+    const rows = () => tree.filter(n => n.type === "EventRow");
+    expect(rows().map(n => n.props.event.summary ?? n.props.event.actionId)).toEqual(["private words", "act-1"]);
+    expect(rows().at(-1)!.props.sealedText).toBe("Run the private command?");
+    await rows().at(-1)!.props.onDecide("act-1", true);
+    expect(computer.commands.slice(-2).map(c => c.type)).toEqual(["sealed", "approve"]);
+    expect(computer.acted).toEqual([{ type: "approve", actionId: "act-1" }]);
+    tree = f.rerender();
+    tree.find(n => n.type === "CompanionSteerComposer")!.props.onChange("private answer");
+    await f.rerender().find(n => n.type === "CompanionSteerComposer")!.props.onSend();
+    expect(computer.acted.at(-1)).toEqual({ type: "steer", message: "private answer" });
+    expect(JSON.stringify(fetcher.mock.calls)).not.toMatch(/private/);
+    expect(String(fetcher.mock.calls[0]![0])).toContain("include=sealed");
+    stop();
+  });
+
+  it("a Yes that met a new key of the computer can be given again", async () => {
+    const { phone, computer, tick, card, stop } = await sealedScreen();
+    await tick();
+    await (await card()).props.companion.allow();
+    await settle();
+    await computer.allow(phone.key);
+    await computer.ask("act-1", "Run it?");
+    let tree = await tick();
+    const row = () => tree.find(n => n.type === "EventRow" && n.props.event.actionId === "act-1")!;
+    // The key changed after this phone's last look: the sealed half no longer opens there.
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 25 * 60 * 60_000);
+    await computer.host.refresh();
+    now.mockRestore();
+    await row().props.onDecide("act-1", true);
+    expect(computer.acted).toEqual([]);
+    tree = await tick();
+    expect((await card()).props.view.step).toBe("renewed");
+    await (await card()).props.companion.retry();
+    await settle();
+    tree = await tick();
+    expect((await card()).props.view.step).toBe("open");
+    await row().props.onDecide("act-1", true);
+    expect(computer.acted).toEqual([{ type: "approve", actionId: "act-1" }]);
+    stop();
+  });
+
+  it("a question whose text did not come sealed can only be denied, and Stop needs no sealed channel", async () => {
+    const { f, computer, tick, stop } = await sealedScreen();
+    computer.push({ type: "approval-request", actionId: "act-9", kind: "shell.exec", dialogText: "Sealed approval: open it on your paired device" });
+    const row = (await tick()).find(n => n.type === "EventRow")!;
+    expect(row.props.sealedText).toBeNull();
+    await row.props.onDecide("act-9", true);
+    expect(computer.commands).toEqual([]);
+    await row.props.onDecide("act-9", false);
+    expect(computer.commands).toEqual([{ type: "reject", actionId: "act-9" }]);
+    f.rerender().find(n => n.type === "Pressable" && n.props.accessibilityLabel === t("companion.kill"))!.props.onPress();
+    await f.alert.mock.calls.at(-1)![2].find((b: { style: string }) => b.style === "destructive").onPress();
+    expect(computer.acted.at(-1)).toEqual({ type: "kill" });
+    stop();
+  });
+
+  it("the server cannot take the seal back, and a too long message is not called sent", async () => {
+    const { f, phone, computer, card, tick, stop } = await sealedScreen();
+    await tick();
+    await (await card()).props.companion.allow();
+    await settle();
+    await computer.allow(phone.key);
+    await tick();
+    f.rerender().find(n => n.type === "CompanionSteerComposer")!.props.onChange("x".repeat(4001));
+    await f.rerender().find(n => n.type === "CompanionSteerComposer")!.props.onSend();
+    expect(computer.acted).toEqual([]);
+    expect(f.rerender().find(n => n.type === "CompanionSteerComposer")!.props.value).toHaveLength(4001);
+    const again = fixture("companion", { sealed: true, phone: phone.session });
+    vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
+    computer.push({ type: "agent-turn", summary: "words of the server" });
+    await again.load();
+    const tree = again.rerender();
+    expect(tree.some(n => n.type === "EventRow")).toBe(false);
+    expect(tree.some(n => n.type === "CompanionSteerComposer")).toBe(false);
+    again.unmount();
+    stop();
+  });
+
+  it("a session never seen sealed is said to be not private; the chat turns a sealed one away", async () => {
+    vault.items.clear();
+    const open = fixture("companion", { sealed: true });
+    vi.spyOn(api, "listRelaySessions").mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
+    fetcher.mockResolvedValue(ok({ events: [event(1)], lastSeq: 1, ended: false }));
+    await open.load();
+    const tree = open.rerender();
+    expect(tree.some(n => n.children.includes(t("sealed.notPrivate")))).toBe(true);
+    expect(tree.some(n => n.type === "EventRow")).toBe(true);
+    await sealedCompanion.sealedSessions(vault, { tenantId: "synthetic-tenant", userId: "synthetic-user" }).add("fixture-session");
+    fetcher.mockClear();
+    const chat = fixture("daemon", { sealed: true });
+    await chat.load();
+    expect(chat.push).toHaveBeenCalledExactlyOnceWith("/companion/fixture-session");
+    const company = fixture("panel", { sealed: true });
+    await company.load();
+    expect(company.push).toHaveBeenCalledExactlyOnceWith("/companion/fixture-session");
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(relayChat.isDaemonChatSession({ label: "Braavo chat · mac", sealed: true })).toBe(false);
+  });
+
+  it("switched off: nothing opts in, nothing is asked, the feed is as before", async () => {
+    const { f, computer, stop } = await sealedScreen(false);
+    computer.push({ type: "agent-turn", summary: "plain" });
+    await f.load();
+    const tree = f.rerender();
+    expect(tree.filter(n => n.type === "EventRow").map(n => [n.props.event.summary, n.props.sealedText])).toEqual([["plain", undefined]]);
+    expect(tree.some(n => n.type === "SealedCompanionCard")).toBe(false);
+    expect(fetcher.mock.calls.map(([url]) => String(url)).join()).not.toMatch(/sealed/);
+    stop();
   });
 });
 
