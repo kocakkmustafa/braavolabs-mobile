@@ -14,6 +14,7 @@ const SERVER_RUN_PATTERNS: RegExp[] = [
   // An explicit tenant model must never be substituted with another model.
   /^\/research\/cascade\/selected$/,
   /^\/pipelines\/[^/]+\/run$/, //        triggerRun     (POST)
+  /^\/pipelines\/[^/]+\/run-on-computer$/, // runOnComputer (POST)
   /^\/runs\/[^/]+\/steer$/, //           steerRun       (POST)
   /^\/approvals\/[^/]+\/decide$/, //     decideApproval (POST) — ask_user answer + SPEND
   /^\/pipelines\/ordered-reviews\/[^/]+\/decide$/, // a signature that may start the step (EKP-08)
@@ -101,6 +102,7 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
   // while new AI requests are blocked; no per-request cloud override is needed.
   if (m === "POST" && /^\/runs\/[^\s/?#\\%]+\/stop$/.test(p)) return "infra";
   // SOH-09 d: switching a digest on or off and setting its cost limit generates nothing. This route and method only.
+  if (m === "PATCH" && /^\/executor\/v1\/computers\/[0-9a-f-]{36}$/.test(p)) return "infra"; // KOD-02: a computer's name
   if (m === "PATCH" && /^\/pipelines\/[^\s/?#\\%]+\/digest$/.test(p)) return "infra";
   // MAL-08: the limit of a company and the settings of one agent generate nothing. These routes and methods only.
   if (m === "PATCH" && /^\/companies\/[^\s/?#\\%]+\/(budget|agents\/[^\s/?#\\%]+)$/.test(p)) return "infra";

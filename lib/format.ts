@@ -43,6 +43,11 @@ export function smallCurrency(value: number | string | null | undefined): string
   return formattedNumber(Number(value), { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: digits }, `USD ${Number(value).toFixed(digits)}`);
 }
 
+/** A plain number in the person's language, at most two decimals. */
+export function plainNumber(value: number): string {
+  return formattedNumber(value, { maximumFractionDigits: 2 }, String(value));
+}
+
 export function percent(ratio: number | string | null | undefined, fractionDigits = 0): string {
   const number = knownNumber(ratio);
   if (number === null) return "—";

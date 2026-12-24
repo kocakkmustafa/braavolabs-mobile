@@ -109,10 +109,24 @@ async function startUnanswered() {
 }
 const remount = () => { screen.unmount(); screen = mountScreen(() => createElement(ChatScreen)); };
 
+it("a workflow that runs on a computer is not started with a text (KOD-02)", async () => {
+  vi.stubEnv("EXPO_PUBLIC_COMPUTER_TARGET", "1");
+  try {
+    server.fresh = { ...PIPE, company: { status: "ACTIVE" }, computerTask: true };
+    importShared();
+    await choose();
+    screen.press(t("chat.startNow"));
+    await screen.settle();
+    expect(posts()).toHaveLength(0);
+    expect(screen.texts()).toContain(t("codeTask.startThere"));
+  } finally { vi.unstubAllEnvs(); }
+});
+
 describe("open keyboard", () => {
-  it("Android: opening the list closes the keyboard; with it open again the control scrolls as a whole, Cancel on top", async () => {
+  // Both platforms since the look of 2026-12-23: on the iPhone, too, the text box went under the keyboard at larger text.
+  it.each(["android", "ios"])("%s: opening the list closes the keyboard; with it open again the control scrolls as a whole, Cancel on top", async os => {
     screen.unmount(); // The import is iOS only, so the control stands alone here.
-    ui.os = "android";
+    ui.os = os;
     const { DraftWorkflowStart } = await import("../components/DraftWorkflowStart");
     screen = mountScreen(() => createElement(DraftWorkflowStart, { text: SHARED, onStarted: () => {} }));
     screen.press(t("chat.startWorkflow"));
@@ -128,31 +142,47 @@ describe("open keyboard", () => {
     expect(screen.button(PIPE.name)).toBeDefined();
     ui.keyboard.get("keyboardDidHide")!.forEach(cb => cb());
     expect(lists()).toHaveLength(2);
+    // The last step: beside the keyboard the name stands first, then Start and Cancel, then the sentence.
+    screen.press(PIPE.name);
+    const sentence = t("chat.startConfirm", { name: PIPE.name });
+    const order = () => [PIPE.name, t("chat.startNow"), t("common.cancel"), sentence].map(line => screen.texts().indexOf(line));
+    expect(order()[3]).toBeLessThan(order()[1]);
+    ui.keyboard.get("keyboardDidShow")!.forEach(cb => cb());
+    expect(order()[0]).toBeGreaterThan(-1);
+    expect(order()).toEqual([...order()].sort((a, b) => a - b));
+    expect(screen.button(t("chat.startNow"))).toBeDefined();
   });
 
-  it.each([["android", 1], ["ios", undefined]])("on %s: which part of the composer gives way to the text box", (os, shrink) => {
+  it.each(["android", "ios"])("on %s: which part of the composer gives way to the text box", os => {
     screen.unmount();
-    ui.os = os as string;
+    ui.os = os;
     screen = mountScreen(() => createElement(ChatScreen));
     const holdsInput = (n: any): boolean => n.type === "TextInput" || (n.children ?? []).some(holdsInput);
     const page = screen.all().find(n => n.type === "KeyboardAvoidingView")!.children as any[];
     const composer = page.find(holdsInput);
-    expect(composer.props.style.flexShrink).toBe(shrink);
-    expect(page.find(n => n.type === "ScrollView").props.style?.flexBasis).toBe(shrink && 0);
+    expect(composer.props.style.flexShrink).toBe(1);
+    expect(page.find(n => n.type === "ScrollView").props.style?.flexBasis).toBe(0);
     expect(composer.children.find(holdsInput).props.style.flexShrink).toBeUndefined();
     expect(composer.props.style.paddingBottom).toBe(48);
     ui.keyboard.get("keyboardDidShow")?.forEach(cb => cb());
-    // The keyboard covers the navigation bar on Android.
+    // The keyboard covers the navigation bar.
     const open = (screen.all().find(n => n.type === "KeyboardAvoidingView")!.children as any[]).find(holdsInput);
-    expect(open.props.style.paddingBottom).toBe(shrink ? 14 : 48);
+    expect(open.props.style.paddingBottom).toBe(14);
   });
 
-  it("iOS: as before, no listener and no closing", async () => {
+  it("the choices for a question make room only while a start is being chosen beside the keyboard", async () => {
+    const hidden = () => screen.all().some(n => n.props.style?.display === "none");
     importShared();
+    ui.keyboard.get("keyboardDidShow")!.forEach(cb => cb());
+    expect(hidden()).toBe(false);
     screen.press(t("chat.startWorkflow"));
     await screen.settle();
-    expect(ui.dismiss).not.toHaveBeenCalled();
-    expect(ui.keyboard.size).toBe(0);
+    expect(hidden()).toBe(true);
+    ui.keyboard.get("keyboardDidHide")!.forEach(cb => cb());
+    expect(hidden()).toBe(false);
+    ui.keyboard.get("keyboardDidShow")!.forEach(cb => cb());
+    screen.press(t("common.cancel"));
+    expect(hidden()).toBe(false);
   });
 });
 
@@ -168,9 +198,7 @@ describe("a start on its way outlives its control, SHARE_DRAFT on", () => {
     expect(input().props.value).toBe("");
     expect(screen.texts()).toContain(t("chat.startUnconfirmed"));
     const notice = () => screen.all().find(n => n.props.testID === "draft-start-unconfirmed")!;
-    expect(notice().type).toBe("View");
-    ui.os = "android"; // There it gives way to the text box beside an open keyboard.
-    remount();
+    // It gives way to the text box beside an open keyboard.
     expect([notice().type, notice().props.style]).toEqual(["ScrollView", { flexGrow: 0, flexShrink: 1 }]);
     screen.press(t("workflows.recentRuns"));
     expect(ui.push).toHaveBeenCalledExactlyOnceWith("/(tabs)/workflows");
