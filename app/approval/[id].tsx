@@ -6,6 +6,7 @@ import { readExecutionResult, type BoundEffect, type ExecutionResult, type Signe
 import { executionCopy } from "../../lib/executionResultCopy";
 import { lookUpDecision, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
+import { phoneControlCopy, type PhoneControl } from "../../lib/phoneControl";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { externalControlView } from "../../lib/externalAutomation";
 import { externalCopy } from "../../lib/externalAutomationCopy";
@@ -66,6 +67,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const [executesOnce, setExecutesOnce] = useState(false);
   // ONY-06: the site permission the signed bytes ask for.
   const [site, setSite] = useState<SitePermission | null>(null);
+  // OTO-02: the automation the signed bytes pause or resume.
+  const [phoneControl, setPhoneControl] = useState<PhoneControl | null>(null);
   // BIL-02 e: what the computer will type, press or scroll, to read before the yes.
   const [computer, setComputer] = useState<Review | null>(null);
   // BIL-05: where it will click. `picture` holds whether its picture is on the screen now.
@@ -92,6 +95,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setInFlight(null);
       setExecutesOnce(false);
       setSite(null);
+      setPhoneControl(null);
       setComputer(null);
       setClick(null);
       onPicture(false);
@@ -174,6 +178,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           void holdStop(review.delivery, owner, phone);
           setExecutesOnce(!!review.execution);
           setSite(review.site ?? null);
+          setPhoneControl(review.control ?? null);
           if (phone.confirmDecision && typeof review.decide === "function") setAction({
             async submit(choice) {
               const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
@@ -294,7 +299,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             }} />
         )}
         {change !== null && action && <>
-          <Text style={{ color: colors.textPrimary }}>{computer ? computerReviewCopy("notice") : click ? computerReviewCopy("clickNotice") : site ? sitePermissionCopy(site) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
+          <Text style={{ color: colors.textPrimary }}>{computer ? computerReviewCopy("notice") : click ? computerReviewCopy("clickNotice") : site ? sitePermissionCopy(site) : phoneControl ? phoneControlCopy(phoneControl) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
           <Button variant="primary" disabled={!!click && !canApprove} onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
         </>}
