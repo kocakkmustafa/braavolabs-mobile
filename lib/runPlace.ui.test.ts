@@ -76,7 +76,7 @@ it("counts from the arrival of the answer, not from the first drawing, and a row
 it("both lists note the arrival, and the rows stay the same objects", () => {
   const api = readFileSync("lib/api.ts", "utf8");
   expect(api.match(/stampRuns\((answer|page)\)/g)).toEqual(["stampRuns(answer)", "stampRuns(page)"]);
-  const rows = [{ id: "a" }];
+  const rows = [{ id: "a", status: "RUNNING", createdAt: "2026-12-24T10:00:00Z", pipeline: { name: "P" } }];
   expect((parseRunsPage({ runs: rows, nextCursor: null }) as { runs: object[] }).runs[0]).toBe(rows[0]);
 });
 
