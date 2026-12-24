@@ -29,6 +29,7 @@ export function ApprovalDetailsBlock({ approval, full = false }: { approval: Pic
     ...(target ? [{ ...row("approvals.details.target", target), dir: "ltr" as const, options: { line: true, strict: true } }] : []),
     ...(agentText ? [{ ...row("approvals.details.agentText", agentText), options: {} }] : []),
   ];
+  const warning = { fontSize: 12, lineHeight: 17, color: colors.warning, fontFamily: "Inter_500Medium" } as const;
   return (
     <View style={{ marginTop: 10, gap: 4 }}>
       {rows.map(({ label, value, unknown, dir, options }) => (
@@ -55,13 +56,15 @@ export function ApprovalDetailsBlock({ approval, full = false }: { approval: Pic
         </View>
       ))}
       {hidden ? (
-        <ExactText
-          line
-          text={t("approvals.valuesHidden", { fields: hidden })}
-          style={{ fontSize: 12, lineHeight: 17, color: colors.warning, fontFamily: "Inter_500Medium" }}
-        />
+        <View>
+          {hidden.names ? <>
+            <Text style={warning}>{t("approvals.valuesHidden")}</Text>
+            <ExactText line dir="ltr" text={hidden.names} style={warning} />
+          </> : null}
+          {hidden.more ? <Text style={warning}>{t("approvals.valuesUnnamed", { n: hidden.more })}</Text> : null}
+        </View>
       ) : null}
-      {d.cut ? <Text style={{ fontSize: 12, lineHeight: 17, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t("approvals.details.cut")}</Text> : null}
+      {d.cut ? <Text style={warning}>{t("approvals.details.cut")}</Text> : null}
     </View>
   );
 }

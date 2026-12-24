@@ -5,6 +5,7 @@ import { exactPieces, spokenText, type ExactOptions } from "../lib/exactText";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 
+const MANY = 600;
 /** A text somebody agrees to, as it is. A character that shows nothing or turns the text around it is drawn as a marked sign,
  * and every line has a direction of its own on both systems. "ltr" is for commands, code, paths, addresses and JSON.
  * A line that is read in another order than it is written is drawn a second time in its own order.
@@ -22,12 +23,15 @@ export function ExactText({ text, style, header, dir = "auto", ...options }: {
   // A background of its own: the same letters typed into the text never have it, whatever the colour of the text.
   const mark = (sign: string, key: string) =>
     <Text key={key} style={{ color: colors.warning, backgroundColor: colors.surfaceVariant, fontWeight: "700" }}>{`⁦${sign}⁩`}</Text>;
+  // Thousands of drawn signs would stop the screen: then the whole text is one marked run, with the signs in it.
+  const many = pieces.length > MANY;
   let line = 0;
   const main = (
     <Text accessibilityRole={header ? "header" : undefined} accessibilityLabel={marked ? spokenText(text, t, options) : undefined}
       style={[{ color: colors.textPrimary, fontSize: 14, lineHeight: 20, writingDirection: dir }, style]}>
       {signs[0]}
-      {pieces.map((piece, i) => piece.mark ? mark(piece.text, String(i))
+      {many ? mark(pieces.map(piece => piece.text.startsWith("\n") ? `\n${signs[++line]}${piece.text.slice(1)}` : piece.text).join(""), "all")
+        : pieces.map((piece, i) => piece.mark ? mark(piece.text, String(i))
         : piece.text.startsWith("\n") ? `\n${signs[++line]}${piece.text.slice(1)}` : piece.text)}
     </Text>
   );
@@ -40,7 +44,8 @@ export function ExactText({ text, style, header, dir = "auto", ...options }: {
       {turned.length > 0 && <>
         <Text style={note}>{computerReviewCopy("order")}</Text>
         <Text style={[{ color: colors.textPrimary, fontSize: 14, lineHeight: 20 }, style, { writingDirection: "ltr" }]}>
-          {turned.map((row, r) => [`${r ? "\n" : ""}${ORDER_LINE}`,
+          {many ? turned.map((row, r) => `${r ? "\n" : ""}${ORDER_LINE}${exactPieces(row, options).map(piece => piece.mark ? piece.text : inOrder(piece.text)).join("")}`).join("")
+            : turned.map((row, r) => [`${r ? "\n" : ""}${ORDER_LINE}`,
             ...exactPieces(row, options).map((piece, i) => piece.mark ? mark(piece.text, `${r}.${i}`) : inOrder(piece.text))])}
         </Text>
       </>}

@@ -4,6 +4,7 @@ import {
   canSendDraft,
   draftContent,
   draftExtras,
+  draftTime,
   draftDecisionConfirmed,
   isOutboundEmailUiEnabled,
   OUTBOUND_EMAIL_UI_ENABLED,
@@ -48,10 +49,14 @@ describe("production Draft JSON presentation", () => {
     for (const none of [null, undefined, {}]) expect(draftContent(none)).toEqual({ text: null, rest: null });
   });
 
-  it("shows when a draft goes out and what was stored with it, and nothing when there is nothing", () => {
+  it("shows what was stored with a draft, a time or channel it cannot draw as such, and nothing when there is nothing", () => {
     for (const none of [{}, { scheduledAt: null, metadata: {} }, { metadata: null }]) expect(draftExtras(none)).toBeNull();
     const at = "2026-12-24T10:00:00.000Z";
-    expect(JSON.parse(draftExtras({ scheduledAt: at, metadata: { link: "x" } })!)).toEqual({ scheduledAt: at, metadata: { link: "x" } });
+    expect(draftTime({ scheduledAt: at })).toBe(at);
+    expect(JSON.parse(draftExtras({ scheduledAt: at, metadata: { link: "x" } })!)).toEqual({ metadata: { link: "x" } });
+    expect(draftTime({ scheduledAt: "soon" })).toBeNull();
+    const channel = "c".repeat(101);
+    expect(JSON.parse(draftExtras({ scheduledAt: "soon", channel })!)).toEqual({ scheduledAt: "soon", channel });
     expect(JSON.parse(draftExtras({ metadata: "odd" })!)).toEqual({ metadata: "odd" });
   });
 

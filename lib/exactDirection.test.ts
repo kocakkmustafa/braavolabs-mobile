@@ -210,6 +210,13 @@ describe("a long text without spaces", () => {
     exactPieces(part.repeat(Math.ceil(20_000 / part.length)), { prose: true });
     expect(performance.now() - from).toBeLessThan(1_500);
   });
+  it("with thousands of unseen characters is one marked run", () => {
+    const text = "a\u200b".repeat(5_000) + "\nend";
+    const drawn = find(ExactText({ text, prose: true }), "Text");
+    expect(drawn.length).toBeLessThan(10);
+    expect(JSON.stringify(drawn[0])).toContain("U+200B");
+    expect(JSON.stringify(drawn[0])).toContain("end");
+  });
   it("counts as an address, so its unseen characters are marked", () => {
     const signs = (text: string) => exactPieces(text, { prose: true }).filter(piece => piece.mark).length;
     expect(signs("می\u200cشود")).toBe(0);

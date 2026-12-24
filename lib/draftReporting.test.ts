@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { getDraftPresentation } from "./presentationLabels";
-import { canDecideDraft, canSendDraft, draftContent, draftExtras } from "./draftPresentation";
+import { canDecideDraft, canSendDraft, draftContent, draftExtras, draftTime } from "./draftPresentation";
 import { brief, named } from "./exactText";
 
 const text = readFileSync(new URL("../app/drafts/index.tsx", import.meta.url), "utf8");
@@ -52,6 +52,8 @@ function renderCard(status: (typeof statuses)[number], options: { companyStatus?
       : (d: Parameters<typeof canSendDraft>[0], s: Parameters<typeof canSendDraft>[1]) => canSendDraft(d, s, options.outboundEmail),
     draftContent,
     draftExtras,
+    draftTime,
+    formatDate: (at: string) => at,
     brief,
     named,
     useRef: () => shown,

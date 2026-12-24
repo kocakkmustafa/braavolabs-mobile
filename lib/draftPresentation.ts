@@ -30,11 +30,17 @@ export function draftContent(content: unknown): { text: string | null; tags?: st
   };
 }
 
-/** What belongs to a draft beside its content: when it goes out and what was stored with it. Null: nothing. */
-export function draftExtras(draft: Pick<Draft, "scheduledAt" | "metadata">): string | null {
-  const { scheduledAt, metadata } = draft;
+/** When the draft goes out, if that is a time. */
+export const draftTime = ({ scheduledAt }: Pick<Draft, "scheduledAt">): string | null =>
+  typeof scheduledAt === "string" && Number.isFinite(Date.parse(scheduledAt)) ? scheduledAt : null;
+
+/** What was stored with a draft beside its content, and a channel or time the card cannot draw as such. Null: nothing. */
+export function draftExtras(draft: Pick<Draft, "scheduledAt" | "metadata"> & { channel?: string | null }): string | null {
+  const { metadata } = draft;
+  const scheduledAt = draft.scheduledAt && !draftTime(draft) ? draft.scheduledAt : null;
+  const channel = draft.channel && draft.channel.length > 100 ? draft.channel : null;
   const empty = metadata === null || metadata === undefined || (typeof metadata === "object" && Object.keys(metadata).length === 0);
-  const extras = { ...(scheduledAt ? { scheduledAt } : {}), ...(empty ? {} : { metadata }) };
+  const extras = { ...(channel ? { channel } : {}), ...(scheduledAt ? { scheduledAt } : {}), ...(empty ? {} : { metadata }) };
   return Object.keys(extras).length ? JSON.stringify(extras, null, 2) : null;
 }
 
