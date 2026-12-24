@@ -173,6 +173,28 @@ it("exposes the enrolled key's Stop signer only after enrollment and retires it 
   expect(confirmStop).toHaveBeenCalledTimes(2);
 });
 
+it("exposes the enrolled key's ordered review signer only after enrollment and retires it on failure", async () => {
+  const { phone, owner } = setup();
+  send.mockResolvedValueOnce(Response.json({ handle }, { status: 201 }));
+  expect(await phone.start("synthetic", form().signal)).toBe(true);
+  const session = phone.read()!;
+  const binding = { deviceId: "device", keyId: "key" };
+  const confirmOrdered = vi.fn(async (input: string) => input === "review" ? "A".repeat(86) : Promise.reject(Error("denied")));
+  const port = phone.pairing(session, {
+    ...owner, ...binding, signal: session.signal, publicKey: "04" + "a".repeat(128),
+    signES256: async () => "A".repeat(86), confirmOrdered,
+  })!;
+  await expect(session.confirmOrdered!("review", session.signal)).rejects.toThrow();
+  expect(confirmOrdered).not.toHaveBeenCalled();
+  send.mockResolvedValueOnce(Response.json(binding));
+  await port.enroll!("qr", "input", () => true);
+  expect(await session.confirmOrdered!("review", session.signal)).toBe("A".repeat(86));
+  await expect(session.confirmOrdered!("other", session.signal)).rejects.toThrow();
+  expect(session.signal.aborted).toBe(true);
+  await expect(session.confirmOrdered!("review", session.signal)).rejects.toThrow();
+  expect(confirmOrdered).toHaveBeenCalledTimes(2);
+});
+
 it("exposes the enrolled key's relay signer and public key; only a refusal retires them, not a missed prompt", async () => {
   const { phone, owner } = setup();
   send.mockResolvedValueOnce(Response.json({ handle }, { status: 201 }));

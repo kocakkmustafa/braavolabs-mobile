@@ -90,6 +90,19 @@ final class PhoneKey: NSObject {
         authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
     }
 
+    // EKP-08: a dedicated enrolled-key operation for one ordered review of a workflow step.
+    // No other operation accepts it and it accepts nothing else.
+    // Pattern matches lib/orderedSigner.ts byte for byte.
+    @objc func signOrdered(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
+        guard UIApplication.shared.applicationState == .active, finished, ticket == id, let key, context == nil,
+              input.utf8.count <= 1152 else { result([NSNull()]); return }
+        let prefix = "[\"braavo.signed-approval\",1,\"ES256\",\(scope),\"phone:\(id)\",\"key:\(id)\","
+        guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/"[A-Za-z0-9_:-]{1,200}","[A-Za-z0-9_:-]{1,200}","ordered-review:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}","step:(?:0|[1-9][0-9]{0,3}):(?:0|[1-9][0-9]{0,3})","v1:[a-f0-9]{64}","[a-f0-9]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]/#) != nil else {
+            result([NSNull()]); return
+        }
+        authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
+    }
+
     // MOB-12: a dedicated enrolled-key operation for braavo.watch-enrollment v1 only: it lets one
     // Watch key decide for this account. No other operation accepts it and it accepts no decision.
     // Pattern matches lib/watchEnrollment.ts byte for byte.

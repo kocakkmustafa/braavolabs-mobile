@@ -293,6 +293,14 @@ function RootStack() {
         options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen
+        name="reviews/index"
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
+      />
+      <Stack.Screen
+        name="reviews/[runId]"
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
+      />
+      <Stack.Screen
         name="analytics/index"
         options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />

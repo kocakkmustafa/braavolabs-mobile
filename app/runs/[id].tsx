@@ -32,6 +32,7 @@ import { RunExecutorLine } from "../../components/RunExecutorLine";
 import { SpendStopNotice } from "../../components/SpendStopNotice";
 import { RunReceipts } from "../../components/RunReceipts";
 import { receiptsSettling } from "../../lib/receiptCoverage";
+import { OrderedReviewsNotice } from "../../components/OrderedReviews";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
@@ -931,6 +932,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
           />
         }
       >
+        {token && run && run.id === id && <OrderedReviewsNotice runId={run.id} />}
         {token && run && run.id === id && <RunChat id={run.id} eligible={answerHere} />}
         {canStop ? (
           <Button
