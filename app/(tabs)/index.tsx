@@ -38,6 +38,7 @@ import { LinearGradient } from "expo-linear-gradient";
 
 const WEB_DASHBOARD_URL = "https://app.braavolabs.com/dashboard";
 
+import { RunPlace } from "../../components/RunPlace";
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
 import { GlassCard } from "../../components/GlassCard";
@@ -261,6 +262,7 @@ function ActiveRunRow({ run, onPress }: ActiveRunRowProps) {
             >
               {timeAgo(run.startedAt)}
             </Text>
+            <RunPlace run={run} />
           </View>
           <Text
             style={{

@@ -27,6 +27,7 @@ import {
   type ApprovalCardKind,
   type ApprovalExpiry,
 } from "../../lib/decisionQueue";
+import { RunPlace } from "../../components/RunPlace";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { ExactText } from "../../components/ExactText";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
@@ -609,6 +610,7 @@ function RunCard({ run, receipt, onReceipt, outcome }: { run: InboxRun; outcome?
         {run.pipeline?.name ?? t("inbox.jobUntitled")}
       </Text>
       {meta ? <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 3, fontFamily: "Inter_400Regular" }}>{meta}</Text> : null}
+      <RunPlace run={run} />
       <View style={{ flexDirection: "row", marginTop: 10 }}>
         <Pressable
           cssInterop={false}
