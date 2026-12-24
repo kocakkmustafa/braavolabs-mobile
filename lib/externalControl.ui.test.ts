@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // MOB-14: a person's own control and the run history. Real screens, store, api client and translations; the network,
 // Face ID and the native modules are synthetic. Not a device test.
-const ui = vi.hoisted(() => ({ face: true, said: [] as string[], id: "cn-1", pushed: [] as any[] }));
+const ui = vi.hoisted(() => ({ face: true as boolean | Promise<boolean>, said: [] as string[], id: "cn-1", pushed: [] as any[] }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image", "KeyboardAvoidingView"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
@@ -19,7 +19,7 @@ vi.mock("expo-router", () => {
     useLocalSearchParams: () => ({ id: ui.id }), Redirect: "Redirect", useIsFocused: () => true, useFocusEffect: (cb: () => void) => useEffect(cb, [cb]) };
 });
 // The Face ID prompt itself is loaded at the call and has no stand-in here.
-vi.mock("./useTabApprovalDecision", async original => ({ ...await original<typeof import("./useTabApprovalDecision")>(), verifyOwner: async () => ui.face }));
+vi.mock("./useTabApprovalDecision", async original => ({ ...await original<typeof import("./useTabApprovalDecision")>(), verifyOwner: async () => await ui.face }));
 vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, selectionAsync: async () => {}, notificationAsync: async () => {},
   ImpactFeedbackStyle: { Light: "light", Medium: "medium" }, NotificationFeedbackType: { Success: "success", Error: "error" } }));
 vi.mock("react-native-svg", () => ({ Svg: "Svg", Path: "Path" }));
@@ -100,7 +100,7 @@ describe("page", () => {
     expect(ui.pushed).toEqual([{ pathname: "/settings/automation/[id]", params: { id: "cn-1" } }]);
     screen.unmount();
     await open();
-    for (const line of ["Orders", "Letters", "Run 1", "ex-3", w("activeTag"), w("pausedTag"), w("noStart"), t("status.failed"), t("status.running")]) expect(sees(line)).toBe(true);
+    for (const line of ["Orders", "Letters", "Shop", "Run 1", w("activeTag"), w("pausedTag"), w("noStart"), t("status.failed"), t("status.running")]) expect(sees(line)).toBe(true);
     expect(buttons()).toEqual([w("pause"), w("resume"), w("retry"), w("stop")]);
     expect(sees("raw text")).toBe(false);
     expect(sees("example.invalid")).toBe(false);
@@ -127,6 +127,17 @@ describe("page", () => {
     // Not said whether it runs: both ways.
     expect(buttons().slice(0, 2)).toEqual([w("pause"), w("resume")]);
   });
+  it("names an execution by its automation, else by its number, and says when the last read failed", async () => {
+    connections = [conn({ status: "ERROR", lastError: "private" })];
+    runs = [run("1", { workflowName: null }), run("2", { workflowName: null, workflowId: "gone", startedAt: "2020-01-02T09:00:00Z" })];
+    await open();
+    expect(page().filter(x => x.includes("Orders"))).toHaveLength(2);
+    expect(sees("ex-2")).toBe(true);
+    expect(sees("2020")).toBe(true);
+    expect(sees(c("pollError"))).toBe(true);
+    expect(sees(w("lastRead").split("{")[0]!)).toBe(false);
+    expect(sees("private")).toBe(false);
+  });
   it("another connection's id offers nothing, and switch OFF leaves", async () => {
     ui.id = "cn-9";
     await open();
@@ -152,9 +163,10 @@ describe("control", () => {
     expect(sees("Letters")).toBe(false);
     await tap(w("pause"));
     expect(posts.slice(1)).toEqual([{ path: "/external-connections/cn-1/control", body: { type: "PAUSE", targetId: "f1", reviewId: REVIEW_ID } }]);
-    expect(sees(w("accepted"))).toBe(true);
+    expect(page()).toContain(w("acceptedNow"));
     expect(sees("Text of the server")).toBe(false);
-    expect(ui.said.at(-1)).toBe(w("accepted"));
+    expect(ui.said).toContain(w("askPause"));
+    expect(ui.said.at(-1)).toBe(w("acceptedNow"));
     await tap(w("close"));
     expect(sees("Letters")).toBe(true);
     expect(posts).toHaveLength(2);
@@ -174,6 +186,7 @@ describe("control", () => {
     await tap(w("stop"));
     expect(posts).toHaveLength(1);
     expect(sees(c("reasonNeeded"))).toBe(true);
+    expect(ui.said.at(-1)).toBe(c("reasonNeeded"));
     screen.all().find(n => n.type === "TextInput")!.props.onChangeText("  Wrong list ");
     await screen.settle();
     await tap(w("stop"));
@@ -185,7 +198,8 @@ describe("control", () => {
     await tap(w("pause"));
     await tap(w("pause"));
     expect(posts).toHaveLength(1);
-    expect(sees(t("approvals.decideFailed"))).toBe(true);
+    expect(sees(w("unverified"))).toBe(true);
+    expect(ui.said.at(-1)).toBe(w("unverified"));
     ui.face = true;
     await tap(w("pause"));
     expect(posts).toHaveLength(2);
@@ -202,6 +216,46 @@ describe("control", () => {
     await tap(w("close"));
     await tap(w("pause"));
     expect(sees(w("makePause"))).toBe(true);
+  });
+  it("a direct question keeps its connection and its warning when the connection cannot be read any more", async () => {
+    connections = [conn({ platform: "MAKE", controls: { PAUSE: "direct" } })];
+    await open();
+    await tap(w("pause"));
+    connections = "down";
+    screen.all().find(n => n.type === "ScrollView")!.props.refreshControl.props.onRefresh();
+    await screen.settle();
+    for (const line of ["MAKE", "Shop", w("makePause")]) expect(sees(line)).toBe(true);
+  });
+  it("left or withdrawn while Face ID asks: nothing is sent and the question does not come back", async () => {
+    for (const [leaves, face] of [[true, true], [true, false], [false, true]] as const) {
+      let answer!: (value: boolean) => void;
+      ui.face = new Promise<boolean>(done => { answer = done; });
+      posts = [];
+      await open();
+      await tap(w("pause"));
+      await tap(w("pause"));
+      expect(sees(c("sending"))).toBe(false);
+      if (leaves) { screen.unmount(); await open(); } else await tap(w("cancel"));
+      answer(face);
+      await screen.settle();
+      expect(posts).toHaveLength(1);
+      expect(sees("Letters")).toBe(true);
+      screen.unmount();
+    }
+  });
+  it("a page opened again while the request is on its way reads the new state when the answer comes", async () => {
+    let answer!: (value: unknown) => void;
+    control = () => new Promise(done => { answer = done; });
+    await open();
+    await tap(w("pause"));
+    await tap(w("pause"));
+    screen.unmount();
+    await open();
+    flows = [{ id: "f1", name: "Orders", active: false }];
+    answer(reply({ ok: true }));
+    await screen.settle();
+    await tap(w("close"));
+    expect(buttons()[0]).toBe(w("resume"));
   });
   it("a review of something else is no review", async () => {
     review = body => reviewed()({ ...body, targetId: "f2" });
@@ -260,12 +314,12 @@ describe("rules", () => {
     const cases: [unknown, string][] = [
       [e(409, "CONTROL_EXPIRED"), "controlExpired"], [e(409, "CONTROL_ALREADY_SENT"), "controlAlready"], [e(409, "CONTROL_REFUSED"), "controlChanged"], [e(409), "controlChanged"],
       [e(502, "CONTROL_REFUSED"), "controlRefused"], [e(502, "CONTROL_NOT_REACHED"), "controlNotReached"], [e(403, "CONTROL_NOT_REACHED"), "controlNotReached"],
-      [e(502, "CONTROL_OUTCOME_UNKNOWN"), "controlUnknown"], [e(502), "notSent"], [e(502, undefined, "API error: 502"), "controlUnknown"], [e(502, "NEW_CODE"), "controlUnknown"],
+      [e(502, "CONTROL_OUTCOME_UNKNOWN"), "controlUnknown"], [e(502), "controlUnknown"], [e(502, undefined, "API error: 502"), "controlUnknown"], [e(502, "NEW_CODE"), "controlUnknown"],
       [e(500), "controlUnknown"], [e(503), "controlUnknown"], [e(0), "controlUnknown"], [e(408), "controlUnknown"], [new Error("x"), "controlUnknown"], [null, "controlUnknown"],
-      [e(400), "notAccepted"], [e(401), "notAccepted"], [e(403), "notAccepted"], [e(404), "notAccepted"], [e(429), "notSent"],
+      [e(400), "notAccepted"], [e(401), "signedOut"], [e(403), "notAccepted"], [e(404), "notAccepted"], [e(429), "notSent"],
     ];
     for (const [error, result] of cases) expect([error, controlResult(error)]).toEqual([error, result]);
-    expect(controlResult(e(0), false)).toBe("notSent");
+    for (const status of [0, 500, 502]) expect(controlResult(e(status), false)).toBe("notSent");
   });
   it("reads odd answers without inventing a permission", () => {
     expect(parseControls({ TRIGGER: "review", PAUSE: true, STOP: "review", DELETE: "direct" })).toEqual({ STOP: "review" });
@@ -273,7 +327,7 @@ describe("rules", () => {
     expect(flowActions({ id: "a b", name: "x", active: true }, { PAUSE: "review" })).toEqual([]);
     expect(parseFlows([{ id: "f", name: null }])).toEqual([{ id: "f", name: "f", active: null }]);
     expect(parseHistory([{ id: "r", externalId: "e/1", status: "NEW", startedAt: "never", actions: ["RETRY"] }])).toEqual([
-      { id: "r", externalId: "e/1", workflowName: null, status: null, startedAt: null, actions: [] }]);
+      { id: "r", externalId: "e/1", workflowId: null, workflowName: null, status: null, startedAt: null, actions: [] }]);
     expect(() => parseHistory([{ id: "r" }])).toThrow();
     expect(() => parseFlows({})).toThrow();
   });

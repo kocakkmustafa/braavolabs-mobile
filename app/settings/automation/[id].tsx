@@ -31,7 +31,7 @@ const WORDS: Record<PersonAction, { verb: ControlCopyKey; ask: ControlCopyKey; e
 const STATUS: Record<RunStatus, string> = {
   PENDING: "status.pending", RUNNING: "status.running", COMPLETED: "status.completed", FAILED: "status.failed", CANCELLED: "status.cancelled",
 };
-const at = (date: string) => formatDate(date, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const at = (date: string) => formatDate(date, { ...(new Date(date).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }), day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 type Part<T> = T | "loading" | "error";
 
 /** MOB-14: one connected automation: its flows, its run history, and what this person may do with them now. */
@@ -81,11 +81,17 @@ function Automation({ id, generation }: { id: string; generation: number }) {
     return () => { visit.current++; setReading(false); leaveControl(key); };
   }, [load, key]));
 
+  // Whichever page is open when the answer comes reads the new state, also when the one that asked was left.
+  const seen = useRef(phase.k);
+  useEffect(() => {
+    if (phase.k === "done" && seen.current !== "done") void load();
+    seen.current = phase.k;
+  }, [phase.k, load]);
+
   const finish = (wanted: Wanted, result: ControlResult) => {
     writeControl(key, { k: "done", wanted, result });
     // Android reads the live region of the card.
-    if (Platform.OS === "ios") announceCommand(resultText(result, t));
-    void load();
+    if (Platform.OS === "ios") announceCommand(resultText(result, wanted, t));
   };
 
   const ask = async (row: ExternalConnectionRow, wanted: Wanted) => {
@@ -109,11 +115,16 @@ function Automation({ id, generation }: { id: string; generation: number }) {
     const { wanted, review } = asked;
     const owner = getAuthSessionSnapshot();
     if (!owner.token || owner.generation !== generation) return;
-    writeControl(key, { k: "sending", wanted, review });
-    if (!(await verifyOwner().catch(() => false))) { writeControl(key, { k: "confirm", wanted, review, unverified: true }); return; }
+    const verifying: ControlPhase = { k: "verifying", wanted, review };
+    writeControl(key, verifying);
+    const verified = await verifyOwner().catch(() => false);
+    // Left or withdrawn while the phone asked.
+    if (readControl(key) !== verifying) return;
+    if (!verified) { writeControl(key, { k: "confirm", wanted, review, unverified: true }); return; }
     // The token may have been renewed while the phone asked who is there.
     const now = getAuthSessionSnapshot();
     if (!now.token || now.generation !== generation) return;
+    writeControl(key, { k: "sending", wanted, review });
     let result: ControlResult;
     try { result = acceptedAnswer(await sendControl(now.token, id, wanted, review, reason)); }
     catch (error) { result = controlResult(error); }
@@ -126,25 +137,26 @@ function Automation({ id, generation }: { id: string; generation: number }) {
   const waiting = <Text style={muted}>{t("common.loading")}</Text>;
   const row = typeof conn === "object" ? conn : null;
   const controls = row?.controls ?? {};
-  const button = (type: PersonAction, targetId: string, name: string) => (
-    <Button key={type} variant={type === "STOP" ? "danger" : "ghost"} accessibilityLabel={`${controlCopy(WORDS[type].verb)}: ${name}`}
-      onPress={() => { const way = controls[type]; if (row && way) void ask(row, { type, targetId, name, way }); }}>
+  const button = (type: PersonAction, targetId: string, name: string, when = "") => (
+    <Button key={type} variant={type === "STOP" ? "danger" : "ghost"} accessibilityLabel={`${controlCopy(WORDS[type].verb)}: ${name}${when && `, ${when}`}`}
+      onPress={() => { const way = controls[type]; if (row && way) void ask(row, { type, targetId, name, way, platform: row.platform, label: row.label }); }}>
       {controlCopy(WORDS[type].verb)}
     </Button>
   );
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
-      <BackHeader title={row?.label ?? externalCopy("title")} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 12 }}
+      <BackHeader title={externalCopy("title")} />
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 12 }}
         refreshControl={<RefreshControl refreshing={reading && conn !== "loading"} onRefresh={() => void load()} />}>
         {phase.k !== "idle" ? (
           // Alone on the page: a question about one automation cannot be taken for one about another.
-          <ControlCard phase={phase} platform={row?.platform} label={row?.label}
+          <ControlCard phase={phase}
             onConfirm={reason => void confirm(phase, reason)} onClose={() => writeControl(key, { k: "idle" })} />
         ) : <>
           {conn === "loading" ? waiting : null}
           {conn === "error" ? failed : null}
+          {row ? <ExactText line text={row.label} style={heading} /> : null}
           {row ? <Text style={muted}>{row.platform}</Text> : null}
           {row && !row.enabled ? <Text style={muted}>{externalCopy("paused")}</Text> : null}
 
@@ -164,12 +176,13 @@ function Automation({ id, generation }: { id: string; generation: number }) {
           }) : null}
 
           <Text accessibilityRole="header" style={heading}>{controlCopy("history")}</Text>
-          {row ? <Text style={muted}>{row.lastPolledAt ? controlCopy("lastRead").replace("{date}", at(row.lastPolledAt)) : controlCopy("notRead")}</Text> : null}
+          {row?.pollFailed ? <Text style={{ color: colors.errorTone }}>{externalCopy("pollError")}</Text> : row ? <Text style={muted}>{row.lastPolledAt ? controlCopy("lastRead").replace("{date}", at(row.lastPolledAt)) : controlCopy("notRead")}</Text> : null}
           {runs === "loading" ? waiting : null}
           {runs === "error" ? failed : null}
           {Array.isArray(runs) && !runs.length ? <Text style={muted}>{controlCopy("noHistory")}</Text> : null}
           {Array.isArray(runs) ? runs.map(run => {
-            const name = run.workflowName ?? run.externalId;
+            // The platform often names only the automation the execution belongs to.
+            const name = run.workflowName ?? (Array.isArray(flows) ? flows.find(flow => flow.id === run.workflowId)?.name : undefined) ?? run.externalId;
             const actions = run.actions.filter(type => controls[type]);
             return (
               <GlassCard key={run.id} style={{ gap: 8 }}>
@@ -177,7 +190,7 @@ function Automation({ id, generation }: { id: string; generation: number }) {
                 <Text style={{ color: run.status === "FAILED" ? colors.errorTone : colors.textSecondary }}>
                   {run.status ? t(STATUS[run.status]) : externalCopy("unconfirmed")} · {run.startedAt ? at(run.startedAt) : controlCopy("noStart")}
                 </Text>
-                {actions.length ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{actions.map(type => button(type, run.externalId, name))}</View> : null}
+                {actions.length ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{actions.map(type => button(type, run.externalId, name, run.startedAt ? at(run.startedAt) : ""))}</View> : null}
               </GlassCard>
             );
           }) : null}
@@ -188,10 +201,12 @@ function Automation({ id, generation }: { id: string; generation: number }) {
   );
 }
 
-const resultText = (result: ControlResult, t: ReturnType<typeof useT>) => (result === "blocked" ? t("chat.offlineBlockedNotice") : controlCopy(result));
+/** The run history lists executions: a pause or a resume never appears there. */
+const resultText = (result: ControlResult, { type }: Wanted, t: ReturnType<typeof useT>) => result === "blocked" ? t("chat.offlineBlockedNotice")
+  : controlCopy(result === "accepted" && (type === "PAUSE" || type === "RESUME") ? "acceptedNow" : result);
 
-function ControlCard({ phase, platform, label, onConfirm, onClose }: {
-  phase: Exclude<ControlPhase, { k: "idle" }>; platform?: string; label?: string;
+function ControlCard({ phase, onConfirm, onClose }: {
+  phase: Exclude<ControlPhase, { k: "idle" }>;
   onConfirm: (reason: string) => void; onClose: () => void;
 }) {
   const { colors } = useTheme();
@@ -202,45 +217,55 @@ function ControlCard({ phase, platform, label, onConfirm, onClose }: {
   const words = WORDS[wanted.type];
   const review = "review" in phase ? phase.review : null;
   // What the server reviewed is what is asked about.
-  const on = review?.platform ?? platform;
+  const on = review?.platform ?? wanted.platform;
+  const label = review?.label ?? wanted.label;
+  const name = review?.workflowName ?? wanted.name;
   const plain = { color: colors.textPrimary, fontSize: 14, lineHeight: 20 } as const;
   const muted = { color: colors.textSecondary, fontSize: 13, lineHeight: 18 } as const;
   const sending = phase.k === "sending";
-  const asks = phase.k === "confirm" || sending;
+  const busy = sending || phase.k === "verifying";
+  const asks = phase.k === "confirm" || busy;
   useEffect(() => {
-    if (phase.k === "confirm" && Platform.OS === "ios") announceCommand(phase.unverified ? t("approvals.decideFailed") : controlCopy(words.ask));
-  }, [phase, t, words.ask]);
+    if (phase.k !== "confirm") return;
+    // The refusal is a live region on Android; the question is none on either system.
+    if (!phase.unverified) announceCommand(controlCopy(words.ask));
+    else if (Platform.OS === "ios") announceCommand(controlCopy("unverified"));
+  }, [phase, words.ask]);
   const submit = () => {
     const checked = checkReason(reason);
-    if (review?.reasonRequired && !checked.ok) { setMissing(true); return; }
+    if (review?.reasonRequired && !checked.ok) {
+      setMissing(true);
+      if (Platform.OS === "ios") announceCommand(externalCopy("reasonNeeded"));
+      return;
+    }
     onConfirm(checked.ok ? checked.reason : "");
   };
   return (
     <GlassCard style={{ gap: 10 }}>
       <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontWeight: "600", fontSize: 17 }}>{controlCopy(words.ask)}</Text>
-      <ExactText line text={review?.workflowName ?? wanted.name} style={{ fontWeight: "600" }} />
-      <ExactText line dir="ltr" text={wanted.targetId} style={muted} />
-      {on ? <Text style={muted}>{on}</Text> : null}
-      {review?.label ?? label ? <ExactText line text={(review?.label ?? label)!} style={muted} /> : null}
+      <ExactText line text={name} style={{ fontWeight: "600" }} />
+      {name !== wanted.targetId ? <ExactText line dir="ltr" text={wanted.targetId} style={muted} /> : null}
+      <Text style={muted}>{on}</Text>
+      {label ? <ExactText line text={label} style={muted} /> : null}
       {review?.startedAt ? <Text style={muted}>{at(review.startedAt)}</Text> : null}
       {phase.k === "asking" ? <Text accessibilityLiveRegion="polite" style={muted}>{t("common.loading")}</Text> : null}
       {asks ? <>
         <Text style={plain}>{controlCopy(words.effect)}</Text>
         {on === "MAKE" && words.make ? <Text style={plain}>{controlCopy(words.make)}</Text> : null}
         {review?.reasonRequired ? (
-          <TextInput value={reason} onChangeText={value => { setReason(value); setMissing(false); }} multiline maxLength={REASON_MAX} editable={!sending}
+          <TextInput value={reason} onChangeText={value => { setReason(value); setMissing(false); }} multiline maxLength={REASON_MAX} editable={!busy}
             placeholder={externalCopy("reason")} placeholderTextColor={colors.textSecondary} accessibilityLabel={externalCopy("reason")}
             style={{ minHeight: 64, padding: 10, borderRadius: radii.sm, borderWidth: 1, borderColor: colors.textSecondary, color: colors.textPrimary }} />
         ) : null}
         {missing || (phase.k === "confirm" && phase.unverified) ? (
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.errorTone }}>{missing ? externalCopy("reasonNeeded") : t("approvals.decideFailed")}</Text>
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.errorTone }}>{missing ? externalCopy("reasonNeeded") : controlCopy("unverified")}</Text>
         ) : null}
-        <Button fullWidth variant={wanted.type === "STOP" ? "danger" : "primary"} disabled={sending} onPress={submit}>
+        <Button fullWidth variant={wanted.type === "STOP" ? "danger" : "primary"} disabled={busy} onPress={submit}>
           {sending ? externalCopy("sending") : controlCopy(words.verb)}
         </Button>
       </> : null}
       {phase.k === "done" ? (
-        <Text accessibilityLiveRegion="polite" style={{ ...plain, color: phase.result === "accepted" ? colors.textPrimary : colors.errorTone }}>{resultText(phase.result, t)}</Text>
+        <Text accessibilityLiveRegion="polite" style={{ ...plain, color: phase.result === "accepted" ? colors.textPrimary : colors.errorTone }}>{resultText(phase.result, wanted, t)}</Text>
       ) : null}
       {sending ? null : <Button fullWidth variant="ghost" onPress={onClose}>{controlCopy(phase.k === "done" ? "close" : "cancel")}</Button>}
     </GlassCard>

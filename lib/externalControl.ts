@@ -17,10 +17,10 @@ export type PersonAction = "TRIGGER" | "PAUSE" | "RESUME" | "RETRY" | "STOP";
 export type Controls = Partial<Record<PersonAction, "direct" | "review">>;
 export type RunStatus = "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
 export interface Flow { id: string; name: string; active: boolean | null }
-export interface HistoryRow { id: string; externalId: string; workflowName: string | null; status: RunStatus | null; startedAt: string | null; actions: ("RETRY" | "STOP")[] }
+export interface HistoryRow { id: string; externalId: string; workflowId: string | null; workflowName: string | null; status: RunStatus | null; startedAt: string | null; actions: ("RETRY" | "STOP")[] }
 
-/** `name`: the automation or execution as the page shows it. */
-export interface Wanted { type: PersonAction; targetId: string; name: string; way: "direct" | "review" }
+/** `name`: the automation or execution as the page shows it; `platform` and `label`: its connection when it was asked about. */
+export interface Wanted { type: PersonAction; targetId: string; name: string; way: "direct" | "review"; platform: string; label: string }
 export interface ServerReview { reviewId: string; platform: string; label: string; workflowName: string | null; startedAt: string | null; reasonRequired: boolean }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -62,7 +62,7 @@ export function parseHistory(raw: unknown): HistoryRow[] {
     if (!isObj(r) || !text(r.id) || typeof r.externalId !== "string") throw new Error("Unreadable execution");
     const offered = Array.isArray(r.actions) && TARGET.test(r.externalId) ? r.actions : [];
     return {
-      id: r.id as string, externalId: r.externalId, workflowName: text(r.workflowName),
+      id: r.id as string, externalId: r.externalId, workflowId: text(r.workflowId), workflowName: text(r.workflowName),
       status: STATUSES.has(r.status) ? (r.status as RunStatus) : null, startedAt: time(r.startedAt),
       actions: (["RETRY", "STOP"] as const).filter(type => offered.includes(type)),
     };
@@ -97,22 +97,23 @@ export function sendControl(token: string, connectionId: string, { type, targetI
   }, 45_000, false);
 }
 
-export type ControlResult = Extract<ControlCopyKey, "accepted" | "notSent" | "notAccepted" | `control${string}`> | "blocked";
+export type ControlResult = Extract<ControlCopyKey, "accepted" | "notSent" | "notAccepted" | "signedOut" | `control${string}`> | "blocked";
 
 /** What an error of the second request says. `sent` is false for the review: nothing can have happened there. */
 export function controlResult(error: unknown, sent = true): ControlResult {
   if (error instanceof OfflineBlockedError) return "blocked";
-  const { status, code, message } = (error && typeof error === "object" ? error : {}) as { status?: unknown; code?: unknown; message?: unknown };
+  const { status, code } = (error && typeof error === "object" ? error : {}) as { status?: unknown; code?: unknown };
   if (code === "CONTROL_OUTCOME_UNKNOWN") return "controlUnknown";
   if (code === "CONTROL_ALREADY_SENT") return "controlAlready";
   if (code === "CONTROL_EXPIRED") return "controlExpired";
   if (code === "CONTROL_NOT_REACHED") return "controlNotReached";
   if (status === 409) return "controlChanged";
   if (code === "CONTROL_REFUSED") return "controlRefused";
-  if (typeof status === "number" && status >= 400 && status < 500 && status !== 408) return status === 429 ? "notSent" : "notAccepted";
-  if (!sent) return "notSent";
-  // The server's own 502 has a text. One without it comes from the way there, when the request may already be on its way.
-  return status === 502 && code === undefined && typeof message === "string" && message !== "API error: 502" ? "notSent" : "controlUnknown";
+  if (typeof status === "number" && status >= 400 && status < 500 && status !== 408) {
+    return status === 429 ? "notSent" : status === 401 ? "signedOut" : "notAccepted";
+  }
+  // An answer without a code can come from the way there or from an older server, after the request went on.
+  return sent ? "controlUnknown" : "notSent";
 }
 
 export const acceptedAnswer = (raw: unknown): ControlResult => (isObj(raw) && raw.ok === true ? "accepted" : "controlUnknown");
@@ -125,6 +126,8 @@ export type ControlPhase =
   | { k: "idle" }
   | { k: "asking"; wanted: Wanted }
   | { k: "confirm"; wanted: Wanted; review: ServerReview | null; unverified?: boolean }
+  /** Face ID is asked: nothing is on its way yet, and it can still be withdrawn. */
+  | { k: "verifying"; wanted: Wanted; review: ServerReview | null }
   | { k: "sending"; wanted: Wanted; review: ServerReview | null }
   | { k: "done"; wanted: Wanted; result: ControlResult };
 
