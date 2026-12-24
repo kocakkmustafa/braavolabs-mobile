@@ -82,6 +82,7 @@ describe("what the server keeps to itself", () => {
     expect(contentCut({ artifact: { ...artifact, body: "b".repeat(8_000) + "…", shows: ["body"] } })).toBe(false);
     expect(contentCut({ artifact: { ...artifact, body: "Wait…" } })).toBe(false);
     expect(contentCut({ additionalText: "a".repeat(2_000) + "…" })).toBe(true);
+    expect(contentCut({ additionalText: "a".repeat(200) })).toBe(true);
     expect(contentCut({ additionalText: "Because…" })).toBe(false);
   });
 });

@@ -217,6 +217,11 @@ describe("a long text without spaces", () => {
     expect(JSON.stringify(drawn[0])).toContain("U+200B");
     expect(JSON.stringify(drawn[0])).toContain("end");
   });
+  it("with many lines and nothing unseen is drawn as it is", () => {
+    const text = "line\n".repeat(1_000);
+    const drawn = find(ExactText({ text, prose: true }), "Text");
+    expect(drawn).toHaveLength(1);
+  });
   it("counts as an address, so its unseen characters are marked", () => {
     const signs = (text: string) => exactPieces(text, { prose: true }).filter(piece => piece.mark).length;
     expect(signs("می\u200cشود")).toBe(0);
