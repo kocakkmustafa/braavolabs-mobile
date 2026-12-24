@@ -8,6 +8,7 @@ import { useLocale, useT } from "../lib/i18n";
 import { connectPhoneText } from "../lib/phoneProofCopy";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { useTheme } from "../lib/useTheme";
+import { ExactText } from "./ExactText";
 import { Input } from "./Input";
 
 export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapshot; onCreated: () => void }) {
@@ -76,18 +77,16 @@ export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapsho
     {notice && <Text accessibilityRole="alert" style={style}>{notice}</Text>}
     {!open ? <Button title={start} onPress={() => { setOpen(true); setNotice(undefined); }} /> : <>
       {ready ? <>
-        <Text style={style}>{draft.companySpec.name}</Text>
-        <Text style={style}>{draft.companySpec.description}</Text>
+        <ExactText line text={draft.companySpec.name} />
+        <ExactText text={draft.companySpec.description} />
         {draft.companySpec.agents.map((agent, i) =>
-          <Text key={i} style={style}>{[agent.name, ...agent.tools].join(" · ")}</Text>)}
+          <ExactText key={i} line text={[agent.name, ...agent.tools].join(" · ")} />)}
         {draft.companySpec.pipelines.map(({ name, trigger, steps, schedulePreview: p }, i) =>
           <View key={i}>
-            <Text style={style}>{name} · {trigger}</Text>
+            <ExactText line text={`${name} · ${trigger}`} />
             {p && <Text selectable style={style}>{[p.pattern, next, p.timeZone, p.nextFireLocal, "UTC", p.nextFireAt].join("\n")}</Text>}
             {[...steps].sort((a, b) => a.order - b.order).map((step, index) =>
-              <Text key={index} selectable style={style}>
-                {`${step.order}. ${step.name} · ${step.agentRole}`}
-              </Text>)}
+              <ExactText key={index} line text={`${step.order}. ${step.name} · ${step.agentRole}`} />)}
           </View>)}
       </> : <>
         <Text style={style}>{draft?.message ?? prompt}</Text>

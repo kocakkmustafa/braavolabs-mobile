@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { AppState, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { ApiError } from "../lib/api";
+import { spokenText } from "../lib/exactText";
 import { formatDate, useLocale, useT } from "../lib/i18n";
 import { agentFacts, asText, signedCount, type ReviewRow, type ReviewState, type ReviewView, type Shown } from "../lib/orderedReviewParse";
 import {
@@ -66,7 +67,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   const { colors } = useTheme();
   return (
     <View style={{ gap: 6 }}>
-      <Exact header text={title} style={{ color: colors.textPrimary, fontSize: 15, fontWeight: "700" }} />
+      <Exact header line text={title} style={{ color: colors.textPrimary, fontSize: 15, fontWeight: "700" }} />
       {children}
     </View>
   );
@@ -107,13 +108,13 @@ function Row({ row, onPress }: { row: ReviewRow; onPress: () => void }) {
   const name = row.stepName ?? `${t("orderedReviews.step")} ${row.stepIndex + 1}`;
   return (
     <Pressable cssInterop={false} accessibilityRole="button" onPress={onPress}
-      accessibilityLabel={[name, row.companyName, row.pipelineName, t("orderedReviews.progress", { done: row.position, total: row.reviewerCount }),
+      accessibilityLabel={[...[name, row.companyName, row.pipelineName].map(text => spokenText(text, t, { line: true })), t("orderedReviews.progress", { done: row.position, total: row.reviewerCount }),
         row.expiresAt ? t("orderedReviews.openUntil", { time: time(row.expiresAt) }) : "", row.runStatus === "PAUSED" ? t("orderedReviews.paused") : "",
         row.myTurn ? t("orderedReviews.yourTurn") : "", row.requester ? t("orderedReviews.youAnswer") : ""].filter(Boolean).join(" · ")}>
       <GlassCard>
         <View style={{ gap: 4 }}>
-          <Exact text={name} style={{ color: colors.textPrimary, fontSize: 16, fontWeight: "700" }} />
-          <Exact text={`${row.companyName} · ${row.pipelineName}`} style={small} />
+          <Exact line text={name} style={{ color: colors.textPrimary, fontSize: 16, fontWeight: "700" }} />
+          <Exact line text={`${row.companyName} · ${row.pipelineName}`} style={small} />
           <Text style={small}>{t("orderedReviews.progress", { done: row.position, total: row.reviewerCount })}</Text>
           {row.expiresAt ? <Text style={small}>{t("orderedReviews.openUntil", { time: time(row.expiresAt) })}</Text> : null}
           {row.runStatus === "PAUSED" ? <Text style={small}>{t("orderedReviews.paused")}</Text> : null}
@@ -153,10 +154,10 @@ function Body({ review }: { review: ReviewView }) {
   const strong = { color: colors.textPrimary, fontWeight: "700" } as const;
   const { step, agent, models } = review;
   const lines = (items: string[], none: string) => items.length === 0 ? <Text style={small}>{none}</Text>
-    : <View style={{ gap: 4 }}>{items.map((line, i) => <Exact key={i} text={line} />)}</View>;
+    : <View style={{ gap: 4 }}>{items.map((line, i) => <Exact key={i} line text={line} />)}</View>;
   const value = (title: string, shown: Shown, from?: string) => (
     <Section title={title}>
-      {from ? <Exact text={from} style={small} /> : null}
+      {from ? <Exact line text={from} style={small} /> : null}
       {shown.cut ? <Text style={strong}>{say("cut", { shown: shown.text.length, total: shown.length })}</Text> : null}
       {shown.redacted ? <Text style={strong}>{say("redacted")}</Text> : null}
       <Exact text={shown.text} />
@@ -189,10 +190,10 @@ function Body({ review }: { review: ReviewView }) {
       <Section title={say("reviewers")}>
         {lines(review.reviewers.map((r, i) => `${i + 1}. ${name(r)} · ${r.decision === null ? say("notSigned")
           : say(r.decision === "APPROVED" ? "approvedAt" : "rejectedAt", { time: r.at ? time(r.at) : "—" })}`), say("none"))}
-        <Exact text={`${say("requester")}: ${name(review.requester)}`} style={small} />
+        <Exact line text={`${say("requester")}: ${name(review.requester)}`} style={small} />
       </Section>
       <Section title={`${say("step")}: ${step.name}`}>
-        <Exact text={`${review.companyName} · ${say("role")}: ${step.agentRole}`} style={small} />
+        <Exact line text={`${review.companyName} · ${say("role")}: ${step.agentRole}`} style={small} />
       </Section>
       {value(say("input"), review.input, review.inputFrom.length ? say("inputFrom", { steps: review.inputFrom.join(", ") }) : say("inputRun"))}
       {review.memory.map(m => <View key={m.key}>{value(say("memory", { name: m.key }), m)}</View>)}

@@ -383,6 +383,15 @@ describe("jobs", () => {
     await screen.settle();
     expect(screen.texts()).toEqual(expect.arrayContaining([`${LRM}Pay \u2066[U+202E]\u2069evil`, c("costUnknown"), c("risky"), `${LRM}1. Pay (needs approval)`]));
   });
+  it("a line break in a step cannot draw a step of its own, and the button names the whole message", async () => {
+    const message = `${"word ".repeat(30)}END`;
+    jobs = [job({ message })];
+    plan = { intent: "job", planHash, card: card({ steps: [{ title: "Pay\n2. Read", needsApproval: false, risk: "low" }] }) };
+    await signIn();
+    screen.press(`${c("review")}: ${message}`);
+    await screen.settle();
+    expect(screen.texts()).toContain(`${LRM}1. Pay⁦↵⁩2. Read`);
+  });
   it.each([["chat", { intent: "chat" }, "notJob"], ["a broken plan", { intent: "job", card: {}, planHash }, "err.failed"]] as const)(
     "offers no yes for %s", async (_name, answer, text) => {
       plan = answer;

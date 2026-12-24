@@ -104,7 +104,7 @@ describe("draft review on the phone", () => {
     expect(screen.texts()).toContain(c("none"));
     publish("1. Read all of it\n2. Sign​ it");
     await poll();
-    expect(screen.texts()).toEqual(expect.arrayContaining([c("title"), c("read"), c("plan"), "\u200e1. Read all of it\n\u200e2. Sign[U+200B] it", `\u200e${review.revision}`]));
+    expect(screen.texts()).toEqual(expect.arrayContaining([c("title"), c("read"), c("plan"), "\u200e1. Read all of it\n\u200e2. Sign\u2066[U+200B]\u2069 it", `\u200e${review.revision}`]));
     const press = button(t("approvals.approve"))!.props.onPress;
     press(); press();
     await settle();
@@ -199,8 +199,9 @@ describe("draft review on the phone", () => {
   it("shows a text of two writing directions a second time in its signed order, and names stacked signs", async () => {
     publish("احذف 12 files\nplain e\u0301\u0301\u0301");
     await poll();
-    expect(screen.texts()).toContain("احذف 12 files\n\u200eplain e\u0301\u0301[U+0301]");
-    expect(screen.texts()).toContain("\u200e\u202dاحذف 12 files\u202c\n\u200e\u202dplain e\u0301\u0301[U+0301]\u202c");
+    expect(screen.texts()).toContain("احذف 12 files\n\u200eplain e\u0301\u0301⁦[U+0301]⁩");
+    // Only the line whose order changes; the other one is read as it is written.
+    expect(screen.texts()).toContain("\u200e\u202dاحذف 12 files\u202c");
   });
 
   it("goes away when the phone session ends while it could not ask", async () => {
