@@ -133,7 +133,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       }
       return placeholder;
     };
-    runInNewContext("(function(require,module,exports){" + code + "\n})", { console, setTimeout, clearTimeout })(requireLocal, mod, mod.exports);
+    runInNewContext("(function(require,module,exports){" + code + "\n})", { console, setTimeout, clearTimeout, process: { env: {} } })(requireLocal, mod, mod.exports);
     cache.set(path, mod.exports); return mod.exports;
   }
   const Component = load(file).default;

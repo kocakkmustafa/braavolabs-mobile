@@ -72,7 +72,8 @@ export const reordered = (value: string): boolean => {
   return (rest !== value && /[^\s!-/:-@[-`{-~\u00a0-\u00bf\u0300-\u036f\u2000-\u206f\u3000-\u303f]/.test(rest)) ||
     value.split("\n").some(turnsNumbers);
 };
-const rtl = /[\u0590-\u065f\u066a-\u06ef\u06fa-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/gu;
+// Without the two separators inside a number: they turn nothing on their own.
+const rtl = /[\u0590-\u065f\u066a\u066d-\u06ef\u06fa-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/gu;
 
 export type Way = "down" | "up" | "right" | "left";
 /** "dx,dy" of a scroll in words. Null: not a scroll that moves, so show the value itself. */
