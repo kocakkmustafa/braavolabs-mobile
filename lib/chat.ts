@@ -110,10 +110,10 @@ export function replyPrice(raw: CascadeAnswer): string | null {
   return reportedPrice(usd);
 }
 
-export function chatUsageLine(locale: string, owner: number, latest: ChatMessage | undefined,
-  receipt: { owner: number; message: ChatMessage; price: string | null } | null) {
-  const tr = locale === "tr";
-  const total = tr ? "Sohbet toplamı · Tutar ve token bilinmiyor" : "Chat total · Cost and tokens unknown";
-  if (!receipt || receipt.owner !== owner || latest !== receipt.message || latest.role !== "assistant" || !receipt.price) return total;
-  return (tr ? "Son yanıt " : "Last reply ") + receipt.price + "\n" + total;
+/** The small line under the chat. The chat's total is unknown here; once the server's own answer is shown, that one stands alone. */
+export function chatUsageLine(t: (key: "chat.lastReply" | "chat.totalUnknown", vars?: Record<string, string>) => string, owner: number,
+  latest: ChatMessage | undefined, receipt: { owner: number; message: ChatMessage; price: string | null } | null, totalAnswered = false): string {
+  const total = totalAnswered ? [] : [t("chat.totalUnknown")];
+  if (!receipt || receipt.owner !== owner || latest !== receipt.message || latest.role !== "assistant" || !receipt.price) return total.join("\n");
+  return [t("chat.lastReply", { usd: receipt.price }), ...total].join("\n");
 }
