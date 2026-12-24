@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { expect, it, vi, afterEach } from "vitest";
 import { ChatEditor, chatLabels, runChat } from "./run-chat";
 vi.mock("./i18n", () => ({ getLocale: () => "en", t: (s: string) => s }));
@@ -30,7 +31,7 @@ it("uses authenticated run chat HTTP, preserves a stale draft and only replaces 
     vi.stubGlobal("__DEV__", true);
     const { mobileRunChat } = await import("./run-chat-api");
     const chat = mobileRunChat("job", new AbortController().signal, () => "test");
-    const editor = new ChatEditor(chat, chatLabels("en"));
+    const editor = new ChatEditor(chat, chatLabels());
     await editor.act("page");
     expect(editor.rows).toEqual([row]);
     editor.select(editor.rows[0]);
@@ -61,7 +62,7 @@ it("blocks blind retries when refresh fails and follows cursors to recover", asy
   const request = vi.fn().mockResolvedValueOnce({ messages: [row] }).mockRejectedValueOnce({ status: 409 })
     .mockRejectedValueOnce(new Error("private")).mockResolvedValueOnce({ messages: [], nextCursor: "older" })
     .mockResolvedValueOnce({ messages: [{ ...row, revision: 4 }] });
-  const editor = new ChatEditor(runChat("job", request), chatLabels("en"));
+  const editor = new ChatEditor(runChat("job", request), chatLabels());
   await editor.act("page");
   editor.select(editor.rows[0]);
   editor.draft = "keep";
@@ -80,7 +81,7 @@ it("binds replacement to the latest revision actually shown", async () => {
   for (const revision of [2, 3]) {
     request.mockRejectedValueOnce({ status: 409 }).mockResolvedValueOnce({ messages: [{ ...row, revision }] });
   }
-  const editor = new ChatEditor(runChat("job", request), chatLabels("en"));
+  const editor = new ChatEditor(runChat("job", request), chatLabels());
   await editor.act("page");
   editor.select(editor.rows[0]);
   editor.draft = "keep";
@@ -93,4 +94,10 @@ it("binds replacement to the latest revision actually shown", async () => {
   expect(editor.draft).toBe("keep");
   editor.select();
   expect(editor.rows[0].revision).toBe(3);
+});
+
+it("the run screen's chat uses the app's own button, not the raw one of the system (directions 2026-12-22 16:25)", () => {
+  const source = readFileSync(new URL("../components/RunChat.tsx", import.meta.url), "utf8");
+  expect(source).toContain('import { Button } from "./Button";');
+  expect(source).not.toMatch(/\bButton\b[^}]*\} from "react-native"/);
 });

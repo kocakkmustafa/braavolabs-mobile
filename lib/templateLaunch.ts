@@ -13,13 +13,14 @@
  *    schema JobBudgetSchema) is validated here with the same strict shape and
  *    sent only when set. Enforcement is the server's;
  *  - host: only an OBSERVED fact read back from GET /runs/:id (MOB-04
- *    executionHost via computerLocation). The phone cannot choose or demand a
- *    machine: the executor contract has no HTTP route yet;
+ *    executionHost via computerLocation). A workflow the server calls a
+ *    computer task is started for one chosen computer instead
+ *    (lib/computerTarget.ts, KOD-02, switch OFF); no other launch names one;
  *  - spend: a launch carries no spend authority. By the founder spending
  *    policy platform-key paid calls are OFF; this module does not verify
  *    that, the server does.
  *
- * Open: machine selection (KOD-02 b). The budget input is parseBudgetInput
+ * The budget input is parseBudgetInput
  * (MOB-06 b); raise-or-end after a budget stop is lib/spendStop.ts.
  * See docs/template-launch.md.
  */
@@ -34,7 +35,7 @@ export interface LaunchScope {
 
 /** What a launch from the phone does and does not carry. Documentation as data; tests pin it. */
 export const LAUNCH_AUTHORITY = Object.freeze({
-  hostSelectable: false,
+  hostSelectable: "computer task only",
   spendAuthority: "none",
 } as const);
 

@@ -1,4 +1,5 @@
 import { runSpend } from "./runSpend";
+import { computerTargetEnabled } from "./computerTarget";
 import { receiptsSettling } from "./receiptCoverage";
 import { computerLocation } from "./computerLocation";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
@@ -157,7 +158,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
       };
     },
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
-    companionMotion, companionMotionStatus, runMotion, currency,
+    companionMotion, companionMotionStatus, runMotion, currency, computerTargetEnabled,
     RELAY_RECEIPTS: opts.receipts ?? false,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
     withOfflineFallback, useApprovalDecision, checkAnswer, decideFailureKind, ANSWER_MAX_CHARS,
@@ -165,7 +166,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
       "KeyboardAvoidingView", "MeshBackground", "Pressable", "Icon", "StatusDot", "BrandMascot", "EventRow", "CompanionSteerComposer",
-      "RunChat", "RunHostLine", "SpendStopNotice", "RunReceipts", "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
+      "RunChat", "RunHostLine", "CodeTaskMachineLine", "SpendStopNotice", "RunReceipts", "SavePlaybookSection", "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
@@ -2725,6 +2726,21 @@ describe("host line lease (KOD-02 b2)", () => {
       expect(line()).toBeDefined();
       expect(line()?.props.computerLive).toBe(false);
     } finally { f.unmount(); vi.useRealTimers(); }
+  });
+});
+
+describe("a run started for one computer (KOD-02)", () => {
+  const targetComputerId = "11111111-2222-4333-8444-aaaaaaaaaaaa";
+  afterEach(() => vi.unstubAllEnvs());
+  it.each([["1", targetComputerId, true], ["1", undefined, false], ["", targetComputerId, false]])("switch %j, target %s: line %s", async (flag, target, shown) => {
+    vi.stubEnv("EXPO_PUBLIC_COMPUTER_TARGET", flag);
+    const f = fixture("run");
+    try {
+      fetcher.mockResolvedValueOnce(ok({ ...run, targetComputerId: target }));
+      await f.load();
+      const line = f.rerender().find(n => n.type === "CodeTaskMachineLine");
+      expect(line?.props).toEqual(shown ? expect.objectContaining({ targetId: targetComputerId, runId: run.id, live: false }) : undefined);
+    } finally { f.unmount(); }
   });
 });
 

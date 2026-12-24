@@ -80,7 +80,7 @@ describe("launchBudget", () => {
 
 describe("launch authority", () => {
   it("carries no host choice and no spend authority", () => {
-    expect(LAUNCH_AUTHORITY).toEqual({ hostSelectable: false, spendAuthority: "none" });
+    expect(LAUNCH_AUTHORITY).toEqual({ hostSelectable: "computer task only", spendAuthority: "none" });
   });
   it("the POST body is input, the validated optional budget and, only when given, the approved costConsent", () => {
     const api = readFileSync(new URL("./api.ts", import.meta.url), "utf8");

@@ -4,6 +4,7 @@ import { useNavigation, useRouter } from "expo-router";
 import { api, ApiError, OfflineBlockedError, type Pipeline } from "../lib/api";
 import { RUN_COST_CONSENT_PHONE } from "../lib/decisionQueueConfig";
 import { draftRunInput } from "../lib/draftAuthority";
+import { isComputerTask } from "../lib/computerTarget";
 import { claimDraftStart, draftStartState, settleDraftStart, useDraftStartState } from "../lib/draftStart";
 import { errorMessage, useT } from "../lib/i18n";
 import { withOfflineFallback } from "../lib/offlineFallback";
@@ -144,7 +145,9 @@ export function DraftWorkflowStart({ text, onStarted }: { text: string; onStarte
         const readToken = useAppStore.getState().token;
         if (!readToken || !eligible()) return null;
         try {
-          const blockKey = launchBlockKey(await api.getPipeline(readToken, row.id), scope);
+          const fresh = await api.getPipeline(readToken, row.id);
+          // KOD-02: a computer task takes no text and needs a chosen computer; both belong to the workflow's own screen.
+          const blockKey = launchBlockKey(fresh, scope) ?? (isComputerTask(fresh) ? "codeTask.startThere" : null);
           if (!eligible()) return null;
           if (blockKey !== null) {
             setFeedback(t(blockKey));

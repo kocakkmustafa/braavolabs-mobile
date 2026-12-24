@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from "react";
-import { Alert, AppState, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useCallback, useRef, useState, type ComponentRef } from "react";
+import { Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
@@ -31,6 +31,10 @@ export default function ProviderKeysScreen() {
   );
 }
 
+const CARD_PADDING = 16;
+/** Android scrolls to the focused field by itself (250 ms) when the page gets shorter. Ours comes after it, or it is overwritten. */
+const AFTER_OWN_SCROLL_MS = 300;
+
 type Team = { id: string; name: string };
 /** `at` places the text in the card of its provider: the list is longer than the screen. */
 type Notice = { text: string; error: boolean; at: MemberProvider | null };
@@ -58,6 +62,35 @@ export function ProviderKeys() {
   const sending = useRef(false);
   const shown = useRef(false);
 
+  const page = useRef<ComponentRef<typeof ScrollView>>(null);
+  /** From layout events: visible height of the page, height of the open form, lower edge of every card in the page's content. */
+  const place = useRef<{ height: number; form: number; ends: Partial<Record<MemberProvider, number>> }>({ height: 0, form: 0, ends: {} });
+  const revealing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** The system shows only the field above the keyboard. This shows the open card down to its last button; in a low window, from the field on. */
+  function reveal() {
+    clearTimeout(revealing.current);
+    if (!editing) return;
+    revealing.current = setTimeout(() => {
+      const { height, form, ends } = place.current;
+      const end = ends[editing] ?? 0;
+      page.current?.scrollTo({ y: Math.max(0, Math.min(end - height, end - CARD_PADDING - form - 8)), animated: true });
+    }, Platform.OS === "android" ? AFTER_OWN_SCROLL_MS : 0);
+  }
+  const revealRef = useRef(reveal);
+  revealRef.current = reveal;
+  function pageLaidOut(height: number) {
+    const before = place.current.height;
+    place.current.height = height;
+    if (height < before) reveal();
+    else if (!Keyboard.isVisible()) clearTimeout(revealing.current);
+  }
+  /** Kept per card: a card opened again with the same frame as last time is not reported again. */
+  function cardLaidOut(provider: MemberProvider, end: number) {
+    const before = place.current.ends[provider] ?? 0;
+    place.current.ends[provider] = end;
+    if (provider === editing && end > before && Keyboard.isVisible()) reveal(); // A message in the card pushed its buttons down.
+  }
+
   const say = (text: string, error: boolean, at: MemberProvider | null = null) => {
     setNotice({ text, error, at });
     // Android reads the live region below.
@@ -66,7 +99,7 @@ export function ProviderKeys() {
   /** An unknown fault reads differently for a list ("could not be loaded") and for a write ("not confirmed"). */
   const errorText = (err: unknown, unknown: "read" | "failed") =>
     t(`providerKeys.err.${err instanceof MemberKeyError && err.code !== "failed" ? err.code : unknown}`);
-  const closeForm = () => { setKey(""); setEditing(null); };
+  const closeForm = () => { clearTimeout(revealing.current); setKey(""); setEditing(null); };
 
   /** Runs one request for this visit; its answer counts only while the visit and the sign-in are still current (then true). */
   async function during<T>(work: (token: string, current: () => boolean) => Promise<T>, done: (value: T) => void, failed: (err: unknown) => void) {
@@ -116,8 +149,11 @@ export function ProviderKeys() {
     shown.current = true;
     loadRef.current();
     const sub = AppState.addEventListener("change", state => { if (state !== "active") setKey(""); });
+    // iOS shortens the page over the keyboard's animation and stops a scroll at the length it has by then: once more at its end.
+    const opened = Keyboard.addListener("keyboardDidShow", () => revealRef.current());
     return () => {
       sub.remove();
+      opened.remove();
       shown.current = false;
       visit.current++;
       setKey("");
@@ -173,7 +209,11 @@ export function ProviderKeys() {
   );
   const label = { color: colors.textMuted, fontSize: 13, marginBottom: 8 } as const;
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+    // On both systems: the edge-to-edge window does not get shorter by itself on Android.
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+    {/* cssInterop={false}: through the styling wrapper the ref stays empty. */}
+    <ScrollView cssInterop={false} ref={page} keyboardShouldPersistTaps="handled" onLayout={e => pageLaidOut(e.nativeEvent.layout.height)}
+      contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
       <Text style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 20, marginBottom: 14 }}>{t("providerKeys.intro")}</Text>
       {notice && !(notice.at && added) && message(notice)}
       {!teams && (unread
@@ -203,12 +243,13 @@ export function ProviderKeys() {
         const open = editing === provider;
         const action = t(has ? "providerKeys.replace" : "providerKeys.add");
         return (
-          <GlassCard key={provider} padding={16} style={{ marginBottom: 10 }}>
+          <GlassCard key={provider} padding={CARD_PADDING} style={{ marginBottom: 10 }}
+            onLayout={e => cardLaidOut(provider, e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
             <Text style={{ color: colors.textPrimary, fontSize: 15, marginBottom: 2 }}>{name}</Text>
             <Text style={label}>{t(has ? "providerKeys.added" : "providerKeys.none")}</Text>
             {notice?.at === provider && message(notice)}
             {open && (
-              <View style={{ gap: 10 }}>
+              <View style={{ gap: 10 }} onLayout={e => { place.current.form = e.nativeEvent.layout.height; }}>
                 <Input secureTextEntry autoCapitalize="none" autoCorrect={false} spellCheck={false} autoComplete="off"
                   textContentType="none" importantForAutofill="no" editable={!busy} maxLength={8200}
                   accessibilityLabel={t("providerKeys.field", { provider: name })} placeholder={t("providerKeys.field", { provider: name })}
@@ -235,5 +276,6 @@ export function ProviderKeys() {
         );
       })}
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
