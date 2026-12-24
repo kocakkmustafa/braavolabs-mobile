@@ -164,9 +164,9 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     withOfflineFallback, useApprovalDecision, checkAnswer, decideFailureKind, ANSWER_MAX_CHARS,
     Haptics: { selectionAsync: vi.fn(), notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
-    ...Object.fromEntries(["DrawerHost", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
+    ...Object.fromEntries(["DrawerHost", "RunExecutorLine", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
       "KeyboardAvoidingView", "MeshBackground", "Pressable", "Icon", "StatusDot", "BrandMascot", "EventRow", "CompanionSteerComposer",
-      "RunChat", "RunHostLine", "RunExecutorLine", "CodeTaskMachineLine", "SpendStopNotice", "RunReceipts", "SavePlaybookSection", "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
+      "RunChat", "RunHostLine", "CodeTaskMachineLine", "SpendStopNotice", "RunReceipts", "SavePlaybookSection", "SteerComposer", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();
