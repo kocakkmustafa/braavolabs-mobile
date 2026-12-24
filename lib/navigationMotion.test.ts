@@ -10,9 +10,9 @@ for(const [file,name] of [["app/_layout.tsx","RootStack"],["app/(auth)/_layout.t
     const fn=source.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name)!;
     const code=ts.transpileModule(fn.getText(source),{compilerOptions:{jsx:ts.JsxEmit.React,jsxFactory:"element",jsxFragmentFactory:"Fragment",module:ts.ModuleKind.CommonJS}}).outputText;
     const push=vi.fn(),Stack={Screen:"Screen"};
-    const render=runInNewContext(code+`\n${name};`,{exports:{},Stack,useTheme:()=>({colors:{background:"background"}}),useReducedMotion:()=>reduced,usePushNotifications:push,Fragment:"Fragment",FindingBanner:"FindingBanner",element:(type:unknown,props:any,...children:any[])=>({type,props,children})});
-    // RootStack wraps the Stack in a fragment with the app-wide FindingBanner.
-    const root=render();const tree=root.type==="Fragment"?root.children.find((child:any)=>child?.props?.screenOptions):root;expect(tree.props.screenOptions).toEqual({headerShown:false,contentStyle:{backgroundColor:"background"},animation:reduced?"none":"fade"});
+    const render=runInNewContext(code+`\n${name};`,{exports:{},Stack,useTheme:()=>({colors:{background:"background"}}),useReducedMotion:()=>reduced,usePushNotifications:push,Fragment:"Fragment",SignInFrame:"SignInFrame",FindingBanner:"FindingBanner",element:(type:unknown,props:any,...children:any[])=>({type,props,children})});
+    // RootStack wraps the Stack in a fragment with the app-wide FindingBanner, AuthLayout in the frame of the second step.
+    const root=render();const tree=["Fragment","SignInFrame"].includes(root.type)?root.children.find((child:any)=>child?.props?.screenOptions):root;expect(tree.props.screenOptions).toEqual({headerShown:false,contentStyle:{backgroundColor:"background"},animation:reduced?"none":"fade"});
     const cards=tree.children.filter((child:any)=>child.props.options);
     if(name==="RootStack"){
       expect(cards).toHaveLength(21);expect(push).toHaveBeenCalledOnce();

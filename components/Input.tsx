@@ -1,10 +1,12 @@
-import { ReactNode, useState } from "react";
+import { ReactNode, Ref, useState } from "react";
 import { TextInput, View, TextInputProps } from "react-native";
 import { Icon } from "./Icon";
 import { useTheme } from "../lib/useTheme";
 
 interface InputProps extends TextInputProps {
   icon?: string;
+  /** The native field, for a caller that puts the focus back. */
+  ref?: Ref<TextInput>;
   /** Right-aligned slot — typically a visibility toggle. */
   trailing?: ReactNode;
 }
@@ -37,6 +39,8 @@ export function Input({ icon, trailing, style, onFocus, onBlur, editable = true,
       {icon && <Icon name={icon} size={18} color={colors.textMuted} />}
       <TextInput
         {...rest}
+        // css-interop would drop the ref (see NativeAnimated.tsx); this field uses no className.
+        cssInterop={false}
         editable={editable}
         accessibilityState={{ ...accessibilityState, disabled: !editable || accessibilityState?.disabled }}
         placeholderTextColor={colors.textMuted}
