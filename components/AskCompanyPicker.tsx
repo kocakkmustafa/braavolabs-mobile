@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { api, ApiError } from "../lib/api";
 import { askCompanies, type AskCompany, type AskCompanyNote } from "../lib/askCompany";
 import { AskSelectionUnsupportedError } from "../lib/askSelection";
 import { useT } from "../lib/i18n";
+import { useKeyboardOpen } from "../lib/useKeyboardOpen";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 
@@ -28,6 +29,8 @@ export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise
   const t = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  // Beside an open keyboard the room belongs to the text box: the list and the notes wait until it is closed.
+  const keyboard = useKeyboardOpen();
   const [list, setList] = useState<AskCompany[] | "loading" | "error">("loading");
   const [problem, setProblem] = useState<string | null>(null);
   const alive = useRef(true);
@@ -38,10 +41,17 @@ export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise
   const returned = useRef(onReturn);
   returned.current = onReturn;
   const shown = useRef(false);
+  const focused = useRef(false);
   useFocusEffect(useCallback(() => {
+    focused.current = true;
     if (shown.current) returned.current();
     shown.current = true;
+    return () => { focused.current = false; };
   }, []));
+  // What is said here must be seen, before the next question goes out: the keyboard makes room, on this screen only.
+  useEffect(() => { if ((problem || note) && focused.current) Keyboard.dismiss(); }, [problem, note]);
+  // A note is newer than a list left open: it takes its place.
+  useEffect(() => { if (note) { setProblem(null); setOpen(false); } }, [note]);
   const load = async () => {
     const mine = ++reads.current;
     setList("loading");
@@ -83,14 +93,15 @@ export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise
     <View style={{ paddingHorizontal: 18, paddingBottom: 6, gap: 6 }}>
       <Pressable
         accessibilityRole="button" accessibilityLabel={`${t("askCompany.label")}: ${label}`}
-        accessibilityState={{ expanded: open, disabled: busy }} disabled={busy}
-        onPress={() => { setProblem(null); setOpen(!open); if (open) { reads.current += 1; onPending(false); } else void load(); }}
+        accessibilityState={{ expanded: open && !keyboard, disabled: busy }} disabled={busy}
+        onPress={() => { Keyboard.dismiss(); if (open && keyboard) return; setProblem(null); setOpen(!open); if (open) { reads.current += 1; onPending(false); } else void load(); }}
         style={{ minHeight: 44, justifyContent: "center", opacity: busy ? 0.5 : 1 }}
       >
         <Text style={{ color: colors.textMuted, fontFamily: "Inter_400Regular", fontSize: 12 }}>{t("askCompany.label")}</Text>
         <Text numberOfLines={2} style={{ color: colors.textPrimary, fontFamily: "Inter_600SemiBold", fontSize: 13 }}>{label}</Text>
       </Pressable>
-      {open ? (
+      {open && keyboard && list === "loading" ? <Text style={{ color: colors.textMuted }}>{t("common.loading")}</Text> : null}
+      {open && !keyboard ? (
         <ScrollView style={{ maxHeight: 260 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
           {row("none", t("askCompany.none"), company === null, null)}
           {list === "loading" ? <Text style={{ color: colors.textMuted, padding: 12 }}>{t("common.loading")}</Text> : null}
@@ -100,8 +111,8 @@ export function AskCompanyPicker({ token, company, busy, note, onChange, onRaise
           {problem ? <Text accessibilityRole="alert" style={{ color: colors.warning, padding: 12 }}>{t(problem)}</Text> : null}
         </ScrollView>
       ) : null}
-      {(note === "gone" || note === "unsupported") && !open ? <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{t(`askCompany.${note}`)}</Text> : null}
-      {company && note === "limit" ? (
+      {(note === "gone" || note === "unsupported") && !open && !keyboard ? <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{t(`askCompany.${note}`)}</Text> : null}
+      {company && note === "limit" && !keyboard ? (
         <View style={{ gap: 6 }}>
           <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 12, lineHeight: 18 }}>{t("askCompany.limitReached", { company: company.name })}</Text>
           <Button variant="ghost" onPress={() => { onRaise(); router.push(`/companies/${encodeURIComponent(company.id)}`); }}>{t("launch.raiseAction")}</Button>
