@@ -53,6 +53,8 @@ export function createPhoneInstallation(deps: Deps) {
   let kept: Kept | null = null;
   /** The server refused a proof of this installation: it no longer counts as connected, so the person can connect again. */
   let refused: string | null = null;
+  /** The sealed session said so. The server's list names every key that was not removed, so it cannot take this back. */
+  let uncounted = false;
   let queue: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
   const tell = () => listeners.forEach(fn => fn());
@@ -62,6 +64,7 @@ export function createPhoneInstallation(deps: Deps) {
     life = new AbortController();
     kept = next;
     refused = null;
+    uncounted = false;
     before.abort();
     tell();
   };
@@ -139,8 +142,10 @@ export function createPhoneInstallation(deps: Deps) {
   }
 
   /** The server says whether it counts this installation. The key itself stays until another one replaces it. */
-  function counted(installationId: string, yes: boolean) {
-    if (kept?.installationId !== installationId || yes === (refused !== installationId)) return;
+  function counted(installationId: string, yes: boolean, bySession = true) {
+    if (kept?.installationId !== installationId || (yes && uncounted && !bySession)) return;
+    if (bySession) uncounted = !yes;
+    if (yes === (refused !== installationId)) return;
     refused = yes ? null : installationId;
     tell();
   }
@@ -150,10 +155,10 @@ export function createPhoneInstallation(deps: Deps) {
     current: () => { const id = current()?.installationId; return id && id !== refused ? id : null; },
     /** The same, also after a refusal: it goes on signing, because the refusal may have been a wrong clock or a fault. */
     held: () => current()?.installationId ?? null,
-    refusedProof(proof: string) { counted(proof.split(".")[2], false); },
+    refusedProof(proof: string) { counted(proof.split(".")[2], false, false); },
     /** The server still lists it. */
-    listed(installationId: string) { counted(installationId, true); },
-    counted,
+    listed(installationId: string) { counted(installationId, true, false); },
+    counted: (installationId: string, yes: boolean) => counted(installationId, yes),
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     sign(request: CallerRequest): Promise<string | null> {
       return new Promise(resolve => {

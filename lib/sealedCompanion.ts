@@ -133,6 +133,9 @@ function hostOf(answer: unknown, sessionId: string): SealedPeer {
   return { kid: host.kid, publicKey: host.publicKey };
 }
 
+/** How long after a tap a join may still ask about offline mode. Later it comes by itself, and nobody expects a question. */
+const TAP_MS = 10_000;
+
 export function createSealedCompanion(o: SealedCompanionOptions) {
   const { crypto: c } = o;
   const pins = computers(o.store, o);
@@ -144,7 +147,7 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
   let turn = 0; // a later load, a new phone or closing retires what is still on its way
   let closed = false;
   let sending: Sending = {};
-  let tapped = false;
+  let tappedAt = -Infinity;
   // What the relay delivered: a phone that registers later still needs the key frame.
   const frames: unknown[] = [];
   const places = new Map<string, { seq: number; ts: string }>();
@@ -193,8 +196,8 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
       me: key,
       post: frame => {
         if (frame.type === "sealed") return o.post(frame, sending);
-        const byHand = tapped;
-        tapped = false;
+        const byHand = Date.now() - tappedAt < TAP_MS;
+        tappedAt = -Infinity;
         return o.post(frame, undefined, byHand);
       },
       onState: state => { if (session?.sealed === sealed) show(state); },
@@ -207,7 +210,7 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
     });
     const gone = () => { if (session?.sealed === sealed) { end(); me = null; show("noPhone"); } };
     key.signal.addEventListener("abort", gone);
-    tapped = true; // only the owner's tap comes here
+    tappedAt = Date.now(); // only the owner's tap comes here
     session = { sealed, end() { key.signal.removeEventListener("abort", gone); sealed.close(); } };
     show("waiting");
     for (const frame of frames) void sealed.receive(frame);
@@ -227,7 +230,7 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
     },
     open() { if (view.step === "ready") start(); },
     retry() {
-      if ((view.step === "locked" || view.step === "announced") && session) { tapped = true; return session.sealed.join(); }
+      if ((view.step === "locked" || view.step === "announced") && session) { tappedAt = Date.now(); return session.sealed.join(); }
       return ["failed", "noPhone", "reconnect", "oldServer"].includes(view.step) ? load() : Promise.resolve();
     },
     /**

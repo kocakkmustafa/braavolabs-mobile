@@ -121,6 +121,8 @@ describe("the step on this phone", () => {
     relayKeyCounted(kid, false);
     await screen.settle();
     expect(screen.button(say("ask"))).toBeDefined();
+    await press(say("reload")); // the list still names it, but the session does not count it
+    expect(screen.button(say("ask"))).toBeDefined();
     relayKeyCounted(kid, true);
     await screen.settle();
     expect(shown()).toContain(say("on"));

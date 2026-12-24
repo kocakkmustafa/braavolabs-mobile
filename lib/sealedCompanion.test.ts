@@ -256,6 +256,17 @@ it("old keys in the buffer are skipped; the first join is a tap, and a new key o
   expect(f.phone.signed).toHaveLength(2);
 });
 
+it("a join long after the tap is no tap any more", async () => {
+  const f = await setup();
+  await f.companion.load();
+  const now = vi.spyOn(Date, "now");
+  await f.companion.allow(); // the computer's key frame has not been read yet
+  now.mockReturnValue(Date.now() + 20 * 60_000);
+  await f.poll();
+  now.mockRestore();
+  expect(f.taps).toEqual([false]);
+});
+
 it("a key of another account or workspace is no key of this session", async () => {
   const f = await setup();
   for (const other of [{ tenantId: "other" }, { userId: "other" }]) {
