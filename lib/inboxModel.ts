@@ -67,12 +67,25 @@ export function hiddenFields(a: Pick<Approval, "details" | "artifact">): { names
 }
 
 const cutBehind = (value: unknown, length: number) => typeof value === "string" && value.length > length && value.endsWith("…");
-/** Nobody approves content of which only the beginning is here. An older server only ends it with a sign, behind a fixed length. */
-export function contentCut({ artifact, additionalText }: Pick<Approval, "artifact" | "additionalText">): boolean {
+/** Nobody approves content of which only the beginning is here. An older server only ends it with a sign, behind a fixed length.
+ * The same rule as on the web (platform `packages/ui/lib/approvalReading.ts`). */
+export function contentCut(a: Pick<Approval, "artifact" | "additionalText" | "type" | "details" | "descriptionCut">): boolean {
+  const { artifact, additionalText } = a;
+  // The question itself is longer than what the server sends.
+  if (a.descriptionCut) return true;
+  // What an escape would reach is not here at all: a stored target that the server could not read.
+  if (a.type === "SANDBOX_ESCAPE" && !escapeTexts(a).target) return true;
   // The agent's own words of a sandbox escape. An older server cut them at 200 without a sign.
   if (cutBehind(additionalText, 2_000) || additionalText?.length === 200) return true;
   if (!artifact || isGuessed(artifact)) return false;
   return !!artifact.cut || (!artifact.shows && (cutBehind(artifact.body, 8_000) || cutBehind(artifact.title, 300)));
+}
+
+/** The whole question of an agent on the run page: an older server put only its first 2,000 characters into the description. */
+export function wholeQuestion(a: { description?: string | null; metadata?: unknown }): string {
+  const question = isObj(a.metadata) ? a.metadata.question : null;
+  const start = a.description ?? "";
+  return typeof question === "string" && question.length > start.length && question.startsWith(start) ? question : start;
 }
 
 export type ApprovalArtifact = InboxArtifact;
@@ -147,6 +160,8 @@ export interface Approval {
   details?: unknown;
   /** Only sandbox escapes: the agent's own words. Read with `escapeTexts`. */
   additionalText?: string | null;
+  /** The question is longer than what the server sends (20,000 characters). */
+  descriptionCut?: boolean;
 }
 export interface InboxApprovalGroup { runId: string; runTitle: string | null; approvals: Approval[] }
 export interface InboxApprovalGroupsPage { groups: InboxApprovalGroup[]; nextCursor: string | null }

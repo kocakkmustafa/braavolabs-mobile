@@ -1008,7 +1008,7 @@ const ja: Record<string, string> = {
   "approvals.artifactGuessed": "これは最近の下書きにすぎません。このリクエストのものではない可能性があります。",
   "approvals.valuesHidden": "次の項目の値はここに表示されていません:",
   "approvals.valuesUnnamed": "ここに表示されていないその他の入力値: {n}",
-  "approvals.artifactCut": "このテキストはここに表示されている部分より長いため、このスマートフォンでは承認できません。拒否することはできます。",
+  "approvals.artifactCut": "このテキストはここに表示されている部分より長いため、ここでは承認できません。拒否して、短いテキストを依頼することはできます。",
   "drafts.tags": "タグ",
   "drafts.changed": "表示された後に下書きが変更されました。この承認は記録されず、何も送信されていません。下書きをもう一度読んでください。",
   "exact.sign": "見えない文字 {code}",

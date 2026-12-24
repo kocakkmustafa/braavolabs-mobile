@@ -26,7 +26,9 @@ const text = (n: any): string => (typeof n.props?.children === "string" ? n.prop
 
 async function mountWith(type: string | undefined) {
   const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/approvals.tsx"), "mobile", "queue");
-  h.row = { ...h.row, type, description: "Which region should I deploy to?" };
+  h.row = { ...h.row, type, description: "Which region should I deploy to?",
+    // An escape whose target is not readable is never offered for a yes (lib/approvalReading.test.ts).
+    ...(type === "SANDBOX_ESCAPE" ? { details: { dataTransferStructured: { kind: "sandbox_escape", target: "/tmp/x" } } } : {}) };
   await h.mount();
   return h;
 }

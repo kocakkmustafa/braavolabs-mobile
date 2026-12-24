@@ -17,7 +17,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useLocalSearchParams, useNavigation } from "expo-router";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
@@ -36,6 +36,7 @@ import { OrderedReviewsNotice } from "../../components/OrderedReviews";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
+import { wholeQuestion } from "../../lib/inboxModel";
 import { heldStop, rereadStop } from "../../lib/signedStop";
 import { noteRunStatus, onStopOutcome, stopOutcome } from "../../lib/stopOutcome";
 import { useApprovalPhone } from "../../components/ApprovalPhone";
@@ -848,7 +849,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
 
   const answerHere = () => current() && navigation.isFocused() && answerVisit === blurRevision.current;
   const sendAnswer = () => {
-    if (!answerHere() || stopInFlight.current || latestAnswer.current !== draft || !pendingInput || !checked.ok || currentInput()?.id !== pendingInput.id) return;
+    if (!answerHere() || stopInFlight.current || latestAnswer.current !== draft || !pendingInput || pendingInput.descriptionCut || !checked.ok || currentInput()?.id !== pendingInput.id) return;
     // ask_user sends user text back to the running model.
     if (!useAppStore.getState().aiConsentAt) {
       setConsentSheetVisible(true);
@@ -1196,7 +1197,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                   </Text>
                 </View>
                 <ExactText
-                  text={pendingInput.description ?? ""}
+                  text={wholeQuestion(pendingInput)}
                   style={{
                     fontSize: 13,
                     color: colors.textPrimary,
@@ -1205,6 +1206,15 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     marginBottom: 12,
                   }}
                 />
+                {pendingInput.descriptionCut ? (
+                  // Nobody answers a question of which only the beginning is here; the Approvals tab keeps the no.
+                  <>
+                    <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium", marginBottom: 10 }}>{t("approvals.artifactCut")}</Text>
+                    <Button variant="ghost" onPress={() => router.push("/(tabs)/approvals")} fullWidth>
+                      {t("inbox.approvalsTitle")}
+                    </Button>
+                  </>
+                ) : (<>
                 <TextInput
                   key={pendingInput.id}
                   value={answer}
@@ -1247,6 +1257,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                 >
                   {t("runDetail.sendAnswer")}
                 </Button>
+                </>)}
               </GlassCard>
             ) : null}
 

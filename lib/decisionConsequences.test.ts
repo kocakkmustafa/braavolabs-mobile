@@ -16,6 +16,7 @@ vi.mock("./secureStorage", () => ({ secureStorage: {
 import { setLocale, t } from "./i18n";
 import { DECISION_QUEUE_V2 } from "./decisionQueueConfig";
 import { decisionConsequences } from "./decisionConsequences";
+import { contentCut } from "./inboxModel";
 
 // MOB-08: pre-decision consequences. Pure model first, then the real ApprovalCard / ConsequencesBlock
 // source (same source-level technique as approvalsExpiryRender.test.ts; not React Native mounting).
@@ -153,7 +154,7 @@ describe("ApprovalCard gate (real source)", () => {
       Platform: { OS: "ios" }, AccessibilityInfo: {}, DECISION_QUEUE_V2: v2, NO_EXPIRY: { kind: "none" },
       approvalExpiry: () => ({ kind: "none" }), expiryAnnouncement: () => null, expiryLabel: () => null, expiryStage: () => "none",
       refreshExpiry: (e: unknown) => e, approvalActionLabel: () => "", answerCounter: () => null, ANSWER_MAX_CHARS: 4000,
-      approvalAmount: () => null, normalizeApprovalDetails: () => ({}), asText: String, smallCurrency: String, timeAgo: () => "", radii: {},
+      approvalAmount: () => null, normalizeApprovalDetails: () => ({}), contentCut, asText: String, smallCurrency: String, timeAgo: () => "", radii: {},
       TextInput: "TextInput", Pressable: "Pressable", Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock", ConsequencesBlock: "ConsequencesBlock",
     });
     const approval = { id: "a1", status: "PENDING", type: "SPEND", description: "x", runId: "r1", createdAt: "2026-12-13T11:00:00Z", amountUsd: null, ...(props.approval as object) };

@@ -385,7 +385,7 @@ export default function ApprovalsScreen() {
   // APPROVED decision, as on the run screen). Answering feeds new user text to the running agent,
   // so it is gated on AI consent (Apple 5.1.2(i)); Approve/Deny decisions are control decisions, not gated.
   const answer = (approval: Approval, text: string) => {
-    if (approvalCardKind(approval) !== "answer") return;
+    if (approvalCardKind(approval) !== "answer" || contentCut(approval)) return;
     const checked = checkAnswer(text);
     if (!checked.ok) return;
     if (aiConsentAt === null) {
@@ -481,7 +481,7 @@ export default function ApprovalsScreen() {
                           expiry={expiry}
                           showActions
                           disabled={busy?.generation === sessionGeneration && busy.id === a.id}
-                          onDecide={decidable && approvalCardKind(a) === "decide" ? (d) => decide(a.id, d) : undefined}
+                          onDecide={decidable && (approvalCardKind(a) === "decide" || contentCut(a)) ? (d) => decide(a.id, d) : undefined}
                           onAnswer={decidable && approvalCardKind(a) === "answer" ? (text) => answer(a, text) : undefined}
                           onOpen={() => router.push(`/runs/${a.runId}`)}
                           externalView={externalControlView(a)}
@@ -951,7 +951,15 @@ function ApprovalCard({
         ) : null}
 
         {/* QUESTION (BRA-241 PR-1) — agent ask_user: answer with text; "Open details" goes to the run. */}
-        {showActions && kind === "answer" && !expired && (
+        {showActions && kind === "answer" && !expired && contentCut(approval) && (
+          <View style={{ gap: 8 }}>
+            <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t("approvals.artifactCut")}</Text>
+            <Button variant="ghost" onPress={() => onDecide?.("REJECTED")} disabled={disabled} icon="close" fullWidth>
+              {t("approvals.deny")}
+            </Button>
+          </View>
+        )}
+        {showActions && kind === "answer" && !expired && !contentCut(approval) && (
           <View style={{ gap: 8 }}>
             <TextInput
               value={answerText}

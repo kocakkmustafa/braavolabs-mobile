@@ -1008,7 +1008,7 @@ const ptBR: Record<string, string> = {
   "approvals.artifactGuessed": "Este é apenas um rascunho recente. Pode não pertencer a esta solicitação.",
   "approvals.valuesHidden": "Os valores destes campos não são exibidos aqui:",
   "approvals.valuesUnnamed": "Outros valores de entrada não exibidos aqui: {n}",
-  "approvals.artifactCut": "Este texto é maior do que o exibido aqui e, por isso, não pode ser aprovado neste telefone. Você ainda pode negá-lo.",
+  "approvals.artifactCut": "Este texto é maior do que o exibido aqui e, por isso, não pode ser aprovado aqui. Você ainda pode negá-lo e pedir um texto mais curto.",
   "drafts.tags": "Etiquetas",
   "drafts.changed": "O rascunho mudou depois de ser mostrado a você. Esta aprovação não foi registrada e nada foi enviado. Leia o rascunho novamente.",
   "exact.sign": "caractere invisível {code}",

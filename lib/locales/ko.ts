@@ -1005,7 +1005,7 @@ const messages: Record<string, string> = {
   "approvals.artifactGuessed": "최근 초안일 뿐입니다. 이 요청과 관련이 없을 수 있습니다.",
   "approvals.valuesHidden": "다음 필드의 값은 여기에 표시되지 않습니다:",
   "approvals.valuesUnnamed": "여기에 표시되지 않은 다른 입력값: {n}",
-  "approvals.artifactCut": "이 텍스트는 여기에 표시된 것보다 길어서 이 휴대폰에서 승인할 수 없습니다. 거부는 할 수 있습니다.",
+  "approvals.artifactCut": "이 텍스트는 여기에 표시된 것보다 길어서 여기에서 승인할 수 없습니다. 거부하고 더 짧은 텍스트를 요청할 수는 있습니다.",
   "drafts.tags": "태그",
   "drafts.changed": "표시된 후에 초안이 변경되었습니다. 이 승인은 기록되지 않았고 아무것도 전송되지 않았습니다. 초안을 다시 읽어 주세요.",
   "exact.sign": "보이지 않는 문자 {code}",

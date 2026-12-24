@@ -1128,7 +1128,7 @@ export interface RunDetail {
   createdAt?: string;
   completedAt?: string | null;
   steps?: RunStepDetail[];
-  approvals?: Array<{ id: string; type?: string; status: string; description?: string }>;
+  approvals?: Array<{ id: string; type?: string; status: string; description?: string; descriptionCut?: boolean; metadata?: { question?: unknown; closedBy?: string } }>;
   pipeline?: { id?: string; name?: string; company?: { name?: string } };
 }
 /** Pre-run cost estimate (GET /pipelines/:id/cost-estimate). Always a range

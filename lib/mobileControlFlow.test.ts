@@ -17,6 +17,7 @@ import { announceCommand } from "./announceCommand";
 import { withOfflineFallback } from "./offlineFallback";
 import { useApprovalDecision } from "./useApprovalDecision";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "./decisionQueue";
+import { wholeQuestion } from "./inboxModel";
 
 const native = vi.hoisted(() => ({ announce: vi.fn(), alert: vi.fn(), ref: vi.fn(), memo: vi.fn(), effect: vi.fn() }));
 vi.mock("react", () => ({
@@ -178,7 +179,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     RELAY_RECEIPTS: opts.receipts ?? false,
     ...sealedCompanion, SEALED_COMPANION: opts.sealed ?? false, getRandomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)), secureStorage: vault,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
-    SealedCompanionCard: "SealedCompanionCard", OrderedReviewsNotice: "OrderedReviewsNotice", withOfflineFallback, useApprovalDecision, checkAnswer, decideFailureKind, ANSWER_MAX_CHARS,
+    SealedCompanionCard: "SealedCompanionCard", OrderedReviewsNotice: "OrderedReviewsNotice", withOfflineFallback, useApprovalDecision, checkAnswer, wholeQuestion, decideFailureKind, ANSWER_MAX_CHARS,
     Haptics: { selectionAsync: vi.fn(), notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "RunExecutorLine", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
@@ -322,6 +323,16 @@ describe("mobile failed commands give visible feedback", () => {
     expect(f.alert).toHaveBeenLastCalledWith(t("common.error"), t("companion.commandUnknown"));
     expect(f.notification).not.toHaveBeenCalledWith("success");
     expect(f.rerender().find(n => n.type === "Pressable" && n.props.accessibilityLabel === t("companion.kill"))?.props.disabled).toBe(false);
+  });
+
+  it("a question that is cut has no answer field on the run page", async () => {
+    const f = fixture("run");
+    fetcher.mockResolvedValueOnce(ok({ ...run, approvals: [{ id: "a1", type: "INPUT", status: "PENDING", description: "Beginning", descriptionCut: true }] }));
+    await f.load();
+    const drawn = f.rerender();
+    expect(drawn.some(n => n.type === "TextInput" && n.props.placeholder === t("runDetail.answerPlaceholder"))).toBe(false);
+    expect(drawn.some(n => n.type === "Text" && n.children.includes(t("approvals.artifactCut")))).toBe(true);
+    expect(drawn.some(n => n.type === "Button" && n.children.includes(t("runDetail.sendAnswer")))).toBe(false);
   });
 
   it("failed answer keeps the user's text and offers a visible safe error", async () => {

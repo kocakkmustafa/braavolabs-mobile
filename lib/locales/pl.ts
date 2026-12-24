@@ -1005,7 +1005,7 @@ const messages: Record<string, string> = {
   "approvals.artifactGuessed": "To tylko niedawna wersja robocza. Może nie należeć do tej prośby.",
   "approvals.valuesHidden": "Wartości tych pól nie są tu pokazane:",
   "approvals.valuesUnnamed": "Inne wartości wejściowe, których tu nie pokazano: {n}",
-  "approvals.artifactCut": "Ten tekst jest dłuższy niż to, co tu widać, więc nie można go zatwierdzić na tym telefonie. Nadal możesz odmówić.",
+  "approvals.artifactCut": "Ten tekst jest dłuższy niż to, co tu widać, więc nie można go tu zatwierdzić. Nadal możesz odmówić i poprosić o krótszy tekst.",
   "drafts.tags": "Tagi",
   "drafts.changed": "Wersja robocza zmieniła się po tym, jak została Ci pokazana. To zatwierdzenie nie zostało zapisane i nic nie wysłano. Przeczytaj ją ponownie.",
   "exact.sign": "niewidoczny znak {code}",

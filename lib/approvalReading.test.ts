@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalDetailsBlock } from "../components/ApprovalDetailsBlock";
 import { ScrollBox } from "../components/ScrollBox";
-import { contentCut, hiddenFields } from "./inboxModel";
+import { contentCut, hiddenFields, wholeQuestion } from "./inboxModel";
 import { screenHarness } from "./approval-handler-harness";
 
 // What stands on the card on which a whole approval is read. The function bodies are run; this is no device proof.
@@ -85,6 +85,23 @@ describe("what the server keeps to itself", () => {
     expect(contentCut({ additionalText: "a".repeat(200) })).toBe(true);
     expect(contentCut({ additionalText: "Because…" })).toBe(false);
   });
+  it("a question that the server cut, and an escape without a readable target, count as cut", () => {
+    expect(contentCut({ type: "INPUT", descriptionCut: true })).toBe(true);
+    expect(contentCut({ type: "INPUT" })).toBe(false);
+    const target = (value: unknown) => ({ dataTransferStructured: { kind: "sandbox_escape", target: value } });
+    expect(contentCut({ type: "SANDBOX_ESCAPE", details: target("/tmp/x") })).toBe(false);
+    for (const details of [undefined, null, {}, target(""), target(7), { dataTransferStructured: { kind: "input_fields", target: "/tmp/x" } }]) {
+      expect(contentCut({ type: "SANDBOX_ESCAPE", details })).toBe(true);
+      expect(contentCut({ type: "SPEND", details })).toBe(false);
+    }
+  });
+  it("the run page shows the whole question, also from a server that put only its beginning into the description", () => {
+    const question = "q".repeat(2_500);
+    expect(wholeQuestion({ description: question.slice(0, 2_000), metadata: { question } })).toBe(question);
+    expect(wholeQuestion({ description: question })).toBe(question);
+    expect(wholeQuestion({ description: "Other", metadata: { question } })).toBe("Other");
+    expect(wholeQuestion({ description: null })).toBe("");
+  });
 });
 
 describe("a text in a box that scrolls", () => {
@@ -142,6 +159,17 @@ describe("the Approvals tab", () => {
       expect(says(drawn, "approvals.artifactCut")).toBe(false);
       expect(buttons(drawn)).toEqual(["approvals.approve", "approvals.deny"]);
     }
+  });
+
+  it("offers no answer field for a question that is cut, and its no is asked for by name", async () => {
+    const h = await mount({ type: "INPUT", description: "Which one", descriptionCut: true });
+    const drawn = all(card(h));
+    expect(drawn.some(n => n.type === "TextInput")).toBe(false);
+    expect(drawn.map(n => n.props?.children).filter(c => typeof c === "string" && /^(approvals|runDetail)\./.test(c))).toEqual(expect.arrayContaining(["approvals.artifactCut", "approvals.deny"]));
+    expect(says(card(h), "runDetail.sendAnswer")).toBe(false);
+    h.card().props.onDecide("REJECTED");
+    expect(h.alerts.at(-1)[1]).toContain("Which one");
+    expect((await mount({ type: "INPUT" })).card().props.onDecide).toBeUndefined();
   });
 
   it("asks for the yes and the no with the name of the action", async () => {

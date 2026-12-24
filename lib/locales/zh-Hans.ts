@@ -1005,7 +1005,7 @@ const messages: Record<string, string> = {
   "approvals.artifactGuessed": "这只是最近的一份草稿，可能不属于此请求。",
   "approvals.valuesHidden": "此处未显示以下字段的值：",
   "approvals.valuesUnnamed": "此处未显示的其他输入值：{n}",
-  "approvals.artifactCut": "此文本比这里显示的更长，因此无法在此手机上批准。你仍然可以拒绝。",
+  "approvals.artifactCut": "此文本比这里显示的更长，因此无法在此处批准。你仍然可以拒绝，并要求提供更短的文本。",
   "drafts.tags": "标签",
   "drafts.changed": "草稿在向您显示后发生了更改。此次批准未被记录，也没有发送任何内容。请重新阅读草稿。",
   "exact.sign": "不可见字符 {code}",
