@@ -21,6 +21,7 @@ import { api } from "../lib/api";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { isConsentTimestamp, useConsentDecision } from "../lib/aiConsentDecision";
 import { AIConsentSheet } from "../components/AIConsentSheet";
+import { ClosedAccountNotice } from "../components/ClosedAccountNotice";
 import { initI18n, t } from "../lib/i18n";
 import { BackgroundShield } from "../components/BackgroundShield";
 import { useReducedMotion } from "../lib/useReducedMotion";
@@ -127,6 +128,7 @@ export default function RootLayout() {
         <StatusBar style={isDark ? "light" : "dark"} />
         <RootStack key={navigationOwner} />
         <AIConsentGate />
+        <ClosedAccountNotice />
         {/* Privacy overlay — must be the LAST child so it sits on top of
             everything else when the app is sent to the background. */}
         <BackgroundShield />
@@ -279,6 +281,10 @@ function RootStack() {
       />
       <Stack.Screen
         name="drafts/index"
+        options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
+      />
+      <Stack.Screen
+        name="playbooks/index"
         options={{ presentation: "card", animation: reduced ? "none" : "slide_from_right" }}
       />
       <Stack.Screen

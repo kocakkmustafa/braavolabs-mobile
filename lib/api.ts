@@ -1,3 +1,4 @@
+import { ACCOUNT_CLOSED, showClosedAccount } from "./closedAccount";
 import { launchBudget, type LaunchBudget } from "./templateLaunch";
 /**
  * Braavolabs REST client. Mirrors packages/ui/lib/api.ts from the web
@@ -11,6 +12,7 @@ import { launchBudget, type LaunchBudget } from "./templateLaunch";
  * choose this mode) to short-circuit every call with canned data —
  * useful for browsing the UI without a backend.
  */
+import { parsePlaybookPage, type PlaybookPage } from "./playbooks";
 import { SHOWS } from "./computerReview";
 import { getLocale, t } from "./i18n";
 import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
@@ -394,6 +396,15 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         assertOwner();
+        if (body.code === ACCOUNT_CLOSED) {
+          const pass = body.details?.closedAccountToken;
+          if (typeof pass === "string") showClosedAccount(pass);
+          else if (session?.token && token) {
+            // Closed while this session was open. The refused refresh ends the session.
+            showClosedAccount(null);
+            void tryRefreshOnce(session, token).catch(() => {});
+          }
+        }
         throw new ApiError(res.status, body.error ?? `API error: ${res.status}`, typeof body.code === "string" ? body.code : undefined);
       }
       onResponseHeaders?.(res.headers);
@@ -1019,6 +1030,10 @@ export interface Pipeline {
   pipelineType?: string | null;
   /** Raw JSON config of GET /pipelines/:id. Read only through lib/digestControl (odd stored data stays "unreadable"). */
   config?: unknown;
+  /** KOD-02: true when this workflow runs on one of the person's computers. Absent while the server's switch is off. */
+  computerTask?: boolean;
+  /** What a computer task will run, as text to read, and the hash the start sends back. Only next to `computerTask: true`. */
+  computerWork?: { text: string; hash: string } | null;
   /** ISO timestamp of the last run, or null if it has never run. */
   lastRunAt?: string | null;
   /** Optional schedule policy fields. Only compare fresh responses from both lists. */
@@ -1066,6 +1081,11 @@ export interface RunDetail {
   executionHost?: "server" | "unknown" | "computer";
   executionAssignment?: unknown;
   workSessionUsage?: unknown;
+  /** KOD-02: the computer this run was started for; sent to the run's owner only. */
+  targetComputerId?: string;
+  companyId?: string;
+  /** MAL-04 p: set on a run that FAILED on a reached spending limit. Read only through lib/spendStop.ts. */
+  spendStop?: { code: "SPEND_STOPPED"; scope: string; raiseCompanyId: string | null } | null;
   id: string;
   status: string;
   costUsd?: number | string | null;
@@ -1336,6 +1356,18 @@ export const api = {
     ),
   getPipeline: (token: string, id: string) =>
     apiFetch<Pipeline>(`/pipelines/${id}`, { token, cache: "no-store" }),
+  /** EK1-08: one page of saved jobs, newest first; null when this server does not offer playbooks. */
+  listPlaybooks: async (token: string, cursor?: string): Promise<PlaybookPage | null> => {
+    try {
+      return parsePlaybookPage(await apiFetch<unknown>(
+        `/marketplace/templates/playbooks${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { token, cache: "no-store" }));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  savePlaybook: (token: string, runId: string) =>
+    apiFetch<unknown>("/marketplace/templates/playbooks/from-run", { method: "POST", body: JSON.stringify({ runId }), token }),
   /** SOH-09 b: PATCH /pipelines/:id/digest (owner/admin). Always sends maxCostUsd explicitly (number or null). */
   setPipelineDigest: (token: string, id: string, body: { enabled: boolean; maxCostUsd: number | null }) =>
     apiFetch<unknown>(`/pipelines/${encodeURIComponent(id)}/digest`, { method: "PATCH", body: JSON.stringify(body), token }),
@@ -1367,6 +1399,24 @@ export const api = {
       forceCloud: opts?.forceCloud,
       canReplayAfterRefresh: opts?.canReplayAfterRefresh,
     }),
+  /** KOD-02: a run for one of the person's own computers. Its own URL: a server without it answers 404 instead of running anywhere. */
+  runOnComputer: (
+    token: string, pipelineId: string, targetComputerId: string, workHash: string,
+    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean; budget?: LaunchBudget | null;
+      costConsent?: { quoteId: string; upperBoundUsd: string | null } },
+  ) =>
+    apiFetch<Run & { targetComputerId?: unknown }>(`/pipelines/${encodeURIComponent(pipelineId)}/run-on-computer`, {
+      method: "POST",
+      body: JSON.stringify({ targetComputerId, workHash, budget: launchBudget(opts?.budget), ...(opts?.costConsent ? { costConsent: opts.costConsent } : {}) }),
+      token,
+      forceCloud: opts?.forceCloud,
+      canReplayAfterRefresh: opts?.canReplayAfterRefresh,
+    }),
+  /** KOD-02: the person's own computers, raw. lib/computerTarget.ts parseComputers reads it. */
+  listComputers: (token: string, opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean }) =>
+    apiFetch<unknown>("/executor/v1/computers", { token, cache: "no-store", forceCloud: opts?.forceCloud, canReplayAfterRefresh: opts?.canReplayAfterRefresh }),
+  nameComputer: (token: string, computerId: string, name: string) =>
+    apiFetch<unknown>(`/executor/v1/computers/${encodeURIComponent(computerId)}`, { method: "PATCH", body: JSON.stringify({ name }), token }),
   // MAL-02 pre-run cost quote (read only; no run, no spend). Returned raw: lib/runCostConsent.ts parseQuoteReply
   // validates it, and anything else is refused.
   costQuote: (token: string, pipelineId: string, opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean; budget?: LaunchBudget | null }) =>
@@ -1429,8 +1479,8 @@ export const api = {
     apiFetch<RunExplanation>(`/runs/${id}/explain`, { method: "POST", token }),
 
   // Approvals
-  listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING") =>
-    apiFetch<Approval[]>(`/approvals?status=${status}`, { token }),
+  listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING", onResponseHeaders?: FetchOptions["onResponseHeaders"]) =>
+    apiFetch<Approval[]>(`/approvals?status=${status}`, { token, onResponseHeaders }),
   /** Düz sayfalı liste: gövde DİZİ, sonraki imleç `X-Next-Cursor` BAŞLIĞINDA. */
   approvalRecipient: async (token: string, id: string, handle: string, signal: AbortSignal) => {
     if (!token || !/^[A-Za-z0-9_-]{1,64}$/.test(id) || !/^[a-f0-9]{64}$/.test(handle) || handle === token) {
@@ -1749,6 +1799,25 @@ export const api = {
       cache: "no-store",
       headers: { "Cache-Control": "no-store" },
       redirect: "error",
+    }),
+  // The two calls a closed account may make. The pass is no session: no refresh, no owner check.
+  closedAccountExport: (pass: string, signal: AbortSignal, cursor?: string) =>
+    apiFetch<unknown>(cursor ? "/users/me/export/page" : "/users/me/export?paged=1", {
+      token: pass,
+      skipAuthRefresh: true,
+      signal,
+      method: cursor ? "POST" : "GET",
+      body: cursor ? JSON.stringify({ cursor }) : undefined,
+      cache: "no-store",
+      headers: { "Cache-Control": "no-store" },
+      redirect: "error",
+    }),
+  deleteClosedAccount: (pass: string) =>
+    apiFetch<{ success: boolean; appleAccessRemovalRequired?: boolean }>("/users/me", {
+      method: "DELETE",
+      body: JSON.stringify({ confirm: "DELETE" }),
+      token: pass,
+      skipAuthRefresh: true,
     }),
   // deleteAccount mirrors the web's DELETE /users/me. Apple App Store
   // Guideline 5.1.1(v) requires this surface in-app or the build is

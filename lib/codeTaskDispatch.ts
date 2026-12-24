@@ -8,9 +8,11 @@
  *  2. target: exactly one computer, chosen from a list the SERVER returned for
  *     this owner (never typed, never guessed from connected devices), with a
  *     well-formed id and not revoked;
- *  3. grant: the server's execution grant for this launch is bound to that SAME
- *     computer id (MOB-02 / MOB-04 contract: one dispatched effect, one machine);
- *  4. acknowledgement: the user confirmed the machine's short id.
+ *  3. acknowledgement: the user confirmed the machine's short id.
+ *
+ * The execution grant is NOT part of the launch: it names one dispatched effect and its computer, so it can only be asked
+ * after the server dispatched (platform modules/run/computer-target.md). The server hands the effect to the computer only
+ * after this phone's signed yes to exactly that effect.
  *
  * After the launch `verifyObservedMachine` compares where the run was OBSERVED
  * (GET /runs/:id via `computerLocation`: last 12 hex of the computer id) with the
@@ -19,10 +21,7 @@
  * This is a CLIENT-SIDE pre-check, not authority: it compares values the caller
  * passes in and cannot tell that they came from the server. The server enforces.
  *
- * Not here (missing on the platform, see docs/code-task-dispatch.md): a route
- * that lists the owner's enrolled computers, a launch field that names one, and
- * a grant that exists before the launch. Nothing supplies `computers` or
- * `grantedComputerId`, and no screen calls this gate.
+ * The list, the launch and their switch (OFF): lib/computerTarget.ts, lib/useComputerTarget.ts.
  * Read-only access or a connected device is never execution authority.
  */
 import type { Pipeline, RunDetail } from "./api";
@@ -32,7 +31,7 @@ import { launchBlockKey, type LaunchScope } from "./templateLaunch";
 export const CODE_TASK_AUTHORITY = Object.freeze({
   targetChosenByUser: true,
   targetFromServerListOnly: true,
-  grantMustBindSameComputer: true,
+  grantAfterDispatch: true,
   spendAuthority: "none",
 } as const);
 
@@ -52,8 +51,6 @@ export type CodeTaskBlock =
   | "target_ambiguous"
   | "target_revoked"
   | "target_malformed"
-  | "no_grant"
-  | "grant_other_computer"
   | "not_acknowledged";
 
 export interface CodeTaskInput {
@@ -61,8 +58,6 @@ export interface CodeTaskInput {
   scope: LaunchScope;
   computers: readonly EnrolledComputer[] | null | undefined;
   targetId: string | null | undefined;
-  /** Computer id the server's execution grant is bound to; null when there is no grant. */
-  grantedComputerId: string | null | undefined;
   /** What the user confirmed: the exact short id of the machine shown. */
   acknowledgedShortId: string | null | undefined;
 }
@@ -78,6 +73,22 @@ export function shortComputerId(computerId: string): string | null {
   return UUID.test(computerId) ? computerId.slice(-12) : null;
 }
 
+/** A date, a time or an IPv4 address standing on its own (not a part of "12:34:56:ab:cd:ef"): digits everybody reads as such, never as a computer id. */
+const WRITTEN_NUMBER = new RegExp(`(?<![\\p{L}\\p{N}][-:./]?)(?:${[
+  "(?:19|20)\\d\\d([-./])(?:0?[1-9]|1[0-2])\\1(?:0?[1-9]|[12]\\d|3[01])",
+  "(?:0?[1-9]|[12]\\d|3[01])([-./])(?:0?[1-9]|1[0-2])\\2(?:19|20)\\d\\d",
+  "(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\\d|3[01])/(?:19|20)\\d\\d",
+  "(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}",
+  "(?:[01]?\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?",
+].join("|")})(?![-:./]?[\\p{L}\\p{N}])`, "gu");
+
+/** "٣" and "३" read as 3: every script writes its ten digits in one row, zero first. */
+const asciiDigit = (c: string) => {
+  let value = 0;
+  while (value < 9 && /\p{Nd}/u.test(String.fromCodePoint(c.codePointAt(0)! - value - 1))) value++;
+  return String(value);
+};
+
 /**
  * Display label without control, bidi, zero-width and blank filler characters, whitespace collapsed, 80 code points.
  * Empty when nothing readable is left, or when the text looks like a computer id (12 hex, also spaced out or full-width):
@@ -89,11 +100,18 @@ export function safeLabel(raw: unknown): string {
   const label = Array.from(clean).slice(0, 80).join("");
   // Compared without combining marks and with the Cyrillic twins of a, c, d, e read as Latin; other lookalikes are not covered.
   const plain = label.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
-    .replace(/[асԁе]/g, (c) => ({ "а": "a", "с": "c", "ԁ": "d", "е": "e" })[c] ?? c);
-  // From the start of a word; spaced-out digits alone (a date, an IP address) are fine, 12 digits in a row are not.
+    .replace(/[асԁе]/g, (c) => ({ "а": "a", "с": "c", "ԁ": "d", "е": "e" })[c] ?? c)
+    .replace(/\p{Nd}/gu, asciiDigit);
+  // Dates, times and addresses leave a letter behind that is no hex digit, so what stands around them never joins up.
+  const rest = plain.replace(WRITTEN_NUMBER, " x ");
+  // From the start of EVERY word, also inside another match ("2026 12345678abcd"); spaced-out digits alone are fine, 12 in a row are not.
   const idLike = /\d{12}/.test(plain) ||
-    (plain.match(/(?<![\p{L}\p{N}])(?:[0-9a-f][\s\p{P}]*){12}/gu) ?? []).some((run) => /[a-f]/.test(run));
-  return /[\p{L}\p{N}]/u.test(label) && !idLike ? label : "";
+    Array.from(rest.matchAll(/(?<![\p{L}\p{N}])(?=((?:[0-9a-f][^\p{L}\p{N}]*){12}))/gu)).some((m) => /[a-f]/.test(m[1]));
+  // The whole name is 12 hex once a "time" or "address" in it is counted again ("12:34 56ab cdef"); "Cafe 2024-12-22" is not meant.
+  const bare = plain.replace(/[^\p{L}\p{N}]/gu, "");
+  const left = rest.replace(/ x /g, " ").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const wholeId = /^[0-9a-f]{12}$/.test(bare) && /[a-f]/.test(bare) && (left.length > 1 || /\d/.test(left[0] ?? ""));
+  return /[\p{L}\p{N}]/u.test(label) && !idLike && !wholeId ? label : "";
 }
 
 export function planCodeTask(input: CodeTaskInput): CodeTaskPlan {
@@ -103,8 +121,6 @@ export function planCodeTask(input: CodeTaskInput): CodeTaskPlan {
   if (scopeKey) return no({ reason: "scope", key: scopeKey });
   const found = checkTarget(input.computers, input.targetId);
   if (!found.ok) return found;
-  if (typeof input.grantedComputerId !== "string" || !input.grantedComputerId) return no("no_grant");
-  if (input.grantedComputerId !== found.computerId) return no("grant_other_computer");
   if (input.acknowledgedShortId !== found.shortId) return no("not_acknowledged");
   return found;
 }

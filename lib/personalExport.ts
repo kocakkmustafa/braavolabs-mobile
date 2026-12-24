@@ -7,7 +7,7 @@ import { isAuthSessionCurrent } from "./store";
 // Keep only the next request in memory, never previous files or an access token.
 export type NextPart = { generation: number; part: number; cursor: string };
 type Progress = NextPart | "complete" | "partial";
-type Outcome = Progress | "cancelled" | "saved" | "shared" | "limited" | "slowDown" | "expired" | "failed";
+type Outcome = Progress | "cancelled" | "saved" | "shared" | "limited" | "slowDown" | "expired" | "passEnded" | "failed";
 
 const shareDirectory = () => new Directory(Paths.cache, "personal-exports");
 const activeShares = new Set<string>();
@@ -72,16 +72,17 @@ function prepareFile(data: Record<string, unknown>, generation: number, next?: N
   return { data: { ...data, exportLimits: publicLimits }, progress, page };
 }
 
+/** `closed`: `session` is the owner of a closed account's pass (see closedAccount.ts), not a session. */
 export async function exportPersonalData(
-  session: AuthSessionSnapshot, signal: AbortSignal, next?: NextPart,
+  session: AuthSessionSnapshot, signal: AbortSignal, next?: NextPart, closed = false,
 ): Promise<Outcome> {
-  const current = () => !signal.aborted && isAuthSessionCurrent(session);
+  const current = () => !signal.aborted && (closed || isAuthSessionCurrent(session));
   if (!current() || (next && next.generation !== session.generation)) return "cancelled";
   if (!session.token || !session.userId || !session.tenantId ||
     (Platform.OS !== "ios" && Platform.OS !== "android")) return "failed";
 
   try {
-    const data = await api.personalExport(session.token, signal, next?.cursor);
+    const data = await (closed ? api.closedAccountExport : api.personalExport)(session.token, signal, next?.cursor);
     if (!current() || AppState.currentState !== "active") return "cancelled";
     if (!matchesOwner(data, session)) return "failed";
     const prepared = prepareFile(data, session.generation, next);
@@ -122,6 +123,7 @@ export async function exportPersonalData(
     }
   } catch (error) {
     if (!current() || (record(error) && error.code === "ERR_PICKER_CANCELLED")) return "cancelled";
+    if (closed && error instanceof ApiError && error.status === 401) return "passEnded";
     if (error instanceof ApiError && error.status === 400 && next) return "expired";
     if (error instanceof ApiError && error.status === 429) return next ? "slowDown" : "limited";
     return "failed";
