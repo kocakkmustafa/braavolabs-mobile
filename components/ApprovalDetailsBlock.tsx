@@ -1,53 +1,59 @@
 import { Text, View, useWindowDimensions } from "react-native";
 import type { Approval } from "../lib/api";
-import { spokenText } from "../lib/exactText";
+import { spokenText, type ExactOptions } from "../lib/exactText";
 import { useT } from "../lib/i18n";
-import { normalizeApprovalDetails } from "../lib/inboxModel";
+import { escapeTexts, normalizeApprovalDetails } from "../lib/inboxModel";
 import { useTheme } from "../lib/useTheme";
 import { ExactText } from "./ExactText";
 
-/** Onay ayrıntıları: dört satır; eksik/bilinmeyen değer "Bilinmiyor" (asla boş ya da uydurma). */
-export function ApprovalDetailsBlock({ approval }: { approval: Pick<Approval, "details"> }) {
+interface Row { label: string; value: string; unknown?: boolean; dir?: "ltr"; options: ExactOptions }
+
+/** Onay ayrıntıları: dört satır; eksik/bilinmeyen değer "Bilinmiyor" (asla boş ya da uydurma).
+ * `full`: the card on which the whole approval is read. Nothing is shortened there, and a sandbox escape shows its whole
+ * target and the agent's words. Wherever something is left out, the block says so. */
+export function ApprovalDetailsBlock({ approval, full = false }: { approval: Pick<Approval, "details" | "additionalText">; full?: boolean }) {
   const { colors } = useTheme();
   const t = useT();
-  const d = normalizeApprovalDetails(approval.details);
+  const d = normalizeApprovalDetails(approval.details, full);
+  const { target, agentText } = full ? escapeTexts(approval) : { target: null, agentText: null };
   // Büyük yazı ölçeğinde etiket ve değer alt alta (etiket kelime ortasından kırılmasın).
   const stacked = useWindowDimensions().fontScale > 1.3;
-  const unknown = t("approvals.details.unknown");
-  const rows: [string, string, boolean][] = [
-    [t("approvals.details.risk"), d.risk ? t(`approvals.details.risk.${d.risk}`) : unknown, d.risk === null],
-    [t("approvals.details.permissions"), d.permissions ? d.permissions.join(", ") : unknown, d.permissions === null],
-    [t("approvals.details.dataTransfer"), d.dataTransfer ? d.dataTransfer.join(", ") : unknown, d.dataTransfer === null],
-    [
-      t("approvals.details.reversible"),
-      d.reversible === null ? unknown : d.reversible ? t("approvals.details.yes") : t("approvals.details.no"),
-      d.reversible === null,
-    ],
+  const row = (label: string, value: string | null | undefined): Row =>
+    ({ label: t(label), value: value ?? t("approvals.details.unknown"), unknown: value === null || value === undefined, options: { line: true } });
+  const rows: Row[] = [
+    row("approvals.details.risk", d.risk && t(`approvals.details.risk.${d.risk}`)),
+    row("approvals.details.permissions", d.permissions?.join(", ")),
+    row("approvals.details.dataTransfer", d.dataTransfer?.join(", ")),
+    row("approvals.details.reversible", d.reversible === null ? null : d.reversible ? t("approvals.details.yes") : t("approvals.details.no")),
+    ...(target ? [{ ...row("approvals.details.target", target), dir: "ltr" as const, options: { line: true, strict: true } }] : []),
+    ...(agentText ? [{ ...row("approvals.details.agentText", agentText), options: {} }] : []),
   ];
   return (
     <View style={{ marginTop: 10, gap: 4 }}>
-      {rows.map(([label, value, isUnknown]) => (
+      {rows.map(({ label, value, unknown, dir, options }) => (
         <View
           key={label}
           accessible
-          accessibilityLabel={`${label}: ${spokenText(value, t, { line: true })}`}
+          accessibilityLabel={`${label}: ${spokenText(value, t, options)}`}
           style={{ flexDirection: stacked ? "column" : "row", gap: stacked ? 0 : 8 }}
         >
           <Text style={{ fontSize: 11, color: colors.textFaint, fontFamily: "Inter_400Regular", ...(stacked ? {} : { width: 92 }) }}>{label}</Text>
           <View style={stacked ? undefined : { flex: 1 }}>
             <ExactText
-              line
+              {...options}
+              dir={dir}
               text={value}
               style={{
                 fontSize: 12,
                 lineHeight: 17,
-                color: isUnknown ? colors.textFaint : colors.textSecondary,
+                color: unknown ? colors.textFaint : colors.textSecondary,
                 fontFamily: "Inter_400Regular",
               }}
             />
           </View>
         </View>
       ))}
+      {d.cut ? <Text style={{ fontSize: 12, lineHeight: 17, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t("approvals.details.cut")}</Text> : null}
     </View>
   );
 }

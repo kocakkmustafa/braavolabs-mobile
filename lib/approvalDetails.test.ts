@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeApprovalDetails, parseApprovalsFlat } from "./inboxModel";
+import { escapeTexts, normalizeApprovalDetails, parseApprovalsFlat } from "./inboxModel";
 
 const UNKNOWN = { risk: null, permissions: null, dataTransfer: null, reversible: null };
 
@@ -29,6 +29,29 @@ describe("BRA-UX-MOB-01 normalizeApprovalDetails", () => {
     const d = normalizeApprovalDetails({ permissions: [...many, 7, null], dataTransfer: ["x".repeat(500)] });
     expect(d.permissions).toHaveLength(10);
     expect(d.dataTransfer?.[0]).toHaveLength(200);
+  });
+
+  it.each([
+    ["more than ten items", { permissions: Array.from({ length: 11 }, (_, i) => `p${i}`) }, undefined],
+    ["an item over 200 signs", { dataTransfer: ["x".repeat(201)] }, undefined],
+    ["an item that is no text beside one that is", { permissions: ["mail", { all: true }] }, true],
+  ])("says that something is left out: %s", (_, raw, full) => {
+    expect(normalizeApprovalDetails(raw).cut).toBe(true);
+    expect(normalizeApprovalDetails(raw, true).cut).toBe(full);
+  });
+
+  it("the full card gets every item whole", () => {
+    const raw = { permissions: Array.from({ length: 30 }, (_, i) => `p${i}`), dataTransfer: ["x".repeat(500)] };
+    expect(normalizeApprovalDetails(raw, true)).toEqual({ ...UNKNOWN, ...raw });
+    expect(normalizeApprovalDetails({ permissions: raw.permissions.slice(0, 10), dataTransfer: ["x".repeat(200)] }).cut).toBeUndefined();
+  });
+
+  it("reads the full target and the agent's words of a sandbox escape only", () => {
+    const target = "/srv/a  b/" + "d".repeat(240);
+    expect(escapeTexts({ details: { dataTransferStructured: { kind: "sandbox_escape", target } }, additionalText: " why " })).toEqual({ target, agentText: " why " });
+    for (const details of [undefined, null, "x", {}, { dataTransferStructured: { kind: "other", target } }, { dataTransferStructured: { kind: "sandbox_escape", target: 5 } }]) {
+      expect(escapeTexts({ details, additionalText: null })).toEqual({ target: null, agentText: null });
+    }
   });
 
   it("reversible true/false are kept (not collapsed to null)", () => {
