@@ -113,7 +113,7 @@ const source = ts.transpileModule(readFileSync(new URL("../app/settings/provider
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
 }).outputText;
 
-function mount(options: { on?: boolean; teams?: { id: string; name: string }[] } = {}) {
+function mount(options: { on?: boolean; teams?: { id: string; name: string }[]; os?: string } = {}) {
   const states: unknown[] = [];
   const refs: { current: unknown }[] = [];
   let s = 0, r = 0, blur: (() => void) | undefined, focus: (() => () => void) | undefined;
@@ -121,6 +121,9 @@ function mount(options: { on?: boolean; teams?: { id: string; name: string }[] }
   const session = { token: "tok", generation: 1 };
   const alert = vi.fn();
   const announce = vi.fn();
+  const keyboard: { open: boolean; shown?: () => void } = { open: false };
+  const frames = new Map<string, string>();
+  const scrollTo = vi.fn();
   const keys = { list: vi.fn(async (..._: unknown[]) => ["OPENAI"]), set: vi.fn(async (..._: unknown[]) => undefined), remove: vi.fn(async (..._: unknown[]) => undefined) };
   const listCompanies = vi.fn(async () => options.teams ?? [{ id: "team-1", name: "Synthetic team" }]);
   const element = (type: unknown, props: Node["props"]): Node => ({ type, props: props ?? {} });
@@ -132,7 +135,8 @@ function mount(options: { on?: boolean; teams?: { id: string; name: string }[] }
     },
     "react/jsx-runtime": { jsx: element, jsxs: element, Fragment: "Fragment" },
     "react-native": { Alert: { alert }, AppState: { addEventListener: (_: string, fn: typeof appState) => { appState = fn; return { remove: () => { appState = undefined; } }; } },
-      Platform: { OS: "ios" }, Pressable: "Pressable", ScrollView: "ScrollView", Text: "Text", View: "View" },
+      Keyboard: { isVisible: () => keyboard.open, addListener: (name: string, fn: () => void) => { if (name === "keyboardDidShow") keyboard.shown = fn; return { remove: () => { keyboard.shown = undefined; } }; } }, KeyboardAvoidingView: "KeyboardAvoidingView",
+      Platform: { OS: options.os ?? "ios" }, Pressable: "Pressable", ScrollView: "ScrollView", Text: "Text", View: "View" },
     "expo-router": { useFocusEffect: (fn: typeof focus) => { focus ??= fn; } },
     "../../lib/announceCommand": { announceCommand: announce },
     "../../lib/api": { api: { listCompanies } },
@@ -144,13 +148,28 @@ function mount(options: { on?: boolean; teams?: { id: string; name: string }[] }
     ...Object.fromEntries(["BackHeader", "Button", "GlassCard", "Input", "MeshBackground"].map(n => [`../../components/${n}`, { [n]: n }])),
   };
   const exports: Record<string, (props?: object) => Node> = {};
-  runInNewContext(source, { exports, require: (name: string) => { if (!(name in modules)) throw new Error(name); return modules[name]; } });
+  runInNewContext(source, { exports, setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimeout: (id: never) => clearTimeout(id), require: (name: string) => { if (!(name in modules)) throw new Error(name); return modules[name]; } });
   const nodes = (value: unknown): Node[] => Array.isArray(value) ? value.flatMap(nodes)
     : value && typeof value === "object" && "props" in value ? [value as Node, ...nodes((value as Node).props.children)] : [];
   const render = () => { s = r = 0; return nodes(exports.ProviderKeys()); };
   const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
   const ui = {
-    keys, alert, announce, listCompanies, session, settle, states,
+    keys, alert, announce, listCompanies, session, settle, states, keyboard, scrollTo, nodes: render,
+    /** What the native side does: hands the page to its ref, then reports sizes. A card's frame equal to the last one reported is left out. */
+    layout: (sizes: { page?: number; cards?: Record<string, [top: number, height: number]>; form?: number }) => {
+      const tree = render();
+      const event = (y: number, height: number) => ({ nativeEvent: { layout: { x: 0, y, width: 360, height } } });
+      const page = tree.find(n => n.type === "ScrollView")!;
+      page.props.ref.current = { scrollTo };
+      if (sizes.form) tree.find(n => n.type === "View" && n.props.onLayout)!.props.onLayout(event(60, sizes.form));
+      for (const [name, [top, height]] of Object.entries(sizes.cards ?? {})) {
+        const card = tree.find(n => n.type === "GlassCard" && nodes(n.props.children).some(c => c.props.children === name))!;
+        if (!card.props.onLayout || frames.get(name) === `${top} ${height}`) continue;
+        frames.set(name, `${top} ${height}`);
+        card.props.onLayout(event(top, height));
+      }
+      if (sizes.page) page.props.onLayout(event(100, sizes.page));
+    },
     screen: () => nodes(exports.default()),
     input: () => render().find(n => n.type === "Input"),
     words: () => render().flatMap(n => [n.props.children].flat().filter(c => typeof c === "string")).join(" | "),
@@ -352,6 +371,104 @@ describe("provider keys screen", () => {
       await ui.settle();
       expect(ui.words()).not.toContain(t("providerKeys.saved"));
     }
+  });
+
+  describe("with the keyboard open", () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+    const openForm = async (os: string) => {
+      const ui = await mount({ os }).open();
+      ui.layout({ page: 700, cards: { OpenAI: [300, 200], Groq: [900, 120] } });
+      await ui.press(`Groq: ${t("providerKeys.add")}`);
+      ui.layout({ form: 170, cards: { Groq: [900, 250] } });
+      vi.runAllTimers();
+      expect(ui.scrollTo).not.toHaveBeenCalled(); // the card grew without a keyboard: no jump
+      return ui;
+    };
+
+    it("has a page that gets shorter, and a ref the styling wrapper does not swallow", async () => {
+      const ui = await openForm("ios");
+      const box = ui.nodes().find(n => n.type === "KeyboardAvoidingView")!;
+      expect(box.props).toMatchObject({ behavior: "padding", style: { flex: 1 } });
+      expect(box.props.children).toMatchObject({ type: "ScrollView", props: { cssInterop: false, keyboardShouldPersistTaps: "handled" } });
+    });
+
+    it.each([["ios", 0], ["android", 300]])("%s: brings the card down to its last button above the keyboard", async (os, wait) => {
+      const ui = await openForm(os);
+      ui.layout({ page: 400 }); // the keyboard took 300
+      if (wait) { vi.advanceTimersByTime(wait - 1); expect(ui.scrollTo).not.toHaveBeenCalled(); }
+      vi.advanceTimersByTime(1);
+      expect(ui.scrollTo.mock.calls).toEqual([[{ y: 900 + 250 - 400, animated: true }]]);
+      // Its animation is over: only now has the page its final length on iOS.
+      ui.keyboard.open = true;
+      ui.keyboard.shown!();
+      vi.runAllTimers();
+      expect(ui.scrollTo.mock.calls).toEqual(Array(2).fill([{ y: 900 + 250 - 400, animated: true }]));
+      // An error above the field pushes Save down: the page follows. A card that gets lower again does not move it.
+      ui.layout({ cards: { Groq: [900, 310] } });
+      vi.runAllTimers();
+      expect(ui.scrollTo.mock.lastCall).toEqual([{ y: 900 + 310 - 400, animated: true }]);
+      ui.layout({ cards: { Groq: [900, 250], OpenAI: [300, 260] } });
+      vi.runAllTimers();
+      expect(ui.scrollTo).toHaveBeenCalledTimes(3);
+    });
+
+    it("finds the card that was open before, not the one opened in between", async () => {
+      const ui = await openForm("ios");
+      await ui.press(`OpenAI: ${t("providerKeys.replace")}`);
+      ui.layout({ form: 170, cards: { OpenAI: [300, 250], Groq: [950, 120] } });
+      await ui.press(`Groq: ${t("providerKeys.add")}`);
+      ui.layout({ form: 170, cards: { OpenAI: [300, 200], Groq: [900, 250] } });
+      ui.layout({ page: 400 });
+      vi.runAllTimers();
+      expect(ui.scrollTo.mock.calls).toEqual([[{ y: 900 + 250 - 400, animated: true }]]);
+    });
+
+    it("keeps the field and Save in a window too low for the whole card, and never scrolls above the top", async () => {
+      const low = await openForm("ios");
+      low.layout({ page: 180 });
+      vi.runAllTimers();
+      expect(low.scrollTo.mock.lastCall).toEqual([{ y: 900 + 250 - 16 - 170 - 8, animated: true }]);
+      const high = await openForm("ios");
+      high.layout({ cards: { Groq: [20, 250] } });
+      high.layout({ page: 400 });
+      vi.runAllTimers();
+      expect(high.scrollTo.mock.lastCall).toEqual([{ y: 0, animated: true }]);
+    });
+
+    it("scrolls once for a keyboard that grows, and not at all when it or the form closes before the wait is over", async () => {
+      const grows = await openForm("android");
+      grows.keyboard.open = true;
+      grows.layout({ page: 400 });
+      vi.advanceTimersByTime(200);
+      grows.layout({ page: 380 });
+      vi.advanceTimersByTime(200);
+      grows.layout({ page: 390 }); // the keyboard got a little shorter, still open
+      vi.runAllTimers();
+      expect(grows.scrollTo.mock.calls).toEqual([[{ y: 900 + 250 - 390, animated: true }]]);
+      const closes = await openForm("android");
+      closes.layout({ page: 400 });
+      vi.advanceTimersByTime(100);
+      closes.layout({ page: 700 });
+      vi.runAllTimers();
+      expect(closes.scrollTo).not.toHaveBeenCalled();
+      const cancelled = await openForm("android");
+      cancelled.layout({ page: 400 });
+      await cancelled.press(t("common.cancel"));
+      vi.runAllTimers();
+      expect(cancelled.scrollTo).not.toHaveBeenCalled();
+    });
+
+    it("leaves the page alone when the window gets shorter without an open form", async () => {
+      const ui = await openForm("ios");
+      await ui.press(t("common.cancel"));
+      ui.layout({ page: 400 });
+      ui.keyboard.shown!();
+      vi.runAllTimers();
+      expect(ui.scrollTo).not.toHaveBeenCalled();
+      ui.leave();
+      expect(ui.keyboard.shown).toBeUndefined();
+    });
   });
 
   it("offers a retry when the teams or the list cannot be read, and names a missing team", async () => {

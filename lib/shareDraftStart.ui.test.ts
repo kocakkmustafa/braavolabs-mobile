@@ -109,6 +109,19 @@ async function startUnanswered() {
 }
 const remount = () => { screen.unmount(); screen = mountScreen(() => createElement(ChatScreen)); };
 
+it("a workflow that runs on a computer is not started with a text (KOD-02)", async () => {
+  vi.stubEnv("EXPO_PUBLIC_COMPUTER_TARGET", "1");
+  try {
+    server.fresh = { ...PIPE, company: { status: "ACTIVE" }, computerTask: true };
+    importShared();
+    await choose();
+    screen.press(t("chat.startNow"));
+    await screen.settle();
+    expect(posts()).toHaveLength(0);
+    expect(screen.texts()).toContain(t("codeTask.startThere"));
+  } finally { vi.unstubAllEnvs(); }
+});
+
 describe("open keyboard", () => {
   it("Android: opening the list closes the keyboard; with it open again the control scrolls as a whole, Cancel on top", async () => {
     screen.unmount(); // The import is iOS only, so the control stands alone here.
