@@ -12,7 +12,7 @@ const allowed: [string, string][] = [
   ["POST", "/users/me/ai-consent"], ["POST", "/users/me/report-content"],
   ["DELETE", "/users/me"], ["PATCH", "/companies/c1"],
   ["DELETE", "/companies/c1"], ["POST", "/billing/iap/verify"],
-  ["POST", "/auth/pairing-session"], ["POST", "/telegram/v1/link"], ["DELETE", "/telegram/v1/link"], ["POST", "/telegram/v1/pending"],
+  ["POST", "/auth/second-step"], ["POST", "/auth/pairing-session"], ["POST", "/telegram/v1/link"], ["DELETE", "/telegram/v1/link"], ["POST", "/telegram/v1/pending"],
   ["POST", "/media/phone-installations"], ["DELETE", "/media/phone-installations/i1"],
   ["POST", "/media/caller-grants"], ["DELETE", "/media/caller-grants/g1"],
 ];
