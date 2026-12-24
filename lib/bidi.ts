@@ -1,3 +1,5 @@
+import { turnsNumbers } from "./visibleText";
+
 /**
  * Paths, URLs, e-mail addresses, commands and tool identifiers are LTR data even in an RTL locale (ar).
  * Spread LTR_TEXT into the Text style that carries such a value; the text itself is never changed.
@@ -44,9 +46,10 @@ export const drawnLines = (text: string, dir: "ltr" | "auto" = "ltr"): string =>
 
 /** Whether one line is read in another order than it is written: letters from right to left beside digits or letters of another
  * writing. A sign at the start of the line does not settle that. In a left-to-right line, two such words with a sign between
- * them change places too. Such a line is drawn a second time, in its own order (`inOrder`). */
-export const reordersLine = (line: string, dir: "ltr" | "auto"): boolean => RTL_LETTER.test(line) &&
-  (OTHER_RUN.test(line) || (dir === "ltr" && line.split(RTL_LETTER).slice(1, -1).some(between => PUNCTUATION.test(between))));
+ * them change places too, and so do two Arabic numbers without any letter. Such a line is drawn a second time, in its own
+ * order (`inOrder`). */
+export const reordersLine = (line: string, dir: "ltr" | "auto"): boolean => turnsNumbers(line) || (RTL_LETTER.test(line) &&
+  (OTHER_RUN.test(line) || (dir === "ltr" && line.split(RTL_LETTER).slice(1, -1).some(between => PUNCTUATION.test(between)))));
 
 /** A piece of one line, drawn left to right in the order it is written, whatever its letters. Only for what is drawn. */
 export const inOrder = (piece: string): string => LRO + piece + PDF;

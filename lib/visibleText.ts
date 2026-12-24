@@ -53,12 +53,24 @@ export function visible(value: string, name = false): Piece[] {
   return out;
 }
 
+// Digits of the writings that run from right to left. Between two such numbers everything without a direction of its own
+// (spaces, arrows, dashes) turns with them. One separator between two digits belongs to the number.
+const TURNING = "[\\u0660-\\u0669\\u066b\\u066c\\u06f0-\\u06f9\\u07c0-\\u07c9\\u{10d30}-\\u{10d39}\\u{10d40}-\\u{10d49}\\u{10e60}-\\u{10e7e}\\u{1e950}-\\u{1e959}]+";
+const TURNING_NUMBER = new RegExp(`${TURNING}(?:[,.:/\\u00a0\\u060c]${TURNING})*`, "u");
+// Letters and digits that surely run from left to right, so that the numbers around them keep their places. A sign that is
+// not listed counts as none: at worst a line is shown a second time without need.
+const KEEPS = /[0-9A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u02b8\u0388-\u03f5\u0400-\u0481\u048a-\u0556\u0904-\u0939\u0e01-\u0e30\u10a0-\u10ff\u1e00-\u1fbc\u3041-\u3096\u30a1-\u30fa\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3]/;
+/** Whether two numbers of one line change places when it is drawn: 1 \u2192 5 in Arabic digits is read as 5 \u2192 1, without any letter. */
+export const turnsNumbers = (line: string): boolean =>
+  line.split(TURNING_NUMBER).slice(1, -1).some(between => !KEEPS.test(between));
+
 /** Letters that are written from right to left move the digits and Latin letters beside them, so what
  * is read is not the order that is typed. Such a text is shown a second time, in its own order. */
 export const reordered = (value: string): boolean => {
   const rest = value.replace(rtl, "");
   // What is left beside spaces and punctuation: letters and digits of any other writing.
-  return rest !== value && /[^\s!-/:-@[-`{-~\u00a0-\u00bf\u0300-\u036f\u2000-\u206f\u3000-\u303f]/.test(rest);
+  return (rest !== value && /[^\s!-/:-@[-`{-~\u00a0-\u00bf\u0300-\u036f\u2000-\u206f\u3000-\u303f]/.test(rest)) ||
+    value.split("\n").some(turnsNumbers);
 };
 const rtl = /[\u0590-\u065f\u066a-\u06ef\u06fa-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/gu;
 
