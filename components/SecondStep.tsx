@@ -70,6 +70,8 @@ export function SecondStep({ id }: { id: number }) {
     } else if (outcome === "tooMany") {
       if (!recovery) setCode("");
       say(t(recovery ? "secondStep.tooManyRecovery" : "secondStep.tooMany"));
+    } else if (outcome === "wait") {
+      say(t("secondStep.tooManyRecovery"));
     } else {
       say(t(outcome === "offline" ? "common.networkError" : "common.serverError"));
     }

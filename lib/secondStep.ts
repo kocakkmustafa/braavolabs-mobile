@@ -4,6 +4,7 @@ import { dismissSessionEnded } from "./endedSession";
 
 export const SECOND_STEP_REQUIRED = "SECOND_STEP_REQUIRED";
 export const SECOND_STEP_EXPIRED = "SECOND_STEP_EXPIRED";
+const SECOND_STEP_TOO_MANY = "SECOND_STEP_TOO_MANY";
 
 /**
  * The second step of a sign-in: the server took the password or the provider's answer and asks for a code. Every way
@@ -20,7 +21,7 @@ type Step = {
   work: AbortController | null;
 };
 
-export type SecondStepOutcome = "done" | "wrong" | "tooMany" | "offline" | "failed" | "expired" | "closed" | "gone";
+export type SecondStepOutcome = "done" | "wrong" | "tooMany" | "wait" | "offline" | "failed" | "expired" | "closed" | "gone";
 
 /** What the screen may know: that a question is open, and which one. */
 export const useSecondStep = create<{ id: number | null }>(() => ({ id: null }));
@@ -51,8 +52,9 @@ export function beginSignIn(): number {
   return begun;
 }
 
-export function isNewestSignIn(attempt: number): boolean {
-  return attempt === begun;
+/** No other sign-in began and the person has not left since this one began. A leave from before does not count. */
+export function isAwaited(attempt: number): boolean {
+  return attempt === begun && attempt > left;
 }
 
 /** Back, or the sign-in screens are gone. A question that is still on its way for that attempt is not asked. */
@@ -63,7 +65,7 @@ export function leaveSignIn(): void {
 
 /** Resolves with the session the server gives for the right code. Rejects when the question ends without one. */
 export function askSecondStep<T>(attempt: number, send: (code: string, signal: AbortSignal) => Promise<T>, dropped: () => Error): Promise<T> {
-  if (attempt !== begun || attempt <= left) return Promise.reject(dropped());
+  if (!isAwaited(attempt)) return Promise.reject(dropped());
   drop();
   return new Promise<T>((resolve, reject) => {
     open = { id: attempt, send, dropped, resolve: resolve as Step["resolve"], reject, work: null };
@@ -98,7 +100,8 @@ export async function submitSecondStep(id: number, code: string): Promise<Second
       return name === ACCOUNT_CLOSED ? "closed" : "expired";
     }
     if (status === 400) return "wrong";
-    if (status === 429) return "tooMany";
+    // Without the name it is the limit of the address, which stops a recovery code as well.
+    if (status === 429) return name === SECOND_STEP_TOO_MANY ? "tooMany" : "wait";
     return status === 0 ? "offline" : "failed";
   }
 }

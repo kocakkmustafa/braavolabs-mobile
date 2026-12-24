@@ -119,14 +119,17 @@ describe("the question over the sign-in screen", () => {
     expect(asked()).toBe(true);
   });
 
-  it("offers the recovery code after too many tries, with or without the name", async () => {
+  it("offers the recovery code only when the account had too many tries; an address limit only says to wait", async () => {
     await open();
-    for (const body of [{ code: "SECOND_STEP_TOO_MANY" }, { error: "Too many requests" }]) {
-      type("111111");
-      await reply(answer(body, 429));
-      expect(screen.texts()).toContain(t("secondStep.tooMany"));
-      expect(screen.button(t("secondStep.useRecovery"))!.props.disabled).toBeFalsy();
-    }
+    type("111111");
+    await reply(answer({ error: "Too many requests" }, 429));
+    expect(screen.texts()).toContain(t("secondStep.tooManyRecovery"));
+    expect(screen.texts()).not.toContain(t("secondStep.tooMany"));
+    expect(field().props.value).toBe("111111");
+    await reply(answer({ code: "SECOND_STEP_TOO_MANY" }, 429));
+    expect(screen.texts()).toContain(t("secondStep.tooMany"));
+    expect(field().props.value).toBe("");
+    expect(screen.button(t("secondStep.useRecovery"))!.props.disabled).toBeFalsy();
     screen.press(t("secondStep.useRecovery"));
     type("ab-cd");
     await reply(answer({ code: "SECOND_STEP_TOO_MANY" }, 429));
@@ -198,6 +201,53 @@ describe("leaving", () => {
     expect(signIn().props.disabled).toBe(false);
     expect(screen.texts().some(line => line.startsWith("■"))).toBe(false);
   });
+});
+
+describe("a direct session, no code asked", () => {
+  /** A sign-in whose answer is still on its way. */
+  async function wait() {
+    const inputs = screen.all().filter(n => n.type === "TextInput");
+    inputs[0].props.onChangeText("u@example.invalid");
+    inputs[1].props.onChangeText(randomUUID());
+    screen.all();
+    let release!: (value: unknown) => void;
+    next.push(new Promise(done => { release = done; }));
+    signIn().props.onPress();
+    await screen.settle();
+    return release;
+  }
+  it("is not taken once the person has gone to another sign-in screen", async () => {
+    const release = await wait();
+    ui.path = "/register";
+    screen.all();
+    release(answer(session()));
+    await screen.settle();
+    expect(useAppStore.getState().token).toBeNull();
+    expect(ui.replace).not.toHaveBeenCalled();
+  });
+  it.each([["the app went to the background and came back", ["/login"]], ["a link led out and the guard led back", ["/runs/r1", "/login"]]])(
+    "is taken when %s", async (_name, paths) => {
+      const release = await wait();
+      for (const path of paths) { ui.path = path; screen.all(); await screen.settle(); }
+      release(answer(session()));
+      await screen.settle();
+      expect(useAppStore.getState().token).not.toBeNull();
+      expect(ui.replace).toHaveBeenCalledExactlyOnceWith("/chat");
+    });
+  it("a link that leads out and back does not take the open question away", async () => {
+    await open();
+    for (const path of ["/runs/r1", "/login"]) { ui.path = path; screen.all(); }
+    expect(asked()).toBe(true);
+  });
+});
+
+it("a refused code may be wrong or already used, in every language in its own words", () => {
+  const used = { en: "already used", tr: "zaten kullanıl", "es-419": "ya se usó", "pt-BR": "já foi usado", de: "schon benutzt", fr: "déjà été utilisé", ja: "使用済み", ar: "سبق استخدامه", it: "già stato usato", ko: "이미 사용", id: "sudah dipakai", pl: "już użyty", hi: "पहले ही इस्तेमाल", "zh-Hans": "已使用" };
+  expect(Object.keys(used).sort()).toEqual([...SUPPORTED_LOCALES].sort());
+  for (const locale of SUPPORTED_LOCALES) {
+    setLocale(locale, { persist: false });
+    for (const key of ["secondStep.wrong", "secondStep.wrongRecovery"]) expect(t(key), `${locale} ${key}`).toContain(used[locale]);
+  }
 });
 
 it("takes the digits of Arabic, Persian and Hindi keyboards and a pasted code", () => {

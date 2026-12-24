@@ -117,7 +117,8 @@ describe("answers of the server", () => {
       [() => answer({ code: "SECOND_STEP_WRONG" }, 400), "wrong"],
       [() => answer({ error: "Validation failed" }, 400), "wrong"],
       [() => answer({ code: "SECOND_STEP_TOO_MANY" }, 429), "tooMany"],
-      [() => answer({ error: "Too many requests" }, 429), "tooMany"],
+      [() => answer({ error: "Too many requests" }, 429), "wait"],
+      [() => answer({ error: "Too many requests", code: "RATE_LIMITED" }, 429), "wait"],
       [() => answer({}, 503), "failed"],
       [() => answer({ message: "no session here" }), "failed"],
       [() => { throw new TypeError("Network request failed"); }, "offline"],
@@ -180,6 +181,26 @@ describe("a sign-in that was left", () => {
     expect(signal.aborted).toBe(true);
     expect((await result).error).toBeInstanceOf(SessionChangedError);
     expect(useSecondStep.getState().id).toBeNull();
+  });
+
+  it.each(ways)("a direct session (%s) that arrives after the person left is not taken", async (_name, _path, way) => {
+    const release = held();
+    const waiting = way();
+    leaveSignIn();
+    release(answer(session()));
+    await expect(waiting).rejects.toBeInstanceOf(SessionChangedError);
+  });
+
+  it.each(ways)("a leave from before (%s: the provider's sheet was still open) drops nothing", async (_name, _path, way) => {
+    leaveSignIn();
+    const given = session();
+    say(answer(given));
+    await expect(way()).resolves.toEqual(given);
+    leaveSignIn();
+    const { result, id } = await begin(way);
+    say(answer(given));
+    await expect(submitSecondStep(id, CODE)).resolves.toBe("done");
+    expect((await result).value).toEqual(given);
   });
 
   it("does not ask when the person left while the first answer was on its way", async () => {

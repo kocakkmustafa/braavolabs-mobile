@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePathname } from "expo-router";
@@ -26,6 +26,9 @@ function SessionEndedNotice() {
   );
 }
 
+/** The screens of app/(auth), as the router names them. */
+const SIGN_IN_SCREENS = ["/login", "/register", "/forgot-password"];
+
 /**
  * Around every sign-in screen: the question for a code stands over the screen that began the sign-in, which stays
  * mounted and waits. Not a route, because a route parameter is a link, and not a Modal, because the closed-account
@@ -35,8 +38,15 @@ export function SignInFrame({ children }: { children: ReactNode }) {
   const asked = useSecondStep(state => state.id);
   const ended = useSessionEnded(state => state.ended);
   const path = usePathname();
-  // Another screen, or none: the sign-in that was begun here is over.
-  useEffect(() => leaveSignIn, [path]);
+  const shown = useRef<string | null>(null);
+  // Another sign-in screen: the person left the one that began the sign-in. A link that leads out of the group and is led
+  // back by the guard is no leave: the screen under it stays mounted and the person still waits.
+  useEffect(() => {
+    if (!SIGN_IN_SCREENS.includes(path)) return;
+    if (shown.current !== null && shown.current !== path) leaveSignIn();
+    shown.current = path;
+  }, [path]);
+  useEffect(() => leaveSignIn, []);
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }} accessibilityElementsHidden={asked !== null}

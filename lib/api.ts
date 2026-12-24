@@ -1,5 +1,5 @@
 import { ACCOUNT_CLOSED, showClosedAccount } from "./closedAccount";
-import { SECOND_STEP_REQUIRED, askSecondStep, beginSignIn, isNewestSignIn } from "./secondStep";
+import { SECOND_STEP_REQUIRED, askSecondStep, beginSignIn, isAwaited } from "./secondStep";
 import { launchBudget, type LaunchBudget } from "./templateLaunch";
 /**
  * Braavolabs REST client. Mirrors packages/ui/lib/api.ts from the web
@@ -1240,8 +1240,8 @@ async function signIn(path: string, payload: object): Promise<SignInSession> {
     const asked: string = handle;
     return askSecondStep(attempt, (code, signal) => sendSecondStep(asked, code, signal), () => new SessionChangedError());
   }
-  // An answer that arrives after another sign-in began does not sign the person in.
-  if (!isNewestSignIn(attempt)) throw new SessionChangedError();
+  // An answer that arrives after the person left or another sign-in began does not sign the person in.
+  if (!isAwaited(attempt)) throw new SessionChangedError();
   return session;
 }
 
