@@ -81,6 +81,8 @@ const SAME_AS_ENGLISH = new Set([
   "companyDetail.actorSystem", "workflowDetail.fallbackTitle", "companion.title", "relayPanel.org", "primitive.acquisition", "settings.notifications",
   "notifications.title", "cost.budget", "companies.agentCount", "companyDetail.agentCount", "companyDetail.agents", "companyDetail.agentFallback",
   "analytics.agents", "plans.viaPlayStore", "relayPanel.routines",
+  // The German word is "Computer" too (ONY-15).
+  "sealed.computer",
   // to translate (not part of this change)
   "approvals.awaitingDecision", "relayPanel.noRole", "valar.name", "valar.greeting", "valar.suggest1", "valar.suggest2", "valar.suggest3", "valar.suggestA11y",
   "now.title", "now.openA11y", "now.closeA11y", "now.approval", "now.error", "now.working", "now.empty", "now.loadFailed", "now.untitled", "now.more",

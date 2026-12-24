@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, I18nManager, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Alert, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
