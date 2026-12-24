@@ -1112,6 +1112,8 @@ export interface RunDetail {
   executorSettlement?: unknown;
   computerAsleep?: unknown;
   workSessionUsage?: unknown;
+  /** MAL-02: the recorded cost approval. Read only through readRunApproval (lib/runCostConsent.ts). */
+  costConsent?: unknown;
   /** KOD-02: the computer this run was started for; sent to the run's owner only. */
   targetComputerId?: string;
   companyId?: string;
