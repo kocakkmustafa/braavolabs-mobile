@@ -492,7 +492,7 @@ export default function SettingsScreen() {
                     {t("settings.offlineSubtitle")}
                   </Text>
                 </View>
-                <Icon name={I18nManager.isRTL ? "chevron_left" : "chevron_right"} size={20} color={colors.textFaint} />
+                <Icon name="chevron_right" size={20} color={colors.textFaint} />
               </View>
             </Pressable>
           </GlassCard>

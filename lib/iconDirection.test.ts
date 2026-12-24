@@ -17,6 +17,6 @@ describe("directional icons in RTL", () => {
   });
   it("is applied by the shared Icon component from the live RTL flag", () => {
     const source = readFileSync(new URL("../components/Icon.tsx", import.meta.url), "utf8");
-    expect(source).toMatch(/style=\{iconMirrorStyle\(name, I18nManager\.isRTL\)\}/);
+    expect(source).toMatch(/style=\{iconMirrorStyle\(name, layoutIsRtl\(useLocale\(\)\)\)\}/);
   });
 });

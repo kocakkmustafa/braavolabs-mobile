@@ -6,6 +6,7 @@ import ts from "typescript";
 import { DRAWER_LIST_ITEMS, isItemActive, isRouteActive } from "./drawer";
 import { initials } from "./format";
 import { LOCALE_OPTIONS } from "./localeRegistry";
+import { directionWaits, layoutIsRtl } from "./layoutDirection";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 
 vi.mock("react-native", () => ({
@@ -90,6 +91,8 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     exports: {}, Platform: { OS: mode.os }, I18nManager: { isRTL: mode.rtl }, Linking: { openURL: calls.openMail },
     element: (type: string, nodeProps: Props | null, ...children: unknown[]): Element => ({ type, props: nodeProps ?? {}, children }),
     Fragment: "Fragment", useTheme: () => ({ colors, gradients: { brand: ["a", "b", "c"] } }),
+    layoutIsRtl: (locale: Locale) => layoutIsRtl(locale, mode.os, mode.rtl),
+    directionWaits: (locale: Locale) => directionWaits(locale, mode.os, mode.rtl),
     useT: () => t, useLocale: () => mode.locale, setLocale: calls.setLocale,
     useLocalePersistenceFailed: () => false, LOCALE_OPTIONS,
     useNavigation: () => ({}),
@@ -176,16 +179,16 @@ describe("scoped native RTL chrome", () => {
     const more = render("MoreRow", mode, { icon: "shield", title: t("settings.aiData"), subtitle: t("settings.aiDataSubtitle") }).tree;
     expectLeading(textNode(more, t("settings.aiData")), mode);
     expectLeading(textNode(more, t("settings.aiDataSubtitle")), mode);
-    expect(nodes(more).filter(el => el.type === "Icon").map(el => el.props.name)).toEqual(["shield", mode.rtl ? "chevron_left" : "chevron_right"]);
+    expect(nodes(more).filter(el => el.type === "Icon").map(el => el.props.name)).toEqual(["shield", "chevron_right"]);
     const back = render("BackButton", mode).tree;
-    expect(nodes(back).find(el => el.type === "Icon")?.props.name).toBe(mode.rtl ? "chevron_right" : "chevron_left");
+    expect(nodes(back).find(el => el.type === "Icon")?.props.name).toBe("chevron_left");
 
     const settings = render("SettingsScreen", mode).tree;
     for (const key of settingsKeys) expectLeading(textNode(settings, t(key)), mode);
     for (const value of ["Fixture User", "fixture@example.test", "FU"]) expect(textNode(settings, value).props.style.textAlign).toBeUndefined();
     expect(textNode(settings, t("settings.versionStamp", { version: "1.0.4" })).props.style.textAlign).toBe("center");
     const offline = nodes(settings).find(el => el.type === "Pressable" && el.props.accessibilityLabel === `${t("settings.offline")}, ${t("settings.offlineSubtitle")}`)!;
-    expect(nodes(offline).filter(el => el.type === "Icon").map(el => el.props.name)).toEqual(["shield", mode.rtl ? "chevron_left" : "chevron_right"]);
+    expect(nodes(offline).filter(el => el.type === "Icon").map(el => el.props.name)).toEqual(["shield", "chevron_right"]);
 
     const language = render("LanguageScreen", mode).tree;
     expectLeading(textNode(language, t("settings.language")), mode);

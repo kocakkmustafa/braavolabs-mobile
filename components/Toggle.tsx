@@ -1,9 +1,10 @@
 import { AnimatedView } from "./NativeAnimated";
 import { useEffect, useRef } from "react";
-import { Animated, I18nManager, Pressable } from "react-native";
+import { Animated, Pressable } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "../lib/useTheme";
-import { useT } from "../lib/i18n";
+import { useLocale, useT } from "../lib/i18n";
+import { layoutIsRtl } from "../lib/layoutDirection";
 import { useReducedMotion } from "../lib/useReducedMotion";
 
 interface ToggleProps {
@@ -26,6 +27,7 @@ export function Toggle({ value, onValueChange, disabled, accessibilityLabel }: T
   const { colors } = useTheme();
   const t = useT();
   const reduced = useReducedMotion();
+  const rtl = layoutIsRtl(useLocale());
   const anim = useRef(new Animated.Value(value ? 1 : 0)).current;
 
   useEffect(() => {
@@ -49,7 +51,7 @@ export function Toggle({ value, onValueChange, disabled, accessibilityLabel }: T
   const knobX = anim.interpolate({
     inputRange: [0, 1],
     // The knob rests at the reading edge, so in right-to-left it travels the other way.
-    outputRange: I18nManager.isRTL ? [-2, -20] : [2, 20],
+    outputRange: rtl ? [-2, -20] : [2, 20],
   });
 
   return (

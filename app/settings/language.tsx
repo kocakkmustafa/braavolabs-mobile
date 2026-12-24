@@ -10,13 +10,14 @@ import { useTheme } from "../../lib/useTheme";
  * re-skin: steel rows, arc-active selected locale, check icon.
  */
 
-import { I18nManager, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { radii } from "../../lib/theme";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
 import { MeshBackground } from "../../components/MeshBackground";
+import { directionWaits } from "../../lib/layoutDirection";
 import { LOCALE_OPTIONS } from "../../lib/localeRegistry";
 import { setLocale, useLocale, useLocalePersistenceFailed, useT, type Locale } from "../../lib/i18n";
 
@@ -27,7 +28,7 @@ export default function LanguageScreen() {
   const t = useT();
   const current = useLocale();
   const persistenceFailed = useLocalePersistenceFailed();
-  const directionChanged = (current === "ar") !== I18nManager.isRTL;
+  const directionChanged = directionWaits(current);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
