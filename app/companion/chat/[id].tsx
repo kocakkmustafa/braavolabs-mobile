@@ -14,6 +14,7 @@ import * as Haptics from "expo-haptics";
 import { Svg, Path, Rect } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../../lib/store";
+import { useKeptText } from "../../../lib/useKeptText";
 import { api, ApiError, type SessionEvent } from "../../../lib/api";
 import {
   killCommand,
@@ -226,6 +227,7 @@ function DaemonChatScreen() {
   const [local, setLocalState] = useState<LocalChatEntry[]>(() => (sessionId ? getSent(sessionId) : []));
   const [sentReady, setSentReady] = useState(() => (sessionId ? isSentHydrated(sessionId) : true));
   const [draft, setDraft] = useState("");
+  useKeptText(`relay:${sessionId}`, draft, setDraft);
   const [notice, setNotice] = useState<string | null>(null);
   const [, redraw] = useState(0);
   useEffect(() => stopsOnTheWay.watch(() => redraw(n => n + 1)), []);

@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 import { api } from "../lib/api";
 import { useT } from "../lib/i18n";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
+import { useKeptText } from "../lib/useKeptText";
 import { useTheme } from "../lib/useTheme";
 
 /**
@@ -39,6 +40,7 @@ export function ReportOutputBody({ target, scope, currentScope }: { target: stri
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<(typeof REASON_KEYS)[number]>("harmful");
   const [note, setNote] = useState("");
+  useKeptText(`report:${target}`, note, setNote);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [failed, setFailed] = useState(false);

@@ -14,6 +14,7 @@ import { Redirect, useNavigation, useLocalSearchParams, useRouter } from "expo-r
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { useKeptText } from "../../lib/useKeptText";
 import { api, ApiError, type RelaySession, type SessionEvent } from "../../lib/api";
 import {
   type ControlCommand,
@@ -427,6 +428,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     latest.current = { text };
     setDraft(latest.current);
   };
+  useKeptText(`companion:${sessionId}`, draft.text, setText);
   const endSteerWait = () => {
     steerWait.current = null;
     setAwaitingTurn(false);

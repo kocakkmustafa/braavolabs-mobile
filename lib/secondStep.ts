@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { ACCOUNT_CLOSED } from "./closedAccount";
+import { dismissSessionEnded } from "./endedSession";
 
 export const SECOND_STEP_REQUIRED = "SECOND_STEP_REQUIRED";
 export const SECOND_STEP_EXPIRED = "SECOND_STEP_EXPIRED";
@@ -45,6 +46,7 @@ function drop(): void {
 /** A new sign-in: the question of an earlier one is dropped, together with its handle. */
 export function beginSignIn(): number {
   begun += 1;
+  dismissSessionEnded();
   drop();
   return begun;
 }

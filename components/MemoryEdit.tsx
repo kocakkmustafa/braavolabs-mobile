@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { changed, type EditView } from "../lib/memoryEdit";
 import { useT } from "../lib/i18n";
+import { useKeptText } from "../lib/useKeptText";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 import { ExactText } from "./ExactText";
@@ -9,6 +10,7 @@ import { ExactText } from "./ExactText";
 function Draft({ original, editor }: { original: string; editor: Extract<EditView, { stage: "draft" }> }) {
   const [text, setText] = useState(original);
   const latest = useRef(original);
+  useKeptText(`memory:${original}`, changed(original, text) ? text : "", value => { latest.current = value; setText(value); });
   const { colors } = useTheme();
   const t = useT();
   return (

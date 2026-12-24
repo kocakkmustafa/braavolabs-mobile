@@ -7,6 +7,7 @@ vi.mock("react", () => ({ useRef: () => ui.latest, useState: () => [ui.value, (v
 vi.mock("react-native", () => ({ Text: "Text", View: "View", TextInput: "TextInput" }));
 vi.mock("../components/Button", () => ({ Button: "Button" }));
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
+vi.mock("./useKeptText", () => ({ useKeptText: () => {} }));
 vi.mock("./i18n", () => ({ useT: () => (key: string) => key }));
 
 function render(editor: EditView) {
