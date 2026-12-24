@@ -46,6 +46,7 @@ const messages: Record<string, string> = {
   "launch.hostComputer": "你的电脑",
   "launch.hostServer": "云服务器",
   "launch.hostUnknown": "未知（未报告）",
+  "launch.hostAsleep": "你的电脑已进入睡眠：{time}。目前没有在执行此步骤。",
   "launch.stopTitle": "已达到支出上限",
   "launch.stopBody": "此次运行因达到支出上限而停止。",
   "launch.stopNoAction": "此上限没有提供继续的方式。",

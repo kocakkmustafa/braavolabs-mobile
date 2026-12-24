@@ -46,6 +46,7 @@ const messages: Record<string, string> = {
   "launch.hostComputer": "Komputer Anda",
   "launch.hostServer": "Server cloud",
   "launch.hostUnknown": "Tidak diketahui (tidak dilaporkan)",
+  "launch.hostAsleep": "Komputer Anda masuk mode tidur: {time}. Saat ini komputer tidak mengerjakan langkah ini.",
   "launch.stopTitle": "Batas pengeluaran tercapai",
   "launch.stopBody": "Proses ini berhenti karena batas pengeluaran tercapai.",
   "launch.stopNoAction": "Tidak ada cara untuk melanjutkan yang ditawarkan untuk batas ini.",

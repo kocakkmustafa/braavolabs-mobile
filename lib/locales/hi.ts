@@ -46,6 +46,7 @@ const messages: Record<string, string> = {
   "launch.hostComputer": "आपका कंप्यूटर",
   "launch.hostServer": "क्लाउड सर्वर",
   "launch.hostUnknown": "अज्ञात (सूचित नहीं)",
+  "launch.hostAsleep": "आपका कंप्यूटर स्लीप मोड में चला गया: {time}। वह अभी इस चरण पर काम नहीं कर रहा है।",
   "launch.stopTitle": "खर्च की सीमा पूरी हो गई",
   "launch.stopBody": "खर्च की सीमा पूरी हो जाने के कारण यह रन रुक गया।",
   "launch.stopNoAction": "इस सीमा के लिए आगे बढ़ने का कोई तरीका नहीं दिया गया है।",

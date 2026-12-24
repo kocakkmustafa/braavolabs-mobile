@@ -46,6 +46,7 @@ const messages: Record<string, string> = {
   "launch.hostComputer": "Il tuo computer",
   "launch.hostServer": "Server cloud",
   "launch.hostUnknown": "Sconosciuto (non segnalato)",
+  "launch.hostAsleep": "Il computer è andato in stop: {time}. Al momento non sta lavorando a questo passaggio.",
   "launch.stopTitle": "Limite di spesa raggiunto",
   "launch.stopBody": "Questa esecuzione si è fermata perché è stato raggiunto un limite di spesa.",
   "launch.stopNoAction": "Per questo limite non è offerto alcun modo per continuare.",

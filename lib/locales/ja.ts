@@ -46,6 +46,7 @@ const ja: Record<string, string> = {
   "launch.hostComputer": "お使いのコンピューター",
   "launch.hostServer": "クラウドサーバー",
   "launch.hostUnknown": "不明（報告なし）",
+  "launch.hostAsleep": "コンピューターがスリープしました: {time}。現在、このステップの作業はしていません。",
   "launch.stopTitle": "支出上限に達しました",
   "launch.stopBody": "支出上限に達したため、この実行は停止しました。",
   "launch.stopNoAction": "この上限については、続行する方法は提示されません。",
