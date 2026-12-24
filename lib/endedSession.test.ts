@@ -199,6 +199,7 @@ it("every field for a person's own words is kept, each under what it belongs to"
     ["app/settings/automation/[id].tsx", "`automation:${JSON.stringify([wanted.type, wanted.platform, wanted.targetId])}`"],
     ["components/ExternalAutomationPanel.tsx", "`external:${view.approvalId}`"], ["components/ReportOutput.tsx", "`report:${target}`"],
     ["components/CompanyBuilder.tsx", 'open && !draft ? "company-builder" : null'], ["components/MemoryEdit.tsx", "`memory:${original}`"],
+    ["components/ComputerTargetSection.tsx", "`computer-name:${computerId}`"],
     ["components/RunChat.tsx", "edited ? `run-chat:${id}:${edited.id}` : null"],
   ];
   for (const [file, slot] of slots) expect(readFileSync(file, "utf8"), file).toContain(`useKeptText(${slot}, `);

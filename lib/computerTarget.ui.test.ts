@@ -36,6 +36,7 @@ vi.mock("../components/NativeAnimated", () => ({ AnimatedView: "AnimatedView" })
 vi.mock("../components/GlassCard", () => ({ GlassCard: "GlassCard" }));
 vi.mock("../components/Button", () => ({ Button: "Pressable" }));
 
+import { api } from "./api";
 import { codeTaskSpoken } from "./codeTaskSpoken";
 import { computerName, parseComputers, refusalKey, taskWork } from "./computerTarget";
 import { setLocale, t } from "./i18n";
@@ -283,6 +284,30 @@ describe("a computer without a name", () => {
     await run();
     expect(starts()).toEqual([["/pipelines/p1/run-on-computer", { targetComputerId: MAC, workHash: WORK.hash }]]);
   });
+});
+
+it("a typed computer name comes back when the same account signs in after the server ended its session", async () => {
+  server.computers = [row(MAC, null), row(LAPTOP, null)];
+  const enter = (user: string) => {
+    useAppStore.getState().setAuth(randomUUID(), `tenant-${user}`, { id: user, email: `${user}@example.invalid`, name: user }, randomUUID());
+    useAppStore.setState({ aiConsentAt: "2026-12-22T00:00:00.000Z" } as never);
+  };
+  const names = () => screen!.all().filter(n => n.type === "TextInput" && n.props.placeholder === t("codeTask.namePlaceholder")).map(n => n.props.value);
+  enter("A");
+  // The root draws every screen anew for each session.
+  screen = mountScreen(() => createElement(Workflow, { key: useAppStore.getState().sessionGeneration } as object));
+  await screen.settle(); await screen.settle();
+  type(codeTaskSpoken("nameLabel", { id: "aaaaaaaaaaaa" }), "Studio Mac");
+  expect(names()).toEqual(["Studio Mac", ""]);
+  const healthy = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async () => reply({ error: "ended" }, 401)));
+  await api.me(useAppStore.getState().token!).catch(() => {});
+  vi.stubGlobal("fetch", healthy);
+  expect(useAppStore.getState().token).toBeNull();
+  await screen.settle();
+  enter("A");
+  await screen.settle(); await screen.settle();
+  expect(names()).toEqual(["Studio Mac", ""]);
 });
 
 describe("everything else stays as it was", () => {

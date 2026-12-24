@@ -6,6 +6,7 @@ import { codeTaskShown, codeTaskSpoken } from "../lib/codeTaskSpoken";
 import { computerName } from "../lib/computerTarget";
 import { useT } from "../lib/i18n";
 import type { ComputerTarget, NameProblem } from "../lib/useComputerTarget";
+import { useKeptText } from "../lib/useKeptText";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 import { CodeTaskPicker } from "./CodeTaskPicker";
@@ -46,6 +47,7 @@ function ComputerNameForm({ computerId, shortId, rename, disabled }: {
   const { colors } = useTheme();
   const t = useT();
   const [text, setText] = useState("");
+  useKeptText(`computer-name:${computerId}`, text, setText);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<NameProblem | null>(null);
   const tell = (key: NameProblem) => {
