@@ -23,9 +23,10 @@ const nodes = (node: any, out: any[] = []): any[] => {
 const text = (n: any): string => (typeof n.props?.children === "string" ? n.props.children : "");
 const tick = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
-async function mountWith(type: string | undefined) {
+const escape = (target?: string) => ({ dataTransferStructured: { kind: "sandbox_escape", ...(target ? { target } : {}) } });
+async function mountWith(type: string | undefined, details?: object) {
   const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
-  h.row = { ...h.row, type, description: "Which region should I deploy to?" };
+  h.row = { ...h.row, type, description: "Which region should I deploy to?", ...(details ? { details: { ...h.row.details, ...details } } : {}) };
   await h.mount();
   return h;
 }
@@ -40,9 +41,15 @@ function buttons(h: any): Record<string, any> {
 const labels = (h: any) => Object.keys(buttons(h));
 
 describe("home waiting card: decide types keep Approve / Deny exactly", () => {
-  it.each(["SPEND", "HANDOFF", "EXTERNAL_CONTROL", "SANDBOX_ESCAPE", undefined])("%s", async (type) => {
+  it.each(["SPEND", "HANDOFF", "EXTERNAL_CONTROL", undefined])("%s", async (type) => {
     const h = await mountWith(type);
     expect(labels(h).sort()).toEqual(["approvals.approve", "dashboard.deny"]);
+  });
+
+  // This card draws no target: a readable one is read, and approved, on the full card (approvalsQueueCard.test.ts).
+  it.each([["readable", escape("/tmp/x")], ["missing", escape()], ["empty", escape("")]])("a sandbox escape, target %s: Deny, and the way to the full card", async (_name, details) => {
+    const h = await mountWith("SANDBOX_ESCAPE", details);
+    expect(labels(h).sort()).toEqual(["approvals.openDetails", "dashboard.deny"]);
   });
 
   it("Approve still asks for confirmation and then sends APPROVED without a note", async () => {

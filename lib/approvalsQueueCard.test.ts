@@ -51,6 +51,15 @@ describe("ApprovalCard draws the right controls per kind", () => {
     expect(input(drawn)).toBeUndefined();
   });
 
+  it("a sandbox escape without a readable target: no Approve, Deny stays", async () => {
+    for (const target of [undefined, "", 7]) {
+      const h = await mountWith("SANDBOX_ESCAPE");
+      h.row.details = { dataTransferStructured: { kind: "sandbox_escape", target } };
+      expect(labels(drawCard(h))).not.toContain("approvals.approve");
+      expect(labels(drawCard(h))).toContain("approvals.deny");
+    }
+  });
+
   it("draws the reason, the title and the body as exact text: own direction per line, foreign signs marked", async () => {
     const h = await mountWith("HANDOFF");
     h.row.artifact = { title: "(1)", body: "{\n(2)\u202e\n}", kind: "message" };

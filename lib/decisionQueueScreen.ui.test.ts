@@ -167,13 +167,24 @@ describe("home card, DECISION_QUEUE_V2 on", () => {
     ["HANDOFF", "approvals.consequence.approve.handoff", "approvals.consequence.reject.handoff"],
     ["SANDBOX_ESCAPE", "approvals.consequence.approve.resume", "approvals.consequence.reject.sandbox"],
   ])("%s: says what approve and deny will do, above the two buttons", async (type, approve, reject) => {
-    server.rows = [row("a", { type, amountUsd: type === "SPEND" ? "12.5" : null })];
+    server.rows = [row("a", { type, amountUsd: type === "SPEND" ? "12.5" : null,
+      ...(type === "SANDBOX_ESCAPE" ? { details: { dataTransferStructured: { kind: "sandbox_escape", target: "/tmp/x" } } } : {}) })];
+    // This card draws no target of an escape, so its yes stands behind the full card.
+    const yes = type === "SANDBOX_ESCAPE" ? "approvals.openDetails" : "approvals.approve";
     await mount();
     const [block] = byId("approval-consequences");
     expect(inside(block)).toBe([t("approvals.consequence.ifApprove"), t(approve), t("approvals.consequence.ifReject"), t(reject)].join("|"));
     const order = screen.all();
-    const button = order.findIndex(n => n.props.accessibilityLabel === `${t("approvals.approve")}: Request a`);
+    const button = order.findIndex(n => n.props.accessibilityLabel === `${t(yes)}: Request a`);
     expect(button).toBeGreaterThan(order.findIndex(n => n.props.testID === "approval-consequences"));
+  });
+
+  it("a sandbox escape whose target cannot be read has no Approve on this card", async () => {
+    server.rows = [row("a", { type: "SANDBOX_ESCAPE" })];
+    await mount();
+    const names = screen.all().map(n => n.props.accessibilityLabel).filter(Boolean).join("|");
+    expect(names).not.toContain(t("approvals.approve"));
+    expect(screen.texts()).toContain(t("approvals.openDetails"));
   });
 
   it("an unknown amount is said as unknown", async () => {
