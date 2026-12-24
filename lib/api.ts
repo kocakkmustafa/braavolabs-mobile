@@ -1081,6 +1081,8 @@ export interface RunDetail {
   costAttribution?: unknown;
   executionHost?: "server" | "unknown" | "computer";
   executionAssignment?: unknown;
+  executorState?: unknown;
+  executorSettlement?: unknown;
   computerAsleep?: unknown;
   workSessionUsage?: unknown;
   /** KOD-02: the computer this run was started for; sent to the run's owner only. */
