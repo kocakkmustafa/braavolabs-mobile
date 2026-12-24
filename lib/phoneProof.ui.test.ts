@@ -261,7 +261,7 @@ describe("a request that the server refused for want of a proof", () => {
     expect(errorMessage(refused)).toBe(`Not sent: this phone must be connected first. Open Settings, then ${say("title")}, and follow the step there.`);
     expect(errorMessage({ status: 403, code: "OTHER" })).toBe(messageForApiStatus(403));
     const save = vi.fn(async () => { throw refused; });
-    const editor = new ChatEditor({ page: async () => ({ messages: [], next: undefined }), latest: async () => null, save } as any, chatLabels("en"),
+    const editor = new ChatEditor({ page: async () => ({ messages: [], next: undefined }), latest: async () => null, save } as any, chatLabels(),
       e => connectPhoneText((e as { code?: unknown }).code));
     editor.select({ id: "m1", content: "a", revision: 1, role: "user", mine: true }); editor.setDraft("b");
     await editor.act("save");
