@@ -89,24 +89,6 @@ describe("MOB-11 lock screen feed", () => {
   });
 });
 
-it("MOB-12 accepts real zero counts on Watch only and isolates consent and revocation", () => {
-  const lock = fixture();
-  const watch = { publishChecked: vi.fn(), clear: vi.fn() };
-  const feed = createLockFeed(watch, () => true, vi.fn(), "watch");
-  lock.feed.enable(100);
-  const idle = { active: 0, pending: 0, started: 110 };
-  feed.update(idle, 111, "a", "b");
-  expect(watch.publishChecked).not.toHaveBeenCalled();
-  feed.enable(105);
-  feed.update(idle, 111, "a", "b");
-  expect(watch.publishChecked).toHaveBeenCalledExactlyOnceWith(0, 0, "a", "b", true, expect.any(Function));
-  feed.stop();
-  expect(lock.bridge.clear).not.toHaveBeenCalled();
-  lock.update();
-  expect(lock.bridge.publishChecked).toHaveBeenCalledOnce();
-  lock.feed.stop();
-});
-
 it("MOB-13 shares only a pending count with the separate opt-in and clears on cancellation", () => {
   const bridge = { publishChecked: vi.fn(), clear: vi.fn() };
   const feed = createLockFeed(bridge, () => true, vi.fn(), "shortcut");

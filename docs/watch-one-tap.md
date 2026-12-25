@@ -1,6 +1,6 @@
 # One-tap Watch decision (EK4-05)
 
-Status: OFF. The build switch `EXPO_PUBLIC_WATCH_DECISIONS=1` opens all three constants and the native target. `WATCH_ONE_TAP = false` (`lib/watchOneTapFlag.ts`) and MOB-12's
+Status: OFF. The build switch `EXPO_PUBLIC_WATCH_DECISIONS=1` opens both constants and the native target. `WATCH_ONE_TAP = false` (`lib/watchOneTapFlag.ts`) and MOB-12's
 `WATCH_DECISIONS = false`; every tap reads both and is refused unless both are
 on. There is no parameter that overrides them. `lib/watchLink.ts` is its one caller.
 

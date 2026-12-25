@@ -1,13 +1,17 @@
 # Watch decisions (MOB-12)
 
-Status: OFF. `WATCH_DECISIONS`, `WATCH_ONE_TAP` and `WATCH_STATUS` are false and the
-Watch plugin is disabled in `app.json`. All four are needed; the server has its own
+Status: OFF. `WATCH_DECISIONS` and `WATCH_ONE_TAP` are false and the Watch plugin is
+disabled in `app.json`. All three open with `EXPO_PUBLIC_WATCH_DECISIONS=1`; the server has its own
 switch (`WATCH_DECISIONS`, and `WATCH_APPROVALS` before a Watch may approve).
 
 A Watch approve or reject needs its own proof. A phone review, phone signature,
 pairing handle or phone receipt never travels to the Watch and never counts as a
-Watch decision. With the switches off the Watch keeps showing counts and the
-"review on your iPhone" hint only (#166, #224).
+Watch decision.
+
+The Watch holds two things and nothing else: this approval, with approve and reject, and the
+spoken reply on the notification of a question (`docs/session-reply.md`). Without an open
+approval the Watch app says where one comes from, or that the iPhone is not in reach. A tap
+that the iPhone does not take now is never sent later.
 
 ## What is in the app
 
@@ -79,7 +83,7 @@ JSON after the head `decide-v1:`, live messages only (both apps in front), never
 | `clear` | iPhone | round | ok |
 | `tap` | Watch | round, approvalId, decision | `ok` or `no` |
 | `sign` | iPhone | round, input | signature |
-| `result` | iPhone | round, approvalId, status `APPROVED`, `REJECTED`, `UNKNOWN` or `NOT_SENT` | ok |
+| `result` | iPhone | round, approvalId, status `APPROVED`, `REJECTED`, `ALREADY` (decided elsewhere before), `UNKNOWN` or `NOT_SENT` | ok |
 
 - `round` names one showing of a review on the iPhone. A tap, a grant to sign or a
   result of an older showing counts nowhere, and a new showing replaces a tap whose
@@ -91,7 +95,7 @@ JSON after the head `decide-v1:`, live messages only (both apps in front), never
   review leaves the iPhone screen or is decided there.
 - A Watch can approve only when the server says so at the enrolment, the whole text
   fits (2,000 characters) and the review needs no picture or typed text to be read.
-  Otherwise it can only reject. A site permission and a pause or resume of an outside automation are not offered to the Watch.
+  Otherwise "approve" is not there, the Watch says to approve on the iPhone, and only "reject" stays. A site permission and a pause or resume of an outside automation are not offered to the Watch.
 - The pairing handle, the phone key and the phone's signatures are in no message.
 
 ## Server routes
@@ -101,6 +105,7 @@ and the phone's pairing handle. A grant is refused by the phone unless it names 
 approval and the action hash of the review on its screen. The receipt is
 `{receiptId: "wr1_<uuid>", grantId, approvalId, actionHash, watchKeyId, decision,
 decidedAtMs, committed: true}`; `committedWatchDecision` accepts only that exact record.
+`grants` and `decisions` answer 409 when the request of this phone was already decided; every other refusal is one 404.
 
 ## Not checked yet
 

@@ -44,7 +44,7 @@ import { BackHeader } from "../../../components/BackHeader";
 import { Skeleton } from "../../../components/Skeleton";
 
 /**
- * Company panel from the relay (plan 2.7, founder decision K1: "Şirket /
+ * Company panel from the relay ("Şirket /
  * Company"). Shows the LATEST `panel-snapshot` the user's daemon posted to
  * its "Braavo chat" relay session: org tree, each agent's model / effort /
  * status, routines, month tokens. Quick actions send the daemon's existing

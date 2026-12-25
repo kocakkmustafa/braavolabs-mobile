@@ -10,7 +10,7 @@
 // phone's phone:/key: ids, and the protocol name differs from
 // braavo.signed-approval, so neither signer accepts the other's input.
 //
-// OFF. The one caller is lib/watchLink.ts, behind this flag, WATCH_ONE_TAP and WATCH_STATUS.
+// OFF. The one caller is lib/watchLink.ts, behind this flag and WATCH_ONE_TAP.
 export const WATCH_DECISIONS =
   process.env.EXPO_PUBLIC_WATCH_DECISIONS === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 

@@ -1,8 +1,6 @@
 // Build switches. app.config.js reads the same names and adds the native parts, so a clean native build is needed.
-// WATCH_STATUS, WATCH_DECISIONS and WATCH_ONE_TAP open together with EXPO_PUBLIC_WATCH_DECISIONS.
 export const LOCK_STATUS = process.env.EXPO_PUBLIC_LOCK_STATUS === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 export const SHORTCUT_STATUS = false;
-export const WATCH_STATUS = process.env.EXPO_PUBLIC_WATCH_DECISIONS === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 
 export type LockSample = { active: number; pending: number; started: number };
 export type LockBridge = {
@@ -15,7 +13,7 @@ export type LockBridge = {
   clear(): void;
 };
 
-export function createLockFeed(bridge: LockBridge, current: () => boolean, notify: (state: "active" | "denied" | "off") => void, destination: "lock" | "watch" | "shortcut" = "lock") {
+export function createLockFeed(bridge: LockBridge, current: () => boolean, notify: (state: "active" | "denied" | "off") => void, destination: "lock" | "shortcut" = "lock") {
   let waiting = false;
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
