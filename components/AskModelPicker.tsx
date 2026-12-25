@@ -79,7 +79,7 @@ export function AskModelPicker({ selection, options, status, lost = null, busy, 
                 );
               }) : null}
               {note ? <Text accessibilityRole="alert" style={{ color: colors.warning, lineHeight: 20, paddingVertical: 10 }}>{note}</Text> : null}
-              {open && lost && status !== "ready" ? <Text accessibilityRole="alert" style={{ color: colors.warning, lineHeight: 20, paddingVertical: 10 }}>{lost}</Text> : null}
+              {open && lost ? <Text accessibilityRole="alert" style={{ color: colors.warning, lineHeight: 20, paddingVertical: 10 }}>{lost}</Text> : null}
               {(status === "error" || status === "unsupported" || stale || lost && status === "idle") ? <Button variant="ghost" onPress={onLoad}>{t("common.retry")}</Button> : null}
               {status === "ready" && draft && draftOption ? (
                 <View style={{ paddingTop: 10 }}>
