@@ -6,6 +6,7 @@
 // The phone's pairing handle, key and signature never travel to the Watch.
 //
 // OFF: WATCH_DECISIONS and WATCH_ONE_TAP are both needed, and the native target.
+import { budgetKey } from "./approvalOpen";
 import { ApiError, apiFetch, isSnapshotSessionCurrent, OfflineBlockedError, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import type { PostWatch, ReadReceipt } from "./pairedDecision";
@@ -177,7 +178,7 @@ const turnedAway = (e: unknown) => e instanceof OfflineBlockedError ||
   (e instanceof ApiError && [400, 401, 403, 426, 429].includes(e.status));
 
 /** The server says so only when the request was decided before this one, so nothing of this tap counts. */
-const already = (e: unknown) => e instanceof ApiError && e.status === 409;
+const already = (e: unknown) => e instanceof ApiError && e.status === 409 && !budgetKey(e);
 
 type Job = { ask(input: string): Promise<unknown>; submit(envelope: WatchEnvelope): Promise<unknown> };
 const jobs = new Map<string, Job>();
@@ -248,7 +249,8 @@ export function watchDecide(link: WatchLink, args: {
           watch?.sent(read);
           return keep(await post("decisions", owner, phone, handle, 200, { approvalId: id, envelope }).catch(e => {
             // After the time limit the person was told "not known", and may still look it up.
-            if (!ended && (turnedAway(e) || already(e))) { sent = false; decided = already(e); watch?.refused(); }
+            const budget = budgetKey(e); // still open, nothing recorded: the Watch says "not sent", the phone says why
+            if (!ended && (budget || turnedAway(e) || already(e))) { sent = false; decided = already(e); watch?.refused(budget ?? undefined); }
             throw e;
           }));
         },

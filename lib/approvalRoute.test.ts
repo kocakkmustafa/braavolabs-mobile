@@ -459,6 +459,26 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     } finally { vi.useRealTimers(); }
   });
 
+  it.each(["noRoom", "unreadable"])("OTO-02: held back by the budget (%s): the same review stays with the reason, and a tap answers again", async word => {
+    const say = "approvals.waiting." + word;
+    ui.id = "p16_" + "7".repeat(36);
+    ui.phone = { ...ui.phone!, confirmDecision: vi.fn() };
+    const decide = vi.fn(async (_c: unknown, _v: unknown, _r: unknown, watch: { sent(r: unknown): void; refused(say?: string): void }) => {
+      watch.sent(async () => null); watch.refused(say); return false;
+    });
+    ui.paired.mockReset().mockResolvedValue({ text: "review", binding: "pin", expiresAtMs: Date.now() + 60000, decide, execution: null });
+    await tapAgain();
+    expect(JSON.stringify(render(1))).not.toContain(say);
+    for (const times of [1, 2]) {
+      await render(1).props.children[1].props.onPress();
+      await tick();
+      expect(render().props).toMatchObject({ text: "review" });
+      expect(JSON.stringify(render(1))).toContain(say);
+      expect(decide).toHaveBeenCalledTimes(times); // only from a tap
+    }
+    leave();
+  });
+
   it("before the POST nothing is on its way, and what was not sent is not kept", async () => {
     const w = await approve(false);
     leave();
