@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -29,6 +30,7 @@ vi.mock("../components/VoiceControls", () => ({ MicButton: () => null, SpeakButt
 vi.mock("../components/Icon", () => ({ Icon: () => null }));
 
 import ChatScreen from "../app/chat/index";
+import { api } from "./api";
 import { setLocale, t } from "./i18n";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
@@ -239,4 +241,34 @@ describe("Chat total on the chat screen", () => {
     expect(screen.texts()).toContain("Chat total: $0.0123 (2 calls)");
     expect(frame.mock.calls.length).toBe(before + 1);
   });
+});
+
+it("words and thread of the chat come back when the same account signs in after the server ended its session", async () => {
+  const enter = (user: string) => useAppStore.getState().setAuth(randomUUID(), `tenant-${user}`, { id: user, email: `${user}@example.invalid`, name: user }, randomUUID());
+  // The root draws every screen anew for each session.
+  screen = mountScreen(() => createElement(ChatScreen, { key: useAppStore.getState().sessionGeneration } as object));
+  enter("A");
+  useAppStore.getState().setAiConsentAt("2026-01-01T00:00:00Z");
+  await ask("first");
+  const thread = useAppStore.getState().chatMessages;
+  input().props.onChangeText("half a question");
+  screen.all();
+  vi.stubGlobal("fetch", vi.fn(async () => reply({ error: "ended" }, 401)));
+  await api.me(useAppStore.getState().token!).catch(() => {});
+  expect(useAppStore.getState().token).toBeNull();
+  expect(input().props.value).toBe("");
+  enter("B");
+  expect(input().props.value).toBe("");
+  expect(shown()).not.toContain("first");
+  enter("A");
+  // B signed in between: nothing of A is left on the phone.
+  expect(input().props.value).toBe("");
+  useAppStore.getState().setChatMessages(thread);
+  input().props.onChangeText("half a question");
+  screen.all();
+  await api.me(useAppStore.getState().token!).catch(() => {});
+  enter("A");
+  screen.all();
+  expect(input().props.value).toBe("half a question");
+  expect(shown()).toContain("first");
 });

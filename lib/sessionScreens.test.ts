@@ -70,7 +70,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     exports: {} as Record<string, () => unknown>,
     element: (type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }), gradients: { brand: ["a", "b", "c"] } }),
-    useAuthGuard: () => ({ hydrated: true, token: "t" }), useDraftStartState: () => ({ pending: false, unconfirmed: false }),
+    useKeptText: () => {}, useAuthGuard: () => ({ hydrated: true, token: "t" }), useDraftStartState: () => ({ pending: false, unconfirmed: false }),
     useT: () => (key: string) => key, useLocale: () => "en",
     useSafeAreaInsets: () => ({ bottom: 0 }),
     useRouter: () => ({ replace, push: vi.fn() }),

@@ -44,6 +44,7 @@ const sensitiveKeys = new Set([
   "idtoken", "identitytoken", "codeverifier", "appleauthorizationcode",
   "pushtoken", "expopushtoken", "originaltransactionid", "transactionid",
   "url", "httpurl", "urlfull", "urlquery", "querystring", "referer",
+  "handle", "secondstephandle",
   "cookie", "setcookie", "xapikey", "xauthtoken",
 ]);
 
@@ -56,7 +57,7 @@ function redactString(value: string): string {
   // Drop the whole message instead of guessing where the private value ends.
   const normalized = value.replaceAll("\\", "");
   if (/(?:https?|braavolabs):\/\//i.test(normalized)) return "[redacted]";
-  if (/"code"\s*:/i.test(normalized) && /"state"\s*:/i.test(normalized)) return "[redacted]";
+  if (/"code"\s*:/i.test(normalized) && /"(?:state|handle)"\s*:/i.test(normalized)) return "[redacted]";
   for (const match of normalized.matchAll(/"([a-z_.-]+)"\s*:|[?&]([a-z_.-]+)=/gi)) {
     if (sensitive(match[1] ?? match[2])) return "[redacted]";
   }
@@ -71,7 +72,7 @@ function deepRedact(value: unknown, depth = 0, path = new WeakSet<object>()): un
   path.add(value);
   try {
     if (Array.isArray(value)) return value.map(item => deepRedact(item, depth + 1, path));
-    const oauth = "codeVerifier" in value || "redirectUri" in value || ("code" in value && "state" in value);
+    const oauth = "codeVerifier" in value || "redirectUri" in value || ("code" in value && ("state" in value || "handle" in value));
     return Object.fromEntries(Object.entries(value).map(([key, child]) => {
       const hide = sensitive(key) || (oauth && /^(code|state)$/i.test(key));
       return [key, hide ? "[redacted]" : deepRedact(child, depth + 1, path)];

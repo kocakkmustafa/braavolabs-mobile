@@ -11,6 +11,7 @@ import { announceCommand } from "../lib/announceCommand";
 import { decisionKey, readDecision, reasonDrafts, useDecision, writeDecision, type DecisionPhase } from "../lib/externalDecisionState";
 import { verifyOwner } from "../lib/useTabApprovalDecision";
 import { t } from "../lib/i18n";
+import { useKeptText } from "../lib/useKeptText";
 import { externalCopy } from "../lib/externalAutomationCopy";
 import { bindApprovalTap } from "../lib/approvalTarget";
 import { askPhoneControl, canSignControl } from "../lib/phoneControl";
@@ -31,6 +32,7 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
   const phase = useDecision(key);
   const [reason, setReason] = useState(() => reasonDrafts.get(key) ?? "");
   const writeReason = (text: string) => { reasonDrafts.set(key, text); setReason(text); };
+  useKeptText(`external:${view.approvalId}`, reason, writeReason);
   const phone = useApprovalPhone();
   const router = useRouter();
   const navigation = useNavigation();

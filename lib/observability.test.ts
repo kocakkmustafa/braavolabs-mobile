@@ -57,6 +57,15 @@ describe("mobile diagnostic redaction", () => {
     },
   );
 
+  it("hides the handle and the code of a second sign-in step, as fields and as text", async () => {
+    const { beforeSend } = await hooks();
+    const sent = { handle: "PRIVATE", code: "PRIVATE" }, asked = { details: { secondStepHandle: "PRIVATE" } };
+    const result = beforeSend({ extra: { sent, asked, a: JSON.stringify(sent), b: JSON.stringify(asked) } });
+    expect(JSON.stringify(result)).not.toContain("PRIVATE");
+    // A code that stands alone is an error name and stays readable.
+    expect(beforeSend({ extra: { code: "SECOND_STEP_WRONG" } }).extra.code).toBe("SECOND_STEP_WRONG");
+  });
+
   it("never falls back to the original subtree at the recursion limit", async () => {
     const { beforeSend } = await hooks();
     const nested = { token: "PRIVATE" };

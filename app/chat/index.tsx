@@ -20,6 +20,7 @@ import * as Haptics from "expo-haptics";
 import { Svg, Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { useKeptText } from "../../lib/useKeptText";
 import { api, ApiError, OfflineBlockedError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
 import { replyPrice, chatUsageLine, chatErrorText, toAssistantMessage, type ChatMessage } from "../../lib/chat";
 import { connectPhoneText } from "../../lib/phoneProofCopy";
@@ -143,6 +144,7 @@ export default function ChatScreen() {
     modelsRef.current = reset;
     setModels(reset);
   }, [sessionGeneration]);
+  useKeptText("chat", draft, setDraft);
 
   const scrollToEnd = () => requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
   const updateModels = (update: (state: AskChoiceState) => AskChoiceState) => {
