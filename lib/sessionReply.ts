@@ -56,8 +56,8 @@ async function send(data: Record<string, unknown> | undefined, text: string | un
   } catch (e) {
     if (e instanceof OfflineBlockedError) return "notSent";
     if (!(e instanceof ApiError)) return "unknown";
-    // This refusal leaves the question open: a signed step still runs, nothing was taken over.
-    if (e.status === 409) return e.code === "signed_step_running" ? "notSent" : "closed";
+    // A refusal with a code (a signed step runs, the run is not ready) leaves the question open.
+    if (e.status === 409) return e.code ? "notSent" : "closed";
     return e.status >= 400 && e.status < 500 && e.status !== 408 ? "notSent" : "unknown";
   } finally { clearTimeout(timer); }
 }
