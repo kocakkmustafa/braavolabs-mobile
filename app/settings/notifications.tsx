@@ -10,6 +10,7 @@ import { api } from "../../lib/api";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { GlassCard } from "../../components/GlassCard";
+import { HomeWidgetRow } from "../../components/HomeWidget";
 import { Icon } from "../../components/Icon";
 import { Toggle } from "../../components/Toggle";
 import { useT } from "../../lib/i18n";
@@ -395,6 +396,7 @@ export default function NotificationsSettings() {
             </View>
           ))}
         </GlassCard>}
+        <HomeWidgetRow />
 
         <Text
           style={{
