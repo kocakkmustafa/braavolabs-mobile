@@ -246,6 +246,34 @@ describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScree
     expect(posts).toEqual([{ decision: "REJECTED" }]);
   });
 
+  it("OTO-02: a card read again offers its yes again, and the yes opens it anew", async () => {
+    row = { ...pinned("PAUSE"), openEnded: true, shown: randomUUID() };
+    opened = () => reply({ card: row, shown: row.shown, changed: false, window: null, blocked: "connection_changed" });
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect(sees(c("approve"))).toBe(false);
+    screen.unmount();
+    row = { ...row };
+    const windowText = randomUUID();
+    opened = () => reply({ card: row, shown: row.shown, changed: false, window: windowText });
+    await open(Screen as any);
+    expect(sees(t("approvals.waiting.connection_changed"))).toBe(false);
+    await tap(c("approve"));
+    expect(posts).toEqual([{ decision: "APPROVED", controlReview: review("PAUSE"), window: windowText }]);
+  });
+
+  it("OTO-02: refused as changed and decided at the second opening: nothing was sent, so it is not called unclear", async () => {
+    row = { ...pinned("PAUSE"), openEnded: true, shown: randomUUID() };
+    let times = 0;
+    opened = () => times++ ? reply({ error: "Approval already decided" }, 409) : reply({ card: row, shown: row.shown, changed: false, window: randomUUID() });
+    decide = () => reply({ error: "x", code: "APPROVAL_CHANGED" }, 409);
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect([posts.length, times]).toEqual([1, 2]);
+    expect(sees(c("uncertain"))).toBe(false);
+    expect(ui.said).toEqual([t("approvals.decideFailed")]);
+  });
+
   it("OTO-02: no room in the budget: still open, not called refused", async () => {
     row = { ...pinned("RESUME"), openEnded: true, shown: randomUUID() };
     opened = () => reply({ card: row, shown: row.shown, changed: false, window: randomUUID() });

@@ -46,6 +46,8 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
   useEffect(() => navigation.addListener("blur", () => { if (readDecision(key).k === "look") writeDecision(key, { k: "idle" }); }), [navigation, key]);
   const settled = useRef(onSettled);
   settled.current = onSettled;
+  const shownCard = useRef(card);
+  shownCard.current = card;
   const setPhase = (next: DecisionPhase) => {
     writeDecision(key, next);
     // Android reads the live regions below.
@@ -101,7 +103,7 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
     const offBlur = navigation.addListener("blur", () => { left = true; });
     const background = AppState.addEventListener("change", state => { if (state === "background") left = true; });
     const away = () => decision === "APPROVED" && (left || !navigation.isFocused());
-    const notSent = () => { setPhase({ k: "look", say: "approvals.waiting.openAgain", onlyNo: false }); return "stopped" as const; };
+    const notSent = () => { setPhase({ k: "look", say: "approvals.waiting.openAgain" }); return "stopped" as const; };
     try {
       // A yes opens the control first: what is sent is what the server showed then, and only if it reads like this card.
       const answer = await decideCard<OpenableCard, Awaited<ReturnType<typeof sendDecision>> | "stopped">(card, decision,
@@ -114,7 +116,9 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
           if (getAuthSessionSnapshot().generation !== owner.current.generation) return "stopped";
           if (away()) return notSent();
           sent = true;
-          return sendDecision(() => postExternalDecision(snap.token as string, view.approvalId, window ? { ...body, window } : body), decision);
+          // It throws only when the server said that nothing was sent; what the second opening answers is about a card still undecided by us.
+          return sendDecision(() => postExternalDecision(snap.token as string, view.approvalId, window ? { ...body, window } : body), decision)
+            .catch((e: unknown) => { sent = false; throw e; });
         }).catch(() => {
         // The opening failed: nothing was sent. Decided elsewhere or no connection; the list says which.
         if (!sent) { setPhase({ k: "unverified" }); settled.current(); }
@@ -123,7 +127,9 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
       if (!answer) return;
       if (answer.kind === "look") {
         if (answer.closed) { setPhase({ k: "idle" }); Alert.alert(t("tab.approvals"), t(answer.say)); }
-        else setPhase({ k: "look", say: answer.say, onlyNo: !!answer.card.onlyNo });
+        // Reading the list again would take the reason away before it is read: with only a no left, the card stays as it is.
+        else if (answer.card.onlyNo) { setPhase({ k: "look", say: answer.say, onlyNo: shownCard.current }); return; }
+        else setPhase({ k: "look", say: answer.say });
         settled.current();
         return;
       }
@@ -162,12 +168,13 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
 
   const verdictColor = health.verdict === "OK" ? colors.text3 : colors.errorTone;
   const checking = phase.k === "checking";
+  const look = phase.k === "look" && (!phase.onlyNo || phase.onlyNo === card) ? phase : null;
   const answered = checking ? "uncertain" : phase.k === "done" ? phase.r : null;
   // A definite no is no end: it is said, and the person may decide again.
   const done = answered === "refused" ? null : answered;
   const note = answered === "refused" ? externalCopy("refused") : phase.k === "need_reason" ? externalCopy("reasonNeeded")
-    : phase.k === "unverified" ? t("approvals.decideFailed") : phase.k === "look" ? t(phase.say) : onlyNoOf(card) ? t(blockedKey(onlyNoOf(card)!)) : null;
-  const onlyNo = !!onlyNoOf(card) || (phase.k === "look" && phase.onlyNo);
+    : phase.k === "unverified" ? t("approvals.decideFailed") : look ? t(look.say) : onlyNoOf(card) ? t(blockedKey(onlyNoOf(card)!)) : null;
+  const onlyNo = !!onlyNoOf(card) || !!look?.onlyNo;
   return (
     <View style={{ gap: 8, marginTop: 8 }}>
       <View accessibilityLiveRegion="polite" style={{ padding: 10, borderRadius: radii.sm, gap: 4 }}>
