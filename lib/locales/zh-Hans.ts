@@ -1036,6 +1036,8 @@ const messages: Record<string, string> = {
   "approvals.waiting.programUntil": "程序等待至 {value}",
   "approvals.waiting.changed": "内容已更改。请重新阅读后再决定。没有发送任何内容。",
   "approvals.waiting.openAgain": "没有发送任何内容。请再读一遍并重新批准。",
+  "approvals.waiting.notSent": "没有发送任何内容。如果该请求仍未处理，你可以重新决定。",
+  "approvals.waiting.notRecorded": "没有记录到你的答复。该请求仍未处理，你可以重新决定。",
   "approvals.waiting.noRoom": "目前预算中没有余地。请求会继续等待；请提高限额或稍后再试。",
   "approvals.waiting.unreadable": "目前无法读取预算，因此没有发送任何内容。请求会继续等待；请稍后再试。",
   "approvals.waiting.run_over": "运行已结束。不再需要任何人决定。",

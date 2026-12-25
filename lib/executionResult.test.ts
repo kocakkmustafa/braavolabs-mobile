@@ -391,7 +391,7 @@ describe("approval screen flow: leaving and coming back", () => {
     expect(visit(w).first).toMatchObject({ state: "done" });
     const again = await submitDecision({ id: pairedId, owner: w.account, phone: w.session, review: w.change, choice: "REJECTED",
       visible: () => true, here: () => true });
-    expect(again).toEqual({ ok: false, known: false, show: false, signed: null });
+    expect(again).toEqual({ ok: false, known: true, show: true, signed: null }); // the first answer stands
     expect(w.calls).toEqual({ decide: 1, receipt: 1 });
   });
   it("a receipt arriving with the screen still open is shown", async () => {
@@ -536,6 +536,15 @@ describe("approval screen flow: leaving and coming back", () => {
       expect(w.bodies[1].envelope).toEqual(w.bodies[0].envelope);
       expect(await w.tap("REJECTED")).toMatchObject({ ok: true });
     });
+    it.each(["turned away", "offline"])("%s after that: the signature is still there", async how => {
+      const w = await heldBack();
+      w.room();
+      if (how === "turned away") send.mockImplementationOnce(async () => Response.json({}, { status: 429 }));
+      else setOfflineModeAccessor(() => true);
+      try { expect(await w.tap("APPROVED")).toMatchObject({ ok: false, known: false }); } finally { setOfflineModeAccessor(null); }
+      expect(await w.tap("APPROVED")).toMatchObject({ ok: true });
+      expect(w.sign).toHaveBeenCalledTimes(1);
+    });
     it("what was signed is no longer the same: signed anew",async () => {
       const w = await heldBack();
       w.renew(); w.room();
@@ -557,6 +566,42 @@ describe("approval screen flow: leaving and coming back", () => {
     expect(watch.sent).toHaveBeenCalledTimes(1);
     expect(watch.refused).toHaveBeenCalledTimes(1);
     expect(send).not.toHaveBeenCalled();
+    answers(fields);
+    expect(await submitReview(pairedId, "REJECTED", { ...owner }, session, () => true, async () => fields)).toBe(true);
+    expect(posts()).toEqual(["REJECTED"]);
+  });
+  // The server that takes whatever is sent, and what was sent to it.
+  const answers = (fields: { actionHash: string }) => send.mockReset().mockImplementation(async (input, init) => {
+    const last = posts().at(-1)!;
+    return String(input).endsWith("/paired/receipt") ? Response.json({ ...receipts[last === "APPROVED" ? "approved" : "rejected"], decidedAtMs: Date.now() })
+      : Response.json({ success: true, approvalId: pairedId, decision: JSON.parse(String(init!.body)).decision, actionHash: fields.actionHash });
+  });
+  const posts = () => send.mock.calls.filter(c => String(c[0]).endsWith("/paired/decide")).map(c => JSON.parse(String(c[1]!.body)).decision);
+  it.each(["not read", "screen gone", "the reads differ", "signing cancelled", "turned away", "no answer"])("%s: the next tap is free, a no as well as a yes, and two at once send one", async fault => {
+    for (const next of ["REJECTED", "APPROVED"] as const) {
+      const { fields } = await grant();
+      let sign = async () => "A".repeat(86);
+      const session = { ...phone(), confirmDecision: () => sign() };
+      const tap = (choice: "APPROVED" | "REJECTED", read: () => Promise<typeof fields | null>, seen = () => true) =>
+        submitReview(pairedId, choice, { ...owner }, session, seen, read);
+      answers(fields);
+      const left = fault === "turned away" || fault === "no answer";
+      if (fault === "turned away") send.mockImplementationOnce(async () => Response.json({}, { status: 429 }));
+      if (fault === "no answer") send.mockImplementationOnce(async () => { throw new TypeError("network"); });
+      if (fault === "signing cancelled") sign = async () => { throw new Error("cancelled"); };
+      let reads = 0, seen = true;
+      expect(await tap("APPROVED", async () => {
+        reads++;
+        if (fault === "screen gone") seen = false;
+        return fault === "not read" ? null : fault === "the reads differ" && reads === 2 ? { ...fields, nonce: "N".repeat(32) } : fields;
+      }, () => seen)).toBe(false);
+      expect(posts()).toEqual(left ? ["APPROVED"] : []);
+      sign = async () => "A".repeat(86);
+      expect(await Promise.all([tap(next, async () => fields), tap(next, async () => fields)])).toEqual([true, false]);
+      expect(posts()).toEqual([...(left ? ["APPROVED"] : []), next]);
+      expect(await tap(next, async () => fields)).toBe(false); // decided
+      expect(posts()).toHaveLength(left ? 2 : 1);
+    }
   });
   it("a receipt for the other decision, or one after the expiry, leaves it not known", async () => {
     const w = await lost(down, () => Response.json({ ...receipts.rejected, decidedAtMs: Date.now() }));
@@ -565,6 +610,24 @@ describe("approval screen flow: leaving and coming back", () => {
     send.mockReset().mockImplementation(async () => Response.json({ ...receipts.approved, decidedAtMs: w.change.expiresAtMs }));
     await lookUpDecision(pairedId, w.account, w.session);
     expect(visit(w).first.state).toBe("unknown");
+  });
+  it("a lost answer: the request is free again only when the server still shows it", async () => {
+    const w = await lost(down, down);
+    const v = visit(w);
+    for (const read of [async () => false, async () => { throw new Error("network"); }]) {
+      await lookUpDecision(pairedId, w.account, w.session, read);
+      expect(visit(w).first.state).toBe("unknown");
+    }
+    await lookUpDecision(pairedId, w.account, w.session, async () => true);
+    expect(v.seen.at(-1)).toEqual({ state: "none", say: "approvals.waiting.notRecorded" });
+    expect(visit(w).first.state).toBe("none");
+    // With a receipt the request is not read at all.
+    const done = await lost(down, down);
+    send.mockReset().mockImplementation(async () => Response.json({ ...receipts.approved, decidedAtMs: Date.now() }));
+    const read = vi.fn(async () => true);
+    await lookUpDecision(pairedId, done.account, done.session, read);
+    expect(read).not.toHaveBeenCalled();
+    expect(visit(done).first.state).toBe("done");
   });
   it("looks up with the token of now, and another account cannot look", async () => {
     const w = await lost(down, down);

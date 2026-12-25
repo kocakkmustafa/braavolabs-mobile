@@ -30,14 +30,17 @@ const turnedAway = (e: unknown) => e instanceof OfflineBlockedError ||
 type Held = Readonly<{ input: string; signature: string }>;
 const attempts = new WeakMap<PhoneSession, Map<string, Held | null>>();
 
-// One attempt per approval in this phone session, including unknown outcomes. The one exception is an
-// answer about the budget: nothing was recorded, so the person may tap again. The same choice then sends
-// the same signature while it is valid; the other choice is signed for itself. Never sent again without a tap.
+// One attempt at a time per approval in this phone session: `null` while it runs, and for good once the server
+// has confirmed it. In every other case the lock opens again when the attempt ends, so that a later tap, above all a
+// no, is never held up. Every attempt starts with the server's own reading of the request, which it only gives while
+// nobody has decided, so an answer that did arrive after all is not answered twice. After an answer about the budget
+// the same choice sends the same signature while it is valid; the other choice is signed for itself. Never sent again
+// without a tap.
 // Both reads must match the original displayed snapshot and its full binding.
 export async function submitReview(id: string, decision: Choice, owner: AuthSessionSnapshot,
   phone: PhoneSession, current: () => boolean, reread: () => Promise<VerifiedFields | null>,
   onReceipt?: (receipt: Receipt) => void, watch?: PostWatch) {
-  let putBack: (() => void) | undefined;
+  let opens: (() => void) | undefined;
   try {
     const handle = phone.handle();
     const { token } = owner;
@@ -49,8 +52,9 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     const held = seen.get(id);
     if (held === null) return false;
     seen.set(id, null);
-    // A later answer that does not leave the phone (stopped, or its signing cancelled) takes nothing away.
-    if (held) putBack = () => { seen.set(id, held); };
+    // An answer that does not leave the phone (stopped, or its signing cancelled) takes nothing away.
+    let keep: Held | undefined = held;
+    opens = () => { if (keep) seen.set(id, keep); else seen.delete(id); };
     attempts.set(phone, seen);
     const fields = await reread();
     if (!fields) return false;
@@ -94,7 +98,7 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     // Its one answer leaves now. Only an answer about the budget leaves the message open for the next tap.
     const chatOver = () => { if (chatAsk(id, owner, decision) === updateId) endChatAsk(); };
     if (!updateId) endChatAsk();
-    putBack = undefined; // it leaves now
+    keep = undefined; // it leaves now
     watch?.sent(readReceipt);
     const reply = await apiFetch<Record<string, unknown>>(updateId ? "/telegram/v1/decide" : "/approvals/" + id + "/paired/decide", {
       token, signal: phone.signal, method: "POST", body: JSON.stringify({ ...(updateId && { updateId }), decision, confirmed: true, envelope }),
@@ -102,7 +106,9 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
       headers: { ...SHOWS, "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
     }).catch(e => {
       const budget = budgetKey(e);
-      if (budget) seen.set(id, { input, signature });
+      if (budget) keep = { input, signature };
+      // Turned away for a reason that is not the signature: an earlier signature is as good as before.
+      else if (e instanceof OfflineBlockedError || (e instanceof ApiError && e.status === 429)) keep = held;
       else if (updateId) chatOver();
       if (budget || turnedAway(e)) watch?.refused(budget ?? undefined);
       throw e;
@@ -110,10 +116,11 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     if (updateId) chatOver();
     if (!bound() || Object.keys(reply).length !== 4 || reply.success !== true ||
         reply.actionHash !== actionHash || reply.approvalId !== id || reply.decision !== decision) return false;
+    opens = undefined; // decided
 
     const receipt = await readReceipt(owner);
     // Only a verified receipt for this decision is handed on (ONY-01 result match).
     if (receipt) onReceipt?.(receipt);
     return !!receipt;
-  } catch { return false; } finally { putBack?.(); }
+  } catch { return false; } finally { opens?.(); }
 }

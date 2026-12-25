@@ -1036,6 +1036,8 @@ const messages: Record<string, string> = {
   "approvals.waiting.programUntil": "프로그램은 {value}까지 기다립니다",
   "approvals.waiting.changed": "내용이 바뀌었습니다. 다시 읽고 결정하세요. 아무것도 전송되지 않았습니다.",
   "approvals.waiting.openAgain": "아무것도 전송되지 않았습니다. 한 번 더 읽고 다시 승인하세요.",
+  "approvals.waiting.notSent": "아무것도 전송되지 않았습니다. 요청이 아직 열려 있으면 다시 결정할 수 있습니다.",
+  "approvals.waiting.notRecorded": "기록된 답변이 없습니다. 요청이 아직 열려 있으니 다시 결정할 수 있습니다.",
   "approvals.waiting.noRoom": "지금은 예산에 이 작업을 위한 여유가 없습니다. 요청은 계속 대기합니다. 한도를 올리거나 나중에 다시 시도하세요.",
   "approvals.waiting.unreadable": "지금은 예산을 읽을 수 없어 아무것도 전송되지 않았습니다. 요청은 계속 대기합니다. 나중에 다시 시도하세요.",
   "approvals.waiting.run_over": "실행이 끝났습니다. 이제 아무도 결정할 필요가 없습니다.",
