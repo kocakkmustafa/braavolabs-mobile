@@ -1668,13 +1668,14 @@ export const api = {
       method: "POST", token, body: "{}", skipAuthRefresh: true,
     }),
   getNotificationPrefs: (token: string) =>
-    apiFetch<{ approvals: boolean; risks: boolean; runs: boolean; drafts: boolean; suppressWhenDesktopActive?: boolean }>(
+    // OTO-02: `approvalReminders` and `timeZone` are there only while the server has the daily reminder.
+    apiFetch<{ approvals: boolean; risks: boolean; runs: boolean; drafts: boolean; suppressWhenDesktopActive?: boolean; approvalReminders?: boolean; timeZone?: string | null }>(
       "/devices/notification-prefs",
       { token },
     ),
   updateNotificationPrefs: (
     token: string,
-    prefs: { approvals?: boolean; risks?: boolean; runs?: boolean; drafts?: boolean; suppressWhenDesktopActive?: boolean },
+    prefs: { approvals?: boolean; risks?: boolean; runs?: boolean; drafts?: boolean; suppressWhenDesktopActive?: boolean; approvalReminders?: boolean; timeZone?: string | null },
   ) =>
     apiFetch<{ success: boolean }>("/devices/notification-prefs", {
       method: "PATCH",

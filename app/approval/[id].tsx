@@ -52,7 +52,8 @@ export default function ApprovalRoute() {
 
 // Only the most recent authenticated tap can be current. Retain its pin
 // across blur, background and remount, without retaining the snapshot.
-let pin: { tap: string; binding: string; rejected: boolean } | undefined;
+/** `signUntil`: the end of the signature of a control that nobody started to answer (OTO-02). */
+let pin: { tap: string; binding: string; rejected: boolean; signUntil?: number } | undefined;
 
 function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; tap: string; owner: ReturnType<typeof getAuthSessionSnapshot> }) {
   const { colors } = useTheme();
@@ -73,6 +74,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   // ONY-06: the site permission the signed bytes ask for.
   const [site, setSite] = useState<SitePermission | null>(null);
   // OTO-02: the automation the signed bytes pause or resume.
+  /** OTO-02: only the time of this signature is over; the control itself still waits and gives a new one. */
+  const [signEnded, setSignEnded] = useState(false);
   const [phoneControl, setPhoneControl] = useState<PhoneControl | null>(null);
   // BIL-02 e, EK2-04: what the computer will type, press, scroll or run, to read before the yes.
   const [computer, setComputer] = useState<Review | null>(null);
@@ -112,6 +115,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setExecutesOnce(false);
       setSite(null);
       setPhoneControl(null);
+      setSignEnded(false);
       setComputer(null);
       setClick(null);
       onPicture(false);
@@ -195,6 +199,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           setExecutesOnce(!!review.execution);
           setSite(review.site ?? null);
           setPhoneControl(review.control ?? null);
+          if (review.control) pin.signUntil = review.expiresAtMs;
           const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
             pin?.tap === tap && pin.binding === review.binding && Date.now() < review.expiresAtMs;
           const hide = () => {
@@ -259,6 +264,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               // No yes to a click whose picture is not on the screen. A no is always possible.
               if (choice === "APPROVED" && review.click && !picture.shown) return;
               pin.rejected = true;
+              pin.signUntil = undefined;
               hide();
               // Only the check before the POST depends on the screen: the outcome is kept for
               // a later visit, and drawn here only when this visit is still on screen.
@@ -307,10 +313,13 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setResult("missing");
     });
     const revoke = () => {
+      // Also when the time ended while the app was away. After an answer was started nothing is said about it.
+      const signUntil = pin?.tap === tap && pin.signUntil && Date.now() >= pin.signUntil ? pin.signUntil : undefined;
       if (id.startsWith("p16_") && matchesApprovalTap(id, owner, tap)) {
-        pin = { tap, binding: "", rejected: true };
+        pin = { tap, binding: "", rejected: true, signUntil };
       }
       clear();
+      setSignEnded(!!signUntil);
       setResult("missing");
     };
     phone.signal.addEventListener("abort", revoke);
@@ -349,7 +358,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <ExactText dir="ltr" text={change} />
         ) : typeof result === "string" ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-            {settledControl ? externalCopy(settledControl) : t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
+            {settledControl ? externalCopy(settledControl) : result === "missing" && signEnded ? externalCopy("signAgain") : t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
           </Text>
         ) : (
           <ApprovalCard approval={result} kind="open" showActions disabled={false}

@@ -341,6 +341,20 @@ export default function NotificationsSettings() {
             )}
           </GlassCard>
         )}
+        {/* OTO-02: only while the server has the reminder. With approvals off there is none, whatever this says. */}
+        {prefs && typeof prefs.approvalReminders === "boolean" && (
+          <GlassCard padding={16}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ color: colors.textPrimary }}>{t("approvals.waiting.reminder")}</Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 17 }}>{t("approvals.waiting.reminderDesc")}</Text>
+              </View>
+              <Toggle value={prefs.approvalReminders && prefs.approvals} disabled={disabled || !prefs.approvals}
+                accessibilityLabel={t("approvals.waiting.reminder")}
+                onValueChange={v => save({ approvalReminders: v })} />
+            </View>
+          </GlassCard>
+        )}
         {prefs && <GlassCard padding={0}>
           {CHANNELS.map((ch, i) => (
             <View

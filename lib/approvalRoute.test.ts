@@ -3,6 +3,7 @@ import { createTabDecisions } from "./tabDecisions";
 import { bindApprovalTap } from "./approvalTarget";
 import ApprovalRoute from "../app/approval/[id]";
 import { executionCopy } from "./executionResultCopy";
+import { externalCopy } from "./externalAutomationCopy";
 
 const ui = vi.hoisted(() => ({
   id: "a", app: "active", tap: null as string | null,
@@ -436,6 +437,26 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     await open();
     expect(text()).toBe("approvals.approved");
     expect(w.decide).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["on the screen", "in the background"])("OTO-02: when only the time to sign a control ended %s, it says to open it again", async where => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      ui.id = "p16_" + "e".repeat(36);
+      ui.phone = { ...ui.phone!, confirmDecision: vi.fn() };
+      const review = (control: object | null) => ({ text: "review", binding: "pin", expiresAtMs: Date.now() + 3000, decide: vi.fn(), execution: null, control });
+      for (const control of [{ action: "PAUSE", targetId: "flow" }, null]) {
+        ui.paired.mockReset().mockResolvedValueOnce(review(control)).mockResolvedValue(null);
+        await tapAgain();
+        if (where === "in the background") ui.change("background");
+        await vi.advanceTimersByTimeAsync(3001);
+        if (where === "in the background") { ui.change("active"); await tick(); }
+        expect(text()).toBe(control ? externalCopy("signAgain") : "common.linkFailed");
+        expect(render(1)).toBe(false);
+        leave();
+      }
+      await tapAgain();
+    } finally { vi.useRealTimers(); }
   });
 
   it("before the POST nothing is on its way, and what was not sent is not kept", async () => {

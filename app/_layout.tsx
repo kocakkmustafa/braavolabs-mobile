@@ -18,6 +18,7 @@ import { ensureIapReady } from "../lib/iap";
 import { silentRestoreAtStartup } from "../lib/silentRestore";
 import { cleanInterruptedExports } from "../lib/personalExport";
 import { api } from "../lib/api";
+import { createTimeZoneSync } from "../lib/phoneTimeZone";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { isConsentTimestamp, useConsentDecision } from "../lib/aiConsentDecision";
 import { AIConsentSheet } from "../components/AIConsentSheet";
@@ -40,6 +41,11 @@ initObservability().catch(() => {});
 // Locale resolution: stored override → OS locale → English.
 // Keep the splash visible until the stored/device locale has resolved.
 const localeReady = initI18n().catch(() => {});
+
+const syncTimeZone = createTimeZoneSync({
+  owner: getAuthSessionSnapshot, read: token => api.getNotificationPrefs(token), write: (token, prefs) => api.updateNotificationPrefs(token, prefs),
+  zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+});
 
 export default function RootLayout() {
   const [localeHydrated, setLocaleHydrated] = useState(false);
@@ -119,6 +125,14 @@ export default function RootLayout() {
     });
     return () => sub.remove();
   }, []);
+
+  // OTO-02: the zone of this phone for the daily reminder, at sign-in and when it changed while the app was away.
+  useEffect(() => {
+    if (Platform.OS === "web" || !authHydrated || !userId) return;
+    void syncTimeZone();
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") void syncTimeZone(); });
+    return () => sub.remove();
+  }, [authHydrated, generation, userId]);
 
   if ((!fontsLoaded && !fontError) || !appearanceHydrated || !localeHydrated || !authHydrated) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;

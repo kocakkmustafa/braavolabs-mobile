@@ -17,7 +17,9 @@ export const ArtifactSource = createContext<ReviewSource | ArtifactGrant | null>
 type Verified = NonNullable<Awaited<ReturnType<typeof verifyPreview>>>;
 /** `onSending`: the person answered. `onAnswer`: what the server confirmed, null when it is not known, "unsent" when nothing left this
  * phone; also after this view is gone. `onUnavailable`: the text could not be read or checked, so nothing can be answered. */
-type Answering = { onSending?: () => void; onAnswer?: (decision: ApprovalDecision | "unsent" | null) => void; onUnavailable?: () => void };
+type Answering = { onSending?: () => void; onAnswer?: (decision: ApprovalDecision | "unsent" | null) => void; onUnavailable?: () => void;
+  /** The same text may come again under a new number (KOD-07): it stays readable meanwhile, without buttons. */
+  keepText?: boolean };
 
 export function ArtifactPreview({ card, ...answering }: { card: Card } & Answering) {
   const context = useContext(ArtifactSource);
@@ -75,12 +77,13 @@ export function ArtifactPreview({ card, ...answering }: { card: Card } & Answeri
 type Review = NonNullable<Awaited<ReturnType<typeof openArtifact>>>;
 type Phase = "ready" | "sending" | "unknown" | ApprovalDecision;
 
-function SignedReview({ grant, card, onSending, onAnswer, onUnavailable }: { grant: ArtifactGrant; card: Card } & Answering) {
+function SignedReview({ grant, card, onSending, onAnswer, onUnavailable, keepText = false }: { grant: ArtifactGrant; card: Card } & Answering) {
   const navigation = useNavigation();
   const { colors } = useTheme();
   const t = useT();
   const [state, set] = useState<{ grant: ArtifactGrant; card: Card; review: Review; phase: Phase } | null>(null);
   const signing = useRef(false);
+  const held = useRef<Verified | null>(null);
   const [opening, setOpening] = useState(true);
   const failed = useRef(onUnavailable);
   useEffect(() => { failed.current = onUnavailable; }, [onUnavailable]);
@@ -88,24 +91,27 @@ function SignedReview({ grant, card, onSending, onAnswer, onUnavailable }: { gra
     if (!navigation.isFocused() || AppState.currentState !== "active") return;
     const view = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const clear = () => {
+    const end = () => {
       clearTimeout(timer);
       if (view.signal.aborted) return;
       view.abort();
       set(null);
     };
+    // Left or in the background: the text goes too, not only the signature.
+    const clear = () => { held.current = null; end(); };
     const off = navigation.addListener("blur", clear);
     const background = AppState.addEventListener("change", status => {
       // Face ID makes iOS inactive for a moment. The app shield covers the text meanwhile.
       if (status !== "active" && !(signing.current && status === "inactive" && Platform.OS === "ios")) clear();
     });
     const ms = remaining({ ...grant, response: null }, card, getAuthSessionSnapshot());
-    timer = setTimeout(clear, ms);
+    timer = setTimeout(end, ms);
     void openArtifact(grant, card, getAuthSessionSnapshot, view.signal).then(review => {
       if (view.signal.aborted) return;
       setOpening(false);
       if (!review?.live() || !navigation.isFocused() || AppState.currentState !== "active") { failed.current?.(); return; }
-      review.signal.addEventListener("abort", clear);
+      review.signal.addEventListener("abort", end);
+      held.current = review.preview;
       set({ grant, card, review, phase: "ready" });
     });
     return () => {
@@ -116,7 +122,16 @@ function SignedReview({ grant, card, onSending, onAnswer, onUnavailable }: { gra
     };
   }, [grant, card, navigation]);
 
-  if (!state || state.grant !== grant || state.card !== card || !state.review.live())
+  const live = !!state && state.grant === grant && state.card === card && state.review.live();
+  const text = keepText && !live && held.current?.digest === grant.expected.digest ? held.current : null;
+  if (text) return (
+    <View style={{ gap: 8, marginTop: 12 }}>
+      <Text accessibilityRole="header" style={{ color: colors.textPrimary }}>{draftReviewCopy(text.kind === "PLAN" ? "plan" : "spec")}</Text>
+      <ExactText text={text.text} style={{ fontSize: 16, lineHeight: 24 }} />
+      <Text style={{ color: colors.textSecondary }}>{t("common.loading")}</Text>
+    </View>
+  );
+  if (!state || !live)
     return <Text style={{ color: colors.textSecondary }}>{t(opening ? "common.loading" : "drafts.previewUnavailable")}</Text>;
   const { review, phase } = state;
   const { preview } = review;

@@ -273,6 +273,24 @@ describe("signing", () => {
     }
   });
 
+  it("OTO-02: a review without an end shows no date, not even that of the signature, and after a 409 the person signs again", async () => {
+    view = { ...view, expiresAt: null }; list.items[0].expiresAt = null; answer = reply({ error: "Unavailable" }, 409);
+    await open();
+    const until = t("orderedReviews.openUntil", { time: "" }).trim();
+    expect(shown()).not.toContain(until);
+    await press("approve");
+    expect(posts).toHaveLength(1);
+    expect(shown()).not.toContain(until);
+    const cards = confirm.mock.calls.length;
+    await press("approve");
+    expect(posts).toHaveLength(2);
+    expect(confirm.mock.calls).toHaveLength(cards + 1); // a signature of its own, for the card read again
+    screen.unmount();
+    screen = mountScreen(() => createElement(OrderedReviewList)); await screen.settle();
+    expect(shown()).toContain("Acme · Sales");
+    expect(shown()).not.toContain(until);
+  });
+
   it("settles a lost answer with a later card when the first one fails, and drops it when the person is asked again", async () => {
     answer = "lost";
     await open();

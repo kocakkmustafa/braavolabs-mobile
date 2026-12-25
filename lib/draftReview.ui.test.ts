@@ -225,6 +225,52 @@ describe("draft review on the phone", () => {
     expect(screen.texts()).toContain(c("none"));
   });
 
+  it("OTO-02: the same text under a new number is the same question: the text stays, only the new number is signed", async () => {
+    publish("Same words");
+    review.expiresAtMs = Date.now() + 10_000;
+    await poll();
+    const old = review.approvalId, oldPress = button(t("approvals.approve"))!.props.onPress;
+    expect(screen.texts()).toContain(t("approvals.waiting.asLongAsOpen"));
+    // Its time is over and the computer has not sent it again yet: readable, but nothing to press.
+    await poll();
+    review = null;
+    await poll();
+    expect(screen.texts()).toContain("\u200eSame words");
+    expect(button(t("approvals.approve"))).toBeUndefined();
+    expect(button(t("approvals.reject"))).toBeUndefined();
+    oldPress();
+    await settle();
+    expect(sent("decide")).toHaveLength(0);
+    publish("Same words");
+    await poll();
+    expect(screen.texts()).toContain("\u200eSame words");
+    expect(ui.said).toEqual([]);
+    oldPress();
+    await settle();
+    expect(sent("decide")).toHaveLength(0);
+    button(t("approvals.approve"))!.props.onPress();
+    await settle();
+    expect(sent("decide").map(r => r.body.approvalId)).toEqual([review.approvalId]);
+    expect(review.approvalId).not.toBe(old);
+    expect(decided).toBe("APPROVED");
+  });
+
+  it("OTO-02: an ended draft that does not come again goes away, and at once when the app is left", async () => {
+    for (const leave of [false, true]) {
+      publish("Same words");
+      review.expiresAtMs = Date.now() + 6_000;
+      await poll();
+      review = null;
+      await poll();
+      expect(screen.texts()).toContain("\u200eSame words");
+      if (leave) { front("background"); await settle(); } else for (let i = 0; i < 5; i++) await poll();
+      expect(screen.texts().join()).not.toContain("Same words");
+      front("active");
+      await poll();
+      expect(screen.texts()).toContain(c("none"));
+    }
+  });
+
   it("asks again after one failed read, and says it is loading meanwhile", async () => {
     publish();
     let fail = 1;

@@ -5,7 +5,7 @@ import { getLocale, type Locale } from "./i18n";
 export type ExternalCopyKey = "OK" | "LATE" | "NO_SUCCESS" | "UNKNOWN" | "started" | "pollError" | "retry" | "stop" | "reason" | "reasonNeeded" | "approve" | "reject" | "sending" | "uncertain" | "notRecorded" | "approved" | "rejected" | "expired" | "refused" | "unconfirmed" | "check"
   | "pause" | "resume" | "title" | "subtitle" | "empty" | "paused" | "lastSuccess" | "loadFailed"
   // OTO-02: the answer signed with the phone's own key (lib/phoneControl.ts).
-  | "signOnPhone" | "signNotice" | "signUnavailable";
+  | "signOnPhone" | "signNotice" | "signAgain" | "signUnavailable";
 type Copy = Record<ExternalCopyKey, string>;
 
 const COPY: Record<Locale, Copy> = {
@@ -40,7 +40,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "Last success: {date}",
     loadFailed: "The list could not be read. This says nothing about your automations.",
     signOnPhone: "Sign with this phone's key",
-    signNotice: "If you approve, your signature sends this one order, once. If the approval expires first, nothing is sent.",
+    signNotice: "If you approve, your signature sends this one order, once. If the time to sign ends first, nothing is sent and you can open it again.",
+    signAgain: "The time to sign is over. Nothing was sent. Open the question again to answer it.",
     signUnavailable: "Signing is not available now. You can still decide here.",
   },
   "tr": {
@@ -74,7 +75,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "Son başarı: {date}",
     loadFailed: "Liste okunamadı. Bu, otomasyonların hakkında bir şey söylemez.",
     signOnPhone: "Bu telefonun anahtarıyla imzala",
-    signNotice: "Onaylarsan imzan bu tek komutu yalnız bir kez gönderir. Onayın süresi önce dolarsa hiçbir şey gönderilmez.",
+    signNotice: "Onaylarsan imzan bu tek komutu yalnız bir kez gönderir. İmza süresi önce biterse hiçbir şey gönderilmez, yeniden açabilirsin.",
+    signAgain: "İmza süresi bitti. Hiçbir şey gönderilmedi. Yanıtlamak için soruyu yeniden aç.",
     signUnavailable: "İmzalama şu anda kullanılamıyor. Kararı yine buradan verebilirsin.",
   },
   "es-419": {
@@ -108,7 +110,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "Último éxito: {date}",
     loadFailed: "No se pudo leer la lista. Esto no dice nada sobre tus automatizaciones.",
     signOnPhone: "Firmar con la clave de este teléfono",
-    signNotice: "Si apruebas, tu firma envía esta única orden, una sola vez. Si la aprobación vence antes, no se envía nada.",
+    signNotice: "Si apruebas, tu firma envía esta única orden, una sola vez. Si antes se acaba el tiempo para firmar, no se envía nada y puedes abrirla de nuevo.",
+    signAgain: "Se acabó el tiempo para firmar. No se envió nada. Abre la pregunta de nuevo para responder.",
     signUnavailable: "No se puede firmar ahora. Aún puedes decidir aquí.",
   },
   "pt-BR": {
@@ -142,7 +145,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "Último sucesso: {date}",
     loadFailed: "Não foi possível ler a lista. Isso não diz nada sobre suas automações.",
     signOnPhone: "Assinar com a chave deste telefone",
-    signNotice: "Se você aprovar, sua assinatura envia esta única ordem, uma só vez. Se a aprovação expirar antes, nada é enviado.",
+    signNotice: "Se você aprovar, sua assinatura envia esta única ordem, uma só vez. Se o tempo para assinar acabar antes, nada é enviado e você pode abrir de novo.",
+    signAgain: "O tempo para assinar acabou. Nada foi enviado. Abra a pergunta de novo para responder.",
     signUnavailable: "Não é possível assinar agora. Você ainda pode decidir aqui.",
   },
   "de": {
@@ -176,7 +180,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "Letzter Erfolg: {date}",
     loadFailed: "Die Liste konnte nicht gelesen werden. Das sagt nichts über deine Automatisierungen aus.",
     signOnPhone: "Mit dem Schlüssel dieses Telefons signieren",
-    signNotice: "Wenn du zustimmst, sendet deine Signatur diesen einen Befehl genau einmal. Läuft die Freigabe vorher ab, wird nichts gesendet.",
+    signNotice: "Wenn du zustimmst, sendet deine Signatur diesen einen Befehl genau einmal. Endet die Zeit zum Signieren vorher, wird nichts gesendet und du kannst die Frage erneut öffnen.",
+    signAgain: "Die Zeit zum Signieren ist vorbei. Es wurde nichts gesendet. Öffne die Frage erneut, um zu antworten.",
     signUnavailable: "Signieren ist gerade nicht möglich. Du kannst weiterhin hier entscheiden.",
   },
   "fr": {
@@ -210,7 +215,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "Dernière réussite : {date}",
     loadFailed: "La liste n’a pas pu être lue. Cela ne dit rien de vos automatisations.",
     signOnPhone: "Signer avec la clé de ce téléphone",
-    signNotice: "Si vous approuvez, votre signature envoie cet ordre unique, une seule fois. Si l’approbation expire avant, rien n’est envoyé.",
+    signNotice: "Si vous approuvez, votre signature envoie cet ordre unique, une seule fois. Si le temps pour signer se termine avant, rien n’est envoyé et vous pouvez rouvrir la question.",
+    signAgain: "Le temps pour signer est écoulé. Rien n’a été envoyé. Rouvrez la question pour y répondre.",
     signUnavailable: "La signature n’est pas disponible pour le moment. Vous pouvez toujours décider ici.",
   },
   "ja": {
@@ -244,7 +250,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "最後の成功: {date}",
     loadFailed: "一覧を読み込めませんでした。自動化の状態はわかりません。",
     signOnPhone: "このスマートフォンの鍵で署名",
-    signNotice: "承認して署名すると、この指示が一度だけ送信されます。先に承認の期限が切れた場合は何も送信されません。",
+    signNotice: "承認して署名すると、この指示が一度だけ送信されます。先に署名の時間が終わった場合は何も送信されず、もう一度開けます。",
+    signAgain: "署名の時間が終わりました。何も送信されていません。回答するには、もう一度質問を開いてください。",
     signUnavailable: "現在は署名できません。ここで判断することはできます。",
   },
   "ar": {
@@ -278,7 +285,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "آخر نجاح: {date}",
     loadFailed: "تعذرت قراءة القائمة. هذا لا يعني شيئًا عن عمليات الأتمتة لديك.",
     signOnPhone: "التوقيع بمفتاح هذا الهاتف",
-    signNotice: "إذا وافقت، يرسل توقيعك هذا الأمر الواحد مرة واحدة فقط. إذا انتهت صلاحية الموافقة قبل ذلك فلن يُرسل شيء.",
+    signNotice: "إذا وافقت، يرسل توقيعك هذا الأمر الواحد مرة واحدة فقط. إذا انتهى وقت التوقيع قبل ذلك فلن يُرسل شيء، ويمكنك فتح السؤال من جديد.",
+    signAgain: "انتهى وقت التوقيع. لم يُرسل أي شيء. افتح السؤال من جديد للإجابة.",
     signUnavailable: "التوقيع غير متاح الآن. لا يزال بإمكانك اتخاذ القرار هنا.",
   },
   "it": {
@@ -312,7 +320,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "Ultimo successo: {date}",
     loadFailed: "Impossibile leggere l’elenco. Questo non dice nulla sulle tue automazioni.",
     signOnPhone: "Firma con la chiave di questo telefono",
-    signNotice: "Se approvi, la tua firma invia questo unico ordine, una sola volta. Se l’approvazione scade prima, non viene inviato nulla.",
+    signNotice: "Se approvi, la tua firma invia questo unico ordine, una sola volta. Se il tempo per firmare finisce prima, non viene inviato nulla e puoi riaprire la domanda.",
+    signAgain: "Il tempo per firmare è finito. Non è stato inviato nulla. Riapri la domanda per rispondere.",
     signUnavailable: "La firma non è disponibile ora. Puoi comunque decidere qui.",
   },
   "ko": {
@@ -346,7 +355,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "마지막 성공: {date}",
     loadFailed: "목록을 읽지 못했습니다. 자동화의 상태를 알 수 없습니다.",
     signOnPhone: "이 휴대폰의 키로 서명",
-    signNotice: "승인하고 서명하면 이 명령 하나가 한 번만 전송됩니다. 승인이 먼저 만료되면 아무것도 전송되지 않습니다.",
+    signNotice: "승인하고 서명하면 이 명령 하나가 한 번만 전송됩니다. 서명 시간이 먼저 끝나면 아무것도 전송되지 않으며 다시 열 수 있습니다.",
+    signAgain: "서명 시간이 끝났습니다. 아무것도 전송되지 않았습니다. 답하려면 질문을 다시 여세요.",
     signUnavailable: "지금은 서명할 수 없습니다. 여기에서 결정할 수는 있습니다.",
   },
   "id": {
@@ -380,7 +390,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "Keberhasilan terakhir: {date}",
     loadFailed: "Daftar tidak dapat dibaca. Ini tidak menjelaskan keadaan otomasi Anda.",
     signOnPhone: "Tanda tangani dengan kunci ponsel ini",
-    signNotice: "Jika Anda menyetujui, tanda tangan Anda mengirim satu perintah ini, sekali saja. Jika persetujuan kedaluwarsa lebih dulu, tidak ada yang dikirim.",
+    signNotice: "Jika Anda menyetujui, tanda tangan Anda mengirim satu perintah ini, sekali saja. Jika waktu untuk menandatangani habis lebih dulu, tidak ada yang dikirim dan Anda dapat membukanya lagi.",
+    signAgain: "Waktu untuk menandatangani sudah habis. Tidak ada yang dikirim. Buka lagi pertanyaannya untuk menjawab.",
     signUnavailable: "Penandatanganan tidak tersedia sekarang. Anda tetap dapat memutuskan di sini.",
   },
   "pl": {
@@ -414,7 +425,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "Ostatnie powodzenie: {date}",
     loadFailed: "Nie udało się odczytać listy. To nic nie mówi o Twoich automatyzacjach.",
     signOnPhone: "Podpisz kluczem tego telefonu",
-    signNotice: "Jeśli zatwierdzisz, Twój podpis wyśle to jedno polecenie, tylko raz. Jeśli zatwierdzenie wcześniej wygaśnie, nic nie zostanie wysłane.",
+    signNotice: "Jeśli zatwierdzisz, Twój podpis wyśle to jedno polecenie, tylko raz. Jeśli czas na podpis skończy się wcześniej, nic nie zostanie wysłane i możesz otworzyć pytanie ponownie.",
+    signAgain: "Czas na podpis minął. Nic nie zostało wysłane. Otwórz pytanie ponownie, aby odpowiedzieć.",
     signUnavailable: "Podpisywanie jest teraz niedostępne. Nadal możesz zdecydować tutaj.",
   },
   "hi": {
@@ -448,7 +460,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "पिछली सफलता: {date}",
     loadFailed: "सूची पढ़ी नहीं जा सकी। इससे आपके ऑटोमेशन के बारे में कुछ पता नहीं चलता।",
     signOnPhone: "इस फ़ोन की कुंजी से हस्ताक्षर करें",
-    signNotice: "अगर आप मंज़ूरी देते हैं, तो आपका हस्ताक्षर यह एक आदेश केवल एक बार भेजता है। अगर मंज़ूरी की समय-सीमा पहले समाप्त हो जाए तो कुछ नहीं भेजा जाता।",
+    signNotice: "अगर आप मंज़ूरी देते हैं, तो आपका हस्ताक्षर यह एक आदेश केवल एक बार भेजता है। अगर हस्ताक्षर का समय पहले ख़त्म हो जाए तो कुछ नहीं भेजा जाता और आप इसे फिर से खोल सकते हैं।",
+    signAgain: "हस्ताक्षर का समय ख़त्म हो गया। कुछ नहीं भेजा गया। जवाब देने के लिए सवाल फिर से खोलें।",
     signUnavailable: "अभी हस्ताक्षर उपलब्ध नहीं है। आप यहाँ फिर भी निर्णय ले सकते हैं।",
   },
   "zh-Hans": {
@@ -482,7 +495,8 @@ const COPY: Record<Locale, Copy> = {
     lastSuccess: "上次成功：{date}",
     loadFailed: "无法读取列表。这不能说明你的自动化的状态。",
     signOnPhone: "用此手机的密钥签名",
-    signNotice: "如果你批准，你的签名只会将这一条指令发送一次。如果批准先过期，则不会发送任何内容。",
+    signNotice: "如果你批准，你的签名只会将这一条指令发送一次。如果签名时间先结束，则不会发送任何内容，你可以重新打开。",
+    signAgain: "签名时间已结束。未发送任何内容。请重新打开该问题以作答。",
     signUnavailable: "现在无法签名。你仍可在此处作出决定。",
   },
 };

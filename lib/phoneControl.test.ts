@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, setAuthSessionAccessor } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
@@ -104,6 +104,11 @@ describe("asking for a grant", () => {
     }
     send.mockRejectedValueOnce(new TypeError("Network request failed"));
     expect(await askPhoneControl(view, owner, phoneOf())).toBeNull();
+  });
+  it("OTO-02: asked again after its time, it takes the new id", async () => {
+    const next = "p16_" + randomUUID();
+    send.mockResolvedValueOnce(Response.json({ approvalId: pairedId })).mockResolvedValueOnce(Response.json({ approvalId: next }));
+    expect([await askPhoneControl(view, owner, phoneOf()), await askPhoneControl(view, owner, phoneOf())]).toEqual([pairedId, next]);
   });
   it("asks nothing without a handle, and drops the answer when the phone changed meanwhile", async () => {
     expect(await askPhoneControl(view, owner, phoneOf({ handle: () => null }))).toBeNull();

@@ -7,10 +7,15 @@ import { waitingDraft, type WaitingDraft } from "../lib/draftReview";
 import { draftReviewCopy } from "../lib/draftReviewCopy";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { useTheme } from "../lib/useTheme";
+import { useT } from "../lib/i18n";
 import { useApprovalPhone } from "./ApprovalPhone";
 import { ArtifactPreview, ArtifactSource } from "./ArtifactPreview";
 
 const POLL_MS = 4_000;
+/** The computer sends an unanswered draft again when its time is over: so many polls its text stays without buttons. */
+const GAP_POLLS = 5;
+/** The time of this signature is over; the question itself can come again. */
+const over = ({ grant }: WaitingDraft) => grant.serverNowMs + performance.now() - grant.requestStarted >= grant.expected.expiresAtMs;
 type Shown = WaitingDraft & { stop: AbortController };
 type Notice = "none" | "failed" | "sending" | "unsent" | "unknown" | ApprovalDecision;
 
@@ -20,6 +25,7 @@ type Notice = "none" | "failed" | "sending" | "unsent" | "unknown" | ApprovalDec
  */
 export function DraftReviewPanel({ generation }: { generation: number }) {
   const { colors } = useTheme();
+  const t = useT();
   const phone = useApprovalPhone();
   const linked = !!phone?.enrolled() && phone.generation === generation;
   const [shown, setShown] = useState<Shown | null>(null);
@@ -29,8 +35,10 @@ export function DraftReviewPanel({ generation }: { generation: number }) {
   const answered = useRef(new Map<string, Notice>());
   /** The key's own prompt makes iOS inactive: the draft must outlive that, and nothing else. */
   const signing = useRef(false);
+  const gap = useRef(0);
 
   const show = useCallback((next: Shown | null) => {
+    gap.current = 0;
     if (current.current !== next) current.current?.stop.abort();
     current.current = next;
     setShown(next);
@@ -53,6 +61,7 @@ export function DraftReviewPanel({ generation }: { generation: number }) {
         // An answer started, or the screen or sign-in changed, while this was read.
         if (stop.signal.aborted || signing.current || !isAuthSessionCurrent(owner) || AppState.currentState !== "active") return;
         const id = next?.card.id;
+        if (!next && current.current && over(current.current) && gap.current++ < GAP_POLLS) return;
         if (!next || !id) {
           show(null);
           setNotice(was => was === "failed" ? "none" : was);
@@ -120,9 +129,10 @@ export function DraftReviewPanel({ generation }: { generation: number }) {
       <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontWeight: "600" }}>{draftReviewCopy("title")}</Text>
       {/* Stays mounted, so that a change of its text is read out. */}
       <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>{line ?? draftReviewCopy("read")}</Text>
+      {shown && <Text style={{ color: colors.textSecondary }}>{t("approvals.waiting.asLongAsOpen")}</Text>}
       {shown && (
         <ArtifactSource.Provider value={shown.grant}>
-          <ArtifactPreview key={shown.card.id} card={shown.card} onSending={onSending} onAnswer={onAnswer} onUnavailable={onUnavailable} />
+          <ArtifactPreview key={`${shown.grant.expected.sessionId}:${shown.grant.expected.kind}:${shown.grant.expected.digest}`} keepText card={shown.card} onSending={onSending} onAnswer={onAnswer} onUnavailable={onUnavailable} />
         </ArtifactSource.Provider>
       )}
     </View>
