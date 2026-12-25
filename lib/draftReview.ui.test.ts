@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // keeps the platform's contract (approval/artifact-review.md); its signature check is real. Not a device test.
 const ui = vi.hoisted(() => ({ appState: new Set<(state: string) => void>(), state: { currentState: "active" }, blur: new Set<() => void>(), phone: null as any, os: "ios", said: [] as string[] }));
 vi.mock("react-native", () => ({
-  ...Object.fromEntries(["View", "Text", "Button", "Pressable"].map(n => [n, n])),
+  ...Object.fromEntries(["View", "Text", "Pressable", "ActivityIndicator"].map(n => [n, n])),
   Platform: { get OS() { return ui.os; }, select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { get currentState() { return ui.state.currentState; }, addEventListener: (_: string, cb: (state: string) => void) => { ui.appState.add(cb); return { remove: () => ui.appState.delete(cb) }; } },
   AccessibilityInfo: { announceForAccessibility: () => {} }, NativeModules: {},
-  useColorScheme: () => "light",
+  useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
+vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, ImpactFeedbackStyle: { Light: "light" } }));
+vi.mock("../components/Icon", () => ({ Icon: "Icon" }));
 vi.mock("expo-router", () => {
   const navigation = { isFocused: () => true, addListener: (_: string, cb: () => void) => { ui.blur.add(cb); return () => ui.blur.delete(cb); } };
   return { useNavigation: () => navigation, useFocusEffect: (cb: () => void) => useEffect(cb, [cb]) };
@@ -44,7 +46,7 @@ let screen: ReturnType<typeof mountScreen>, ended: AbortController, keys: Return
 const sent = (path: string) => requests.filter(r => r.path === "/artifact-review/v1/" + path);
 const front = (state: string) => { ui.state.currentState = state; ui.appState.forEach(cb => cb(state)); };
 const digest = () => createHash("sha256").update(text).digest("hex");
-const button = (title: string) => screen.all().find(n => n.type === "Button" && n.props.title === title);
+const button = (title: string) => screen.all().find(n => n.type === "Pressable" && n.props.accessibilityLabel === title);
 
 function publish(body = "1. Read all of it\n2. Sign it", kind = "PLAN") {
   text = body; decided = null;
