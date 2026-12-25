@@ -44,6 +44,16 @@ struct CheckHomeWidget {
         precondition(WidgetStore.read(["why": "Pay the invoice of Ada"]) == WidgetNote())
         precondition(WidgetStore.read(["pending": -1, "readAt": read]).count == nil)
         precondition(WidgetStore.read(["pending": 3]).count == nil)
+        // The app's language with the phone's region and clock.
+        var german = Locale.Components(identifier: "de_DE")
+        german.hourCycle = .zeroToTwentyThree
+        for tag in ["en", "ar", "pt-BR", "zh-Hans"] {
+            let locale = WidgetStore.locale(tag, on: Locale(components: german))
+            precondition(locale.language.languageCode == Locale(identifier: tag).language.languageCode)
+            precondition(locale.region == "DE" && locale.hourCycle == .zeroToTwentyThree)
+        }
+        precondition(WidgetStore.locale("zh-Hans", on: Locale(identifier: "en_US")).language.script == "Hans")
+        precondition(WidgetStore.locale("ar", on: Locale(identifier: "en_US")).language.characterDirection == .rightToLeft)
         print("home widget: ok")
     }
 }

@@ -57,6 +57,14 @@ enum WidgetStore {
         set { box?.set(newValue, forKey: languageKey) }
     }
 
+    /// That language with the phone's own region and clock (24 hours or not).
+    static func locale(_ language: String, on phone: Locale) -> Locale {
+        var parts = Locale.Components(locale: phone)
+        parts.languageComponents = Locale.Language.Components(identifier: language)
+        parts.region = phone.region
+        return Locale(components: parts)
+    }
+
     static func load() -> WidgetNote { read(box?.dictionary(forKey: key)) }
 
     static func read(_ raw: [String: Any]?) -> WidgetNote {

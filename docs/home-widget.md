@@ -9,7 +9,8 @@ from the lock screen's switch; either can be in a build without the other.
 - **Without a number** it says why, one word of a fixed list (`WidgetWhy`) with its own text: nothing read yet, turned off,
   signed out, no company chosen, no right to see approvals, out of date, no connection. A lost connection is also said beside a
   number that is still shown. It too is said for 30 minutes only, then the widget is "out of date".
-- **Language:** the one chosen in the app, kept as a language tag beside the number, with its direction. The name and the
+- **Language:** the one chosen in the app, kept as a language tag beside the number, with its direction; region
+  and clock (24 hours or not) are the phone's. The name and the
   description in the gallery follow the phone. Text grows up to the second accessibility size; beyond it the words would be cut.
 - **The person decides:** off until it is turned on in Settings, Notifications. The choice is kept per account and workspace in
   the phone's secure storage. Signing out, another account or workspace, or turning it off takes the number away, also while
@@ -41,4 +42,5 @@ against stand-ins for UIKit; `lib/homeWidgetBuild.test.ts` calls both there.
 
 The look on a phone, a signed build with the group, and a wake by a real push. A decision made elsewhere sends no push; the
 number follows at the next reading. The same holds for a decision that is still being sent when the app is left. A push that has
-to start a closed app may not get enough time for a reading; the last number then stays with its time. There is no Android widget.
+to start a closed app may not get enough time for a reading; the last number then stays with its time. An account that ends
+before the app has drawn its first screen takes its number away at the next start, at most 30 minutes later. There is no Android widget.
