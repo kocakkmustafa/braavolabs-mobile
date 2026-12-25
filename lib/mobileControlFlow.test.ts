@@ -16,7 +16,7 @@ import ts from "typescript";
 import { announceCommand } from "./announceCommand";
 import { withOfflineFallback } from "./offlineFallback";
 import { useApprovalDecision } from "./useApprovalDecision";
-import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "./decisionQueue";
+import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind, refusalKey } from "./decisionQueue";
 import { wholeQuestion } from "./inboxModel";
 
 const native = vi.hoisted(() => ({ announce: vi.fn(), alert: vi.fn(), ref: vi.fn(), memo: vi.fn(), effect: vi.fn() }));
@@ -180,7 +180,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     RELAY_RECEIPTS: opts.receipts ?? false,
     ...sealedCompanion, SEALED_COMPANION: opts.sealed ?? false, getRandomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)), secureStorage: vault,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
-    SealedCompanionCard: "SealedCompanionCard", OrderedReviewsNotice: "OrderedReviewsNotice", withOfflineFallback, useApprovalDecision, checkAnswer, wholeQuestion, decideFailureKind, ANSWER_MAX_CHARS,
+    SealedCompanionCard: "SealedCompanionCard", OrderedReviewsNotice: "OrderedReviewsNotice", withOfflineFallback, useApprovalDecision, checkAnswer, wholeQuestion, decideFailureKind, refusalKey, ANSWER_MAX_CHARS,
     Haptics: { selectionAsync: vi.fn(), notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "RunExecutorLine", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",

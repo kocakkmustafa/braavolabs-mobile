@@ -45,7 +45,7 @@ import { Button } from "../../components/Button";
 import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { ExactText } from "../../components/ExactText";
-import { isOutside, onlyRefusable, outsideAsk, outsideQuestion } from "../../lib/outsideAsk";
+import { isOutside, outsideAsk, outsideQuestion } from "../../lib/outsideAsk";
 import { asText, brief, named, spokenText } from "../../lib/exactText";
 import { APPROVAL_PUSH_DETAIL, bindApprovalTap } from "../../lib/approvalTarget";
 import { phoneMatches } from "../../lib/approvalRecipient";
@@ -59,6 +59,7 @@ import {
   homeApprovalCards,
   homeCardMode,
   homeDecideErrorKey,
+  refusalKey,
   type ApprovalCardKind,
 } from "../../lib/decisionQueue";
 import { boundPendingCount, listCut } from "../../lib/lockPending";
@@ -667,7 +668,7 @@ export default function DashboardScreen() {
       void fetchAll().catch(() => { /* retain the dashboard error state */ });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       // BRA-322 (any flag state): the server's 409 answers become one clear message; anything else keeps its own text.
-      const failureKey = onlyRefusable(e) ? "approvals.outside.onlyNo" : homeDecideErrorKey(e);
+      const failureKey = refusalKey(e) ?? homeDecideErrorKey(e);
       Alert.alert(t("common.error"), failureKey ? t(failureKey) : errorMessage(e, t("dashboard.decideFailed")));
     },
   });

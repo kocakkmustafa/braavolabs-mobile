@@ -13,7 +13,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 vi.mock("./secureStorage", () => ({ secureStorage: {
   getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
 } }));
-import { isOutside, onlyRefusable } from "./outsideAsk";
+import { isOutside, takenBack } from "./outsideAsk";
 import { setLocale, t } from "./i18n";
 import { DECISION_QUEUE_V2 } from "./decisionQueueConfig";
 import { decisionConsequences } from "./decisionConsequences";
@@ -155,7 +155,7 @@ describe("ApprovalCard gate (real source)", () => {
       Platform: { OS: "ios" }, AccessibilityInfo: {}, DECISION_QUEUE_V2: v2, NO_EXPIRY: { kind: "none" },
       approvalExpiry: () => ({ kind: "none" }), expiryAnnouncement: () => null, expiryLabel: () => null, expiryStage: () => "none",
       refreshExpiry: (e: unknown) => e, approvalActionLabel: () => "", answerCounter: () => null, ANSWER_MAX_CHARS: 4000,
-      approvalAmount: () => null, normalizeApprovalDetails: () => ({}), contentCut, isOutside, onlyRefusable, asText: String, smallCurrency: String, timeAgo: () => "", radii: {},
+      approvalAmount: () => null, normalizeApprovalDetails: () => ({}), contentCut, isOutside, takenBack, asText: String, smallCurrency: String, timeAgo: () => "", radii: {},
       TextInput: "TextInput", Pressable: "Pressable", Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock", ConsequencesBlock: "ConsequencesBlock",
     });
     const approval = { id: "a1", status: "PENDING", type: "SPEND", description: "x", runId: "r1", createdAt: "2026-12-13T11:00:00Z", amountUsd: null, ...(props.approval as object) };
