@@ -124,6 +124,32 @@ struct CheckWatchLink {
         desk.rest()
         precondition(desk.state == .idle && desk.offer == nil)
 
+        // Two enrolments, and the passcode prompt of the older one is answered last: the newer key stays.
+        var jobs: [() -> Void] = [], answers: [String: [String: Any]] = [:]
+        let slow = WatchDesk(open: { tenant, user, device, key in
+            let signing = P256.Signing.PrivateKey()
+            return WatchDecisionKey(tenant: tenant, user: user, device: device, key: key, publicKey: signing.publicKey.x963Representation) {
+                try signing.signature(for: $0).rawRepresentation
+            }
+        }, nowMs: { now }, work: { jobs.append($0) }, back: { $0() })
+        func send(_ name: String, _ message: [String: Any]) {
+            slow.receive(WatchDesk.head + (try! JSONSerialization.data(withJSONObject: message))) {
+                precondition(answers[name] == nil)
+                answers[name] = (try! JSONSerialization.jsonObject(with: $0) as! [String: Any])
+            }
+        }
+        send("older", enroll)
+        send("newer", enroll)
+        precondition(jobs.count == 2 && answers.isEmpty)
+        jobs[1]()
+        jobs[0]()
+        precondition(answers["newer"]!["signature"] != nil && !ok(answers["older"]!) && answers["older"]!["signature"] == nil)
+        send("offer", offer())
+        precondition(ok(answers["offer"]!) && slow.choose(.rejected) != nil)
+        send("sign", ["kind": "sign", "round": round, "input": input(answers["newer"]!, "REJECTED")])
+        jobs[2]()
+        precondition(answers["sign"]!["signature"] != nil)
+
         // A refused passcode at the enrolment leaves no key behind.
         denied = true
         precondition(ask(desk, enroll)["signature"] == nil)

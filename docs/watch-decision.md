@@ -26,7 +26,7 @@ Watch decision. With the switches off the Watch keeps showing counts and the
 - `scripts/check-watch-decision.swift`: host check of the same signer with a
   software key (single use, failed attempt spends the grant, expiry, phone
   protocol, phone artifact tail, non-ASCII variant and adjacent shapes refused,
-  signature verifies). Run by hand; not wired into CI.
+  signature verifies). `lib/swiftHost.test.ts` runs it on a Mac with Xcode; GitHub runs Linux and skips it.
 - `lib/watchEnrollment.ts`: the two enrolment texts (below). `PhoneKey.swift`
   `signWatch` signs the first one only, with Face ID or Touch ID.
 - `lib/watchLink.ts`: connects the Watch once per phone session, offers the
@@ -35,7 +35,7 @@ Watch decision. With the switches off the Watch keeps showing counts and the
   by `lib/approvalDecisionFlow.ts`, as for a decision on the phone.
 - `native/watch-status/WatchLink.swift` (Watch only) holds the Watch side's
   states; `WatchBridge.swift` (phone host) only carries messages.
-  `scripts/check-watch-link.swift` runs the Watch side on a Mac. By hand too.
+  `scripts/check-watch-link.swift` runs the Watch side on a Mac, from the same test.
 - The phone only checks the signature's format when relaying; it does not hold
   the Watch public key. The server verifies the signature.
 
