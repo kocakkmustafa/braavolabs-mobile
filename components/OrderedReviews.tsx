@@ -13,7 +13,7 @@ import { useTheme } from "../lib/useTheme";
 import { useApprovalPhone } from "./ApprovalPhone";
 import { BackHeader } from "./BackHeader";
 import { Button } from "./Button";
-import { ExactText as Exact } from "./ExactText";
+import { around, between, ExactLine, ExactText as Exact, own, type LinePart } from "./ExactText";
 import { GlassCard } from "./GlassCard";
 import { MeshBackground } from "./MeshBackground";
 
@@ -63,11 +63,12 @@ const useTime = () => {
   return (at: string) => formatDate(at, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** `title`: the app's own words, or a line that also names something foreign. */
+function Section({ title, children }: { title: string | LinePart[]; children: ReactNode }) {
   const { colors } = useTheme();
   return (
     <View style={{ gap: 6 }}>
-      <Exact header line text={title} style={{ color: colors.textPrimary, fontSize: 15, fontWeight: "700" }} />
+      <ExactLine header parts={typeof title === "string" ? [own(title)] : title} style={{ color: colors.textPrimary, fontSize: 15, fontWeight: "700" }} />
       {children}
     </View>
   );
@@ -113,8 +114,8 @@ function Row({ row, onPress }: { row: ReviewRow; onPress: () => void }) {
         row.myTurn ? t("orderedReviews.yourTurn") : "", row.requester ? t("orderedReviews.youAnswer") : ""].filter(Boolean).join(" · ")}>
       <GlassCard>
         <View style={{ gap: 4 }}>
-          <Exact line text={name} style={{ color: colors.textPrimary, fontSize: 16, fontWeight: "700" }} />
-          <Exact line text={`${row.companyName} · ${row.pipelineName}`} style={small} />
+          <ExactLine parts={[row.stepName ?? own(name)]} style={{ color: colors.textPrimary, fontSize: 16, fontWeight: "700" }} />
+          <ExactLine parts={between([row.companyName, row.pipelineName], " · ")} style={small} />
           <Text style={small}>{t("orderedReviews.progress", { done: row.position, total: row.reviewerCount })}</Text>
           {row.expiresAt ? <Text style={small}>{t("orderedReviews.openUntil", { time: time(row.expiresAt) })}</Text> : null}
           {row.runStatus === "PAUSED" ? <Text style={small}>{t("orderedReviews.paused")}</Text> : null}
@@ -153,24 +154,24 @@ function Body({ review }: { review: ReviewView }) {
   const small = { color: colors.textSecondary, fontSize: 13 } as const;
   const strong = { color: colors.textPrimary, fontWeight: "700" } as const;
   const { step, agent, models } = review;
-  const lines = (items: string[], none: string) => items.length === 0 ? <Text style={small}>{none}</Text>
-    : <View style={{ gap: 4 }}>{items.map((line, i) => <Exact key={i} line text={line} />)}</View>;
-  const value = (title: string, shown: Shown, from?: string) => (
+  const lines = (items: LinePart[][], none: string) => items.length === 0 ? <Text style={small}>{none}</Text>
+    : <View style={{ gap: 4 }}>{items.map((parts, i) => <ExactLine key={i} parts={parts} />)}</View>;
+  const value = (title: string | LinePart[], shown: Shown, from?: LinePart[]) => (
     <Section title={title}>
-      {from ? <Exact line text={from} style={small} /> : null}
+      {from ? <ExactLine parts={from} style={small} /> : null}
       {shown.cut ? <Text style={strong}>{say("cut", { shown: shown.text.length, total: shown.length })}</Text> : null}
       {shown.redacted ? <Text style={strong}>{say("redacted")}</Text> : null}
       <Exact text={shown.text} />
       {shown.sha256 ? <Text style={small}>{say("fingerprint")}: {`⁦${shown.sha256}⁩`}</Text> : null}
     </Section>
   );
-  const name = (p: { name: string | null }) => p.name ?? say("unknownPerson");
-  const facts = [
-    ...(models.mode ? [models.mode] : []),
-    ...(models.localEngine ? [say("modelsLocal")] : []),
-    ...models.providers.map(p => [p.provider, p.model, p.endpoint].filter(Boolean).join(" · ")),
-    ...(models.autoSelection ? [say("modelsAuto")] : []),
-    ...(models.ownerProviders.length ? [`${say("modelsOwner")} ${models.ownerProviders.join(", ")}`] : []),
+  const name = (p: { name: string | null }): LinePart => p.name ?? own(say("unknownPerson"));
+  const facts: LinePart[][] = [
+    ...(models.mode ? [[models.mode]] : []),
+    ...(models.localEngine ? [[own(say("modelsLocal"))]] : []),
+    ...models.providers.map(p => between([p.provider, p.model, p.endpoint].filter((part): part is string => !!part), " · ")),
+    ...(models.autoSelection ? [[own(say("modelsAuto"))]] : []),
+    ...(models.ownerProviders.length ? [[own(`${say("modelsOwner")} `), ...between(models.ownerProviders, ", ")]] : []),
   ];
   return (
     <>
@@ -184,26 +185,26 @@ function Body({ review }: { review: ReviewView }) {
       </View>
       {review.attempt > 1 ? (
         <Section title={say("attempt", { count: review.attempt })}>
-          {lines(review.earlierAttempts.flatMap(a => a.tools.map(tool => `${tool.name} · ${tool.status}${a.endedAt ? ` · ${time(a.endedAt)}` : ""}`)), say("attemptNone"))}
+          {lines(review.earlierAttempts.flatMap(a => a.tools.map(tool => [...between([tool.name, tool.status], " · "), ...(a.endedAt ? [own(` · ${time(a.endedAt)}`)] : [])])), say("attemptNone"))}
         </Section>
       ) : null}
       <Section title={say("reviewers")}>
-        {lines(review.reviewers.map((r, i) => `${i + 1}. ${name(r)} · ${r.decision === null ? say("notSigned")
-          : say(r.decision === "APPROVED" ? "approvedAt" : "rejectedAt", { time: r.at ? time(r.at) : "—" })}`), say("none"))}
-        <Exact line text={`${say("requester")}: ${name(review.requester)}`} style={small} />
+        {lines(review.reviewers.map((r, i) => [own(`${i + 1}. `), name(r), own(` · ${r.decision === null ? say("notSigned")
+          : say(r.decision === "APPROVED" ? "approvedAt" : "rejectedAt", { time: r.at ? time(r.at) : "—" })}`)]), say("none"))}
+        <ExactLine parts={[own(`${say("requester")}: `), name(review.requester)]} style={small} />
       </Section>
-      <Section title={`${say("step")}: ${step.name}`}>
-        <Exact line text={`${review.companyName} · ${say("role")}: ${step.agentRole}`} style={small} />
+      <Section title={[own(`${say("step")}: `), step.name]}>
+        <ExactLine parts={[review.companyName, own(` · ${say("role")}: `), step.agentRole]} style={small} />
       </Section>
-      {value(say("input"), review.input, review.inputFrom.length ? say("inputFrom", { steps: review.inputFrom.join(", ") }) : say("inputRun"))}
-      {review.memory.map(m => <View key={m.key}>{value(say("memory", { name: m.key }), m)}</View>)}
+      {value(say("input"), review.input, review.inputFrom.length ? around(steps => say("inputFrom", { steps }), between(review.inputFrom, ", ")) : [own(say("inputRun"))])}
+      {review.memory.map(m => <View key={m.key}>{value(around(name => say("memory", { name }), [m.key]), m)}</View>)}
       <Section title={say("instructions")}>
         <Exact text={asText(agent.systemPrompt)} />
-        {lines(agentFacts(agent), say("none"))}
+        {lines(agentFacts(agent).map(fact => [fact]), say("none"))}
       </Section>
-      <Section title={say("tools")}>{lines(Array.isArray(agent.tools) ? agent.tools.map(String) : [], say("none"))}</Section>
-      <Section title={say("connectors")}>{lines(review.connectors.map(c => `${c.name} · ${c.server} · ${c.title} · ${c.description}`), say("none"))}</Section>
-      {review.connectors.map((c, i) => <View key={i}>{value(`${say("connectors")}: ${c.name}`, c.parameters)}</View>)}
+      <Section title={say("tools")}>{lines(Array.isArray(agent.tools) ? agent.tools.map(tool => [String(tool)]) : [], say("none"))}</Section>
+      <Section title={say("connectors")}>{lines(review.connectors.map(c => between([c.name, c.server, c.title, c.description], " · ")), say("none"))}</Section>
+      {review.connectors.map((c, i) => <View key={i}>{value([own(`${say("connectors")}: `), c.name], c.parameters)}</View>)}
       <Section title={say("models")}>{lines(facts, say("modelsNone"))}</Section>
       <Section title={say("settings")}><Exact dir="ltr" text={asText(step.config)} /></Section>
     </>

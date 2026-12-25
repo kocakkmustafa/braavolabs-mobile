@@ -25,6 +25,7 @@ vi.mock("../components/GlassCard", () => ({ GlassCard: ({ children }: any) => ch
 vi.mock("../components/ApprovalPhone", () => ({ useApprovalPhone: () => ui.phone }));
 
 import { OrderedReviewList, OrderedReviewPage, OrderedReviewsNotice } from "../components/OrderedReviews";
+import { computerReviewCopy } from "./computerReviewCopy";
 import { setLocale, t } from "./i18n";
 import { classifyPath } from "./offlineRouting";
 import { settleOutcome } from "./orderedReviews";
@@ -104,6 +105,18 @@ describe("reading", () => {
     expect(shown()).toContain("[U+202E]");
     expect(shown()).toContain("[U+200B]");
     expect(shown()).not.toContain("‮");
+  });
+
+  it("in Arabic no line of the app's own words is called turned", async () => {
+    setLocale("ar", { persist: false });
+    view = { ...view, step: { ...view.step, config: { tone: "short" } }, attempt: 2, earlierAttempts: [{ tools: [{ name: "email", status: "SUCCESS" }], endedAt: UNTIL }] };
+    await open();
+    for (const part of ["Ada", "Bo", "Send the offer", "writer", "Research"]) expect(shown()).toContain(part);
+    expect(shown()).not.toContain(computerReviewCopy("order"));
+    screen.unmount();
+    view = { ...view, requester: { userId: "B", name: "سارة 12 Ltd" } };
+    await open();
+    expect(shown().split(computerReviewCopy("order"))).toHaveLength(2);
   });
 
   it("marks them in names and labels too", async () => {

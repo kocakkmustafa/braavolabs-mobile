@@ -77,7 +77,6 @@ export function Button({
           justifyContent: "center",
           gap: 8,
           minHeight: 44,
-          flexWrap: "wrap",
         }}
       >
         {loading ? (

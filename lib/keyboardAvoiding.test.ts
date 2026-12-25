@@ -201,3 +201,14 @@ describe("useRevealAboveKeyboard", () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 });
+
+// A look on Android, 2026-12-25: the window keeps its size there, so a field low on the page lay behind the keyboard.
+it.each([
+  "app/settings/automation/[id].tsx", "app/settings/index.tsx", "app/settings/models-per-app.tsx", "app/settings/delete-account.tsx",
+  "app/settings/telegram.tsx", "app/(tabs)/index.tsx", "app/(tabs)/companies.tsx",
+])("%s keeps its text fields above the keyboard on both systems", file => {
+  const src = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  const [, scroll] = src.match(/<KeyboardAvoidingView [^\n]*behavior="padding" enabled=\{Platform\.OS === "android"\}>\s*(<ScrollView[\s\S]*?)(?:contentContainerStyle|style=)/) ?? [];
+  expect(scroll).toContain("automaticallyAdjustKeyboardInsets");
+  expect(scroll).toContain('keyboardShouldPersistTaps="handled"');
+});

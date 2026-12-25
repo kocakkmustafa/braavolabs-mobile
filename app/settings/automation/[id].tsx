@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import { Redirect, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { BackHeader } from "../../../components/BackHeader";
 import { Button } from "../../../components/Button";
@@ -18,6 +18,7 @@ import { controlCopy, type ControlCopyKey } from "../../../lib/externalControlCo
 import { formatDate, useT } from "../../../lib/i18n";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../../lib/store";
 import { radii } from "../../../lib/theme";
+import { useRevealAboveKeyboard } from "../../../lib/useRevealAboveKeyboard";
 import { verifyOwner } from "../../../lib/useTabApprovalDecision";
 import { useTheme } from "../../../lib/useTheme";
 
@@ -47,6 +48,7 @@ function Automation({ id, generation }: { id: string; generation: number }) {
   const t = useT();
   const key = controlKey(generation, id);
   const phase = useControl(key);
+  const { scroll, section } = useRevealAboveKeyboard();
   const [conn, setConn] = useState<Part<ExternalConnectionRow>>("loading");
   const [flows, setFlows] = useState<Part<Flow[]>>("loading");
   const [runs, setRuns] = useState<Part<HistoryRow[]>>("loading");
@@ -152,12 +154,15 @@ function Automation({ id, generation }: { id: string; generation: number }) {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
       <BackHeader title={externalCopy("title")} />
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 12 }}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
+      <ScrollView {...scroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 12 }}
         refreshControl={<RefreshControl refreshing={reading && conn !== "loading"} onRefresh={() => void load()} />}>
         {phase.k !== "idle" ? (
           // Alone on the page: a question about one automation cannot be taken for one about another.
+          <View {...section}>
           <ControlCard phase={phase}
             onConfirm={reason => void confirm(phase, reason)} onClose={() => writeControl(key, { k: "idle" })} />
+          </View>
         ) : <>
           {conn === "loading" ? waiting : null}
           {conn === "error" ? failed : null}
@@ -202,6 +207,7 @@ function Automation({ id, generation }: { id: string; generation: number }) {
           {conn === "error" || flows === "error" || runs === "error" ? <Button variant="ghost" loading={reading} onPress={() => void load()}>{externalCopy("check")}</Button> : null}
         </>}
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }
