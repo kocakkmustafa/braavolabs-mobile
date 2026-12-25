@@ -6,26 +6,24 @@ import { useTheme } from "../lib/useTheme";
 import { ApiError, apiFetch, type HealthData } from "../lib/api";
 import { getAuthSessionSnapshot } from "../lib/store";
 import { boundPendingCount, listCut } from "../lib/lockPending";
-import { createLockFeed, LOCK_STATUS, SHORTCUT_STATUS, WATCH_STATUS, type LockBridge, type LockSample } from "../lib/lockStatus";
+import { createLockFeed, LOCK_STATUS, SHORTCUT_STATUS, type LockBridge, type LockSample } from "../lib/lockStatus";
 
 type Props = { generation: number; /** null: the last read gave no usable numbers. undefined: put away while the app is in the background. */
   sample: LockSample | null | undefined; refresh(): void };
 
 export function LockStatusControl(props: Props) {
-  if ((!LOCK_STATUS && !SHORTCUT_STATUS && !WATCH_STATUS) || Platform.OS !== "ios" || process.env.EXPO_PUBLIC_MOCK === "1") return null;
+  if ((!LOCK_STATUS && !SHORTCUT_STATUS) || Platform.OS !== "ios" || process.env.EXPO_PUBLIC_MOCK === "1") return null;
   const lock = LOCK_STATUS ? NativeModules.BraavoStatus as LockBridge | undefined : undefined;
   const shortcut = SHORTCUT_STATUS ? NativeModules.BraavoShortcutStatus as LockBridge | undefined : undefined;
-  const watch = WATCH_STATUS ? NativeModules.BraavoWatchStatus as LockBridge | undefined : undefined;
   return (
     <>
       {typeof lock?.publishChecked === "function" && typeof lock.clear === "function" && <Control key={`lock-${props.generation}`} {...props} bridge={lock} destination="lock" />}
-      {typeof watch?.publishChecked === "function" && typeof watch.clear === "function" && <Control key={`watch-${props.generation}`} {...props} bridge={watch} destination="watch" />}
       {typeof shortcut?.publishChecked === "function" && typeof shortcut.clear === "function" && <Control key={`shortcut-${props.generation}`} {...props} bridge={shortcut} destination="shortcut" />}
     </>
   );
 }
 
-function Control({ generation, sample, refresh, bridge, destination }: Props & { bridge: LockBridge; destination: "lock" | "watch" | "shortcut" }) {
+function Control({ generation, sample, refresh, bridge, destination }: Props & { bridge: LockBridge; destination: "lock" | "shortcut" }) {
   const navigation = useNavigation();
   const t = useT();
   const { colors } = useTheme();
@@ -99,11 +97,11 @@ function Control({ generation, sample, refresh, bridge, destination }: Props & {
   }, [sample, t, destination]);
 
   const unavailable = !sample || (destination === "lock" && !sample.active && !sample.pending);
-  const label = t(destination === "shortcut" ? "dashboard.shortcutStatus" : destination === "watch" ? "dashboard.watchStatus" : "dashboard.lockStatus");
+  const label = t(destination === "shortcut" ? "dashboard.shortcutStatus" : "dashboard.lockStatus");
   return (
     <View style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 10 }}>
       <Text style={{ flex: 1, color: colors.textPrimary }}>{label}
-        {state === "denied" && <Text accessibilityLiveRegion="polite" style={{ color: colors.danger }}>{` · ${t(destination === "shortcut" ? "dashboard.shortcutUnavailable" : destination === "watch" ? "dashboard.watchUnavailable" : "dashboard.lockUnavailable")}`}</Text>}
+        {state === "denied" && <Text accessibilityLiveRegion="polite" style={{ color: colors.danger }}>{` · ${t(destination === "shortcut" ? "dashboard.shortcutUnavailable" : "dashboard.lockUnavailable")}`}</Text>}
         {state === "pending" && ` · ${t("common.loading")}`}
       </Text>
       <Switch accessibilityLabel={label} value={enabled} disabled={!enabled && unavailable} onValueChange={next => {

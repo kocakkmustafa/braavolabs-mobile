@@ -1,0 +1,8 @@
+{
+  "platforms": ["apple"],
+  "apple": {
+    "podspecPath": "apple/SessionReply.podspec",
+    "modules": ["SessionReplyModule"],
+    "appDelegateSubscribers": ["SessionReplySubscriber"]
+  }
+}

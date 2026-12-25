@@ -5,9 +5,7 @@ import WatchConnectivity
 final class WatchBridge: NSObject, WCSessionDelegate {
     @objc static func requiresMainQueueSetup() -> Bool { false }
     @objc var methodQueue: DispatchQueue { .main }
-    private var cache = WatchCache()
-    private var activation: (([Any]) -> Void)?
-    // MOB-12: apart from the counts. The iPhone's own messages and the one awaited tap carry this
+    // MOB-12: the iPhone's own messages and the one awaited tap carry this
     // head (WatchLink.swift). No key, handle or signature of the iPhone is ever put into one.
     private static let decide = Data("decide-v1:".utf8)
     private var linking: (([Any]) -> Void)?
@@ -19,35 +17,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
             name: UIApplication.willResignActiveNotification, object: nil)
     }
 
-    @objc private func resign(_ event: Notification) { clear(); endTap() }
-
-    @objc func clear() {
-        cache.clear()
-        let callback = activation
-        activation = nil
-        callback?([false])
-    }
-
-    @objc func publishChecked(_ active: Double, pending: Double, activeLabel: String, pendingLabel: String,
-                              start: Bool, result: @escaping ([Any]) -> Void) {
-        guard WCSession.isSupported(), UIApplication.shared.applicationState == .active,
-              cache.publish(active: active, pending: pending, start: start, now: .now)
-        else { clear(); result([false]); return }
-        let session = WCSession.default
-        session.delegate = self
-        if session.activationState == .activated {
-            confirm(session, result)
-        } else {
-            activation = result
-            session.activate()
-        }
-    }
-
-    private func confirm(_ session: WCSession, _ callback: ([Any]) -> Void) {
-        let ready = UIApplication.shared.applicationState == .active && session.activationState == .activated && session.isPaired && session.isWatchAppInstalled
-        if !ready { cache.clear() }
-        callback([ready])
-    }
+    @objc private func resign(_ event: Notification) { endTap() }
 
     private func reachable(_ session: WCSession) -> Bool {
         session.activationState == .activated && session.isPaired && session.isWatchAppInstalled && session.isReachable
@@ -100,29 +70,19 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     }
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        DispatchQueue.main.async {
-            self.settleLink(session)
-            guard let callback = self.activation else { return }
-            self.activation = nil
-            self.confirm(session, callback)
-        }
+        DispatchQueue.main.async { self.settleLink(session) }
     }
 
     func sessionReachabilityDidChange(_ session: WCSession) {
-        guard !session.isReachable else { DispatchQueue.main.async { self.settleLink(session) }; return }
-        DispatchQueue.main.async { self.cache.disconnected() }
+        if session.isReachable { DispatchQueue.main.async { self.settleLink(session) } }
     }
 
-    func sessionDidBecomeInactive(_ session: WCSession) { DispatchQueue.main.async { self.clear(); self.endTap() } }
-    func sessionDidDeactivate(_ session: WCSession) { DispatchQueue.main.async { self.clear(); self.endTap() } }
+    func sessionDidBecomeInactive(_ session: WCSession) { DispatchQueue.main.async { self.endTap() } }
+    func sessionDidDeactivate(_ session: WCSession) { DispatchQueue.main.async { self.endTap() } }
 
     func session(_ session: WCSession, didReceiveMessageData messageData: Data, replyHandler: @escaping (Data) -> Void) {
         DispatchQueue.main.async {
-            if messageData.starts(with: Self.decide) { replyHandler(self.take(messageData, session)); return }
-            guard self.activation == nil else { replyHandler(Data()); return }
-            let allowed = session.activationState == .activated &&
-                session.isReachable && session.isPaired && session.isWatchAppInstalled && UIApplication.shared.applicationState == .active
-            replyHandler(self.cache.reply(to: messageData, foreground: allowed, now: .now))
+            replyHandler(messageData.starts(with: Self.decide) ? self.take(messageData, session) : Data("no".utf8))
         }
     }
 }

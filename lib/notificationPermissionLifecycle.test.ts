@@ -82,6 +82,7 @@ function elements(value: unknown): Element[] {
 
 // Persistent refs/state, Object.is dependency checks, old cleanup before new
 // setup, stable useCallback: this executes the actual closures without RN.
+const answerFromNotification = vi.fn();
 function mount(name: keyof typeof code, tools: boolean = helpers.NOTIFICATION_TOOLS) {
   const values: any[] = [];
   const refs: Array<{ current: any }> = [];
@@ -101,6 +102,7 @@ function mount(name: keyof typeof code, tools: boolean = helpers.NOTIFICATION_TO
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }), useWindowDimensions: () => ({ fontScale: 1 }),
     useT: () => (key: string) => key, useLocale: () => testLocale, useRouter: () => router,
+    prepareSessionReply: async () => {}, answerFromNotification, isSessionReply: (r: { actionIdentifier?: string }) => r.actionIdentifier === "braavo.reply",
     useAppStore: store, getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
     Notifications: native, api: client.api, Linking: { openSettings },
     AppState: { currentState: "active", addEventListener: (event: string, listener: Function) => {
@@ -613,6 +615,17 @@ describe("actual metadata wrapper deadline", () => {
 
 describe("notification tap ownership", () => {
   const response = (id: string) => ({ notification: { request: { content: { data: { kind: "run", id } } } } });
+  it("hands an answer in words over and opens nothing, at the start and while running", async () => {
+    const words = { ...response("r1"), actionIdentifier: "braavo.reply", userText: "Yes" };
+    answerFromNotification.mockClear();
+    native.getLastNotificationResponseAsync.mockResolvedValue(words);
+    const hook = mount("usePushNotifications"); await flush();
+    native.addNotificationResponseReceivedListener.mock.calls.at(-1)![0](words);
+    expect(answerFromNotification).toHaveBeenCalledTimes(2);
+    expect(answerFromNotification).toHaveBeenLastCalledWith(words, testLocale);
+    expect(hook.router.push).not.toHaveBeenCalled();
+    expect(hook.router.replace).not.toHaveBeenCalled();
+  });
   it("does not replay the OS response when the keyed root stack remounts for B", async () => {
     native.getLastNotificationResponseAsync.mockResolvedValue(response("old"));
     try {

@@ -30,7 +30,6 @@ const CONSTANTS: [string, string, () => Promise<object>][] = [
   ["EXPO_PUBLIC_SCHEDULE_LOCATION", "SCHEDULE_LOCATION", () => import("./scheduleDisclosure")],
   ["EXPO_PUBLIC_HOME_WIDGET", "HOME_WIDGET", () => import("./homeWidget")],
   ["EXPO_PUBLIC_LOCK_STATUS", "LOCK_STATUS", () => import("./lockStatus")],
-  ["EXPO_PUBLIC_WATCH_DECISIONS", "WATCH_STATUS", () => import("./lockStatus")],
   ["EXPO_PUBLIC_WATCH_DECISIONS", "WATCH_DECISIONS", () => import("./watchDecision")],
   ["EXPO_PUBLIC_WATCH_DECISIONS", "WATCH_ONE_TAP", () => import("./watchOneTapFlag")],
 ];
