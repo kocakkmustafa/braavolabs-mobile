@@ -79,7 +79,7 @@ struct WaitingView: View {
             if number != nil || !size.isAccessibilitySize { Text("Waiting").font(.footnote.weight(.medium)).lineLimit(2) }
             words.font(.caption).foregroundStyle(.secondary).lineLimit(number == nil ? nil : family == .systemMedium ? 4 : 3)
         }
-        .minimumScaleFactor(0.5)
+        .minimumScaleFactor(size.isAccessibilitySize ? 0.5 : 0.6)
     }
 
     var body: some View {
@@ -111,7 +111,7 @@ struct SpokenWaitingView: View {
     @Environment(\.layoutDirection) private var direction
 
     var body: some View {
-        let locale = WidgetStore.language.map(Locale.init(identifier:))
+        let locale = WidgetStore.language.map { WidgetStore.locale($0, on: phone) }
         WaitingView(entry: entry)
             .environment(\.locale, locale ?? phone)
             .environment(\.layoutDirection, locale.map { $0.language.characterDirection == .rightToLeft ? .rightToLeft : .leftToRight } ?? direction)
