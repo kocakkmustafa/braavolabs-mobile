@@ -17,7 +17,7 @@ final class WatchDesk: ObservableObject {
 
     // `round` names one showing of a review on the iPhone. What belongs to an older one counts nowhere.
     struct Offer: Equatable { let round: Int64; let id: String; let text: String; let whole: Bool; let canApprove: Bool }
-    enum State: Equatable { case idle, offered, sending, approved, rejected, unknown, notSent }
+    enum State: Equatable { case idle, offered, sending, approved, rejected, already, unknown, notSent }
     enum Choice: String { case approved = "APPROVED", rejected = "REJECTED" }
 
     private struct Message: Decodable {
@@ -150,6 +150,7 @@ final class WatchDesk: ObservableObject {
         switch m.status {
         case "APPROVED" where offer.canApprove: finish(.approved)
         case "REJECTED": finish(.rejected)
+        case "ALREADY": finish(.already)
         case "NOT_SENT": finish(.notSent)
         default: finish(.unknown)
         }
@@ -169,8 +170,8 @@ final class WatchDesk: ObservableObject {
         case .idle: break
         case .offered: if age >= Self.offerLife || age < .zero { hide() }
         case .sending: if age >= Self.sendLife { finish(.unknown) }
-        // The outcome stays long enough to be read, then the counts come back.
-        case .approved, .rejected, .unknown, .notSent: if age >= Self.endLife { hide() }
+        // The outcome stays long enough to be read, then it is put away.
+        case .approved, .rejected, .already, .unknown, .notSent: if age >= Self.endLife { hide() }
         }
     }
 

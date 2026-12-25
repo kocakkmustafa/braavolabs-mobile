@@ -48,7 +48,6 @@ vi.mock("./store", () => ({
   useAppStore: (select: Function) => select({ ...ui.owner, sessionGeneration: ui.owner.generation, user: { id: ui.owner.userId } }),
 }));
 vi.mock("./approvalTarget", async original => ({ ...await original<typeof import("./approvalTarget")>(), APPROVAL_PUSH_DETAIL: true }));
-vi.mock("./lockStatus", async original => ({ ...await original<typeof import("./lockStatus")>(), get WATCH_STATUS() { return flags.on; } }));
 vi.mock("./watchOneTapFlag", () => ({ get WATCH_ONE_TAP() { return flags.on; } }));
 vi.mock("./watchDecision", async original => ({ ...await original<typeof import("./watchDecision")>(), get WATCH_DECISIONS() { return flags.on; } }));
 vi.mock("../components/ApprovalPhone", () => ({ useApprovalPhone: () => ui.phone }));
@@ -341,6 +340,23 @@ describe("a decision on the Watch", () => {
     await settle();
     expect(screen().texts).toContain("approvals.rejected");
     expect(server.calls).toEqual(["keys", "grants", "decisions"]);
+  });
+
+  it.each(["grants", "decisions"])("says on the Watch that the request was already decided: %s", async route => {
+    ui.fetch.mockImplementation(async (path: string, options: never) => {
+      if (!path.endsWith("/" + route)) return server.fetch(path, options);
+      ui.review.mockResolvedValue(null);
+      const { ApiError } = await import("./api") as unknown as { ApiError: new (status: number) => Error };
+      throw new ApiError(409);
+    });
+    await connect();
+    watch.tap("REJECTED");
+    await settle();
+    expect(watch.status).toBe("ALREADY");
+    expect(server.committed).toBeNull();
+    // Read again on the phone, where the closed request is gone. Nothing is sent a second time.
+    expect(screen().press("approvals.reject")).toBeUndefined();
+    expect(ui.fetch.mock.calls.filter(([path]) => path.endsWith("/decisions")).length).toBeLessThanOrEqual(1);
   });
 
   it("looks a lost answer up and never sends the decision twice", async () => {

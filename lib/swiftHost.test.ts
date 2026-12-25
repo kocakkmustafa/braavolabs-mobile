@@ -28,7 +28,6 @@ const CHECKS: Record<string, string[]> = {
   "check-shortcut": ["shortcuts/PendingCount.swift"],
   "check-watch-decision": ["watch-status/WatchDecision.swift"],
   "check-watch-link": ["watch-status/WatchDecision.swift", "watch-status/WatchLink.swift"],
-  "check-watch-status": ["watch-status/WatchCounts.swift"],
 };
 
 it("names every check in scripts", () => {
@@ -52,13 +51,13 @@ describe.skipIf(!mac)("Swift on a Mac", () => {
 
   it.each([
     ["the app", "iphoneos", "arm64-apple-ios17.0", ["phone-key/PhoneKey.swift", "phone-key/InstallationKey.swift", "phone-key/InstallationInput.swift",
-      "watch-status/WatchCounts.swift", "watch-status/WatchBridge.swift", "lock-status/LockStatus.swift", "lock-status/LockBridge.swift",
+      "watch-status/WatchBridge.swift", "lock-status/LockStatus.swift", "lock-status/LockBridge.swift",
       "shortcuts/PendingCount.swift", "shortcuts/ApprovalShortcut.swift", "share/DraftBox.swift", "share/ShareBridge.swift",
       "home-widget/WidgetStore.swift", "home-widget/WidgetBridge.swift"]],
     ["the home screen widget", "iphoneos", "arm64-apple-ios17.0", ["home-widget/WidgetStore.swift", "home-widget/HomeWidget.swift"]],
     ["the lock screen", "iphoneos", "arm64-apple-ios17.0", ["lock-status/LockStatus.swift", "lock-status/LockWidget.swift"]],
     ["the share sheet", "iphoneos", "arm64-apple-ios17.0", ["share/SharePreview.swift", "share/DraftBox.swift", "share/ShareViewController.swift"]],
-    ["the Watch app", "watchos", "arm64-apple-watchos10.0", ["watch-status/WatchCounts.swift", "watch-status/WatchStatusApp.swift", "watch-status/WatchDecision.swift", "watch-status/WatchLink.swift"]],
+    ["the Watch app", "watchos", "arm64-apple-watchos10.0", ["watch-status/WatchStatusApp.swift", "watch-status/WatchDecision.swift", "watch-status/WatchLink.swift"]],
   ])("compiles %s", (_, name, target, sources) => {
     swiftc(["-typecheck", "-sdk", sdk(name).stdout.trim(), "-target", target, ...sources.map(f => join(native, f))]);
   }, 120_000);

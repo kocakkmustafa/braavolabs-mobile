@@ -46,8 +46,8 @@ struct CheckWatchLink {
         let desk = desk()
         precondition(!ok(ask(desk, offer())) && desk.state == .idle)
         var foreign: Data?
-        desk.receive(Data("counts-v2".utf8)) { foreign = $0 }
-        precondition(foreign != nil && !WatchDesk.owns(Data("counts-v2".utf8)))
+        desk.receive(Data("other".utf8)) { foreign = $0 }
+        precondition(foreign != nil && !WatchDesk.owns(Data("other".utf8)))
         precondition(!ok(ask(desk, ["kind": "approve"])))
         for change in [["expiresAtMs": now], ["expiresAtMs": now + 120_001], ["tenant": "KEY:t"], ["phoneDevice": "watch:x"]] as [[String: Any]] {
             precondition(ask(desk, enroll.merging(change) { $1 })["signature"] == nil)
@@ -90,6 +90,9 @@ struct CheckWatchLink {
         // "Approved" is never shown for a review that could not be approved here; an odd status is not known.
         precondition(ok(ask(desk, offer())) && desk.choose(.rejected) != nil && ok(ask(desk, result("APPROVED"))) && desk.state == .unknown)
         precondition(ok(ask(desk, offer(true))) && desk.choose(.approved) != nil && ok(ask(desk, result("APPROVED"))) && desk.state == .approved)
+
+        // Decided elsewhere in the meantime: said as such, never as this Watch's own decision.
+        precondition(ok(ask(desk, offer(true))) && desk.choose(.approved) != nil && ok(ask(desk, result("ALREADY"))) && desk.state == .already)
 
         // The iPhone let go of the review in the moment of the tap: nothing was sent.
         precondition(ok(ask(desk, offer())) && desk.choose(.rejected) != nil)

@@ -18,7 +18,7 @@ State binding only, behind the existing `LOCK_STATUS` OFF flag.
 - The list read is unpaged; the platform may cap it (100 rows, `X-Result-Truncated`). A cut list has no known count:
   nothing is published, and a background read fails closed.
 - Expiry uses the device clock, so a fast clock can understate the count; it never overstates.
-- The same rule for a cut list holds for the Watch and Shortcut numbers (own switches, OFF): above the cap they turn off.
+- The same rule for a cut list holds for the Shortcut number (own switch, OFF): above the cap it turns off.
 - After a decision the count may lag one 15 s poll (pre-existing).
 
 ## Locked phone

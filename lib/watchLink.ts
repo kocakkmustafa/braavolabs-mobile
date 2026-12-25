@@ -5,10 +5,9 @@
 // grant for it, has the Watch sign that grant (lib/watchOneTap.ts) and relays the envelope.
 // The phone's pairing handle, key and signature never travel to the Watch.
 //
-// OFF: WATCH_DECISIONS, WATCH_ONE_TAP and WATCH_STATUS are all needed, and the native target.
+// OFF: WATCH_DECISIONS and WATCH_ONE_TAP are both needed, and the native target.
 import { ApiError, apiFetch, isSnapshotSessionCurrent, OfflineBlockedError, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
-import { WATCH_STATUS } from "./lockStatus";
 import type { PostWatch, ReadReceipt } from "./pairedDecision";
 import { committedWatchDecision, createWatchGrantLedger, WATCH_DECISIONS, type WatchChoice, type WatchGrant } from "./watchDecision";
 import { enrollmentInput, parseEnrolled, parseWatchKey, WATCH_ENROLLMENT_ASK_MS, WATCH_VALID_SEC } from "./watchEnrollment";
@@ -25,7 +24,7 @@ export type WatchBridge = {
   endTap(): void;
 };
 
-export const watchReviews = () => WATCH_STATUS && WATCH_DECISIONS && WATCH_ONE_TAP;
+export const watchReviews = () => WATCH_DECISIONS && WATCH_ONE_TAP;
 
 /** A review longer than this is cut for the Watch and can only be refused there. */
 export const WATCH_TEXT_MAX = 2_000;
@@ -118,7 +117,7 @@ export async function connectWatch(bridge: WatchBridge, owner: AuthSessionSnapsh
 export function watchOffer(id: string, text: string, approvable: boolean) {
   const whole = text.length <= WATCH_TEXT_MAX;
   // Never half a surrogate pair at the cut.
-  const shown = whole ? text : text.slice(0, WATCH_TEXT_MAX).replace(/[\ud800-\udbff]$/, "");
+  const shown = whole ? text : text.slice(0, WATCH_TEXT_MAX - 1).replace(/[\ud800-\udbff]$/, "") + "…";
   return { kind: "offer", round: nextRound(), approvalId: id, text: shown, whole, canApprove: whole && approvable };
 }
 
@@ -177,6 +176,9 @@ export function offerToWatch(link: WatchLink, offer: ReturnType<typeof watchOffe
 const turnedAway = (e: unknown) => e instanceof OfflineBlockedError ||
   (e instanceof ApiError && [400, 401, 403, 426, 429].includes(e.status));
 
+/** The server says so only when the request was decided before this one, so nothing of this tap counts. */
+const already = (e: unknown) => e instanceof ApiError && e.status === 409;
+
 type Job = { ask(input: string): Promise<unknown>; submit(envelope: WatchEnvelope): Promise<unknown> };
 const jobs = new Map<string, Job>();
 const job = (grantId: string) => {
@@ -210,6 +212,7 @@ export function watchDecide(link: WatchLink, args: {
     let sent = false;
     let ended = false;
     let keyGone = false;
+    let decided = false;
     let grantId: string | null = null;
     try {
       if (!handle || !live()) return false;
@@ -245,7 +248,7 @@ export function watchDecide(link: WatchLink, args: {
           watch?.sent(read);
           return keep(await post("decisions", owner, phone, handle, 200, { approvalId: id, envelope }).catch(e => {
             // After the time limit the person was told "not known", and may still look it up.
-            if (!ended && turnedAway(e)) { sent = false; watch?.refused(); }
+            if (!ended && (turnedAway(e) || already(e))) { sent = false; decided = already(e); watch?.refused(); }
             throw e;
           }));
         },
@@ -258,10 +261,10 @@ export function watchDecide(link: WatchLink, args: {
       }
       onReceipt?.(Object.freeze({ decision: choice, decidedAtMs: box.decidedAtMs }));
       return true;
-    } catch { return false; } finally {
+    } catch (e) { decided = !sent && already(e); return false; } finally {
       ended = true;
       if (grantId) jobs.delete(grantId);
-      const status = result?.status === "committed" ? choice : sent ? "UNKNOWN" : "NOT_SENT";
+      const status = result?.status === "committed" ? choice : decided ? "ALREADY" : sent ? "UNKNOWN" : "NOT_SENT";
       try { link.bridge.tell(JSON.stringify({ kind: "result", round, approvalId: id, status }), () => {}); } catch { /* it says "look at the iPhone" by itself */ }
     }
   };
