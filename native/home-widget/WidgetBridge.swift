@@ -14,6 +14,7 @@ final class WidgetBridge: NSObject {
     // One waiting call at most.
     private static var waiter: (([Any]) -> Void)?
     private static var finishPush: (() -> Void)?
+    static var pushLimit: TimeInterval = 20
 
     @objc func waitForWakeV1(_ result: @escaping ([Any]) -> Void) { Self.waiter = result }
 
@@ -30,7 +31,7 @@ final class WidgetBridge: NSObject {
             done(.newData)
         }
         finishPush = { own = true; look() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { others = true; own = true; look() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + pushLimit) { others = true; own = true; look() }
         call([])
         return { _ in DispatchQueue.main.async { others = true; look() } }
     }
@@ -79,7 +80,15 @@ final class WidgetBridge: NSObject {
         guard tasks[ticket] != nil else { return }
         var note = WidgetStore.load()
         note.why = .offline
+        note.offlineAt = Date()
         _ = WidgetStore.save(note)
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetStore.kind)
+    }
+
+    /// The language chosen in the app: a language tag, nothing about the account.
+    @objc func languageV1(_ tag: String) {
+        guard WidgetStore.language != tag else { return }
+        WidgetStore.language = tag
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetStore.kind)
     }
 

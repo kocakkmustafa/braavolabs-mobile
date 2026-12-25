@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 // MOB-11: the real sync and the real row in the notification settings, with the switch on. The network and the native
 // module are synthetic. Not a device test.
 const ui = vi.hoisted(() => ({
-  os: "ios", on: true, module: true, watchers: new Set<(state: string) => void>(), wake: null as null | (() => void),
+  os: "ios", pad: false, language: null as string | null, on: true, module: true, watchers: new Set<(state: string) => void>(), wake: null as null | (() => void),
   shown: null as number | null, why: null as string | null, open: new Set<string>(), kept: new Map<string, string>(),
 }));
 const hold = vi.hoisted(() => ({ storage: Promise.resolve() as Promise<unknown>, go: (() => {}) as (value?: unknown) => void }));
@@ -13,12 +13,13 @@ const bridge = vi.hoisted(() => ({
   publishV1: (ticket: string, pending: number, done: (ok: boolean) => void) => { const ok = ui.open.has(ticket); if (ok) { ui.shown = pending; ui.why = null; } done(ok); },
   offlineV1: (ticket: string) => { if (ui.open.has(ticket)) ui.why = "offline"; },
   endV1: (ticket: string) => { ui.open.delete(ticket); },
+  languageV1: (tag: string) => { ui.language = tag; },
   waitForWakeV1: (run: () => void) => { ui.wake = run; },
   clearV1: (why: string) => { ui.shown = null; ui.why = why; ui.wake = null; ui.open.clear(); },
 }));
 vi.mock("react-native", () => ({
-  View: "View", Text: "Text", Pressable: "Pressable", Animated: {}, I18nManager: { isRTL: false },
-  Platform: { get OS() { return ui.os; } },
+  View: "View", Text: "Text", Pressable: "Pressable", Animated: {}, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
+  Platform: { get OS() { return ui.os; }, get isPad() { return ui.pad; } },
   AppState: { currentState: "active", addEventListener: (_: string, cb: (state: string) => void) => { ui.watchers.add(cb); return { remove: () => ui.watchers.delete(cb) }; } },
   NativeModules: { get BraavoHomeWidget() { return ui.module ? bridge : undefined; } },
   useColorScheme: () => "light",
@@ -35,6 +36,7 @@ vi.mock("../components/Toggle", () => ({ Toggle: "Toggle" }));
 
 import { HomeWidgetRow, HomeWidgetSync } from "../components/HomeWidget";
 import { useHomeWidget } from "./homeWidget";
+import { setLocale } from "./i18n";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
 
@@ -55,7 +57,7 @@ async function mount() {
 }
 
 beforeEach(() => {
-  Object.assign(ui, { os: "ios", on: true, module: true, wake: null, shown: null, why: null });
+  Object.assign(ui, { os: "ios", pad: false, language: null, on: true, module: true, wake: null, shown: null, why: null });
   ui.watchers.clear(); ui.open.clear(); ui.kept.clear();
   waiting = 2; status = 200; asked = [];
   useHomeWidget.setState({ state: "off", set: () => {} });
@@ -68,7 +70,7 @@ beforeEach(() => {
 });
 afterEach(() => { screen?.unmount(); screen = undefined; vi.unstubAllGlobals(); });
 
-it.each([["the switch is off", { on: false }], ["the phone is an Android", { os: "android" }], ["the build has no native part", { module: false }]])(
+it.each([["the switch is off", { on: false }], ["the phone is an Android", { os: "android" }], ["it is an iPad", { pad: true }], ["the build has no native part", { module: false }]])(
   "draws nothing and asks nothing when %s", async (_, change) => {
     ui.kept.set("homeWidgetOwner", JSON.stringify(["ada", "room-ada"]));
     Object.assign(ui, change);
@@ -108,6 +110,42 @@ it("without a connection the number keeps its time and the widget says so", asyn
   [...ui.watchers].forEach(cb => cb("background"));
   await screen!.settle();
   expect([ui.shown, ui.why]).toEqual([2, "offline"]);
+});
+
+it("a sign-in that ran out takes the number away, and its renewal in the open app brings the new one", async () => {
+  await mount();
+  toggle()!.props.onValueChange(true);
+  await screen!.settle();
+  status = 401;
+  ui.wake!();
+  await screen!.settle();
+  expect([ui.shown, ui.why]).toEqual([null, "old"]);
+  status = 200;
+  waiting = 4;
+  useAppStore.setState({ token: "renewed-session" });
+  await screen!.settle();
+  expect(ui.shown).toBe(4);
+});
+
+it("the number goes at the sign-out also when an error screen has replaced the app", async () => {
+  await mount();
+  toggle()!.props.onValueChange(true);
+  await screen!.settle();
+  screen!.unmount();
+  screen = undefined;
+  expect(ui.shown).toBe(2);
+  useAppStore.getState().clearAuth();
+  expect([ui.shown, ui.why]).toEqual([null, "signedOut"]);
+});
+
+it("the widget follows the language of the app", async () => {
+  setLocale("ar", { persist: false });
+  await mount();
+  expect(ui.language).toBe("ar");
+  setLocale("es-419", { persist: false });
+  await screen!.settle();
+  expect(ui.language).toBe("es");
+  setLocale("en", { persist: false });
 });
 
 it("says that it could not be filled and stays off", async () => {

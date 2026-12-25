@@ -3,6 +3,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const name = "BraavoWidget";
 const GROUPS = "com.apple.security.application-groups";
+// Apple's list of declared reasons: defaults shared by the app and its extension through an App Group.
+const DEFAULTS = "NSPrivacyAccessedAPICategoryUserDefaults";
+const SHARED = "1C8F.1";
 const groupId = config => "group." + config.ios.bundleIdentifier + ".widget";
 const source = file => path.join(__dirname, "../native/home-widget", file);
 
@@ -17,6 +20,11 @@ function configure(project, config, ios) {
   fs.writeFileSync(path.join(dir, name + ".entitlements"), `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict><key>${GROUPS}</key>
 <array><string>${groupId(config)}</string></array></dict></plist>`);
+  fs.writeFileSync(path.join(dir, "PrivacyInfo.xcprivacy"), `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>NSPrivacyTracking</key><false/><key>NSPrivacyTrackingDomains</key><array/>
+<key>NSPrivacyCollectedDataTypes</key><array/><key>NSPrivacyAccessedAPITypes</key><array><dict>
+<key>NSPrivacyAccessedAPIType</key><string>${DEFAULTS}</string>
+<key>NSPrivacyAccessedAPITypeReasons</key><array><string>${SHARED}</string></array></dict></array></dict></plist>`);
   const labels = require("../native/home-widget/labels.json");
   const strings = {};
   for (const key of Object.keys(labels.en)) {
@@ -40,9 +48,10 @@ function configure(project, config, ios) {
   const target = project.addTarget(name, "app_extension", name, config.ios.bundleIdentifier + ".widget");
   project.addBuildPhase([name + "/WidgetStore.swift", name + "/HomeWidget.swift"], "PBXSourcesBuildPhase", "Sources", target.uuid);
   const resource = name + "/Localizable.xcstrings";
-  project.addBuildPhase([resource], "PBXResourcesBuildPhase", "Resources", target.uuid);
+  project.addBuildPhase([resource, name + "/PrivacyInfo.xcprivacy"], "PBXResourcesBuildPhase", "Resources", target.uuid);
   for (const ref of Object.values(objects.PBXFileReference)) {
     if (ref.path?.includes(resource)) ref.lastKnownFileType = "text.json.xcstrings";
+    if (ref.path?.includes(name + "/PrivacyInfo.xcprivacy")) ref.lastKnownFileType = "text.xml";
   }
   settings(objects, target.pbxNativeTarget, config);
 }
@@ -87,8 +96,20 @@ function receivePush(contents) {
   return contents.replace(CLASS, () => PUSH);
 }
 
+// Expo writes the app's own privacy file from this part of the config.
+function declareShared(config) {
+  const manifest = config.ios?.privacyManifests ?? {};
+  const types = manifest.NSPrivacyAccessedAPITypes ?? [];
+  const reasons = types.find(t => t.NSPrivacyAccessedAPIType === DEFAULTS)?.NSPrivacyAccessedAPITypeReasons ?? [];
+  return { ...config, ios: { ...config.ios, privacyManifests: { ...manifest, NSPrivacyAccessedAPITypes: [
+    ...types.filter(t => t.NSPrivacyAccessedAPIType !== DEFAULTS),
+    { NSPrivacyAccessedAPIType: DEFAULTS, NSPrivacyAccessedAPITypeReasons: Array.from(new Set([...reasons, SHARED])) },
+  ] } } };
+}
+
 module.exports = (config, options) => {
   if (options?.enabled !== true) return config;
+  config = declareShared(config);
   config = withInfoPlist(config, mod => {
     const modes = mod.modResults.UIBackgroundModes ?? [];
     if (!modes.includes("remote-notification")) mod.modResults.UIBackgroundModes = [...modes, "remote-notification"];

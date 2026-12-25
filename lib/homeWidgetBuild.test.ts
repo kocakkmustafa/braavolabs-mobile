@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { SUPPORTED_LOCALES } from "./localeRegistry";
 
@@ -58,6 +59,17 @@ describe("MOB-11 home screen widget, native target", () => {
     expect(result.modResults.contents).toContain("LockBridge.pushArrived(WidgetBridge.pushArrived(completionHandler))");
   });
 
+  it("declares the shared defaults to Apple only when it is in the build", () => {
+    const reasons = (config: any) => config.ios.privacyManifests.NSPrivacyAccessedAPITypes
+      .filter((t: any) => t.NSPrivacyAccessedAPIType === "NSPrivacyAccessedAPICategoryUserDefaults").map((t: any) => t.NSPrivacyAccessedAPITypeReasons);
+    const others = (config: any) => config.ios.privacyManifests.NSPrivacyAccessedAPITypes.length;
+    expect(reasons(app)).toEqual([["CA92.1"]]);
+    const on = plugin(structuredClone(app), { enabled: true });
+    expect(reasons(on)).toEqual([["CA92.1", "1C8F.1"]]);
+    expect(others(on)).toBe(others(app));
+    expect(reasons(plugin({ name: "x", slug: "x", ios: { bundleIdentifier: "a.b" } }, { enabled: true }))).toEqual([["1C8F.1"]]);
+  });
+
   it("stands beside the lock screen's extension, with its own sources, group and all languages", () => {
     const xcode = require("xcode");
     const dir = mkdtempSync(join(tmpdir(), "home-widget-"));
@@ -86,7 +98,8 @@ describe("MOB-11 home screen widget, native target", () => {
       expect(paths(host)).toEqual(expect.arrayContaining(["LockBridge.swift", "WidgetStore.swift", "WidgetBridge.swift", "WidgetBridge.m"]));
       expect(paths(host)).not.toContain("HomeWidget.swift");
       expect(paths(widget).sort()).toEqual(["HomeWidget.swift", "WidgetStore.swift"]);
-      expect(paths(widget, "PBXResourcesBuildPhase")).toEqual(["Localizable.xcstrings"]);
+      expect(paths(widget, "PBXResourcesBuildPhase")).toEqual(["Localizable.xcstrings", "PrivacyInfo.xcprivacy"]);
+      expect(readFileSync(join(dir, "BraavoWidget", "PrivacyInfo.xcprivacy"), "utf8")).toContain("<string>1C8F.1</string>");
       expect(files(host, "PBXCopyFilesBuildPhase")).toContain(widget.productReference);
       expect(host.dependencies).toHaveLength(2);
       const group = `group.${app.ios.bundleIdentifier}.widget`;
@@ -133,4 +146,25 @@ describe("MOB-11 home screen widget, native target", () => {
       expect(execFileSync(out, { encoding: "utf8" })).toBe("home widget: ok\n");
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }, 60_000);
+
+  it.runIf(swift)("the app's side writes only for an open reading and tells the system the end of a push once (real Swift)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "home-widget-bridge-"));
+    const group = `test.${randomUUID()}`;
+    try {
+      const swiftc = (...args: string[]) => execFileSync("xcrun", ["swiftc", "-parse-as-library", ...args], { stdio: "pipe" });
+      for (const name of ["UIKit", "WidgetKit"]) {
+        swiftc("-emit-library", "-static", "-emit-module", "-module-name", name, `scripts/home-widget-host/${name}.swift`,
+          "-emit-module-path", join(dir, name + ".swiftmodule"), "-o", join(dir, `lib${name}.a`));
+      }
+      writeFileSync(join(dir, "WidgetStore.swift"), readFileSync("native/home-widget/WidgetStore.swift", "utf8").replace("__WIDGET_GROUP__", group));
+      const out = join(dir, "check");
+      swiftc("-I", dir, "-L", dir, "-lUIKit", "-lWidgetKit", join(dir, "WidgetStore.swift"),
+        "native/home-widget/WidgetBridge.swift", "scripts/check-home-widget-bridge.swift", "-o", out);
+      expect(execFileSync(out, { encoding: "utf8" })).toBe("home widget bridge: ok\n");
+    } finally {
+      spawnSync("defaults", ["delete", group]);
+      rmSync(join(homedir(), "Library/Preferences", group + ".plist"), { force: true });
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

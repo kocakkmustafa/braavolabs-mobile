@@ -19,13 +19,9 @@ struct WaitingProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<WaitingEntry>) -> Void) {
         let stored = WidgetStore.load()
         let date = Date.now
-        var entries = [WaitingEntry(date: date, note: stored.shown(at: date))]
-        if let count = entries[0].note.count {
-            // The number goes away by itself, also when the app is not opened again.
-            let end = count.readAt.addingTimeInterval(WidgetCount.shownFor)
-            entries.append(WaitingEntry(date: end, note: stored.shown(at: end)))
-        }
-        completion(Timeline(entries: entries, policy: .never))
+        // The number goes away by itself, also when the app is not opened again.
+        let moments = [date] + stored.changes(after: date)
+        completion(Timeline(entries: moments.map { WaitingEntry(date: $0, note: stored.shown(at: $0)) }, policy: .never))
     }
 }
 
@@ -34,8 +30,9 @@ struct WaitingView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.redactionReasons) private var redacted
+    @Environment(\.locale) private var locale
 
-    private var number: String? { entry.note.count.map { $0.pending.formatted() } }
+    private var number: String? { entry.note.count.map { $0.pending.formatted(.number.locale(locale)) } }
 
     /// The plain words under the number, or instead of it.
     private var words: Text {
@@ -60,12 +57,15 @@ struct WaitingView: View {
         return Text(verbatim: number + ", ") + words
     }
 
-    private var figure: some View {
-        Text(verbatim: number ?? "—")
-            .font(.system(.largeTitle, design: .rounded).weight(.semibold))
-            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-            .privacySensitive()
-            .widgetAccentable()
+    // Without a number its room belongs to the words that say why.
+    @ViewBuilder private var figure: some View {
+        if let number {
+            Text(verbatim: number)
+                .font(.system(.largeTitle, design: .rounded).weight(.semibold))
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                .privacySensitive()
+                .widgetAccentable()
+        }
     }
     private var title: some View {
         HStack(spacing: 6) {
@@ -76,10 +76,10 @@ struct WaitingView: View {
     }
     private var explanation: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Waiting").font(.footnote.weight(.medium)).lineLimit(2)
-            words.font(.caption).foregroundStyle(.secondary).lineLimit(family == .systemMedium ? 4 : 3)
+            if number != nil || !size.isAccessibilitySize { Text("Waiting").font(.footnote.weight(.medium)).lineLimit(2) }
+            words.font(.caption).foregroundStyle(.secondary).lineLimit(number == nil ? nil : family == .systemMedium ? 4 : 3)
         }
-        .minimumScaleFactor(0.6)
+        .minimumScaleFactor(0.5)
     }
 
     var body: some View {
@@ -97,15 +97,31 @@ struct WaitingView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Waiting"))
         .accessibilityValue(spoken)
+        // A widget cannot grow or scroll: beyond this size the words would be cut off.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .containerBackground(.background, for: .widget)
         .widgetURL(URL(string: "braavolabs://approvals"))
+    }
+}
+
+/// The widget speaks the language chosen in the app. Its name in the gallery follows the phone.
+struct SpokenWaitingView: View {
+    let entry: WaitingEntry
+    @Environment(\.locale) private var phone
+    @Environment(\.layoutDirection) private var direction
+
+    var body: some View {
+        let locale = WidgetStore.language.map(Locale.init(identifier:))
+        WaitingView(entry: entry)
+            .environment(\.locale, locale ?? phone)
+            .environment(\.layoutDirection, locale.map { $0.language.characterDirection == .rightToLeft ? .rightToLeft : .leftToRight } ?? direction)
     }
 }
 
 @main
 struct HomeWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: WidgetStore.kind, provider: WaitingProvider()) { WaitingView(entry: $0) }
+        StaticConfiguration(kind: WidgetStore.kind, provider: WaitingProvider()) { SpokenWaitingView(entry: $0) }
             .configurationDisplayName("Waiting")
             .description("About")
             .supportedFamilies([.systemSmall, .systemMedium])

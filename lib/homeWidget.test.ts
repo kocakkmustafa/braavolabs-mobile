@@ -31,6 +31,7 @@ function fixture(stored: string | null = null) {
     endV1: vi.fn((ticket: string) => { state.open.delete(ticket); }),
     waitForWakeV1: vi.fn((result: () => void) => { push = result; }),
     offlineV1: vi.fn((ticket: string) => { if (state.open.has(ticket)) state.why = "offline"; }),
+    languageV1: vi.fn(),
     clearV1: vi.fn((why: string) => { state.shown = null; state.why = why; state.open.clear(); push = undefined; }),
   };
   const storage = {
@@ -226,6 +227,34 @@ describe("MOB-11 home screen widget", () => {
     expect(wake()).toBe(true);
     await flush();
     expect(state.shown).toBe(3);
+  });
+
+  it("a change of the account takes the number away at once, also while nothing is drawn", async () => {
+    const { widget, state, bridge, seen, wake } = fixture("ada");
+    await widget.start();
+    await flush();
+    // The error screen stands in the place of the app: the reading stops, the number stays with its time.
+    widget.stop();
+    widget.check();
+    expect(state.shown).toBe(3);
+    state.owner = null;
+    widget.check();
+    expect([state.shown, state.why, seen.at(-1), wake()]).toEqual([null, "signedOut", "off", false]);
+    const clears = bridge.clearV1.mock.calls.length;
+    widget.check();
+    expect(bridge.clearV1).toHaveBeenCalledTimes(clears);
+  });
+
+  it("a choice that cannot be removed does not turn the widget on again at the next start", async () => {
+    const { widget, state, storage, kept, seen } = fixture("ada");
+    await widget.start();
+    await flush();
+    storage.removeItem.mockRejectedValue(new Error("synthetic"));
+    await widget.set(false);
+    expect(kept.value).toBe("");
+    await widget.start();
+    await flush();
+    expect([state.shown, seen.at(-1)]).toEqual([null, "off"]);
   });
 
   it("a refusal or a lost connection that comes after the sign-out changes nothing", async () => {

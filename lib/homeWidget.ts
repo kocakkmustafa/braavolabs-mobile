@@ -15,6 +15,8 @@ export type WidgetBridge = {
   waitForWakeV1(result: () => void): void;
   /** The reading had no connection: the number stays with its time, and the widget says so. */
   offlineV1(ticket: string): void;
+  /** The language the widget speaks. */
+  languageV1(tag: string): void;
   /** Takes the number away, ends every reading and forgets the waiting call. Only the word why stays. */
   clearV1(why: WidgetWhy): void;
 };
@@ -75,7 +77,8 @@ export function createHomeWidget({ bridge, storage, owner, away, read, notify }:
   }
   function forget() {
     halt();
-    return write(() => storage.removeItem(KEY)).catch(() => {});
+    // A removal that fails must not turn the widget on again at the next start.
+    return write(() => storage.removeItem(KEY).catch(() => storage.setItem(KEY, ""))).catch(() => {});
   }
   const holds = (version: number) => version === revision && holder !== null && holder === owner();
 
@@ -164,6 +167,13 @@ export function createHomeWidget({ bridge, storage, owner, away, read, notify }:
       else { await forget(); notify("failed"); }
     },
     refresh,
+    /** At every change of the store, also while no screen is drawn: the number of an account that is gone goes at once. */
+    check() {
+      if (seen === null || seen === owner()) return;
+      seen = null;
+      halt();
+      notify("off");
+    },
     stop: pause,
   };
 }
