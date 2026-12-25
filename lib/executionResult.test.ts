@@ -485,6 +485,7 @@ describe("approval screen flow: leaving and coming back", () => {
     const w = await lost(() => Response.json({}, { status }), down);
     expect(seenBy(w)).toEqual(["none"]);
     expect(visit(w).first.state).toBe("none");
+    expect((await w.sent).say).toBe("approvals.waiting.notRecorded"); // it left the phone: not "nothing was sent"
   });
   describe.each([["RUN_BUDGET_NO_ROOM", "approvals.waiting.noRoom"], ["RUN_BUDGET_UNREADABLE", "approvals.waiting.unreadable"]])("a signed yes answered with %s", (code, say) => {
     async function heldBack() {
@@ -628,6 +629,25 @@ describe("approval screen flow: leaving and coming back", () => {
     await lookUpDecision(pairedId, done.account, done.session, read);
     expect(read).not.toHaveBeenCalled();
     expect(visit(done).first.state).toBe("done");
+  });
+  it.each([["not recorded yet, it arrives before the next one", true], ["never sent from here", false]])("the receipt names the other answer (%s): it is told only when this phone sent it", async (_name, sentBefore) => {
+    forgetAllDecisions();
+    const { fields } = await grant();
+    const session = { ...phone(), confirmDecision: async () => "A".repeat(86) }, account = { ...owner };
+    let recorded = false;
+    send.mockReset().mockImplementation(async input => String(input).endsWith("/paired/receipt") && recorded
+      ? Response.json({ ...receipts.approved, decidedAtMs: Date.now() }) : Response.json({}, { status: 404 }));
+    const tap = (choice: "APPROVED" | "REJECTED") => submitDecision({ id: pairedId, owner: account, phone: session, choice, visible: () => true, here: () => true,
+      review: { execution: null, decide: (c, visible, onReceipt, watch) => submitReview(pairedId, c, account, session, visible, async () => fields, onReceipt, watch) } });
+    if (sentBefore) {
+      await tap("APPROVED");
+      await lookUpDecision(pairedId, account, session, async () => true);
+      expect(visit({ account, session }).first.state).toBe("none");
+    }
+    recorded = true;
+    expect(await tap("REJECTED")).toMatchObject({ ok: false, known: true });
+    await lookUpDecision(pairedId, account, session, async () => false);
+    expect(visit({ account, session }).first).toMatchObject(sentBefore ? { state: "done", choice: "APPROVED" } : { state: "unknown", choice: "REJECTED" });
   });
   it("looks up with the token of now, and another account cannot look", async () => {
     const w = await lost(down, down);

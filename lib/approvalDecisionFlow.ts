@@ -27,9 +27,12 @@ export type DecisionView =
 
 type Entry = {
   approvalId: string; who: Who; phone: PhoneLike; choice: Choice; effect: BoundEffect | null;
-  view: DecisionView; read: ReadReceipt | null; listeners: Set<(view: DecisionView) => void>;
+  earlier?: Choice; view: DecisionView; read: ReadReceipt | null; listeners: Set<(view: DecisionView) => void>;
 };
 const records = new Map<string, Entry>();
+// An answer that was not recorded when the server was asked can still arrive after it: which one it was, so that its
+// receipt is known when it stands and the next answer was refused for it.
+const lost = new Map<string, Readonly<{ who: Who; phone: PhoneLike; choice: Choice }>>();
 const NONE: DecisionView = Object.freeze({ state: "none" });
 /** After a tap from which nothing was sent. */
 export const NOT_SENT = "approvals.waiting.notSent";
@@ -66,6 +69,8 @@ function begin(approvalId: string, choice: Choice, effect: BoundEffect | null, o
   const old = records.get(approvalId);
   if (old) drop(old);
   const record: Entry = { approvalId, who: whoOf(owner), phone, choice, effect, view: NONE, read: null, listeners: new Set() };
+  const before = lost.get(approvalId);
+  if (before && before.phone === phone && before.choice !== choice && sameWho(before.who, record.who)) record.earlier = before.choice;
   records.set(approvalId, record);
   // The end of the phone session (sign-out, unpairing) removes the record itself.
   phone.signal.addEventListener("abort", () => drop(record), { once: true });
@@ -100,12 +105,14 @@ export async function lookUpDecision(approvalId: string, owner: AuthSessionSnaps
   if (!record?.read || record.view.state !== "unknown" || record.view.looking) return;
   const { choice, effect } = record;
   tell(record, Object.freeze({ state: "unknown", choice, looking: true }));
-  const signed = await record.read(owner).catch(() => null);
+  const signed = await record.read(owner, record.earlier).catch(() => null);
   if (!signed && await stillOpen?.().catch(() => false)) {
-    if (records.get(approvalId) === record) drop(record, Object.freeze({ state: "none", say: NOT_RECORDED }));
+    if (records.get(approvalId) !== record) return;
+    lost.set(approvalId, Object.freeze({ who: record.who, phone: record.phone, choice }));
+    drop(record, Object.freeze({ state: "none", say: NOT_RECORDED }));
     return;
   }
-  tell(record, Object.freeze(signed ? { state: "done", choice, effect, signed } : { state: "unknown", choice, looking: false }));
+  tell(record, Object.freeze(signed ? { state: "done", choice: signed.decision, effect, signed } : { state: "unknown", choice, looking: false }));
 }
 
 type Reviewed = Readonly<{
@@ -145,5 +152,6 @@ export async function submitDecision(args: {
 }
 
 export function forgetAllDecisions(): void {
+  lost.clear();
   for (const record of [...records.values()]) drop(record);
 }
