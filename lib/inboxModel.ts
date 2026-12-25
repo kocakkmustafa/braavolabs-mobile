@@ -73,7 +73,8 @@ export function hiddenFields(a: Pick<Approval, "details" | "artifact">): { names
 const cutBehind = (value: unknown, length: number) => typeof value === "string" && value.length > length && value.endsWith("…");
 /** Nobody approves content of which only the beginning is here. An older server only ends it with a sign, behind a fixed length.
  * The same rule as on the web (platform `packages/ui/lib/approvalReading.ts`). */
-export function contentCut(a: Pick<Approval, "artifact" | "additionalText" | "type" | "details" | "descriptionCut" | "outsideAsk">): boolean {
+export function contentCut(a: Pick<Approval, "artifact" | "additionalText" | "type" | "details" | "descriptionCut" | "outsideAsk" | "onlyNo">): boolean {
+  if (a.onlyNo) return true;
   const { artifact, additionalText } = a;
   // The question itself is longer than what the server sends.
   if (a.descriptionCut) return true;
@@ -170,6 +171,14 @@ export interface Approval {
   descriptionCut?: boolean;
   /** Only OUTSIDE_ASK: who asks and what. Read with `outsideAsk`. */
   outsideAsk?: unknown;
+  /** OTO-02: waits until a person decides. Absent on every other card and from an older server. */
+  openEnded?: boolean;
+  /** The value of a waiting card; goes back unchanged when it is opened for a yes. */
+  shown?: string;
+  /** Why the server closed the card itself. Read with `goneKey`. */
+  gone?: string;
+  /** Ours (approvalOpen.ts): why only a no is possible. Gone as soon as the list is read again. */
+  onlyNo?: string;
 }
 export interface InboxApprovalGroup { runId: string; runTitle: string | null; approvals: Approval[] }
 export interface InboxApprovalGroupsPage { groups: InboxApprovalGroup[]; nextCursor: string | null }

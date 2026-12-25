@@ -7,6 +7,8 @@ import { useSyncExternalStore } from "react";
  */
 export type DecisionPhase =
   | { k: "idle" } | { k: "sending" } | { k: "checking" } | { k: "need_reason" } | { k: "unverified" }
+  /** Nothing was sent and it is still open (OTO-02): `say` is the sentence, `onlyNo` that no yes is possible. */
+  | { k: "look"; say: string; onlyNo: boolean }
   | { k: "done"; r: "approved" | "rejected" | "expired" | "refused" | "uncertain" };
 
 const IDLE: DecisionPhase = { k: "idle" };

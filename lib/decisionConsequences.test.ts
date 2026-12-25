@@ -154,6 +154,7 @@ describe("ApprovalCard gate (real source)", () => {
       ...base, useState: (i: any) => [typeof i === "function" ? i() : i, () => {}], useRef: (i: any) => ({ current: i }), useEffect: () => {},
       Platform: { OS: "ios" }, AccessibilityInfo: {}, DECISION_QUEUE_V2: v2, NO_EXPIRY: { kind: "none" },
       approvalExpiry: () => ({ kind: "none" }), expiryAnnouncement: () => null, expiryLabel: () => null, expiryStage: () => "none",
+      waitingLines: () => null, waitingDate: {}, formatDate: () => "", goneKey: () => null, blockedKey: () => "",
       refreshExpiry: (e: unknown) => e, approvalActionLabel: () => "", answerCounter: () => null, ANSWER_MAX_CHARS: 4000,
       approvalAmount: () => null, normalizeApprovalDetails: () => ({}), contentCut, isOutside, takenBack, asText: String, smallCurrency: String, timeAgo: () => "", radii: {},
       TextInput: "TextInput", Pressable: "Pressable", Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock", ConsequencesBlock: "ConsequencesBlock",

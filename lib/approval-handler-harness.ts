@@ -65,6 +65,8 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
   };
   const api: any = {
     decideApproval: async (...args: any[]) => { h.calls.push(["post", ...args]); if (h.decideApi) return h.decideApi(...args); if (h.reject) throw h.reject; return await (h.pending ?? h.response); },
+    // An older server has no such way; `h.open` stands for one that has.
+    openApproval: async (...args: any[]) => { h.calls.push(["open", ...args]); if (h.open) return h.open(...args); throw new h.ApiError(404, "Not found"); },
     listApprovals: async () => approvalRows(),
     inboxApprovalGroups: async () => ({ groups: [{ runId: h.row.runId, runTitle: "Synthetic run", approvals: approvalRows() }], nextCursor: h.nextCursor ?? null }),
     inboxRuns: async (...args: any[]) => { h.calls.push(["runs", args[1], args[2] ?? null]); return { runs: [], nextCursor: null }; },
@@ -122,7 +124,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       // Build constant of BRA-241 (lib/decisionQueueConfig.ts): the test switches it per run with h.decisionQueueV2.
       if (name.endsWith("/decisionQueueConfig")) return { get ARTIFACT_PREVIEW() { return h.artifactPreview === true; }, get INBOX_OBSERVATIONS() { return h.observations === true; }, get DECISION_QUEUE_V2() { return h.decisionQueueV2 === true; } };
       // These are production decision modules, deliberately NOT mocked.
-      if (/\/(approvalDecision|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|lockPending|pipelines|scheduleDisclosure|timeAgo|workspaceEmptyState|useDisclosureLink|exactText|outsideAsk|visibleText|draftPresentation)$/.test(name)) {
+      if (/\/(approvalDecision|approvalOpen|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|lockPending|pipelines|scheduleDisclosure|timeAgo|workspaceEmptyState|useDisclosureLink|exactText|outsideAsk|visibleText|draftPresentation)$/.test(name)) {
         const absolute = resolve(dirname(path), name + ".ts");
         if (!existsSync(absolute)) throw new Error("Missing production helper: " + absolute);
         const production = load(absolute);

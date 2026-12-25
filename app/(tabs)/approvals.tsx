@@ -55,7 +55,8 @@ import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
-import { useT, errorMessage } from "../../lib/i18n";
+import { formatDate, useT, errorMessage } from "../../lib/i18n";
+import { blockedKey, goneKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
 import { ExternalAutomationPanel } from "../../components/ExternalAutomationPanel";
 
@@ -193,7 +194,7 @@ export default function ApprovalsScreen() {
     groupsSeq.current++;
     setGroups({ status: "loading" });
   }, []);
-  const { prepareDecision, reconcile, pendingOnly } = useTabApprovalDecision(tab === "needs_approval" ? allPending : [], {
+  const { prepareDecision, reconcile, pendingOnly, look } = useTabApprovalDecision(tab === "needs_approval" ? allPending : [], {
     onBusy: (id, active) => setBusy(previous => active ? { id, generation: sessionGeneration } : previous?.id === id ? null : previous),
     onBackground,
     onSettled: (id, expired) => {
@@ -202,6 +203,16 @@ export default function ApprovalsScreen() {
         : removeApproval(p.data, id) } : p));
     },
     onCommit: () => { void loadRuns(tab, null); },
+    onLook: (card, closed, text) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      if (closed) {
+        Alert.alert(t("tab.approvals"), text);
+        void loadGroups(null, true);
+        void loadRuns(tab, null);
+        return;
+      }
+      setGroups((p) => (p.status === "ready" ? { ...p, data: p.data.map(g => ({ ...g, approvals: g.approvals.map(a => a.id === card.id ? card : a) })) } : p));
+    },
     onSuccess: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); },
     onBlocked: (reason) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -484,6 +495,7 @@ export default function ApprovalsScreen() {
                         <ApprovalCard
                           key={a.id}
                           approval={a}
+                          look={look?.id === a.id ? t(look.key) : null}
                           kind={approvalCardKind(a)}
                           expiry={expiry}
                           showActions
@@ -697,8 +709,11 @@ function ApprovalCard({
   onExternalSettled,
   externalView = null,
   expiry = NO_EXPIRY,
+  look = null,
 }: {
   approval: Approval;
+  /** Why the last yes was not sent, and what to do. */
+  look?: string | null;
   kind: ApprovalCardKind;
   showActions: boolean;
   disabled: boolean;
@@ -814,7 +829,7 @@ function ApprovalCard({
             lineHeight: 17,
           }}
         >
-          {timeAgo(approval.createdAt)}
+          {(showActions ? waitingLines(approval, (at) => formatDate(at, waitingDate), t) : null)?.join("\n") ?? timeAgo(approval.createdAt)}
         </Text>
 
         {/* BRA-241 PR-2 (DECISION_QUEUE_V2): when it is rejected automatically, or that it already was. */}
@@ -1018,6 +1033,7 @@ function ApprovalCard({
           </View>
         )}
 
+        {showActions && !expired && look ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium", marginBottom: 8 }}>{look}</Text> : null}
         {/* UNKNOWN TYPE — nothing to decide here: only open the run. */}
         {/* EXPIRED (flag on): no decision or answer is offered; the run can still be opened. */}
         {showActions && (kind === "open" || expired) && (
@@ -1028,13 +1044,15 @@ function ApprovalCard({
 
         {/* MOB-14 (flag OFF): RETRY/STOP of one n8n execution, own decision path. */}
         {showActions && !expired && externalView ? (
-          <ExternalAutomationPanel view={externalView} onSettled={() => onExternalSettled?.()} />
+          <ExternalAutomationPanel view={externalView} card={approval} onSettled={() => onExternalSettled?.()} />
         ) : null}
 
         {/* ACTIONS — Approve is the single primary button; Deny is secondary. */}
         {showActions && kind === "decide" && !expired && !externalView && (
           <View style={{ gap: 8 }}>
-          {contentCut(approval) && !outside ? (
+          {approval.onlyNo ? (
+            <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t(blockedKey(approval.onlyNo))}</Text>
+          ) : contentCut(approval) && !outside ? (
             <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t(approval.artifact?.changed ? "approvals.artifactChanged" : "approvals.artifactCut")}</Text>
           ) : null}
           <View style={{ flexDirection: "row", gap: 8 }}>
@@ -1069,10 +1087,10 @@ function ApprovalCard({
               style={{
                 fontSize: 12.5,
                 fontFamily: "Inter_600SemiBold",
-                color: approval.status === "APPROVED" || takenBack(approval) ? colors.text3 : colors.errorTone,
+                color: approval.status === "APPROVED" || takenBack(approval) || goneKey(approval) ? colors.text3 : colors.errorTone,
               }}
             >
-              {approval.status === "EXPIRED" ? t("approvals.expired") : approval.status === "APPROVED" ? `✓ ${t("approvals.approved")}` : takenBack(approval) ? t("approvals.outside.takenBack") : `■ ${t("approvals.rejected")}`}
+              {approval.status === "EXPIRED" ? t("approvals.expired") : approval.status === "APPROVED" ? `✓ ${t("approvals.approved")}` : takenBack(approval) ? t("approvals.outside.takenBack") : goneKey(approval) ? t(goneKey(approval)!) : `■ ${t("approvals.rejected")}`}
             </Text>
           </View>
         )}

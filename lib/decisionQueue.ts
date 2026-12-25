@@ -56,8 +56,10 @@ export type ApprovalExpiry = { kind: "none" } | { kind: "active"; expiresAt: str
  * nothing is shown (the server's auto-reject still applies). Status EXPIRED is "server-expired"; a past
  * `expiresAt` alone is only "clock-expired" (a warning, never a reason to hide the decision buttons).
  */
-export function approvalExpiry(a: { status?: string | null; expiresAt?: string | null }, now: number): ApprovalExpiry {
+export function approvalExpiry(a: { status?: string | null; expiresAt?: string | null; openEnded?: boolean }, now: number): ApprovalExpiry {
   if (a.status === "EXPIRED") return { kind: "server-expired" };
+  // OTO-02: it waits until a person decides. The end a program set itself is said by `waitingLines`, without a countdown.
+  if (a.openEnded === true) return { kind: "none" };
   const raw = a.expiresAt;
   if (typeof raw !== "string" || raw.length === 0) return { kind: "none" };
   const at = Date.parse(raw);
@@ -205,7 +207,7 @@ export function homeExpiryKey(f: HomeExpiryFlags): "approvals.expired" | "approv
  * they never take a slot from a live card). At most `limit`. Only server-EXPIRED counts as expired: the
  * device clock does not close a decision, the server has the last word (409).
  */
-export function homeApprovalCards<T extends { type?: string | null; status?: string | null; expiresAt?: string | null }>(
+export function homeApprovalCards<T extends { type?: string | null; status?: string | null; expiresAt?: string | null; openEnded?: boolean }>(
   approvals: readonly T[],
   now: number,
   limit = 3,

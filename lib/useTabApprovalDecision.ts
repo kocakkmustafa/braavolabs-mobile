@@ -2,10 +2,12 @@ import { contentCut, normalizeApprovalDetails } from "./inboxModel";
 import { t } from "./i18n";
 import { AppState, Platform } from "react-native";
 import { DECISION_QUEUE_V2 } from "./decisionQueueConfig";
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useNavigation } from "expo-router";
 import { api, type Approval } from "./api";
 import type { ApprovalDecision } from "./approvalDecision";
+import { decideCard } from "./approvalOpen";
+import { announceCommand } from "./announceCommand";
 import { approvalCardKind } from "./decisionQueue";
 import { withOfflineFallback } from "./offlineFallback";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
@@ -55,7 +57,13 @@ export async function verifyOwner() {
 }
 
 /** Bind the native confirmation to the exact pending card the operator saw. */
-export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeedback & { onBackground: () => void }) {
+export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeedback & {
+  onBackground: () => void;
+  /** Nothing was sent: this is the card now. `closed`: the server took it away, and `text` says why. */
+  onLook: (card: Approval, closed: boolean, text: string) => void;
+}) {
+  /** What to do with a card whose yes was not sent. Said on the card, until the next decision on it. */
+  const [look, setLook] = useState<{ id: string; key: string } | null>(null);
   const navigation = useNavigation();
   const generation = useAppStore(s => s.sessionGeneration);
   const visit = useRef(0);
@@ -119,17 +127,40 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
     scopeKey: generation,
     captureSession: getAuthSessionSnapshot,
     isSessionCurrent: owner => !!owner.token && isAuthSessionCurrent(owner),
-    request: (id, decision, note, eligible) => withOfflineFallback(async opts => {
-      const card = cards.find(row => row.id === id);
-      if (!card || !eligible()) throw new Error("Approval no longer available");
-      const gated = decision === "APPROVED" && note === undefined && needsVerification(card);
-      if (gated && (!await verifyOwner() || AppState.currentState !== "active")) {
-        throw new Error(t("approvals.decideFailed"));
+    request: async (id, decision, note, eligible) => {
+      setLook(null);
+      const answer = await withOfflineFallback(async opts => {
+        const card = cards.find(row => row.id === id);
+        if (!card || !eligible()) throw new Error("Approval no longer available");
+        const signedIn = () => {
+          const { token } = getAuthSessionSnapshot();
+          if (!token || !eligible()) throw new Error("Approval no longer available");
+          return token;
+        };
+        // An answer (`note`) is never opened first; `decideCard` opens only a yes, before the person proves who they are.
+        return decideCard<Approval, unknown>(card, decision, (cardId, shown) => api.openApproval(signedIn(), cardId, shown, { ...opts, canReplayAfterRefresh: eligible }),
+          async (now, window) => {
+            signedIn();
+            const gated = decision === "APPROVED" && note === undefined && needsVerification(now);
+            if (gated && (!await verifyOwner() || AppState.currentState !== "active")) {
+              throw new Error(t("approvals.decideFailed"));
+            }
+            return api.decideApproval(signedIn(), id, decision, note, { ...opts, ...(window ? { window } : {}), canReplayAfterRefresh: () => !gated && eligible() });
+          });
+      });
+      if (!answer.ran) return answer;
+      const outcome = answer.result;
+      if (outcome.kind === "sent") return { ran: true, result: outcome.result };
+      if (eligible()) {
+        const text = t(outcome.say);
+        if (!outcome.closed) {
+          if (!outcome.card.onlyNo) setLook({ id, key: outcome.say });
+          announceCommand(text);
+        }
+        feedback.onLook(outcome.card, outcome.closed, text);
       }
-      const { token } = getAuthSessionSnapshot();
-      if (!token || !eligible()) throw new Error("Approval no longer available");
-      return api.decideApproval(token, id, decision, note, { ...opts, canReplayAfterRefresh: () => !gated && eligible() });
-    }),
+      return { ran: false };
+    },
   });
 
   const prepareDecision = (id: string, decision: ApprovalDecision, note?: string) => {
@@ -147,5 +178,5 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
       (note === undefined || (!!consent && useAppStore.getState().aiConsentAt === consent));
     return () => submit(id, decision, note, eligible);
   };
-  return { prepareDecision, reconcile, pendingOnly };
+  return { prepareDecision, reconcile, pendingOnly, look };
 }

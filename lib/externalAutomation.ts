@@ -16,6 +16,7 @@
  *    ourselves. Even a recorded APPROVED does not prove the provider executed.
  */
 import { decideFailureKind } from "./decisionQueue";
+import { stillOpen } from "./approvalOpen";
 import { api, apiFetch } from "./api";
 import { parseControls, type Controls } from "./externalControl";
 
@@ -75,7 +76,7 @@ export function checkReason(text: string): ReasonCheck {
   return reason.length > REASON_MAX ? { ok: false, why: "too_long" } : { ok: true, reason };
 }
 
-export type DecisionBody = { decision: "APPROVED" | "REJECTED"; controlReview?: ControlReview; reason?: string };
+export type DecisionBody = { decision: "APPROVED" | "REJECTED"; controlReview?: ControlReview; reason?: string; window?: string };
 /** null = refused locally (STOP approve without a usable reason). */
 export function buildDecisionBody(view: ExternalControlView, decision: "APPROVED" | "REJECTED", reasonText: string): DecisionBody | null {
   const checked = checkReason(reasonText);
@@ -100,6 +101,7 @@ export async function sendDecision(post: () => Promise<unknown>, expected: "APPR
     return isObj(res) && res.success === true && res.decision === expected
       ? { state: "recorded", decision: expected } : { state: "uncertain" };
   } catch (e) {
+    if (stillOpen(e)) throw e; // OTO-02: nothing was sent, the card stays
     const s = status(e);
     // 401/409: the state may have changed under us (another admin, expired session): re-read, never claim "not run".
     if (s !== null && s >= 400 && s < 500 && s !== 401 && s !== 408 && s !== 409 && s !== 429) return { state: "refused", status: s };

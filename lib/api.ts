@@ -18,6 +18,7 @@ import { SHOWS } from "./computerReview";
 import { getLocale, t } from "./i18n";
 import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
 import { parseApprovalDecision } from "./approvalDecision";
+import { parseOpened } from "./approvalOpen";
 import type { RunStatus } from "./runStatus";
 import {
   parseApprovalGroupsPage, parseApprovalsFlat, parseReceipt, parseRunsPage,
@@ -1136,7 +1137,7 @@ export interface RunDetail {
   createdAt?: string;
   completedAt?: string | null;
   steps?: RunStepDetail[];
-  approvals?: Array<{ id: string; type?: string; status: string; description?: string; descriptionCut?: boolean; metadata?: { question?: unknown; closedBy?: string } }>;
+  approvals?: Array<{ id: string; type?: string; status: string; description?: string; descriptionCut?: boolean; metadata?: { question?: unknown; closedBy?: string }; createdAt?: string; openEnded?: boolean; gone?: string }>;
   pipeline?: { id?: string; name?: string; company?: { name?: string } };
 }
 /** Pre-run cost estimate (GET /pipelines/:id/cost-estimate). Always a range
@@ -1595,15 +1596,22 @@ export const api = {
     id: string,
     decision: "APPROVED" | "REJECTED",
     note?: string,
-    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean },
+    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean; window?: string },
   ) =>
     apiFetch<unknown>(`/approvals/${id}/decide`, {
       method: "POST",
-      body: JSON.stringify({ decision, note }),
+      body: JSON.stringify({ decision, note, window: opts?.window }),
       token,
       forceCloud: opts?.forceCloud,
       canReplayAfterRefresh: opts?.canReplayAfterRefresh,
     }).then((result) => parseApprovalDecision(result, decision)),
+
+  /** OTO-02: the card as it is now, and a short window for a yes to exactly that. Decides nothing. 404: the server has no such way for it. */
+  openApproval: (token: string, id: string, shown?: string, opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean }) =>
+    apiFetch<unknown>(`/approvals/${encodeURIComponent(id)}/open`, {
+      method: "POST", body: JSON.stringify({ shown }), token, cache: "no-store",
+      forceCloud: opts?.forceCloud, canReplayAfterRefresh: opts?.canReplayAfterRefresh,
+    }).then((raw) => parseOpened(raw, id)),
 
   // Drafts
   listDrafts: (token: string, companyId: string) =>

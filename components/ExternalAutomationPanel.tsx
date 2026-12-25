@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Platform, Text, TextInput, View } from "react-native";
+import { Alert, Platform, Text, TextInput, View } from "react-native";
 import { useNavigation, usePathname, useRouter } from "expo-router";
 import { useApprovalPhone } from "./ApprovalPhone";
 import { Button } from "./Button";
@@ -13,17 +13,19 @@ import { verifyOwner } from "../lib/useTabApprovalDecision";
 import { t } from "../lib/i18n";
 import { useKeptText } from "../lib/useKeptText";
 import { externalCopy } from "../lib/externalAutomationCopy";
+import { blockedKey, decideCard, type OpenableCard } from "../lib/approvalOpen";
+import { api, type Approval } from "../lib/api";
 import { bindApprovalTap } from "../lib/approvalTarget";
 import { askPhoneControl, canSignControl } from "../lib/phoneControl";
 import {
-  UNKNOWN_HEALTH, buildDecisionBody, fetchHealth, postExternalDecision, readApprovalStatus, resolveUncertain, sendDecision,
+  UNKNOWN_HEALTH, buildDecisionBody, externalControlView, fetchHealth, postExternalDecision, readApprovalStatus, resolveUncertain, sendDecision,
   type ExternalControlView, type HealthView, type Resolved,
 } from "../lib/externalAutomation";
 
 const ACTION_COPY = { PAUSE: "pause", RESUME: "resume", RETRY: "retry", STOP: "stop" } as const;
 
 /** MOB-14 (flag-gated by the caller): health of the connection plus the decision of one pinned control. */
-export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalControlView; onSettled: () => void }) {
+export function ExternalAutomationPanel({ view, card, onSettled }: { view: ExternalControlView; card: Approval; onSettled: () => void }) {
   const { colors } = useTheme();
   const [health, setHealth] = useState<HealthView>(UNKNOWN_HEALTH);
   const owner = useRef(getAuthSessionSnapshot());
@@ -40,12 +42,14 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
   const [signing, setSigning] = useState<"no" | "asking" | "unavailable">("no");
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // What was said about a yes that was not sent belongs to this visit; next time the control is read and opened again.
+  useEffect(() => navigation.addListener("blur", () => { if (readDecision(key).k === "look") writeDecision(key, { k: "idle" }); }), [navigation, key]);
   const settled = useRef(onSettled);
   settled.current = onSettled;
   const setPhase = (next: DecisionPhase) => {
     writeDecision(key, next);
     // Android reads the live regions below.
-    const line = next.k === "need_reason" ? externalCopy("reasonNeeded") : next.k === "unverified" ? t("approvals.decideFailed")
+    const line = next.k === "need_reason" ? externalCopy("reasonNeeded") : next.k === "unverified" ? t("approvals.decideFailed") : next.k === "look" ? t(next.say)
       : next.k === "done" ? externalCopy(next.r) : null;
     if (line && Platform.OS === "ios" && isAuthSessionCurrent(owner.current)) announceCommand(line);
   };
@@ -87,17 +91,36 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
 
   const submit = async (decision: "APPROVED" | "REJECTED") => {
     if (busy()) return;
-    const body = buildDecisionBody(view, decision, reason);
-    if (!body) { setPhase({ k: "need_reason" }); return; }
+    if (!buildDecisionBody(view, decision, reason)) { setPhase({ k: "need_reason" }); return; }
     const snap = getAuthSessionSnapshot();
     if (!snap.token || snap.generation !== owner.current.generation) return;
     setPhase({ k: "sending" });
     let sent = false;
     try {
-      if (decision === "APPROVED" && !(await verifyOwner())) { setPhase({ k: "unverified" }); return; }
-      if (getAuthSessionSnapshot().generation !== owner.current.generation) return;
-      sent = true;
-      const out = await sendDecision(() => postExternalDecision(snap.token as string, view.approvalId, body), decision);
+      // A yes opens the control first: what is sent is what the server showed then, and only if it reads like this card.
+      const answer = await decideCard<OpenableCard, Awaited<ReturnType<typeof sendDecision>> | "stopped">(card, decision,
+        (id, shown) => api.openApproval(snap.token as string, id, shown, { canReplayAfterRefresh: () => false }),
+        async (now, window) => {
+          const opened = window ? externalControlView(now as Approval) : view;
+          const body = opened && buildDecisionBody(opened, decision, reason);
+          if (!body || (decision === "APPROVED" && !(await verifyOwner()))) { setPhase({ k: "unverified" }); return "stopped"; }
+          if (getAuthSessionSnapshot().generation !== owner.current.generation) return "stopped";
+          sent = true;
+          return sendDecision(() => postExternalDecision(snap.token as string, view.approvalId, window ? { ...body, window } : body), decision);
+        }).catch(() => {
+        // The opening failed: nothing was sent. Decided elsewhere or no connection; the list says which.
+        if (!sent) { setPhase({ k: "unverified" }); settled.current(); }
+        return null;
+      });
+      if (!answer) return;
+      if (answer.kind === "look") {
+        if (answer.closed) { setPhase({ k: "idle" }); Alert.alert(t("tab.approvals"), t(answer.say)); }
+        else setPhase({ k: "look", say: answer.say, onlyNo: !!answer.card.onlyNo });
+        settled.current();
+        return;
+      }
+      const out = answer.result;
+      if (out === "stopped") return;
       let final: Resolved | { state: "refused" };
       if (out.state === "uncertain") {
         // One read, never a second send.
@@ -135,7 +158,8 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
   // A definite no is no end: it is said, and the person may decide again.
   const done = answered === "refused" ? null : answered;
   const note = answered === "refused" ? externalCopy("refused") : phase.k === "need_reason" ? externalCopy("reasonNeeded")
-    : phase.k === "unverified" ? t("approvals.decideFailed") : null;
+    : phase.k === "unverified" ? t("approvals.decideFailed") : phase.k === "look" ? t(phase.say) : card.onlyNo ? t(blockedKey(card.onlyNo)) : null;
+  const onlyNo = !!card.onlyNo || (phase.k === "look" && phase.onlyNo);
   return (
     <View style={{ gap: 8, marginTop: 8 }}>
       <View accessibilityLiveRegion="polite" style={{ padding: 10, borderRadius: radii.sm, gap: 4 }}>
@@ -167,10 +191,10 @@ export function ExternalAutomationPanel({ view, onSettled }: { view: ExternalCon
           ) : null}
           {note ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, color: colors.errorTone }}>{note}</Text> : null}
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button variant={view.action === "STOP" ? "danger" : "primary"} icon="check" style={{ flex: 1 }} fullWidth
+            {onlyNo ? null : <Button variant={view.action === "STOP" ? "danger" : "primary"} icon="check" style={{ flex: 1 }} fullWidth
               disabled={phase.k === "sending"} onPress={() => void submit("APPROVED")}>
               {phase.k === "sending" ? externalCopy("sending") : externalCopy("approve")}
-            </Button>
+            </Button>}
             <Button variant="ghost" icon="close" style={{ flex: 1 }} fullWidth
               disabled={phase.k === "sending"} onPress={() => void submit("REJECTED")}>
               {externalCopy("reject")}

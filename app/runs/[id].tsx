@@ -43,7 +43,8 @@ import { noteRunStatus, onStopOutcome, stopOutcome } from "../../lib/stopOutcome
 import { useApprovalPhone } from "../../components/ApprovalPhone";
 import { useApprovalDecision } from "../../lib/useApprovalDecision";
 import { radii } from "../../lib/theme";
-import { useT, errorMessage } from "../../lib/i18n";
+import { formatDate, useT, errorMessage } from "../../lib/i18n";
+import { goneKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { mdToText } from "../../lib/markdown";
 import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
@@ -1190,6 +1191,11 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
               />
             ) : null}
 
+            {/* A question the server closed because what it asked about is gone: why nobody has to answer. */}
+            {[...new Set((run.approvals ?? []).map(goneKey))].map((key) => key && (
+              <Text key={key} style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, lineHeight: 18, color: colors.textSecondary, marginBottom: 12 }}>{t(key)}</Text>
+            ))}
+
             {/* Agent → human: ask_user question (run paused on INPUT) */}
             {pendingInput ? (
               <GlassCard
@@ -1218,6 +1224,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     marginBottom: 12,
                   }}
                 />
+                {waitingLines(pendingInput, (at) => formatDate(at, waitingDate), t)?.map((line) => (
+                  <Text key={line} style={{ fontFamily: "Inter_400Regular", fontSize: 12, lineHeight: 17, color: colors.textSecondary, marginBottom: 10 }}>{line}</Text>
+                ))}
                 {pendingInput.descriptionCut ? (
                   // Nobody answers a question of which only the beginning is here; the Approvals tab keeps the no.
                   <>
