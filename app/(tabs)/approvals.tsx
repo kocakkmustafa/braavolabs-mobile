@@ -34,6 +34,8 @@ import { RunPlace } from "../../components/RunPlace";
 import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { ExactText } from "../../components/ExactText";
+import { OutsideAskBlock } from "../../components/OutsideAskBlock";
+import { isOutside, jobName, onlyRefusable, outsideQuestion } from "../../lib/outsideAsk";
 import { ScrollBox } from "../../components/ScrollBox";
 import { asText, named } from "../../lib/exactText";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
@@ -207,7 +209,7 @@ export default function ApprovalsScreen() {
     onError: (e) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       // BRA-241 PR-2 (flag on): the server's 409 answers become one clear message; anything else keeps its own text.
-      const failureKey = DECISION_QUEUE_V2 ? decideFailureKey(decideFailureKind(e)) : null;
+      const failureKey = onlyRefusable(e) ? "approvals.outside.onlyNo" : DECISION_QUEUE_V2 ? decideFailureKey(decideFailureKind(e)) : null;
       Alert.alert(t("common.error"), failureKey ? t(failureKey) : errorMessage(e, t("approvals.decideFailed")));
       // 409/403 etc.: the approval may already be decided elsewhere; refresh now instead of waiting for the poll.
       void loadGroups(null, true);
@@ -367,10 +369,12 @@ export default function ApprovalsScreen() {
 
   const decide = (id: string, decision: "APPROVED" | "REJECTED") => {
     // The dialog names what it asks about: the card can be out of sight behind it.
-    const what = named(asText(allPending.find((row) => row.id === id)?.description) || t("approvals.reasonFallback"));
+    const row = allPending.find((row) => row.id === id);
+    const what = named(asText(row?.description) || t("approvals.reasonFallback"));
     Alert.alert(
       decision === "APPROVED" ? t("approvals.approveTitle") : t("approvals.rejectTitle"),
-      `${decision === "APPROVED" ? t("approvals.approveBody") : t("approvals.rejectBody")}\n\n${what}`,
+      row && isOutside(row) ? outsideQuestion(row, decision, t)
+        : `${decision === "APPROVED" ? t("approvals.approveBody") : t("approvals.rejectBody")}\n\n${what}`,
       [
         { text: t("common.cancel"), style: "cancel" },
         {
@@ -466,9 +470,10 @@ export default function ApprovalsScreen() {
               <View style={{ gap: 12 }}>
                 {groups.data.map((g) => (
                   <View key={g.runId} style={{ gap: 8 }}>
-                    <Text style={{ color: colors.textSecondary, fontSize: 12, fontFamily: "Inter_500Medium" }} numberOfLines={1}>
-                      {g.runTitle ?? t("inbox.jobUntitled")}
-                    </Text>
+                    {/* An outside program has no job here: the card itself says who asks. */}
+                    {g.approvals.every(isOutside) ? null : <Text style={{ color: colors.textSecondary, fontSize: 12, fontFamily: "Inter_500Medium" }} numberOfLines={1}>
+                      {jobName(g.runTitle, t) ?? t("inbox.jobUntitled")}
+                    </Text>}
                     {g.approvals.map((a) => {
                       // BRA-241 PR-2: flag off = the PR-1 card; on = remaining time, and no decision once it expired.
                       // Only the server (status EXPIRED, or a 409 on a decision) closes it; the phone clock only warns.
@@ -615,7 +620,7 @@ function RunCard({ run, receipt, onReceipt, outcome }: { run: InboxRun; outcome?
   return (
     <View style={{ borderRadius: radii.md, backgroundColor: colors.surface, padding: 14 }}>
       <Text style={{ color: colors.textPrimary, fontSize: 14, fontFamily: "Inter_500Medium" }}>
-        {run.pipeline?.name ?? t("inbox.jobUntitled")}
+        {jobName(run.pipeline?.name, t) ?? t("inbox.jobUntitled")}
       </Text>
       {meta ? <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 3, fontFamily: "Inter_400Regular" }}>{meta}</Text> : null}
       <RunPlace run={run} />
@@ -752,7 +757,8 @@ function ApprovalCard({
     );
   }
   // Pick a contextual icon by reason keyword.
-  const reason = asText(approval.description) || t("approvals.reasonFallback");
+  const outside = isOutside(approval);
+  const reason = outside ? t("approvals.outside.title") : asText(approval.description) || t("approvals.reasonFallback");
   const icon =
     /email|mail/i.test(reason)
       ? "mail"
@@ -924,7 +930,7 @@ function ApprovalCard({
         ) : null}
 
         {/* DETAILS (BRA-UX-MOB-01) — risk / yetki / veri / geri alınabilirlik; kaynak yoksa "Bilinmiyor". */}
-        <ApprovalDetailsBlock approval={approval} full />
+        {outside ? <OutsideAskBlock approval={approval} open={showActions && !expired && approval.status === "PENDING"} /> : <ApprovalDetailsBlock approval={approval} full />}
 
         {/* CONSEQUENCES (BRA-241 / MOB-08, DECISION_QUEUE_V2): what approve and reject will do, before the choice. */}
         {DECISION_QUEUE_V2 && showActions && kind === "decide" && !expired && approval.status === "PENDING" ? (
@@ -1027,7 +1033,7 @@ function ApprovalCard({
         {/* ACTIONS — Approve is the single primary button; Deny is secondary. */}
         {showActions && kind === "decide" && !expired && !externalView && (
           <View style={{ gap: 8 }}>
-          {contentCut(approval) ? (
+          {contentCut(approval) && !outside ? (
             <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t(approval.artifact?.changed ? "approvals.artifactChanged" : "approvals.artifactCut")}</Text>
           ) : null}
           <View style={{ flexDirection: "row", gap: 8 }}>

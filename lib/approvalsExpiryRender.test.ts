@@ -13,6 +13,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 vi.mock("./secureStorage", () => ({ secureStorage: {
   getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
 } }));
+import { isOutside, onlyRefusable } from "./outsideAsk";
 import { setLocale, t } from "./i18n";
 import { approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS } from "./decisionQueue";
 import { asText } from "./exactText";
@@ -58,7 +59,7 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
     Platform: { OS: opts.os ?? "ios" }, AccessibilityInfo: { announceForAccessibility: (s: string) => announced.push(s) },
     DECISION_QUEUE_V2: opts.v2, NO_EXPIRY: { kind: "none" },
     setInterval: (_fn: unknown, ms: number) => { intervals.push(ms); return intervals.length; }, clearInterval: (id: number) => { cleared.push(id); },
-    approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails, contentCut, isGuessed, asText,
+    approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails, contentCut, isGuessed, isOutside, onlyRefusable, asText,
     smallCurrency: (n: number) => `$${n}`, timeAgo: () => "5m ago", radii: {},
     Text: "Text", View: "View", TextInput: "TextInput", Pressable: "Pressable",
     Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock",

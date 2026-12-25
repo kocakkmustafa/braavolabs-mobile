@@ -21,7 +21,7 @@ function needsVerification(card: Approval) {
   const details = normalizeApprovalDetails(card.details);
   return details.risk !== "low" || details.reversible === false ||
     (card.amountUsd != null && !/^0+(\.0+)?$/.test(String(card.amountUsd))) ||
-    card.type === "SANDBOX_ESCAPE" || card.type === "EXTERNAL_CONTROL";
+    card.type === "SANDBOX_ESCAPE" || card.type === "EXTERNAL_CONTROL" || card.type === "OUTSIDE_ASK";
 }
 
 let prompting = false;

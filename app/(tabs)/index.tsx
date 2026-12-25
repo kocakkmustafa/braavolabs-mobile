@@ -54,6 +54,7 @@ import { Button } from "../../components/Button";
 import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { ExactText } from "../../components/ExactText";
+import { isOutside, onlyRefusable, outsideAsk, outsideQuestion } from "../../lib/outsideAsk";
 import { asText, brief, named, spokenText } from "../../lib/exactText";
 import { APPROVAL_PUSH_DETAIL, bindApprovalTap } from "../../lib/approvalTarget";
 import { phoneMatches } from "../../lib/approvalRecipient";
@@ -309,7 +310,9 @@ interface ApprovalCardProps {
 function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, onOpenSigned, expiryKey = null, externalView = null, onExternalSettled }: ApprovalCardProps) {
   const { colors } = useTheme();
   const t = useT();
-  const { text, whole } = brief(asText(approval.description) || t("dashboard.approvalRequired"));
+  const outside = isOutside(approval);
+  const program = outsideAsk(approval)?.program;
+  const { text, whole } = brief(outside ? t("approvals.outside.title") : asText(approval.description) || t("dashboard.approvalRequired"));
   const title = whole ? text : `${text}…`;
   const spoken = spokenText(title, t, { emoji: true });
   const company = asText(approval.run?.pipeline?.company?.name);
@@ -319,7 +322,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   const click = approval.metadata?.toolName === "computer.click.v1";
   const escape = escapeTexts(approval);
   // Approve covers all of the approval. What this card does not draw is read on the full card first.
-  const readFirst = decides && (!whole || contentCut(approval) || !!approval.artifact || signed || click || hiddenFields(approval) !== null ||
+  const readFirst = decides && (outside || !whole || contentCut(approval) || !!approval.artifact || signed || click || hiddenFields(approval) !== null ||
     !!escape.target || !!escape.agentText || !!normalizeApprovalDetails(approval.details).cut);
   const readText = signed ? (onOpenSigned ? "approvals.signedOpen" : "approvals.signedElsewhere") : click ? "approvals.clickOnly" : "approvals.readAll";
   const openFull = signed ? onOpenSigned : onReadAll;
@@ -380,7 +383,8 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
           {t(expiryKey)}
         </Text>
       ) : null}
-      {decides && approval.details ? <ApprovalDetailsBlock approval={approval} /> : null}
+      {program ? <ExactText line text={program} style={{ fontFamily: "Inter_500Medium", fontSize: 13, lineHeight: 18, color: colors.textPrimary, marginTop: 6 }} /> : null}
+      {decides && !outside && approval.details ? <ApprovalDetailsBlock approval={approval} /> : null}
       {/* MOB-08 (DECISION_QUEUE_V2): what approve and deny will do, before the choice. */}
       {DECISION_QUEUE_V2 && kind === "decide" && approval.status === "PENDING" ? <ConsequencesBlock approval={approval} /> : null}
       {/* amount */}
@@ -672,7 +676,7 @@ export default function DashboardScreen() {
       void fetchAll().catch(() => { /* retain the dashboard error state */ });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       // BRA-322 (any flag state): the server's 409 answers become one clear message; anything else keeps its own text.
-      const failureKey = homeDecideErrorKey(e);
+      const failureKey = onlyRefusable(e) ? "approvals.outside.onlyNo" : homeDecideErrorKey(e);
       Alert.alert(t("common.error"), failureKey ? t(failureKey) : errorMessage(e, t("dashboard.decideFailed")));
     },
   });
@@ -790,13 +794,16 @@ export default function DashboardScreen() {
   }, [fetchAll]);
 
   // The dialog names what it asks about: the card can be out of sight behind it.
-  const question = useCallback((id: string, body: string) =>
-    `${body}\n\n${named(asText(approvals.find(row => row.id === id)?.description) || t("dashboard.approvalRequired"))}`, [approvals, t]);
+  const question = useCallback((id: string, decision: "APPROVED" | "REJECTED", body: string) => {
+    const row = approvals.find(row => row.id === id);
+    return row && isOutside(row) ? outsideQuestion(row, decision, t)
+      : `${body}\n\n${named(asText(row?.description) || t("dashboard.approvalRequired"))}`;
+  }, [approvals, t]);
 
   const handleApprove = useCallback(
     (id: string) => {
       if (!token) return;
-      Alert.alert(t("dashboard.confirmApproveTitle"), question(id, t("dashboard.confirmApproveBody")), [
+      Alert.alert(t("dashboard.confirmApproveTitle"), question(id, "APPROVED", t("dashboard.confirmApproveBody")), [
         { text: t("common.cancel"), style: "cancel" },
         { text: t("approvals.approve"), style: "default", onPress: prepareDecision(id, "APPROVED") },
       ]);
@@ -807,7 +814,7 @@ export default function DashboardScreen() {
   const handleDeny = useCallback(
     (id: string) => {
       if (!token) return;
-      Alert.alert(t("dashboard.confirmDenyTitle"), question(id, t("dashboard.confirmDenyBody")), [
+      Alert.alert(t("dashboard.confirmDenyTitle"), question(id, "REJECTED", t("dashboard.confirmDenyBody")), [
         { text: t("common.cancel"), style: "cancel" },
         { text: t("dashboard.deny"), style: "destructive", onPress: prepareDecision(id, "REJECTED") },
       ]);

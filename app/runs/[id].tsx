@@ -61,6 +61,7 @@ import { runMotion } from "../../lib/brandMotion";
 import { isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey } from "../../lib/runStatus";
 import { currency } from "../../lib/format";
 import { LTR_TEXT } from "../../lib/bidi";
+import { jobName } from "../../lib/outsideAsk";
 
 // RN has no EventSource; poll while the run is live (web uses SSE). The live and
 // stoppable sets and the status label live in lib/runStatus (BRA-115 contract).
@@ -913,7 +914,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                 letterSpacing: 0,
               }}
             >
-              {run?.pipeline?.name ?? t("runDetail.headerFallback")}
+              {jobName(run?.pipeline?.name, t) ?? t("runDetail.headerFallback")}
             </Text>
             {headerSubRow}
           </View>

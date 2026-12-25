@@ -20,6 +20,8 @@ export type ConsequenceKey =
   | "approvals.consequence.reject.cancel"
   | "approvals.consequence.reject.handoff"
   | "approvals.consequence.reject.sandbox"
+  | "approvals.outside.yes"
+  | "approvals.outside.no"
   | "approvals.consequence.unknown";
 
 export type ConsequenceAmount = { kind: "known"; usd: number } | { kind: "unknown" };
@@ -51,6 +53,8 @@ export function decisionConsequences(a: Pick<Approval, "type" | "amountUsd">): D
       return { approve: "approvals.consequence.approve.handoff", reject: "approvals.consequence.reject.handoff", amount: null };
     case "SANDBOX_ESCAPE":
       return { approve: "approvals.consequence.approve.resume", reject: "approvals.consequence.reject.sandbox", amount: null };
+    case "OUTSIDE_ASK":
+      return { approve: "approvals.outside.yes", reject: "approvals.outside.no", amount: null };
     default:
       // No type: an older server payload; the outcome is not in the data.
       return { approve: UNKNOWN, reject: UNKNOWN, amount: null };

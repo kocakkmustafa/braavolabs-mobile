@@ -42,6 +42,7 @@ import { fakeComputer, lastingPhone } from "./sealedCompanion.fixture";
 import { COMPANY_MASCOT, companionMotion, companionMotionStatus, runMotion } from "./brandMotion";
 import { isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey } from "./runStatus";
 import { currency } from "./format";
+import { jobName } from "./outsideAsk";
 
 // Secure storage of the phone, for the sealed session only.
 const vault = { items: new Map<string, string>(), getItem: async (k: string) => vault.items.get(k) ?? null, setItem: async (k: string, v: string) => { vault.items.set(k, v); } };
@@ -175,7 +176,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
       };
     },
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
-    companionMotion, companionMotionStatus, runMotion, currency, computerTargetEnabled,
+    companionMotion, companionMotionStatus, runMotion, currency, jobName, computerTargetEnabled,
     RELAY_RECEIPTS: opts.receipts ?? false,
     ...sealedCompanion, SEALED_COMPANION: opts.sealed ?? false, getRandomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)), secureStorage: vault,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
