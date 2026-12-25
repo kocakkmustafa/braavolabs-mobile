@@ -13,7 +13,7 @@ export type WidgetBridge = {
   endV1(ticket: string): void;
   /** Calls back once when a push reaches the app in the background. A new call replaces the last one. */
   waitForWakeV1(result: () => void): void;
-  /** Takes the number away and ends every reading. */
+  /** Takes the number away, ends every reading and forgets the waiting call. */
   clearV1(): void;
 };
 type Storage = { getItem(name: string): Promise<string | null>; setItem(name: string, value: string): Promise<void>; removeItem(name: string): Promise<void> };
@@ -48,13 +48,22 @@ export function createHomeWidget({ bridge, storage, owner, read, notify }: {
     return done;
   };
 
-  function halt() {
+  // The number stays: it carries its time and goes away by itself.
+  function pause() {
     revision++;
     holder = null;
     again = false;
     running?.abort();
     running = undefined;
+  }
+  function halt() {
+    pause();
     bridge.clearV1();
+  }
+  // A push that reaches the app in the background is only the signal to read again: nothing in it is used.
+  function arm() {
+    const version = revision;
+    bridge.waitForWakeV1(() => { if (holds(version)) void refresh(); });
   }
   function forget() {
     halt();
@@ -65,6 +74,7 @@ export function createHomeWidget({ bridge, storage, owner, read, notify }: {
   function refresh(): Promise<boolean> {
     if (holder === null) return Promise.resolve(false);
     if (holder !== owner()) { void forget(); notify("off"); return Promise.resolve(false); }
+    arm();
     if (running) { again = true; return Promise.resolve(false); }
     const version = revision;
     const controller = running = new AbortController();
@@ -96,7 +106,7 @@ export function createHomeWidget({ bridge, storage, owner, read, notify }: {
             bridge.publishV1(ticket, pending, ok => end(ok === true));
           } catch (error) {
             // The server refuses this account the number: it does not stay on the home screen either.
-            if (!over && holds(version) && error instanceof ApiError && error.status === 403) bridge.clearV1();
+            if (!over && holds(version) && error instanceof ApiError && error.status === 403) { bridge.clearV1(); arm(); }
             end(false);
           }
         });
@@ -107,13 +117,18 @@ export function createHomeWidget({ bridge, storage, owner, read, notify }: {
   return {
     /** At the start of the app and after each change of the account. */
     async start() {
-      halt();
-      notify("off");
       const mine = owner();
+      if (holder !== null && holder !== mine) halt();
+      else pause();
+      notify("off");
       const version = revision;
       const stored = await write(async () => {}).then(() => storage.getItem(KEY)).catch(() => null);
       if (version !== revision) return;
-      if (!mine || stored !== mine) { if (stored !== null) await forget(); return; }
+      if (!mine || stored !== mine) {
+        if (stored === null) halt();
+        else await forget();
+        return;
+      }
       holder = mine;
       notify("on");
       void refresh();
@@ -134,9 +149,7 @@ export function createHomeWidget({ bridge, storage, owner, read, notify }: {
       else { await forget(); notify("failed"); }
     },
     refresh,
-    /** A push that reaches the app in the background is only the signal to read again: nothing in it is used. */
-    wake(run: () => void) { if (holder !== null) bridge.waitForWakeV1(run); },
-    stop: halt,
+    stop: pause,
   };
 }
 

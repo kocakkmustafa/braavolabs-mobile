@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SUPPORTED_LOCALES } from "./localeRegistry";
+
+const require = createRequire(import.meta.url);
+const app = require("../app.json").expo;
+const plugin = require("../plugins/withHomeWidget.cjs");
+const lock = require("../plugins/withLockStatus.cjs");
+const labels = require("../native/home-widget/labels.json");
+const template = (file: string) => execFileSync("tar", ["xOf", "node_modules/expo/template.tgz", `package/ios/${file}`], { encoding: "utf8" });
+
+describe("MOB-11 home screen widget, native target", () => {
+  it("ships disabled and never changes the host config while off", () => {
+    expect(app.plugins).toContainEqual(["./plugins/withHomeWidget.cjs", { enabled: false }]);
+    const config = Object.freeze({});
+    expect(plugin(config, { enabled: false })).toBe(config);
+    expect(plugin(config)).toBe(config);
+  });
+
+  it("gets the push alone or together with the lock screen, once", () => {
+    const plain = template("HelloWorld/AppDelegate.swift");
+    const mine = "WidgetBridge.pushArrived(completionHandler)";
+    const alone = plugin.receivePush(plain);
+    const both = plugin.receivePush(lock.receivePush(plain));
+    expect(alone.split(mine)).toHaveLength(2);
+    expect(both.split(`LockBridge.pushArrived(${mine})`)).toHaveLength(2);
+    for (const text of [alone, both]) {
+      expect(text.split("didReceiveRemoteNotification userInfo")).toHaveLength(2);
+      expect(plugin.receivePush(text)).toBe(text);
+    }
+    expect(() => plugin.receivePush(plain.replace("ExpoReactNativeFactoryProvider", "Other"))).toThrow("AppDelegate");
+  });
+
+  it("both receivers get the push when both are in the build, in the order of app.json", async () => {
+    let config: any = { name: "x", slug: "x", ios: { bundleIdentifier: "a.b" } };
+    const names: string[] = app.plugins.map((entry: unknown) => Array.isArray(entry) ? entry[0] : entry);
+    const both = names.filter(name => /with(HomeWidget|LockStatus)\.cjs$/.test(name));
+    expect(both).toHaveLength(2);
+    for (const name of both) config = require(join("..", name))(config, { enabled: true });
+    const result = await config.mods.ios.appDelegate({
+      ...config, modRequest: { platform: "ios", modName: "appDelegate", nextMod: async (c: unknown) => c },
+      modResults: { language: "swift", contents: template("HelloWorld/AppDelegate.swift") },
+    });
+    expect(result.modResults.contents).toContain("LockBridge.pushArrived(WidgetBridge.pushArrived(completionHandler))");
+  });
+
+  it("stands beside the lock screen's extension, with its own sources, group and all languages", () => {
+    const xcode = require("xcode");
+    const dir = mkdtempSync(join(tmpdir(), "home-widget-"));
+    try {
+      const file = join(dir, "project.pbxproj");
+      writeFileSync(file, template("HelloWorld.xcodeproj/project.pbxproj"));
+      const project = xcode.project(file).parseSync();
+      lock.configure(project, app, dir);
+      plugin.configure(project, app, dir);
+      plugin.configure(project, { ...app, version: "2.1.0", ios: { ...app.ios, buildNumber: "42" } }, dir);
+      writeFileSync(file, project.writeSync());
+      const objects = xcode.project(file).parseSync().hash.project.objects;
+      const targets = Object.values<any>(objects.PBXNativeTarget).filter(t => t.isa);
+      expect(targets).toHaveLength(3);
+      const host = targets[0];
+      const widget = targets.find(t => t.name.includes("BraavoWidget"));
+      for (const { value } of objects.XCConfigurationList[widget.buildConfigurationList].buildConfigurations) {
+        const settings = objects.XCBuildConfiguration[value].buildSettings;
+        expect(settings).toMatchObject({ MARKETING_VERSION: "2.1.0", CURRENT_PROJECT_VERSION: 42 });
+        expect(settings.PRODUCT_BUNDLE_IDENTIFIER).toContain(app.ios.bundleIdentifier + ".widget");
+      }
+      const files = (target: any, phase: string) => target.buildPhases.flatMap(({ value }: any) =>
+        (objects[phase]?.[value]?.files ?? []).map((f: any) => objects.PBXBuildFile[f.value].fileRef));
+      const paths = (target: any, phase = "PBXSourcesBuildPhase") => files(target, phase).map((id: string) =>
+        objects.PBXFileReference[id].path.replaceAll('"', "").split("/").pop());
+      expect(paths(host)).toEqual(expect.arrayContaining(["LockBridge.swift", "WidgetStore.swift", "WidgetBridge.swift", "WidgetBridge.m"]));
+      expect(paths(host)).not.toContain("HomeWidget.swift");
+      expect(paths(widget).sort()).toEqual(["HomeWidget.swift", "WidgetStore.swift"]);
+      expect(paths(widget, "PBXResourcesBuildPhase")).toEqual(["Localizable.xcstrings"]);
+      expect(files(host, "PBXCopyFilesBuildPhase")).toContain(widget.productReference);
+      expect(host.dependencies).toHaveLength(2);
+      const group = `group.${app.ios.bundleIdentifier}.widget`;
+      const read = (name: string) => readFileSync(join(dir, "BraavoWidget", name), "utf8");
+      expect(read("WidgetStore.swift")).toContain(`"${group}"`);
+      expect(read("WidgetStore.swift")).not.toContain("__WIDGET_GROUP__");
+      expect(read("BraavoWidget.entitlements")).toContain(`<string>${group}</string>`);
+      const { strings } = JSON.parse(read("Localizable.xcstrings"));
+      for (const word of ["Waiting", "Open", "About"]) {
+        expect(Object.keys(strings[word].localizations).sort()).toEqual(Object.keys(labels).sort());
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("has a text for every language of the app", () => {
+    expect(Object.keys(labels).sort()).toEqual(SUPPORTED_LOCALES.map(code => code === "es-419" ? "es" : code).sort());
+    for (const words of Object.values<Record<string, string>>(labels)) {
+      expect(Object.keys(words)).toEqual(["Waiting", "Open", "About"]);
+      for (const word of Object.values(words)) expect(word.trim()).not.toBe("");
+    }
+  });
+});

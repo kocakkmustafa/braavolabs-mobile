@@ -26,6 +26,7 @@ import { initI18n, t } from "../lib/i18n";
 import { BackgroundShield } from "../components/BackgroundShield";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { FindingBanner } from "../components/FindingBanner";
+import { HomeWidgetSync } from "../components/HomeWidget";
 import "../components/PhoneInstallation";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -130,6 +131,7 @@ export default function RootLayout() {
         <RootStack key={navigationOwner} />
         <AIConsentGate />
         <ClosedAccountNotice />
+        <HomeWidgetSync />
         {/* Privacy overlay — must be the LAST child so it sits on top of
             everything else when the app is sent to the background. */}
         <BackgroundShield />
