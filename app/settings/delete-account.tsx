@@ -13,7 +13,7 @@ import { useTheme } from "../../lib/useTheme";
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { api, SessionChangedError } from "../../lib/api";
@@ -100,7 +100,8 @@ export default function DeleteAccountScreen() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.background }}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior="padding" enabled={Platform.OS === "android"}>
+    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
       <View style={{ paddingTop: 56, paddingHorizontal: 20, paddingBottom: 32 }}>
         <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t("common.back")} style={{ marginBottom: 16, minWidth: 44, minHeight: 44, justifyContent: "center" }}>
           <Icon name="arrow-back" size={24} color={colors.textSecondary} />
@@ -170,5 +171,6 @@ export default function DeleteAccountScreen() {
         </Pressable>
       </View>
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }

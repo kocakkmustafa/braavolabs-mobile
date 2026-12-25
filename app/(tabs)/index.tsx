@@ -1,15 +1,6 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useRef, useState } from "react";
-import {
-  Alert,
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
@@ -923,7 +914,10 @@ export default function DashboardScreen() {
       {/* ── Header ── */}
       {!largeText && header}
 
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
       <ScrollView
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingBottom: 32,
@@ -1175,6 +1169,7 @@ export default function DashboardScreen() {
           </>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

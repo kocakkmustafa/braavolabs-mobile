@@ -1,6 +1,6 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useMemo, useLayoutEffect, useRef, useState } from "react";
-import { AppState, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { AppState, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
@@ -321,7 +321,10 @@ export default function CompaniesScreen() {
         renderLabel={(opt) => t(FILTER_LABEL_KEY[opt])}
       />
 
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
       <ScrollView
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
         refreshControl={
           <RefreshControl
@@ -490,6 +493,7 @@ export default function CompaniesScreen() {
           </View>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

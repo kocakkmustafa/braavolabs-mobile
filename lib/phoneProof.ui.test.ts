@@ -9,7 +9,7 @@ const ui = vi.hoisted(() => {
   return { alert: vi.fn(), redirect: "", session: null as any, keys: new Map<string, any>(), bridge: {} as any };
 });
 vi.mock("react-native", () => ({
-  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "ActivityIndicator"].map(n => [n, n])),
+  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "ActivityIndicator"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   NativeModules: { BraavoInstallationKey: ui.bridge }, Alert: { alert: ui.alert },
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),

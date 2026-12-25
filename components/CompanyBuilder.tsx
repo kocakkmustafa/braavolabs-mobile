@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { AppState, Button, Text, View } from "react-native";
+import { AppState, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import type { AuthSessionSnapshot } from "../lib/api";
 import { advanceBuilder, type Draft } from "../lib/companyBuilder";
@@ -9,7 +9,8 @@ import { connectPhoneText } from "../lib/phoneProofCopy";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { useKeptText } from "../lib/useKeptText";
 import { useTheme } from "../lib/useTheme";
-import { ExactText } from "./ExactText";
+import { Button } from "./Button";
+import { between, ExactLine, ExactText, own } from "./ExactText";
 import { Input } from "./Input";
 
 export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapshot; onCreated: () => void }) {
@@ -78,26 +79,26 @@ export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapsho
 
   return <View style={{ gap: 10, marginBottom: 12 }}>
     {notice && <Text accessibilityRole="alert" style={style}>{notice}</Text>}
-    {!open ? <Button title={start} onPress={() => { setOpen(true); setNotice(undefined); }} /> : <>
+    {!open ? <Button variant="ghost" onPress={() => { setOpen(true); setNotice(undefined); }}>{start}</Button> : <>
       {ready ? <>
         <ExactText line text={draft.companySpec.name} />
         <ExactText text={draft.companySpec.description} />
         {draft.companySpec.agents.map((agent, i) =>
-          <ExactText key={i} line text={[agent.name, ...agent.tools].join(" · ")} />)}
+          <ExactLine key={i} parts={between([agent.name, ...agent.tools], " · ")} />)}
         {draft.companySpec.pipelines.map(({ name, trigger, steps, schedulePreview: p }, i) =>
           <View key={i}>
-            <ExactText line text={`${name} · ${trigger}`} />
+            <ExactLine parts={between([name, trigger], " · ")} />
             {p && <Text selectable style={style}>{[p.pattern, next, p.timeZone, p.nextFireLocal, "UTC", p.nextFireAt].join("\n")}</Text>}
             {[...steps].sort((a, b) => a.order - b.order).map((step, index) =>
-              <ExactText key={index} line text={`${step.order}. ${step.name} · ${step.agentRole}`} />)}
+              <ExactLine key={index} parts={[own(`${step.order}. `), ...between([step.name, step.agentRole], " · ")]} />)}
           </View>)}
       </> : <>
         <Text style={style}>{draft?.message ?? prompt}</Text>
         <Input accessibilityLabel={draft ? answer : prompt} value={text} onChangeText={setText} editable={!busy} />
       </>}
-      <Button title={busy ? "…" : ready ? confirm : draft ? answer : preview} disabled={disabled} onPress={submit} />
-      {ready && <Button title={t("approvals.reject")} disabled={busy} onPress={() => discard(false)} />}
-      <Button title={t("common.cancel")} disabled={busy} onPress={() => discard(true)} />
+      <Button fullWidth disabled={disabled} onPress={submit}>{busy ? "…" : ready ? confirm : draft ? answer : preview}</Button>
+      {ready && <Button fullWidth variant="danger" disabled={busy} onPress={() => discard(false)}>{t("approvals.reject")}</Button>}
+      <Button fullWidth variant="ghost" disabled={busy} onPress={() => discard(true)}>{t("common.cancel")}</Button>
     </>}
   </View>;
 }

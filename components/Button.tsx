@@ -72,12 +72,12 @@ export function Button({
         style={{
           paddingVertical: 12,
           paddingHorizontal: 18,
-          flexDirection: "row",
+          // Large text: the icon stands above the label, so the label has the whole width.
+          flexDirection: (icon || iconRight) && fontScale >= 1.5 ? "column" : "row",
           alignItems: "center",
           justifyContent: "center",
           gap: 8,
           minHeight: 44,
-          flexWrap: "wrap",
         }}
       >
         {loading ? (

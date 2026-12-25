@@ -27,6 +27,7 @@ vi.mock("expo-router", () => ({ useNavigation: () => ({
 vi.mock("./store", () => ({ getAuthSessionSnapshot: () => ({
   tenantId: "synthetic-tenant", userId: "synthetic-user", generation: 4, token: "synthetic",
 }) }));
+vi.mock("../components/Button", () => ({ Button: "Button" }));
 vi.mock("./i18n", () => ({ useT: () => (key: string) => key }));
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
 vi.mock("expo-crypto", () => ({

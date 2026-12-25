@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // and decision path; the network and the native modules are synthetic. Not a device test.
 const ui = vi.hoisted(() => ({ v2: true, appState: new Set<(state: string) => void>(), replace: vi.fn(), push: vi.fn(), alert: vi.fn() }));
 vi.mock("react-native", () => ({
-  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image"].map(n => [n, n])),
+  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "KeyboardAvoidingView", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { currentState: "active", addEventListener: (_: string, cb: (state: string) => void) => { ui.appState.add(cb); return { remove: () => ui.appState.delete(cb) }; } }, Alert: { alert: ui.alert }, NativeModules: {},
   BackHandler: { addEventListener: () => ({ remove: () => {} }) }, AccessibilityInfo: {},
