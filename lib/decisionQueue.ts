@@ -165,8 +165,9 @@ const NOT_WAITING: ReadonlySet<string> = new Set([
 export function refusalKey(e: unknown): "approvals.outside.onlyNo" | "approvals.err.notWaiting" | "approvals.err.takenBack" | null {
   if (onlyRefusable(e)) return "approvals.outside.onlyNo";
   if (decideFailureKind(e) === "taken_back") return "approvals.err.takenBack";
-  const { status, message } = (e && typeof e === "object" ? e : {}) as { status?: unknown; message?: unknown };
-  return status === 409 && typeof message === "string" && NOT_WAITING.has(message.trim().toLowerCase()) ? "approvals.err.notWaiting" : null;
+  const { status, message, code } = (e && typeof e === "object" ? e : {}) as { status?: unknown; message?: unknown; code?: unknown };
+  // RUN_NOT_READY: the same for every sentence, also for a run that changed while the decision was written.
+  return status === 409 && (code === "RUN_NOT_READY" || (typeof message === "string" && NOT_WAITING.has(message.trim().toLowerCase()))) ? "approvals.err.notWaiting" : null;
 }
 
 // ── BRA-320 / BRA-322: the home "Waiting for you" cards ──
