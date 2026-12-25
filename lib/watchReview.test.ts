@@ -342,6 +342,21 @@ describe("a decision on the Watch", () => {
     expect(server.calls).toEqual(["keys", "grants", "decisions"]);
   });
 
+  it.each([["RUN_BUDGET_NO_ROOM", "noRoom"], ["RUN_BUDGET_UNREADABLE", "unreadable"]])("OTO-02: %s is not \"already decided\": not sent, still open, with the reason", async (code, word) => {
+    ui.fetch.mockImplementation(async (path: string, options: never) => {
+      if (!path.endsWith("/decisions")) return server.fetch(path, options);
+      const { ApiError } = await import("./api") as unknown as { ApiError: new (status: number) => Error };
+      throw Object.assign(new ApiError(409), { code });
+    });
+    server.approvals = true;
+    await connect();
+    watch.tap("APPROVED");
+    await settle();
+    expect(watch.status).toBe("NOT_SENT");
+    expect(screen().texts).toContain("approvals.waiting." + word);
+    expect(screen().texts).not.toContain(executionCopy("unknown"));
+  });
+
   it.each(["grants", "decisions"])("says on the Watch that the request was already decided: %s", async route => {
     ui.fetch.mockImplementation(async (path: string, options: never) => {
       if (!path.endsWith("/" + route)) return server.fetch(path, options);

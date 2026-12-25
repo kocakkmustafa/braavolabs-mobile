@@ -32,7 +32,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { getItem: vi.fn(), setItem: vi.fn() },
 }));
 import { api, ApiError, OfflineBlockedError, setApiRefreshHook, setAuthSessionAccessor, setOfflineModeAccessor } from "./api";
-import { SUPPORTED_LOCALES, setLocale, t, errorMessage } from "./i18n";
+import { SUPPORTED_LOCALES, formatDate, setLocale, t, errorMessage } from "./i18n";
 import * as panel from "./companyPanel";
 import * as protocol from "./companion";
 import * as relayChat from "./relayChat";
@@ -43,6 +43,7 @@ import { COMPANY_MASCOT, companionMotion, companionMotionStatus, runMotion } fro
 import { isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey } from "./runStatus";
 import { currency } from "./format";
 import { jobName } from "./outsideAsk";
+import { goneKey, waitingDate, waitingLines } from "./approvalOpen";
 
 // Secure storage of the phone, for the sealed session only.
 const vault = { items: new Map<string, string>(), getItem: async (k: string) => vault.items.get(k) ?? null, setItem: async (k: string, v: string) => { vault.items.set(k, v); } };
@@ -180,7 +181,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     RELAY_RECEIPTS: opts.receipts ?? false,
     ...sealedCompanion, SEALED_COMPANION: opts.sealed ?? false, getRandomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)), secureStorage: vault,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
-    SealedCompanionCard: "SealedCompanionCard", OrderedReviewsNotice: "OrderedReviewsNotice", withOfflineFallback, useApprovalDecision, checkAnswer, wholeQuestion, decideFailureKind, refusalKey, ANSWER_MAX_CHARS,
+    SealedCompanionCard: "SealedCompanionCard", OrderedReviewsNotice: "OrderedReviewsNotice", withOfflineFallback, useApprovalDecision, checkAnswer, wholeQuestion, goneKey, waitingLines, waitingDate, formatDate, decideFailureKind, refusalKey, ANSWER_MAX_CHARS,
     Haptics: { selectionAsync: vi.fn(), notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "RunExecutorLine", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",

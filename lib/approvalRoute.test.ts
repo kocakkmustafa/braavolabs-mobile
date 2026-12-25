@@ -3,6 +3,7 @@ import { createTabDecisions } from "./tabDecisions";
 import { bindApprovalTap } from "./approvalTarget";
 import ApprovalRoute from "../app/approval/[id]";
 import { executionCopy } from "./executionResultCopy";
+import { externalCopy } from "./externalAutomationCopy";
 
 const ui = vi.hoisted(() => ({
   id: "a", app: "active", tap: null as string | null,
@@ -438,7 +439,74 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     expect(w.decide).toHaveBeenCalledTimes(1);
   });
 
-  it("before the POST nothing is on its way, and what was not sent is not kept", async () => {
+  it.each(["on the screen", "in the background"])("OTO-02: when only the time to sign a control ended %s, it says to open it again", async where => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      ui.id = "p16_" + "e".repeat(36);
+      ui.phone = { ...ui.phone!, confirmDecision: vi.fn() };
+      const review = (control: object | null) => ({ text: "review", binding: "pin", expiresAtMs: Date.now() + 3000, decide: vi.fn(), execution: null, control });
+      for (const control of [{ action: "PAUSE", targetId: "flow" }, null]) {
+        ui.paired.mockReset().mockResolvedValueOnce(review(control)).mockResolvedValue(null);
+        await tapAgain();
+        if (where === "in the background") ui.change("background");
+        await vi.advanceTimersByTimeAsync(3001);
+        if (where === "in the background") { ui.change("active"); await tick(); }
+        expect(text()).toBe(control ? externalCopy("signAgain") : "common.linkFailed");
+        expect(render(1)).toBe(false);
+        leave();
+      }
+      await tapAgain();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each(["noRoom", "unreadable"])("OTO-02: held back by the budget (%s): the same review stays with the reason, and a tap answers again", async word => {
+    const say = "approvals.waiting." + word;
+    ui.id = "p16_" + "7".repeat(36);
+    ui.phone = { ...ui.phone!, confirmDecision: vi.fn() };
+    const decide = vi.fn(async (_c: unknown, _v: unknown, _r: unknown, watch: { sent(r: unknown): void; refused(say?: string): void }) => {
+      watch.sent(async () => null); watch.refused(say); return false;
+    });
+    ui.paired.mockReset().mockResolvedValue({ text: "review", binding: "pin", expiresAtMs: Date.now() + 60000, decide, execution: null });
+    await tapAgain();
+    expect(JSON.stringify(render(1))).not.toContain(say);
+    for (const times of [1, 2]) {
+      await render(1).props.children[1].props.onPress();
+      await tick();
+      expect(render().props).toMatchObject({ text: "review" });
+      expect(JSON.stringify(render(1))).toContain(say);
+      expect(decide).toHaveBeenCalledTimes(times); // only from a tap
+    }
+    leave();
+  });
+
+  it("OTO-02: the same when the person left and came back before the answer about the budget", async () => {
+    const say = "approvals.waiting.noRoom";
+    ui.id = "p16_" + "8".repeat(36);
+    ui.phone = { ...ui.phone!, confirmDecision: vi.fn() };
+    let answer!: () => void;
+    const decide = vi.fn((_c: unknown, _v: unknown, _r: unknown, watch: { sent(r: unknown): void; refused(say?: string): void }) => {
+      watch.sent(async () => null);
+      return new Promise<boolean>(resolve => { answer = () => { watch.refused(say); resolve(false); }; });
+    });
+    ui.paired.mockReset().mockResolvedValue({ text: "review", binding: "pin", expiresAtMs: Date.now() + 60000, decide, execution: null });
+    await tapAgain();
+    render(1).props.children[1].props.onPress();
+    await tick();
+    leave();
+    await open();
+    expect(text()).toBe(executionCopy("sending"));
+    answer();
+    await tick();
+    expect(render().props).toMatchObject({ text: "review" });
+    expect(JSON.stringify(render(1))).toContain(say);
+    render(1).props.children[2].props.onPress();
+    await tick();
+    expect(decide.mock.calls.map(c => c[0])).toEqual(["APPROVED", "REJECTED"]);
+    answer();
+    await tick();
+  });
+
+  it("before the POST nothing is on its way, and what was not sent is not kept",async () => {
     const w = await approve(false);
     leave();
     await open();

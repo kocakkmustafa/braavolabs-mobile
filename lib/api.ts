@@ -18,6 +18,7 @@ import { SHOWS } from "./computerReview";
 import { getLocale, t } from "./i18n";
 import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
 import { parseApprovalDecision } from "./approvalDecision";
+import { parseOpened } from "./approvalOpen";
 import type { RunStatus } from "./runStatus";
 import {
   parseApprovalGroupsPage, parseApprovalsFlat, parseReceipt, parseRunsPage,
@@ -422,7 +423,10 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
         }
       }
       if (expectedStatus !== undefined && (res.status !== expectedStatus || res.redirected)) {
-        throw new ApiError(res.status, "Unexpected credential response");
+        // Nothing of the answer is passed on, but the budget's code: that request is still open (OTO-02).
+        const code = res.status === 409 && !res.redirected ? (await res.json().catch(() => null) as { code?: unknown } | null)?.code : undefined;
+        assertOwner();
+        throw new ApiError(res.status, "Unexpected credential response", code === "RUN_BUDGET_NO_ROOM" || code === "RUN_BUDGET_UNREADABLE" ? code : undefined);
       }
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -1136,7 +1140,7 @@ export interface RunDetail {
   createdAt?: string;
   completedAt?: string | null;
   steps?: RunStepDetail[];
-  approvals?: Array<{ id: string; type?: string; status: string; description?: string; descriptionCut?: boolean; metadata?: { question?: unknown; closedBy?: string } }>;
+  approvals?: Array<{ id: string; type?: string; status: string; description?: string; descriptionCut?: boolean; metadata?: { question?: unknown; closedBy?: string }; createdAt?: string; openEnded?: boolean; gone?: string }>;
   pipeline?: { id?: string; name?: string; company?: { name?: string } };
 }
 /** Pre-run cost estimate (GET /pipelines/:id/cost-estimate). Always a range
@@ -1595,15 +1599,22 @@ export const api = {
     id: string,
     decision: "APPROVED" | "REJECTED",
     note?: string,
-    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean },
+    opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean; window?: string },
   ) =>
     apiFetch<unknown>(`/approvals/${id}/decide`, {
       method: "POST",
-      body: JSON.stringify({ decision, note }),
+      body: JSON.stringify({ decision, note, window: opts?.window }),
       token,
       forceCloud: opts?.forceCloud,
       canReplayAfterRefresh: opts?.canReplayAfterRefresh,
     }).then((result) => parseApprovalDecision(result, decision)),
+
+  /** OTO-02: the card as it is now, and a short window for a yes to exactly that. Decides nothing. 404: the server has no such way for it. */
+  openApproval: (token: string, id: string, shown?: string, opts?: { forceCloud?: boolean; canReplayAfterRefresh?: () => boolean }) =>
+    apiFetch<unknown>(`/approvals/${encodeURIComponent(id)}/open`, {
+      method: "POST", body: JSON.stringify({ shown }), token, cache: "no-store",
+      forceCloud: opts?.forceCloud, canReplayAfterRefresh: opts?.canReplayAfterRefresh,
+    }).then((raw) => parseOpened(raw, id)),
 
   // Drafts
   listDrafts: (token: string, companyId: string) =>
@@ -1660,13 +1671,14 @@ export const api = {
       method: "POST", token, body: "{}", skipAuthRefresh: true,
     }),
   getNotificationPrefs: (token: string) =>
-    apiFetch<{ approvals: boolean; risks: boolean; runs: boolean; drafts: boolean; suppressWhenDesktopActive?: boolean }>(
+    // OTO-02: `approvalReminders` and `timeZone` are there only while the server has the daily reminder.
+    apiFetch<{ approvals: boolean; risks: boolean; runs: boolean; drafts: boolean; suppressWhenDesktopActive?: boolean; approvalReminders?: boolean; timeZone?: string | null }>(
       "/devices/notification-prefs",
       { token },
     ),
   updateNotificationPrefs: (
     token: string,
-    prefs: { approvals?: boolean; risks?: boolean; runs?: boolean; drafts?: boolean; suppressWhenDesktopActive?: boolean },
+    prefs: { approvals?: boolean; risks?: boolean; runs?: boolean; drafts?: boolean; suppressWhenDesktopActive?: boolean; approvalReminders?: boolean; timeZone?: string | null },
   ) =>
     apiFetch<{ success: boolean }>("/devices/notification-prefs", {
       method: "PATCH",

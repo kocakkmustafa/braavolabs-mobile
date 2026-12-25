@@ -1,6 +1,7 @@
 import { parseAuditReceipt } from "./auditReceipt";
 import { ApiError, apiFetch, isSnapshotSessionCurrent, OfflineBlockedError, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
+import { budgetKey } from "./approvalOpen";
 import { chatAsk, endChatAsk } from "./approvalTarget";
 import { SHOWS } from "./computerReview";
 
@@ -15,8 +16,9 @@ type Receipt = Readonly<{ decision: Choice; decidedAtMs: number }>;
  * Null when there is none to read, it does not match, or the read failed. It never decides. */
 export type ReadReceipt = (viewer: AuthSessionSnapshot) => Promise<Receipt | null>;
 /** `sent`: the decide POST leaves now, so from here on the decision may have arrived.
- * `refused`: the server or this phone turned that POST away before anything was decided. */
-export type PostWatch = Readonly<{ sent(read: ReadReceipt): void; refused(): void }>;
+ * `refused`: the server or this phone turned that POST away before anything was decided. `say`: the sentence for a
+ * request that stays open because the budget has no room or cannot be read. */
+export type PostWatch = Readonly<{ sent(read: ReadReceipt): void; refused(say?: string): void }>;
 
 // Answers that come before the decision is looked at. 404 is not one of them: the server
 // gives it for every other reason, also for a POST the HTTP stack sent a second time after
@@ -24,13 +26,18 @@ export type PostWatch = Readonly<{ sent(read: ReadReceipt): void; refused(): voi
 const turnedAway = (e: unknown) => e instanceof OfflineBlockedError ||
   (e instanceof ApiError && [400, 401, 403, 426, 429].includes(e.status));
 
-const attempts = new WeakMap<PhoneSession, Set<string>>();
+/** A signature the server did not take up because of the budget: what was signed, and the signature. */
+type Held = Readonly<{ input: string; signature: string }>;
+const attempts = new WeakMap<PhoneSession, Map<string, Held | null>>();
 
-// One attempt per approval in this phone session, including unknown outcomes.
+// One attempt per approval in this phone session, including unknown outcomes. The one exception is an
+// answer about the budget: nothing was recorded, so the person may tap again. The same choice then sends
+// the same signature while it is valid; the other choice is signed for itself. Never sent again without a tap.
 // Both reads must match the original displayed snapshot and its full binding.
 export async function submitReview(id: string, decision: Choice, owner: AuthSessionSnapshot,
   phone: PhoneSession, current: () => boolean, reread: () => Promise<VerifiedFields | null>,
   onReceipt?: (receipt: Receipt) => void, watch?: PostWatch) {
+  let putBack: (() => void) | undefined;
   try {
     const handle = phone.handle();
     const { token } = owner;
@@ -38,9 +45,12 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     if (!token || !handle || handle === token || !/^[a-f0-9]{64}$/.test(handle) ||
         !/^p16_[0-9a-f-]{36}$/.test(id) || !phone.confirmDecision || !live() ||
         (decision !== "APPROVED" && decision !== "REJECTED") || process.env.EXPO_PUBLIC_MOCK === "1") return false;
-    const seen = attempts.get(phone) ?? new Set<string>();
-    if (seen.has(id)) return false;
-    seen.add(id);
+    const seen = attempts.get(phone) ?? new Map<string, Held | null>();
+    const held = seen.get(id);
+    if (held === null) return false;
+    seen.set(id, null);
+    // A later answer that does not leave the phone (stopped, or its signing cancelled) takes nothing away.
+    if (held) putBack = () => { seen.set(id, held); };
     attempts.set(phone, seen);
     const fields = await reread();
     if (!fields) return false;
@@ -74,20 +84,30 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     const protocol = "braavo.signed-approval", version = 1, algorithm = "ES256";
     const input = JSON.stringify([protocol, version, algorithm, tenantId, userId, deviceId, keyId,
       sessionId, runId, approvalId, actionId, actionHash, nonce, expiresAtMs, decision]);
-    const signature = await phone.confirmDecision(input, phone.signal);
+    const signature = held?.input === input ? held.signature : await phone.confirmDecision(input, phone.signal);
     if (!valid() || !/^[A-Za-z0-9_-]{85}[AQgw]$/.test(signature)) return false;
     const fresh = await reread();
     if (!fresh || !valid() || (Object.keys(fields) as (keyof VerifiedFields)[]).some(k => fresh[k] !== payload[k])) return false;
     const envelope = { protocol, version, algorithm, payload, signature };
     // Asked for in the chat: the same envelope, checked by the same server code, also closes that message.
     const updateId = chatAsk(id, owner, decision);
-    endChatAsk();
+    // Its one answer leaves now. Only an answer about the budget leaves the message open for the next tap.
+    const chatOver = () => { if (chatAsk(id, owner, decision) === updateId) endChatAsk(); };
+    if (!updateId) endChatAsk();
+    putBack = undefined; // it leaves now
     watch?.sent(readReceipt);
     const reply = await apiFetch<Record<string, unknown>>(updateId ? "/telegram/v1/decide" : "/approvals/" + id + "/paired/decide", {
       token, signal: phone.signal, method: "POST", body: JSON.stringify({ ...(updateId && { updateId }), decision, confirmed: true, envelope }),
       cache: "no-store", redirect: "error", expectedStatus: 200, skipAuthRefresh: true,
       headers: { ...SHOWS, "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
-    }).catch(e => { if (turnedAway(e)) watch?.refused(); throw e; });
+    }).catch(e => {
+      const budget = budgetKey(e);
+      if (budget) seen.set(id, { input, signature });
+      else if (updateId) chatOver();
+      if (budget || turnedAway(e)) watch?.refused(budget ?? undefined);
+      throw e;
+    });
+    if (updateId) chatOver();
     if (!bound() || Object.keys(reply).length !== 4 || reply.success !== true ||
         reply.actionHash !== actionHash || reply.approvalId !== id || reply.decision !== decision) return false;
 
@@ -95,5 +115,5 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     // Only a verified receipt for this decision is handed on (ONY-01 result match).
     if (receipt) onReceipt?.(receipt);
     return !!receipt;
-  } catch { return false; }
+  } catch { return false; } finally { putBack?.(); }
 }

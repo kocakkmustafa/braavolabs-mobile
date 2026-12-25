@@ -8,6 +8,7 @@
  * - "open": a type this build does not know. The queue must not let the user decide what it cannot
  *   describe, so the card only opens the run.
  */
+import { budgetKey } from "./approvalOpen";
 import { onlyRefusable } from "./outsideAsk";
 
 export type ApprovalCardKind = "decide" | "answer" | "open";
@@ -56,8 +57,10 @@ export type ApprovalExpiry = { kind: "none" } | { kind: "active"; expiresAt: str
  * nothing is shown (the server's auto-reject still applies). Status EXPIRED is "server-expired"; a past
  * `expiresAt` alone is only "clock-expired" (a warning, never a reason to hide the decision buttons).
  */
-export function approvalExpiry(a: { status?: string | null; expiresAt?: string | null }, now: number): ApprovalExpiry {
+export function approvalExpiry(a: { status?: string | null; expiresAt?: string | null; openEnded?: boolean }, now: number): ApprovalExpiry {
   if (a.status === "EXPIRED") return { kind: "server-expired" };
+  // OTO-02: it waits until a person decides. The end a program set itself is said by `waitingLines`, without a countdown.
+  if (a.openEnded === true) return { kind: "none" };
   const raw = a.expiresAt;
   if (typeof raw !== "string" || raw.length === 0) return { kind: "none" };
   const at = Date.parse(raw);
@@ -162,7 +165,9 @@ const NOT_WAITING: ReadonlySet<string> = new Set([
 ]);
 
 /** What a refused decision says whatever the flags: only a no is left, the run does not wait, or the program took it back. Null: see decideFailureKey. */
-export function refusalKey(e: unknown): "approvals.outside.onlyNo" | "approvals.err.notWaiting" | "approvals.err.takenBack" | null {
+export function refusalKey(e: unknown): "approvals.waiting.noRoom" | "approvals.waiting.unreadable" | "approvals.outside.onlyNo" | "approvals.err.notWaiting" | "approvals.err.takenBack" | null {
+  const budget = budgetKey(e);
+  if (budget) return budget as "approvals.waiting.noRoom";
   if (onlyRefusable(e)) return "approvals.outside.onlyNo";
   if (decideFailureKind(e) === "taken_back") return "approvals.err.takenBack";
   const { status, message, code } = (e && typeof e === "object" ? e : {}) as { status?: unknown; message?: unknown; code?: unknown };
@@ -205,7 +210,7 @@ export function homeExpiryKey(f: HomeExpiryFlags): "approvals.expired" | "approv
  * they never take a slot from a live card). At most `limit`. Only server-EXPIRED counts as expired: the
  * device clock does not close a decision, the server has the last word (409).
  */
-export function homeApprovalCards<T extends { type?: string | null; status?: string | null; expiresAt?: string | null }>(
+export function homeApprovalCards<T extends { type?: string | null; status?: string | null; expiresAt?: string | null; openEnded?: boolean }>(
   approvals: readonly T[],
   now: number,
   limit = 3,

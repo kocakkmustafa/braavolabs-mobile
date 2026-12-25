@@ -91,6 +91,7 @@ beforeEach(async () => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
     if (path.startsWith("/approvals?") && !path.includes("status=REJECTED") && !path.includes("status=APPROVED")) return reply(path.includes("groupBy=run")
       ? { groups: rows.map(r => ({ runId: r.runId, runTitle: "Outside asks: Orders", approvals: [r] })), nextCursor: null } : rows);
+    if (path.endsWith("/open")) return reply({ error: "Not found" }, 404); // an older server
     if (path.endsWith("/decide")) {
       posts.push({ path, body: JSON.parse(init.body) });
       return refusal ? reply({ error: refusal }, 409) : reply({ success: true, decision: JSON.parse(init.body).decision });

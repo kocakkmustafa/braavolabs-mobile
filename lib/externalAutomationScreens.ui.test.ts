@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createElement, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -69,6 +70,8 @@ const health = (id: string, verdict: string) => ({
   lastSuccess: verdict === "NO_SUCCESS" ? null : { at: new Date(Date.now() - 3_600_000).toISOString(), basis: "finished" }, cost: { reportedRuns: 0, unknownRuns: 0 },
 });
 
+/** OTO-02: a server that opens a control for a yes. */
+let opened: (() => unknown) | null = null;
 let row: any, decide: () => unknown, connections: unknown, verdicts: Record<string, string>;
 let posts: any[], paths: string[], readable: boolean;
 let screen: ReturnType<typeof mountScreen>;
@@ -89,11 +92,12 @@ beforeEach(async () => {
   ui.tap = bindApprovalTap("ap-1", getAuthSessionSnapshot());
   ui.phone = { signal: new AbortController().signal };
   Object.defineProperty(ui, "row", { configurable: true, get: () => row });
-  row = pinned("PAUSE"); connections = []; verdicts = {}; readable = true;
+  row = pinned("PAUSE"); connections = []; verdicts = {}; readable = true; opened = null;
   decide = () => { row = { ...row, status: posts.at(-1).decision, controlReview: undefined }; return reply({ success: true, decision: posts.at(-1).decision }); };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
     paths.push(path);
+    if (path === "/approvals/ap-1/open") return opened ? opened() : reply({ error: "Not found" }, 404); // an older server has no such way
     if (path === "/approvals/ap-1/decide") { posts.push(JSON.parse(init.body)); return decide(); }
     if (path.startsWith("/approvals/ap-1")) return reply(row);
     if (path.startsWith("/approvals")) return readable ? reply(row.status === (/[?&]status=(\w+)/.exec(path)?.[1] ?? "PENDING") ? [row] : []) : reply({ error: "down" }, 500);
@@ -208,6 +212,77 @@ describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScree
     await screen.settle();
     await tap(c("approve"));
     expect(posts).toEqual([{ decision: "APPROVED", controlReview: review("STOP"), reason: "Wrong customer list" }]);
+  });
+
+  it("OTO-02: opened first; the review and the window of the opening are sent", async () => {
+    const [shown, windowText] = [randomUUID(), randomUUID()];
+    row = { ...pinned("PAUSE"), openEnded: true, shown };
+    opened = () => reply({ card: row, shown, changed: false, window: windowText });
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect(posts).toEqual([{ decision: "APPROVED", controlReview: review("PAUSE"), window: windowText }]);
+  });
+
+  it("OTO-02: left while it was opened: no owner check over another screen, nothing sent, and it says so", async () => {
+    row = { ...pinned("PAUSE"), openEnded: true, shown: randomUUID() };
+    opened = () => { ui.focused = false; return reply({ card: row, shown: row.shown, changed: false, window: randomUUID() }); };
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect(posts).toEqual([]);
+    ui.focused = true;
+    expect(sees(t("approvals.waiting.openAgain"))).toBe(true);
+    expect(sees(c("approve"))).toBe(true);
+  });
+
+  it("OTO-02: only a no is possible: said, no Approve, and the no goes out", async () => {
+    row = { ...pinned("PAUSE"), openEnded: true, shown: randomUUID() };
+    opened = () => reply({ card: row, shown: row.shown, changed: false, window: null, blocked: "not_yours" });
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect(posts).toEqual([]);
+    expect(sees(t("approvals.waiting.not_yours"))).toBe(true);
+    expect(sees(c("approve"))).toBe(false);
+    await tap(c("reject"));
+    expect(posts).toEqual([{ decision: "REJECTED" }]);
+  });
+
+  it("OTO-02: a card read again offers its yes again, and the yes opens it anew", async () => {
+    row = { ...pinned("PAUSE"), openEnded: true, shown: randomUUID() };
+    opened = () => reply({ card: row, shown: row.shown, changed: false, window: null, blocked: "connection_changed" });
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect(sees(c("approve"))).toBe(false);
+    screen.unmount();
+    row = { ...row };
+    const windowText = randomUUID();
+    opened = () => reply({ card: row, shown: row.shown, changed: false, window: windowText });
+    await open(Screen as any);
+    expect(sees(t("approvals.waiting.connection_changed"))).toBe(false);
+    await tap(c("approve"));
+    expect(posts).toEqual([{ decision: "APPROVED", controlReview: review("PAUSE"), window: windowText }]);
+  });
+
+  it("OTO-02: refused as changed and decided at the second opening: nothing was sent, so it is not called unclear", async () => {
+    row = { ...pinned("PAUSE"), openEnded: true, shown: randomUUID() };
+    let times = 0;
+    opened = () => times++ ? reply({ error: "Approval already decided" }, 409) : reply({ card: row, shown: row.shown, changed: false, window: randomUUID() });
+    decide = () => reply({ error: "x", code: "APPROVAL_CHANGED" }, 409);
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect([posts.length, times]).toEqual([1, 2]);
+    expect(sees(c("uncertain"))).toBe(false);
+    expect(ui.said).toEqual([t("approvals.decideFailed")]);
+  });
+
+  it("OTO-02: no room in the budget: still open, not called refused", async () => {
+    row = { ...pinned("RESUME"), openEnded: true, shown: randomUUID() };
+    opened = () => reply({ card: row, shown: row.shown, changed: false, window: randomUUID() });
+    decide = () => reply({ error: "x", code: "RUN_BUDGET_NO_ROOM" }, 409);
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect(posts).toHaveLength(1);
+    expect(sees(t("approvals.waiting.noRoom"))).toBe(true);
+    expect(sees(c("approve"))).toBe(true);
   });
 
   it("a reject carries no review", async () => {

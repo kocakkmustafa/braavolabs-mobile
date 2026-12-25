@@ -7,6 +7,11 @@ import { useSyncExternalStore } from "react";
  */
 export type DecisionPhase =
   | { k: "idle" } | { k: "sending" } | { k: "checking" } | { k: "need_reason" } | { k: "unverified" }
+  /**
+   * Nothing was sent and it is still open (OTO-02): `say` is the sentence. `onlyNo`: the card as it was read when no yes was
+   * possible; read again, it may take one, and the next yes asks the server anew.
+   */
+  | { k: "look"; say: string; onlyNo?: object }
   | { k: "done"; r: "approved" | "rejected" | "expired" | "refused" | "uncertain" };
 
 const IDLE: DecisionPhase = { k: "idle" };

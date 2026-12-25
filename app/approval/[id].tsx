@@ -52,7 +52,8 @@ export default function ApprovalRoute() {
 
 // Only the most recent authenticated tap can be current. Retain its pin
 // across blur, background and remount, without retaining the snapshot.
-let pin: { tap: string; binding: string; rejected: boolean } | undefined;
+/** `signUntil`: the end of the signature of a control that nobody started to answer (OTO-02). */
+let pin: { tap: string; binding: string; rejected: boolean; signUntil?: number } | undefined;
 
 function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; tap: string; owner: ReturnType<typeof getAuthSessionSnapshot> }) {
   const { colors } = useTheme();
@@ -73,6 +74,10 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   // ONY-06: the site permission the signed bytes ask for.
   const [site, setSite] = useState<SitePermission | null>(null);
   // OTO-02: the automation the signed bytes pause or resume.
+  /** OTO-02: only the time of this signature is over; the control itself still waits and gives a new one. */
+  const [signEnded, setSignEnded] = useState(false);
+  /** OTO-02: the budget held the last yes back. Nothing was sent and the request is still open. */
+  const [budget, setBudget] = useState<string | null>(null);
   const [phoneControl, setPhoneControl] = useState<PhoneControl | null>(null);
   // BIL-02 e, EK2-04: what the computer will type, press, scroll or run, to read before the yes.
   const [computer, setComputer] = useState<Review | null>(null);
@@ -95,6 +100,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
     let onScreen = new AbortController();
     // After a Watch that did not answer or sent nothing, the person asks again: no offer by itself.
     let watchNote: "lost" | "notSent" | null = null;
+    let budgetNote: string | null = null;
     const decisions = getTabDecisions();
     const clear = () => {
       visit++;
@@ -112,6 +118,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setExecutesOnce(false);
       setSite(null);
       setPhoneControl(null);
+      setSignEnded(false);
+      setBudget(null);
       setComputer(null);
       setClick(null);
       onPicture(false);
@@ -163,6 +171,14 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             return;
           }
           if (view.state === "done") { setInFlight(null); showOutcome(view.choice, view.effect, view.signed); return; }
+          // Held back by the budget while this visit looked on: the review opens again, with the reason.
+          if (view.say && pin?.tap === tap) {
+            pin.rejected = false;
+            budgetNote = view.say;
+            if (AppState.currentState === "active") load();
+            else clear();
+            return;
+          }
           revoke();
         };
         const earlier = visitDecision(id, owner, phone, apply);
@@ -190,11 +206,13 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           setComputer(review.computer ?? null);
           setClick(review.click ?? null);
           setChange(review.text);
+          setBudget(budgetNote);
           // OFF by default. Asked here, not at Stop: a host end revokes the delivery.
           void holdStop(review.delivery, owner, phone);
           setExecutesOnce(!!review.execution);
           setSite(review.site ?? null);
           setPhoneControl(review.control ?? null);
+          if (review.control) pin.signUntil = review.expiresAtMs;
           const eligible = () => current() && navigation.isFocused() && !decisions.settled.has(id) &&
             pin?.tap === tap && pin.binding === review.binding && Date.now() < review.expiresAtMs;
           const hide = () => {
@@ -206,6 +224,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             setWatch(null);
             setChange(null);
             setAction(null);
+            setBudget(null);
+            budgetNote = null;
           };
           const showOnWatch = () => {
             const bridge = NativeModules.BraavoWatchStatus as WatchBridge | undefined;
@@ -241,6 +261,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
                     if (ticket !== visit) return;
                     // Nothing left this phone, so the request is as open as before.
                     if (!done.known) watchNote = "notSent";
+                    budgetNote = done.say ?? null;
                     if (AppState.currentState === "active") load();
                     else clear();
                   });
@@ -259,12 +280,21 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               // No yes to a click whose picture is not on the screen. A no is always possible.
               if (choice === "APPROVED" && review.click && !picture.shown) return;
               pin.rejected = true;
+              pin.signUntil = undefined;
               hide();
               // Only the check before the POST depends on the screen: the outcome is kept for
               // a later visit, and drawn here only when this visit is still on screen.
               const here = () => current() && navigation.isFocused();
               const done = await submitDecision({ id, owner, phone, review, choice, visible: eligible, here });
+              // Held back by the budget: the same review, with the reason. The next answer comes from a tap.
+              if (done.say && pin?.tap === tap) pin.rejected = false;
               if (ticket !== visit) return;
+              if (done.say) {
+                budgetNote = done.say;
+                if (AppState.currentState === "active") load();
+                else clear();
+                return;
+              }
               if (!done.known) return revoke();
               // The record now says what is known: the outcome, or that the answer was lost.
               // While the app is inactive nothing is drawn; coming back to the front loads it.
@@ -307,10 +337,13 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setResult("missing");
     });
     const revoke = () => {
+      // Also when the time ended while the app was away. After an answer was started nothing is said about it.
+      const signUntil = pin?.tap === tap && pin.signUntil && Date.now() >= pin.signUntil ? pin.signUntil : undefined;
       if (id.startsWith("p16_") && matchesApprovalTap(id, owner, tap)) {
-        pin = { tap, binding: "", rejected: true };
+        pin = { tap, binding: "", rejected: true, signUntil };
       }
       clear();
+      setSignEnded(!!signUntil);
       setResult("missing");
     };
     phone.signal.addEventListener("abort", revoke);
@@ -349,7 +382,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <ExactText dir="ltr" text={change} />
         ) : typeof result === "string" ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-            {settledControl ? externalCopy(settledControl) : t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
+            {settledControl ? externalCopy(settledControl) : result === "missing" && signEnded ? externalCopy("signAgain") : t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
           </Text>
         ) : (
           <ApprovalCard approval={result} kind="open" showActions disabled={false}
@@ -370,6 +403,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <Text style={{ color: colors.textPrimary }}>{computer ? ("command" in computer ? commandReviewCopy("notice") : computerReviewCopy("notice")) : click ? computerReviewCopy("clickNotice") : site ? sitePermissionCopy(site) : phoneControl ? phoneControlCopy(phoneControl) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
           <Button variant="primary" disabled={!!click && !canApprove} onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
           <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
+          {budget && <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{t(budget)}</Text>}
           {watch?.note && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>{watchCopy(watch.note)}</Text>}
           {watch?.run && <Button variant="ghost" onPress={watch.run}>{watchCopy("connect")}</Button>}
         </>}

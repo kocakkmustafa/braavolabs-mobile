@@ -486,6 +486,63 @@ describe("approval screen flow: leaving and coming back", () => {
     expect(seenBy(w)).toEqual(["none"]);
     expect(visit(w).first.state).toBe("none");
   });
+  describe.each([["RUN_BUDGET_NO_ROOM", "approvals.waiting.noRoom"], ["RUN_BUDGET_UNREADABLE", "approvals.waiting.unreadable"]])("a signed yes answered with %s", (code, say) => {
+    async function heldBack() {
+      forgetAllDecisions();
+      const { fields } = await grant();
+      const bodies: { decision: string; envelope: { signature: string } }[] = [];
+      let held = true;
+      send.mockReset().mockImplementation(async (input, init) => {
+        if (String(input).endsWith("/paired/receipt")) return Response.json({ ...receipts[bodies.at(-1)!.decision === "APPROVED" ? "approved" : "rejected"], decidedAtMs: Date.now() });
+        bodies.push(JSON.parse(String(init!.body)));
+        return held && bodies.at(-1)!.decision === "APPROVED" ? Response.json({ error: "Budget", code }, { status: 409 })
+          : Response.json({ success: true, approvalId: pairedId, decision: bodies.at(-1)!.decision, actionHash: fields.actionHash });
+      });
+      const sign = vi.fn(async (input: string) => (input.includes("APPROVED") ? "A" : "B").repeat(85) + "A");
+      const session = { ...phone(), confirmDecision: sign };
+      const account = { ...owner };
+      let now = fields;
+      const tap = (choice: "APPROVED" | "REJECTED") => submitDecision({ id: pairedId, owner: account, phone: session, choice,
+        visible: () => true, here: () => true,
+        review: { execution: null, decide: (c, visible, onReceipt, watch) => submitReview(pairedId, c, account, session, visible, async () => now, onReceipt, watch) } });
+      expect(await tap("APPROVED")).toEqual({ ok: false, known: false, show: false, signed: null, say });
+      expect(visit({ account, session }).first.state).toBe("none"); // neither uncertain nor decided
+      expect(bodies).toHaveLength(1); // nothing is sent again by itself
+      return { bodies, sign, tap, room: () => { held = false; }, renew: () => { now = { ...fields, nonce: "N".repeat(32) }; } };
+    }
+    it("stays open, and the next tap sends the same signature", async () => {
+      const w = await heldBack();
+      expect((await w.tap("APPROVED")).say).toBe(say);
+      w.room();
+      expect(await w.tap("APPROVED")).toMatchObject({ ok: true, known: true });
+      expect(w.sign).toHaveBeenCalledTimes(1);
+      expect(w.bodies.map(b => b.envelope)).toEqual([w.bodies[0].envelope, w.bodies[0].envelope, w.bodies[0].envelope]);
+      expect((await w.tap("APPROVED")).ok).toBe(false);
+      expect(w.bodies).toHaveLength(3); // decided: never sent again
+    });
+    it("a no afterwards has its own signature", async () => {
+      const w = await heldBack();
+      expect(await w.tap("REJECTED")).toMatchObject({ ok: true });
+      expect(w.sign).toHaveBeenCalledTimes(2);
+      expect(w.bodies[1].decision).toBe("REJECTED");
+      expect(w.bodies[1].envelope.signature).not.toBe(w.bodies[0].envelope.signature);
+    });
+    it("a later answer that never left the phone takes nothing away: yes and no still work", async () => {
+      const w = await heldBack();
+      w.sign.mockRejectedValueOnce(new Error("cancelled"));
+      expect((await w.tap("REJECTED")).ok).toBe(false);
+      expect(w.bodies).toHaveLength(1);
+      expect((await w.tap("APPROVED")).say).toBe(say);
+      expect(w.bodies[1].envelope).toEqual(w.bodies[0].envelope);
+      expect(await w.tap("REJECTED")).toMatchObject({ ok: true });
+    });
+    it("what was signed is no longer the same: signed anew",async () => {
+      const w = await heldBack();
+      w.renew(); w.room();
+      expect(await w.tap("APPROVED")).toMatchObject({ ok: true });
+      expect(w.sign).toHaveBeenCalledTimes(2);
+    });
+  });
   it("a phone set to offline right before the POST sent nothing: the attempt is taken back", async () => {
     const { fields } = await grant();
     const session = { ...phone(), confirmDecision: async () => "A".repeat(86) };

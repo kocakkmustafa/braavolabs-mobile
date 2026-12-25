@@ -43,7 +43,7 @@ export function canSignControl(view: ExternalControlView, phone: PhoneSession | 
     !!phone && !!phone.confirmDecision && phoneMatches(phone, owner);
 }
 
-/** The grant to review and sign, or null. It decides nothing; asked twice, the server gives the same one while it waits. */
+/** The grant to review and sign, or null. It decides nothing. When its time to sign is over, asking again gives a new one. */
 export async function askPhoneControl(view: ExternalControlView, owner: AuthSessionSnapshot, phone: PhoneSession): Promise<string | null> {
   const handle = phone.handle();
   if (!owner.token || !id.test(view.approvalId) || typeof handle !== "string" || !/^[a-f0-9]{64}$/.test(handle) || handle === owner.token) return null;

@@ -24,7 +24,8 @@ import { radii } from "../../lib/theme";
 import { currency, smallCurrency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { timeAgo } from "../../lib/timeAgo";
-import { useT, errorMessage } from "../../lib/i18n";
+import { formatDate, useT, errorMessage } from "../../lib/i18n";
+import { onlyNoOf, blockedKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { LinearGradient } from "expo-linear-gradient";
 
 const WEB_DASHBOARD_URL = "https://app.braavolabs.com/dashboard";
@@ -297,9 +298,11 @@ interface ApprovalCardProps {
   /** MOB-14 (flag OFF): a control the server pinned to one review is decided with that review, as on the Approvals tab. */
   externalView?: ExternalControlView | null;
   onExternalSettled?: () => void;
+  /** Why the last yes was not sent, and what to do. */
+  look?: string | null;
 }
 
-function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, onOpenSigned, expiryKey = null, externalView = null, onExternalSettled }: ApprovalCardProps) {
+function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, onOpenSigned, expiryKey = null, externalView = null, onExternalSettled, look = null }: ApprovalCardProps) {
   const { colors } = useTheme();
   const t = useT();
   const outside = isOutside(approval);
@@ -318,6 +321,9 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
     !!escape.target || !!escape.agentText || !!normalizeApprovalDetails(approval.details).cut);
   const readText = signed ? (onOpenSigned ? "approvals.signedOpen" : "approvals.signedElsewhere") : click ? "approvals.clickOnly" : "approvals.readAll";
   const openFull = signed ? onOpenSigned : onReadAll;
+  const waiting = waitingLines(approval, (at) => formatDate(at, waitingDate), t);
+  const closed = onlyNoOf(approval);
+  const onlyNo = closed ? t(blockedKey(closed)) : null;
   const deny = (
     <Button
       variant="ghost"
@@ -366,9 +372,9 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
           color: colors.textSecondary,
           marginTop: 3,
         }}
-        numberOfLines={1}
+        numberOfLines={waiting ? undefined : 1}
       >
-        {timeAgo(approval.createdAt)}
+        {waiting?.join("\n") ?? timeAgo(approval.createdAt)}
       </Text>
       {expiryKey ? (
         <Text style={{ fontFamily: "SpaceGrotesk_700Bold", fontSize: 12, color: expiryKey === "approvals.expired" ? colors.danger : colors.textSecondary, marginTop: 4 }}>
@@ -398,10 +404,11 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
         <View style={{ height: 12 }} />
       )}
       {/* actions */}
+      {onlyNo ?? look ? <Text accessibilityLiveRegion="polite" style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, lineHeight: 18, color: colors.warning, marginBottom: 8 }}>{onlyNo ?? look}</Text> : null}
       {readFirst ? (
         <View style={{ gap: 8 }}>
-          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>{t(readText)}</Text>
-          {openFull ? (
+          <Text style={{ fontFamily: "Inter_400Regular", fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>{onlyNo ? null : t(readText)}</Text>
+          {openFull && !onlyNo ? (
             <Button variant="primary" fullWidth onPress={openFull} accessibilityLabel={approvalActionLabel(t("approvals.openDetails"), spoken)}>
               {t("approvals.openDetails")}
             </Button>
@@ -409,7 +416,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
           {externalView || signed ? null : deny}
         </View>
       ) : decides && externalView ? (
-        <ExternalAutomationPanel view={externalView} onSettled={() => onExternalSettled?.()} />
+        <ExternalAutomationPanel view={externalView} card={approval} onSettled={() => onExternalSettled?.()} />
       ) : decides ? (
         <View style={{ flexDirection: "row", gap: 8 }}>
           <View style={{ flex: 1 }}>
@@ -655,11 +662,18 @@ export default function DashboardScreen() {
     publishApprovals([]);
     setLockSample(undefined);
   }, [publishApprovals]);
-  const { prepareDecision, reconcile, pendingOnly } = useTabApprovalDecision(approvalStale ? [] : cards.map(c => c.approval), {
+  const { prepareDecision, reconcile, pendingOnly, look } = useTabApprovalDecision(approvalStale ? [] : cards.map(c => c.approval), {
     onBackground,
     onSettled: (id, expired) => publishApprovals(expired
       ? approvalLinks.current.map(a => a.id === id ? { ...a, status: "EXPIRED" as const } : a)
       : approvalLinks.current.filter(a => a.id !== id)),
+    onLook: (card, closed, text) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      if (closed) {
+        Alert.alert(t("tab.approvals"), text);
+        void fetchAll().catch(() => { /* retain the dashboard error state */ });
+      } else publishApprovals(approvalLinks.current.map(a => a.id === card.id ? card : a));
+    },
     onBlocked: (reason) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
@@ -1059,6 +1073,7 @@ export default function DashboardScreen() {
                 <ApprovalCard
                   key={appr.id}
                   approval={appr}
+                  look={look?.id === appr.id ? t(look.key) : null}
                   kind={kind}
                   expiryKey={homeExpiryKey(flags)}
                   onApprove={kind === "decide" ? handleApprove : undefined}

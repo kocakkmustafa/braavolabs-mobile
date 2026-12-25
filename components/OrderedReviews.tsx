@@ -252,7 +252,7 @@ export function OrderedReviewPage({ runId }: { runId: string }) {
     <Screen title={t("orderedReviews.title")} refresh={reload}>
       {outcome ? (
         <Text accessibilityRole="alert" style={{ color: colors.textPrimary, fontWeight: "700" }}>
-          {t(outcome === "signed" ? "orderedReviews.signed" : outcome === "failed" ? "orderedReviews.signFailed" : "orderedReviews.signUnknown")}
+          {t(outcome === "signed" ? "orderedReviews.signed" : outcome === "failed" ? "orderedReviews.signFailed" : outcome === "unknown" ? "orderedReviews.signUnknown" : outcome)}
         </Text>
       ) : null}
       {review ? <Body review={review} /> : <Waiting status={load.status as "loading" | "error" | "gone"} retry={() => void reload()} />}

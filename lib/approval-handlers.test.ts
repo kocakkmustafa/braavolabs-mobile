@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolve } from "node:path";
 import { screenHarness } from "./approval-handler-harness";
 
+/** A yes asks the server for the card first (404 on an older server); the decision goes out after that. */
+const opening = () => new Promise((done) => setTimeout(done, 0));
+
 const targets = [["mobile approvals", "app/(tabs)/approvals.tsx", "mobile", "queue"], ["mobile dashboard", "app/(tabs)/index.tsx", "mobile", "dashboard"]] as const;
 for (const [name, relative, surface, screen] of targets) {
   describe(name + " actual source decision handler", () => {
@@ -70,7 +73,7 @@ for (const [name, relative, surface, screen] of targets) {
     it("retires a delivered decision after blur without stale feedback", async () => {
       let finish!: (value: unknown) => void;
       h.pending = new Promise(resolve => { finish = resolve; });
-      const pending = h.decide();
+      const pending = h.decide(); await opening();
       h.blur();
       h.feedback = [];
       finish({ success: true, decision: "APPROVED" });
@@ -97,14 +100,14 @@ for (const [name, relative, surface, screen] of targets) {
 
     it("a second in-flight action and a repeated committed action never re-POST", async () => {
       let finish!: (x: unknown) => void; h.pending = new Promise(resolve => { finish = resolve; });
-      const first = h.decide(); const second = h.decide();
+      const first = h.decide(); const second = h.decide(); await opening();
       expect(h.postCount()).toBe(1);
       finish({ success: true, decision: "APPROVED", claimFailed: true, error: "not frozen" });
       await Promise.all([first, second]); await h.decide(); expect(h.postCount()).toBe(1);
     });
     it.each(["unmounted", "new session"])("late result from %s cannot mutate state or give feedback", async scenario => {
       let finish!: (x: unknown) => void; h.pending = new Promise(resolve => { finish = resolve; });
-      const action = h.decide();
+      const action = h.decide(); await opening();
       if (scenario === "unmounted") h.unmount(); else { h.session.revision++; h.session.generation++; }
       h.calls = []; h.feedback = []; h.alerts = [];
       finish({ success: true, decision: "APPROVED", claimFailed: true, error: "not frozen" }); await action;
@@ -137,7 +140,7 @@ describe("one approval across both mobile screens", () => {
     const confirm = queue.decide("REJECTED", true);
     let finish!: (value: unknown) => void;
     home.pending = new Promise(resolve => { finish = resolve; });
-    const pending = home.decide();
+    const pending = home.decide(); await opening();
     if (scenario === "unmounted") home.unmount();
     finish({ success: true, decision: "APPROVED", claimFailed: scenario === "handoff failure" });
     await pending;
@@ -156,7 +159,7 @@ describe("one approval across both mobile screens", () => {
       const { home, queue } = await pair();
       const confirm = queue.decide("REJECTED", true);
       home.reject = { status: 409, message };
-      const pending = home.decide();
+      const pending = home.decide(); await opening();
       home.blur();
       await pending;
       await confirm();
@@ -173,7 +176,7 @@ describe("one approval across both mobile screens", () => {
     const { home, queue } = await pair();
     let fail!: (error: Error) => void;
     queue.pending = new Promise((_, reject) => { fail = reject; });
-    const pending = queue.decide();
+    const pending = queue.decide(); await opening();
     queue.blur();
     await home.decide();
     const during = home.postCount();
