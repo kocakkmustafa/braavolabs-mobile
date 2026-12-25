@@ -11,6 +11,7 @@ const SWITCHES = [
   "EXPO_PUBLIC_COMPUTER_TARGET",
   "EXPO_PUBLIC_DESTINATION_PROOF",
   "EXPO_PUBLIC_EXTERNAL_AUTOMATION",
+  "EXPO_PUBLIC_HOME_WIDGET",
   "EXPO_PUBLIC_LOCK_STATUS",
   "EXPO_PUBLIC_ONY05_SCOPE_STOP",
   "EXPO_PUBLIC_ORDERED_REVIEWS",
@@ -36,6 +37,7 @@ const RELEASED = [];
 
 // The native part of a feature comes into the build with the same switch as its screens.
 const NATIVE = {
+  "./plugins/withHomeWidget.cjs": "EXPO_PUBLIC_HOME_WIDGET",
   "./plugins/withLockStatus.cjs": "EXPO_PUBLIC_LOCK_STATUS",
   "./plugins/withPhoneKey.cjs": "EXPO_PUBLIC_PAIRING_INTAKE",
   "./plugins/withWatchStatus.cjs": "EXPO_PUBLIC_WATCH_DECISIONS",

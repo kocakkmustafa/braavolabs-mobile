@@ -206,6 +206,7 @@
       "./plugins/withPodDeploymentTargetFloor.cjs",
       "./plugins/withSceneLifecycle.cjs",
       "./plugins/withLibraryBuildConfig.cjs",
+      ["./plugins/withHomeWidget.cjs", { "enabled": false }],
       ["./plugins/withLockStatus.cjs", { "enabled": false }],
       ["expo-local-authentication", { "faceIDPermission": "Use Face ID to verify approvals and phone pairing signatures." }],
       ["./plugins/withPhoneKey.cjs", { "enabled": false }],
