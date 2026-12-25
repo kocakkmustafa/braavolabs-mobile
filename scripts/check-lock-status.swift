@@ -120,6 +120,16 @@ struct CheckLockStatus {
             LockBridge.pushArrived(done)(.noData)
             precondition(told == before + 2 && woken == calls)
         }
+        // A refresh that never comes: the system hears the end at the limit, and only once.
+        LockBridge.pushLimit = 0.05
+        let open = told
+        bridge.waitForWakeV1 { _ in }
+        LockBridge.pushArrived(done)(.noData)
+        wait { told == open + 1 }
+        bridge.clear()
+        turn()
+        precondition(told == open + 1)
+
         // A push in front goes to the others untouched.
         app.applicationState = .active
         bridge.waitForWakeV1 { _ in woken += 1 }
