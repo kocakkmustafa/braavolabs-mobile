@@ -50,7 +50,7 @@ export function canDecideDraft(status: Draft["status"], companyStatus: Company["
 }
 
 /**
- * Outbound email to CRM contacts is switched off : the server refuses `send: true` with 422
+ * Outbound email to CRM contacts is switched off: the server refuses `send: true` with 422
  * `EMAIL_SENDING_DISABLED`, and this build must not offer the action at all.
  *
  * Only the literal build-time value `EXPO_PUBLIC_OUTBOUND_EMAIL=true` turns the
