@@ -527,7 +527,16 @@ describe("approval screen flow: leaving and coming back", () => {
       expect(w.bodies[1].decision).toBe("REJECTED");
       expect(w.bodies[1].envelope.signature).not.toBe(w.bodies[0].envelope.signature);
     });
-    it("what was signed is no longer the same: signed anew", async () => {
+    it("a later answer that never left the phone takes nothing away: yes and no still work", async () => {
+      const w = await heldBack();
+      w.sign.mockRejectedValueOnce(new Error("cancelled"));
+      expect((await w.tap("REJECTED")).ok).toBe(false);
+      expect(w.bodies).toHaveLength(1);
+      expect((await w.tap("APPROVED")).say).toBe(say);
+      expect(w.bodies[1].envelope).toEqual(w.bodies[0].envelope);
+      expect(await w.tap("REJECTED")).toMatchObject({ ok: true });
+    });
+    it("what was signed is no longer the same: signed anew",async () => {
       const w = await heldBack();
       w.renew(); w.room();
       expect(await w.tap("APPROVED")).toMatchObject({ ok: true });

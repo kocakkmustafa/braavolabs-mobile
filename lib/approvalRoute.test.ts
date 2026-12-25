@@ -479,7 +479,34 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     leave();
   });
 
-  it("before the POST nothing is on its way, and what was not sent is not kept", async () => {
+  it("OTO-02: the same when the person left and came back before the answer about the budget", async () => {
+    const say = "approvals.waiting.noRoom";
+    ui.id = "p16_" + "8".repeat(36);
+    ui.phone = { ...ui.phone!, confirmDecision: vi.fn() };
+    let answer!: () => void;
+    const decide = vi.fn((_c: unknown, _v: unknown, _r: unknown, watch: { sent(r: unknown): void; refused(say?: string): void }) => {
+      watch.sent(async () => null);
+      return new Promise<boolean>(resolve => { answer = () => { watch.refused(say); resolve(false); }; });
+    });
+    ui.paired.mockReset().mockResolvedValue({ text: "review", binding: "pin", expiresAtMs: Date.now() + 60000, decide, execution: null });
+    await tapAgain();
+    render(1).props.children[1].props.onPress();
+    await tick();
+    leave();
+    await open();
+    expect(text()).toBe(executionCopy("sending"));
+    answer();
+    await tick();
+    expect(render().props).toMatchObject({ text: "review" });
+    expect(JSON.stringify(render(1))).toContain(say);
+    render(1).props.children[2].props.onPress();
+    await tick();
+    expect(decide.mock.calls.map(c => c[0])).toEqual(["APPROVED", "REJECTED"]);
+    answer();
+    await tick();
+  });
+
+  it("before the POST nothing is on its way, and what was not sent is not kept",async () => {
     const w = await approve(false);
     leave();
     await open();

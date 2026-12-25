@@ -37,6 +37,7 @@ const attempts = new WeakMap<PhoneSession, Map<string, Held | null>>();
 export async function submitReview(id: string, decision: Choice, owner: AuthSessionSnapshot,
   phone: PhoneSession, current: () => boolean, reread: () => Promise<VerifiedFields | null>,
   onReceipt?: (receipt: Receipt) => void, watch?: PostWatch) {
+  let putBack: (() => void) | undefined;
   try {
     const handle = phone.handle();
     const { token } = owner;
@@ -48,6 +49,8 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     const held = seen.get(id);
     if (held === null) return false;
     seen.set(id, null);
+    // A later answer that does not leave the phone (stopped, or its signing cancelled) takes nothing away.
+    if (held) putBack = () => { seen.set(id, held); };
     attempts.set(phone, seen);
     const fields = await reread();
     if (!fields) return false;
@@ -91,6 +94,7 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     // Its one answer leaves now. Only an answer about the budget leaves the message open for the next tap.
     const chatOver = () => { if (chatAsk(id, owner, decision) === updateId) endChatAsk(); };
     if (!updateId) endChatAsk();
+    putBack = undefined; // it leaves now
     watch?.sent(readReceipt);
     const reply = await apiFetch<Record<string, unknown>>(updateId ? "/telegram/v1/decide" : "/approvals/" + id + "/paired/decide", {
       token, signal: phone.signal, method: "POST", body: JSON.stringify({ ...(updateId && { updateId }), decision, confirmed: true, envelope }),
@@ -111,5 +115,5 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     // Only a verified receipt for this decision is handed on (ONY-01 result match).
     if (receipt) onReceipt?.(receipt);
     return !!receipt;
-  } catch { return false; }
+  } catch { return false; } finally { putBack?.(); }
 }

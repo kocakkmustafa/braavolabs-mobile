@@ -18,7 +18,8 @@ type Who = Readonly<{ userId: string | null; tenantId: string | null; generation
 type PhoneLike = Readonly<{ signal: AbortSignal }>;
 
 export type DecisionView =
-  | Readonly<{ state: "none" }> // nothing was sent: the screen goes its normal way
+  // Nothing was sent or recorded: the screen goes its normal way. `say`: the request is still open, and why.
+  | Readonly<{ state: "none"; say?: string }>
   | Readonly<{ state: "pending"; choice: Choice }> // sent, answer not in yet: say so, no buttons
   // Sent, but whether it arrived is not known: say so. lookUpDecision reads its receipt.
   | Readonly<{ state: "unknown"; choice: Choice; looking: boolean }>
@@ -35,10 +36,10 @@ const sameWho = (a: Who, b: Who) => !!a.userId && !!a.tenantId && a.userId === b
   a.generation === b.generation;
 const whoOf = (o: Who): Who => Object.freeze({ userId: o.userId, tenantId: o.tenantId, generation: o.generation });
 
-function drop(record: Entry) {
+function drop(record: Entry, view: DecisionView = NONE) {
   if (records.get(record.approvalId) === record) records.delete(record.approvalId);
-  record.view = NONE;
-  for (const listener of [...record.listeners]) listener(NONE);
+  record.view = view;
+  for (const listener of [...record.listeners]) listener(view);
   record.listeners.clear();
 }
 
@@ -123,7 +124,7 @@ export async function submitDecision(args: {
   if (ok) tell(record, Object.freeze({ state: "done", choice, effect: review.execution, signed: box.signed }));
   // It went out and no receipt came back, so it may be decided: not "failed", and never sent again.
   else if (record.read) tell(record, Object.freeze({ state: "unknown", choice, looking: false }));
-  else drop(record);
+  else drop(record, box.say ? Object.freeze({ state: "none", say: box.say }) : NONE);
   const known = record.view.state !== "none"; // sent: the outcome, or that it is not known
   return { ok, known, show: known && args.here(), signed: box.signed, ...(!known && box.say && { say: box.say }) };
 }

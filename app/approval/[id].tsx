@@ -171,6 +171,14 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             return;
           }
           if (view.state === "done") { setInFlight(null); showOutcome(view.choice, view.effect, view.signed); return; }
+          // Held back by the budget while this visit looked on: the review opens again, with the reason.
+          if (view.say && pin?.tap === tap) {
+            pin.rejected = false;
+            budgetNote = view.say;
+            if (AppState.currentState === "active") load();
+            else clear();
+            return;
+          }
           revoke();
         };
         const earlier = visitDecision(id, owner, phone, apply);
