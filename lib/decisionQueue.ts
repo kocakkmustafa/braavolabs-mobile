@@ -1,7 +1,7 @@
 /**
  * BRA-241 PR-1 — what an approvals-queue card offers, by approval `type`. Pure: no react-native/i18n.
  *
- * Platform `ApprovalType`: SPEND · INPUT · EXTERNAL_CONTROL · HANDOFF · SANDBOX_ESCAPE.
+ * Platform `ApprovalType`: SPEND · INPUT · EXTERNAL_CONTROL · HANDOFF · SANDBOX_ESCAPE · OUTSIDE_ASK.
  * - "decide": Approve / Deny (the card the queue always rendered).
  * - "answer": an agent `ask_user` question (INPUT). The operator's text is the answer (`note` on an
  *   APPROVED decision), so it needs a text field, not an Approve button.
@@ -10,7 +10,7 @@
  */
 export type ApprovalCardKind = "decide" | "answer" | "open";
 
-const DECIDE_TYPES: ReadonlySet<string> = new Set(["SPEND", "EXTERNAL_CONTROL", "HANDOFF", "SANDBOX_ESCAPE"]);
+const DECIDE_TYPES: ReadonlySet<string> = new Set(["SPEND", "EXTERNAL_CONTROL", "HANDOFF", "SANDBOX_ESCAPE", "OUTSIDE_ASK"]);
 
 export function approvalCardKind(a: { type?: string | null }): ApprovalCardKind {
   const type = a.type;

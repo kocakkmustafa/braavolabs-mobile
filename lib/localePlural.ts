@@ -2,7 +2,7 @@ import type { Locale } from "./localeRegistry";
 type Category = "zero" | "one" | "two" | "few" | "many" | "other";
 type Forms = Partial<Record<Category, string>> & { other: string };
 
-/** Cardinal messages used by the existing flat {n} catalogue, not an ICU parser. */
+/** Cardinal messages used by the existing flat {n} / {count} catalogue, not an ICU parser. */
 const templates: Partial<Record<Locale, Record<string, Forms>>> = {};
 function group(locale: Locale, keys: string[], forms: Forms) {
   const dictionary = templates[locale] ??= {};
@@ -89,6 +89,38 @@ for (const [locale, head, one, other] of [["en", "Chat total: {usd}", "call", "c
 }
 const arTotal = (calls: string) => `إجمالي المحادثة: {usd} (${calls})`;
 group("ar", ["chat.convTotal"], { zero: arTotal("لا استدعاءات"), one: arTotal("استدعاء واحد"), two: arTotal("استدعاءان"), few: arTotal("{n} استدعاءات"), many: arTotal("{n} استدعاءً"), other: arTotal("{n} استدعاء") });
+
+// Runs in a month, and the answer of "Stop everything". Polish says the last two without a declined word.
+group("en", ["modelLimits.runs"], { one: "{n} run this month", other: "{n} runs this month" });
+group("en", ["relayPanel.runs"], { one: "{count} run this month", other: "{count} runs this month" });
+group("en", ["settings.emergencyDone"], { one: "Stop requested for {count} run.", other: "Stop requested for {count} runs." });
+group("en", ["settings.emergencyRemaining"], { one: "{count} run still working. Check it and try again.", other: "{count} runs still working. Check them and try again." });
+group("es-419", ["modelLimits.runs"], { one: "{n} ejecución este mes", other: "{n} ejecuciones este mes" });
+group("es-419", ["relayPanel.runs"], { one: "{count} ejecución este mes", other: "{count} ejecuciones este mes" });
+group("es-419", ["settings.emergencyDone"], { one: "Se solicitó detener {count} ejecución.", other: "Se solicitó detener {count} ejecuciones." });
+group("es-419", ["settings.emergencyRemaining"], { one: "{count} ejecución sigue en marcha. Revísala e inténtalo de nuevo.", other: "{count} ejecuciones siguen en marcha. Revísalas e inténtalo de nuevo." });
+group("de", ["modelLimits.runs"], { one: "{n} Lauf diesen Monat", other: "{n} Läufe diesen Monat" });
+group("de", ["relayPanel.runs"], { one: "{count} Ausführung diesen Monat", other: "{count} Ausführungen diesen Monat" });
+group("de", ["settings.emergencyDone"], { one: "Stopp für {count} Lauf angefordert.", other: "Stopp für {count} Läufe angefordert." });
+group("de", ["settings.emergencyRemaining"], { one: "{count} Lauf läuft noch. Prüfe ihn und versuche es erneut.", other: "{count} Läufe laufen noch. Prüfe sie und versuche es erneut." });
+group("fr", ["modelLimits.runs"], { one: "{n} exécution ce mois-ci", other: "{n} exécutions ce mois-ci" });
+group("fr", ["relayPanel.runs"], { one: "{count} exécution ce mois-ci", other: "{count} exécutions ce mois-ci" });
+group("fr", ["settings.emergencyDone"], { one: "Arrêt demandé pour {count} exécution.", other: "Arrêt demandé pour {count} exécutions." });
+group("fr", ["settings.emergencyRemaining"], { one: "{count} exécution toujours en cours. Vérifiez-la et réessayez.", other: "{count} exécutions toujours en cours. Vérifiez-les et réessayez." });
+group("it", ["modelLimits.runs"], { one: "{n} esecuzione questo mese", other: "{n} esecuzioni questo mese" });
+group("it", ["relayPanel.runs"], { one: "{count} esecuzione questo mese", other: "{count} esecuzioni questo mese" });
+group("it", ["settings.emergencyDone"], { one: "Arresto richiesto per {count} esecuzione.", other: "Arresto richiesto per {count} esecuzioni." });
+group("it", ["settings.emergencyRemaining"], { one: "{count} esecuzione ancora in corso. Controllala e riprova.", other: "{count} esecuzioni ancora in corso. Controllale e riprova." });
+group("pt-BR", ["modelLimits.runs"], { one: "{n} execução neste mês", other: "{n} execuções neste mês" });
+group("pt-BR", ["relayPanel.runs"], { one: "{count} execução este mês", other: "{count} execuções este mês" });
+group("pt-BR", ["settings.emergencyDone"], { one: "Parada solicitada para {count} execução.", other: "Parada solicitada para {count} execuções." });
+group("pt-BR", ["settings.emergencyRemaining"], { one: "{count} execução ainda em andamento. Verifique-a e tente de novo.", other: "{count} execuções ainda em andamento. Verifique-as e tente de novo." });
+group("hi", ["settings.emergencyRemaining"], { one: "{count} रन अभी भी चल रहा है। उसे जाँचें और फिर कोशिश करें।", other: "{count} रन अभी भी चल रहे हैं। उन्हें जाँचें और फिर कोशिश करें।" });
+group("pl", ["modelLimits.runs"], { one: "{n} uruchomienie w tym miesiącu", few: "{n} uruchomienia w tym miesiącu", many: "{n} uruchomień w tym miesiącu", other: "{n} uruchomienia w tym miesiącu" });
+group("ar", ["modelLimits.runs"], { zero: "لا تشغيلات هذا الشهر", one: "تشغيل واحد هذا الشهر", two: "تشغيلان هذا الشهر", few: "{n} تشغيلات هذا الشهر", many: "{n} تشغيلًا هذا الشهر", other: "{n} تشغيل هذا الشهر" });
+group("ar", ["relayPanel.runs"], { zero: "لا تشغيلات هذا الشهر", one: "تشغيل واحد هذا الشهر", two: "تشغيلان هذا الشهر", few: "{count} تشغيلات هذا الشهر", many: "{count} تشغيلًا هذا الشهر", other: "{count} تشغيل هذا الشهر" });
+group("ar", ["settings.emergencyDone"], { zero: "لم يُطلب إيقاف أي تشغيل.", one: "تم طلب إيقاف تشغيل واحد.", two: "تم طلب إيقاف تشغيلين.", few: "تم طلب إيقاف {count} تشغيلات.", many: "تم طلب إيقاف {count} تشغيلًا.", other: "تم طلب إيقاف {count} تشغيل." });
+group("ar", ["settings.emergencyRemaining"], { zero: "لا تشغيلات قيد العمل. تحقق وحاول مرة أخرى.", one: "ما زال تشغيل واحد قيد العمل. تحقق منه وحاول مرة أخرى.", two: "ما زال تشغيلان قيد العمل. تحقق منهما وحاول مرة أخرى.", few: "ما زالت {count} تشغيلات قيد العمل. تحقق منها وحاول مرة أخرى.", many: "ما زال {count} تشغيلًا قيد العمل. تحقق منها وحاول مرة أخرى.", other: "ما زال {count} تشغيل قيد العمل. تحقق منها وحاول مرة أخرى." });
 
 /** Deterministic PL/AR fallback when an engine omits Intl.PluralRules. */
 export function cardinalCategory(locale: Locale, value: number): Category {
