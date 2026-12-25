@@ -51,10 +51,10 @@ import ApprovalsScreen from "../app/(tabs)/approvals";
 import DashboardScreen from "../app/(tabs)/index";
 import { OutsideAskBlock } from "../components/OutsideAskBlock";
 import { decisionConsequences } from "./decisionConsequences";
-import { approvalCardKind } from "./decisionQueue";
+import { approvalCardKind, decideFailureKind, refusalKey } from "./decisionQueue";
 import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
 import { contentCut } from "./inboxModel";
-import { jobName, onlyRefusable, outsideAsk } from "./outsideAsk";
+import { jobName, onlyRefusable, outsideAsk, outsideQuestion, takenBack } from "./outsideAsk";
 import { mountScreen, type Drawn } from "./screenMount";
 import { useAppStore } from "./store";
 
@@ -245,6 +245,26 @@ describe("the home card of an outside ask", () => {
     await confirm();
     expect(posts.map(p => p.body.decision)).toEqual(["REJECTED"]);
   });
+});
+
+it("a refusal says what became of the request: taken back, or still open while the run does not wait", () => {
+  const back = { status: 409, message: "Approval already decided", code: "APPROVAL_TAKEN_BACK" };
+  expect([decideFailureKind(back), refusalKey(back)]).toEqual(["taken_back", "approvals.err.takenBack"]);
+  for (const message of ["Run is not waiting for this approval", "The run is not waiting for this yet; try again", "Run cannot be resumed from its current state", "Wait for tool checkpoints and resume explicitly"]) {
+    expect([decideFailureKind({ status: 409, message }), refusalKey({ status: 409, message })]).toEqual(["other", "approvals.err.notWaiting"]); // "other": its card stays
+    expect(refusalKey({ status: 500, message })).toBeNull();
+  }
+  for (const e of [null, "x", {}, { status: 409, message: "Approval already decided" }]) expect(refusalKey(e)).toBeNull();
+  const ask = { type: "OUTSIDE_ASK", status: "REJECTED", outsideAsk: { program: "Orders", platform: "N8N", text: "Send?", withdrawn: true } };
+  expect(takenBack(ask)).toBe(true);
+  for (const other of [{ ...ask, type: "SPEND" }, { ...ask, status: "PENDING" }, { ...ask, outsideAsk: { withdrawn: "yes" } }, { ...ask, outsideAsk: null }]) expect(takenBack(other)).toBe(false);
+});
+
+it("the dialog holds the words whole, however long they are", () => {
+  const text = `${"a long sentence of the program. ".repeat(60)}\nthe end`;
+  const said = outsideQuestion({ type: "OUTSIDE_ASK", outsideAsk: { program: "Orders", platform: "N8N", text } }, "APPROVED", t);
+  expect(said).toContain("the end");
+  expect(said).not.toContain("…");
 });
 
 it("the model: decided like every other card, and only these answers of the server mean a no is left", () => {

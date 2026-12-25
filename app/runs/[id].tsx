@@ -36,7 +36,7 @@ import { receiptsSettling } from "../../lib/receiptCoverage";
 import { OrderedReviewsNotice } from "../../components/OrderedReviews";
 import { api, RUN_LOCATION, ApiError, OfflineBlockedError, type RunDetail, type RunStepDetail, type RunExplanation } from "../../lib/api";
 import { withOfflineFallback } from "../../lib/offlineFallback";
-import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind } from "../../lib/decisionQueue";
+import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind, refusalKey } from "../../lib/decisionQueue";
 import { wholeQuestion } from "../../lib/inboxModel";
 import { heldStop, rereadStop } from "../../lib/signedStop";
 import { noteRunStatus, onStopOutcome, stopOutcome } from "../../lib/stopOutcome";
@@ -854,7 +854,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     onError: (e) => {
       if (decideFailureKind(e) !== "other") void load();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), errorMessage(e, t("approvals.decideFailed")));
+      const refused = refusalKey(e);
+      Alert.alert(t("common.error"), refused ? t(refused) : errorMessage(e, t("approvals.decideFailed")));
     },
   });
 
