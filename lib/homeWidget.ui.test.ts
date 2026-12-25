@@ -5,15 +5,16 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 // module are synthetic. Not a device test.
 const ui = vi.hoisted(() => ({
   os: "ios", on: true, module: true, watchers: new Set<(state: string) => void>(), wake: null as null | (() => void),
-  shown: null as number | null, open: new Set<string>(), kept: new Map<string, string>(),
+  shown: null as number | null, why: null as string | null, open: new Set<string>(), kept: new Map<string, string>(),
 }));
 const hold = vi.hoisted(() => ({ storage: Promise.resolve() as Promise<unknown>, go: (() => {}) as (value?: unknown) => void }));
 const bridge = vi.hoisted(() => ({
   beginV1: (done: (ticket: string) => void) => { ui.open.add("t"); done("t"); },
-  publishV1: (ticket: string, pending: number, done: (ok: boolean) => void) => { const ok = ui.open.has(ticket); if (ok) ui.shown = pending; done(ok); },
+  publishV1: (ticket: string, pending: number, done: (ok: boolean) => void) => { const ok = ui.open.has(ticket); if (ok) { ui.shown = pending; ui.why = null; } done(ok); },
+  offlineV1: (ticket: string) => { if (ui.open.has(ticket)) ui.why = "offline"; },
   endV1: (ticket: string) => { ui.open.delete(ticket); },
   waitForWakeV1: (run: () => void) => { ui.wake = run; },
-  clearV1: () => { ui.shown = null; ui.wake = null; ui.open.clear(); },
+  clearV1: (why: string) => { ui.shown = null; ui.why = why; ui.wake = null; ui.open.clear(); },
 }));
 vi.mock("react-native", () => ({
   View: "View", Text: "Text", Pressable: "Pressable", Animated: {}, I18nManager: { isRTL: false },
@@ -54,7 +55,7 @@ async function mount() {
 }
 
 beforeEach(() => {
-  Object.assign(ui, { os: "ios", on: true, module: true, wake: null, shown: null });
+  Object.assign(ui, { os: "ios", on: true, module: true, wake: null, shown: null, why: null });
   ui.watchers.clear(); ui.open.clear(); ui.kept.clear();
   waiting = 2; status = 200; asked = [];
   useHomeWidget.setState({ state: "off", set: () => {} });
@@ -99,6 +100,16 @@ it("the person turns it on; the number follows when the app is left and at a pus
   expect([ui.shown, ui.wake, owner(), toggle()!.props.value]).toEqual([null, null, null, false]);
 });
 
+it("without a connection the number keeps its time and the widget says so", async () => {
+  await mount();
+  toggle()!.props.onValueChange(true);
+  await screen!.settle();
+  vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Network request failed"); }));
+  [...ui.watchers].forEach(cb => cb("background"));
+  await screen!.settle();
+  expect([ui.shown, ui.why]).toEqual([2, "offline"]);
+});
+
 it("says that it could not be filled and stays off", async () => {
   status = 500;
   await mount();
@@ -109,16 +120,22 @@ it("says that it could not be filled and stays off", async () => {
   expect(owner()).toBeNull();
 });
 
-it.each([["the sign-out", null], ["another account", "bob"]])("%s takes the number away and turns it off", async (_, next) => {
+it.each<[string, () => void, string]>([
+  ["the sign-out", () => signIn(null), "signedOut"],
+  ["another account", () => signIn("bob"), "off"],
+  ["the end of the session, a closed or a deleted account (clearAuth)", () => useAppStore.getState().clearAuth(), "signedOut"],
+  ["another company", () => useAppStore.getState().setAuth("next-session", "room-two", useAppStore.getState().user), "off"],
+  ["a company that is gone", () => useAppStore.setState({ tenantId: null }), "noCompany"],
+])("%s takes the number away and turns it off", async (_, leave, why) => {
   await mount();
   toggle()!.props.onValueChange(true);
   await screen!.settle();
   expect(ui.shown).toBe(2);
   // The number is gone before the storage answers.
   hold.storage = new Promise(done => { hold.go = done; });
-  signIn(next);
+  leave();
   await screen!.settle();
-  expect([ui.shown, ui.wake]).toEqual([null, null]);
+  expect([ui.shown, ui.wake, ui.why]).toEqual([null, null, why]);
   hold.go();
   await screen!.settle();
   expect([ui.shown, ui.wake, owner()]).toEqual([null, null, null]);

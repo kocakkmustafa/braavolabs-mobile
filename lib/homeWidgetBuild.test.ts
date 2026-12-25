@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +12,9 @@ const plugin = require("../plugins/withHomeWidget.cjs");
 const lock = require("../plugins/withLockStatus.cjs");
 const labels = require("../native/home-widget/labels.json");
 const template = (file: string) => execFileSync("tar", ["xOf", "node_modules/expo/template.tgz", `package/ios/${file}`], { encoding: "utf8" });
+
+const swift = process.platform === "darwin" && spawnSync("xcrun", ["swiftc", "--version"]).status === 0;
+const WORDS = ["Waiting", "About", "AsOf %@", "Never", "Off", "SignedOut", "NoCompany", "Refused", "Old", "Offline", "NoConnection"];
 
 describe("MOB-11 home screen widget, native target", () => {
   it("ships disabled and never changes the host config while off", () => {
@@ -92,7 +95,7 @@ describe("MOB-11 home screen widget, native target", () => {
       expect(read("WidgetStore.swift")).not.toContain("__WIDGET_GROUP__");
       expect(read("BraavoWidget.entitlements")).toContain(`<string>${group}</string>`);
       const { strings } = JSON.parse(read("Localizable.xcstrings"));
-      for (const word of ["Waiting", "Open", "About"]) {
+      for (const word of WORDS) {
         expect(Object.keys(strings[word].localizations).sort()).toEqual(Object.keys(labels).sort());
       }
     } finally {
@@ -103,8 +106,31 @@ describe("MOB-11 home screen widget, native target", () => {
   it("has a text for every language of the app", () => {
     expect(Object.keys(labels).sort()).toEqual(SUPPORTED_LOCALES.map(code => code === "es-419" ? "es" : code).sort());
     for (const words of Object.values<Record<string, string>>(labels)) {
-      expect(Object.keys(words)).toEqual(["Waiting", "Open", "About"]);
+      expect(Object.keys(words)).toEqual(WORDS);
       for (const word of Object.values(words)) expect(word.trim()).not.toBe("");
+      expect(words["AsOf %@"].split("%@")).toHaveLength(2);
+      // Each state has words of its own.
+      expect(new Set(Object.values(words)).size).toBe(WORDS.length);
     }
   });
+
+  it("the widget draws only texts that are translated, and every reason the app sends is known to it", () => {
+    const view = readFileSync("native/home-widget/HomeWidget.swift", "utf8");
+    const store = readFileSync("native/home-widget/WidgetStore.swift", "utf8");
+    const drawn = [...view.matchAll(/Text\("(\w+)/g)].map(m => m[1]);
+    expect([...new Set(drawn)].sort()).toEqual(WORDS.filter(w => w !== "About").map(w => w.split(" ")[0]).sort());
+    const cases = store.match(/case (never.*)/)![1].split(", ");
+    const sent = readFileSync("lib/homeWidget.ts", "utf8").match(/type WidgetWhy = (.*);/)![1].split(" | ").map(w => JSON.parse(w));
+    expect(cases).toEqual(expect.arrayContaining(sent));
+    expect(view).toContain(".supportedFamilies([.systemSmall, .systemMedium])");
+  });
+
+  it.runIf(swift)("the stored note says a number for 30 minutes only and never invents one (real Swift)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "home-widget-check-"));
+    try {
+      const out = join(dir, "check");
+      execFileSync("xcrun", ["swiftc", "-parse-as-library", "native/home-widget/WidgetStore.swift", "scripts/check-home-widget.swift", "-o", out]);
+      expect(execFileSync(out, { encoding: "utf8" })).toBe("home widget: ok\n");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 60_000);
 });

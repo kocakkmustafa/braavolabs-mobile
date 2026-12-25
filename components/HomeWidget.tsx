@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { AppState, NativeModules, Platform, Text, View } from "react-native";
-import { createHomeWidget, HOME_WIDGET, readPending, useHomeWidget, type WidgetBridge } from "../lib/homeWidget";
+import { createHomeWidget, HOME_WIDGET, readPending, useHomeWidget, type WidgetBridge, type WidgetWhy } from "../lib/homeWidget";
 import { useT } from "../lib/i18n";
 import { secureStorage } from "../lib/secureStorage";
 import { getAuthSessionSnapshot, useAppStore } from "../lib/store";
@@ -18,6 +18,11 @@ const owner = () => {
   return token && userId && tenantId ? JSON.stringify([userId, tenantId]) : null;
 };
 
+const away = (): WidgetWhy => {
+  const { token, userId, tenantId } = getAuthSessionSnapshot();
+  return !token ? "signedOut" : userId && tenantId ? "off" : "noCompany";
+};
+
 /** Mounted once, after the stored sign-in is read. Draws nothing. */
 export function HomeWidgetSync() {
   const bridge = widgetBridge();
@@ -29,7 +34,7 @@ function Sync({ bridge }: { bridge: WidgetBridge }) {
   const userId = useAppStore(state => state.user?.id ?? null);
   const tenantId = useAppStore(state => state.tenantId);
   // One for the life of the app: it knows whose number is out there when the account changes.
-  const widget = useMemo(() => createHomeWidget({ bridge, storage: secureStorage, owner, read: readPending,
+  const widget = useMemo(() => createHomeWidget({ bridge, storage: secureStorage, owner, away, read: readPending,
     notify: state => useHomeWidget.setState({ state }) }), [bridge]);
   useEffect(() => {
     useHomeWidget.setState({ set: on => { void widget.set(on); } });

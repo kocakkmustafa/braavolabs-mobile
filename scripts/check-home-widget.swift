@@ -1,0 +1,40 @@
+// Synthetic host test of the note shared by the app and the home screen widget.
+// swiftc -parse-as-library native/home-widget/WidgetStore.swift scripts/check-home-widget.swift -o /tmp/x && /tmp/x
+import Foundation
+
+@main
+struct CheckHomeWidget {
+    static func main() {
+        let read = Date(timeIntervalSince1970: 1_800_000_000)
+        let fresh = WidgetNote(count: WidgetCount(pending: 4, readAt: read), why: nil)
+        let late = read.addingTimeInterval(WidgetCount.shownFor)
+
+        // A number is shown for 30 minutes and never a second longer.
+        precondition(fresh.shown(at: read).count?.pending == 4)
+        precondition(fresh.shown(at: late.addingTimeInterval(-1)).count?.pending == 4)
+        precondition(fresh.shown(at: late) == WidgetNote(count: nil, why: .old))
+        // The clock was set back.
+        precondition(fresh.shown(at: read.addingTimeInterval(-61)) == WidgetNote(count: nil, why: .old))
+
+        // No connection: said beside the number, and instead of it when it is too old.
+        let offline = WidgetNote(count: fresh.count, why: .offline)
+        precondition(offline.shown(at: read) == offline)
+        precondition(offline.shown(at: late) == WidgetNote(count: nil, why: .offline))
+
+        // Without a number every reason keeps its own words; nothing stored is "never".
+        precondition(WidgetNote().shown(at: read).why == .never)
+        for why in WidgetWhy.allCases {
+            precondition(WidgetNote(count: nil, why: why).shown(at: read) == WidgetNote(count: nil, why: why))
+            precondition(WidgetStore.read(["why": why.rawValue]).why == why)
+        }
+
+        // What is stored: a count, a time, one known word. Nothing else is read back.
+        precondition(WidgetStore.read(WidgetStore.raw(offline)) == offline)
+        precondition(Set(WidgetStore.raw(offline).keys) == ["pending", "readAt", "why"])
+        precondition(WidgetStore.read(nil) == WidgetNote())
+        precondition(WidgetStore.read(["why": "Pay the invoice of Ada"]) == WidgetNote())
+        precondition(WidgetStore.read(["pending": -1, "readAt": read]).count == nil)
+        precondition(WidgetStore.read(["pending": 3]).count == nil)
+        print("home widget: ok")
+    }
+}

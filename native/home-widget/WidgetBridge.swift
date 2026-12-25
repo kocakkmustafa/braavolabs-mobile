@@ -69,16 +69,26 @@ final class WidgetBridge: NSObject {
     @objc func publishV1(_ ticket: String, pending: Double, result: @escaping ([Any]) -> Void) {
         // `clearV1` ends every ticket: a number that was on its way does not come after it.
         guard tasks[ticket] != nil, let count = Int(exactly: pending), count >= 0,
-              WidgetStore.save(WidgetCount(pending: count, readAt: Date())) else { result([false]); return }
+              WidgetStore.save(WidgetNote(count: WidgetCount(pending: count, readAt: Date()), why: nil)) else { result([false]); return }
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetStore.kind)
         result([true])
     }
 
+    /// The reading of this ticket had no connection. The number stays with its time; the widget says so.
+    @objc func offlineV1(_ ticket: String) {
+        guard tasks[ticket] != nil else { return }
+        var note = WidgetStore.load()
+        note.why = .offline
+        _ = WidgetStore.save(note)
+        WidgetCenter.shared.reloadTimelines(ofKind: WidgetStore.kind)
+    }
+
     @objc func endV1(_ ticket: String) { release(ticket) }
 
-    @objc func clearV1() {
+    /// `why` is one word of `WidgetWhy`; anything else counts as "never".
+    @objc func clearV1(_ why: String) {
         Self.waiter = nil
-        WidgetStore.clear()
+        WidgetStore.clear(WidgetWhy(rawValue: why) ?? .never)
         WidgetCenter.shared.reloadTimelines(ofKind: WidgetStore.kind)
         endAll()
     }

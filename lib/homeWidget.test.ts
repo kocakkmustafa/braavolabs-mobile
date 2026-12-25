@@ -14,7 +14,7 @@ const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve()
 
 function fixture(stored: string | null = null) {
   const kept = { value: stored };
-  const state = { owner: "ada" as string | null, shown: null as number | null, tickets: 0, open: new Set<string>(), time: true, box: true };
+  const state = { owner: "ada" as string | null, shown: null as number | null, why: null as string | null, tickets: 0, open: new Set<string>(), time: true, box: true };
   let push: (() => void) | undefined;
   const bridge = {
     beginV1: vi.fn((result: (ticket: string) => void) => {
@@ -25,12 +25,13 @@ function fixture(stored: string | null = null) {
     }),
     publishV1: vi.fn((ticket: string, pending: number, result: (ok: boolean) => void) => {
       const ok = state.box && state.open.has(ticket);
-      if (ok) state.shown = pending;
+      if (ok) { state.shown = pending; state.why = null; }
       result(ok);
     }),
     endV1: vi.fn((ticket: string) => { state.open.delete(ticket); }),
     waitForWakeV1: vi.fn((result: () => void) => { push = result; }),
-    clearV1: vi.fn(() => { state.shown = null; state.open.clear(); push = undefined; }),
+    offlineV1: vi.fn((ticket: string) => { if (state.open.has(ticket)) state.why = "offline"; }),
+    clearV1: vi.fn((why: string) => { state.shown = null; state.why = why; state.open.clear(); push = undefined; }),
   };
   const storage = {
     getItem: vi.fn(async () => kept.value),
@@ -39,7 +40,7 @@ function fixture(stored: string | null = null) {
   };
   const read = vi.fn<(signal: AbortSignal) => Promise<number | null>>(async () => 3);
   const seen: string[] = [];
-  const widget = createHomeWidget({ bridge, storage, owner: () => state.owner, read, notify: next => seen.push(next) });
+  const widget = createHomeWidget({ bridge, storage, owner: () => state.owner, away: () => state.owner ? "off" : "signedOut", read, notify: next => seen.push(next) });
   return { widget, bridge, storage, read, seen, state, kept, wake: () => { const call = push; push = undefined; call?.(); return !!call; } };
 }
 /** Answers that are given by hand, in the order of the questions. */
@@ -100,12 +101,13 @@ describe("MOB-11 home screen widget", () => {
     expect(state.shown).toBe(2);
   });
 
-  it.each([["another account", "bob"], ["nobody", null]])("the number of the last account goes away when %s is signed in", async (_, owner) => {
+  it.each([["another account", "bob", "off"], ["nobody", null, "signedOut"]])("the number of the last account goes away when %s is signed in", async (_, owner, why) => {
     const { widget, state, kept, seen, read } = fixture("ada");
     state.shown = 7;
     state.owner = owner;
     await widget.start();
     expect(state.shown).toBeNull();
+    expect(state.why).toBe(why);
     expect(kept.value).toBeNull();
     expect(seen).toEqual(["off"]);
     expect(read).not.toHaveBeenCalled();
@@ -194,15 +196,50 @@ describe("MOB-11 home screen widget", () => {
     await widget.start();
     await flush();
     expect(state.shown).toBe(3);
-    read.mockRejectedValueOnce(new Error("offline"));
+    read.mockRejectedValueOnce(refused(500));
     await widget.refresh();
-    expect(state.shown).toBe(3);
+    expect([state.shown, state.why]).toEqual([3, null]);
+    read.mockRejectedValueOnce(refused(0));
+    await widget.refresh();
+    expect([state.shown, state.why]).toEqual([3, "offline"]);
+    await widget.refresh();
+    expect([state.shown, state.why]).toEqual([3, null]);
     read.mockRejectedValueOnce(refused(403));
     await widget.refresh();
-    expect(state.shown).toBeNull();
+    expect([state.shown, state.why]).toEqual([null, "refused"]);
     expect(wake()).toBe(true);
     await flush();
     expect(state.shown).toBe(3);
+  });
+
+  it("a sign-in that ran out or was ended elsewhere takes the number away at the next reading, and still listens", async () => {
+    const { widget, state, read, wake, kept } = fixture("ada");
+    await widget.start();
+    await flush();
+    expect(state.shown).toBe(3);
+    read.mockRejectedValueOnce(refused(401));
+    expect(wake()).toBe(true);
+    await flush();
+    expect([state.shown, state.why]).toEqual([null, "old"]);
+    // Whether it only ran out is for the app in front to find out: the choice stays.
+    expect(kept.value).toBe("ada");
+    expect(wake()).toBe(true);
+    await flush();
+    expect(state.shown).toBe(3);
+  });
+
+  it("a refusal or a lost connection that comes after the sign-out changes nothing", async () => {
+    for (const status of [0, 401, 403]) {
+      const { widget, state, read } = fixture("ada");
+      let fail = (_: Error) => {};
+      read.mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+      await widget.start();
+      state.owner = null;
+      await widget.start();
+      fail(refused(status));
+      await flush();
+      expect([state.shown, state.why]).toEqual([null, "signedOut"]);
+    }
   });
 
   it("a reading ends after 15 seconds, gives its time back and publishes nothing later", async () => {
@@ -248,16 +285,16 @@ describe("the number itself", () => {
     }
   });
 
-  it("is not known for a cut or strange list, without a sign-in, or when the sign-in ran out", async () => {
+  it("is not known for a cut or strange list or without a sign-in; a refusal keeps its number", async () => {
     cut = "1";
     expect(await read()).toBeNull();
     cut = null;
     list = [row(1, { status: "APPROVED" })];
     expect(await read()).toBeNull();
-    remote.fetch.mockRejectedValue(refused(401));
-    expect(await read()).toBeNull();
-    remote.fetch.mockRejectedValue(refused(500));
-    await expect(read()).rejects.toThrow();
+    for (const status of [0, 401, 403, 500]) {
+      remote.fetch.mockRejectedValue(refused(status));
+      await expect(read()).rejects.toMatchObject({ status });
+    }
     remote.fetch.mockClear();
     remote.session.token = null;
     expect(await read()).toBeNull();

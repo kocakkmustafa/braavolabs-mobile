@@ -13,9 +13,13 @@ export type WidgetBridge = {
   endV1(ticket: string): void;
   /** Calls back once when a push reaches the app in the background. A new call replaces the last one. */
   waitForWakeV1(result: () => void): void;
-  /** Takes the number away, ends every reading and forgets the waiting call. */
-  clearV1(): void;
+  /** The reading had no connection: the number stays with its time, and the widget says so. */
+  offlineV1(ticket: string): void;
+  /** Takes the number away, ends every reading and forgets the waiting call. Only the word why stays. */
+  clearV1(why: WidgetWhy): void;
 };
+/** Why there is no number. The texts live in the widget (native/home-widget). */
+export type WidgetWhy = "off" | "signedOut" | "noCompany" | "refused" | "old";
 type Storage = { getItem(name: string): Promise<string | null>; setItem(name: string, value: string): Promise<void>; removeItem(name: string): Promise<void> };
 export type WidgetState = "off" | "pending" | "on" | "failed";
 
@@ -26,11 +30,13 @@ const LIMIT = 15_000;
  * MOB-11: the number of waiting approvals on the home screen. Off until this account turns it on, off again and
  * taken away when it signs out or another account signs in. Only the number leaves the app.
  */
-export function createHomeWidget({ bridge, storage, owner, read, notify }: {
+export function createHomeWidget({ bridge, storage, owner, away, read, notify }: {
   bridge: WidgetBridge;
   storage: Storage;
   /** The signed-in account, or null. */
   owner: () => string | null;
+  /** What the widget says when this moment's account has no number there. */
+  away: () => WidgetWhy;
   /** The number; null when it cannot be known now. */
   read: (signal: AbortSignal) => Promise<number | null>;
   notify: (state: WidgetState) => void;
@@ -60,7 +66,7 @@ export function createHomeWidget({ bridge, storage, owner, read, notify }: {
   }
   function halt() {
     pause();
-    bridge.clearV1();
+    bridge.clearV1(away());
   }
   // A push that reaches the app in the background is only the signal to read again: nothing in it is used.
   function arm() {
@@ -107,8 +113,13 @@ export function createHomeWidget({ bridge, storage, owner, read, notify }: {
             if (over || !holds(version) || pending === null || !Number.isSafeInteger(pending) || pending < 0) return end(false);
             bridge.publishV1(ticket, pending, ok => end(ok === true));
           } catch (error) {
-            // The server refuses this account the number: it does not stay on the home screen either.
-            if (!over && holds(version) && error instanceof ApiError && error.status === 403) { bridge.clearV1(); arm(); }
+            if (!over && holds(version) && error instanceof ApiError) {
+              // The server refuses this account the number: it does not stay on the home screen either.
+              if (error.status === 403) { bridge.clearV1("refused"); arm(); }
+              // The sign-in ran out or was ended on another device. Only the app in front can tell which, so the number goes.
+              else if (error.status === 401) { bridge.clearV1("old"); arm(); }
+              else if (error.status === 0) bridge.offlineV1(ticket);
+            }
             end(false);
           }
         });
@@ -164,17 +175,11 @@ export async function readPending(signal: AbortSignal): Promise<number | null> {
   const options = { token, signal, cache: "no-store", redirect: "error", expectedStatus: 200,
     skipAuthRefresh: true, headers: { "Cache-Control": "no-store" } } as const;
   let cut = false;
-  try {
-    const [metrics, approvals] = await Promise.all([
-      apiFetch<HealthData>("/dashboard/health", options),
-      apiFetch<unknown[]>("/approvals?status=PENDING", { ...options, onResponseHeaders: headers => { cut = listCut(headers); } }),
-    ]);
-    return boundPendingCount(metrics.pendingApprovals, approvals, Date.now(), cut);
-  } catch (error) {
-    // The sign-in token ran out in the background. It is renewed when the app is in front again.
-    if (error instanceof ApiError && error.status === 401) return null;
-    throw error;
-  }
+  const [metrics, approvals] = await Promise.all([
+    apiFetch<HealthData>("/dashboard/health", options),
+    apiFetch<unknown[]>("/approvals?status=PENDING", { ...options, onResponseHeaders: headers => { cut = listCut(headers); } }),
+  ]);
+  return boundPendingCount(metrics.pendingApprovals, approvals, Date.now(), cut);
 }
 
 /** What the switch in the settings shows and does. The one instance lives in components/HomeWidget.tsx. */
