@@ -1,4 +1,4 @@
-import { ApiError, apiFetch, type AuthSessionSnapshot, type CallerRequest } from "./api";
+import { apiFetch, type AuthSessionSnapshot, type CallerRequest } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import {
   type Account, callerInput, canonicalJson, enrollmentInput, installationSeed, installationUuid, isCallerInput, isEnrollmentInput,
@@ -255,11 +255,7 @@ export function createPhoneInstallation(deps: Deps) {
 }
 export type PhoneInstallation = ReturnType<typeof createPhoneInstallation>;
 
-/** Final. A 404 means that it is not there any more. */
+/** Final. The server answers "revoked", also for a key that was removed before; every other answer, a 404 too, leaves it open. */
 export async function removeInstallation(token: string, installationId: string, timeoutMs?: number) {
-  try {
-    await apiFetch(`/media/phone-installations/${installationId}`, { method: "DELETE", token, skipAuthRefresh: true, timeoutMs });
-  } catch (e) {
-    if (!(e instanceof ApiError && e.status === 404)) throw e;
-  }
+  await apiFetch(`/media/phone-installations/${installationId}`, { method: "DELETE", token, skipAuthRefresh: true, timeoutMs });
 }
