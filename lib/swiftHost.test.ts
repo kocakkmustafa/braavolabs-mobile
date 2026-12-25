@@ -16,11 +16,13 @@ afterAll(() => rmSync(out, { recursive: true, force: true }));
 const swiftc = (args: string[]) => execFileSync("xcrun", ["swiftc", "-parse-as-library", ...args], { stdio: "pipe" });
 
 // Stand-ins for system parts that a Mac does not have.
-const HOSTS: Record<string, string[]> = { "check-lock-status": ["home-widget-host/UIKit", "lock-status-host/ActivityKit"] };
+const HOSTS: Record<string, string[]> = { "check-lock-status": ["home-widget-host/UIKit", "lock-status-host/ActivityKit"],
+  "check-phone-key": ["home-widget-host/UIKit"] };
 // These two need a group of their own and run in homeWidgetBuild.test.ts.
 const ELSEWHERE = ["check-home-widget", "check-home-widget-bridge"];
 const CHECKS: Record<string, string[]> = {
   "check-lock-status": ["lock-status/LockStatus.swift", "lock-status/LockBridge.swift"],
+  "check-phone-key": ["phone-key/PhoneKey.swift", "phone-key/InstallationInput.swift", "../scripts/phone-key-host/SecureEnclave.swift"],
   "check-share-draft": ["share/DraftBox.swift"],
   "check-share": ["share/SharePreview.swift"],
   "check-shortcut": ["shortcuts/PendingCount.swift"],

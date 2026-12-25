@@ -9,6 +9,7 @@ public struct UIBackgroundTaskIdentifier: Hashable {
 public final class UIApplication {
     public enum State { case active, background }
     public static let shared = UIApplication()
+    public static let didEnterBackgroundNotification = Notification.Name("UIApplicationDidEnterBackgroundNotification")
     public var applicationState = State.active
     public var givesTime = true
     /// The background time that is open, with what the system calls when it is over.
