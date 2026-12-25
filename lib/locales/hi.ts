@@ -939,7 +939,7 @@ const messages: Record<string, string> = {
   "settings.emergencyConfirmBody": "चल रहे हर रन को रुकने के लिए कहा जाएगा। किसी सेवा को पहले ही भेजा गया काम फिर भी पूरा हो सकता है।",
   "settings.emergencyNone": "अभी कुछ नहीं चल रहा है।",
   "settings.emergencyDone": "{count} रन रोकने का अनुरोध किया गया।",
-  "settings.emergencyPartial": "{stopped} रोके गए, {failed} नहीं रोके जा सके।",
+  "settings.emergencyPartial": "रोके गए रन: {stopped}। नहीं रोके जा सके: {failed}।",
   "settings.emergencyFailed": "परिणाम की पुष्टि नहीं हो सकी। चल रहा काम जाँचें और फिर कोशिश करें।",
   "settings.emergencyRemaining": "{count} रन अभी भी चल रहे हैं। उन्हें जाँचें और फिर कोशिश करें।",
   "settings.emergencyTruncated": "सूची अधूरी थी, इसलिए चल रहे कुछ रन छूट गए हो सकते हैं। फिर कोशिश करें।",

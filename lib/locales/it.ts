@@ -939,7 +939,7 @@ const messages: Record<string, string> = {
   "settings.emergencyConfirmBody": "A ogni esecuzione in corso verrà chiesto di fermarsi. Il lavoro già inviato a un servizio potrebbe comunque terminare.",
   "settings.emergencyNone": "Al momento non c’è nulla in esecuzione.",
   "settings.emergencyDone": "Arresto richiesto per {count} esecuzioni.",
-  "settings.emergencyPartial": "Fermate: {stopped}. Non è stato possibile fermarne: {failed}.",
+  "settings.emergencyPartial": "Fermate: {stopped}. Impossibile fermare: {failed}.",
   "settings.emergencyFailed": "Impossibile confermare il risultato. Controlla il lavoro in corso e riprova.",
   "settings.emergencyRemaining": "{count} esecuzioni ancora in corso. Controllale e riprova.",
   "settings.emergencyTruncated": "L’elenco era incompleto, quindi alcune esecuzioni in corso potrebbero non essere state viste. Riprova.",

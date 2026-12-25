@@ -21,6 +21,9 @@ describe("counts say one thing or several things", () => {
     expect(t("relayPanel.runs", { count: 1 })).toBe("1 run this month");
     expect(t("settings.emergencyRemaining", { count: 1 })).toBe("1 run still working. Check it and try again.");
     expect(t("settings.emergencyDone", { count: 3 })).toBe("Stop requested for 3 runs.");
+    setLocale("hi", { persist: false });
+    expect(t("settings.emergencyRemaining", { count: 1 })).toContain("रहा है");
+    expect(t("settings.emergencyRemaining", { count: 2 })).toContain("रहे हैं");
     setLocale("pl", { persist: false });
     expect([1, 3, 5].map((n) => t("modelLimits.runs", { n }))).toEqual(["1 uruchomienie w tym miesiącu", "3 uruchomienia w tym miesiącu", "5 uruchomień w tym miesiącu"]);
   });

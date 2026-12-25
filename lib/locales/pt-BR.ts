@@ -937,7 +937,7 @@ const ptBR: Record<string, string> = {
   "analytics.noToolCalls": "Nenhuma chamada de ferramenta ainda",
   "settings.userFallback": "Usuário",
   "settings.emergencyStop": "Parar tudo",
-  "settings.emergencyStopBody": "Para todas as execuções em andamento agora.",
+  "settings.emergencyStopBody": "Interrompe todas as execuções em andamento agora.",
   "settings.emergencyConfirmTitle": "Parar todo o trabalho em andamento?",
   "settings.emergencyConfirmBody": "Cada execução em andamento receberá um pedido de parada. O trabalho já enviado a um serviço ainda pode ser concluído.",
   "settings.emergencyNone": "Nada está em execução agora.",

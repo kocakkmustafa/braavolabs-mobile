@@ -115,6 +115,7 @@ group("pt-BR", ["modelLimits.runs"], { one: "{n} execução neste mês", other: 
 group("pt-BR", ["relayPanel.runs"], { one: "{count} execução este mês", other: "{count} execuções este mês" });
 group("pt-BR", ["settings.emergencyDone"], { one: "Parada solicitada para {count} execução.", other: "Parada solicitada para {count} execuções." });
 group("pt-BR", ["settings.emergencyRemaining"], { one: "{count} execução ainda em andamento. Verifique-a e tente de novo.", other: "{count} execuções ainda em andamento. Verifique-as e tente de novo." });
+group("hi", ["settings.emergencyRemaining"], { one: "{count} रन अभी भी चल रहा है। उसे जाँचें और फिर कोशिश करें।", other: "{count} रन अभी भी चल रहे हैं। उन्हें जाँचें और फिर कोशिश करें।" });
 group("pl", ["modelLimits.runs"], { one: "{n} uruchomienie w tym miesiącu", few: "{n} uruchomienia w tym miesiącu", many: "{n} uruchomień w tym miesiącu", other: "{n} uruchomienia w tym miesiącu" });
 group("ar", ["modelLimits.runs"], { zero: "لا تشغيلات هذا الشهر", one: "تشغيل واحد هذا الشهر", two: "تشغيلان هذا الشهر", few: "{n} تشغيلات هذا الشهر", many: "{n} تشغيلًا هذا الشهر", other: "{n} تشغيل هذا الشهر" });
 group("ar", ["relayPanel.runs"], { zero: "لا تشغيلات هذا الشهر", one: "تشغيل واحد هذا الشهر", two: "تشغيلان هذا الشهر", few: "{count} تشغيلات هذا الشهر", many: "{count} تشغيلًا هذا الشهر", other: "{count} تشغيل هذا الشهر" });
