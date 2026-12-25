@@ -10,6 +10,9 @@ export interface OutsideAsk { program: string; platform: string; text: string }
 type Row = { type?: string | null; outsideAsk?: unknown };
 type Say = (key: string, vars?: Record<string, string | number>) => string;
 
+/** More than the server lets through (2,000 signs), also with every line break drawn as a sign. */
+const WORDS_CHARS = 10_000;
+
 /** Platform names are not translated. */
 const PLATFORMS = new Map([["N8N", "n8n"], ["MAKE", "Make"], ["ZAPIER", "Zapier"], ["GENERIC", "REST"]]);
 
@@ -35,13 +38,18 @@ export function outsideQuestion(a: Row, decision: "APPROVED" | "REJECTED", t: Sa
   const ask = outsideAsk(a);
   // Isolated: a name or a text that is read from right to left does not turn our label.
   // Runs of spaces are one: they could push a word to the start of a line, where it looks like ours.
-  const line = (key: string, value: string) => `${t(key)}: ⁨${named(value.replace(/ {2,}/g, " "))}⁩`;
+  // Its words are here whole: the cards behind the dialog can have moved, and nobody says yes to a beginning.
+  const line = (key: string, value: string, max?: number) => `${t(key)}: ⁨${named(value.replace(/ {2,}/g, " "), max)}⁩`;
   return [
     t(decision === "APPROVED" ? "approvals.outside.yes" : "approvals.outside.no"), "",
     t("approvals.outside.title"),
-    ...(ask ? [line("approvals.outside.program", ask.program), line("approvals.outside.words", ask.text)] : []),
+    ...(ask ? [line("approvals.outside.program", ask.program), line("approvals.outside.words", ask.text, WORDS_CHARS)] : []),
   ].join("\n");
 }
+
+/** Closed by the program that asked, not by a person: the server stores that as a no. */
+export const takenBack = (a: { type?: string | null; status?: string | null; outsideAsk?: unknown }): boolean =>
+  isOutside(a) && a.status === "REJECTED" && (a.outsideAsk as { withdrawn?: unknown } | null | undefined)?.withdrawn === true;
 
 /** Server answers (409) that leave the ask open but take no yes: it can still be denied, so its card stays. */
 const ONLY_NO: ReadonlySet<string> = new Set([

@@ -8,6 +8,8 @@
  * - "open": a type this build does not know. The queue must not let the user decide what it cannot
  *   describe, so the card only opens the run.
  */
+import { onlyRefusable } from "./outsideAsk";
+
 export type ApprovalCardKind = "decide" | "answer" | "open";
 
 const DECIDE_TYPES: ReadonlySet<string> = new Set(["SPEND", "EXTERNAL_CONTROL", "HANDOFF", "SANDBOX_ESCAPE", "OUTSIDE_ASK"]);
@@ -120,7 +122,7 @@ export function expiryAnnouncement(prev: ExpiryStage | null, next: ExpiryStage, 
   return expiryLabel(expiry, now);
 }
 
-export type DecideFailureKind = "expired" | "decided" | "closed" | "run_stopped" | "other";
+export type DecideFailureKind = "expired" | "decided" | "closed" | "run_stopped" | "taken_back" | "other";
 
 /** Platform approval/router.ts 409 messages (AppError), matched whole, case-insensitive. */
 const DECIDE_409: ReadonlyMap<string, DecideFailureKind> = new Map([
@@ -133,8 +135,9 @@ const DECIDE_409: ReadonlyMap<string, DecideFailureKind> = new Map([
 
 export function decideFailureKind(e: unknown): DecideFailureKind {
   if (!e || typeof e !== "object") return "other";
-  const { status, message } = e as { status?: unknown; message?: unknown };
+  const { status, message, code } = e as { status?: unknown; message?: unknown; code?: unknown };
   if (status !== 409 || typeof message !== "string") return "other";
+  if (code === "APPROVAL_TAKEN_BACK") return "taken_back"; // OTO-02: the outside program itself did, nobody decided
   return DECIDE_409.get(message.trim().toLowerCase()) ?? "other";
 }
 
@@ -143,10 +146,28 @@ const DECIDE_FAILURE_KEYS = {
   decided: "approvals.err.decided",
   closed: "approvals.err.closed",
   run_stopped: "approvals.err.runStopped",
+  taken_back: "approvals.err.takenBack",
 } as const;
 
 export function decideFailureKey(kind: DecideFailureKind): (typeof DECIDE_FAILURE_KEYS)[Exclude<DecideFailureKind, "other">] | null {
   return kind === "other" ? null : DECIDE_FAILURE_KEYS[kind];
+}
+
+/** Server answers (409) while the run does not wait, for example because it is paused. Rolled back: the request is still open, its card stays. */
+const NOT_WAITING: ReadonlySet<string> = new Set([
+  "run is not waiting for this approval",
+  "the run is not waiting for this yet; try again",
+  "run cannot be resumed from its current state",
+  "wait for tool checkpoints and resume explicitly",
+]);
+
+/** What a refused decision says whatever the flags: only a no is left, the run does not wait, or the program took it back. Null: see decideFailureKey. */
+export function refusalKey(e: unknown): "approvals.outside.onlyNo" | "approvals.err.notWaiting" | "approvals.err.takenBack" | null {
+  if (onlyRefusable(e)) return "approvals.outside.onlyNo";
+  if (decideFailureKind(e) === "taken_back") return "approvals.err.takenBack";
+  const { status, message, code } = (e && typeof e === "object" ? e : {}) as { status?: unknown; message?: unknown; code?: unknown };
+  // RUN_NOT_READY: the same for every sentence, also for a run that changed while the decision was written.
+  return status === 409 && (code === "RUN_NOT_READY" || (typeof message === "string" && NOT_WAITING.has(message.trim().toLowerCase()))) ? "approvals.err.notWaiting" : null;
 }
 
 // ── BRA-320 / BRA-322: the home "Waiting for you" cards ──

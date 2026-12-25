@@ -130,11 +130,11 @@ export function brief(value: unknown): { text: string; whole: boolean } {
 }
 
 const NAMED_CHARS = 120;
-/** What an approval is about, for the dialog that asks for the yes: one short line, every unseen character as its sign.
- * The whole text stands on the card behind the dialog. */
-export function named(value: unknown): string {
-  const start = Array.from(asText(value).trim().slice(0, NAMED_CHARS * 4));
+/** What an approval is about, for the dialog that asks for the yes: one line, every unseen character as its sign.
+ * Short unless `max` says otherwise: the whole text stands on the card behind the dialog. */
+export function named(value: unknown, max = NAMED_CHARS): string {
+  const start = Array.from(asText(value).trim().slice(0, max * 4));
   const signs = Array.from(exactPieces(start.join(""), { line: true, emoji: true })
     .map(({ text, mark }) => mark && text === "↵" ? " ↵ " : text).join(""));
-  return signs.length > NAMED_CHARS ? `${signs.slice(0, NAMED_CHARS).join("")}…` : signs.join("");
+  return signs.length > max ? `${signs.slice(0, max).join("")}…` : signs.join("");
 }

@@ -21,6 +21,7 @@ import {
   checkAnswer,
   decideFailureKey,
   decideFailureKind,
+  refusalKey,
   expiryAnnouncement,
   expiryLabel,
   expiryStage,
@@ -35,7 +36,7 @@ import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { ExactText } from "../../components/ExactText";
 import { OutsideAskBlock } from "../../components/OutsideAskBlock";
-import { isOutside, jobName, onlyRefusable, outsideQuestion } from "../../lib/outsideAsk";
+import { isOutside, jobName, outsideQuestion, takenBack } from "../../lib/outsideAsk";
 import { ScrollBox } from "../../components/ScrollBox";
 import { asText, named } from "../../lib/exactText";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
@@ -209,7 +210,7 @@ export default function ApprovalsScreen() {
     onError: (e) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       // BRA-241 PR-2 (flag on): the server's 409 answers become one clear message; anything else keeps its own text.
-      const failureKey = onlyRefusable(e) ? "approvals.outside.onlyNo" : DECISION_QUEUE_V2 ? decideFailureKey(decideFailureKind(e)) : null;
+      const failureKey = refusalKey(e) ?? (DECISION_QUEUE_V2 ? decideFailureKey(decideFailureKind(e)) : null);
       Alert.alert(t("common.error"), failureKey ? t(failureKey) : errorMessage(e, t("approvals.decideFailed")));
       // 409/403 etc.: the approval may already be decided elsewhere; refresh now instead of waiting for the poll.
       void loadGroups(null, true);
@@ -1068,10 +1069,10 @@ function ApprovalCard({
               style={{
                 fontSize: 12.5,
                 fontFamily: "Inter_600SemiBold",
-                color: approval.status === "APPROVED" ? colors.text3 : colors.errorTone,
+                color: approval.status === "APPROVED" || takenBack(approval) ? colors.text3 : colors.errorTone,
               }}
             >
-              {approval.status === "EXPIRED" ? t("approvals.expired") : approval.status === "APPROVED" ? `✓ ${t("approvals.approved")}` : `■ ${t("approvals.rejected")}`}
+              {approval.status === "EXPIRED" ? t("approvals.expired") : approval.status === "APPROVED" ? `✓ ${t("approvals.approved")}` : takenBack(approval) ? t("approvals.outside.takenBack") : `■ ${t("approvals.rejected")}`}
             </Text>
           </View>
         )}
