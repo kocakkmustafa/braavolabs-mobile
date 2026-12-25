@@ -1,16 +1,19 @@
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign, verify } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createElement, useEffect } from "react";
+import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // KOD-07: the real panel with the real preview check, signer guard, api client, store and translations. The server is synthetic and
 // keeps the platform's contract (approval/artifact-review.md); its signature check is real. Not a device test.
-const ui = vi.hoisted(() => ({ appState: new Set<(state: string) => void>(), state: { currentState: "active" }, blur: new Set<() => void>(), phone: null as any, os: "ios", said: [] as string[] }));
+const ui = vi.hoisted(() => ({ appState: new Set<(state: string) => void>(), state: { currentState: "active" }, blur: new Set<() => void>(), phone: null as any, os: "ios", said: [] as string[],
+  window: { width: 390, height: 844, fontScale: 1 } }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "Pressable", "ActivityIndicator"].map(n => [n, n])),
   Platform: { get OS() { return ui.os; }, select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { get currentState() { return ui.state.currentState; }, addEventListener: (_: string, cb: (state: string) => void) => { ui.appState.add(cb); return { remove: () => ui.appState.delete(cb) }; } },
   AccessibilityInfo: { announceForAccessibility: () => {} }, NativeModules: {},
-  useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
+  useColorScheme: () => "light", useWindowDimensions: () => ui.window,
 }));
 vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, ImpactFeedbackStyle: { Light: "light" } }));
 vi.mock("../components/Icon", () => ({ Icon: "Icon" }));
@@ -69,7 +72,7 @@ beforeEach(async () => {
   keys = newKeys();
   ended = new AbortController();
   requests = []; review = null; decided = null; pendingAnswer = decideAnswer = previewAnswer = null; onSign = () => {};
-  ui.said = []; ui.os = "ios"; ui.state.currentState = "active";
+  ui.said = []; ui.os = "ios"; ui.window = { width: 390, height: 844, fontScale: 1 }; ui.state.currentState = "active";
   ui.phone = { userId: "A", tenantId: "tenant-A", generation: getAuthSessionSnapshot().generation, signal: ended.signal,
     enrolled: () => !ended.signal.aborted, active: () => !ended.signal.aborted, handle: () => ended.signal.aborted ? null : handle, credential: () => device,
     confirmArtifact: async (input: string, signal: AbortSignal) => {
@@ -121,6 +124,53 @@ describe("draft review on the phone", () => {
     await poll();
     expect(screen.texts()).toContain(c("APPROVED"));
     for (const r of requests) expect(JSON.stringify(r.body)).not.toContain(handle);
+  });
+
+  // No layout runs here. What this keeps is the condition for reaching both buttons: the panel grows with its text, inside the one
+  // scroll view of the settings screen.
+  it.each([1, 3.1])("keeps both answers below a long plan on a low screen, text size %s: nothing on the way has a height, a cut or a scroll of its own", async fontScale => {
+    ui.window = { width: 320, height: 480, fontScale };
+    publish(Array.from({ length: 48 }, (_, i) => `${i + 1}. Check group ${i + 1} and note what changed.`).join("\n") + "\nLast line");
+    await poll();
+    const drawn = screen.all(), titles = ["approvals.approve", "approvals.reject"].map(key => t(key));
+    const at = titles.map(title => drawn.findIndex(n => n.type === "Pressable" && n.props.accessibilityLabel === title));
+    const plan = drawn.findIndex(n => n.type === "Text" && n.children.join("").includes("Last line"));
+    expect(plan).toBeGreaterThan(-1);
+    expect(at[0]).toBeGreaterThan(plan);
+    expect(at[1]).toBeGreaterThan(at[0]);
+    const style = (n: (typeof drawn)[number]) => Object.assign({}, ...[typeof n.props.style === "function" ? n.props.style({ pressed: false }) : n.props.style].flat(9).filter(Boolean));
+    for (const n of drawn) {
+      const own = style(n);
+      for (const key of ["height", "maxHeight", "position", "flexBasis", "aspectRatio"]) expect(own[key], `${n.type} ${key}`).toBeUndefined();
+      if (n.type !== "Pressable") expect(own.overflow, n.type).toBeUndefined();
+      expect(n.props.numberOfLines, n.type).toBeUndefined();
+      expect(n.type).not.toMatch(/Scroll|List/);
+    }
+    button(titles[1])!.props.onPress();
+    await settle();
+    expect(decided).toBe("REJECTED");
+  });
+
+  it("stands in the one scroll view of the settings screen, in nothing of a fixed height", () => {
+    /** The opening tags around an element, from the outside in. */
+    const around = (path: string, name: string): string[] => {
+      const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const found: string[][] = [];
+      const visit = (node: ts.Node, open: string[]): void => {
+        const tag = ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null;
+        if (tag?.tagName.getText(file) === name) found.push(open);
+        ts.forEachChild(node, (child) => visit(child, tag ? [...open, tag.getText(file)] : open));
+      };
+      visit(file, []);
+      expect(found, name).toHaveLength(1);
+      return found[0];
+    };
+    const page = around("app/settings/index.tsx", "TrustedDevices");
+    const scroll = page.findIndex((tag) => tag.startsWith("<ScrollView"));
+    expect(page.filter((tag) => /^<\w*(ScrollView|List)\b/.test(tag))).toHaveLength(1);
+    expect(page[scroll]).not.toContain("scrollEnabled");
+    const inside = [...page.slice(scroll + 1), ...around("components/TrustedDevices.tsx", "DraftReviewPanel")];
+    for (const tag of inside) expect(tag).not.toMatch(/\b(maxHeight|height)\s*:|overflow|\bh-|max-h-/);
   });
 
   it("signs a rejection through the Face ID pause, but drops the draft on a real leave", async () => {
