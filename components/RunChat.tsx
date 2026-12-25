@@ -2,6 +2,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { mobileRunChat } from "../lib/run-chat-api";
 import { useLocale } from "../lib/i18n";
+import { useKeptText } from "../lib/useKeptText";
 import { connectPhoneText } from "../lib/phoneProofCopy";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { ChatEditor, chatLabels } from "../lib/run-chat";
@@ -25,6 +26,9 @@ function Panel({ id, eligible }: Props) {
   const visit = useRef(eligible);
   const [, render] = useReducer(x => x + 1, 0);
   useEffect(() => () => session?.controller.abort(), [session]);
+  const edited = session?.editor.original;
+  useKeptText(edited ? `run-chat:${id}:${edited.id}` : null, edited && session.editor.draft !== edited.content ? session.editor.draft : "",
+    value => { session?.editor.setDraft(value); render(); });
   function open() {
     if (!eligible()) return;
     const owner = getAuthSessionSnapshot();

@@ -26,7 +26,7 @@ function fixture(file: string, name: string, mode: "light" | "dark" = "light", r
   const context: Record<string, any> = {
     ...Object.fromEntries(names.map(name => [name, name])), exports: {}, fragment: "Fragment", setTimeout, clearTimeout,
     element: (type: string, props: Record<string, any> | null, ...children: any[]) => ({ type, props: props ?? {}, children }),
-    useTheme: () => ({ colors: getPalette(mode) }), useReducedMotion: () => reduced,
+    useKeptText: () => {}, useTheme: () => ({ colors: getPalette(mode) }), useReducedMotion: () => reduced,
     useT: () => (key: string) => key, useLocale: () => "en", layoutIsRtl: () => false,
     useState: (initial: any) => { const slot = index++; if (!(slot in state)) state[slot] = initial; return [state[slot], (value: any) => { state[slot] = typeof value === "function" ? value(state[slot]) : value; }]; },
     useRef: (initial: any) => { const slot = index++; return refs[slot] ??= { current: initial }; },

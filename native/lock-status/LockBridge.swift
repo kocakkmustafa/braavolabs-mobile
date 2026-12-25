@@ -30,6 +30,7 @@ final class LockBridge: NSObject {
     // One waiting call at most, on the main queue like everything here.
     private static var waiter: (([Any]) -> Void)?
     private static var finishPush: (() -> Void)?
+    static var pushLimit: TimeInterval = 20
 
     @objc func waitForWakeV1(_ result: @escaping ([Any]) -> Void) { Self.waiter = result }
 
@@ -46,7 +47,7 @@ final class LockBridge: NSObject {
             done(.newData)
         }
         finishPush = finish
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: finish)
+        DispatchQueue.main.asyncAfter(deadline: .now() + pushLimit, execute: finish)
         call([])
         return { _ in }
     }

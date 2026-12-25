@@ -122,7 +122,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     isCanonicalPaidPlan: (plan: unknown) => plan === "TEAM",
     revokePushTokenThenLogout: calls.revokeLogout, openExternalUrl: calls.openExternal,
     initials, radii: { sm: 10 }, Constants: { expoConfig: { version: "1.0.4" } },
-    ...Object.fromEntries(["View", "Text", "Pressable", "KeyboardAvoidingView", "ScrollView", "Switch", "AnimatedView", "Icon", "IconMenu", "IconClose", "DrawerExtras", "DrawerSettingsButton", "BackButton", "BackHeader", "DrawerHost", "MeshBackground", "GlassCard", "LinearGradient", "TrustedDevices", "EmailVerifyBanner", "MoreRow", "Button"].map(value => [value, value])),
+    ...Object.fromEntries(["View", "Text", "Pressable", "KeyboardAvoidingView", "ScrollView", "Switch", "AnimatedView", "Icon", "IconMenu", "IconClose", "DrawerExtras", "DrawerSettingsButton", "BackButton", "BackHeader", "DrawerHost", "MeshBackground", "GlassCard", "HomeWidgetRow", "LinearGradient", "TrustedDevices", "EmailVerifyBanner", "MoreRow", "Button"].map(value => [value, value])),
   };
   const fn = runInNewContext(`${compiled[name]}\n${name};`, context) as (props: Props) => Element;
   return { tree: fn(props), calls, colors, effects };

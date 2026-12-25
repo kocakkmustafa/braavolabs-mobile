@@ -4,6 +4,7 @@ import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, Re
 import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
+import { useKeptText } from "../../lib/useKeptText";
 import { approvalAccessDenied, useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
 import { api, type Approval, type JobReceipt } from "../../lib/api";
 import {
@@ -705,6 +706,7 @@ function ApprovalCard({
   const { colors } = useTheme();
   const t = useT();
   const [answerText, setAnswerText] = useState("");
+  useKeptText(`inbox-answer:${approval.id}`, answerText, setAnswerText);
   // BRA-539: the card keeps its own clock (flag on, countdown only) so the text moves by itself; the phone clock
   // can warn ("probably expired") but never closes a decision: only a server-expired card hides the buttons.
   const [, setTick] = useState(0);

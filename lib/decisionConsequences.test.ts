@@ -114,7 +114,7 @@ function make(name: string, explicit: Record<string, unknown>) {
   return runInNewContext(`(function(scope){ with (scope) { return (${compile(name)}); } })`, { Date, Math, Number, String, Array, Object, JSON, Intl })(scope) as (p: any) => El;
 }
 
-const base = { element, Fragment: "Fragment", useTheme: () => ({ colors }), useT: () => t, Text: "Text", View: "View", decisionConsequences };
+const base = { element, useKeptText: () => {}, Fragment: "Fragment", useTheme: () => ({ colors }), useT: () => t, Text: "Text", View: "View", decisionConsequences };
 
 function block(approval: Record<string, unknown>) {
   setLocale("en");

@@ -17,6 +17,7 @@ import {
 import { controlCopy, type ControlCopyKey } from "../../../lib/externalControlCopy";
 import { formatDate, useT } from "../../../lib/i18n";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../../lib/store";
+import { useKeptText } from "../../../lib/useKeptText";
 import { radii } from "../../../lib/theme";
 import { useRevealAboveKeyboard } from "../../../lib/useRevealAboveKeyboard";
 import { verifyOwner } from "../../../lib/useTabApprovalDecision";
@@ -225,6 +226,7 @@ function ControlCard({ phase, onConfirm, onClose }: {
   const [reason, setReason] = useState("");
   const [missing, setMissing] = useState(false);
   const { wanted } = phase;
+  useKeptText(`automation:${JSON.stringify([wanted.type, wanted.platform, wanted.targetId])}`, reason, setReason);
   const words = WORDS[wanted.type];
   const review = "review" in phase ? phase.review : null;
   // What the server reviewed is what is asked about.

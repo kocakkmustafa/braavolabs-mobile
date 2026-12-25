@@ -129,7 +129,7 @@ function mount(name: keyof typeof code, tools: boolean = helpers.NOTIFICATION_TO
         return () => { focusListeners.get(setup)?.(); focusListeners.delete(setup); };
       }, [setup]);
     },
-    ...Object.fromEntries(["ScrollView", "Text", "View", "GlassCard", "Icon", "Pressable", "Toggle", "BackHeader", "MeshBackground"].map(value => [value, value])),
+    ...Object.fromEntries(["ScrollView", "Text", "View", "GlassCard", "HomeWidgetRow", "Icon", "Pressable", "Toggle", "BackHeader", "MeshBackground"].map(value => [value, value])),
   };
   runInNewContext(code[name], context);
   const commit = () => {

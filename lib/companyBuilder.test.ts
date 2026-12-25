@@ -106,6 +106,7 @@ function screen() {
     "../lib/i18n": { useLocale: () => "tr", useT: () => (key: string) => key },
     "../lib/phoneProofCopy": { connectPhoneText: (code: unknown) => code === "CALLER_IDENTITY_REQUIRED" ? "connect" : null },
     "../lib/store": { getAuthSessionSnapshot: () => ({ token: "token" }), isAuthSessionCurrent: () => ownerCurrent },
+    "../lib/useKeptText": { useKeptText: () => {} },
     "../lib/useTheme": { useTheme: () => ({ colors: {} }) },
     "./Button": { Button: "Button" },
     "./ExactText": { ExactText: "ExactText", ExactLine: "ExactLine", own: (own: string) => ({ own }), between: (parts: string[], sign: string) => parts.flatMap((part, i) => i ? [{ own: sign }, part] : [part]) },

@@ -21,6 +21,7 @@ import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { useKeptText } from "../../lib/useKeptText";
 import { computerLocation } from "../../lib/computerLocation";
 import { computerTargetEnabled } from "../../lib/computerTarget";
 import { CodeTaskMachineLine } from "../../components/CodeTaskMachineLine";
@@ -647,6 +648,15 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
   const currentInput = () => firstInput(currentRun.current, decisions.settled);
   const answer = draft && draft.id === pendingInput?.id ? draft.text : "";
   const checked = checkAnswer(answer);
+  useKeptText(`steer:${id}`, steer, text => {
+    latestGuidance.current = { text };
+    setGuidance(latestGuidance.current);
+  });
+  useKeptText(pendingInput ? `run-answer:${pendingInput.id}` : null, answer, text => {
+    if (!pendingInput) return;
+    latestAnswer.current = { id: pendingInput.id, text };
+    setDraft(latestAnswer.current);
+  });
   const motionState = runMotion(run?.status, run?.approvals?.some((approval) => approval.status === "PENDING" && !decisions.settled.has(approval.id)), Boolean(run?.error));
   const motionLabel = motionState === "attention"
     ? t("companion.approvalTitle")

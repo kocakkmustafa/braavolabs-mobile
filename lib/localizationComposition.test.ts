@@ -183,6 +183,7 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
     "../components/FindingBanner": { FindingBanner: "FindingBanner" },
     "../components/PhoneInstallation": {},
     "../components/ClosedAccountNotice": { ClosedAccountNotice: "ClosedAccountNotice" },
+    "../components/HomeWidget": { HomeWidgetSync: "HomeWidgetSync" },
   };
   runInNewContext(compile("app/_layout.tsx"), {
     exports, console,

@@ -1,4 +1,5 @@
 import { ACCOUNT_CLOSED, showClosedAccount } from "./closedAccount";
+import { SECOND_STEP_REQUIRED, askSecondStep, beginSignIn, isAwaited } from "./secondStep";
 import { launchBudget, type LaunchBudget } from "./templateLaunch";
 /**
  * Braavolabs REST client. Mirrors packages/ui/lib/api.ts from the web
@@ -158,6 +159,8 @@ export interface FetchOptions extends RequestInit {
   canReplayAfterRefresh?: () => boolean;
   /** Başarılı yanıtın başlıklarını okur (örn. düz /approvals listesinde `X-Next-Cursor`). */
   onResponseHeaders?: (headers: { get(name: string): string | null }) => void;
+  /** A sign-in that needs a code. The handle goes here and nowhere else: the thrown error does not carry it. */
+  onSecondStep?: (handle: string) => void;
 }
 
 export class ApiError extends Error {
@@ -358,6 +361,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     canReplayAfterRefresh,
     forceCloud: _forceCloud,
     onResponseHeaders,
+    onSecondStep,
     expectedStatus,
     ...rest
   } = options;
@@ -431,6 +435,10 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
             showClosedAccount(null);
             void tryRefreshOnce(session, token).catch(() => {});
           }
+        }
+        if (body.code === SECOND_STEP_REQUIRED) {
+          const handle = body.details?.secondStepHandle;
+          if (typeof handle === "string" && handle) onSecondStep?.(handle);
         }
         if (sentProof && body.code === "CALLER_IDENTITY_REQUIRED") callerRefused?.(sentProof);
         throw new ApiError(res.status, body.error ?? `API error: ${res.status}`, typeof body.code === "string" ? body.code : undefined);
@@ -1213,18 +1221,47 @@ export interface UserMe {
 
 /* ─── API surface ──────────────────────────────────────────── */
 
+export interface SignInSession { token: string; refreshToken: string; user: UserMe; tenant: any }
+
+/**
+ * Every way in goes through here. A server that asks for a code is answered in one place (lib/secondStep.ts); the
+ * caller sees only the session, or the error that ended the sign-in.
+ */
+async function signIn(path: string, payload: object): Promise<SignInSession> {
+  const attempt = beginSignIn();
+  let handle: string | null = null;
+  let session: SignInSession;
+  try {
+    session = await apiFetch<SignInSession>(path, {
+      method: "POST", body: JSON.stringify(payload), onSecondStep: value => { handle = value; },
+    });
+  } catch (error) {
+    if (handle === null) throw error;
+    const asked: string = handle;
+    return askSecondStep(attempt, (code, signal) => sendSecondStep(asked, code, signal), () => new SessionChangedError());
+  }
+  // An answer that arrives after the person left or another sign-in began does not sign the person in.
+  if (!isAwaited(attempt)) throw new SessionChangedError();
+  return session;
+}
+
+async function sendSecondStep(handle: string, code: string, signal: AbortSignal): Promise<SignInSession> {
+  const session = await apiFetch<SignInSession>("/auth/second-step", {
+    method: "POST", cache: "no-store", signal, body: JSON.stringify({ handle, code }),
+  });
+  // Anything that is not a session is a failed answer; the question stays open.
+  if (typeof session?.token !== "string" || !session.token || typeof session.user?.id !== "string") {
+    throw new ApiError(502, "Unexpected sign-in answer");
+  }
+  return session;
+}
+
 export const api = {
   // Auth
   login: (email: string, password: string) =>
-    apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    }),
+    signIn("/auth/login", { email, password }),
   register: (data: { email: string; password: string; name: string; tenantName: string }) =>
-    apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>("/auth/register", {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
+    signIn("/auth/register", data),
   forgotPassword: (email: string) =>
     apiFetch<{ message: string }>("/auth/forgot-password", {
       method: "POST",
@@ -1256,25 +1293,13 @@ export const api = {
     nonce: string;
     fullName?: string | null;
   }) =>
-    apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>(
-      "/auth/apple/mobile",
-      { method: "POST", body: JSON.stringify(payload) },
-    ),
+    signIn("/auth/apple/mobile", payload),
   loginWithGoogleCode: (payload: { code: string }) =>
-    apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>(
-      "/auth/google/mobile/code",
-      { method: "POST", body: JSON.stringify(payload) },
-    ),
+    signIn("/auth/google/mobile/code", payload),
   loginWithGoogle: (payload: { idToken: string; nonce: string }) =>
-    apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>(
-      "/auth/google/mobile",
-      { method: "POST", body: JSON.stringify(payload) },
-    ),
+    signIn("/auth/google/mobile", payload),
   loginWithGithub: (payload: { code: string; redirectUri: string; codeVerifier: string }) =>
-    apiFetch<{ token: string; refreshToken: string; user: UserMe; tenant: any }>(
-      "/auth/github/mobile",
-      { method: "POST", body: JSON.stringify(payload) },
-    ),
+    signIn("/auth/github/mobile", payload),
 
   // User
   me: (token: string) => apiFetch<UserMe>("/users/me", { token, cache: "no-store" }),

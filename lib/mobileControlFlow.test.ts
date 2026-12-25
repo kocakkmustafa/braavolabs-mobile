@@ -125,7 +125,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     },
     exports: {}, Fragment: "Fragment", LIVE: ["PENDING", "RUNNING", "PAUSED", "WAITING_APPROVAL"], STOPPABLE: ["RUNNING", "PAUSED", "WAITING_APPROVAL"], POLL_INTERVAL_MS: 2500,
     element: (type: string, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
-    useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => t,
+    useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => t, useKeptText: () => {},
     useLocalSearchParams: () => ({ id: "fixture-session", surface: "cli", status: "running" }),
     useRouter: () => ({ push, replace: push }), URLSearchParams,
     useNavigation: () => navigation,

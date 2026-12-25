@@ -50,6 +50,7 @@ const INFRA_MUTATIONS = new Set([
   "POST /auth/google/mobile",
   "POST /auth/google/mobile/code",
   "POST /auth/github/mobile",
+  "POST /auth/second-step", // The code of a sign-in. Only the server can answer it, and only now.
   "POST /auth/refresh",
   "POST /auth/logout",
   "POST /auth/pairing-session", // The password step of a phone session.

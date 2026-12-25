@@ -4,7 +4,8 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { secureStorage } from "./secureStorage";
 import { api, ApiError, setApiRefreshHook, setAuthSessionAccessor, setOfflineModeAccessor, type AuthSessionSnapshot } from "./api";
 import type { ChatMessage } from "./chat";
-import { ACCOUNT_CLOSED } from "./closedAccount";
+import { ACCOUNT_CLOSED, useClosedAccount } from "./closedAccount";
+import { collectTyped, dropTyped, returnThread, sessionEnded } from "./endedSession";
 import { configurePushOwnership, isPushOwnerRetired, pushSessionId, retirePushOwner } from "./pushOwnership";
 
 /**
@@ -112,11 +113,12 @@ export const useAppStore = create<AppState>()(
       setAuth: (token, tenantId, user, refreshToken) =>
         set((state) => {
           retirePreviousPushSession(state);
+          const thread = returnThread({ userId: user?.id ?? null, tenantId });
           return {
           token, tenantId, user, refreshToken: refreshToken ?? null,
           sessionGeneration: state.sessionGeneration + 1,
           ...(state.user?.id !== user?.id || state.tenantId !== tenantId
-            ? { chatMessages: [], aiConsentAt: null, consentSheetVisible: false }
+            ? { chatMessages: thread, aiConsentAt: null, consentSheetVisible: false }
             : {}),
         }; }),
       // Reset aiConsentAt on sign-out: it is persisted, so without this a
@@ -128,6 +130,7 @@ export const useAppStore = create<AppState>()(
       clearAuth: () =>
         set((state) => {
           retirePreviousPushSession(state);
+          dropTyped();
           return {
           sessionGeneration: state.sessionGeneration + 1,
           token: null,
@@ -264,7 +267,12 @@ setApiRefreshHook(async (requestedSession) => {
     // A late A failure is equally unable to clear a newly authenticated B.
     if (stillOwnsRefresh() && error instanceof ApiError &&
         (error.status === 401 || error.code === ACCOUNT_CLOSED)) {
+      const typed = collectTyped(session, useAppStore.getState().chatMessages);
+      // The server refused this refresh token: nothing sends it again, the push cleanup of clearAuth neither.
+      useAppStore.setState({ refreshToken: null });
       useAppStore.getState().clearAuth();
+      // The closed-account notice says more than this sentence, and nothing of that account comes back.
+      if (error.code !== ACCOUNT_CLOSED && !useClosedAccount.getState().open) sessionEnded(typed);
     }
     return null;
   }
