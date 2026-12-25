@@ -1,5 +1,5 @@
 /**
- * Company panel from the relay (plan 2.7, founder decision K1) — pure logic.
+ * Company panel from the relay — pure logic.
  *
  * The local daemon posts an opt-in `panel-snapshot` event to its "Braavo
  * chat" relay session (at start and after company changes, at most every

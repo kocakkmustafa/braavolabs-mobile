@@ -9,7 +9,7 @@ Mobile shows what the server lets each company model do and lets a person choose
 - `PATCH /companies/:id/agents/:agentId` with `model` and `reasoningEffort` (null = the model's default). Refusals: 402 `SPEND_STOPPED`, 403 `MODEL_CHANGE_FORBIDDEN`, 422 `MODEL_NOT_AVAILABLE`. `expected` carries the model and level the person saw; another stored one answers 409 `AGENT_CHANGED` and nothing is written.
 - `GET /research/cascade/options?companyId=` and `companyId` in the two Ask posts: the choices and the question bound to one company.
 
-## What is usable (`lib/modelAuthority.ts`, founder spending policy 2026-12-20)
+## What is usable (`lib/modelAuthority.ts`, the spending policy)
 | source | result |
 |---|---|
 | local | usable, no limit, even at budget `over` |

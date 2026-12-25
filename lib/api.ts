@@ -677,9 +677,9 @@ const MOCK_RELAY_EVENTS: Record<string, SessionEvent[]> = {
   ],
 };
 
-/** The seven starter agents the founder approved (K1–K3), named the way
- *  `braavo company init` names them for the company's language. Models follow
- *  K3: the user's own key or a local model; one agent still needs setup. */
+/** The seven starter agents, named the way
+ *  `braavo company init` names them for the company's language. The model is
+ *  the user's own key or a local model; one agent still needs setup. */
 function mockPanelSnapshot(seq: number, tr: boolean): SessionEvent {
   const n = (en: string, trName: string) => (tr ? trName : en);
   const at = (minutes: number) => new Date(Date.now() + minutes * 60000).toISOString();

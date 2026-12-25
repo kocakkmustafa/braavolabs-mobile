@@ -3,7 +3,7 @@
  * from server contracts on main (BRA-400):
  *   GET /companies/:id/models  (source platform|byok|local, access scope/mode)
  *   GET /companies/:id/summary (budget.state)
- * Spending policy (founder, 2026-12-20; platform spend-policy.md): platform keys
+ * Spending policy (platform spend-policy.md): platform keys
  * are OFF with no approval path, the customer's own key is metered against an
  * optional budget, local models have no limit. Pure: no react-native, no network.
  * Anything unreadable or unknown fails closed (not usable), never open.

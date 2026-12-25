@@ -16,7 +16,7 @@
  *    executionHost via computerLocation). A workflow the server calls a
  *    computer task is started for one chosen computer instead
  *    (lib/computerTarget.ts, KOD-02, switch OFF); no other launch names one;
- *  - spend: a launch carries no spend authority. By the founder spending
+ *  - spend: a launch carries no spend authority. By the spending
  *    policy platform-key paid calls are OFF; this module does not verify
  *    that, the server does.
  *
