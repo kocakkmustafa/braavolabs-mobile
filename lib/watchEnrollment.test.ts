@@ -79,7 +79,9 @@ it("has its own words in every language", () => {
   for (const locale of SUPPORTED_LOCALES) {
     const copy = WATCH_COPY_FOR_TESTS[locale];
     expect(Object.values(copy).filter(v => v.trim())).toHaveLength(5);
-    expect(labels[locale].filter((v: string) => v.trim())).toHaveLength(13);
+    expect(labels[locale].filter((v: string) => v.trim())).toHaveLength(11);
+    // The Watch's idle text names the button of the iPhone by its own words.
+    expect(labels[locale][0]).toContain(copy.connect);
     if (locale !== "en") for (const [k, v] of Object.entries(copy)) expect(v, `${locale}:${k}`).not.toBe(WATCH_COPY_FOR_TESTS.en[k as "sign"]);
   }
 });

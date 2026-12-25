@@ -5,13 +5,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SUPPORTED_LOCALES } from "./localeRegistry";
-import * as flags from "./lockStatus";
+import { WATCH_DECISIONS } from "./watchDecision";
 
 const require = createRequire(import.meta.url);
 const app = require("../app.json").expo;
 
 it("MOB-12 has independent disabled gates", () => {
-  expect(flags.WATCH_STATUS).toBe(false);
+  expect(WATCH_DECISIONS).toBe(false);
   expect(app.plugins).toContainEqual(["./plugins/withWatchStatus.cjs", { enabled: false }]);
   const plugin = require("../plugins/withWatchStatus.cjs");
   const config = Object.freeze({});
@@ -39,19 +39,22 @@ it.each([false, true])("embeds exactly one Watch companion with Live Activity %s
       (objects[phase]?.[value]?.files ?? []).map((f: any) => objects.PBXBuildFile[f.value].fileRef));
     const paths = (target: any) => files(target, "PBXSourcesBuildPhase").map((id: string) =>
       objects.PBXFileReference[id].path.replaceAll('"', "").split("/").pop());
-    expect(paths(host)).toEqual(expect.arrayContaining(["WatchCounts.swift", "WatchBridge.swift", "WatchBridge.m"]));
+    expect(paths(host)).toEqual(expect.arrayContaining(["WatchBridge.swift", "WatchBridge.m"]));
     expect(paths(host)).not.toContain("WatchStatusApp.swift");
     expect(paths(host)).not.toContain("WatchDecision.swift");
     expect(paths(host)).not.toContain("WatchLink.swift");
-    expect(paths(watch).sort()).toEqual(["WatchCounts.swift", "WatchDecision.swift", "WatchLink.swift", "WatchStatusApp.swift"]);
+    expect(paths(watch).sort()).toEqual(["WatchDecision.swift", "WatchLink.swift", "WatchStatusApp.swift"]);
     expect(files(host, "PBXCopyFilesBuildPhase").sort()).toEqual(targets.slice(1).map(t => t.productReference).sort());
     expect(host.dependencies).toHaveLength(targets.length - 1);
     expect(readFileSync(join(dir, "BraavoWatch/BraavoWatch-Info.plist"), "utf8")).toContain(app.ios.bundleIdentifier);
     const strings = JSON.parse(readFileSync(join(dir, "BraavoWatch/Localizable.xcstrings"), "utf8"));
-    for (const key of ["active", "pending", "unavailable", "review", "phoneOnly",
-      "approve", "reject", "approveOnPhone", "sending", "approved", "rejected", "unknown", "notSent"]) {
+    const labels = require("../native/watch-status/labels.json");
+    expect(Object.keys(strings.strings)).toEqual(["idle", "noPhone", "approve", "reject", "approveOnPhone", "sending",
+      "approved", "rejected", "already", "unknown", "notSent"]);
+    for (const key of Object.keys(strings.strings)) {
       for (const locale of SUPPORTED_LOCALES) expect(strings.strings[key].localizations[locale].stringUnit.value).toBeTruthy();
     }
+    for (const locale of SUPPORTED_LOCALES) expect(labels[locale]).toHaveLength(11);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

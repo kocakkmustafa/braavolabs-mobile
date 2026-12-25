@@ -4,6 +4,7 @@ import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
 import { useLocale } from "./i18n";
+import { answerFromNotification, isSessionReply, prepareSessionReply } from "./sessionReply";
 import {
   resolvePushTokenForSession,
   resolveNotificationRoute,
@@ -59,6 +60,7 @@ export function usePushNotifications() {
   // prompt and no new push token acquisition on a language change.
   useEffect(() => {
     refreshAndroidChannelLabels().catch(() => {});
+    prepareSessionReply(locale).catch(() => {});
     syncLocale();
   }, [locale]);
 
@@ -139,6 +141,8 @@ export function usePushNotifications() {
       (response) => {
         if (!active || !isAuthSessionCurrent(owner)) return;
         launchTap.handled = true;
+        // An answer in words opens nothing.
+        if (isSessionReply(response)) { void answerFromNotification(response, localeRef.current); return; }
         const data = response.notification.request.content.data as
           | Record<string, unknown>
           | undefined;
@@ -154,6 +158,7 @@ export function usePushNotifications() {
         if (!active || launchTap.handled || !isAuthSessionCurrent(owner)) return;
         launchTap.handled = true;
         if (!response) return;
+        if (isSessionReply(response)) { void answerFromNotification(response, localeRef.current); return; }
         const data = response.notification.request.content.data as
           | Record<string, unknown>
           | undefined;
