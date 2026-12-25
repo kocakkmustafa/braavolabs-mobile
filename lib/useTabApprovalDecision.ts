@@ -57,6 +57,14 @@ export async function verifyOwner() {
 }
 
 /** Bind the native confirmation to the exact pending card the operator saw. */
+/** The same card, also when only the server's switch to waiting cards came between two reads (it adds these fields). */
+const sameCard = (was: string, now: Approval): boolean => {
+  if (was === JSON.stringify(now)) return true;
+  const old = JSON.parse(was) as Approval;
+  const plain = (card: Approval) => JSON.stringify({ ...card, openEnded: undefined, shown: undefined, expiresAt: undefined });
+  return now.openEnded === true && !old.openEnded && !old.shown && plain(old) === plain(now);
+};
+
 export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeedback & {
   onBackground: () => void;
   /** Nothing was sent: this is the card now. `closed`: the server took it away, and `text` says why. */
@@ -92,7 +100,7 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
       if (card.status !== "PENDING") continue;
       const content = JSON.stringify(card);
       const previous = visible.current.get(card.id);
-      next.set(card.id, previous?.content === content ? previous : { content });
+      next.set(card.id, previous && sameCard(previous.content, card) ? Object.assign(previous, { content }) : { content });
     }
     visible.current = next;
   }, [cards]);
@@ -103,7 +111,7 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
     const incoming = new Map(rows.map(row => [row.id, row]));
     for (const [id, entry] of visible.current) {
       const row = incoming.get(id);
-      if (row ? JSON.stringify(row) !== entry.content : !partial) visible.current.delete(id);
+      if (row ? !sameCard(entry.content, row) : !partial) visible.current.delete(id);
     }
   }, []);
 
@@ -174,7 +182,7 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
       : kind === (note === undefined ? "decide" : "answer"));
     const valid = fits && original && original.content === JSON.stringify(card) && navigation.isFocused();
     const eligible = () => !!valid && visit.current === revision && navigation.isFocused() &&
-      visible.current.get(id) === original && JSON.stringify(card) === original?.content &&
+      visible.current.get(id) === original && !!original &&
       (note === undefined || (!!consent && useAppStore.getState().aiConsentAt === consent));
     return () => submit(id, decision, note, eligible);
   };

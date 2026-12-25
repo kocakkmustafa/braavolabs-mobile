@@ -1,3 +1,4 @@
+import { onlyNoOf } from "./approvalOpen";
 /**
  * BRA-P0-04f — Gelen kutusu (4 kova) saf modeli. react-native/i18n bağımlılığı YOK.
  *
@@ -74,7 +75,7 @@ const cutBehind = (value: unknown, length: number) => typeof value === "string" 
 /** Nobody approves content of which only the beginning is here. An older server only ends it with a sign, behind a fixed length.
  * The same rule as on the web (platform `packages/ui/lib/approvalReading.ts`). */
 export function contentCut(a: Pick<Approval, "artifact" | "additionalText" | "type" | "details" | "descriptionCut" | "outsideAsk" | "onlyNo">): boolean {
-  if (a.onlyNo) return true;
+  if (onlyNoOf(a as { id?: unknown; onlyNo?: string })) return true;
   const { artifact, additionalText } = a;
   // The question itself is longer than what the server sends.
   if (a.descriptionCut) return true;

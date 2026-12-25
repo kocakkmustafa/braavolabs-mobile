@@ -25,7 +25,7 @@ import { currency, smallCurrency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { timeAgo } from "../../lib/timeAgo";
 import { formatDate, useT, errorMessage } from "../../lib/i18n";
-import { blockedKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
+import { onlyNoOf, blockedKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { LinearGradient } from "expo-linear-gradient";
 
 const WEB_DASHBOARD_URL = "https://app.braavolabs.com/dashboard";
@@ -322,7 +322,8 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   const readText = signed ? (onOpenSigned ? "approvals.signedOpen" : "approvals.signedElsewhere") : click ? "approvals.clickOnly" : "approvals.readAll";
   const openFull = signed ? onOpenSigned : onReadAll;
   const waiting = waitingLines(approval, (at) => formatDate(at, waitingDate), t);
-  const onlyNo = approval.onlyNo ? t(blockedKey(approval.onlyNo)) : null;
+  const closed = onlyNoOf(approval);
+  const onlyNo = closed ? t(blockedKey(closed)) : null;
   const deny = (
     <Button
       variant="ghost"

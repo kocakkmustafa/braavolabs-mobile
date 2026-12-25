@@ -223,6 +223,17 @@ describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScree
     expect(posts).toEqual([{ decision: "APPROVED", controlReview: review("PAUSE"), window: windowText }]);
   });
 
+  it("OTO-02: left while it was opened: no owner check over another screen, nothing sent, and it says so", async () => {
+    row = { ...pinned("PAUSE"), openEnded: true, shown: randomUUID() };
+    opened = () => { ui.focused = false; return reply({ card: row, shown: row.shown, changed: false, window: randomUUID() }); };
+    await open(Screen as any);
+    await tap(c("approve"));
+    expect(posts).toEqual([]);
+    ui.focused = true;
+    expect(sees(t("approvals.waiting.openAgain"))).toBe(true);
+    expect(sees(c("approve"))).toBe(true);
+  });
+
   it("OTO-02: only a no is possible: said, no Approve, and the no goes out", async () => {
     row = { ...pinned("PAUSE"), openEnded: true, shown: randomUUID() };
     opened = () => reply({ card: row, shown: row.shown, changed: false, window: null, blocked: "not_yours" });

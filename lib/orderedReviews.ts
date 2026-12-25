@@ -1,3 +1,4 @@
+import { budgetKey } from "./approvalOpen";
 import { ApiError, apiFetch, OfflineBlockedError, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import { parseReviewCard, parseReviewList, parseReviewView, type ReviewCard, type ReviewView } from "./orderedReviewParse";
@@ -11,7 +12,8 @@ export type ReviewDecision = "APPROVED" | "REJECTED";
 // signed: the server answered that it is recorded, or a later read shows it.
 // failed: nothing was signed, or nothing was recorded.
 // unknown: it was sent and no answer proves either.
-export type SignOutcome = "signed" | "failed" | "unknown";
+/** A key of `approvals.waiting`: the last signature was not taken, for the budget of the run. */
+export type SignOutcome = "signed" | "failed" | "unknown" | "approvals.waiting.noRoom" | "approvals.waiting.unreadable";
 
 const root = "/pipelines/ordered-reviews";
 const path = (runId: string) => {
@@ -88,6 +90,8 @@ export async function signReview(shown: ReviewView, decision: ReviewDecision, ow
   } catch (e) {
     // These are refused before anything is written. A 404 or 409 also answers a request that the HTTP stack sent
     // twice after a lost connection, so it proves nothing; the next read of the review does.
+    const budget = budgetKey(e);
+    if (sent && budget) return budget as SignOutcome;
     const refused = e instanceof OfflineBlockedError || (e instanceof ApiError && [400, 401, 403, 429].includes(e.status));
     return sent && !refused ? "unknown" : "failed";
   }

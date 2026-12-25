@@ -8,6 +8,7 @@
  * - "open": a type this build does not know. The queue must not let the user decide what it cannot
  *   describe, so the card only opens the run.
  */
+import { budgetKey } from "./approvalOpen";
 import { onlyRefusable } from "./outsideAsk";
 
 export type ApprovalCardKind = "decide" | "answer" | "open";
@@ -164,7 +165,9 @@ const NOT_WAITING: ReadonlySet<string> = new Set([
 ]);
 
 /** What a refused decision says whatever the flags: only a no is left, the run does not wait, or the program took it back. Null: see decideFailureKey. */
-export function refusalKey(e: unknown): "approvals.outside.onlyNo" | "approvals.err.notWaiting" | "approvals.err.takenBack" | null {
+export function refusalKey(e: unknown): "approvals.waiting.noRoom" | "approvals.waiting.unreadable" | "approvals.outside.onlyNo" | "approvals.err.notWaiting" | "approvals.err.takenBack" | null {
+  const budget = budgetKey(e);
+  if (budget) return budget as "approvals.waiting.noRoom";
   if (onlyRefusable(e)) return "approvals.outside.onlyNo";
   if (decideFailureKind(e) === "taken_back") return "approvals.err.takenBack";
   const { status, message, code } = (e && typeof e === "object" ? e : {}) as { status?: unknown; message?: unknown; code?: unknown };

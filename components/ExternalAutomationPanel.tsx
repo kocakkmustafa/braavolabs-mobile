@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Platform, Text, TextInput, View } from "react-native";
+import { AppState, Alert, Platform, Text, TextInput, View } from "react-native";
 import { useNavigation, usePathname, useRouter } from "expo-router";
 import { useApprovalPhone } from "./ApprovalPhone";
 import { Button } from "./Button";
@@ -13,7 +13,7 @@ import { verifyOwner } from "../lib/useTabApprovalDecision";
 import { t } from "../lib/i18n";
 import { useKeptText } from "../lib/useKeptText";
 import { externalCopy } from "../lib/externalAutomationCopy";
-import { blockedKey, decideCard, type OpenableCard } from "../lib/approvalOpen";
+import { onlyNoOf, blockedKey, decideCard, type OpenableCard } from "../lib/approvalOpen";
 import { api, type Approval } from "../lib/api";
 import { bindApprovalTap } from "../lib/approvalTarget";
 import { askPhoneControl, canSignControl } from "../lib/phoneControl";
@@ -96,6 +96,12 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
     if (!snap.token || snap.generation !== owner.current.generation) return;
     setPhase({ k: "sending" });
     let sent = false;
+    // Opening takes a moment. The owner check never comes up over another screen, and a yes is not sent from there.
+    let left = false;
+    const offBlur = navigation.addListener("blur", () => { left = true; });
+    const background = AppState.addEventListener("change", state => { if (state === "background") left = true; });
+    const away = () => decision === "APPROVED" && (left || !navigation.isFocused());
+    const notSent = () => { setPhase({ k: "look", say: "approvals.waiting.openAgain", onlyNo: false }); return "stopped" as const; };
     try {
       // A yes opens the control first: what is sent is what the server showed then, and only if it reads like this card.
       const answer = await decideCard<OpenableCard, Awaited<ReturnType<typeof sendDecision>> | "stopped">(card, decision,
@@ -103,8 +109,10 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
         async (now, window) => {
           const opened = window ? externalControlView(now as Approval) : view;
           const body = opened && buildDecisionBody(opened, decision, reason);
+          if (away()) return notSent();
           if (!body || (decision === "APPROVED" && !(await verifyOwner()))) { setPhase({ k: "unverified" }); return "stopped"; }
           if (getAuthSessionSnapshot().generation !== owner.current.generation) return "stopped";
+          if (away()) return notSent();
           sent = true;
           return sendDecision(() => postExternalDecision(snap.token as string, view.approvalId, window ? { ...body, window } : body), decision);
         }).catch(() => {
@@ -131,7 +139,7 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
       // The list is read again after every known answer: a refused review comes back fresh. The note is kept outside the
       // card. An unknown result keeps its card, because only the card can check it.
       if (final.state !== "uncertain") settled.current();
-    } finally { if (busy()) setPhase(sent ? { k: "done", r: "uncertain" } : { k: "idle" }); }
+    } finally { offBlur(); background.remove(); if (busy()) setPhase(sent ? { k: "done", r: "uncertain" } : { k: "idle" }); }
   };
 
   // OTO-02: the phone's own key. Asking decides nothing; the review and the signature are on the approval screen.
@@ -158,8 +166,8 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
   // A definite no is no end: it is said, and the person may decide again.
   const done = answered === "refused" ? null : answered;
   const note = answered === "refused" ? externalCopy("refused") : phase.k === "need_reason" ? externalCopy("reasonNeeded")
-    : phase.k === "unverified" ? t("approvals.decideFailed") : phase.k === "look" ? t(phase.say) : card.onlyNo ? t(blockedKey(card.onlyNo)) : null;
-  const onlyNo = !!card.onlyNo || (phase.k === "look" && phase.onlyNo);
+    : phase.k === "unverified" ? t("approvals.decideFailed") : phase.k === "look" ? t(phase.say) : onlyNoOf(card) ? t(blockedKey(onlyNoOf(card)!)) : null;
+  const onlyNo = !!onlyNoOf(card) || (phase.k === "look" && phase.onlyNo);
   return (
     <View style={{ gap: 8, marginTop: 8 }}>
       <View accessibilityLiveRegion="polite" style={{ padding: 10, borderRadius: radii.sm, gap: 4 }}>

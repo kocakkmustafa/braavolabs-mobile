@@ -26,10 +26,15 @@ export function parseOpened(raw: unknown, id: string): OpenedApproval {
   return { card: raw.card as OpenedApproval["card"], shown: text(raw.shown), changed: raw.changed, window: text(raw.window), blocked: text(raw.blocked) };
 }
 
-/** The server closes the card itself: what it asked about is gone. */
+/** What it asked about is gone: the server closes the card, at once or a little later. */
 const CLOSED = ["run_over", "workspace_gone", "connection_gone", "step_gone", "takeover_gone"];
 const STAYS = ["plan_changed", "connection_changed", "asks_off", "not_yours"];
 const WORDS = "approvals.waiting.";
+
+/** Cards of which that was said. It never comes back, so until the server took the card away it stays with only a no. */
+const over = new Map<string, string>();
+/** Why this card can only be refused, or null. */
+export const onlyNoOf = (card: { id?: unknown; onlyNo?: string }): string | null => card.onlyNo ?? over.get(card.id as string) ?? null;
 
 /** Why only a no is possible now. A value this version does not know has the general sentence. */
 export const blockedKey = (value: string): string => WORDS + (CLOSED.includes(value) || STAYS.includes(value) ? value : "onlyNo");
@@ -49,12 +54,18 @@ export function waitingTimes(card: OpenableCard): { since: string | null; progra
 export const waitingDate = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" } as const;
 
 const statusOf = (err: unknown) => (isObj(err) || err instanceof Error ? err as { status?: unknown; code?: unknown } : {});
+const BUDGET = new Map([["RUN_BUDGET_NO_ROOM", "noRoom"], ["RUN_BUDGET_UNREADABLE", "unreadable"]]);
+/** The run cannot go on for its budget: nothing was sent and it still waits. The sentence for that, or null for every other answer. */
+export function budgetKey(err: unknown): string | null {
+  const { status, code } = statusOf(err), word = status === 409 && BUDGET.get(code as string);
+  return word ? WORDS + word : null;
+}
 const REOPEN = ["APPROVAL_CHANGED", "APPROVAL_WINDOW_OVER", "APPROVAL_OPEN_AGAIN"];
 
 /** An answer after which the card is still open and nothing was sent. */
 export function stillOpen(err: unknown): boolean {
   const { status, code } = statusOf(err);
-  return status === 409 && (code === "RUN_BUDGET_NO_ROOM" || REOPEN.includes(code as string));
+  return budgetKey(err) !== null || (status === 409 && REOPEN.includes(code as string));
 }
 
 /** Everything of a card a person reads or signs. For a card that came without `shown`: the server cannot compare it then. */
@@ -65,7 +76,7 @@ const reading = (card: object) => JSON.stringify(stable(Object.fromEntries(READ.
 
 export type YesOutcome<C, R> =
   | { kind: "sent"; result: R }
-  /** Nothing was sent. `card` takes the place of the one on the screen; `closed`: the server took it away. */
+  /** Nothing was sent. `card` takes the place of the one on the screen; `closed`: nobody has to decide it any more, the list is read again. */
   | { kind: "look"; card: C; say: string; closed: boolean };
 
 /** Sends a yes for the card on the screen, or says why it was not sent. Throws what the server or the connection said otherwise. */
@@ -81,6 +92,7 @@ export async function sendYes<C extends OpenableCard, R>(
       throw err;
     }
     const next = { ...got.card, ...(got.shown ? { shown: got.shown } : {}) } as unknown as C;
+    if (got.blocked && CLOSED.includes(got.blocked)) over.set(card.id, got.blocked);
     if (got.blocked) return { stop: look({ ...next, onlyNo: got.blocked }, blockedKey(got.blocked), CLOSED.includes(got.blocked)) };
     if (got.changed || (!card.shown && reading(card) !== reading(next))) return { stop: look(next, WORDS + "changed") };
     return got.window ? { next, window: got.window } : { stop: look(next, WORDS + "openAgain") };
@@ -94,7 +106,8 @@ export async function sendYes<C extends OpenableCard, R>(
   } catch (err) {
     const { status, code } = statusOf(err);
     if (status !== 409) throw err;
-    if (code === "RUN_BUDGET_NO_ROOM") return look(first ? first.next : card, WORDS + "noRoom");
+    const budget = budgetKey(err);
+    if (budget) return look(first ? first.next : card, budget);
     if (!REOPEN.includes(code as string)) throw err;
     // Still open, nothing sent. Read it again; the next yes comes from a tap, never from here.
     const again = await opened().catch((e: unknown) => {
@@ -111,7 +124,13 @@ export async function sendYes<C extends OpenableCard, R>(
 export async function decideCard<C extends OpenableCard, R>(
   card: C, decision: "APPROVED" | "REJECTED", open: (id: string, shown?: string) => Promise<OpenedApproval>, send: (card: C, window?: string) => Promise<R>,
 ): Promise<YesOutcome<C, R>> {
-  return decision === "APPROVED" && card.type !== "INPUT" ? sendYes(card, open, send) : { kind: "sent", result: await send(card) };
+  if (decision === "APPROVED" && card.type !== "INPUT") return sendYes(card, open, send);
+  try { return { kind: "sent", result: await send(card) }; } catch (err) {
+    // An answer lets the run go on, so it can meet the budget too: still open, nothing was sent.
+    const budget = budgetKey(err);
+    if (budget) return { kind: "look", card, say: budget, closed: false };
+    throw err;
+  }
 }
 
 /** The times of a waiting card as sentences; null for every other card (the caller keeps what it always showed). */

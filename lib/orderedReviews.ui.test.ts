@@ -291,6 +291,15 @@ describe("signing", () => {
     expect(shown()).not.toContain(until);
   });
 
+  it.each([["RUN_BUDGET_NO_ROOM", "noRoom"], ["RUN_BUDGET_UNREADABLE", "unreadable"]] as const)("OTO-02: %s on the last signature: said, still open, sent once", async (code, key) => {
+    answer = reply({ error: "x", code }, 409);
+    await open(); await press("approve");
+    expect(posts).toHaveLength(1);
+    expect(shown()).toContain(t(`approvals.waiting.${key}`));
+    expect(says("signUnknown")).toBe(false);
+    expect(screen.button(t("orderedReviews.approve"))).toBeDefined();
+  });
+
   it("settles a lost answer with a later card when the first one fails, and drops it when the person is asked again", async () => {
     answer = "lost";
     await open();

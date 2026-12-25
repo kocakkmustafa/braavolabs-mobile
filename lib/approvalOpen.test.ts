@@ -11,7 +11,7 @@ vi.mock("./secureStorage", () => ({ secureStorage: {
   getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
 } }));
 
-import { blockedKey, decideCard, goneKey, parseOpened, waitingLines, type OpenableCard } from "./approvalOpen";
+import { blockedKey, decideCard, goneKey, onlyNoOf, parseOpened, waitingLines, type OpenableCard } from "./approvalOpen";
 import { t as t14 } from "./i18n";
 import { approvalExpiry } from "./decisionQueue";
 import { boundPendingCount } from "./lockPending";
@@ -73,8 +73,12 @@ describe("OTO-02: a yes opens the card first", () => {
     expect(send).not.toHaveBeenCalled();
   });
   it.each(["run_over", "workspace_gone", "connection_gone", "step_gone", "takeover_gone"])("%s: closed by the server, own sentence", async (blocked) => {
-    const { out, send } = await run(async () => answer({ window: null, blocked }));
+    const id = `gone-${blocked}`;
+    const { out, send } = await run(async () => ({ ...answer({ window: null, blocked }), card: { ...card, id } }), undefined, { ...card, id });
     expect(out).toMatchObject({ kind: "look", say: W + blocked, closed: true });
+    // Until the server took the card away it can come with the next list: it still says so and takes only a no.
+    expect(onlyNoOf({ id: "a" })).toBeNull();
+    expect(onlyNoOf({ id: `gone-${blocked}` })).toBe(blocked);
     expect(send).not.toHaveBeenCalled();
   });
   it.each([["plan_changed", "plan_changed"], ["connection_changed", "connection_changed"], ["asks_off", "asks_off"], ["not_yours", "not_yours"], ["something_new", "onlyNo"], ["constructor", "onlyNo"]])("%s: stays, only a no", async (blocked, key) => {
@@ -102,11 +106,19 @@ describe("OTO-02: a yes opens the card first", () => {
     expect(direct.out.kind).toBe("threw");
     expect(direct.opening).toHaveBeenCalledTimes(1);
   });
-  it("no room in the budget: still open, own sentence, not opened again", async () => {
-    const { out, opening, send } = await run(async () => answer(), vi.fn(async () => { throw fail(409, "RUN_BUDGET_NO_ROOM"); }));
-    expect(out).toMatchObject({ kind: "look", say: W + "noRoom", closed: false });
+  it.each([["RUN_BUDGET_NO_ROOM", "noRoom"], ["RUN_BUDGET_UNREADABLE", "unreadable"]])("%s: still open, own sentence, not opened again", async (code, key) => {
+    const { out, opening, send } = await run(async () => answer(), vi.fn(async () => { throw fail(409, code); }));
+    expect(out).toMatchObject({ kind: "look", say: W + key, closed: false });
     expect(opening).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledTimes(1);
+  });
+  it("an answer the budget has no room for: still open, own sentence, sent once; anything else goes on as today", async () => {
+    const question = { ...card, type: "INPUT" };
+    const { out, opening, send } = await run(async () => answer(), vi.fn(async () => { throw fail(409, "RUN_BUDGET_NO_ROOM"); }), question);
+    expect(out).toEqual({ kind: "look", card: question, say: W + "noRoom", closed: false });
+    expect(opening).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect((await run(async () => answer(), vi.fn(async () => { throw fail(409); }), question)).out.kind).toBe("threw");
   });
   it("a no and an answer to a question are never opened first, however old or blocked", async () => {
     const no = await run(async () => answer(), undefined, { ...card, onlyNo: "plan_changed" }, "REJECTED");
@@ -137,7 +149,7 @@ describe("OTO-02: words and times", () => {
     const keys = [
       ...[...closed, "plan_changed", "connection_changed", "asks_off", "not_yours", "x"].map(blockedKey),
       ...[...closed, "program_deadline", "x"].map((gone) => goneKey({ gone })!),
-      ...["since", "programUntil", "changed", "openAgain", "noRoom"].map((k) => W + k),
+      ...["since", "programUntil", "changed", "openAgain", "noRoom", "unreadable"].map((k) => W + k),
     ];
     for (const key of keys) expect(t14(key), key).not.toBe(key);
     expect([goneKey({}), goneKey({ gone: "" }), goneKey({ gone: null })]).toEqual([null, null, null]);
@@ -209,6 +221,30 @@ describe.each([["approvals tab", "approvals.tsx", "queue"], ["home", "index.tsx"
     const h = await page();
     const answerOpen = opened(h);
     h.open = async (token: string, id: string) => { h.blur(); return answerOpen(token, id); };
+    await h.decide();
+    expect(h.postCount()).toBe(0);
+  });
+  it("a read that only adds the fields of a waiting card does not drop the yes", async () => {
+    const h = await page({ openEnded: undefined, shown: undefined, expiresAt: "2999-01-01T00:00:00.000Z" });
+    const answerOpen = opened(h);
+    h.open = async (token: string, id: string) => {
+      h.approvalList = [{ ...h.row, openEnded: true, shown, expiresAt: null }];
+      await h.polls[0]();
+      h.render();
+      return answerOpen(token, id);
+    };
+    await h.decide();
+    expect(h.postCount()).toBe(1);
+  });
+  it("a read that brings another card does", async () => {
+    const h = await page({ openEnded: undefined, shown: undefined, expiresAt: "2999-01-01T00:00:00.000Z" });
+    const answerOpen = opened(h);
+    h.open = async (token: string, id: string) => {
+      h.approvalList = [{ ...h.row, openEnded: true, shown, expiresAt: null, description: "Other" }];
+      await h.polls[0]();
+      h.render();
+      return answerOpen(token, id);
+    };
     await h.decide();
     expect(h.postCount()).toBe(0);
   });
