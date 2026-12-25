@@ -27,15 +27,35 @@ export type DecisionView =
 
 type Entry = {
   approvalId: string; who: Who; phone: PhoneLike; choice: Choice; effect: BoundEffect | null;
-  earlier?: Choice; view: DecisionView; read: ReadReceipt | null; listeners: Set<(view: DecisionView) => void>;
+  view: DecisionView; read: ReadReceipt | null; listeners: Set<(view: DecisionView) => void>;
 };
 const records = new Map<string, Entry>();
-// An answer that was not recorded when the server was asked can still arrive after it: which one it was, so that its
-// receipt is known when it stands and the next answer was refused for it.
-const lost = new Map<string, Readonly<{ who: Who; phone: PhoneLike; choice: Choice }>>();
+// An answer that was not recorded when the server was asked can still arrive after that. Each keeps the reader of its
+// own receipt, which is asked again before anything else is said about this approval.
+type Lost = Readonly<{ who: Who; phone: PhoneLike; choice: Choice; effect: BoundEffect | null; read: ReadReceipt }>;
+const lost = new Map<string, readonly Lost[]>();
+const lostOf = (approvalId: string, who: Who, phone: PhoneLike) =>
+  (lost.get(approvalId) ?? []).filter(l => l.phone === phone && !phone.signal.aborted && sameWho(l.who, who));
+/** The outcome of an earlier answer of this person that did arrive, if one did. It only reads. */
+async function arrivedLate(approvalId: string, owner: AuthSessionSnapshot, phone: PhoneLike) {
+  for (const { choice, effect, read } of lostOf(approvalId, owner, phone)) {
+    const signed = await read(owner).catch(() => null);
+    if (signed) return Object.freeze({ state: "done" as const, choice, effect, signed });
+  }
+  return null;
+}
+/** The request can no longer be read. True when that is because an earlier answer arrived: the next visit shows it. */
+export async function settledByEarlier(approvalId: string, owner: AuthSessionSnapshot, phone: PhoneLike): Promise<boolean> {
+  const late = await arrivedLate(approvalId, owner, phone);
+  const record = late && begin(approvalId, late.choice, late.effect, owner, phone);
+  if (record) tell(record, late);
+  return !!record;
+}
 const NONE: DecisionView = Object.freeze({ state: "none" });
 /** After a tap from which nothing was sent. */
 export const NOT_SENT = "approvals.waiting.notSent";
+/** The answer left the phone and was turned away. */
+export const NOT_TAKEN = "approvals.waiting.notTaken";
 /** The answer was lost, but the server still shows the request as undecided. */
 export const NOT_RECORDED = "approvals.waiting.notRecorded";
 
@@ -69,8 +89,6 @@ function begin(approvalId: string, choice: Choice, effect: BoundEffect | null, o
   const old = records.get(approvalId);
   if (old) drop(old);
   const record: Entry = { approvalId, who: whoOf(owner), phone, choice, effect, view: NONE, read: null, listeners: new Set() };
-  const before = lost.get(approvalId);
-  if (before && before.phone === phone && before.choice !== choice && sameWho(before.who, record.who)) record.earlier = before.choice;
   records.set(approvalId, record);
   // The end of the phone session (sign-out, unpairing) removes the record itself.
   phone.signal.addEventListener("abort", () => drop(record), { once: true });
@@ -105,14 +123,17 @@ export async function lookUpDecision(approvalId: string, owner: AuthSessionSnaps
   if (!record?.read || record.view.state !== "unknown" || record.view.looking) return;
   const { choice, effect } = record;
   tell(record, Object.freeze({ state: "unknown", choice, looking: true }));
-  const signed = await record.read(owner, record.earlier).catch(() => null);
+  const signed = await record.read(owner).catch(() => null);
+  const late = signed ? null : await arrivedLate(approvalId, owner, phone);
+  if (late) { tell(record, late); return; }
   if (!signed && await stillOpen?.().catch(() => false)) {
     if (records.get(approvalId) !== record) return;
-    lost.set(approvalId, Object.freeze({ who: record.who, phone: record.phone, choice }));
+    lost.set(approvalId, [...lostOf(approvalId, record.who, record.phone).filter(l => l.choice !== choice),
+      Object.freeze({ who: record.who, phone: record.phone, choice, effect, read: record.read })]);
     drop(record, Object.freeze({ state: "none", say: NOT_RECORDED }));
     return;
   }
-  tell(record, Object.freeze(signed ? { state: "done", choice: signed.decision, effect, signed } : { state: "unknown", choice, looking: false }));
+  tell(record, Object.freeze(signed ? { state: "done", choice, effect, signed } : { state: "unknown", choice, looking: false }));
 }
 
 type Reviewed = Readonly<{
@@ -126,7 +147,7 @@ type Reviewed = Readonly<{
 // The record is settled either way, so a later visit sees it. `say`: nothing was recorded and the request
 // is still open; the sentence for that.
 export async function submitDecision(args: {
-  id: string; owner: Who; phone: PhoneLike; review: Reviewed; choice: Choice;
+  id: string; owner: AuthSessionSnapshot; phone: PhoneLike; review: Reviewed; choice: Choice;
   visible: () => boolean; here: () => boolean;
 }): Promise<{ ok: boolean; known: boolean; show: boolean; signed: SignedDecision | null; say?: string }> {
   const { id, owner, phone, review, choice } = args;
@@ -146,7 +167,11 @@ export async function submitDecision(args: {
   if (ok) tell(record, Object.freeze({ state: "done", choice, effect: review.execution, signed: box.signed }));
   // It went out and no receipt came back, so it may be decided: not "failed", and never sent again by itself.
   else if (record.read) tell(record, Object.freeze({ state: "unknown", choice, looking: false }));
-  else drop(record, Object.freeze({ state: "none", say: box.say ?? NOT_SENT }));
+  else {
+    // Nothing of this one counts. An earlier one may be why.
+    const late = await arrivedLate(id, args.owner, phone);
+    if (late) tell(record, late); else drop(record, Object.freeze({ state: "none", say: box.say ?? NOT_SENT }));
+  }
   const known = record.view.state !== "none"; // sent: the outcome, or that it is not known
   return { ok, known, show: known && args.here(), signed: box.signed, ...(!known && box.say && { say: box.say }) };
 }

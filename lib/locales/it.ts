@@ -1038,6 +1038,7 @@ const messages: Record<string, string> = {
   "approvals.waiting.openAgain": "Non è stato inviato nulla. Rileggi la richiesta e approvala di nuovo.",
   "approvals.waiting.notSent": "Non è stato inviato nulla. Se la richiesta è ancora aperta, puoi decidere di nuovo.",
   "approvals.waiting.notRecorded": "Non risulta registrata nessuna tua risposta. La richiesta è ancora aperta; puoi decidere di nuovo.",
+  "approvals.waiting.notTaken": "La tua risposta non è stata accettata. Se la richiesta è ancora aperta, puoi decidere di nuovo.",
   "approvals.waiting.noRoom": "Al momento nel budget non c’è spazio per questo. La richiesta resta in attesa; aumenta il limite o riprova più tardi.",
   "approvals.waiting.unreadable": "Al momento il budget non può essere letto, quindi non è stato inviato nulla. La richiesta resta in attesa; riprova più tardi.",
   "approvals.waiting.run_over": "L’esecuzione è terminata. Nessuno deve più decidere.",

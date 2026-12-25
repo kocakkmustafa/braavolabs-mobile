@@ -3,7 +3,7 @@ import { ApiError, apiFetch, isSnapshotSessionCurrent, OfflineBlockedError, type
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import { budgetKey } from "./approvalOpen";
 import { chatAsk, endChatAsk } from "./approvalTarget";
-import { NOT_RECORDED } from "./approvalDecisionFlow";
+import { NOT_TAKEN } from "./approvalDecisionFlow";
 import { SHOWS } from "./computerReview";
 
 export type Choice = "APPROVED" | "REJECTED";
@@ -14,9 +14,8 @@ export type VerifiedFields = Readonly<{
 
 type Receipt = Readonly<{ decision: Choice; decidedAtMs: number }>;
 /** Reads the receipt of a sent decision, for the account as it is now (its token may have rotated).
- * Null when there is none to read, it does not match, or the read failed. It never decides.
- * `earlier`: another answer this person sent before, whose receipt was not there yet; it may be the one that stands. */
-export type ReadReceipt = (viewer: AuthSessionSnapshot, earlier?: Choice) => Promise<Receipt | null>;
+ * Null when there is none to read, it does not match, or the read failed. It never decides. */
+export type ReadReceipt = (viewer: AuthSessionSnapshot) => Promise<Receipt | null>;
 /** `sent`: the decide POST leaves now, so from here on the decision may have arrived.
  * `refused`: the server or this phone turned that POST away before anything was decided. `say`: the sentence for a
  * request that stays open: the budget has no room or cannot be read, or the server did not take the answer. */
@@ -73,7 +72,7 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
     const bound = () => boundTo(owner) && owner.token === token;
     // Acknowledgement alone is insufficient. Read the immutable #700 projection
     // in a fresh authorized transaction. No phone secret, local cache or resume.
-    const readReceipt: ReadReceipt = async (viewer, earlier) => {
+    const readReceipt: ReadReceipt = async viewer => {
       try {
         const reading = viewer.token;
         if (!reading || !boundTo(viewer)) return null;
@@ -82,8 +81,8 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
           cache: "no-store", redirect: "error", expectedStatus: 200, skipAuthRefresh: true,
           headers: { "Cache-Control": "no-store" },
         }));
-        return boundTo(viewer) && viewer.token === reading && receipt && (receipt.decision === decision || receipt.decision === earlier) && receipt.decidedAtMs < expiresAtMs
-          ? Object.freeze({ decision: receipt.decision, decidedAtMs: receipt.decidedAtMs }) : null;
+        return boundTo(viewer) && viewer.token === reading && receipt?.decision === decision && receipt.decidedAtMs < expiresAtMs
+          ? Object.freeze({ decision, decidedAtMs: receipt.decidedAtMs }) : null;
       } catch { return null; }
     };
     if (!valid()) return false;
@@ -112,7 +111,7 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
       // Turned away for a reason that is not the signature: an earlier signature is as good as before.
       else if (e instanceof OfflineBlockedError || (e instanceof ApiError && e.status === 429)) keep = held;
       else if (updateId) chatOver();
-      if (budget || turnedAway(e)) watch?.refused(budget ?? (e instanceof OfflineBlockedError ? undefined : NOT_RECORDED)); // it left, and was turned away
+      if (budget || turnedAway(e)) watch?.refused(budget ?? (e instanceof OfflineBlockedError ? undefined : NOT_TAKEN)); // it left, and was turned away
       throw e;
     });
     if (updateId) chatOver();

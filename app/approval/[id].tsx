@@ -4,7 +4,7 @@ import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRoute
 import { readPairedChange } from "../../lib/pairedReview";
 import { readExecutionResult, type BoundEffect, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
 import { executionCopy } from "../../lib/executionResultCopy";
-import { lookUpDecision, NOT_SENT, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
+import { lookUpDecision, NOT_SENT, NOT_TAKEN, settledByEarlier, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
 import { connectWatch, forgetWatch, offerToWatch, watchDecide, watchLink, watchOffer, watchReviews, type WatchBridge } from "../../lib/watchLink";
 import { watchCopy } from "../../lib/watchCopy";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
@@ -347,11 +347,16 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         pin = { tap, binding: "", rejected: true, signUntil };
       }
       // The last tap sent nothing, and the review does not open again: that is what the person has to know.
-      const unsent = budgetNote === NOT_SENT;
+      const unsent = budgetNote === NOT_SENT || budgetNote === NOT_TAKEN ? budgetNote : null;
       clear();
-      if (unsent) setBudget(NOT_SENT);
+      if (unsent) setBudget(unsent);
       setSignEnded(!!signUntil);
       setResult("missing");
+      // An answer that was lost before may have arrived after all: then that is what is shown.
+      const now = visit;
+      if (id.startsWith("p16_")) void settledByEarlier(id, owner, phone).then(yes => {
+        if (yes && now === visit && AppState.currentState === "active") load();
+      });
     };
     phone.signal.addEventListener("abort", revoke);
     const sub = AppState.addEventListener("change", state => {

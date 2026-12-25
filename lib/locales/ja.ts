@@ -1041,6 +1041,7 @@ const ja: Record<string, string> = {
   "approvals.waiting.openAgain": "何も送信されていません。もう一度読んで、改めて承認してください。",
   "approvals.waiting.notSent": "何も送信されていません。リクエストがまだ開いていれば、もう一度決定できます。",
   "approvals.waiting.notRecorded": "あなたの回答は記録されていません。リクエストはまだ開いています。もう一度決定できます。",
+  "approvals.waiting.notTaken": "あなたの回答は受け付けられませんでした。依頼がまだ開いていれば、もう一度決められます。",
   "approvals.waiting.noRoom": "現在、予算にこの分の空きがありません。リクエストは待機を続けます。上限を上げるか、後でお試しください。",
   "approvals.waiting.unreadable": "現在、予算を読み取れないため、何も送信されませんでした。リクエストは待機を続けます。後でお試しください。",
   "approvals.waiting.run_over": "実行は終了しました。もう誰も決める必要はありません。",
