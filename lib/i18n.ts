@@ -998,10 +998,10 @@ const EN: Dict = {
   "settings.emergencyConfirmTitle": "Stop all running work?",
   "settings.emergencyConfirmBody": "Every run that is working will be asked to stop. Work already sent to a service may still finish.",
   "settings.emergencyNone": "Nothing is running right now.",
-  "settings.emergencyDone": "Stop requested for {count} run(s).",
+  "settings.emergencyDone": "Stop requested for {count} runs.",
   "settings.emergencyPartial": "Stopped {stopped}, could not stop {failed}.",
   "settings.emergencyFailed": "Could not confirm the result. Check running work and try again.",
-  "settings.emergencyRemaining": "{count} run(s) still working. Check them and try again.",
+  "settings.emergencyRemaining": "{count} runs still working. Check them and try again.",
   "settings.emergencyTruncated": "The list was cut off, so some working runs may not have been seen. Try again.",
   "settings.planUnavailable": "Plan status unavailable",
   "settings.planNone": "No active plan",
@@ -3586,10 +3586,10 @@ const ES: Dict = {
   "settings.emergencyConfirmTitle": "¿Detener todo el trabajo en curso?",
   "settings.emergencyConfirmBody": "Se pedirá que se detenga cada ejecución en curso. El trabajo ya enviado a un servicio aún puede terminar.",
   "settings.emergencyNone": "No hay nada en ejecución ahora mismo.",
-  "settings.emergencyDone": "Se solicitó detener {count} ejecución(es).",
+  "settings.emergencyDone": "Se solicitó detener {count} ejecuciones.",
   "settings.emergencyPartial": "Se detuvieron {stopped}; no se pudieron detener {failed}.",
   "settings.emergencyFailed": "No se pudo confirmar el resultado. Revisa el trabajo en curso e inténtalo de nuevo.",
-  "settings.emergencyRemaining": "{count} ejecución(es) siguen en marcha. Revísalas e inténtalo de nuevo.",
+  "settings.emergencyRemaining": "{count} ejecuciones siguen en marcha. Revísalas e inténtalo de nuevo.",
   "settings.emergencyTruncated": "La lista se cortó, así que puede que no se hayan visto algunas ejecuciones en marcha. Inténtalo de nuevo.",
   "settings.planUnavailable": "Estado del plan no disponible",
   "settings.planNone": "Sin plan activo",
@@ -4880,10 +4880,10 @@ const DE: Dict = {
   "settings.emergencyConfirmTitle": "Alle laufenden Arbeiten stoppen?",
   "settings.emergencyConfirmBody": "Jeder laufende Lauf wird aufgefordert anzuhalten. Arbeit, die bereits an einen Dienst gesendet wurde, kann trotzdem noch abgeschlossen werden.",
   "settings.emergencyNone": "Gerade läuft nichts.",
-  "settings.emergencyDone": "Stopp für {count} Lauf/Läufe angefordert.",
+  "settings.emergencyDone": "Stopp für {count} Läufe angefordert.",
   "settings.emergencyPartial": "{stopped} gestoppt, {failed} konnten nicht gestoppt werden.",
   "settings.emergencyFailed": "Das Ergebnis konnte nicht bestätigt werden. Prüfe die laufenden Arbeiten und versuche es erneut.",
-  "settings.emergencyRemaining": "{count} Lauf/Läufe laufen noch. Prüfe sie und versuche es erneut.",
+  "settings.emergencyRemaining": "{count} Läufe laufen noch. Prüfe sie und versuche es erneut.",
   "settings.emergencyTruncated": "Die Liste wurde abgeschnitten, daher wurden einige laufende Läufe eventuell nicht erfasst. Versuche es erneut.",
   "settings.planUnavailable": "Planstatus nicht verfügbar",
   "settings.planNone": "Kein aktiver Plan",
@@ -6174,10 +6174,10 @@ const FR: Dict = {
   "settings.emergencyConfirmTitle": "Arrêter tout le travail en cours ?",
   "settings.emergencyConfirmBody": "Chaque exécution en cours recevra une demande d'arrêt. Le travail déjà envoyé à un service peut tout de même se terminer.",
   "settings.emergencyNone": "Rien n'est en cours pour le moment.",
-  "settings.emergencyDone": "Arrêt demandé pour {count} exécution(s).",
+  "settings.emergencyDone": "Arrêt demandé pour {count} exécutions.",
   "settings.emergencyPartial": "{stopped} arrêtée(s), {failed} impossible(s) à arrêter.",
   "settings.emergencyFailed": "Impossible de confirmer le résultat. Vérifiez le travail en cours et réessayez.",
-  "settings.emergencyRemaining": "{count} exécution(s) toujours en cours. Vérifiez-les et réessayez.",
+  "settings.emergencyRemaining": "{count} exécutions toujours en cours. Vérifiez-les et réessayez.",
   "settings.emergencyTruncated": "La liste a été tronquée ; certaines exécutions en cours n'ont peut-être pas été vues. Réessayez.",
   "settings.planUnavailable": "Statut du forfait indisponible",
   "settings.planNone": "Aucun forfait actif",
@@ -7967,7 +7967,7 @@ function interpolate(template: string, vars?: Record<string, string | number>): 
 export function t(key: string, vars?: Record<string, string | number>): string {
   const active = DICTIONARIES[activeLocale];
   const fallback = DICTIONARIES.en;
-  const raw = pluralMessage(activeLocale, key, vars?.n) ?? active[key] ?? fallback[key] ?? key;
+  const raw = pluralMessage(activeLocale, key, vars?.n ?? vars?.count) ?? active[key] ?? fallback[key] ?? key;
   // Inject the platform-appropriate store / console names for any string
   // using the {store} / {storeConsole} placeholders (Apple 2.3.10). The
   // guard keeps the common no-placeholder path allocation-free.

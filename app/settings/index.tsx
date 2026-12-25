@@ -166,14 +166,14 @@ export default function SettingsScreen() {
       Haptics.notificationAsync(outcome.clean ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
       setStopNote(
         outcome.kind === "remaining"
-          ? t("settings.emergencyRemaining", { count: String(result.remaining) })
+          ? t("settings.emergencyRemaining", { count: result.remaining })
           : outcome.kind === "truncated"
             ? t("settings.emergencyTruncated")
             : outcome.kind === "none"
               ? t("settings.emergencyNone")
               : outcome.kind === "partial"
                 ? t("settings.emergencyPartial", { stopped: String(result.stopped), failed: String(result.failed) })
-                : t("settings.emergencyDone", { count: String(result.stopped + result.alreadyDone) }),
+                : t("settings.emergencyDone", { count: result.stopped + result.alreadyDone }),
       );
     } catch {
       if (mounted.current) setStopNote(t("settings.emergencyFailed"));
