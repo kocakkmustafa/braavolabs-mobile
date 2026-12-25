@@ -4,7 +4,7 @@ import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRoute
 import { readPairedChange } from "../../lib/pairedReview";
 import { readExecutionResult, type BoundEffect, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
 import { executionCopy } from "../../lib/executionResultCopy";
-import { lookUpDecision, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
+import { lookUpDecision, NOT_SENT, NOT_TAKEN, settledByEarlier, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
 import { connectWatch, forgetWatch, offerToWatch, watchDecide, watchLink, watchOffer, watchReviews, type WatchBridge } from "../../lib/watchLink";
 import { watchCopy } from "../../lib/watchCopy";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
@@ -76,7 +76,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   // OTO-02: the automation the signed bytes pause or resume.
   /** OTO-02: only the time of this signature is over; the control itself still waits and gives a new one. */
   const [signEnded, setSignEnded] = useState(false);
-  /** OTO-02: the budget held the last yes back. Nothing was sent and the request is still open. */
+  /** OTO-02: why the last answer did not count (nothing was sent, or the budget held it back). */
   const [budget, setBudget] = useState<string | null>(null);
   const [phoneControl, setPhoneControl] = useState<PhoneControl | null>(null);
   // BIL-02 e, EK2-04: what the computer will type, press, scroll or run, to read before the yes.
@@ -92,6 +92,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
   useFocusEffect(useCallback(() => {
     let sending = false;
+    let left = false;
     let visit = 0;
     let stopVisit: (() => void) | undefined;
     let renewal: ReturnType<typeof setTimeout> | undefined;
@@ -130,6 +131,10 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       visible.current = null;
       setResult("loading");
     };
+    // An answer became known for a visit that is over: the one on the screen now shows it, unless it follows it already.
+    const catchUp = () => {
+      if (!left && !sending && !stopVisit && AppState.currentState === "active") load();
+    };
     function load() {
       clear();
       if (!phoneMatches(phone, owner) || !matchesApprovalTap(id, owner, tap)) {
@@ -162,18 +167,23 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         check();
       };
       if (id.startsWith("p16_")) {
+        const read = () => readPairedChange(id, owner, api, phone, current, async body => {
+          const crypto = await import("expo-crypto");
+          return crypto.digestStringAsync(crypto.CryptoDigestAlgorithm.SHA256, body);
+        });
+        const lookUp = () => void lookUpDecision(id, owner, phone, async () => !!await read() && current());
         // A decision of this approval may be on its way, or done from an earlier visit.
         const apply = (view: DecisionView) => {
           if (ticket !== visit) return;
           if (view.state === "pending" || view.state === "unknown") {
             setInFlight({ state: view.state, looking: view.state === "unknown" && view.looking,
-              check: () => { if (current()) void lookUpDecision(id, owner, phone); } });
+              check: () => { if (current()) lookUp(); } });
             return;
           }
           if (view.state === "done") { setInFlight(null); showOutcome(view.choice, view.effect, view.signed); return; }
-          // Held back by the budget while this visit looked on: the review opens again, with the reason.
-          if (view.say && pin?.tap === tap) {
-            pin.rejected = false;
+          // Nothing was recorded, as this visit now knows: the review opens again, with the reason.
+          if (view.say) {
+            if (pin?.tap === tap) pin.rejected = false;
             budgetNote = view.say;
             if (AppState.currentState === "active") load();
             else clear();
@@ -186,15 +196,11 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           stopVisit = earlier.stop;
           apply(earlier.view);
           // A visit to a lost answer asks once by itself; after that the person asks.
-          if (earlier.view.state === "unknown") void lookUpDecision(id, owner, phone);
+          if (earlier.view.state === "unknown") lookUp();
           return;
         }
         if (pin?.tap === tap && pin.rejected) return revoke();
         expiry = setTimeout(revoke, 10000);
-        const read = () => readPairedChange(id, owner, api, phone, current, async body => {
-          const crypto = await import("expo-crypto");
-          return crypto.digestStringAsync(crypto.CryptoDigestAlgorithm.SHA256, body);
-        });
         void read().then(review => {
           if (ticket !== visit) return;
           if (!current() || !review || decisions.settled.has(id) || review.expiresAtMs <= Date.now()) return revoke();
@@ -258,7 +264,10 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
                   void submitDecision({ id, owner, phone, choice, visible: eligible, here: () => current() && navigation.isFocused(),
                     review: { execution, decide: watchDecide(link, { id, round: shown.round, actionHash: delivery.actionHash, owner, phone, visit: onScreen.signal }) } }).then(done => {
                     if (done.known && pin?.tap === tap) pin.rejected = true;
-                    if (ticket !== visit) return;
+                    if (ticket !== visit) {
+                      if (done.known) catchUp();
+                      return;
+                    }
                     // Nothing left this phone, so the request is as open as before.
                     if (!done.known) watchNote = "notSent";
                     budgetNote = done.say ?? null;
@@ -279,23 +288,27 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               if (sending || !eligible() || !pin || pin.rejected) return;
               // No yes to a click whose picture is not on the screen. A no is always possible.
               if (choice === "APPROVED" && review.click && !picture.shown) return;
-              pin.rejected = true;
               pin.signUntil = undefined;
+              // The pin stays as it is until something was sent: leaving before that opens the review again.
               hide();
               // Only the check before the POST depends on the screen: the outcome is kept for
               // a later visit, and drawn here only when this visit is still on screen.
               const here = () => current() && navigation.isFocused();
               const done = await submitDecision({ id, owner, phone, review, choice, visible: eligible, here });
-              // Held back by the budget: the same review, with the reason. The next answer comes from a tap.
-              if (done.say && pin?.tap === tap) pin.rejected = false;
-              if (ticket !== visit) return;
-              if (done.say) {
-                budgetNote = done.say;
+              if (done.known && pin?.tap === tap) pin.rejected = true;
+              // Nothing was sent, or the budget held it back: the same review, with the reason. The next answer comes from a tap.
+              if (!done.known) budgetNote = done.say ?? NOT_SENT;
+              if (ticket !== visit) {
+                // The app was away while the person signed and is back: say it on what is shown now.
+                if (done.known) catchUp();
+                else if (!sending) setBudget(budgetNote);
+                return;
+              }
+              if (!done.known) {
                 if (AppState.currentState === "active") load();
                 else clear();
                 return;
               }
-              if (!done.known) return revoke();
               // The record now says what is known: the outcome, or that the answer was lost.
               // While the app is inactive nothing is drawn; coming back to the front loads it.
               if (done.show) load();
@@ -342,9 +355,14 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       if (id.startsWith("p16_") && matchesApprovalTap(id, owner, tap)) {
         pin = { tap, binding: "", rejected: true, signUntil };
       }
+      // The last tap sent nothing, and the review does not open again: that is what the person has to know.
+      const unsent = budgetNote === NOT_SENT || budgetNote === NOT_TAKEN ? budgetNote : null;
       clear();
+      if (unsent) setBudget(unsent);
       setSignEnded(!!signUntil);
       setResult("missing");
+      // An answer that was lost before may have arrived after all: then that is what is shown.
+      if (id.startsWith("p16_")) void settledByEarlier(id, owner, phone).then(yes => { if (yes) catchUp(); });
     };
     phone.signal.addEventListener("abort", revoke);
     const sub = AppState.addEventListener("change", state => {
@@ -354,7 +372,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       else clear();
     });
     if (AppState.currentState === "active") load();
-    return () => { phone.signal.removeEventListener("abort", revoke); off(); sub.remove(); clear(); };
+    return () => { phone.signal.removeEventListener("abort", revoke); off(); sub.remove(); left = true; clear(); };
   }, [id, owner, tap, phone, retry, navigation, onPicture, picture]));
 
   // MOB-14: a control decided on this screen says what became of it, or that it is on its way, once its card is gone.
@@ -382,7 +400,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <ExactText dir="ltr" text={change} />
         ) : typeof result === "string" ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-            {settledControl ? externalCopy(settledControl) : result === "missing" && signEnded ? externalCopy("signAgain") : t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
+            {settledControl ? externalCopy(settledControl) : result === "missing" && signEnded ? externalCopy("signAgain") : result === "missing" && budget ? t(budget) : t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
           </Text>
         ) : (
           <ApprovalCard approval={result} kind="open" showActions disabled={false}

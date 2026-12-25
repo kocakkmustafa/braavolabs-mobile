@@ -389,6 +389,7 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     const w = await approve();
     if (how !== "stayed") leave();
     if (how === "left") await open();
+    ui.paired.mockResolvedValue(null); // the server does not show the request
     await w.answer(false);
     if (how === "new tap") await tapAgain();
     expect(text()).toBe(executionCopy("unknown"));
@@ -417,6 +418,7 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
 
   it.each([true, false])("an answer that comes while iOS holds the app inactive never draws a failed link (answered: %s)", async ok => {
     const w = await approve();
+    ui.paired.mockResolvedValue(null);
     ui.app = "inactive";
     try {
       ui.change("inactive");
@@ -431,6 +433,7 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
 
   it("looks a lost answer up by itself on the next visit", async () => {
     const w = await approve();
+    ui.paired.mockResolvedValue(null);
     await w.answer(false);
     leave();
     w.read.mockResolvedValueOnce(approved);
@@ -506,13 +509,58 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     await tick();
   });
 
-  it("before the POST nothing is on its way, and what was not sent is not kept",async () => {
+  it("before the POST nothing is on its way, and coming back opens the review again", async () => {
     const w = await approve(false);
     leave();
     await open();
-    expect(text()).toBe("common.linkFailed");
+    expect(render().props).toMatchObject({ text: "review" });
+    // The first answer is still being signed: this tap sends nothing and says so.
+    render(1).props.children[2].props.onPress();
+    await tick();
+    expect(w.decide).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(render(1))).toContain("approvals.waiting.notSent");
     await w.answer(false);
-    expect(text()).toBe("common.linkFailed");
-    expect(render(2)).toBe(false);
+    render(1).props.children[2].props.onPress();
+    await tick();
+    expect(w.decide.mock.calls.map(c => c[0])).toEqual(["APPROVED", "REJECTED"]);
+    await w.answer(false);
+  });
+
+  it("OTO-02: a tap from which nothing was sent says so, and the next one answers", async () => {
+    const w = await approve(false);
+    await w.answer(false);
+    expect(render().props).toMatchObject({ text: "review" });
+    expect(JSON.stringify(render(1))).toContain("approvals.waiting.notSent");
+    render(1).props.children[2].props.onPress();
+    await tick();
+    expect(w.decide.mock.calls.map(c => c[0])).toEqual(["APPROVED", "REJECTED"]);
+    // The request changed or is gone meanwhile: nothing opens, and it still says that nothing was sent.
+    ui.paired.mockResolvedValue(null);
+    await w.answer(false);
+    expect(text()).toBe("approvals.waiting.notSent");
+    expect(render(1)).toBe(false);
+  });
+
+  it("OTO-02: the app was away while the person signed", async () => {
+    const w = await approve(false);
+    ui.change("background");
+    ui.change("active");
+    await tick();
+    await w.answer(false);
+    expect(render().props).toMatchObject({ text: "review" });
+    expect(JSON.stringify(render(1))).toContain("approvals.waiting.notSent");
+  });
+
+  it("OTO-02: a lost answer that the server never recorded: the review opens again and takes a no", async () => {
+    const w = await approve();
+    await w.answer(false);
+    expect(render().props).toMatchObject({ text: "review" });
+    expect(JSON.stringify(render(1))).toContain("approvals.waiting.notRecorded");
+    expect(w.decide).toHaveBeenCalledTimes(1);
+    render(1).props.children[2].props.onPress();
+    await tick();
+    expect(w.decide.mock.calls.map(c => c[0])).toEqual(["APPROVED", "REJECTED"]);
+    await w.answer(true);
+    expect(text()).toBe("approvals.rejected");
   });
 });

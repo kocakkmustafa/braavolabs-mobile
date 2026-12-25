@@ -30,7 +30,34 @@ type Entry = {
   view: DecisionView; read: ReadReceipt | null; listeners: Set<(view: DecisionView) => void>;
 };
 const records = new Map<string, Entry>();
+// An answer that was not recorded when the server was asked can still arrive after that. Each keeps the reader of its
+// own receipt, which is asked again before anything else is said about this approval.
+type Lost = Readonly<{ who: Who; phone: PhoneLike; choice: Choice; effect: BoundEffect | null; read: ReadReceipt }>;
+const lost = new Map<string, readonly Lost[]>();
+const lostOf = (approvalId: string, who: Who, phone: PhoneLike) =>
+  (lost.get(approvalId) ?? []).filter(l => l.phone === phone && !phone.signal.aborted && sameWho(l.who, who));
+/** The outcome of an earlier answer of this person that did arrive, if one did. It only reads. */
+async function arrivedLate(approvalId: string, owner: AuthSessionSnapshot, phone: PhoneLike) {
+  for (const { choice, effect, read } of lostOf(approvalId, owner, phone)) {
+    const signed = await read(owner).catch(() => null);
+    if (signed) return Object.freeze({ state: "done" as const, choice, effect, signed });
+  }
+  return null;
+}
+/** The request can no longer be read. True when an answer of this person is known or on its way: the next visit shows it. */
+export async function settledByEarlier(approvalId: string, owner: AuthSessionSnapshot, phone: PhoneLike): Promise<boolean> {
+  const late = await arrivedLate(approvalId, owner, phone);
+  const record = late && begin(approvalId, late.choice, late.effect, owner, phone);
+  if (record) tell(record, late);
+  return (find(approvalId, owner, phone)?.view.state ?? "none") !== "none";
+}
 const NONE: DecisionView = Object.freeze({ state: "none" });
+/** After a tap from which nothing was sent. */
+export const NOT_SENT = "approvals.waiting.notSent";
+/** The answer left the phone and was turned away. */
+export const NOT_TAKEN = "approvals.waiting.notTaken";
+/** The answer was lost, but the server still shows the request as undecided. */
+export const NOT_RECORDED = "approvals.waiting.notRecorded";
 
 const sameWho = (a: Who, b: Who) => !!a.userId && !!a.tenantId && a.userId === b.userId && a.tenantId === b.tenantId &&
   a.generation === b.generation;
@@ -64,7 +91,10 @@ function begin(approvalId: string, choice: Choice, effect: BoundEffect | null, o
   const record: Entry = { approvalId, who: whoOf(owner), phone, choice, effect, view: NONE, read: null, listeners: new Set() };
   records.set(approvalId, record);
   // The end of the phone session (sign-out, unpairing) removes the record itself.
-  phone.signal.addEventListener("abort", () => drop(record), { once: true });
+  phone.signal.addEventListener("abort", () => {
+    drop(record);
+    if (lost.get(approvalId)?.some(l => l.phone === phone)) lost.delete(approvalId);
+  }, { once: true });
   if (phone.signal.aborted) { drop(record); return null; }
   return record;
 }
@@ -88,13 +118,24 @@ export function visitDecision(approvalId: string, owner: Who, phone: PhoneLike, 
 }
 
 // Asks the server what became of a decision whose answer was lost. One read at a
-// time; it reads the receipt and never decides. Nothing found leaves it unknown.
-export async function lookUpDecision(approvalId: string, owner: AuthSessionSnapshot, phone: PhoneLike): Promise<void> {
+// time; it reads the receipt and never decides. Without a receipt, `stillOpen` reads the request itself: when the
+// server still shows it, nobody has decided, and the person may answer again. Otherwise it stays unknown.
+export async function lookUpDecision(approvalId: string, owner: AuthSessionSnapshot, phone: PhoneLike,
+  stillOpen?: () => Promise<boolean>): Promise<void> {
   const record = find(approvalId, owner, phone);
   if (!record?.read || record.view.state !== "unknown" || record.view.looking) return;
   const { choice, effect } = record;
   tell(record, Object.freeze({ state: "unknown", choice, looking: true }));
   const signed = await record.read(owner).catch(() => null);
+  const late = signed ? null : await arrivedLate(approvalId, owner, phone);
+  if (late) { tell(record, late); return; }
+  if (!signed && await stillOpen?.().catch(() => false)) {
+    if (records.get(approvalId) !== record) return;
+    lost.set(approvalId, [...lostOf(approvalId, record.who, record.phone),
+      Object.freeze({ who: record.who, phone: record.phone, choice, effect, read: record.read })]);
+    drop(record, Object.freeze({ state: "none", say: NOT_RECORDED }));
+    return;
+  }
   tell(record, Object.freeze(signed ? { state: "done", choice, effect, signed } : { state: "unknown", choice, looking: false }));
 }
 
@@ -109,12 +150,17 @@ type Reviewed = Readonly<{
 // The record is settled either way, so a later visit sees it. `say`: nothing was recorded and the request
 // is still open; the sentence for that.
 export async function submitDecision(args: {
-  id: string; owner: Who; phone: PhoneLike; review: Reviewed; choice: Choice;
+  id: string; owner: AuthSessionSnapshot; phone: PhoneLike; review: Reviewed; choice: Choice;
   visible: () => boolean; here: () => boolean;
 }): Promise<{ ok: boolean; known: boolean; show: boolean; signed: SignedDecision | null; say?: string }> {
   const { id, owner, phone, review, choice } = args;
   const record = begin(id, choice, review.execution, owner, phone);
-  if (!record) return { ok: false, known: false, show: false, signed: null };
+  // Another answer is there: one that was sent is what the screen shows, one that is still being signed is not.
+  if (!record) {
+    const sent = find(id, owner, phone)?.view.state;
+    const known = !!sent && sent !== "none";
+    return { ok: false, known, show: known && args.here(), signed: null };
+  }
   const box: { signed: SignedDecision | null; say?: string } = { signed: null };
   // Only an execution grant hands on its receipt: a step review has no result to match.
   const ok = await review.decide(choice, args.visible, review.execution ? signed => { box.signed = signed; } : undefined, {
@@ -122,13 +168,18 @@ export async function submitDecision(args: {
     refused(say) { record.read = null; box.say = say; },
   }).catch(() => false);
   if (ok) tell(record, Object.freeze({ state: "done", choice, effect: review.execution, signed: box.signed }));
-  // It went out and no receipt came back, so it may be decided: not "failed", and never sent again.
+  // It went out and no receipt came back, so it may be decided: not "failed", and never sent again by itself.
   else if (record.read) tell(record, Object.freeze({ state: "unknown", choice, looking: false }));
-  else drop(record, box.say ? Object.freeze({ state: "none", say: box.say }) : NONE);
+  else {
+    // Nothing of this one counts. An earlier one may be why.
+    const late = await arrivedLate(id, args.owner, phone);
+    if (late) tell(record, late); else drop(record, Object.freeze({ state: "none", say: box.say ?? NOT_SENT }));
+  }
   const known = record.view.state !== "none"; // sent: the outcome, or that it is not known
   return { ok, known, show: known && args.here(), signed: box.signed, ...(!known && box.say && { say: box.say }) };
 }
 
 export function forgetAllDecisions(): void {
+  lost.clear();
   for (const record of [...records.values()]) drop(record);
 }
