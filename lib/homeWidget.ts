@@ -36,6 +36,8 @@ export function createHomeWidget({ bridge, storage, owner, read, notify }: {
   notify: (state: WidgetState) => void;
 }) {
   let holder: string | null = null;
+  // The account of the last start, known also while its choice is still being read.
+  let seen: string | null = null;
   // Each change of the choice or the account has its own number: whatever began before it changes nothing.
   let revision = 0;
   let running: AbortController | undefined;
@@ -119,8 +121,9 @@ export function createHomeWidget({ bridge, storage, owner, read, notify }: {
     async start() {
       const mine = owner();
       // Nobody or another account: the number goes at once, before anything is read.
-      if (!mine || (holder !== null && holder !== mine)) halt();
+      if (!mine || [holder, seen].some(last => last !== null && last !== mine)) halt();
       else pause();
+      seen = mine;
       notify("off");
       const version = revision;
       const stored = await write(async () => {}).then(() => storage.getItem(KEY)).catch(() => null);

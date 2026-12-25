@@ -111,6 +111,18 @@ describe("MOB-11 home screen widget", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("takes the number away at once when another account comes while the first choice is still being read", async () => {
+    const { widget, state, storage } = fixture("ada");
+    state.shown = 7;
+    storage.getItem.mockReturnValue(new Promise(() => {}));
+    void widget.start();
+    await flush();
+    expect(state.shown).toBe(7);
+    state.owner = "bob";
+    void widget.start();
+    expect(state.shown).toBeNull();
+  });
+
   it("takes the number away when the stored choice cannot be read", async () => {
     const { widget, state, storage } = fixture("ada");
     state.shown = 7;

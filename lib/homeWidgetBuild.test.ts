@@ -34,6 +34,11 @@ describe("MOB-11 home screen widget, native target", () => {
     }
     // A second prebuild over the same folder runs the lock screen's part again too.
     expect(lock.receivePush(both)).toBe(both);
+    // The lock screen turned on later, over a folder that has only the widget.
+    const later = lock.receivePush(alone);
+    expect(later.split(`LockBridge.pushArrived(${mine})`)).toHaveLength(2);
+    expect(later.split("didReceiveRemoteNotification userInfo")).toHaveLength(2);
+    expect(plugin.receivePush(lock.receivePush(later))).toBe(later);
     expect(() => plugin.receivePush(plain.replace("ExpoReactNativeFactoryProvider", "Other"))).toThrow("AppDelegate");
   });
 

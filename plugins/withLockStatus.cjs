@@ -54,8 +54,12 @@ const PUSH = `${CLASS}  // Braavolabs lock status: a push in the background is t
 
 `;
 
+const WIDGET = "WidgetBridge.pushArrived(completionHandler)";
+
 function receivePush(contents) {
   if (contents.includes("LockBridge.pushArrived(")) return contents;
+  // The home widget's receiver may be there first: then both get the same push, one inside the other.
+  if (contents.split(WIDGET).length === 2) return contents.replace(WIDGET, () => `LockBridge.pushArrived(${WIDGET})`);
   if (contents.split(CLASS).length !== 2 || contents.includes("didReceiveRemoteNotification")) {
     throw new Error("Lock status needs the unmodified Expo 58 AppDelegate.");
   }
