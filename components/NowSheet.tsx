@@ -1,3 +1,4 @@
+import { jobName } from "../lib/outsideAsk";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -158,7 +159,7 @@ export function NowButton() {
                       <Pressable
                         key={row.id}
                         accessibilityRole="button"
-                        accessibilityLabel={`${t(LABEL_KEY[row.kind])}: ${row.title ?? t("now.untitled")}${row.company ? ` · ${row.company}` : ""}`}
+                        accessibilityLabel={`${t(LABEL_KEY[row.kind])}: ${jobName(row.title, t) ?? t("now.untitled")}${row.company ? ` · ${row.company}` : ""}`}
                         onPress={() => go(row)}
                         style={{
                           minHeight: 56,
@@ -174,7 +175,7 @@ export function NowButton() {
                         <Text style={{ fontSize: 13, color: tone(row.kind) }}>{NOW_GLYPH[row.kind]}</Text>
                         <View style={{ flex: 1, gap: 2 }}>
                           <Text style={{ fontFamily: "Inter_400Regular", fontSize: 15.5, color: colors.textPrimary }}>
-                            {row.title ?? t("now.untitled")}
+                            {jobName(row.title, t) ?? t("now.untitled")}
                           </Text>
                           {row.company ? (
                             <Text style={{ fontFamily: "Inter_400Regular", fontSize: 13, color: colors.textMuted }}>{row.company}</Text>
