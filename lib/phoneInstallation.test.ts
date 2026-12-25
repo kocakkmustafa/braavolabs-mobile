@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API_BASE, apiFetch, setApiRefreshHook, setAuthSessionAccessor, setCallerSigner, type AuthSessionSnapshot } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
 import { canonicalJson, installationSeed, installationUuid, isInstallationApproval, phoneProofEnabled } from "./callerStatement";
-import { createPhoneInstallation, LoginWithoutId, type InstallationBridge } from "./phoneInstallation";
+import { createPhoneInstallation, LoginWithoutId, removeInstallation, type InstallationBridge } from "./phoneInstallation";
 import { bindingStatement } from "./relay-sealed-core";
 import { StopNotAsked } from "./stopSigner";
 
@@ -384,4 +384,13 @@ describe("the key of a sealed session (ONY-15)", () => {
     bridge.sign.mockImplementationOnce((a, t, u, input, done) => { const k = store.get(at(a, t, u))!; become({ userId: "u2" }); done(signed(input, k.priv)); });
     await expect(key.sign(statement(key.kid))).rejects.toThrow();
   });
+});
+
+it("a removal counts only when the server confirms it", async () => {
+  const id = randomUUID();
+  await expect(removeInstallation("t", id)).resolves.toBeUndefined();
+  for (const status of [404, 409, 500]) {
+    fetched.mockImplementation(async () => answer({ error: "x" }, status));
+    await expect(removeInstallation("t", id)).rejects.toMatchObject({ status });
+  }
 });

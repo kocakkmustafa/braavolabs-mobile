@@ -9,8 +9,7 @@
  * this switch.
  *
  * Do NOT flip this in an ordinary change. Opening Android sales needs the Play
- * product, the verified server path and an Orchestration decision (selling is a
- * founder decision).
+ * product, the verified server path and a decision of its own.
  */
 export const ANDROID_IAP_ENABLED = false;
 

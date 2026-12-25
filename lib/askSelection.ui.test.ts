@@ -100,6 +100,7 @@ function fixture() {
     if (pickerOwner !== props.key) { picker = component(pickerCode, context); pickerOwner = props.key; }
     return picker.render(props);
   };
+  const pickerAlone = () => component(pickerCode, context);
   const choose = (pair: Props) => nodes(pickerTree()).find(n => n.type === "Pressable" && n.props.accessibilityLabel === `${pair.provider} · ${pair.model}`)!.props.onPress();
   const button = (label: string) => nodes(pickerTree()).find(n => n.type === "Button" && n.children.includes(label))!;
   const open = () => { nodes(pickerTree()).find(n => n.type === "Pressable" && n.props.accessibilityRole === "button")!.props.onPress(); };
@@ -108,7 +109,7 @@ function fixture() {
   const setDraft = (text: string) => input().props.onChangeText(text);
   const send = async (text: string) => { setDraft(text); sendButton().props.onPress(); await nextTurn(); };
   render();
-  return { render, firstRender: screen.render, flushEffects: screen.flush, pickerProps, pickerTree, open, choose, button, input, sendButton, setDraft, send,
+  return { pickerAlone, render, firstRender: screen.render, flushEffects: screen.flush, pickerProps, pickerTree, open, choose, button, input, sendButton, setDraft, send,
     apply: () => button("chat.modelApply").props.onPress(), cancel: () => button("common.cancel").props.onPress(), unmount: screen.unmount, writes: screen.writes,
     prepare: async (pair = pairB) => { fetcher.mockResolvedValueOnce(metadata()); open(); await nextTurn(); choose(pair); button("chat.modelApply").props.onPress(); },
   };
@@ -128,6 +129,16 @@ describe("actual Ask model picker and source flows", () => {
     await f.send("question");
     expect(String(fetcher.mock.calls[0][0])).toMatch(/\/research\/cascade$/);
     expect(app.useAppStore.getState().chatMessages.at(-1)).toMatchObject({ role: "assistant", meta: "ACTUAL_AUTO · actual-auto-model · $0" });
+  });
+
+  it("says why the choices went away until the new ones are there", () => {
+    const picker = fixture().pickerAlone(), base = { selection: null, options: [], lost: "company gone", busy: false, onLoad: vi.fn(), onCancelLoad: vi.fn(), onApply: vi.fn() };
+    const says = (status: string) => nodes(picker.render({ ...base, status })).some(n => n.type === "Text" && n.children.includes("company gone"));
+    expect(says("idle")).toBe(false); // the sheet is closed
+    nodes(picker.render({ ...base, status: "idle" })).find(n => n.type === "Pressable" && n.props.accessibilityRole === "button")!.props.onPress();
+    expect(says("idle")).toBe(true);
+    expect(says("loading")).toBe(true);
+    expect(says("ready")).toBe(false);
   });
 
   it("does not label a successful answer with missing cost as a free request", async () => {
