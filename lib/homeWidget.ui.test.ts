@@ -7,6 +7,7 @@ const ui = vi.hoisted(() => ({
   os: "ios", on: true, module: true, watchers: new Set<(state: string) => void>(), wake: null as null | (() => void),
   shown: null as number | null, open: new Set<string>(), kept: new Map<string, string>(),
 }));
+const hold = vi.hoisted(() => ({ storage: Promise.resolve() as Promise<unknown>, go: (() => {}) as (value?: unknown) => void }));
 const bridge = vi.hoisted(() => ({
   beginV1: (done: (ticket: string) => void) => { ui.open.add("t"); done("t"); },
   publishV1: (ticket: string, pending: number, done: (ok: boolean) => void) => { const ok = ui.open.has(ticket); if (ok) ui.shown = pending; done(ok); },
@@ -23,7 +24,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => {} } }));
 vi.mock("./secureStorage", () => ({ secureStorage: {
-  getItem: async (name: string) => ui.kept.get(name) ?? null,
+  getItem: async (name: string) => { await hold.storage; return ui.kept.get(name) ?? null; },
   setItem: async (name: string, value: string) => { ui.kept.set(name, value); },
   removeItem: async (name: string) => { ui.kept.delete(name); },
 } }));
@@ -113,7 +114,12 @@ it.each([["the sign-out", null], ["another account", "bob"]])("%s takes the numb
   toggle()!.props.onValueChange(true);
   await screen!.settle();
   expect(ui.shown).toBe(2);
+  // The number is gone before the storage answers.
+  hold.storage = new Promise(done => { hold.go = done; });
   signIn(next);
+  await screen!.settle();
+  expect([ui.shown, ui.wake]).toEqual([null, null]);
+  hold.go();
   await screen!.settle();
   expect([ui.shown, ui.wake, owner()]).toEqual([null, null, null]);
   expect(toggle()!.props.value).toBe(false);

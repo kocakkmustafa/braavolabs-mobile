@@ -32,6 +32,8 @@ describe("MOB-11 home screen widget, native target", () => {
       expect(text.split("didReceiveRemoteNotification userInfo")).toHaveLength(2);
       expect(plugin.receivePush(text)).toBe(text);
     }
+    // A second prebuild over the same folder runs the lock screen's part again too.
+    expect(lock.receivePush(both)).toBe(both);
     expect(() => plugin.receivePush(plain.replace("ExpoReactNativeFactoryProvider", "Other"))).toThrow("AppDelegate");
   });
 

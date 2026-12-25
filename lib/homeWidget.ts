@@ -118,7 +118,8 @@ export function createHomeWidget({ bridge, storage, owner, read, notify }: {
     /** At the start of the app and after each change of the account. */
     async start() {
       const mine = owner();
-      if (holder !== null && holder !== mine) halt();
+      // Nobody or another account: the number goes at once, before anything is read.
+      if (!mine || (holder !== null && holder !== mine)) halt();
       else pause();
       notify("off");
       const version = revision;

@@ -55,7 +55,7 @@ const PUSH = `${CLASS}  // Braavolabs lock status: a push in the background is t
 `;
 
 function receivePush(contents) {
-  if (contents.includes(PUSH)) return contents;
+  if (contents.includes("LockBridge.pushArrived(")) return contents;
   if (contents.split(CLASS).length !== 2 || contents.includes("didReceiveRemoteNotification")) {
     throw new Error("Lock status needs the unmodified Expo 58 AppDelegate.");
   }
