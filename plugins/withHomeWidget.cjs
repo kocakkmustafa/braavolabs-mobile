@@ -1,6 +1,7 @@
 const { withAppDelegate, withEntitlementsPlist, withInfoPlist, withXcodeProject } = require("expo/config-plugins");
 const fs = require("node:fs");
 const path = require("node:path");
+const ownBuildFiles = require("./ownBuildFiles.cjs");
 const name = "BraavoWidget";
 const GROUPS = "com.apple.security.application-groups";
 // Apple's list of declared reasons: defaults shared by the app and its extension through an App Group.
@@ -10,6 +11,11 @@ const groupId = config => "group." + config.ios.bundleIdentifier + ".widget";
 const source = file => path.join(__dirname, "../native/home-widget", file);
 
 function configure(project, config, ios) {
+  addTarget(project, config, ios);
+  ownBuildFiles(project);
+}
+
+function addTarget(project, config, ios) {
   const objects = project.hash.project.objects;
   const dir = path.join(ios, name);
   fs.mkdirSync(dir, { recursive: true });
