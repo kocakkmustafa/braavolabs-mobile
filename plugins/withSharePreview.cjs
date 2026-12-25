@@ -1,10 +1,16 @@
 const { withXcodeProject, withEntitlementsPlist } = require("expo/config-plugins");
 const fs = require("node:fs");
 const path = require("node:path");
+const ownBuildFiles = require("./ownBuildFiles.cjs");
 const groupId = config => "group." + config.ios.bundleIdentifier + ".share";
 const name = "BraavoShare";
 
 function configure(project, config, ios) {
+  addTarget(project, config, ios);
+  ownBuildFiles(project);
+}
+
+function addTarget(project, config, ios) {
   const objects = project.hash.project.objects;
   const dir = path.join(ios, name);
   fs.mkdirSync(dir, { recursive: true });
