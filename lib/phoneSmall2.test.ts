@@ -72,8 +72,7 @@ const dictionary = (name: string) => {
   return out;
 };
 const EMERGENCY = ["Stop", "StopBody", "ConfirmTitle", "ConfirmBody", "None", "Done", "Partial", "Failed", "Remaining", "Truncated"].map((k) => `settings.emergency${k}`);
-// Same text as English on purpose (loan words, names, numbers) or still to be translated by the owner of the feature
-// (valar.*, now.*, drawer.*). This list may only shrink: a new English line in a language fails below.
+// Same text as English on purpose (loan words, names, numbers) (all texts of one word and more). This list may only shrink: a new English line in a language fails below.
 const SAME_AS_ENGLISH = new Set([
   "auth.email", "report.reason.spam", "settings.plan", "more.companion", "job.manual", "job.stateManual", "drawer.chat", "approvals.details.reversible",
   "settings.versionStamp", "relayChat.counter", "relayChat.chatBadge", "relayPanel.status.error", "primitive.governance", "tab.workflows",
@@ -83,11 +82,7 @@ const SAME_AS_ENGLISH = new Set([
   "analytics.agents", "plans.viaPlayStore", "relayPanel.routines",
   // The German word is "Computer" too (ONY-15).
   "sealed.computer",
-  // to translate (not part of this change)
-  "approvals.awaitingDecision", "relayPanel.noRole", "valar.name", "valar.greeting", "valar.suggest1", "valar.suggest2", "valar.suggest3", "valar.suggestA11y",
-  "now.title", "now.openA11y", "now.closeA11y", "now.approval", "now.error", "now.working", "now.empty", "now.loadFailed", "now.untitled", "now.more",
-  "drawer.search", "drawer.searchEmpty", "drawer.tabChat", "drawer.tabCompany", "drawer.tabCode", "drawer.group.today", "drawer.group.yesterday",
-  "drawer.group.week", "drawer.group.older", "drawer.untitledChat",
+  "valar.name", "now.error", "drawer.tabChat", "drawer.tabCode",
 ]);
 
 describe("no English left over in Spanish, German, French and Arabic", () => {
