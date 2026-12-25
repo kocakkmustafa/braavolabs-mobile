@@ -92,6 +92,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const visible = useRef<{ row: Approval; current: () => boolean } | null>(null);
   useFocusEffect(useCallback(() => {
     let sending = false;
+    let left = false;
     let visit = 0;
     let stopVisit: (() => void) | undefined;
     let renewal: ReturnType<typeof setTimeout> | undefined;
@@ -129,6 +130,10 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setChange(null);
       visible.current = null;
       setResult("loading");
+    };
+    // An answer became known for a visit that is over: the one on the screen now shows it, unless it follows it already.
+    const catchUp = () => {
+      if (!left && !sending && !stopVisit && AppState.currentState === "active") load();
     };
     function load() {
       clear();
@@ -259,7 +264,10 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
                   void submitDecision({ id, owner, phone, choice, visible: eligible, here: () => current() && navigation.isFocused(),
                     review: { execution, decide: watchDecide(link, { id, round: shown.round, actionHash: delivery.actionHash, owner, phone, visit: onScreen.signal }) } }).then(done => {
                     if (done.known && pin?.tap === tap) pin.rejected = true;
-                    if (ticket !== visit) return;
+                    if (ticket !== visit) {
+                      if (done.known) catchUp();
+                      return;
+                    }
                     // Nothing left this phone, so the request is as open as before.
                     if (!done.known) watchNote = "notSent";
                     budgetNote = done.say ?? null;
@@ -292,7 +300,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
               if (!done.known) budgetNote = done.say ?? NOT_SENT;
               if (ticket !== visit) {
                 // The app was away while the person signed and is back: say it on what is shown now.
-                if (!done.known && !sending) setBudget(budgetNote);
+                if (done.known) catchUp();
+                else if (!sending) setBudget(budgetNote);
                 return;
               }
               if (!done.known) {
@@ -353,10 +362,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       setSignEnded(!!signUntil);
       setResult("missing");
       // An answer that was lost before may have arrived after all: then that is what is shown.
-      const now = visit;
-      if (id.startsWith("p16_")) void settledByEarlier(id, owner, phone).then(yes => {
-        if (yes && now === visit && AppState.currentState === "active") load();
-      });
+      if (id.startsWith("p16_")) void settledByEarlier(id, owner, phone).then(yes => { if (yes) catchUp(); });
     };
     phone.signal.addEventListener("abort", revoke);
     const sub = AppState.addEventListener("change", state => {
@@ -366,7 +372,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       else clear();
     });
     if (AppState.currentState === "active") load();
-    return () => { phone.signal.removeEventListener("abort", revoke); off(); sub.remove(); clear(); };
+    return () => { phone.signal.removeEventListener("abort", revoke); off(); sub.remove(); left = true; clear(); };
   }, [id, owner, tap, phone, retry, navigation, onPicture, picture]));
 
   // MOB-14: a control decided on this screen says what became of it, or that it is on its way, once its card is gone.

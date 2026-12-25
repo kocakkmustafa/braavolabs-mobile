@@ -44,12 +44,12 @@ async function arrivedLate(approvalId: string, owner: AuthSessionSnapshot, phone
   }
   return null;
 }
-/** The request can no longer be read. True when that is because an earlier answer arrived: the next visit shows it. */
+/** The request can no longer be read. True when an answer of this person is known or on its way: the next visit shows it. */
 export async function settledByEarlier(approvalId: string, owner: AuthSessionSnapshot, phone: PhoneLike): Promise<boolean> {
   const late = await arrivedLate(approvalId, owner, phone);
   const record = late && begin(approvalId, late.choice, late.effect, owner, phone);
   if (record) tell(record, late);
-  return !!record;
+  return (find(approvalId, owner, phone)?.view.state ?? "none") !== "none";
 }
 const NONE: DecisionView = Object.freeze({ state: "none" });
 /** After a tap from which nothing was sent. */
@@ -91,7 +91,10 @@ function begin(approvalId: string, choice: Choice, effect: BoundEffect | null, o
   const record: Entry = { approvalId, who: whoOf(owner), phone, choice, effect, view: NONE, read: null, listeners: new Set() };
   records.set(approvalId, record);
   // The end of the phone session (sign-out, unpairing) removes the record itself.
-  phone.signal.addEventListener("abort", () => drop(record), { once: true });
+  phone.signal.addEventListener("abort", () => {
+    drop(record);
+    if (lost.get(approvalId)?.some(l => l.phone === phone)) lost.delete(approvalId);
+  }, { once: true });
   if (phone.signal.aborted) { drop(record); return null; }
   return record;
 }
@@ -128,7 +131,7 @@ export async function lookUpDecision(approvalId: string, owner: AuthSessionSnaps
   if (late) { tell(record, late); return; }
   if (!signed && await stillOpen?.().catch(() => false)) {
     if (records.get(approvalId) !== record) return;
-    lost.set(approvalId, [...lostOf(approvalId, record.who, record.phone).filter(l => l.choice !== choice),
+    lost.set(approvalId, [...lostOf(approvalId, record.who, record.phone),
       Object.freeze({ who: record.who, phone: record.phone, choice, effect, read: record.read })]);
     drop(record, Object.freeze({ state: "none", say: NOT_RECORDED }));
     return;

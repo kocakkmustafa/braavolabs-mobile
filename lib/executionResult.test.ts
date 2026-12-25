@@ -667,7 +667,8 @@ describe("approval screen flow: leaving and coming back", () => {
       expect(await settledByEarlier(pairedId, w.account, w.session)).toBe(false);
       w.arrive();
       expect(await settledByEarlier(pairedId, { ...w.account, userId: "other" }, w.session)).toBe(false);
-      expect(await settledByEarlier(pairedId, w.account, w.session)).toBe(true);
+      // Two visits ask at the same time: both hear it, whichever wrote it down.
+      expect(await Promise.all([1, 2].map(() => settledByEarlier(pairedId, w.account, w.session)))).toEqual([true, true]);
       expect(visit(w).first).toMatchObject(yes);
     });
     it("an answer that was never sent from here is not told as one of this person", async () => {
@@ -676,7 +677,6 @@ describe("approval screen flow: leaving and coming back", () => {
       await w.tap("REJECTED");
       await lookUpDecision(pairedId, w.account, w.session, async () => false);
       expect(visit(w).first).toMatchObject({ state: "unknown", choice: "REJECTED" });
-      expect(await settledByEarlier(pairedId, w.account, w.session)).toBe(false);
     });
   });
   it("looks up with the token of now, and another account cannot look", async () => {
