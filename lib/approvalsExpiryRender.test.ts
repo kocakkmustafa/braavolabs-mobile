@@ -49,7 +49,7 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
   const same = (a?: any[], b?: any[]) => !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
   const explicit: Record<string, unknown> = {
     element, Fragment: "Fragment",
-    useTheme: () => ({ colors }), useT: () => t,
+    useTheme: () => ({ colors }), useT: () => t, useKeptText: () => {},
     useState: (init: any) => { const i = cursor++; if (!(i in slots)) slots[i] = typeof init === "function" ? init() : init;
       return [slots[i], (v: any) => { slots[i] = typeof v === "function" ? v(slots[i]) : v; }]; },
     useRef: (init: any) => { const i = cursor++; return (slots[i] ??= { current: init }); },

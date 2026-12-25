@@ -7,6 +7,7 @@ import { builderCopy } from "../lib/companyBuilderCopy";
 import { useLocale, useT } from "../lib/i18n";
 import { connectPhoneText } from "../lib/phoneProofCopy";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
+import { useKeptText } from "../lib/useKeptText";
 import { useTheme } from "../lib/useTheme";
 import { ExactText } from "./ExactText";
 import { Input } from "./Input";
@@ -19,6 +20,8 @@ export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapsho
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Draft>();
   const [text, setText] = useState("");
+  // The first description only: a later answer belongs to a question that is gone.
+  useKeptText(open && !draft ? "company-builder" : null, text, setText);
   const [notice, setNotice] = useState<string>();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
