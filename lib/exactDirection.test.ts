@@ -1,20 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../components/Button";
 import { ComputerReview } from "../components/ComputerReview";
-import { ExactText } from "../components/ExactText";
+import { around, between, ExactLine, ExactText, own } from "../components/ExactText";
 import { SealedCompanionCard } from "../components/SealedCompanionCard";
 import { drawnLines, reordersLine } from "./bidi";
+import { computerReviewCopy } from "./computerReviewCopy";
 import { brief, exactPieces, named } from "./exactText";
 import { reordered } from "./visibleText";
 
 // KOD-02, look of 2026-12-24: Android in Arabic drew "}" for a line that is only "{". Android ignores writingDirection and
 // takes a line's direction from its first strong sign; a line without one follows the layout and its brackets are mirrored.
 
-const os = vi.hoisted(() => ({ now: "android", rtl: true }));
+const os = vi.hoisted(() => ({ now: "android", rtl: true, scale: 1 }));
 vi.mock("react-native", () => ({
   Text: "Text", View: "View", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator",
   Platform: { get OS() { return os.now; } }, I18nManager: { get isRTL() { return os.rtl; } },
-  useWindowDimensions: () => ({ fontScale: 1 }),
+  useWindowDimensions: () => ({ fontScale: os.scale }),
 }));
 vi.mock("expo-haptics", () => ({}));
 vi.mock("./i18n", () => ({ getLocale: () => "ar", useT: () => (key: string) => key }));
@@ -240,5 +241,78 @@ describe("a button label", () => {
     os.now = system; os.rtl = rtl;
     expect(drawn(label())).toBe("إعادة المحاولة");
     expect(label().props.style).toMatchObject({ letterSpacing: -0.1 });
+  });
+  it("stays beside its icon: a row that wraps draws it under the icon, outside the button", () => {
+    const row = find(Button({ children: "إيقاف التشغيل", icon: "stop" }), "View")[0]!;
+    expect(row.props.style).toMatchObject({ flexDirection: "row" });
+    expect(row.props.style).not.toHaveProperty("flexWrap");
+  });
+  it("has the whole width under its icon at large text", () => {
+    os.scale = 1.5;
+    try {
+      expect(find(Button({ children: "Genehmigen", icon: "check" }), "View")[0]!.props.style).toMatchObject({ flexDirection: "column", alignItems: "center" });
+      expect(find(Button({ children: "Genehmigen" }), "View")[0]!.props.style).toMatchObject({ flexDirection: "row" });
+    } finally { os.scale = 1; }
+  });
+});
+
+describe("a line of the app's own words and a name", () => {
+  const order = computerReviewCopy("order"), marks = computerReviewCopy("marks");
+  const line = (parts: Parameters<typeof ExactLine>[0]["parts"]) => drawn(ExactLine({ parts }));
+  beforeEach(() => { os.now = "android"; os.rtl = true; });
+
+  it("has no note and no second copy for the app's own Arabic words", () => {
+    expect(drawn(ExactText({ line: true, text: "1. Ada · لم يوقّع بعد" }))).toContain(order);
+    expect(line([own("1. "), "Ada", own(" · لم يوقّع بعد")])).toBe("\u200f1. \u2068Ada\u2069 · لم يوقّع بعد");
+  });
+  it("shows a name that is read in another order a second time, the name alone", () => {
+    const name = "سارة 12 Ltd";
+    const text = line([own("المراجع: "), name]);
+    expect(text).toContain(order);
+    expect(text.split(order)[1]).toBe(`${LRM}\u202d${name}\u202c`);
+  });
+  it.each([true, false])("marks a turning sign in a name and lets it turn nothing outside, right to left: %s", rtl => {
+    os.rtl = rtl;
+    const text = line([own("Owner: "), "a\u202eb\u2069c", own(" · not signed")]);
+    expect(text).toContain("[U+202E]");
+    expect(text).toContain("[U+2069]");
+    expect(text).not.toContain("\u202e");
+    expect(text).toContain(marks);
+  });
+  it("names the sign for the screen reader, the app's words as they are", () => {
+    const main = find(ExactLine({ parts: [own("Owner: "), "a\u200bb"] }), "Text")[0]!;
+    expect(main.props).toMatchObject({ accessibilityLabel: "Owner: a exact.sign b" });
+  });
+  it("keeps an Arabic name apart in a line from left to right, and leaves a Latin one as it is", () => {
+    os.rtl = false;
+    expect(line([own("1. "), "سارة", own(" · not signed")])).toContain("1. \u2068سارة\u2069 · not signed");
+    expect(line([own("1. "), "Ada", own(" · not signed")])).toBe(`${LRM}1. Ada · not signed`);
+  });
+  it("two names cannot trade their Arabic numbers", () => {
+    os.rtl = false;
+    expect(line(between(["Plan ٣", "٤ Ltd"], " · "))).toContain("⁨Plan ٣⁩ · ⁨٤ Ltd⁩");
+  });
+  it("a line break in a name is a sign and makes no line of its own", () => {
+    const text = line([own("1. "), "Ada\n2. Cy"]);
+    expect(text).toContain("↵");
+    expect(text.split(marks)[0]).not.toContain("\n");
+  });
+  it("one foreign value alone is drawn as ever", () => {
+    expect(ExactLine({ parts: ["سارة 12"] })).toMatchObject({ type: ExactText, props: { line: true, text: "سارة 12" } });
+  });
+  it("puts a foreign value where the sentence of the app wants it", () => {
+    expect(around(slot => `Memory ${slot} of the run`, between(["a", "b"], ", "))).toEqual([own("Memory "), "a", own(", "), "b", own(" of the run")]);
+    expect(around(slot => `Memory ${slot}`, ["a"])).toEqual([own("Memory "), "a"]);
+  });
+});
+
+describe("JSON and code of several lines", () => {
+  // React Native swaps left and right in a layout from right to left: there "right" is the left edge.
+  it.each([[true, "right"], [false, "left"]])("stand at the left edge, right to left: %s", (rtl, side) => {
+    os.rtl = rtl;
+    const style = (node: unknown) => Object.assign({}, ...[find(node, "Text")[0]!.props.style].flat().filter(Boolean) as object[]);
+    expect(style(ExactText({ dir: "ltr", text: '{\n  "a": 1\n}' }))).toMatchObject({ textAlign: side });
+    expect(style(ExactText({ dir: "ltr", line: true, text: "ex-102" }))).not.toHaveProperty("textAlign");
+    expect(style(ExactText({ text: "مرحبا" }))).not.toHaveProperty("textAlign");
   });
 });

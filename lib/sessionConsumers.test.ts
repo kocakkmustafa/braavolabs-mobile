@@ -127,7 +127,7 @@ function screen(name: Screen) {
         });
       }
     },
-    ...Object.fromEntries(["Modal", "ScrollView", "Text", "View", "Button", "GlassCard", "Icon", "Input", "Pressable",
+    ...Object.fromEntries(["Modal", "KeyboardAvoidingView", "ScrollView", "Text", "View", "Button", "GlassCard", "Icon", "Input", "Pressable",
       "BackHeader", "MeshBackground"].map(value => [value, value])),
   };
   Object.assign(context.useAppStore, { subscribe: app.useAppStore.subscribe, getState: app.useAppStore.getState });

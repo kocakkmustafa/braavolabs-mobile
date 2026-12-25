@@ -21,7 +21,7 @@ import { useTheme } from "../lib/useTheme";
 import { useApprovalPhone } from "./ApprovalPhone";
 import { ApprovalPhonePanel } from "./ApprovalPhonePanel";
 import { Button } from "./Button";
-import { ExactText } from "./ExactText";
+import { ExactLine, ExactText, own } from "./ExactText";
 import { GlassCard } from "./GlassCard";
 
 type Waiting = { jobs: WaitingJob[]; decisions: WaitingDecision[] };
@@ -293,7 +293,7 @@ function Plan({ plan, busy, confirm, cancel }: { plan: JobPlan; busy: boolean; c
       <ExactText header line text={plan.title} style={{ fontWeight: "600" }} />
       <ExactText text={plan.goal} />
       {plan.steps.map((step, i) => (
-        <ExactText key={i} line text={`${i + 1}. ${step.title}${step.needsApproval ? ` (${telegramCopy("needsApproval")})` : ""}`} />
+        <ExactLine key={i} parts={[own(`${i + 1}. `), step.title, ...(step.needsApproval ? [own(` (${telegramCopy("needsApproval")})`)] : [])]} />
       ))}
       <Text style={primary}>
         {plan.cost ? telegramCopy("cost", { cost: `${formatCost(plan.cost.low)} – ${formatCost(plan.cost.high)}` }) : telegramCopy("costUnknown")}

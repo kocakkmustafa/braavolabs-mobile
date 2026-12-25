@@ -159,7 +159,7 @@ function harness(locale: Locale = "en", os: PlatformName = "ios", options: Optio
   const back = vi.fn(() => { calls.push(["back"]); });
   const context = {
     exports: {} as { default: () => ElementNode },
-    ScrollView: "ScrollView", View: "View", Text: "Text", Pressable: "Pressable", GlassCard: "GlassCard", Input: "Input", Icon: "Icon",
+    KeyboardAvoidingView: "KeyboardAvoidingView", ScrollView: "ScrollView", View: "View", Text: "Text", Pressable: "Pressable", GlassCard: "GlassCard", Input: "Input", Icon: "Icon",
     element: (type: string, props: Props | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: (_target, key) => String(key) }) }),
     useT: () => actual.t, errorMessage: actual.errorMessage,

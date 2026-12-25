@@ -108,7 +108,8 @@ function screen() {
     "../lib/store": { getAuthSessionSnapshot: () => ({ token: "token" }), isAuthSessionCurrent: () => ownerCurrent },
     "../lib/useKeptText": { useKeptText: () => {} },
     "../lib/useTheme": { useTheme: () => ({ colors: {} }) },
-    "./ExactText": { ExactText: "ExactText" },
+    "./Button": { Button: "Button" },
+    "./ExactText": { ExactText: "ExactText", ExactLine: "ExactLine", own: (own: string) => ({ own }), between: (parts: string[], sign: string) => parts.flatMap((part, i) => i ? [{ own: sign }, part] : [part]) },
     "./Input": {},
   };
   const exports: any = {};
@@ -125,7 +126,7 @@ function screen() {
     visit(exports.CompanyBuilder({ owner: { token: "token" }, onCreated }));
     return nodes;
   }
-  const button = (title: string) => render().find(n => n.title === title);
+  const button = (title: string) => render().find(n => n.children === title);
   render();
   const blur = focus!();
   button("Yeni çalışma alanı").onPress();
@@ -141,7 +142,7 @@ it("renders every server time above confirmation and consumes a stale approval",
   const nodes = ui.render();
   const times = nodes.findIndex(n => n.selectable);
   expect(times).toBeGreaterThan(-1);
-  expect(times).toBeLessThan(nodes.findIndex(n => n.title === "Onayla ve oluştur"));
+  expect(times).toBeLessThan(nodes.findIndex(n => n.children === "Onayla ve oluştur"));
   for (const value of Object.values(preview)) expect(nodes[times].children).toContain(value);
   const press = ui.button("Onayla ve oluştur").onPress;
   await Promise.all([press(), press()]);
@@ -182,11 +183,11 @@ it("shows each pipeline in runner order without changing the draft sent for revi
     .mockResolvedValueOnce({ sessionId, status: "created", companyId: "ok" });
   await ui.button("Önizle").onPress();
   const nodes = ui.render();
-  const confirmIndex = nodes.findIndex(n => n.title === "Onayla ve oluştur");
+  const confirmIndex = nodes.findIndex(n => n.children === "Onayla ve oluştur");
   expect(confirmIndex).toBeGreaterThan(0);
   expect(nodes.slice(0, confirmIndex).filter(n => n.selectable).map(n => n.children)).toEqual([expect.stringContaining(preview.pattern)]);
-  // Drawn by ExactText, each on one line: a line break in a name cannot make a step of its own.
-  expect(nodes.slice(0, confirmIndex).filter(n => n.line && /^\d+\. /.test(n.text)).map(n => n.text)).toEqual([
+  // Drawn by ExactLine, each on one line: a line break in a name cannot make a step of its own.
+  expect(nodes.slice(0, confirmIndex).filter(n => n.parts).map(n => n.parts.map((part: any) => part.own ?? part).join("")).filter(line => /^\d+\. /.test(line))).toEqual([
     "1. Research · reporter", "2. Publish · editor", "1. Save · archivist",
   ]);
   await nodes[confirmIndex].onPress();

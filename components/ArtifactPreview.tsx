@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppState, Button, Platform, Text, View } from "react-native";
+import { AppState, Platform, Text, View } from "react-native";
 import { useNavigation } from "expo-router";
 import { getAuthSessionSnapshot } from "../lib/store";
 import { useT } from "../lib/i18n";
@@ -9,6 +9,7 @@ import { draftReviewCopy } from "../lib/draftReviewCopy";
 import { drawnLines } from "../lib/bidi";
 import { openArtifact, type ArtifactGrant } from "../lib/artifactDecision";
 import type { ApprovalDecision } from "../lib/approvalDecision";
+import { Button } from "./Button";
 import { ExactText } from "./ExactText";
 
 // Provided by DraftReviewPanel alone, from the authenticated phone session.
@@ -139,8 +140,8 @@ function SignedReview({ grant, card, onSending, onAnswer, onUnavailable }: { gra
       {/* The digest covers characters that show nothing: they are named in their place. */}
       <ExactText text={preview.text} style={{ fontSize: 16, lineHeight: 24 }} />
       {phase === "ready" ? <>
-        <Button title={t("approvals.approve")} onPress={() => void submit("APPROVED")} />
-        <Button title={t("approvals.reject")} onPress={() => void submit("REJECTED")} />
+        <Button fullWidth onPress={() => void submit("APPROVED")}>{t("approvals.approve")}</Button>
+        <Button fullWidth variant="danger" onPress={() => void submit("REJECTED")}>{t("approvals.reject")}</Button>
       </> : <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
         {t(phase === "APPROVED" ? "approvals.approved" : phase === "REJECTED" ? "approvals.rejected" :
           phase === "sending" ? "common.loading" : "inbox.receipt.unverifiedHint")}

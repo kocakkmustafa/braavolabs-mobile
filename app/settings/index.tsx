@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
@@ -201,7 +201,10 @@ export default function SettingsScreen() {
         <MeshBackground />
         <BackHeader title={t("nav.settings")} />
 
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
         <ScrollView
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
         >
           {/* Email verification reminder — only when the user hasn't
@@ -642,6 +645,7 @@ export default function SettingsScreen() {
             })}
           </Text>
         </ScrollView>
+        </KeyboardAvoidingView>
       </View>
     </DrawerHost>
   );

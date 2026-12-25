@@ -16,7 +16,7 @@ const bridge = vi.hoisted(() => ({
   waitForWakeV1: (run: () => void) => { ui.wake = run; },
 }));
 vi.mock("react-native", () => ({
-  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image"].map(n => [n, n])),
+  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "KeyboardAvoidingView", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { get currentState() { return ui.phase; }, addEventListener: (_: string, cb: (state: string) => void) => { ui.watchers.add(cb); return { remove: () => ui.watchers.delete(cb) }; } },
   Alert: { alert: () => {} }, NativeModules: { BraavoStatus: bridge }, AccessibilityInfo: {},
