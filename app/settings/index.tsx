@@ -172,7 +172,7 @@ export default function SettingsScreen() {
             : outcome.kind === "none"
               ? t("settings.emergencyNone")
               : outcome.kind === "partial"
-                ? t("settings.emergencyPartial", { stopped: String(result.stopped), failed: String(result.failed) })
+                ? t("settings.emergencyPartial", { stopped: result.stopped, failed: result.failed })
                 : t("settings.emergencyDone", { count: result.stopped + result.alreadyDone }),
       );
     } catch {

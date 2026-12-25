@@ -26,6 +26,7 @@ describe("counts say one thing or several things", () => {
   });
   it.each(LOCALES)("%s: no placeholder and no bracketed plural is left for any count", (locale) => {
     setLocale(locale, { persist: false });
+    expect(t("settings.emergencyPartial", { stopped: 1, failed: 1 })).not.toMatch(/[{}]|\((s|es)\)|konnten|detuvieron/);
     for (const [key, name] of COUNTED) for (const n of [0, 1, 2, 3, 11, 22, 100]) {
       expect(t(key, { [name]: n }), `${key} ${n}`).not.toMatch(/[{}]|\((s|es)\)|Lauf\/L/);
     }
