@@ -14,7 +14,7 @@ import { WATCH_DECISIONS } from "./watchDecision";
 
 export const REPLY_CATEGORY = "braavo.question";
 export const REPLY_ACTION = "braavo.reply";
-const SEND_MS = 12_000;
+const SEND_MS = 12_000; // ReplyDesk.lastStart and this stay under the 22 seconds of the system part.
 const MAX_CHARS = 4_000;
 const ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
@@ -56,7 +56,8 @@ async function send(data: Record<string, unknown> | undefined, text: string | un
   } catch (e) {
     if (e instanceof OfflineBlockedError) return "notSent";
     if (!(e instanceof ApiError)) return "unknown";
-    if (e.status === 409) return "closed";
+    // This refusal leaves the question open: a signed step still runs, nothing was taken over.
+    if (e.status === 409) return e.code === "signed_step_running" ? "notSent" : "closed";
     return e.status >= 400 && e.status < 500 && e.status !== 408 ? "notSent" : "unknown";
   } finally { clearTimeout(timer); }
 }

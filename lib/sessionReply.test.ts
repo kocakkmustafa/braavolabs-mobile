@@ -47,7 +47,8 @@ it("sends the shown words once, to the question of the notification, and says so
 });
 
 it.each([
-  ["answered or closed", () => error(409), "closed"], ["another account", () => error(404), "notSent"], ["no permission", () => error(403), "notSent"],
+  ["answered or closed", () => error(409), "closed"],
+  ["still open behind a signed step", () => Object.assign(error(409), { code: "signed_step_running" }), "notSent"], ["another account", () => error(404), "notSent"], ["no permission", () => error(403), "notSent"],
   ["signed out", () => error(401), "notSent"], ["offline mode", () => new OfflineBlockedError("x"), "notSent"],
   ["no answer in time", () => new Error("Aborted"), "unknown"], ["server error", () => error(500), "unknown"], ["timeout", () => error(408), "unknown"],
 ] as const)("tells the truth and never sends twice: %s", async (_, cause, outcome) => {

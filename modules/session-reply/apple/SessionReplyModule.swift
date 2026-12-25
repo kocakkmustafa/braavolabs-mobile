@@ -18,13 +18,13 @@ final class SessionReplyHost: NSObject, NotificationDelegate {
     func didReceive(_ response: UNNotificationResponse, completionHandler: @escaping () -> Void) -> Bool {
         guard response.actionIdentifier == Self.action else { return false }
         let id = response.notification.request.identifier
-        guard desk.arrive(id) else { return false }
+        guard desk.arrive(id, at: ProcessInfo.processInfo.systemUptime) else { return false }
         tasks[id] = UIApplication.shared.beginBackgroundTask(withName: Self.action) { [weak self] in self?.end(id) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 22) { [weak self] in self?.end(id) }
         return false
     }
 
-    func take(_ id: String) -> Bool { desk.take(id) }
+    func take(_ id: String) -> Bool { desk.take(id, at: ProcessInfo.processInfo.systemUptime) }
 
     func end(_ id: String) {
         if desk.end(id) { tellNotSent(id) }

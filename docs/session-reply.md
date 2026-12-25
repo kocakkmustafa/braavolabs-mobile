@@ -10,8 +10,8 @@ on its notification only with `WATCH_REPLY=true`. Both are needed.
   one opens on the iPhone.
 - The action asks for an unlocked device and does not open the app. What the lock screen shows of the
   notification is the person's own iOS setting.
-- `modules/session-reply` keeps the app awake while the answer is sent, at most 22 s. When the app does not
-  take the answer in that time (it was closed, for example), a notification says that nothing was sent and
+- `modules/session-reply` keeps the app awake while the answer is sent, at most 22 s. Sending starts in
+  the first 8 s only, so that its outcome can still be shown. When the app does not take the answer in time (it was closed, for example), a notification says that nothing was sent and
   the words are gone: nothing is sent later.
 - `lib/sessionReply.ts` sends it once, with `reply: true`, to `/approvals/<question>/decide`. The server
   takes that mark only for an open question of a run, never for an approval or a site permission.
