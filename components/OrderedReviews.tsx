@@ -156,12 +156,12 @@ function Body({ review }: { review: ReviewView }) {
   const { step, agent, models } = review;
   const lines = (items: LinePart[][], none: string) => items.length === 0 ? <Text style={small}>{none}</Text>
     : <View style={{ gap: 4 }}>{items.map((parts, i) => <ExactLine key={i} parts={parts} />)}</View>;
-  const value = (title: string | LinePart[], shown: Shown, from?: LinePart[]) => (
+  const value = (title: string | LinePart[], shown: Shown, from?: LinePart[], dir?: "ltr") => (
     <Section title={title}>
       {from ? <ExactLine parts={from} style={small} /> : null}
       {shown.cut ? <Text style={strong}>{say("cut", { shown: shown.text.length, total: shown.length })}</Text> : null}
       {shown.redacted ? <Text style={strong}>{say("redacted")}</Text> : null}
-      <Exact text={shown.text} />
+      <Exact dir={dir} text={shown.text} />
       {shown.sha256 ? <Text style={small}>{say("fingerprint")}: {`⁦${shown.sha256}⁩`}</Text> : null}
     </Section>
   );
@@ -204,7 +204,7 @@ function Body({ review }: { review: ReviewView }) {
       </Section>
       <Section title={say("tools")}>{lines(Array.isArray(agent.tools) ? agent.tools.map(tool => [String(tool)]) : [], say("none"))}</Section>
       <Section title={say("connectors")}>{lines(review.connectors.map(c => between([c.name, c.server, c.title, c.description], " · ")), say("none"))}</Section>
-      {review.connectors.map((c, i) => <View key={i}>{value([own(`${say("connectors")}: `), c.name], c.parameters)}</View>)}
+      {review.connectors.map((c, i) => <View key={i}>{value([own(`${say("connectors")}: `), c.name], c.parameters, undefined, "ltr")}</View>)}
       <Section title={say("models")}>{lines(facts, say("modelsNone"))}</Section>
       <Section title={say("settings")}><Exact dir="ltr" text={asText(step.config)} /></Section>
     </>

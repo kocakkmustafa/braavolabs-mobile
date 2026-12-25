@@ -71,6 +71,8 @@ export const around = (say: (slot: string) => string, parts: readonly LinePart[]
 const FSI = String.fromCharCode(0x2068), PDI = String.fromCharCode(0x2069);
 const LRM = String.fromCharCode(0x200e), RLM = String.fromCharCode(0x200f);
 
+const RTL_WRITING = /[֐-ࣿיִ-﷿ﹰ-ﻼ\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
+
 /** One line made of the app's own words and foreign parts. Only the foreign parts are drawn as ExactText draws them, each
  * apart from the words around it: the app's words need no note, and a sign in a name turns nothing outside the name.
  * The line runs in the direction of the app. */
@@ -86,8 +88,8 @@ export function ExactLine({ parts, style, header }: { parts: readonly LinePart[]
     if (typeof part !== "string") return { own: part.own };
     const pieces = exactPieces(part, line);
     const marks = pieces.filter(piece => piece.mark).length;
-    // Text with letters from right to left, or any text in a line that runs so, would move the words beside it.
-    return { text: part, pieces, marks, apart: rtl || lineSigns(part, "auto")[0] === "", turned: reordersLine(part, "auto") };
+    // Letters or numbers of a right-to-left writing, or any text in a line that runs so, would move the words beside it.
+    return { text: part, pieces, marks, apart: rtl || RTL_WRITING.test(part), turned: reordersLine(part, "auto") };
   });
   const marked = drawn.some(part => part.marks);
   const turned = drawn.filter(part => part.turned);

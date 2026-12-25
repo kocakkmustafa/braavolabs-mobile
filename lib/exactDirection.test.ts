@@ -11,11 +11,11 @@ import { reordered } from "./visibleText";
 // KOD-02, look of 2026-12-24: Android in Arabic drew "}" for a line that is only "{". Android ignores writingDirection and
 // takes a line's direction from its first strong sign; a line without one follows the layout and its brackets are mirrored.
 
-const os = vi.hoisted(() => ({ now: "android", rtl: true }));
+const os = vi.hoisted(() => ({ now: "android", rtl: true, scale: 1 }));
 vi.mock("react-native", () => ({
   Text: "Text", View: "View", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator",
   Platform: { get OS() { return os.now; } }, I18nManager: { get isRTL() { return os.rtl; } },
-  useWindowDimensions: () => ({ fontScale: 1 }),
+  useWindowDimensions: () => ({ fontScale: os.scale }),
 }));
 vi.mock("expo-haptics", () => ({}));
 vi.mock("./i18n", () => ({ getLocale: () => "ar", useT: () => (key: string) => key }));
@@ -247,6 +247,13 @@ describe("a button label", () => {
     expect(row.props.style).toMatchObject({ flexDirection: "row" });
     expect(row.props.style).not.toHaveProperty("flexWrap");
   });
+  it("has the whole width under its icon at large text", () => {
+    os.scale = 1.5;
+    try {
+      expect(find(Button({ children: "Genehmigen", icon: "check" }), "View")[0]!.props.style).toMatchObject({ flexDirection: "column", alignItems: "center" });
+      expect(find(Button({ children: "Genehmigen" }), "View")[0]!.props.style).toMatchObject({ flexDirection: "row" });
+    } finally { os.scale = 1; }
+  });
 });
 
 describe("a line of the app's own words and a name", () => {
@@ -280,6 +287,15 @@ describe("a line of the app's own words and a name", () => {
     os.rtl = false;
     expect(line([own("1. "), "سارة", own(" · not signed")])).toContain("1. \u2068سارة\u2069 · not signed");
     expect(line([own("1. "), "Ada", own(" · not signed")])).toBe(`${LRM}1. Ada · not signed`);
+  });
+  it("two names cannot trade their Arabic numbers", () => {
+    os.rtl = false;
+    expect(line(between(["Plan ٣", "٤ Ltd"], " · "))).toContain("⁨Plan ٣⁩ · ⁨٤ Ltd⁩");
+  });
+  it("a line break in a name is a sign and makes no line of its own", () => {
+    const text = line([own("1. "), "Ada\n2. Cy"]);
+    expect(text).toContain("↵");
+    expect(text.split(marks)[0]).not.toContain("\n");
   });
   it("one foreign value alone is drawn as ever", () => {
     expect(ExactLine({ parts: ["سارة 12"] })).toMatchObject({ type: ExactText, props: { line: true, text: "سارة 12" } });

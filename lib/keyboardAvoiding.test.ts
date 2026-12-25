@@ -212,3 +212,9 @@ it.each([
   expect(scroll).toContain("automaticallyAdjustKeyboardInsets");
   expect(scroll).toContain('keyboardShouldPersistTaps="handled"');
 });
+
+it("the automation page keeps the question's button above the keyboard with its field", () => {
+  const src = readFileSync("app/settings/automation/[id].tsx", "utf8");
+  expect(src).toMatch(/<ScrollView \{\.\.\.scroll\}/);
+  expect(src).toMatch(/<View \{\.\.\.section\}>\s*<ControlCard/);
+});
