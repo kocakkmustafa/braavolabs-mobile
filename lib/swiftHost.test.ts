@@ -23,6 +23,7 @@ const ELSEWHERE = ["check-home-widget", "check-home-widget-bridge"];
 const CHECKS: Record<string, string[]> = {
   "check-lock-status": ["lock-status/LockStatus.swift", "lock-status/LockBridge.swift"],
   "check-phone-key": ["phone-key/PhoneKey.swift", "phone-key/InstallationInput.swift", "../scripts/phone-key-host/SecureEnclave.swift"],
+  "check-session-reply": ["../modules/session-reply/apple/ReplyDesk.swift"],
   "check-share-draft": ["share/DraftBox.swift"],
   "check-share": ["share/SharePreview.swift"],
   "check-shortcut": ["shortcuts/PendingCount.swift"],
