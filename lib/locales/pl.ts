@@ -1182,7 +1182,7 @@ const messages: Record<string, string> = {
   "now.empty": "Teraz nic nie wymaga Twojej uwagi.",
   "now.loadFailed": "Nie udało się wczytać. Sprawdź połączenie i spróbuj ponownie.",
   "now.untitled": "Zadanie bez nazwy",
-  "now.more": "+{n} więcej",
+  "now.more": "i jeszcze {n}",
   "drawer.search": "Szukaj",
   "drawer.searchEmpty": "Brak pasujących czatów",
   "drawer.tabChat": "Czat",

@@ -1182,7 +1182,7 @@ const ptBR: Record<string, string> = {
   "now.empty": "Nada precisa de você agora.",
   "now.loadFailed": "Não foi possível carregar. Verifique sua conexão e tente novamente.",
   "now.untitled": "Trabalho sem título",
-  "now.more": "+{n} mais",
+  "now.more": "e mais {n}",
   "drawer.search": "Buscar",
   "drawer.searchEmpty": "Nenhuma conversa encontrada",
   "drawer.tabChat": "Conversa",

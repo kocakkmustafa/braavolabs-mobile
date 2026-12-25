@@ -1186,7 +1186,7 @@ const ja: Record<string, string> = {
   "drawer.search": "検索",
   "drawer.searchEmpty": "一致するチャットはありません",
   "drawer.tabChat": "チャット",
-  "drawer.tabCompany": "カンパニー",
+  "drawer.tabCompany": "会社",
   "drawer.tabCode": "コード",
   "drawer.group.today": "今日",
   "drawer.group.yesterday": "昨日",

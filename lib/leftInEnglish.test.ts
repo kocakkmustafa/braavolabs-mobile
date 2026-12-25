@@ -21,4 +21,11 @@ describe("no sentence is left in English", () => {
     const left = [...texts].filter(([key, text]) => !NAMES.has(key) && text === english.get(key) && (text.replace(/\{\w+\}/g, "").match(/[A-Za-z]{2,}/g) ?? []).length > 1);
     expect(left).toEqual([]);
   });
+  // The texts of these screens are checked down to the single word; what stays is the same word in that language.
+  const CHAT = ["drawer.chat", "drawer.tabChat"], CODE = ["drawer.code", "drawer.tabCode"];
+  const SAME_WORD: Record<string, string[]> = { "*": ["valar.name"], ES: ["now.error", ...CHAT], it: CHAT, DE: [...CHAT, ...CODE], FR: [...CHAT, ...CODE] };
+  it.each(catalogues.filter(([name]) => name !== "EN"))("%s: the first screen, what runs now and the drawer", (name, texts) => {
+    const left = [...texts].filter(([key, text]) => /^(valar|now|drawer)\./.test(key) && text === english.get(key) && /[A-Za-z]{2}/.test(text.replace(/\{\w+\}/g, ""))).map(([key]) => key);
+    expect(left.filter((key) => ![...SAME_WORD["*"], ...(SAME_WORD[name] ?? [])].includes(key))).toEqual([]);
+  });
 });
