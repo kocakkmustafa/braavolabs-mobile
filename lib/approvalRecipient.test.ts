@@ -346,7 +346,7 @@ it.each([
   } finally { bindApprovalTap("", owner); }
 });
 
-it.each(["cancel", "revoked", "expired", "sessionId", "nonce", "deviceId", "lost", "wrong reply"])("blocks or retires %s", async fault => {
+it.each(["cancel", "revoked", "expired", "sessionId", "nonce", "deviceId", "lost", "wrong reply"])("%s gives no yes, and holds no later answer up", async fault => {
   const { fields } = await review();
   const session = { ...phone, confirmDecision: async () => {
     if (fault === "cancel") throw Error();
@@ -359,8 +359,15 @@ it.each(["cancel", "revoked", "expired", "sessionId", "nonce", "deviceId", "lost
   const reread = vi.fn().mockResolvedValueOnce(fields).mockResolvedValue(sent ? fields : { ...fields, [fault]: "changed" });
   const submit = () => submitReview(pairedId, "APPROVED", owner, session, current, reread);
   expect(await submit()).toBe(false);
-  expect(await submit()).toBe(false);
   expect(send).toHaveBeenCalledTimes(sent ? 1 : 0);
+  // Decided meanwhile: the server no longer shows the request, so nothing is sent a second time.
+  expect(await submitReview(pairedId, "APPROVED", owner, session, current, async () => null)).toBe(false);
+  expect(send).toHaveBeenCalledTimes(sent ? 1 : 0);
+  if (fault === "revoked") return; // the phone session is over
+  const open = { ...fields, expiresAtMs: Date.now() + 60000 };
+  reply({ success: true, approvalId: pairedId, decision: "REJECTED", actionHash: fields.actionHash });
+  reply({ ...receipts.approved, decision: "REJECTED", decidedAtMs: Date.now() });
+  expect(await submitReview(pairedId, "REJECTED", owner, { ...session, confirmDecision: async () => "B".repeat(85) + "A" }, current, async () => open)).toBe(true);
 });
 
 it.each(["missing", "unauthorized", "other decision", "late", "extra", "switched", "rotated", "stopped", "lost"])(

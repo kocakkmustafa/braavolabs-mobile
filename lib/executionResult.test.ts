@@ -5,7 +5,7 @@ import { api, setAuthSessionAccessor, setOfflineModeAccessor } from "./api";
 import type { PhoneSession } from "./approvalRecipient";
 import { compareExecution, EXECUTION_TOOL, parseExecutionInput, readExecutionResult, type BoundEffect } from "./executionResult";
 import { EXECUTION_COPY_FOR_TESTS, executionCopy } from "./executionResultCopy";
-import { forgetAllDecisions, lookUpDecision, submitDecision, visitDecision, type DecisionView } from "./approvalDecisionFlow";
+import { forgetAllDecisions, lookUpDecision, settledByEarlier, submitDecision, visitDecision, type DecisionView } from "./approvalDecisionFlow";
 import { submitReview } from "./pairedDecision";
 import { readPairedChange } from "./pairedReview";
 
@@ -391,7 +391,7 @@ describe("approval screen flow: leaving and coming back", () => {
     expect(visit(w).first).toMatchObject({ state: "done" });
     const again = await submitDecision({ id: pairedId, owner: w.account, phone: w.session, review: w.change, choice: "REJECTED",
       visible: () => true, here: () => true });
-    expect(again).toEqual({ ok: false, known: false, show: false, signed: null });
+    expect(again).toEqual({ ok: false, known: true, show: true, signed: null }); // the first answer stands
     expect(w.calls).toEqual({ decide: 1, receipt: 1 });
   });
   it("a receipt arriving with the screen still open is shown", async () => {
@@ -485,6 +485,7 @@ describe("approval screen flow: leaving and coming back", () => {
     const w = await lost(() => Response.json({}, { status }), down);
     expect(seenBy(w)).toEqual(["none"]);
     expect(visit(w).first.state).toBe("none");
+    expect((await w.sent).say).toBe("approvals.waiting.notTaken"); // it left the phone: not "nothing was sent"
   });
   describe.each([["RUN_BUDGET_NO_ROOM", "approvals.waiting.noRoom"], ["RUN_BUDGET_UNREADABLE", "approvals.waiting.unreadable"]])("a signed yes answered with %s", (code, say) => {
     async function heldBack() {
@@ -536,6 +537,15 @@ describe("approval screen flow: leaving and coming back", () => {
       expect(w.bodies[1].envelope).toEqual(w.bodies[0].envelope);
       expect(await w.tap("REJECTED")).toMatchObject({ ok: true });
     });
+    it.each(["turned away", "offline"])("%s after that: the signature is still there", async how => {
+      const w = await heldBack();
+      w.room();
+      if (how === "turned away") send.mockImplementationOnce(async () => Response.json({}, { status: 429 }));
+      else setOfflineModeAccessor(() => true);
+      try { expect(await w.tap("APPROVED")).toMatchObject({ ok: false, known: false }); } finally { setOfflineModeAccessor(null); }
+      expect(await w.tap("APPROVED")).toMatchObject({ ok: true });
+      expect(w.sign).toHaveBeenCalledTimes(1);
+    });
     it("what was signed is no longer the same: signed anew",async () => {
       const w = await heldBack();
       w.renew(); w.room();
@@ -557,6 +567,42 @@ describe("approval screen flow: leaving and coming back", () => {
     expect(watch.sent).toHaveBeenCalledTimes(1);
     expect(watch.refused).toHaveBeenCalledTimes(1);
     expect(send).not.toHaveBeenCalled();
+    answers(fields);
+    expect(await submitReview(pairedId, "REJECTED", { ...owner }, session, () => true, async () => fields)).toBe(true);
+    expect(posts()).toEqual(["REJECTED"]);
+  });
+  // The server that takes whatever is sent, and what was sent to it.
+  const answers = (fields: { actionHash: string }) => send.mockReset().mockImplementation(async (input, init) => {
+    const last = posts().at(-1)!;
+    return String(input).endsWith("/paired/receipt") ? Response.json({ ...receipts[last === "APPROVED" ? "approved" : "rejected"], decidedAtMs: Date.now() })
+      : Response.json({ success: true, approvalId: pairedId, decision: JSON.parse(String(init!.body)).decision, actionHash: fields.actionHash });
+  });
+  const posts = () => send.mock.calls.filter(c => String(c[0]).endsWith("/paired/decide")).map(c => JSON.parse(String(c[1]!.body)).decision);
+  it.each(["not read", "screen gone", "the reads differ", "signing cancelled", "turned away", "no answer"])("%s: the next tap is free, a no as well as a yes, and two at once send one", async fault => {
+    for (const next of ["REJECTED", "APPROVED"] as const) {
+      const { fields } = await grant();
+      let sign = async () => "A".repeat(86);
+      const session = { ...phone(), confirmDecision: () => sign() };
+      const tap = (choice: "APPROVED" | "REJECTED", read: () => Promise<typeof fields | null>, seen = () => true) =>
+        submitReview(pairedId, choice, { ...owner }, session, seen, read);
+      answers(fields);
+      const left = fault === "turned away" || fault === "no answer";
+      if (fault === "turned away") send.mockImplementationOnce(async () => Response.json({}, { status: 429 }));
+      if (fault === "no answer") send.mockImplementationOnce(async () => { throw new TypeError("network"); });
+      if (fault === "signing cancelled") sign = async () => { throw new Error("cancelled"); };
+      let reads = 0, seen = true;
+      expect(await tap("APPROVED", async () => {
+        reads++;
+        if (fault === "screen gone") seen = false;
+        return fault === "not read" ? null : fault === "the reads differ" && reads === 2 ? { ...fields, nonce: "N".repeat(32) } : fields;
+      }, () => seen)).toBe(false);
+      expect(posts()).toEqual(left ? ["APPROVED"] : []);
+      sign = async () => "A".repeat(86);
+      expect(await Promise.all([tap(next, async () => fields), tap(next, async () => fields)])).toEqual([true, false]);
+      expect(posts()).toEqual([...(left ? ["APPROVED"] : []), next]);
+      expect(await tap(next, async () => fields)).toBe(false); // decided
+      expect(posts()).toHaveLength(left ? 2 : 1);
+    }
   });
   it("a receipt for the other decision, or one after the expiry, leaves it not known", async () => {
     const w = await lost(down, () => Response.json({ ...receipts.rejected, decidedAtMs: Date.now() }));
@@ -565,6 +611,73 @@ describe("approval screen flow: leaving and coming back", () => {
     send.mockReset().mockImplementation(async () => Response.json({ ...receipts.approved, decidedAtMs: w.change.expiresAtMs }));
     await lookUpDecision(pairedId, w.account, w.session);
     expect(visit(w).first.state).toBe("unknown");
+  });
+  it("a lost answer: the request is free again only when the server still shows it", async () => {
+    const w = await lost(down, down);
+    const v = visit(w);
+    for (const read of [async () => false, async () => { throw new Error("network"); }]) {
+      await lookUpDecision(pairedId, w.account, w.session, read);
+      expect(visit(w).first.state).toBe("unknown");
+    }
+    await lookUpDecision(pairedId, w.account, w.session, async () => true);
+    expect(v.seen.at(-1)).toEqual({ state: "none", say: "approvals.waiting.notRecorded" });
+    expect(visit(w).first.state).toBe("none");
+    // With a receipt the request is not read at all.
+    const done = await lost(down, down);
+    send.mockReset().mockImplementation(async () => Response.json({ ...receipts.approved, decidedAtMs: Date.now() }));
+    const read = vi.fn(async () => true);
+    await lookUpDecision(pairedId, done.account, done.session, read);
+    expect(read).not.toHaveBeenCalled();
+    expect(visit(done).first.state).toBe("done");
+  });
+  describe("a yes that was not recorded when asked and arrives later", () => {
+    async function late(times: number) {
+      forgetAllDecisions();
+      const { fields } = await grant();
+      let sign = async () => "A".repeat(86), recorded = false, open = true;
+      const session = { ...phone(), confirmDecision: () => sign() }, account = { ...owner };
+      send.mockReset().mockImplementation(async input => String(input).endsWith("/paired/receipt") && recorded
+        ? Response.json({ ...receipts.approved, decidedAtMs: Date.now() }) : Response.json({}, { status: 404 }));
+      const tap = (choice: "APPROVED" | "REJECTED") => submitDecision({ id: pairedId, owner: account, phone: session, choice, visible: () => true, here: () => true,
+        review: { execution: null, decide: (c, visible, onReceipt, watch) => submitReview(pairedId, c, account, session, visible, async () => open ? fields : null, onReceipt, watch) } });
+      for (const choice of (["APPROVED", "REJECTED"] as const).slice(0, times)) {
+        await tap(choice);
+        await lookUpDecision(pairedId, account, session, async () => true);
+        expect(visit({ account, session }).first.state).toBe("none");
+      }
+      return { account, session, tap, arrive: () => { recorded = true; }, close: () => { open = false; },
+        signing: (then: () => void) => { sign = async () => { then(); return "A".repeat(86); }; } };
+    }
+    const yes = { state: "done", choice: "APPROVED" };
+    it.each([1, 2])("before a no that is refused for it (%i answers were lost)", async times => {
+      const w = await late(times);
+      w.arrive();
+      expect(await w.tap("REJECTED")).toMatchObject({ ok: false, known: true });
+      await lookUpDecision(pairedId, w.account, w.session, async () => false);
+      expect(visit(w).first).toMatchObject(yes);
+    });
+    it("while the person signs the no: the yes is told, not that nothing was sent", async () => {
+      const w = await late(1);
+      w.signing(() => { w.arrive(); w.close(); });
+      expect(await w.tap("REJECTED")).toMatchObject({ ok: false, known: true, show: true });
+      expect(visit(w).first).toMatchObject(yes);
+    });
+    it("while the person only reads: the closed review finds it, for this sign-in only", async () => {
+      const w = await late(1);
+      expect(await settledByEarlier(pairedId, w.account, w.session)).toBe(false);
+      w.arrive();
+      expect(await settledByEarlier(pairedId, { ...w.account, userId: "other" }, w.session)).toBe(false);
+      // Two visits ask at the same time: both hear it, whichever wrote it down.
+      expect(await Promise.all([1, 2].map(() => settledByEarlier(pairedId, w.account, w.session)))).toEqual([true, true]);
+      expect(visit(w).first).toMatchObject(yes);
+    });
+    it("an answer that was never sent from here is not told as one of this person", async () => {
+      const w = await late(0);
+      w.arrive();
+      await w.tap("REJECTED");
+      await lookUpDecision(pairedId, w.account, w.session, async () => false);
+      expect(visit(w).first).toMatchObject({ state: "unknown", choice: "REJECTED" });
+    });
   });
   it("looks up with the token of now, and another account cannot look", async () => {
     const w = await lost(down, down);

@@ -385,15 +385,28 @@ describe("a decision on the Watch", () => {
   });
 
   it("says that it is not known while no record can be read", async () => {
+    let down = true;
     ui.fetch.mockImplementation(async (path: string, options: never) => {
-      if (path.endsWith("/decisions") || path.endsWith("/receipt")) throw new Error("No connection");
+      if (path.endsWith("/decisions") || path.endsWith("/receipt")) {
+        if (down) ui.review.mockResolvedValue(null);
+        throw new Error("No connection");
+      }
       return server.fetch(path, options);
     });
     await connect();
+    const review = await ui.review.mock.results.at(-1)!.value;
     watch.tap("REJECTED");
     await settle();
     expect(screen().texts).toContain(executionCopy("unknown"));
     expect(screen().press("approvals.approve")).toBeUndefined();
+    // Read again, and the server still shows it: nobody has decided, so the person may answer again.
+    down = false;
+    ui.review.mockReset().mockResolvedValue(review);
+    screen().press(executionCopy("check"))!();
+    await settle();
+    expect(screen().texts).toContain("approvals.waiting.notRecorded");
+    expect(screen().press("approvals.reject")).toBeDefined();
+    expect(ui.fetch.mock.calls.filter(([path]) => path.endsWith("/decisions"))).toHaveLength(1);
   });
 
   it.each([["another action", { actionHash: "v1:" + "d".repeat(64) }], ["another account", { userId: "u_2" }],
