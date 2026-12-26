@@ -33,7 +33,7 @@ import {
   type CompanyAction,
   type StatusMarkTone,
 } from "../../../lib/companyPanel";
-import { acceptedStops, buildDaemonChatView, canSendChat, chatCommandId, withoutUnsent, type LocalChatEntry } from "../../../lib/relayChat";
+import { acceptedStops, buildDaemonChatView, canSendChat, chatCommandId, pressedAgain, withoutUnsent, type LocalChatEntry } from "../../../lib/relayChat";
 import { getSent, hydrateSent, isSentHydrated, subscribeSent, updateSent } from "../../../lib/relayChatStorage";
 import { withOfflineFallback } from "../../../lib/offlineFallback";
 import { useFocusPoll } from "../../../lib/useFocusPoll";
@@ -241,7 +241,7 @@ function CompanyPanelScreen() {
     setSending(true);
     setNotice(null);
     const at = Date.now();
-    const ids = RELAY_RECEIPTS ? chatCommandId(text, getSent(sessionId), at, acceptedStops.get(stopKey)?.at) : null; // its receipt is shown in the chat
+    const ids = RELAY_RECEIPTS ? chatCommandId(text, getSent(sessionId), acceptedStops.get(stopKey)?.at, pressedAgain(getSent(sessionId), at)) : null; // its receipt is shown in the chat
     const replaced = ids?.replaces ? getSent(sessionId).find(e => e.id === ids.replaces) : undefined;
     const entry: LocalChatEntry = {
       id: `u${at}`,

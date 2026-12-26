@@ -1099,6 +1099,31 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(composer(f)!.value).toBe("next");
   });
 
+  it.each([[403, "go", []], [404, "go", []], [403, "next", ["next"]]] as const)("a message refused with %i takes the field away: its words are named, with the chat (field %s)", async (status, field, others) => {
+    const f = await live();
+    let refuse!: () => void;
+    fetcher.mockReturnValueOnce(new Promise(resolve => { refuse = () => resolve({ ok: false, status, json: async () => ({}) }); }));
+    const sending = steer(f, "go");
+    await vi.waitFor(() => expect(bodies()).toHaveLength(1));
+    if (field !== "go") composer(f)!.onChange(field);
+    f.alert.mockClear();
+    refuse();
+    await sending;
+    expect(composer(f)).toBeUndefined();
+    expect(f.alert.mock.calls).toEqual(["go", ...others].map(words => [t("companion.surfaceCli"), expect.stringContaining(`“${words}”`)]));
+  });
+
+  it("a session that is refused while nothing is sent names the words in its field once", async () => {
+    const f = await live();
+    composer(f)!.onChange("half a thought");
+    f.rerender();
+    f.alert.mockClear();
+    fetcher.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({}) });
+    await f.load();
+    await f.load();
+    expect(f.alert.mock.calls.map(c => c[1])).toEqual([expect.stringContaining("“half a thought”")]);
+  });
+
   it("a message whose sending fails after the screen was left is named", async () => {
     const f = await live();
     const fail = await slow(f, "first words");
@@ -2982,6 +3007,9 @@ describe("MOB-03 daemon chat recovery", () => {
     await f.load();
     f.button("stop")!.props.onPress();
     await f.load();
+    // The words in its field went with the chat: they are named.
+    expect(f.alert.mock.calls).toEqual([[t("relayChat.title"), `${t("common.linkFailed")} “unsent”`]]);
+    f.alert.mockClear();
     fail();
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(f.alert).toHaveBeenCalledExactlyOnceWith(t("common.error"), t("companion.commandUnknown"));
@@ -3210,6 +3238,54 @@ describe("MOB-07 Stop after /run", () => {
       }
       expect(f.idOf(1)).toBe(f.idOf(0));
       expect(f.says("companion.receipt.duplicate")).toBe(true);
+    });
+
+    const sendWords = async (f: ReturnType<typeof withReceipts>, words?: string) => {
+      if (words !== undefined) f.rerender().find(n => n.type === "TextInput")!.props.onChangeText(words);
+      f.button("send")!.props.onPress();
+      await settle();
+      f.showSent();
+    };
+    const field = (f: ReturnType<typeof withReceipts>) => f.rerender().find(n => n.type === "TextInput")!.props;
+
+    it("words without an answer come back into the field: sent from there the same message, typed anew a new one", async () => {
+      for (const anew of [false, true]) {
+        const f = withReceipts([]);
+        f.read.mockResolvedValue(page(3));
+        await f.load();
+        f.post.mockRejectedValueOnce(new ApiError(0, "offline"));
+        await sendWords(f, "continue");
+        expect(field(f).value).toBe("continue");
+        if (anew) { field(f).onChangeText(""); await sendWords(f, "continue"); } else await sendWords(f);
+        expect(f.idOf(1) === f.idOf(0)).toBe(!anew);
+        expect(f.sent()).toHaveLength(anew ? 2 : 1);
+        f.post.mockClear();
+      }
+    });
+
+    it("words that came back leave the field when the computer says that it has them, and what was typed since stays", async () => {
+      for (const since of ["", "next"]) {
+        const f = withReceipts([]);
+        f.read.mockResolvedValueOnce(page(3));
+        await f.load();
+        f.post.mockRejectedValueOnce(new ApiError(0, "offline"));
+        await sendWords(f, "continue");
+        if (since) field(f).onChangeText(since);
+        f.read.mockResolvedValueOnce(page(4, f.told(4, f.idOf(0), "written")));
+        await f.load();
+        expect(field(f).value).toBe(since);
+        f.post.mockClear();
+      }
+    });
+
+    it("a chat that is refused names the words that stood in its field, and the chat", async () => {
+      const f = withReceipts([]);
+      f.read.mockResolvedValueOnce(page(3)).mockRejectedValueOnce(new ApiError(403, "private"));
+      await f.load();
+      field(f).onChangeText("half a thought");
+      f.rerender();
+      await f.load();
+      expect(f.alert.mock.calls).toEqual([[t("relayChat.title"), expect.stringContaining("“half a thought”")]]);
     });
 
     it("a refused message is marked with the computer's reason and can be sent again", async () => {

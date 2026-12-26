@@ -6,7 +6,9 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useNavigation } from "expo-router";
 import { api, type Approval } from "./api";
 import type { ApprovalDecision } from "./approvalDecision";
-import { decideCard } from "./approvalOpen";
+import { blockedKey, decideCard } from "./approvalOpen";
+import { siteOnlyNo } from "./phoneSite";
+import { useApprovalPhone } from "../components/ApprovalPhone";
 import { announceCommand } from "./announceCommand";
 import { approvalCardKind } from "./decisionQueue";
 import { withOfflineFallback } from "./offlineFallback";
@@ -73,6 +75,9 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
   /** What to do with a card whose yes was not sent. Said on the card, until the next decision on it. */
   const [look, setLook] = useState<{ id: string; key: string } | null>(null);
   const navigation = useNavigation();
+  const paired = useApprovalPhone();
+  const phone = useRef(paired);
+  phone.current = paired;
   const generation = useAppStore(s => s.sessionGeneration);
   const visit = useRef(0);
   const visible = useRef(new Map<string, { content: string }>());
@@ -160,7 +165,9 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
       const outcome = answer.result;
       if (outcome.kind === "sent") return { ran: true, result: outcome.result };
       if (eligible()) {
-        const text = t(outcome.say);
+        // The same reason as the card gives (`useOnlyNo`): on the phone that can allow it, not "another device".
+        const why = !outcome.closed && outcome.card.onlyNo ? siteOnlyNo(outcome.card, phone.current, getAuthSessionSnapshot()) : null;
+        const text = t(why ? blockedKey(why) : outcome.say);
         if (!outcome.closed) {
           if (!outcome.card.onlyNo) setLook({ id, key: outcome.say });
           announceCommand(text);

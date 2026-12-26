@@ -457,8 +457,11 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   // The command line, a daemon chat and the desktop answer alike; in a sealed session the answers come sealed.
   const sendsReceipts = (session: Pick<RelaySession, "surface"> | null | undefined) =>
     RELAY_RECEIPTS && (session?.surface === "cli" || session?.surface === "desktop");
-  /** Words that are neither in the field nor on screen: said where the next key does not take it away. */
-  const nameLost = (why: string, words: string) => Alert.alert(t("common.error"), `${why} “${words}”`);
+  /** Words that are neither in the field nor on screen: said where the next key does not take it away. The title says which chat they were for. */
+  const chatName = metadata?.label || (metadata?.surface === "cli" ? t("companion.surfaceCli") : metadata?.surface === "desktop" ? t("companion.surfaceDesktop") : t("companion.title"));
+  const chat = useRef(chatName);
+  chat.current = chatName;
+  const nameLost = (why: string, words: string) => Alert.alert(chat.current, `${why} “${words}”`);
   const onSignal = (signal: RelaySignal) => {
     takeSignal(signal);
     tellLeft(); // the answer to a Stop may have been the last thing waited for
@@ -568,7 +571,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     });
   };
 
-  const retireSession = useCallback(() => {
+  const retireSession = useCallback((why: string) => {
+    // The field goes with the session: what stood in it is named. A message on its way speaks for its own words.
+    const left = latest.current.text.trim();
+    if (left && sending.current?.message !== left) nameLost(why, left);
     channel.current?.close();
     channel.current = null;
     setLink(null);
@@ -723,7 +729,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       controlFresh.current = false;
       setSteerBusy(false); // a Stop on its way stays busy until its own answer
       if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
-        retireSession();
+        retireSession(errorMessage(e));
       }
       setLoadError(errorMessage(e));
       throw e;
@@ -765,7 +771,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const commandError = (error: unknown) => {
     if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
       controlEpoch.current++;
-      retireSession();
+      retireSession(errorMessage(error));
       setLoadError(errorMessage(error));
     }
     return error instanceof ApiError && error.status === 0 ? t("companion.commandUnknown") : errorMessage(error);
@@ -936,7 +942,9 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         return;
       }
       // The field was used for something else meanwhile, or the screen was left: the words are named, or they are gone without a word.
-      if (command.type === "steer" && !notify && isAuthSessionCurrent(owner) && (!current() || latest.current.text.trim() !== command.message))
+      // A refusal that retires the session below takes the field with it, so there the words are named too.
+      const fieldGoes = [401, 403, 404].includes(failure ?? 0) && (notify || (valid() && failure !== 401)) && !(failure === 404 && order < stoppedOrder.current);
+      if (command.type === "steer" && isAuthSessionCurrent(owner) && (fieldGoes || (!notify && (!current() || latest.current.text.trim() !== command.message))))
         nameLost(!(e instanceof ApiError) ? t("relayChat.sendFailed") : e.status === 0 ? t("companion.commandUnknown") : errorMessage(e), command.message);
       // The Stop sent after it may have ended the session: that is no loss of access.
       if (!stopping && failure === 404 && order < stoppedOrder.current) return;
@@ -998,8 +1006,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     router.push(`/companion/chat/${sessionId}?${q.toString()}` as never);
   };
 
-  const headerTitle =
-    metadata?.label || (metadata?.surface === "cli" ? t("companion.surfaceCli") : metadata?.surface === "desktop" ? t("companion.surfaceDesktop") : t("companion.title"));
+  const headerTitle = chatName;
 
   if (!sessionId) {
     return (

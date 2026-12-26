@@ -238,13 +238,18 @@ function DaemonChatScreen() {
   const [local, setLocalState] = useState<LocalChatEntry[]>(() => (sessionId ? getSent(sessionId) : []));
   const [sentReady, setSentReady] = useState(() => (sessionId ? isSentHydrated(sessionId) : true));
   const [draft, setDraft] = useState("");
+  const typed = useRef(draft); // what stands in the field now, for what comes back later
+  typed.current = draft;
   useKeptText(`relay:${sessionId}`, draft, setDraft);
-  // The unanswered bubble whose words stand in the field because its repeat was not sent.
+  // The unanswered bubble whose words came back into the field: sent from there they are that message again.
   const again = useRef<LocalChatEntry | null>(null);
   const type = (text: string) => {
     if (again.current && typedAnew(again.current.text, text)) again.current = null;
+    typed.current = text;
     setDraft(text);
   };
+  /** Words that are neither in the field nor in the thread. The title says which chat they were for. */
+  const nameLost = (why: string, words: string) => Alert.alert(params.label || t("relayChat.title"), `${why} “${words}”`);
   const [notice, setNotice] = useState<string | null>(null);
   const [, redraw] = useState(0);
   useEffect(() => stopsOnTheWay.watch(() => redraw(n => n + 1)), []);
@@ -334,6 +339,15 @@ function DaemonChatScreen() {
       if (signals.length) {
         receipts.current = [...receipts.current, ...signals].slice(-200);
         setLocal(prev => withReceipts(prev, receipts.current));
+        // It arrived after all: its words must not stand there to be sent once more.
+        const held = again.current && getSent(sessionId).find(e => e.id === again.current!.id);
+        if (held?.receipt === "written") {
+          again.current = null;
+          if (typed.current.trim() === held.text) {
+            typed.current = "";
+            setDraft("");
+          }
+        }
         answerStop();
       }
       if (signals.length || known.some(e => e.type === "agent-turn")) setNotice(n => n === t("companion.receipt.duplicate") ? null : n); // it answers now
@@ -363,6 +377,9 @@ function DaemonChatScreen() {
       if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
         closed.current = true;
         setDenied(true);
+        if (typed.current.trim()) nameLost(t("common.linkFailed"), typed.current.trim());
+        typed.current = "";
+        setDraft("");
         setEvents([]);
         setLocalState([]);
         setLoadedOnce(false);
@@ -442,7 +459,7 @@ function DaemonChatScreen() {
     sending.current = new Promise<void>(resolve => { sent = resolve; });
     const before = stops.current;
     const at = Date.now();
-    const ids = RELAY_RECEIPTS ? chatCommandId(parsed.wire, getSent(sessionId), at, Math.max(stoppedAt.current, acceptedStops.get(stopKey)?.at ?? 0), again.current?.id) : null;
+    const ids = RELAY_RECEIPTS ? chatCommandId(parsed.wire, getSent(sessionId), Math.max(stoppedAt.current, acceptedStops.get(stopKey)?.at ?? 0), again.current?.id) : null;
     again.current = null;
     const replaced = ids?.replaces ? getSent(sessionId).find(e => e.id === ids.replaces) : undefined;
     const entry: LocalChatEntry = {
@@ -456,8 +473,18 @@ function DaemonChatScreen() {
     const canSend = () => canAct() && useAppStore.getState().aiConsentAt !== null &&
       getSent(sessionId).at(-1)?.id === entry.id && !stopsOnTheWay.has(stopKey);
     setLocal((prev) => [...(ids?.replaces ? prev.filter(e => e.id !== ids.replaces) : prev), entry]);
+    typed.current = "";
     setDraft("");
     setNotice(null);
+    // With receipts the words of a message that may have arrived come back into an empty field, still that same message.
+    const giveBack = (of: LocalChatEntry | null) => {
+      if (typed.current || !isAuthSessionCurrent(owner) || !mounted.current || closed.current) return false;
+      again.current = of;
+      typed.current = parsed.wire;
+      setDraft(parsed.wire);
+      return true;
+    };
+    const unanswered = () => { if (ids && before === stops.current) giveBack(entry); };
     Haptics.selectionAsync();
     try {
       const outcome = await withOfflineFallback((opts) => {
@@ -468,12 +495,12 @@ function DaemonChatScreen() {
       if (!outcome.ran) {
         setLocal((prev) => withoutUnsent(prev, entry.id, replaced));
         if (getSent(sessionId).some(e => e.id === entry.id)) return; // the first sending was answered meanwhile
-        again.current = replaced ?? null;
-        setDraft(parsed.wire);
+        if (!giveBack(replaced ?? null) && !replaced) nameLost(t("relayChat.sendFailed"), parsed.wire);
         return;
       }
       if (outcome.result?.success !== true) {
         setLocal((prev) => prev.map((x) => (x.id === entry.id && !x.receipt ? { ...x, failed: true, unconfirmed: true } : x)));
+        if (!getSent(sessionId).some(x => x.id === entry.id && x.receipt)) unanswered();
         if (canAct() && before === stops.current) setNotice(t("companion.commandUnknown"));
         return;
       }
@@ -489,6 +516,7 @@ function DaemonChatScreen() {
       // The computer already answered: that is the truth, not the lost server answer.
       if (getSent(sessionId).some(x => x.id === entry.id && x.receipt)) return;
       setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
+      if (unconfirmed) unanswered();
       if (!canAct() || before !== stops.current) return;
       setNotice(unconfirmed ? t("companion.commandUnknown") : errorMessage(e, t("relayChat.sendFailed")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);

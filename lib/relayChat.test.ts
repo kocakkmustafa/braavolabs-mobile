@@ -13,6 +13,7 @@ import {
   newFindingEvents,
   parseFinding,
   parseStoredSentEntries,
+  pressedAgain,
   serializeSentEntries,
   stepFindingWatch,
   decodeOutputChunks,
@@ -390,26 +391,30 @@ describe("stepFindingWatch", () => {
 describe("receipts on the phone's messages (relay commands v2)", () => {
   const entry = (extra: Partial<LocalChatEntry> = {}): LocalChatEntry => ({ id: "u1", text: "go", kind: "message", afterSeq: 3, at: 1_000, commandId: "m-00000001", ...extra });
 
-  it("the same words right after a send without an answer keep their id and take the earlier bubble's place", () => {
+  it("the same words typed anew are a new message, also right after a send without an answer", () => {
     const lost = entry({ failed: true, unconfirmed: true });
-    expect(chatCommandId("go", [lost], 2_000)).toEqual({ commandId: "m-00000001", replaces: "u1" });
-    for (const [text, sent, now] of [["other", [lost], 2_000], ["go", [lost], 62_000], ["go", [entry()], 2_000], ["go", [{ ...lost, receipt: "write_failed" as const }], 2_000], ["go", [], 2_000]] as const) {
-      const fresh = chatCommandId(text, [...sent], now);
+    for (const [text, sent, again] of [["go", [lost], null], ["go", [lost], "u0"], ["other", [lost], "u1"], ["go", [entry()], "u1"], ["go", [{ ...lost, receipt: "write_failed" as const }], "u1"], ["go", [], "u1"]] as const) {
+      const fresh = chatCommandId(text, [...sent], 0, again);
       expect(fresh.commandId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
       expect(fresh.commandId).not.toBe("m-00000001");
       expect(fresh.replaces).toBeUndefined();
     }
-    expect(chatCommandId("go", [lost], 2_000, 1_500).commandId).not.toBe("m-00000001"); // a Stop came between
   });
 
-  it("words given back because their repeat was not sent stay that message however late, but not after a Stop or an answer", () => {
+  it("a button pressed again within a minute of its unanswered press is that press", () => {
     const lost = entry({ failed: true, unconfirmed: true });
-    const late = 10 * 60_000;
-    expect(chatCommandId("go", [lost], late, 0, "u1")).toEqual({ commandId: "m-00000001", replaces: "u1" });
-    expect(chatCommandId("go", [lost], late, 1_500, "u1").replaces).toBeUndefined();
-    expect(chatCommandId("other", [lost], late, 0, "u1").replaces).toBeUndefined();
-    expect(chatCommandId("go", [{ ...lost, receipt: "written" }], late, 0, "u1").replaces).toBeUndefined();
-    expect(chatCommandId("go", [lost, entry({ id: "u2", text: "more", commandId: "m-00000002" })], late, 0, "u1").replaces).toBeUndefined();
+    expect(chatCommandId("go", [lost], 0, pressedAgain([lost], 61_000)).replaces).toBe("u1");
+    expect(chatCommandId("go", [lost], 0, pressedAgain([lost], 61_001)).replaces).toBeUndefined();
+    expect(pressedAgain([], 1)).toBeNull();
+  });
+
+  it("words that came back into the field stay that message and take its bubble's place, but not after a Stop or an answer", () => {
+    const lost = entry({ failed: true, unconfirmed: true });
+    expect(chatCommandId("go", [lost], 0, "u1")).toEqual({ commandId: "m-00000001", replaces: "u1" });
+    expect(chatCommandId("go", [lost], 1_500, "u1").replaces).toBeUndefined();
+    expect(chatCommandId("other", [lost], 0, "u1").replaces).toBeUndefined();
+    expect(chatCommandId("go", [{ ...lost, receipt: "written" }], 0, "u1").replaces).toBeUndefined();
+    expect(chatCommandId("go", [lost, entry({ id: "u2", text: "more", commandId: "m-00000002" })], 0, "u1").replaces).toBeUndefined();
   });
 
   it("a message that was not sent leaves the thread, the unanswered one it replaced comes back, an answered one stays", () => {

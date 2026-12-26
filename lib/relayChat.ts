@@ -26,7 +26,6 @@
 
 import {
   COMMAND_OUTCOMES,
-  STEER_RETRY_WINDOW_MS,
   base64ToBytes,
   mergeSessionEvents,
   sanitizeSessionEvents,
@@ -213,17 +212,27 @@ export interface LocalChatEntry {
 }
 
 /**
- * The id for a message. The same words right after a send without an answer are that message again: they keep its id, so
- * the computer does not do them twice, and take the place of the earlier bubble (`replaces`). Not after a Stop: that one may
- * have ended the first, and the words are meant anew. `again`: the id of the bubble whose words stand in the field, given
- * back because a repeat was not sent; they stay that message however long it takes.
+ * The id for a message. `again`: the id of the unanswered bubble whose words came back into the field. Sent from there they
+ * are that message again, however long it takes: they keep its id, so the computer does not do them twice, and take the
+ * place of that bubble (`replaces`). Not after a Stop: that one may have ended the first. The same words typed anew are a
+ * new message, also at once, as in the other chat (`trackedCommand`).
  */
-export function chatCommandId(text: string, sent: LocalChatEntry[], now = Date.now(), stoppedAt = 0, again?: string | null): { commandId: string; replaces?: string } {
+export function chatCommandId(text: string, sent: LocalChatEntry[], stoppedAt = 0, again?: string | null): { commandId: string; replaces?: string } {
   const last = sent.at(-1);
-  if (last?.commandId && last.text === text && last.unconfirmed && !last.receipt && last.at > stoppedAt && (last.id === again || now - last.at <= STEER_RETRY_WINDOW_MS))
+  if (last?.commandId && last.id === again && last.text === text && last.unconfirmed && !last.receipt && last.at > stoppedAt)
     return { commandId: last.commandId, replaces: last.id };
   return { commandId: trackedCommand({ type: "steer", message: text }, null, null).commandId };
 }
+
+/**
+ * A button of the company panel has no words that stay in a field. The same press soon after one without an answer is that
+ * one again, so that nothing is started twice by impatience.
+ */
+export function pressedAgain(sent: LocalChatEntry[], now: number): string | null {
+  const last = sent.at(-1);
+  return last && now - last.at <= PRESS_AGAIN_MS ? last.id : null;
+}
+const PRESS_AGAIN_MS = 60_000;
 
 /**
  * A message that did not go out after all leaves the thread. The unanswered one whose place it had taken (`replaced`) comes
