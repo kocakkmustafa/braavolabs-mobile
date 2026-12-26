@@ -164,13 +164,14 @@ const NOT_WAITING: ReadonlySet<string> = new Set([
   "wait for tool checkpoints and resume explicitly",
 ]);
 
-/** What a refused decision says whatever the flags: only a no is left, the run does not wait, or the program took it back. Null: see decideFailureKey. */
-export function refusalKey(e: unknown): "approvals.waiting.noRoom" | "approvals.waiting.unreadable" | "approvals.outside.onlyNo" | "approvals.err.notWaiting" | "approvals.err.takenBack" | null {
+/** What a refused decision says whatever the flags: only a no is left, the run does not wait, the program took it back, or this person has no seat. Null: see decideFailureKey. */
+export function refusalKey(e: unknown): "approvals.waiting.noRoom" | "approvals.waiting.unreadable" | "approvals.outside.onlyNo" | "approvals.err.notWaiting" | "approvals.err.takenBack" | "approvals.err.seat" | null {
   const budget = budgetKey(e);
   if (budget) return budget as "approvals.waiting.noRoom";
   if (onlyRefusable(e)) return "approvals.outside.onlyNo";
   if (decideFailureKind(e) === "taken_back") return "approvals.err.takenBack";
   const { status, message, code } = (e && typeof e === "object" ? e : {}) as { status?: unknown; message?: unknown; code?: unknown };
+  if (status === 403 && code === "SEAT_REQUIRED") return "approvals.err.seat"; // nothing was decided, the card stays
   // RUN_NOT_READY: the same for every sentence, also for a run that changed while the decision was written.
   return status === 409 && (code === "RUN_NOT_READY" || (typeof message === "string" && NOT_WAITING.has(message.trim().toLowerCase()))) ? "approvals.err.notWaiting" : null;
 }

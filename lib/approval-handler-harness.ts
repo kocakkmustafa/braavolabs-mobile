@@ -124,7 +124,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       // Build constant of BRA-241 (lib/decisionQueueConfig.ts): the test switches it per run with h.decisionQueueV2.
       if (name.endsWith("/decisionQueueConfig")) return { get ARTIFACT_PREVIEW() { return h.artifactPreview === true; }, get INBOX_OBSERVATIONS() { return h.observations === true; }, get DECISION_QUEUE_V2() { return h.decisionQueueV2 === true; } };
       // These are production decision modules, deliberately NOT mocked.
-      if (/\/(approvalDecision|approvalOpen|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|lockPending|pipelines|scheduleDisclosure|timeAgo|workspaceEmptyState|useDisclosureLink|exactText|outsideAsk|visibleText|draftPresentation)$/.test(name)) {
+      if (/\/(approvalDecision|approvalOpen|useApprovalDecision|useTabApprovalDecision|inboxModel|decisionQueue|lockPending|pipelines|scheduleDisclosure|timeAgo|workspaceEmptyState|useDisclosureLink|exactText|outsideAsk|controlWords|visibleText|draftPresentation)$/.test(name)) {
         const absolute = resolve(dirname(path), name + ".ts");
         if (!existsSync(absolute)) throw new Error("Missing production helper: " + absolute);
         const production = load(absolute);

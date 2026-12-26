@@ -44,6 +44,19 @@ describe("the details of an approval", () => {
     expect(exact(ApprovalDetailsBlock({ approval: escape }))).toHaveLength(4);
   });
 
+  it("a control: its whole target on every card, and once where the data is the same", () => {
+    const control = (targetId: string) => ({ type: "EXTERNAL_CONTROL", description: "PAUSE N8N · c1 · t1 · r1",
+      details: { dataTransfer: ["PAUSE → bağlantı c1, hedef t1"], dataTransferStructured: { kind: "external_control", connectionId: "c1", targetId } } });
+    for (const full of [false, true]) {
+      const same = ApprovalDetailsBlock({ approval: control("t1"), full });
+      expect(exact(same).filter(props => props.text === "c1 · t1")).toEqual([expect.objectContaining({ dir: "ltr", strict: true, line: true })]);
+      expect(says(same, "approvals.details.dataTransfer")).toBe(false);
+      const other = ApprovalDetailsBlock({ approval: control("t2"), full });
+      expect(exact(other).map(props => props.text)).toEqual(expect.arrayContaining(["c1 · t1", "c1 · t2"]));
+    }
+    expect(says(ApprovalDetailsBlock({ approval: { ...control("t1"), type: "SPEND" } }), "approvals.details.target")).toBe(false);
+  });
+
   it("says that a part is missing only where one is", () => {
     const many = { details: { permissions: Array.from({ length: 12 }, (_, i) => `p${i}`) } };
     expect(says(ApprovalDetailsBlock({ approval: many }), "approvals.details.cut")).toBe(true);
@@ -70,7 +83,7 @@ describe("what the server keeps to itself", () => {
   });
   it("the full card says so", () => {
     const block = (full: boolean) => all(ApprovalDetailsBlock({ approval: { details: details(["to"], 2) }, full }));
-    expect(block(true).find(n => n.props?.text === "to")!.props).toMatchObject({ dir: "ltr", line: true });
+    expect(block(true).findLast(n => n.props?.text === "to")!.props).toMatchObject({ dir: "ltr", line: true });
     for (const key of ["approvals.valuesHidden", "approvals.valuesUnnamed"]) {
       expect(says(block(true), key)).toBe(true);
       expect(says(block(false), key)).toBe(false);

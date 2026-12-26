@@ -38,7 +38,8 @@ import { ExactText } from "../../components/ExactText";
 import { OutsideAskBlock } from "../../components/OutsideAskBlock";
 import { isOutside, jobName, outsideQuestion, takenBack } from "../../lib/outsideAsk";
 import { ScrollBox } from "../../components/ScrollBox";
-import { asText, named } from "../../lib/exactText";
+import { asText } from "../../lib/exactText";
+import { askedAbout, controlTitle } from "../../lib/controlWords";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
 import { ArtifactPreview } from "../../components/ArtifactPreview";
 import { ARTIFACT_PREVIEW, DECISION_QUEUE_V2, INBOX_OBSERVATIONS } from "../../lib/decisionQueueConfig";
@@ -383,7 +384,7 @@ export default function ApprovalsScreen() {
   const decide = (id: string, decision: "APPROVED" | "REJECTED") => {
     // The dialog names what it asks about: the card can be out of sight behind it.
     const row = allPending.find((row) => row.id === id);
-    const what = named(asText(row?.description) || t("approvals.reasonFallback"));
+    const what = askedAbout(row, t("approvals.reasonFallback"), t);
     Alert.alert(
       decision === "APPROVED" ? t("approvals.approveTitle") : t("approvals.rejectTitle"),
       row && isOutside(row) ? outsideQuestion(row, decision, t)
@@ -776,7 +777,7 @@ function ApprovalCard({
   }
   // Pick a contextual icon by reason keyword.
   const outside = isOutside(approval);
-  const reason = outside ? t("approvals.outside.title") : asText(approval.description) || t("approvals.reasonFallback");
+  const reason = outside ? t("approvals.outside.title") : controlTitle(approval, t) ?? (asText(approval.description) || t("approvals.reasonFallback"));
   const icon =
     /email|mail/i.test(reason)
       ? "mail"
