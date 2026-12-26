@@ -1109,6 +1109,7 @@ const ptBR: Record<string, string> = {
   "companion.receipt.refused_not_steerable": "Não entregue: o trabalho em andamento não aceita mensagens. Aguarde até terminar e envie de novo.",
   "companion.receipt.refused_program": "Não entregue: o programa no computador respondeu com um erro. Verifique a sessão no computador.",
   "companion.receipt.refused_expired": "Não entregue: não foi possível contatar seu computador por 10 minutos e a mensagem expirou. Envie de novo se ainda precisar.",
+  "companion.receipt.refused_not_taken": "Não entregue: o computador não conseguiu receber a mensagem, por isso ela não foi executada. Verifique o computador e envie de novo.",
   "companion.receipt.write_failed": "Não foi possível confirmar a entrega. O programa pode ter recebido. Verifique a sessão no computador antes de enviar de novo.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Converse com seu computador",

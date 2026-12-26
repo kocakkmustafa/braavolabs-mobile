@@ -1109,6 +1109,7 @@ const messages: Record<string, string> = {
   "companion.receipt.refused_not_steerable": "Nie dostarczono: trwająca praca nie przyjmuje wiadomości. Poczekaj, aż się zakończy, i wyślij ponownie.",
   "companion.receipt.refused_program": "Nie dostarczono: program na komputerze odpowiedział błędem. Sprawdź sesję na komputerze.",
   "companion.receipt.refused_expired": "Nie dostarczono: przez 10 minut nie było połączenia z komputerem i wiadomość wygasła. Wyślij ją ponownie, jeśli nadal jest potrzebna.",
+  "companion.receipt.refused_not_taken": "Nie dostarczono: komputer nie mógł przyjąć wiadomości, więc nie została wykonana. Sprawdź komputer, a potem wyślij ją ponownie.",
   "companion.receipt.write_failed": "Nie udało się potwierdzić dostarczenia. Program mógł to otrzymać. Sprawdź sesję na komputerze, zanim wyślesz ponownie.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Czat z Twoim komputerem",
