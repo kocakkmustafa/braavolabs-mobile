@@ -10,6 +10,7 @@ import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
 import {
   api,
+  ApiError,
   isCanonicalPaidPlan,
   type ActivityLog,
   type Approval,
@@ -65,7 +66,7 @@ import {
 } from "../../lib/decisionQueue";
 import { boundPendingCount, listCut } from "../../lib/lockPending";
 import { LockStatusControl } from "../../components/LockStatusControl";
-import type { LockSample } from "../../lib/lockStatus";
+import type { LockSample, LockUnanswered } from "../../lib/lockStatus";
 import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
 
 // ─── KPI tile (2-col grid) ─────────────────────────────────────────────
@@ -653,7 +654,7 @@ export default function DashboardScreen() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const approvalSeq = useRef(0);
   // undefined: put away with the screen in the background, not refused by a read.
-  const [lockSample, setLockSample] = useState<(LockSample & { generation: number }) | null | undefined>(null);
+  const [lockSample, setLockSample] = useState<((LockSample | LockUnanswered) & { generation: number }) | null | undefined>(null);
 
   // Approve/Deny spend money (or halt a pipeline), so confirm first —
   // the same guard the Approvals tab uses. A single mis-tap on the
@@ -699,15 +700,18 @@ export default function DashboardScreen() {
     const started = Date.now();
     // Access can be revoked while an unrelated dashboard request is pending.
     // Invalidate before the aggregate await, even on an aborted poll.
-    const invalidateLockSample = () => {
+    // A connection that broke (status 0) is no refusal: LockStatusControl tells them apart.
+    let unanswered = false, refused = false;
+    const invalidateLockSample = (error: unknown) => {
+      if (error instanceof ApiError && error.status === 0) unanswered = true; else refused = true;
       if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration) {
-        setLockSample(null);
+        setLockSample(refused ? null : { generation: sessionGeneration, unanswered: true });
       }
     };
     const bound: { rows: Approval[] | null; cut: boolean } = { rows: null, cut: false };
     const results = await Promise.all([
-      api.health(token).catch(() => {
-        invalidateLockSample();
+      api.health(token).catch((error: unknown) => {
+        invalidateLockSample(error);
         return null;
       }),
       api.usage(token).catch(() => null),
@@ -732,7 +736,7 @@ export default function DashboardScreen() {
           return true;
         })
         .catch((error: unknown) => {
-          invalidateLockSample();
+          invalidateLockSample(error);
           if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration && approvalAccessDenied(error)) {
             runLinks.current = [];
             setRunPage(null);
@@ -752,7 +756,7 @@ export default function DashboardScreen() {
           return true;
         })
         .catch((error: unknown) => {
-          invalidateLockSample();
+          invalidateLockSample(error);
           if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration) {
             reconcile([]);
             setApprovalStale(true);
@@ -765,10 +769,10 @@ export default function DashboardScreen() {
     const [metrics, consumption, costs, rows, activity, profile, runsOK, approvalsOK] = results;
     if (!signal?.aborted) {
       // Lock-screen pending is bound to the authenticated pending list (MOB-11).
-      const pending = metrics && bound.rows ? boundPendingCount(metrics.pendingApprovals, bound.rows, Date.now(), bound.cut) : null;
-      setLockSample(metrics && runsOK && approvalsOK && pending !== null ? {
+      const pending = approvalsOK ? boundPendingCount(metrics ? metrics.pendingApprovals : 0, bound.rows, Date.now(), bound.cut) : null;
+      setLockSample(metrics && runsOK && pending !== null ? {
         generation: sessionGeneration, active: metrics.activeRuns, pending, started,
-      } : null);
+      } : unanswered && !refused && (!approvalsOK || pending !== null) ? { generation: sessionGeneration, unanswered: true } : null);
     }
     if (metrics) setHealth(metrics);
     if (consumption) setUsage(consumption);

@@ -3,6 +3,8 @@ export const LOCK_STATUS = process.env.EXPO_PUBLIC_LOCK_STATUS === "1" && proces
 export const SHORTCUT_STATUS = false;
 
 export type LockSample = { active: number; pending: number; started: number };
+/** A read without an answer (the connection broke or took too long), not one that was refused. A new object each time. */
+export type LockUnanswered = { unanswered: true };
 export type LockBridge = {
   publishChecked(active: number, pending: number, activeLabel: string, pendingLabel: string, start: boolean, result: (ok: boolean) => void): void;
   beginRefreshV1?(result: (ticket: string | null) => void): void;
@@ -120,11 +122,13 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
       started = false;
       return true;
     },
-    update(sample: LockSample | null, now: number, runs: string, approvals: string) {
+    update(sample: LockSample | LockUnanswered | null, now: number, runs: string, approvals: string) {
       if (enabledAt === null) return false;
-      // Numbers that come while the app is leaving are not shown; the read in the background brings newer ones.
+      // Numbers that come while the app is leaving are not shown; the read in the background brings newer ones. A read that
+      // got no answer then says nothing about them either: the next one decides, and 45 seconds after they were sent the
+      // display itself turns them into a dash, so they never stand there as current. A refused or unusable read ends it.
       if (sample && started && !current() && leaving()) return true;
-      if (!sample || !current()) return stop();
+      if (!sample || "unanswered" in sample || !current()) return stop();
       const { active, pending, started: at } = sample;
       if (at < enabledAt) return true; // An in-flight fetch predates opt-in.
       if (!Number.isSafeInteger(at) || at > now || now - at > 15_000 ||
