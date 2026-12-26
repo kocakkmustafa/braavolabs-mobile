@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPalette } from "./palette";
 import { barPercentages, validSeries } from "./chartPresentation";
 import { currency, percent, compactNumber } from "./format";
+import { planTabRow, tabTextWidth, TAB_GAP, TAB_LETTER_SPACING } from "./tabRow";
 
 // Execute actual component bodies/closures with controlled hooks/native nodes.
 // This is not RN mounting, OS accessibility or pixel/keyboard/device acceptance.
@@ -34,7 +35,7 @@ function fixture(file: string, name: string, mode: "light" | "dark" = "light", r
     useWindowDimensions: () => ({ fontScale: 3.5 }), Platform: { OS: "ios" }, I18nManager: { isRTL: false },
     Animated: { Value, timing },
     Haptics: { selectionAsync: vi.fn(async () => {}), impactAsync: vi.fn(async () => {}), ImpactFeedbackStyle: { Light: "light" } },
-    compactNumber, barPercentages, validSeries,
+    compactNumber, barPercentages, validSeries, planTabRow, TAB_GAP, TAB_LETTER_SPACING,
   };
   if (name === "AIConsentSheet") Object.assign(context, { useConsentDecision: () => false, useDisclosureLink: () => ({ openPrivacy: vi.fn() }), AI_PROVIDERS: "Named providers", useAppStore: Object.assign((select: any) => select({ token: "synthetic", sessionGeneration: 0, consentSheetVisible: true }), { subscribe: vi.fn() }), getAuthSessionSnapshot: () => ({ token: "synthetic" }), isAuthSessionCurrent: () => true });
   if (name === "ReportOutputBody") Object.assign(context, { REASON_KEYS: ["harmful", "inaccurate", "spam", "other"], useAppStore: (select: any) => select({ token: "synthetic" }) });
@@ -151,16 +152,18 @@ for (const mode of ["light", "dark"] as const) {
 }
 
 it.each([
-  ["Needs approval", 1, 390, 96, "uppercase"], ["Freigabe nötig", 1, 390, 96, "uppercase"], ["بانتظار الموافقة", 1, 390, 96, "uppercase"],
-  ["Needs approval", 3.1, 390, 244, "uppercase"], ["Freigabe nötig", 2, 360, 164, "uppercase"], ["بانتظار الموافقة", 3.1, 390, 244, "uppercase"],
-  ["Czeka na zatwierdzenie", 3.1, 390, 350, "none"],
-])("tab names break between words: %s at %s on %s points", (label, fontScale, width, minWidth, textTransform) => {
+  ["Needs approval", 1, 390], ["Freigabe nötig", 1, 390], ["بانتظار الموافقة", 1, 390],
+  ["Needs approval", 3.1, 390], ["Freigabe nötig", 2, 360], ["بانتظار الموافقة", 3.1, 390],
+  ["Czeka na zatwierdzenie", 3.1, 390],
+])("tab names break between words: %s at %s on %s points", (label, fontScale, width) => {
   const f = fixture("SegmentedTabs", "SegmentedTabs");
   f.context.useWindowDimensions = () => ({ fontScale, width });
   const tree = f.render({ options: [{ label: "Ok", value: "one" }, { label, value: "two", count: 3 }], value: "one", onChange: vi.fn() });
-  const tabs = nodes(tree).filter(n => n.type === "Pressable");
-  expect(tabs.map(n => n.props.style.minWidth)).toEqual([minWidth, minWidth]);
-  expect(nodes(tabs[1]!).find(n => n.type === "Text")!.props.style.textTransform).toBe(textTransform);
+  const tab = nodes(tree).filter(n => n.type === "Pressable")[1]!;
+  const name = nodes(tab).find(n => n.type === "Text")!.props.style;
+  const longest = Math.max(...label.split(" ").map(word => tabTextWidth(word, name.textTransform === "uppercase", name.fontSize)));
+  expect(tab.props.style.minWidth).toBeGreaterThanOrEqual(longest * fontScale);
+  expect(tab.props.style.minWidth).toBeLessThanOrEqual(width - 40);
 });
 
 it.each([true, false])("toggle respects reduced-motion=%s and has a 48-point hit box", reduced => {

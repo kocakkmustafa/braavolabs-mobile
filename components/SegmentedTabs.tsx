@@ -1,5 +1,6 @@
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import * as Haptics from "expo-haptics";
+import { planTabRow, TAB_GAP, TAB_LETTER_SPACING } from "../lib/tabRow";
 import { useTheme } from "../lib/useTheme";
 
 interface Option<T extends string> {
@@ -24,47 +25,43 @@ export function SegmentedTabs<T extends string>({
 }: SegmentedTabsProps<T>) {
   const { colors } = useTheme();
   const { fontScale, width } = useWindowDimensions();
-  // A tab is at least as wide as the longest word of all of them, so a name breaks between words and never inside one.
-  // Larger text puts fewer tabs beside each other, down to one below the other. 20: the sides of a tab. 40: of the row.
-  const longest = Math.max(0, ...options.flatMap(opt => opt.label.split(/\s+/).map(word => word.length)));
-  const row = width - 40;
-  const wanted = Math.ceil(longest * 9 * fontScale) + 20;
-  const small = wanted > row; // Capitals are wider: without them a long word still has room alone in the row.
+  // All tabs on one line; large text has a planned second form. 40: the sides of the row, outside and inside.
+  const plan = planTabRow(options, width - 40, fontScale);
   return (
     <View
       style={{
         flexDirection: "row",
-        flexWrap: "wrap",
+        flexWrap: plan.columns ? "wrap" : "nowrap",
         padding: 4,
-        gap: 4,
+        gap: TAB_GAP,
         backgroundColor: colors.selected,
         borderRadius: 14,
         marginHorizontal: 16,
         marginBottom: 16,
       }}
     >
-      {options.map((opt) => {
+      {options.map((opt, index) => {
         const active = value === opt.value;
         const inner = (
           <View
             style={{
-              flexDirection: "row",
-              flexWrap: "wrap",
+              flexDirection: plan.beside ? "row" : "column",
+              flexGrow: 1,
               minHeight: 48,
               alignItems: "center",
               justifyContent: "center",
               gap: 6,
               paddingVertical: 8,
-              paddingHorizontal: 10,
+              paddingHorizontal: plan.side,
             }}
           >
             <Text
               style={{
-                fontSize: 12,
+                fontSize: plan.fontSize,
                 fontWeight: "600",
                 fontFamily: "Inter_600SemiBold",
-                letterSpacing: small ? 0 : 0.4,
-                textTransform: small ? "none" : "uppercase",
+                letterSpacing: plan.caps ? TAB_LETTER_SPACING : 0,
+                textTransform: plan.caps ? "uppercase" : "none",
                 color: active ? colors.onPrimary : colors.textSecondary,
                 flexShrink: 1,
                 textAlign: "center",
@@ -110,19 +107,16 @@ export function SegmentedTabs<T extends string>({
               onChange(opt.value);
             }}
             style={{
-              flex: 1,
-              minWidth: Math.min(Math.max(96, wanted), row),
+              flexGrow: 1,
+              flexShrink: 1,
+              flexBasis: plan.tabs[index]!.basis,
+              minWidth: plan.tabs[index]!.minWidth,
               borderRadius: 10,
               overflow: "hidden",
+              backgroundColor: active ? colors.buttonPrimary : "transparent",
             }}
           >
-            {active ? (
-              <View style={{ backgroundColor: colors.buttonPrimary }}>
-                {inner}
-              </View>
-            ) : (
-              inner
-            )}
+            {inner}
           </Pressable>
         );
       })}
