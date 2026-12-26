@@ -33,7 +33,7 @@ vi.mock("./useAuthGuard", () => ({ useAuthGuard: () => ({ hydrated: true, token:
 vi.mock("./useReducedMotion", () => ({ useReducedMotion: () => true }));
 vi.mock("../components/DrawerHost", () => ({ DrawerHost: ({ children }: any) => children }));
 vi.mock("../components/NowSheet", () => ({ NowButton: () => null }));
-vi.mock("../components/ValarChat", () => ({ ValarHeader: () => null, ValarStatusLine: () => null, ValarEmpty: () => null }));
+vi.mock("../components/ValarChat", () => ({ ValarHeader: () => null, ValarStatusLine: "StatusLine", ValarEmpty: () => null }));
 vi.mock("../components/ReportOutput", () => ({ ReportOutputRow: () => null }));
 vi.mock("../components/VoiceControls", () => ({ MicButton: () => null, SpeakButton: () => null }));
 vi.mock("../components/Icon", () => ({ Icon: () => null }));
