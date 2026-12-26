@@ -122,6 +122,15 @@ const detailList = (v: unknown, full: boolean): { items: string[] | null; cut: b
     : { items, cut: read.length < v.length || items.length < read.length || items.some((s, i) => s !== read[i]) };
 };
 
+/** What is transferred, from the fields beside the server's sentence. Undefined for an older server and for another kind. */
+function structuredData(s: unknown): unknown {
+  if (!isObj(s)) return undefined;
+  const pair = (a: unknown, b: unknown, between: string) => typeof a === "string" && a ? [typeof b === "string" && b ? a + between + b : a] : undefined;
+  return s.kind === "input_fields" ? s.fields
+    : s.kind === "external_control" ? pair(s.connectionId, s.targetId, " · ")
+    : s.kind === "handoff" ? pair(s.provider, s.model, " / ") : undefined;
+}
+
 /**
  * Eski sunucu (alan yok), bozuk gövde ya da bilinmeyen değer → ilgili alan null ("Bilinmiyor").
  * Asla fırlatmaz: `details` opsiyoneldir, eksikliği ekranı bozmaz. `reversible` yalnız boolean.
@@ -130,7 +139,10 @@ const detailList = (v: unknown, full: boolean): { items: string[] | null; cut: b
 export function normalizeApprovalDetails(raw: unknown, full = false): ApprovalDetails {
   if (!isObj(raw)) return { risk: null, permissions: null, dataTransfer: null, reversible: null };
   const risk = raw.risk === "low" || raw.risk === "medium" || raw.risk === "high" ? raw.risk : null;
-  const permissions = detailList(raw.permissions, full), dataTransfer = detailList(raw.dataTransfer, full);
+  const permissions = detailList(raw.permissions, full);
+  // The server's sentence has words of one language: the fields behind it say the same to everybody.
+  const own = detailList(structuredData(raw.dataTransferStructured), full);
+  const dataTransfer = own.items ? own : detailList(raw.dataTransfer, full);
   return {
     risk,
     permissions: permissions.items,

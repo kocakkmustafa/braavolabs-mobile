@@ -14,7 +14,7 @@ type Say = (key: string, vars?: Record<string, string | number>) => string;
 const WORDS_CHARS = 10_000;
 
 /** Platform names are not translated. */
-const PLATFORMS = new Map([["N8N", "n8n"], ["MAKE", "Make"], ["ZAPIER", "Zapier"], ["GENERIC", "REST"]]);
+export const PLATFORMS: ReadonlyMap<string, string> = new Map([["N8N", "n8n"], ["MAKE", "Make"], ["ZAPIER", "Zapier"], ["GENERIC", "REST"]]);
 
 export const isOutside = (a: Row | null | undefined): boolean => a?.type === OUTSIDE_ASK;
 

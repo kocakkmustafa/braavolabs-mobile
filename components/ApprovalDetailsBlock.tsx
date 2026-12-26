@@ -1,5 +1,6 @@
 import { Text, View, useWindowDimensions } from "react-native";
 import type { Approval } from "../lib/api";
+import { externalControl } from "../lib/controlWords";
 import { spokenText, type ExactOptions } from "../lib/exactText";
 import { useT } from "../lib/i18n";
 import { escapeTexts, hiddenFields, normalizeApprovalDetails } from "../lib/inboxModel";
@@ -11,11 +12,13 @@ interface Row { label: string; value: string; unknown?: boolean; dir?: "ltr"; op
 /** Onay ayrıntıları: dört satır; eksik/bilinmeyen değer "Bilinmiyor" (asla boş ya da uydurma).
  * `full`: the card on which the whole approval is read. Nothing is shortened there, and a sandbox escape shows its whole
  * target and the agent's words. Wherever something is left out, the block says so. */
-export function ApprovalDetailsBlock({ approval, full = false }: { approval: Pick<Approval, "details" | "additionalText" | "artifact">; full?: boolean }) {
+export function ApprovalDetailsBlock({ approval, full = false }: { approval: Pick<Approval, "details" | "additionalText" | "artifact"> & Partial<Pick<Approval, "type" | "description">>; full?: boolean }) {
   const { colors } = useTheme();
   const t = useT();
   const d = normalizeApprovalDetails(approval.details, full);
-  const { target, agentText } = full ? escapeTexts(approval) : { target: null, agentText: null };
+  const escape = full ? escapeTexts(approval) : { target: null, agentText: null };
+  const control = externalControl(approval)?.target; // the title above names the action alone
+  const target = control ?? escape.target, { agentText } = escape;
   const hidden = full ? hiddenFields(approval) : null;
   // Büyük yazı ölçeğinde etiket ve değer alt alta (etiket kelime ortasından kırılmasın).
   const stacked = useWindowDimensions().fontScale > 1.3;
@@ -24,7 +27,7 @@ export function ApprovalDetailsBlock({ approval, full = false }: { approval: Pic
   const rows: Row[] = [
     row("approvals.details.risk", d.risk && t(`approvals.details.risk.${d.risk}`)),
     row("approvals.details.permissions", d.permissions?.join(", ")),
-    row("approvals.details.dataTransfer", d.dataTransfer?.join(", ")),
+    ...(control && d.dataTransfer?.join() === control ? [] : [row("approvals.details.dataTransfer", d.dataTransfer?.join(", "))]),
     row("approvals.details.reversible", d.reversible === null ? null : d.reversible ? t("approvals.details.yes") : t("approvals.details.no")),
     ...(target ? [{ ...row("approvals.details.target", target), dir: "ltr" as const, options: { line: true, strict: true } }] : []),
     ...(agentText ? [{ ...row("approvals.details.agentText", agentText), options: {} }] : []),
