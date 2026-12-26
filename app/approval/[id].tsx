@@ -12,7 +12,7 @@ import { phoneControlCopy, type PhoneControl } from "../../lib/phoneControl";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { externalControlView } from "../../lib/externalAutomation";
 import { externalCopy } from "../../lib/externalAutomationCopy";
-import { decisionKey, useDecision } from "../../lib/externalDecisionState";
+import { decisionKey, readDecision, useDecision } from "../../lib/externalDecisionState";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
 import { APPROVAL_PUSH_DETAIL, matchesApprovalTap, validTarget } from "../../lib/approvalTarget";
@@ -337,7 +337,9 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       void readRecipientTarget(id, owner, api, phone, current).then(row => {
         if (!current()) return;
         // The server proves a signed review only, and a site question has its sign and its no on the list: there the person can finish.
-        if ((!row || row.siteQuestion) && !decisions.settled.has(id)) {
+        // A control that was answered here stays, and says below what became of it.
+        const answered = ["sending", "checking", "done"].includes(readDecision(decisionKey(owner.generation, id)).k);
+        if ((!row || row.siteQuestion) && !answered && !decisions.settled.has(id)) {
           router.replace("/(tabs)/approvals");
           return;
         }

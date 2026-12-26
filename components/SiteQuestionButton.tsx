@@ -8,7 +8,6 @@ import { bindApprovalTap } from "../lib/approvalTarget";
 import { externalCopy } from "../lib/externalAutomationCopy";
 import { askPhoneSite, canSignSite, siteOnlyNo } from "../lib/phoneSite";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
-import { telegramCopy } from "../lib/telegramCopy";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 
@@ -31,7 +30,7 @@ export function SiteQuestionButton({ card }: { card: Approval }) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   // The card says why (`useOnlyNo`); the password and the pairing are both in Settings.
   if (siteOnlyNo(card, phone, getAuthSessionSnapshot()) === "phone_password") return (
-    <Button variant="primary" icon="key" fullWidth onPress={() => router.push("/settings")}>{telegramCopy("password")}</Button>
+    <Button variant="primary" icon="key" fullWidth onPress={() => router.push("/settings")}>{t("orderedReviews.openSettings")}</Button>
   );
   if (!canSignSite(card, phone, getAuthSessionSnapshot())) return null;
 

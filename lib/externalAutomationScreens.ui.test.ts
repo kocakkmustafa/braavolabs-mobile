@@ -29,7 +29,7 @@ vi.mock("./approvalTarget", async original => ({ ...await original<typeof import
 vi.mock("./approvalPhone", async original => ({ ...await original<typeof import("./approvalPhone")>(), PHONE_APPROVAL_SESSIONS: true }));
 vi.mock("./trustedDevices", async original => ({ ...await original<typeof import("./trustedDevices")>(), TRUSTED_DEVICES: true }));
 vi.mock("./pairingIntake", async original => ({ ...await original<typeof import("./pairingIntake")>(), PAIRING_INTAKE: true }));
-vi.mock("./approvalRecipient", async original => ({ ...await original<typeof import("./approvalRecipient")>(), phoneMatches: () => true, readRecipientTarget: async () => ui.row }));
+vi.mock("./approvalRecipient", async original => ({ ...await original<typeof import("./approvalRecipient")>(), phoneMatches: () => true, readRecipientTarget: async () => ui.row?.status === "PENDING" ? ui.row : null }));
 vi.mock("../components/ApprovalPhone", () => ({ useApprovalPhone: () => ui.phone }));
 vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, selectionAsync: async () => {}, notificationAsync: async () => {},
   ImpactFeedbackStyle: { Light: "light", Medium: "medium" }, NotificationFeedbackType: { Success: "success", Error: "error" } }));
@@ -63,7 +63,6 @@ import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
 import { resolveNotificationRoute } from "./notifications";
 import { mountScreen, type Drawn } from "./screenMount";
 import { getAuthSessionSnapshot, useAppStore } from "./store";
-import { telegramCopy } from "./telegramCopy";
 
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
 const review = (action: string) => ({ action, approvalId: "ap-1", runId: "run-1", userId: "A", connectionId: "cn-1", targetId: "flow-9", revision: "a".repeat(64) });
@@ -244,7 +243,7 @@ describe("a site question that waits (OTO-02)", () => {
       expect(sees(t("approvals.waiting.phone_password"))).toBe(true);
       expect(sees(t("approvals.waiting.other_device"))).toBe(false);
       expect(page()).toContain(t(deny));
-      await tap(telegramCopy("password"));
+      await tap(t("orderedReviews.openSettings"));
       expect(ui.pushed).toEqual(["/settings"]);
       expect(posts).toEqual([]);
     });
@@ -254,7 +253,7 @@ describe("a site question that waits (OTO-02)", () => {
       row = site(more);
       await open(DashboardScreen as any);
       expect(sees(t("approvals.waiting.phone_password"))).toBe(false);
-      expect(page()).not.toContain(telegramCopy("password"));
+      expect(page()).not.toContain(t("orderedReviews.openSettings"));
       screen.unmount();
     }
   });
