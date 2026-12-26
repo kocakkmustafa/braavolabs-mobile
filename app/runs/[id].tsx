@@ -954,6 +954,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
             onPress={confirmStop}
             variant="danger"
             icon="stop"
+            ownRow
             loading={stopBusy}
             style={{ marginBottom: 12 }}
           >

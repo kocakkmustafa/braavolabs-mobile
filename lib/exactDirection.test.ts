@@ -11,11 +11,11 @@ import { reordered } from "./visibleText";
 // KOD-02, look of 2026-12-24: Android in Arabic drew "}" for a line that is only "{". Android ignores writingDirection and
 // takes a line's direction from its first strong sign; a line without one follows the layout and its brackets are mirrored.
 
-const os = vi.hoisted(() => ({ now: "android", rtl: true, scale: 1 }));
+const os = vi.hoisted(() => ({ now: "android", rtl: true, scale: 1, width: 390 }));
 vi.mock("react-native", () => ({
   Text: "Text", View: "View", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator",
   Platform: { get OS() { return os.now; } }, I18nManager: { get isRTL() { return os.rtl; } },
-  useWindowDimensions: () => ({ fontScale: os.scale }),
+  useWindowDimensions: () => ({ fontScale: os.scale, width: os.width }),
 }));
 vi.mock("expo-haptics", () => ({}));
 vi.mock("./i18n", () => ({ getLocale: () => "ar", useT: () => (key: string) => key }));
@@ -253,6 +253,20 @@ describe("a button label", () => {
       expect(find(Button({ children: "Genehmigen", icon: "check" }), "View")[0]!.props.style).toMatchObject({ flexDirection: "column", alignItems: "center" });
       expect(find(Button({ children: "Genehmigen" }), "View")[0]!.props.style).toMatchObject({ flexDirection: "row" });
     } finally { os.scale = 1; }
+  });
+});
+
+describe("a button with a row of its own", () => {
+  const row = (children: string, scale: number, width = 390) => {
+    os.scale = scale; os.width = width;
+    try { return find(Button({ children, icon: "stop", ownRow: true }), "View")[0]!.props.style; } finally { os.scale = 1; os.width = 390; }
+  };
+  it.each([["Stop run", 3.1], ["إيقاف التشغيل", 2], ["停止运行", 3.1], ["Stop run", 1]])("%s at %s: the icon stands beside a label that fits", (label, scale) => {
+    expect(row(label, scale)).toMatchObject({ flexDirection: "row" });
+    expect(row(label, scale)).not.toHaveProperty("flexWrap");
+  });
+  it.each([["Ausführung stoppen", 3.1, 390], ["Stop run", 3.1, 320]])("%s at %s on %s points: a label that may not fit keeps the whole width under it", (label, scale, width) => {
+    expect(row(label, scale, width)).toMatchObject({ flexDirection: "column" });
   });
 });
 

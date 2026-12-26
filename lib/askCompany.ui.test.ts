@@ -33,7 +33,7 @@ vi.mock("./useAuthGuard", () => ({ useAuthGuard: () => ({ hydrated: true, token:
 vi.mock("./useReducedMotion", () => ({ useReducedMotion: () => true }));
 vi.mock("../components/DrawerHost", () => ({ DrawerHost: ({ children }: any) => children }));
 vi.mock("../components/NowSheet", () => ({ NowButton: () => null }));
-vi.mock("../components/ValarChat", () => ({ ValarHeader: () => null, ValarStatusLine: () => null, ValarEmpty: () => null }));
+vi.mock("../components/ValarChat", () => ({ ValarHeader: () => null, ValarStatusLine: "StatusLine", ValarEmpty: () => null }));
 vi.mock("../components/ReportOutput", () => ({ ReportOutputRow: () => null }));
 vi.mock("../components/VoiceControls", () => ({ MicButton: () => null, SpeakButton: () => null }));
 vi.mock("../components/Icon", () => ({ Icon: () => null }));
@@ -128,6 +128,9 @@ describe("Ask for one company", () => {
     await ask("expensive");
     expect(screen.texts()).toContain(t("askCompany.limitReached", { company: "Acme" }));
     expect(input().props.value).toBe("expensive");
+    // Only the sentence about the limit: no "Something went wrong" above it.
+    const said = screen.all().flatMap(n => [n.props.label, n.props.accessibilityLabel, ...n.children]);
+    expect([said.includes(t("common.error")), said.includes(t("askCompany.limitReached", { company: "Acme" }))]).toEqual([false, true]);
     screen.press(t("launch.raiseAction"));
     expect(ui.push).toHaveBeenCalledWith("/companies/co-1");
     // The note was about that question: back from the company screen it does not claim the limit still stands.
