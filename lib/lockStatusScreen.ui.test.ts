@@ -38,6 +38,7 @@ vi.mock("./useReducedMotion", () => ({ useReducedMotion: () => true }));
 vi.mock("./safeOpenUrl", () => ({ openExternalUrl: async () => {} }));
 vi.mock("./lockStatus", async original => ({ ...await original<typeof import("./lockStatus")>(), get LOCK_STATUS() { return ui.on; } }));
 // The phone key of the external control card (OTO-02): no paired phone here.
+vi.mock("expo-crypto", () => ({}));
 vi.mock("../components/ApprovalPhone", () => ({ useApprovalPhone: () => null }));
 vi.mock("../components/NativeAnimated", () => ({ AnimatedView: "AnimatedView" }));
 vi.mock("../components/MeshBackground", () => ({ MeshBackground: () => null }));

@@ -147,7 +147,7 @@ describe("OTO-02: words and times", () => {
     
     const closed = ["run_over", "workspace_gone", "connection_gone", "step_gone", "takeover_gone"];
     const keys = [
-      ...[...closed, "plan_changed", "connection_changed", "asks_off", "not_yours", "other_device", "x"].map(blockedKey),
+      ...[...closed, "plan_changed", "connection_changed", "asks_off", "not_yours", "other_device", "phone_password", "x"].map(blockedKey),
       ...[...closed, "program_deadline", "x"].map((gone) => goneKey({ gone })!),
       ...["since", "programUntil", "changed", "openAgain", "noRoom", "unreadable"].map((k) => W + k),
     ];
