@@ -1055,6 +1055,8 @@ const ja: Record<string, string> = {
   "approvals.waiting.connection_changed": "依頼の後に接続またはその権限が変わりました。今は「いいえ」だけ選べます。",
   "approvals.waiting.asks_off": "外部プログラムからのリクエストはオフになっています。今は「いいえ」だけ選べます。",
   "approvals.waiting.not_yours": "「はい」と答えられるのは依頼された本人だけです。「いいえ」は選べます。",
+  "approvals.waiting.other_device": "許可できるのは、質問が表示されたコンピューターまたはスマートフォンだけです。「いいえ」はいつでも選べます。",
+  "approvals.waiting.site_not_now": "今は開けません。質問したコンピューターの電源が入っていて、質問が開いている必要があります。質問は待ち続けます。",
   "approvals.waiting.onlyNo": "今は「いいえ」だけ選べます。",
   "approvals.waiting.reminder": "毎日のリマインダー",
   "approvals.waiting.reminderDesc": "決定待ちのものがある間、1日1回、お使いの地域の時刻で9:00から18:00の間に音なしで通知します。",

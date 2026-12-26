@@ -1052,6 +1052,8 @@ const messages: Record<string, string> = {
   "approvals.waiting.connection_changed": "질문한 뒤 연결 또는 권한이 바뀌었습니다. 지금은 거부만 할 수 있습니다.",
   "approvals.waiting.asks_off": "외부 프로그램의 요청이 꺼져 있습니다. 지금은 거부만 할 수 있습니다.",
   "approvals.waiting.not_yours": "질문을 받은 사람만 승인할 수 있습니다. 거부는 할 수 있습니다.",
+  "approvals.waiting.other_device": "질문이 표시된 컴퓨터나 휴대폰에서만 허용할 수 있습니다. 거부는 언제든지 할 수 있습니다.",
+  "approvals.waiting.site_not_now": "지금은 열 수 없습니다. 질문한 컴퓨터가 켜져 있고 질문이 열려 있어야 합니다. 질문은 계속 기다립니다.",
   "approvals.waiting.onlyNo": "지금은 거부만 할 수 있습니다.",
   "approvals.waiting.reminder": "매일 알림",
   "approvals.waiting.reminderDesc": "결정을 기다리는 항목이 있는 동안 하루에 한 번, 현지 시각 9:00에서 18:00 사이에 소리 없이 알려 드립니다.",
