@@ -33,10 +33,12 @@ function Control({ generation, sample, refresh, bridge, destination }: Props & {
   const [visit, setVisit] = useState(0);
   const epoch = useRef(0);
   useLayoutEffect(() => {
-    const instance = createLockFeed(bridge, () => {
+    const here = () => {
       const owner = getAuthSessionSnapshot();
-      return !!owner.token && owner.generation === generation && navigation.isFocused() && AppState.currentState === "active";
-    }, setState, destination);
+      return !!owner.token && owner.generation === generation && navigation.isFocused();
+    };
+    const instance = createLockFeed(bridge, () => here() && AppState.currentState === "active", setState, destination,
+      () => destination === "lock" && here() && AppState.currentState !== "active");
     feed.current = instance;
     instance.stop();
     const off = navigation.addListener("blur", () => {
