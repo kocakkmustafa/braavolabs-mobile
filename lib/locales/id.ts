@@ -1108,6 +1108,7 @@ const messages: Record<string, string> = {
   "companion.receipt.refused_not_steerable": "Tidak tersampaikan: pekerjaan yang sedang berjalan tidak menerima pesan. Tunggu sampai selesai, lalu kirim lagi.",
   "companion.receipt.refused_program": "Tidak tersampaikan: program di komputer menjawab dengan kesalahan. Periksa sesi di komputer Anda.",
   "companion.receipt.refused_expired": "Tidak tersampaikan: komputer Anda tidak dapat dihubungi selama 10 menit, jadi pesan ini kedaluwarsa. Kirim lagi jika masih diperlukan.",
+  "companion.receipt.refused_not_taken": "Tidak tersampaikan: komputer tidak dapat menerima pesan ini, jadi pesan tidak dijalankan. Periksa komputer, lalu kirim lagi.",
   "companion.receipt.write_failed": "Pengiriman tidak dapat dikonfirmasi. Program mungkin sudah menerimanya. Periksa sesi di komputer Anda sebelum mengirim lagi.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Mengobrol dengan komputer Anda",

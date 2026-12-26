@@ -1108,6 +1108,7 @@ const messages: Record<string, string> = {
   "companion.receipt.refused_not_steerable": "未送达：正在运行的任务不接收消息。请等它完成后再发送。",
   "companion.receipt.refused_program": "未送达：电脑上的程序返回了错误。请在电脑上检查会话。",
   "companion.receipt.refused_expired": "未送达：10 分钟内无法连接到您的电脑，消息已过期。如仍需要，请重新发送。",
+  "companion.receipt.refused_not_taken": "未送达：电脑无法接收这条消息，因此没有执行。请检查电脑，然后重新发送。",
   "companion.receipt.write_failed": "无法确认是否送达。程序可能已经收到。请先在电脑上检查会话，再决定是否重新发送。",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "与您的电脑聊天",

@@ -81,6 +81,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
   const push = vi.fn();
   let sent: relayChat.LocalChatEntry[] = opts.sent ?? [];
   const firstSent = sent;
+  let sentSlot = -1;
   const navigation = {
     isFocused: () => true,
     blur: () => {},
@@ -193,7 +194,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
   return { changeAppState: (state: string) => {
     appState.currentState = state;
     changes.forEach(fn => fn(state));
-  }, rerender, store, shared, push, sent: () => sent, /** The effect that hands the shared thread to the screen does not run here. */ showSent: () => { state[state.indexOf(firstSent)] = sent; }, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
+  }, rerender, store, shared, push, sent: () => sent, /** The effect that hands the shared thread to the screen does not run here. */ showSent: () => { if (sentSlot < 0) sentSlot = state.indexOf(firstSent); state[sentSlot] = sent; }, replaceSent: (rows: relayChat.LocalChatEntry[]) => { sent = rows; }, navigation, unmount: () => cleanups.forEach(fn => fn()), load: () => load().catch(() => {}), alert, notification, announce, session, pollEnabled: () => pollEnabled, currentScope };
 }
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data });
 let fetcher: ReturnType<typeof vi.fn>;
@@ -514,28 +515,80 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(bodies()[1]).toEqual(bodies()[0]);
   });
 
-  it("sends the same words as a new command once the turn moved on or the server refused them", async () => {
+  const later = (ms: number) => { const at = Date.now() + ms; return vi.spyOn(Date, "now").mockImplementation(() => at); };
+
+  it("the words left in the field stay that command: much later, after the turn moved on, and when the server refuses the repeat", async () => {
     const f = await live([signal({ type: "turn", turnId: "turn-1" })]);
     fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
     await steer(f, "yes");
+    // The turn may be the one that this very message opened.
     await page(f, [signal({ type: "turn", turnId: "turn-2" })]);
-    fetcher.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: "refused" }) });
+    const clock = later(10 * 60_000);
+    fetcher.mockResolvedValueOnce({ ok: false, status: 429, json: async () => ({ error: "too many" }) });
     await composer(f)!.onSend();
+    clock.mockRestore();
     relayOn();
     await composer(f)!.onSend();
-    expect(bodies().map(b => b.turnId)).toEqual(["turn-1", "turn-2", "turn-2"]);
-    expect(new Set(bodies().map(b => b.commandId)).size).toBe(3);
+    expect(bodies()).toHaveLength(3);
+    expect(bodies()[1]).toEqual(bodies()[0]);
+    expect(bodies()[2]).toEqual(bodies()[0]);
   });
 
-  it("reuses an id only within a short window after the failure", () => {
-    const failed: protocol.FailedSteer = { command: { type: "steer", message: "yes", commandId: "m-first-send", turnId: "turn-1" }, at: 1_000_000 };
-    const again = (at: number, turnId: string | null = "turn-1", message = "yes") =>
-      protocol.trackedCommand({ type: "steer", message }, turnId, failed, at);
-    expect(again(1_000_000 + protocol.STEER_RETRY_WINDOW_MS)).toBe(failed.command);
-    for (const other of [again(1_000_001 + protocol.STEER_RETRY_WINDOW_MS), again(1_000_001, "turn-2"), again(1_000_001, null), again(1_000_001, "turn-1", "no")]) {
-      expect(other.commandId).not.toBe(failed.command.commandId);
-    }
-    expect(protocol.trackedCommand({ type: "kill" }, null, failed, 1_000_001).commandId).not.toBe(failed.command.commandId);
+  it("a message the server refused at once was never sent: the next try is a new command", async () => {
+    const f = await live();
+    fetcher.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: "refused" }) });
+    await steer(f, "yes");
+    relayOn();
+    await composer(f)!.onSend();
+    expect(new Set(bodies().map(b => b.commandId)).size).toBe(2);
+  });
+
+  it.each([["the field was emptied", ""], ["all of it was typed over", "c"]])("the same words typed anew are a new command, also at once: %s", async (_name, first) => {
+    const f = await live();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await steer(f, "continue");
+    composer(f)!.onChange(first);
+    relayOn();
+    await steer(f, "continue");
+    expect(new Set(bodies().map(b => b.commandId)).size).toBe(2);
+  });
+
+  it("a change that is taken back leaves the message what it was", async () => {
+    const f = await live();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await steer(f, "continue");
+    composer(f)!.onChange("continue please");
+    relayOn();
+    await steer(f, "continue");
+    expect(bodies()[1]).toEqual(bodies()[0]);
+  });
+
+  it("saying no to the offline question leaves the message what it was", async () => {
+    const f = await live();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await steer(f, "continue");
+    setOfflineModeAccessor(() => true);
+    native.alert.mockClear();
+    const asked = composer(f)!.onSend();
+    await vi.waitFor(() => expect(native.alert).toHaveBeenCalledTimes(1));
+    native.alert.mock.calls[0]![2][0].onPress();
+    await asked;
+    setOfflineModeAccessor(null);
+    expect(bodies()).toHaveLength(1);
+    relayOn();
+    await composer(f)!.onSend();
+    expect(bodies()[1]).toEqual(bodies()[0]);
+    // The first one's receipt still finds its words.
+    await page(f, [receipt("written")]);
+    expect(composer(f)!.value).toBe("");
+  });
+
+  it("only the very same words are that command, and a Stop is always new", () => {
+    const held = { type: "steer" as const, message: "yes", commandId: "m-first-send", turnId: "turn-1" };
+    expect(protocol.trackedCommand({ type: "steer", message: "yes" }, "turn-2", held)).toBe(held);
+    expect(protocol.trackedCommand({ type: "steer", message: "no" }, "turn-1", held).commandId).not.toBe(held.commandId);
+    expect(protocol.trackedCommand({ type: "steer", message: "yes" }, "turn-1", null).commandId).not.toBe(held.commandId);
+    expect(protocol.trackedCommand({ type: "kill" }, null, held).commandId).not.toBe(held.commandId);
   });
 
   it("says that the words were already sent when the server knows the command", async () => {
@@ -990,6 +1043,51 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     back.rerender();
     expect(back.pollEnabled()).toBe(false);
     expect(shown(back)).toBe(t("companion.receipt.no_answer"));
+  });
+
+  it("a Stop nobody answered is told once: opened again there is no new wait and no red line, and a late answer still counts", async () => {
+    const left = await live();
+    relayOn();
+    await stop(left);
+    const late = receipt("signalled");
+    for (let i = 0; i < 8; i++) await page(left);
+    expect(shown(left)).toBe(t("companion.receipt.no_answer"));
+    left.unmount();
+    const back = fixture("companion", { receipts: true });
+    await page(back, [], true);
+    back.rerender();
+    expect(back.pollEnabled()).toBe(false);
+    for (let i = 0; i < 9; i++) await page(back);
+    expect(shown(back)).toBeFalsy();
+    await page(back, [late]);
+    expect(shown(back)).toBe(t("companion.receipt.signalled"));
+  });
+
+  it("typing, or a newer message, does not hide that a Stop was not answered", async () => {
+    const f = await live();
+    relayOn();
+    await stop(f);
+    composer(f)!.onChange("next");
+    for (let i = 0; i < 8; i++) await page(f);
+    expect(shown(f)).toBe(t("companion.receipt.no_answer"));
+    relayOn();
+    await stop(f);
+    relayOn();
+    await steer(f, "next");
+    await page(f, [receipt("written")]);
+    expect(shown(f)).toBe(t("companion.receipt.written"));
+    for (let i = 0; i < 8; i++) await page(f);
+    expect(shown(f)).toBe(t("relayChat.stopUnknown"));
+  });
+
+  it("a message the computer certainly did not take comes back, and is not said to have maybe run", async () => {
+    const f = await live();
+    relayOn();
+    await steer(f, "keep me");
+    expect(composer(f)!.value).toBe("");
+    await page(f, [receipt("refused_not_taken")]);
+    expect(composer(f)!.value).toBe("keep me");
+    expect(shown(f)).toBe(t("companion.receipt.refused_not_taken"));
   });
 
   it("keeps today's text when the server switch is off", async () => {
@@ -2114,6 +2212,21 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
       stop();
     });
 
+    it("the words came back and were cleared: typed again later they are a new command and run", async () => {
+      const { computer, composer, send, tick, stop } = await opened();
+      await computer.host.event({ type: "turn", turnId: null });
+      await tick();
+      await send("continue");
+      for (let i = 0; i < 8; i++) await tick();
+      expect(composer().value).toBe("continue");
+      composer().onChange("");
+      await send("continue");
+      const ids = computer.acted.map(c => c.commandId);
+      expect(ids).toHaveLength(2);
+      expect(ids[1]).not.toBe(ids[0]);
+      stop();
+    });
+
     it("only the receipt was lost and the message opened a turn: the words given back are still the same command", async () => {
       const { computer, composer, send, tick, stop } = await opened();
       await computer.host.event({ type: "turn", turnId: null });
@@ -2890,6 +3003,44 @@ describe("MOB-07 Stop after /run", () => {
       expect(f.sent().at(-1)).not.toHaveProperty("failed");
       expect(f.sent().at(-1)).toMatchObject({ receipt: "written" });
     });
+
+    it.each(["no to the offline question", "a refusal of the repeat"])("a message without an answer keeps its bubble and its id after %s", async why => {
+      const f = withReceipts([]);
+      f.read.mockResolvedValue(page(3));
+      await f.load();
+      const type = (text: string) => f.rerender().find(n => n.type === "TextInput")!.props.onChangeText(text);
+      f.post.mockRejectedValueOnce(new ApiError(0, "offline"));
+      type("continue");
+      f.button("send")!.props.onPress();
+      await settle();
+      const [lost] = f.sent();
+      expect(lost).toMatchObject({ failed: true, unconfirmed: true, commandId: f.idOf(0) });
+      f.showSent();
+      type("continue");
+      if (why.startsWith("no")) {
+        f.post.mockRejectedValueOnce(new OfflineBlockedError("/relay/sessions/session-a/commands"));
+        native.alert.mockClear();
+        f.button("send")!.props.onPress();
+        await vi.waitFor(() => expect(native.alert).toHaveBeenCalledTimes(1));
+        native.alert.mock.calls[0]![2][0].onPress();
+        await settle();
+        expect(f.sent()).toEqual([lost]);
+        // The words are back in the field; they stay that message however long it takes.
+        const now = Date.now() + 5 * 60_000;
+        vi.spyOn(Date, "now").mockImplementation(() => now);
+      } else {
+        f.post.mockRejectedValueOnce(new ApiError(429, "too many"));
+        f.button("send")!.props.onPress();
+        await settle();
+        expect(f.sent()).toEqual([expect.objectContaining({ failed: true, unconfirmed: true, commandId: f.idOf(0) })]);
+        type("continue");
+      }
+      f.showSent();
+      f.button("send")!.props.onPress();
+      await settle();
+      expect(f.idOf(f.post.mock.calls.length - 1)).toBe(f.idOf(0));
+      expect(f.sent()).toHaveLength(1);
+    });
   });
 
   it("a Stop of one account is not told to another", async () => {
@@ -3067,6 +3218,27 @@ describe("MOB-03 company controls", () => {
     expect(f.post.mock.calls[0][3]?.canReplayAfterRefresh?.()).toBe(true);
     protocol.stopsOnTheWay.add(key);
     try { expect(f.post.mock.calls[0][3]?.canReplayAfterRefresh?.()).toBe(false); } finally { protocol.stopsOnTheWay.delete(key); }
+  });
+
+  it("with receipts, a repeated action that is not sent leaves the unanswered one and its id in the chat", async () => {
+    const f = fixture("panel", { receipts: true });
+    vi.spyOn(api, "pollRelayEvents").mockResolvedValue(page());
+    const post = vi.spyOn(api, "sendRelayCommand").mockRejectedValueOnce(new ApiError(0, "offline"))
+      .mockRejectedValueOnce(new OfflineBlockedError("/relay/sessions/session-a/commands")).mockRejectedValueOnce(new ApiError(429, "too many"));
+    await f.load();
+    const run = async () => { f.rerender().find(n => n.props.label === t("relayPanel.actionRun"))!.props.onPress(); await new Promise(r => setTimeout(r, 0)); f.showSent(); };
+    await run();
+    const [lost] = f.sent();
+    expect(lost).toMatchObject({ failed: true, unconfirmed: true });
+    native.alert.mockClear();
+    await run();
+    expect(native.alert).toHaveBeenCalledTimes(1);
+    native.alert.mock.calls[0]![2][0].onPress();
+    await new Promise(r => setTimeout(r, 0));
+    expect(f.sent()).toEqual([lost]);
+    await run();
+    expect(f.sent()).toEqual([expect.objectContaining({ failed: true, unconfirmed: true, commandId: lost!.commandId })]);
+    expect(new Set(post.mock.calls.map(c => (c[2] as { commandId: string }).commandId)).size).toBe(1);
   });
 
   it("locks cached actions offline, resumes with the new routine, and coalesces two fast taps", async () => {

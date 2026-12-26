@@ -1108,6 +1108,7 @@ const messages: Record<string, string> = {
   "companion.receipt.refused_not_steerable": "전달되지 않음: 실행 중인 작업은 메시지를 받지 않습니다. 끝날 때까지 기다린 뒤 다시 보내세요.",
   "companion.receipt.refused_program": "전달되지 않음: 컴퓨터의 프로그램이 오류로 응답했습니다. 컴퓨터에서 세션을 확인하세요.",
   "companion.receipt.refused_expired": "전달되지 않음: 10분 동안 컴퓨터에 연결할 수 없어 메시지가 만료되었습니다. 아직 필요하면 다시 보내세요.",
+  "companion.receipt.refused_not_taken": "전달되지 않음: 컴퓨터가 메시지를 받지 못해 실행되지 않았습니다. 컴퓨터를 확인한 후 다시 보내세요.",
   "companion.receipt.write_failed": "전달 여부를 확인할 수 없습니다. 프로그램이 이미 받았을 수 있습니다. 다시 보내기 전에 컴퓨터에서 세션을 확인하세요.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "내 컴퓨터와 채팅",

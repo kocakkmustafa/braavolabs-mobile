@@ -22,6 +22,7 @@ import {
   killCommand,
   relaySignals,
   trackedCommand,
+  typedAnew,
   mergeSessionEvents,
   nextPollAfter,
   sanitizeSessionEvents,
@@ -46,6 +47,7 @@ import {
   canSendChat,
   canStopChat,
   chatCommandId,
+  withoutUnsent,
   daemonChatHost,
   isAwaitingStale,
   parseChatInput,
@@ -236,6 +238,12 @@ function DaemonChatScreen() {
   const [sentReady, setSentReady] = useState(() => (sessionId ? isSentHydrated(sessionId) : true));
   const [draft, setDraft] = useState("");
   useKeptText(`relay:${sessionId}`, draft, setDraft);
+  // The unanswered bubble whose words stand in the field because its repeat was not sent.
+  const again = useRef<LocalChatEntry | null>(null);
+  const type = (text: string) => {
+    if (again.current && typedAnew(again.current.text, text)) again.current = null;
+    setDraft(text);
+  };
   const [notice, setNotice] = useState<string | null>(null);
   const [, redraw] = useState(0);
   useEffect(() => stopsOnTheWay.watch(() => redraw(n => n + 1)), []);
@@ -432,7 +440,9 @@ function DaemonChatScreen() {
     sending.current = new Promise<void>(resolve => { sent = resolve; });
     const before = stops.current;
     const at = Date.now();
-    const ids = RELAY_RECEIPTS ? chatCommandId(parsed.wire, getSent(sessionId), at, Math.max(stoppedAt.current, acceptedStops.get(stopKey)?.at ?? 0)) : null;
+    const ids = RELAY_RECEIPTS ? chatCommandId(parsed.wire, getSent(sessionId), at, Math.max(stoppedAt.current, acceptedStops.get(stopKey)?.at ?? 0), again.current?.id) : null;
+    again.current = null;
+    const replaced = ids?.replaces ? getSent(sessionId).find(e => e.id === ids.replaces) : undefined;
     const entry: LocalChatEntry = {
       id: `u${at}`,
       text: parsed.wire,
@@ -454,7 +464,9 @@ function DaemonChatScreen() {
       });
       if (!isAuthSessionCurrent(owner)) return;
       if (!outcome.ran) {
-        setLocal((prev) => prev.filter((e) => e.id !== entry.id));
+        setLocal((prev) => withoutUnsent(prev, entry.id, replaced));
+        if (getSent(sessionId).some(e => e.id === entry.id)) return; // the first sending was answered meanwhile
+        again.current = replaced ?? null;
         setDraft(parsed.wire);
         return;
       }
@@ -467,7 +479,8 @@ function DaemonChatScreen() {
       if (canAct()) void refresh();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
-      const unconfirmed = e instanceof ApiError && (e.status === 0 || e.status >= 500); // may have arrived
+      // May have arrived, now or with its first sending.
+      const unconfirmed = replaced !== undefined || (e instanceof ApiError && (e.status === 0 || e.status >= 500));
       // The computer already answered: that is the truth, not the lost server answer.
       if (getSent(sessionId).some(x => x.id === entry.id && x.receipt)) return;
       setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
@@ -694,6 +707,7 @@ function DaemonChatScreen() {
               bubble={b}
               sessionId={sessionId ?? ""}
               onRetry={(text) => {
+                again.current = null;
                 setDraft(text);
                 setNotice(null);
               }}
@@ -760,7 +774,7 @@ function DaemonChatScreen() {
             <TextInput
               value={draft}
               onChangeText={(v) => {
-                setDraft(v);
+                type(v);
                 if (notice) setNotice(null);
               }}
               placeholder={t("relayChat.placeholder")}
@@ -790,7 +804,7 @@ function DaemonChatScreen() {
             {!showStop ? (
               <MicButton
                 draft={draft}
-                onDraft={(v) => { setDraft(v); if (notice) setNotice(null); }}
+                onDraft={(v) => { type(v); if (notice) setNotice(null); }}
                 onError={setNotice}
               />
             ) : null}

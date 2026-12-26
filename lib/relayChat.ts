@@ -215,13 +215,22 @@ export interface LocalChatEntry {
 /**
  * The id for a message. The same words right after a send without an answer are that message again: they keep its id, so
  * the computer does not do them twice, and take the place of the earlier bubble (`replaces`). Not after a Stop: that one may
- * have ended the first, and the words are meant anew.
+ * have ended the first, and the words are meant anew. `again`: the id of the bubble whose words stand in the field, given
+ * back because a repeat was not sent; they stay that message however long it takes.
  */
-export function chatCommandId(text: string, sent: LocalChatEntry[], now = Date.now(), stoppedAt = 0): { commandId: string; replaces?: string } {
+export function chatCommandId(text: string, sent: LocalChatEntry[], now = Date.now(), stoppedAt = 0, again?: string | null): { commandId: string; replaces?: string } {
   const last = sent.at(-1);
-  if (last?.commandId && last.text === text && last.unconfirmed && !last.receipt && last.at > stoppedAt && now - last.at <= STEER_RETRY_WINDOW_MS)
+  if (last?.commandId && last.text === text && last.unconfirmed && !last.receipt && last.at > stoppedAt && (last.id === again || now - last.at <= STEER_RETRY_WINDOW_MS))
     return { commandId: last.commandId, replaces: last.id };
   return { commandId: trackedCommand({ type: "steer", message: text }, null, null).commandId };
+}
+
+/**
+ * A message that did not go out after all leaves the thread. The unanswered one whose place it had taken (`replaced`) comes
+ * back with its id, unless the computer has answered that id meanwhile.
+ */
+export function withoutUnsent(sent: LocalChatEntry[], id: string, replaced?: LocalChatEntry): LocalChatEntry[] {
+  return sent.flatMap(entry => entry.id !== id || entry.receipt ? [entry] : replaced ? [replaced] : []);
 }
 
 /** The computer's receipts on the messages they answer; the same array when none of them does. */

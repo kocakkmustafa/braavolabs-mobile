@@ -1170,6 +1170,7 @@ const EN: Dict = {
   "companion.receipt.refused_not_steerable": "Not delivered: the work that is running takes no messages. Wait until it has finished, then send it again.",
   "companion.receipt.refused_program": "Not delivered: the program on the computer answered with an error. Check the session on your computer.",
   "companion.receipt.refused_expired": "Not delivered: your computer could not be reached for 10 minutes, so this message expired. Send it again if you still need it.",
+  "companion.receipt.refused_not_taken": "Not delivered: the computer could not take the message, so it was not run. Check the computer, then send it again.",
   "companion.receipt.write_failed": "Delivery could not be confirmed. The program may have received it. Check the session on your computer before you send it again.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Chat with your computer",
@@ -2500,6 +2501,7 @@ const TR: Dict = {
   "companion.receipt.refused_not_steerable": "İletilmedi: şu an çalışan iş mesaj almıyor. Bitmesini bekleyip yeniden gönderin.",
   "companion.receipt.refused_program": "İletilmedi: bilgisayardaki program hata yanıtı verdi. Bilgisayarınızdaki oturumu kontrol edin.",
   "companion.receipt.refused_expired": "İletilmedi: bilgisayarınıza 10 dakika boyunca ulaşılamadı, bu yüzden mesajın süresi doldu. Hâlâ gerekiyorsa yeniden gönderin.",
+  "companion.receipt.refused_not_taken": "İletilmedi: bilgisayar mesajı alamadı, bu yüzden çalıştırılmadı. Bilgisayarı kontrol edip yeniden gönderin.",
   "companion.receipt.write_failed": "İletildiği doğrulanamadı. Program bunu almış olabilir. Yeniden göndermeden önce bilgisayarınızdaki oturumu kontrol edin.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Bilgisayarınla sohbet",
@@ -3830,6 +3832,7 @@ const ES: Dict = {
   "companion.receipt.refused_not_steerable": "No se entregó: el trabajo en curso no acepta mensajes. Espera a que termine y vuelve a enviarlo.",
   "companion.receipt.refused_program": "No se entregó: el programa de la computadora respondió con un error. Revisa la sesión en tu computadora.",
   "companion.receipt.refused_expired": "No se entregó: no se pudo contactar con tu computadora durante 10 minutos y el mensaje caducó. Envíalo de nuevo si aún lo necesitas.",
+  "companion.receipt.refused_not_taken": "No se entregó: la computadora no pudo recibir el mensaje, así que no se ejecutó. Revisa la computadora y envíalo de nuevo.",
   "companion.receipt.write_failed": "No se pudo confirmar la entrega. Es posible que el programa lo haya recibido. Revisa la sesión en tu computadora antes de volver a enviarlo.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Chatea con tu ordenador",
@@ -5160,6 +5163,7 @@ const DE: Dict = {
   "companion.receipt.refused_not_steerable": "Nicht zugestellt: Die laufende Arbeit nimmt keine Nachrichten an. Warte, bis sie fertig ist, und sende es dann erneut.",
   "companion.receipt.refused_program": "Nicht zugestellt: Das Programm auf dem Computer hat mit einem Fehler geantwortet. Prüfe die Sitzung auf deinem Computer.",
   "companion.receipt.refused_expired": "Nicht zugestellt: Dein Computer war 10 Minuten lang nicht erreichbar, die Nachricht ist abgelaufen. Sende sie erneut, wenn du sie noch brauchst.",
+  "companion.receipt.refused_not_taken": "Nicht zugestellt: Der Computer konnte die Nachricht nicht annehmen, sie wurde nicht ausgeführt. Prüfe den Computer und sende sie dann erneut.",
   "companion.receipt.write_failed": "Die Zustellung konnte nicht bestätigt werden. Das Programm hat es möglicherweise erhalten. Prüfe die Sitzung auf deinem Computer, bevor du es erneut sendest.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Mit deinem Computer chatten",
@@ -6490,6 +6494,7 @@ const FR: Dict = {
   "companion.receipt.refused_not_steerable": "Non remis : le travail en cours n'accepte pas de messages. Attendez qu'il soit terminé, puis renvoyez-le.",
   "companion.receipt.refused_program": "Non remis : le programme sur l'ordinateur a répondu par une erreur. Vérifiez la session sur votre ordinateur.",
   "companion.receipt.refused_expired": "Non remis : votre ordinateur est resté injoignable pendant 10 minutes et le message a expiré. Renvoyez-le si vous en avez encore besoin.",
+  "companion.receipt.refused_not_taken": "Non remis : l'ordinateur n'a pas pu prendre le message, il n'a donc pas été exécuté. Vérifiez l'ordinateur, puis renvoyez-le.",
   "companion.receipt.write_failed": "La remise n'a pas pu être confirmée. Le programme l'a peut-être reçu. Vérifiez la session sur votre ordinateur avant de le renvoyer.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Discuter avec votre ordinateur",
@@ -7820,6 +7825,7 @@ const AR: Dict = {
   "companion.receipt.refused_not_steerable": "لم يُسلَّم: العمل الجاري لا يقبل الرسائل. انتظر حتى ينتهي ثم أعد الإرسال.",
   "companion.receipt.refused_program": "لم يُسلَّم: ردّ البرنامج على الحاسوب بخطأ. تحقق من الجلسة على حاسوبك.",
   "companion.receipt.refused_expired": "لم يُسلَّم: تعذّر الوصول إلى حاسوبك لمدة 10 دقائق فانتهت صلاحية الرسالة. أرسلها مجددًا إذا كنت لا تزال بحاجة إليها.",
+  "companion.receipt.refused_not_taken": "لم يُسلَّم: لم يتمكن الحاسوب من استلام الرسالة، لذلك لم تُنفَّذ. تحقق من الحاسوب ثم أرسلها مجددًا.",
   "companion.receipt.write_failed": "تعذّر تأكيد التسليم. ربما استلمه البرنامج. تحقق من الجلسة على حاسوبك قبل إعادة الإرسال.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "تحدّث مع حاسوبك",
