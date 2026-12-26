@@ -7,7 +7,7 @@ public struct UIBackgroundTaskIdentifier: Hashable {
     public static let invalid = UIBackgroundTaskIdentifier(id: 0)
 }
 public final class UIApplication {
-    public enum State { case active, background }
+    public enum State { case active, inactive, background }
     public static let shared = UIApplication()
     public static let didEnterBackgroundNotification = Notification.Name("UIApplicationDidEnterBackgroundNotification")
     public var applicationState = State.active

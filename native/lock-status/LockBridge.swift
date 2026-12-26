@@ -17,6 +17,8 @@ final class LockBridge: NSObject {
         enqueue(.init(active: runs, pending: approvals, activeLabel: activeLabel, pendingLabel: pendingLabel), start: start, result: result)
     }
 
+    // A refresh iOS took the time from. Nothing was read: what is shown stays and turns stale by itself.
+    private var lapsed: String?
     private var refresh: (ticket: String, id: String, started: Date)?
     private var tasks: [String: UIBackgroundTaskIdentifier] = [:]
     // The push each refresh answers. One that arrives during a refresh waits for the next one.
@@ -86,10 +88,14 @@ final class LockBridge: NSObject {
         }
         let ticket = UUID().uuidString
         let task = UIApplication.shared.beginBackgroundTask(withName: "LockStatus") { [weak self] in
-            if self?.refresh?.ticket == ticket { self?.clear() }
+            if self?.refresh?.ticket == ticket {
+                self?.refresh = nil
+                self?.lapsed = ticket
+            }
             self?.releaseTask(ticket)
         }
-        guard task != .invalid else { Self.endPush(); result([""]); return }
+        // No time from iOS says nothing about the display.
+        guard task != .invalid else { Self.endPush(); result([NSNull()]); return }
         tasks[ticket] = task
         pushes[ticket] = Self.finishPush
         Self.finishPush = nil
@@ -101,8 +107,10 @@ final class LockBridge: NSObject {
         let previous = Self.tail
         Self.tail = Task { @MainActor in
             await previous?.value
-            if self.refresh?.ticket == ticket && UIApplication.shared.applicationState != .background {
-                self.cancelRefreshV1()
+            let late = self.refresh.map { !(0..<15).contains(Date().timeIntervalSince($0.started)) } ?? false
+            if self.lapsed == ticket ||
+                (self.refresh?.ticket == ticket && (late || UIApplication.shared.applicationState != .background)) {
+                if self.refresh?.ticket == ticket { self.cancelRefreshV1() }
                 result([NSNull()])
                 return
             }
@@ -111,11 +119,9 @@ final class LockBridge: NSObject {
                 if self.refresh?.ticket == ticket {
                     if confirmed { self.cancelRefreshV1() } else { self.clear() }
                 }
-                result([confirmed])
+                result([self.lapsed == ticket ? NSNull() : confirmed])
             }
             guard let current = self.refresh, current.ticket == ticket,
-                  (0..<15).contains(Date().timeIntervalSince(current.started)),
-                  UIApplication.shared.applicationState == .background,
                   ActivityAuthorizationInfo().areActivitiesEnabled,
                   let activity = Activity<LockStatus>.activities.first(where: { $0.id == current.id }),
                   Self.isShown(activity),
@@ -146,12 +152,17 @@ final class LockBridge: NSObject {
         let deadline = Date().addingTimeInterval(45)
         Self.tail = Task { @MainActor in
             await previous?.value
-            var confirmed = false
-            defer { result?([confirmed]) }
+            var confirmed: Bool? = false
+            defer { result?([confirmed ?? NSNull()]) }
             let activities = Activity<LockStatus>.activities
-            guard let state, ActivityAuthorizationInfo().areActivitiesEnabled,
-                  deadline > Date(), UIApplication.shared.applicationState == .active else {
+            guard let state, ActivityAuthorizationInfo().areActivitiesEnabled else {
                 for activity in activities { await activity.end(nil, dismissalPolicy: .immediate) }
+                return
+            }
+            // The app left the front, or was held up past its time, while the numbers were on their way here. They are not
+            // shown, and that is no reason to end what is: it turns stale by itself.
+            guard deadline > Date(), UIApplication.shared.applicationState == .active else {
+                if activities.contains(where: Self.isShown) { confirmed = nil }
                 return
             }
             let content = ActivityContent(state: state, staleDate: deadline)

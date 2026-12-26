@@ -182,7 +182,7 @@ export function createHomeWidget({ bridge, storage, owner, away, read, notify }:
 export async function readPending(signal: AbortSignal): Promise<number | null> {
   const { token } = getAuthSessionSnapshot();
   if (!token) return null;
-  const options = { token, signal, cache: "no-store", redirect: "error", expectedStatus: 200,
+  const options = { token, signal, cache: "no-store", redirect: "error", expectedStatus: 200, localInDev: true,
     skipAuthRefresh: true, headers: { "Cache-Control": "no-store" } } as const;
   let cut = false;
   const [metrics, approvals] = await Promise.all([

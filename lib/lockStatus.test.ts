@@ -104,6 +104,61 @@ it("MOB-13 shares only a pending count with the separate opt-in and clears on ca
   expect(bridge.publishChecked).toHaveBeenCalledOnce();
 });
 
+describe("MOB-11 the iPhone cannot say now", () => {
+  function setup() {
+    const bridge = { publishChecked: vi.fn(), clear: vi.fn() };
+    let phase = "active";
+    const notify = vi.fn();
+    const feed = createLockFeed(bridge, () => phase === "active", notify, "lock", () => phase !== "active");
+    feed.enable(10);
+    const publish = (at: number) => feed.update({ active: 2, pending: 3, started: at }, at, "runs", "pending");
+    publish(11);
+    return { bridge, notify, publish, answer: (n: number, ok: boolean | null) => bridge.publishChecked.mock.calls[n][5](ok), leave: () => { phase = "inactive"; } };
+  }
+
+  it.each([true, false])("a publish that iOS did not take because the app was leaving keeps the display (%s)", left => {
+    const { bridge, notify, publish, answer, leave } = setup();
+    answer(0, true);
+    publish(20);
+    if (left) leave();
+    answer(1, null);
+    expect(notify).toHaveBeenLastCalledWith("active");
+    expect(bridge.clear).not.toHaveBeenCalled();
+  });
+
+  it("without a display there is nothing to keep", () => {
+    const { bridge, notify, answer, leave } = setup();
+    leave();
+    answer(0, null);
+    expect(notify).toHaveBeenLastCalledWith("denied");
+    expect(bridge.clear).toHaveBeenCalledOnce();
+  });
+
+  it.each([["leaving", 0], ["in front", 1]])("a publish without any answer, %s", (where, cleared) => {
+    vi.useFakeTimers();
+    try {
+      const { bridge, publish, answer, leave } = setup();
+      answer(0, true);
+      publish(20);
+      if (where === "leaving") leave();
+      vi.advanceTimersByTime(25_000);
+      expect(bridge.clear).toHaveBeenCalledTimes(cleared);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("only a development build says why a display ended, without a number", () => {
+    const said = vi.spyOn(console, "info").mockImplementation(() => {});
+    try {
+      for (const dev of [false, true]) {
+        vi.stubGlobal("__DEV__", dev);
+        const { answer } = setup();
+        answer(0, false);
+      }
+      expect(said.mock.calls).toEqual([["[lock status] ended: not confirmed"]]);
+    } finally { said.mockRestore(); vi.unstubAllGlobals(); }
+  });
+});
+
 describe("MOB-11 transition refresh", () => {
   function setup(ticket: string | null = "activity") {
     const bridge = {
@@ -149,8 +204,8 @@ describe("MOB-11 transition refresh", () => {
       else expect(bridge.refreshV1).not.toHaveBeenCalled();
       if (reason === "denied") expect(read).not.toHaveBeenCalled();
       else expect(read.mock.calls[0][0].aborted).toBe(true);
-      expect(bridge.clear).toHaveBeenCalledTimes(reason === "resume" ? 0 : 1);
-      expect(notify).toHaveBeenLastCalledWith(["resume", "stop"].includes(reason) ? "active" : reason === "empty" ? "off" : "denied");
+      expect(bridge.clear).toHaveBeenCalledTimes(["resume", "expired"].includes(reason) ? 0 : 1);
+      expect(notify).toHaveBeenLastCalledWith(["resume", "stop", "expired"].includes(reason) ? "active" : reason === "empty" ? "off" : "denied");
     } finally { vi.useRealTimers(); }
   });
 });

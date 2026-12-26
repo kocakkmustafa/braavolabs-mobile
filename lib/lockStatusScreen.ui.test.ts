@@ -61,8 +61,8 @@ let screen: ReturnType<typeof mountScreen>;
 const toggle = () => screen.all().find(n => n.type === "Switch");
 async function go(phase: string) { ui.phase = phase; [...ui.watchers].forEach(cb => cb(phase)); await screen.settle(); }
 async function push() { const run = ui.wake; ui.wake = null; run?.(); await screen.settle(); }
-async function optIn() {
-  screen = mountScreen(() => createElement(DashboardScreen));
+async function optIn(Screen = DashboardScreen) {
+  screen = mountScreen(() => createElement(Screen));
   await screen.settle();
   // A read that began before the choice does not count.
   await new Promise(done => setTimeout(done, 5));
@@ -229,12 +229,59 @@ describe("lock screen numbers, LOCK_STATUS on", () => {
       expect([ui.cleared, ui.shown.at(-1)]).toEqual([0, { active: 1, pending: 2 }]);
     });
 
-  it.each(["background", "active"])("a display kept that way ends when the next read fails too (%s)", async phase => {
+  it("a display kept that way ends when the next read in front fails too", async () => {
     await leaveDuringRead(() => { broken = ALL; });
     expect(ui.cleared).toBe(0);
-    await go(phase);
-    if (phase === "active") { reload(); await screen.settle(); }
+    await go("active");
+    reload();
+    await screen.settle();
     expect([ui.cleared, toggle()!.props.value]).toEqual([1, false]);
+  });
+
+  it.each([["every connection", ALL], ["one connection", ALL.slice(0, 1)], ["the list's connection", ALL.slice(2)]])(
+    "%s that breaks in the background keeps the display without a new number, and the next push reads again", async (_name, paths) => {
+      await optIn();
+      broken = paths;
+      waiting = ["a", "b"];
+      await go("background");
+      expect([ui.cleared, ui.shown.length, toggle()!.props.value]).toEqual([0, 1, true]);
+      broken = [];
+      await push();
+      expect([ui.cleared, ui.shown.at(-1)]).toEqual([0, { active: 1, pending: 2 }]);
+    });
+
+  it.each<[string, string, () => unknown]>([
+    ["a cut list", "/approvals", () => reply([], 200, { "X-Result-Truncated": "true" })],
+    ["a list that is none", "/approvals", () => reply({})],
+    ["no health numbers", "/dashboard/health", () => reply(null)],
+    ["runs that are none", "/dashboard/runs", () => reply({})],
+    ["a refusal of the runs", "/dashboard/runs", () => reply({ error: "no" }, 403)],
+    ["an error of the server", "/dashboard/health", () => reply({ error: "no" }, 500)],
+  ])("%s beside broken connections ends the display in the background", async (_name, path, answer) => {
+    await optIn();
+    instead = { [path]: answer };
+    broken = ALL.filter(other => other !== path);
+    await go("background");
+    expect([ui.cleared, toggle()!.props.value]).toEqual([1, false]);
+  });
+
+  it("signing out ends a display that nothing could be read for", async () => {
+    await optIn();
+    broken = ALL;
+    await go("background");
+    expect(ui.cleared).toBe(0);
+    useAppStore.getState().clearAuth();
+    await screen.settle();
+    expect(ui.cleared).toBeGreaterThan(0);
+    expect(ui.wake).toBeNull();
+  });
+
+  it("no time from iOS keeps the display", async () => {
+    await optIn();
+    const begin = bridge.beginRefreshV1;
+    bridge.beginRefreshV1 = done => done(null);
+    try { await go("background"); } finally { bridge.beginRefreshV1 = begin; }
+    expect([ui.cleared, ui.shown.length, toggle()!.props.value]).toEqual([0, 1, true]);
   });
 
   it("a connection that breaks in front still ends the display", async () => {
@@ -330,5 +377,32 @@ describe("lock screen numbers, LOCK_STATUS on", () => {
     const before = reads;
     await go("background");
     expect(reads).toBe(before);
+  });
+});
+
+// What the device desk does: a development build with a made-up server on this Mac.
+describe("a development build that talks to this Mac", () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
+  async function build(url: string, dev: boolean) {
+    vi.resetModules();
+    vi.stubEnv("EXPO_PUBLIC_API_URL", url);
+    vi.stubGlobal("__DEV__", dev);
+    const [{ default: Screen }, store, i18n] = await Promise.all([import("../app/(tabs)/index"), import("./store"), import("./i18n")]);
+    await store.useAppStore.persist.rehydrate();
+    i18n.setLocale("en", { persist: false });
+    store.useAppStore.getState().setAuth("session-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
+    return Screen;
+  }
+
+  it.each(["https://127.0.0.1:8796/api/v1", "http://127.0.0.1:8795/api/v1"])("reads the numbers in the background too (%s)", async url => {
+    await optIn(await build(url, true));
+    waiting = ["a", "b"];
+    const before = reads;
+    await go("background");
+    expect([ui.cleared, reads - before, ui.shown.at(-1)]).toEqual([0, 1, { active: 1, pending: 2 }]);
+  });
+
+  it("a build that is given to people never starts with such an address", async () => {
+    await expect(build("https://127.0.0.1:8796/api/v1", false)).rejects.toThrow(/unrecognised origin/);
   });
 });
