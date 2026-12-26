@@ -6,7 +6,7 @@
  * No react-native or expo import: storage, randomness and the network come in.
  */
 import { sha256 } from "@noble/hashes/sha2.js";
-import { isBaseSessionEvent, sanitizeSessionEvents, type ApprovalRequestEvent, type SessionEvent } from "./companion";
+import { isBaseSessionEvent, relaySignals, sanitizeSessionEvents, type ApprovalRequestEvent, type RelaySignal, type SessionEvent } from "./companion";
 import type { RelayKey } from "./phoneInstallation";
 import { fingerprint, isPublicKey, isSealedPayload, parseSealed, RELAY_BUFFER, type AnySealedFrame, type SealedCrypto, type SealedPeer } from "./relay-sealed-core";
 import { nobleSealedCrypto } from "./relay-sealed-noble";
@@ -122,6 +122,8 @@ export interface SealedCompanionOptions {
   /** `sending`: what the owner's command came with; absent for a key frame. `tapped`: that key frame follows a tap of the owner. */
   post(frame: AnySealedFrame, sending?: Sending, tapped?: boolean): Promise<void>;
   onEvents(events: SessionEvent[]): void;
+  /** The computer's turn and its receipts, which come sealed like its content (MOB-07). */
+  onSignals?(signals: RelaySignal[]): void;
   onView(view: SealedView): void;
 }
 
@@ -151,6 +153,7 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
   // What the relay delivered: a phone that registers later still needs the key frame.
   const frames: unknown[] = [];
   const places = new Map<string, { seq: number; ts: string }>();
+  let turnAt = { epoch: 0, ctr: 0 }; // frames vouched for later are older than what was already shown
 
   const show = (step: SealedStep) => {
     if (closed) return;
@@ -203,6 +206,13 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
       onState: state => { if (session?.sealed === sealed) show(state); },
       onEvents: shown => {
         if (session?.sealed !== sealed) return;
+        const told = shown.filter(({ epoch, ctr, event }) => {
+          if (event.type !== "turn") return event.type === "command-receipt";
+          if (epoch < turnAt.epoch || (epoch === turnAt.epoch && ctr < turnAt.ctr)) return false;
+          turnAt = { epoch, ctr };
+          return true;
+        });
+        if (told.length) o.onSignals?.(relaySignals(told.map(({ event }) => event)));
         // Only content comes sealed; status and approval requests are read from the server's own frames.
         o.onEvents(sanitizeSessionEvents(shown.map(({ epoch, ctr, event }) => ({ ...event, sessionId: o.sessionId, ...places.get(`${epoch} ${ctr}`) })))
           .filter(event => isBaseSessionEvent(event) && event.type !== "status" && event.type !== "approval-request"));
@@ -271,10 +281,10 @@ export function createSealedCompanion(o: SealedCompanionOptions) {
     dialog(request: Pick<ApprovalRequestEvent, "actionId" | "kind" | "dialogText">): string | null {
       return view.step === "open" ? session?.sealed.dialog(request) ?? null : null;
     },
-    async steer(message: string, how: Sending = {}) {
+    async steer(message: string, how: Sending = {}, ids: { commandId?: string; turnId?: string } = {}) {
       if (view.step !== "open" || !session) throw new Error("Unavailable");
       sending = how;
-      try { await session.sealed.steer({ message }); } finally { sending = {}; }
+      try { await session.sealed.steer({ message, ...ids }); } finally { sending = {}; }
     },
     /** The sealed half of a Yes; the caller sends the readable one after it. */
     async approve(actionId: string, how: Sending = {}) {

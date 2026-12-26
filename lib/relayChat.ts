@@ -25,9 +25,14 @@
  */
 
 import {
+  COMMAND_OUTCOMES,
+  STEER_RETRY_WINDOW_MS,
   base64ToBytes,
   mergeSessionEvents,
   sanitizeSessionEvents,
+  trackedCommand,
+  type CommandOutcome,
+  type RelaySignal,
   type AuditEvent,
   type RelaySession,
   type SessionEvent,
@@ -202,6 +207,35 @@ export interface LocalChatEntry {
   at: number;
   failed?: boolean;
   unconfirmed?: boolean;
+  /** Relay commands v2 (RELAY_RECEIPTS): the id it was sent with, and what the computer answered to it. */
+  commandId?: string;
+  receipt?: CommandOutcome;
+}
+
+/**
+ * The id for a message. The same words right after a send without an answer are that message again: they keep its id, so
+ * the computer does not do them twice, and take the place of the earlier bubble (`replaces`). Not after a Stop: that one may
+ * have ended the first, and the words are meant anew.
+ */
+export function chatCommandId(text: string, sent: LocalChatEntry[], now = Date.now(), stoppedAt = 0): { commandId: string; replaces?: string } {
+  const last = sent.at(-1);
+  if (last?.commandId && last.text === text && last.unconfirmed && !last.receipt && last.at > stoppedAt && now - last.at <= STEER_RETRY_WINDOW_MS)
+    return { commandId: last.commandId, replaces: last.id };
+  return { commandId: trackedCommand({ type: "steer", message: text }, null, null).commandId };
+}
+
+/** The computer's receipts on the messages they answer; the same array when none of them does. */
+export function withReceipts(sent: LocalChatEntry[], signals: RelaySignal[]): LocalChatEntry[] {
+  let changed = false;
+  const next = sent.map(entry => {
+    const answer = entry.commandId && signals.find(s => s.type === "command-receipt" && s.commandId === entry.commandId);
+    if (!answer || answer.type !== "command-receipt" || entry.receipt === answer.outcome) return entry;
+    changed = true;
+    const { failed: _failed, unconfirmed: _unconfirmed, ...rest } = entry;
+    return { ...rest, receipt: answer.outcome,
+      ...(answer.outcome === "written" ? {} : { failed: true, unconfirmed: answer.outcome === "write_failed" }) };
+  });
+  return changed ? next : sent;
 }
 
 export type AssistantState = "streaming" | "done" | "stopped" | "error";
@@ -214,6 +248,7 @@ export type ChatBubble =
       command: "new" | "model" | "company" | null;
       failed: boolean;
       unconfirmed?: boolean;
+      receipt?: CommandOutcome;
     }
   | {
       kind: "assistant";
@@ -345,6 +380,9 @@ export function buildDaemonChatView(
   const keyed: { key: number; order: number; bubble: ChatBubble }[] = [];
   assistant.forEach((b, idx) => keyed.push({ key: b.seq, order: idx, bubble: b }));
   const sortedLocal = [...local].sort((a, b) => a.at - b.at);
+  // The session is over and the computer said nothing at all about a message, up to the next one: it is not known, never "sent".
+  const lost = new Set(!ended ? [] : sortedLocal.filter((entry, idx) => entry.commandId && !entry.receipt && !entry.failed &&
+    !assistant.some(a => a.seq > entry.afterSeq && a.seq <= (sortedLocal[idx + 1]?.afterSeq ?? Infinity))));
   sortedLocal.forEach((entry, idx) =>
     keyed.push({
       key: entry.afterSeq + 0.5,
@@ -354,8 +392,9 @@ export function buildDaemonChatView(
         id: entry.id,
         text: entry.text,
         command: entry.kind === "message" ? null : entry.kind,
-        failed: Boolean(entry.failed),
-        unconfirmed: entry.unconfirmed,
+        failed: Boolean(entry.failed) || lost.has(entry),
+        unconfirmed: lost.has(entry) ? true : entry.unconfirmed,
+        ...(entry.receipt ? { receipt: entry.receipt } : {}),
       },
     }),
   );
@@ -412,7 +451,14 @@ export function canStopChat(view: Pick<DaemonChatView, "running" | "awaitingRepl
 /** The daemon answers a Stop within 10 s ("stopped", "not stopped", "not known yet"); after this the screen says it is not known. */
 export const STOP_ANSWER_TIMEOUT_MS = 20_000;
 
-export interface AcceptedStop { /** Last event seen when Stop was pressed. */ seq: number; at: number }
+export interface AcceptedStop {
+  /** Last event seen when Stop was pressed. */
+  seq: number;
+  at: number;
+  /** Relay commands v2: its id, and what the computer answered to it. */
+  commandId?: string;
+  receipt?: CommandOutcome;
+}
 
 /**
  * The last accepted Stop per session (companionScopeKey). Outside the screen on purpose: after leaving and reopening the
@@ -428,8 +474,12 @@ export function lastStopAnswer(events: SessionEvent[]): number {
 }
 
 /** What the screen says about a Stop. An answered Stop is forgotten by the screen: the relay keeps its events only for a while. */
-export function stopAnswerState(stop: AcceptedStop | undefined, events: SessionEvent[], now: number): "none" | "waiting" | "unknown" {
-  if (!stop || lastStopAnswer(events) > stop.seq) return "none";
+export function stopAnswerState(stop: AcceptedStop | undefined, events: SessionEvent[], now: number): "none" | "waiting" | "signalled" | "refused" | "unknown" {
+  if (!stop) return "none";
+  // Refused, or not known to have arrived: something the turn said meanwhile does not make that a Stop.
+  if (stop.receipt && stop.receipt !== "signalled") return "refused";
+  if (lastStopAnswer(events) > stop.seq) return "none";
+  if (stop.receipt === "signalled" && now - stop.at < STOP_ANSWER_TIMEOUT_MS) return "signalled";
   return now - stop.at >= STOP_ANSWER_TIMEOUT_MS ? "unknown" : "waiting";
 }
 
@@ -456,6 +506,12 @@ function isStoredEntry(v: unknown): v is LocalChatEntry {
   );
 }
 
+/** An id or receipt this version does not know is left out; the message stays. */
+function knownFields({ commandId, receipt, ...entry }: LocalChatEntry): LocalChatEntry {
+  return { ...entry, ...(typeof commandId === "string" ? { commandId } : {}),
+    ...((COMMAND_OUTCOMES as readonly unknown[]).includes(receipt) ? { receipt } : {}) };
+}
+
 /** Parse what lib/relayChatStorage.ts stored. Corrupt or foreign data yields
  *  [] (or just the valid entries) instead of throwing. */
 export function parseStoredSentEntries(raw: string | null | undefined): LocalChatEntry[] {
@@ -463,7 +519,7 @@ export function parseStoredSentEntries(raw: string | null | undefined): LocalCha
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return capSentEntries(parsed.filter(isStoredEntry));
+    return capSentEntries(parsed.filter(isStoredEntry).map(knownFields));
   } catch {
     return [];
   }

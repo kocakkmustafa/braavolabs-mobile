@@ -6,6 +6,7 @@ import {
   buildDaemonChatView,
   canSendChat,
   canStopChat,
+  chatCommandId,
   capSentEntries,
   daemonChatHost,
   MAX_STORED_SENT,
@@ -19,7 +20,10 @@ import {
   isDaemonChatSession,
   parseChatInput,
   splitDaemonChatSessions,
+  STOP_ANSWER_TIMEOUT_MS,
+  stopAnswerState,
   utf8DecodeTolerant,
+  withReceipts,
   type LocalChatEntry,
 } from "./relayChat";
 
@@ -379,5 +383,49 @@ describe("stepFindingWatch", () => {
     expect(r.nextSeen).toBe(12);
     expect(stepFindingWatch(12, { events: [], lastSeq: Number.NaN }).nextSeen).toBe(12);
     expect(stepFindingWatch(12, { events: [], lastSeq: 5 }).nextSeen).toBe(12);
+  });
+});
+
+describe("receipts on the phone's messages (relay commands v2)", () => {
+  const entry = (extra: Partial<LocalChatEntry> = {}): LocalChatEntry => ({ id: "u1", text: "go", kind: "message", afterSeq: 3, at: 1_000, commandId: "m-00000001", ...extra });
+
+  it("the same words right after a send without an answer keep their id and take the earlier bubble's place", () => {
+    const lost = entry({ failed: true, unconfirmed: true });
+    expect(chatCommandId("go", [lost], 2_000)).toEqual({ commandId: "m-00000001", replaces: "u1" });
+    for (const [text, sent, now] of [["other", [lost], 2_000], ["go", [lost], 62_000], ["go", [entry()], 2_000], ["go", [{ ...lost, receipt: "write_failed" as const }], 2_000], ["go", [], 2_000]] as const) {
+      const fresh = chatCommandId(text, [...sent], now);
+      expect(fresh.commandId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+      expect(fresh.commandId).not.toBe("m-00000001");
+      expect(fresh.replaces).toBeUndefined();
+    }
+    expect(chatCommandId("go", [lost], 2_000, 1_500).commandId).not.toBe("m-00000001"); // a Stop came between
+  });
+
+  it("a receipt marks its message only, and survives being stored", () => {
+    const sent = [entry(), entry({ id: "u2", commandId: "m-00000002" })];
+    expect(withReceipts(sent, [{ type: "turn", turnId: null }])).toBe(sent);
+    const next = withReceipts(sent, [{ type: "command-receipt", commandId: "m-00000002", outcome: "write_failed" }]);
+    expect(next[0]).toBe(sent[0]);
+    expect(next[1]).toMatchObject({ failed: true, unconfirmed: true, receipt: "write_failed" });
+    expect(parseStoredSentEntries(serializeSentEntries(next))).toEqual(next);
+    // From a newer version: the message stays, without what this one does not know.
+    expect(parseStoredSentEntries(JSON.stringify([{ ...entry(), receipt: "stopped" }, { ...entry(), commandId: 7 }]))).toEqual([entry(), { ...entry(), commandId: undefined }]);
+  });
+
+  it("a message nobody answered before the session ended is not known, never sent", () => {
+    const ended = buildDaemonChatView([], [entry()], { ended: true }).bubbles[0];
+    expect(ended).toMatchObject({ failed: true, unconfirmed: true });
+    const two = [entry(), entry({ id: "u2", at: 2_000, afterSeq: 3 })];
+    expect(buildDaemonChatView([out(4, "answer"), idle(5)], two, { ended: true }).bubbles.filter(b => b.kind === "user").map(b => b.kind === "user" && b.failed)).toEqual([true, false]);
+    expect(buildDaemonChatView([], [entry({ receipt: "written" })], { ended: true }).bubbles[0]).toMatchObject({ failed: false });
+    expect(buildDaemonChatView([], [entry({ commandId: undefined })], { ended: true }).bubbles[0]).toMatchObject({ failed: false });
+  });
+
+  it("a Stop is waiting, signalled, refused or not known; never stopped by itself", () => {
+    const stop = { seq: 3, at: 1_000, commandId: "m-00000009" };
+    expect(stopAnswerState(stop, [], 2_000)).toBe("waiting");
+    expect(stopAnswerState({ ...stop, receipt: "signalled" }, [], 2_000)).toBe("signalled");
+    expect(stopAnswerState({ ...stop, receipt: "signalled" }, [], 1_000 + STOP_ANSWER_TIMEOUT_MS)).toBe("unknown");
+    expect(stopAnswerState({ ...stop, receipt: "write_failed" }, [], 2_000)).toBe("refused");
   });
 });

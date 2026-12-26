@@ -12,6 +12,7 @@ import {
   nextPollAfter,
   sanitizeSessionEvents,
   shouldStopPolling,
+  RELAY_RECEIPTS,
   steerCommand,
   companionScopeKey,
   stopsOnTheWay,
@@ -32,7 +33,7 @@ import {
   type CompanyAction,
   type StatusMarkTone,
 } from "../../../lib/companyPanel";
-import { buildDaemonChatView, canSendChat, type LocalChatEntry } from "../../../lib/relayChat";
+import { acceptedStops, buildDaemonChatView, canSendChat, chatCommandId, type LocalChatEntry } from "../../../lib/relayChat";
 import { getSent, hydrateSent, isSentHydrated, subscribeSent, updateSent } from "../../../lib/relayChatStorage";
 import { withOfflineFallback } from "../../../lib/offlineFallback";
 import { useFocusPoll } from "../../../lib/useFocusPoll";
@@ -240,21 +241,23 @@ function CompanyPanelScreen() {
     setSending(true);
     setNotice(null);
     const at = Date.now();
+    const ids = RELAY_RECEIPTS ? chatCommandId(text, getSent(sessionId), at, acceptedStops.get(stopKey)?.at) : null; // its receipt is shown in the chat
     const entry: LocalChatEntry = {
       id: `u${at}`,
       text,
       kind: "company",
       afterSeq: Math.max(afterRef.current, view.lastSeq),
       at,
+      ...(ids ? { commandId: ids.commandId } : {}),
     };
-    updateSent(sessionId, (prev) => [...prev, entry]);
+    updateSent(sessionId, (prev) => [...(ids?.replaces ? prev.filter(e => e.id !== ids.replaces) : prev), entry]);
     Haptics.selectionAsync();
     try {
       const canSend = () => valid() && useAppStore.getState().aiConsentAt !== null &&
         isSentHydrated(sessionId) && getSent(sessionId).at(-1)?.id === entry.id;
       const outcome = await withOfflineFallback((opts) => {
         if (!canSend()) throw new Error();
-        return api.sendRelayCommand(token, sessionId, steerCommand(text), { ...opts, canReplayAfterRefresh: canSend });
+        return api.sendRelayCommand(token, sessionId, ids ? { ...steerCommand(text), commandId: ids.commandId } : steerCommand(text), { ...opts, canReplayAfterRefresh: canSend });
       });
       if (!isAuthSessionCurrent(owner)) return;
       if (!outcome.ran) {

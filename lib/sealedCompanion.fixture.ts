@@ -30,14 +30,14 @@ export function lastingPhone(owner: { userId: string; tenantId: string }) {
   return { key, relay, signed, end: () => life.abort() };
 }
 
-export async function fakeComputer(sessionId: string, phones: SealedPeer[]) {
+export async function fakeComputer(sessionId: string, phones: SealedPeer[], receipts = false) {
   const me = identity(`executor.${randomUUID()}.hk1`);
   const events: Record<string, unknown>[] = [], commands: Record<string, unknown>[] = [], acted: Record<string, unknown>[] = [];
   const allowed = new Map<string, string>();
   const push = (e: object) => { events.push({ ...e, sessionId, seq: events.length + 1, ts: "2026-12-24T00:00:00Z" }); };
   const host = new SealedHost({
     sessionId, crypto: testCrypto, identity: me, post: async f => push(f), peers: async () => phones,
-    allowed: kid => allowed.get(kid), onCommand: c => { acted.push(c); },
+    allowed: kid => allowed.get(kid), onCommand: c => { acted.push(c); }, receipts,
   });
   await host.start();
   return {
