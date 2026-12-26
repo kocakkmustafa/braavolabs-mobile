@@ -321,12 +321,12 @@ function DraftCard({
         />
       )}
 
-      {/* All that is approved or sent, with arc left-border; a long draft opens in place. */}
+      {/* All that is approved or sent, with a bar at the start; a long draft opens in place. */}
       <View
         style={{
-          borderLeftWidth: 2,
-          borderLeftColor: colors.primary,
-          paddingLeft: 11,
+          borderStartWidth: 2,
+          borderStartColor: colors.primary,
+          paddingStart: 11,
           marginBottom: canDecide ? 0 : 2,
           gap: 8,
         }}

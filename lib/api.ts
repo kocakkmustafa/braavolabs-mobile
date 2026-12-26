@@ -140,6 +140,11 @@ const REQUEST_TIMEOUT_MS = 12_000;
 export interface FetchOptions extends RequestInit {
   /** Credential exchanges require the exact success status and no redirects. */
   expectedStatus?: number;
+  /**
+   * A strict read of numbers that carries no pairing credential: in a development build it may go to the made-up server on
+   * the developer's own machine, like every other read there. A build that is given to people is as strict as without it.
+   */
+  localInDev?: boolean;
   token?: string | null;
   /** Override the global timeout for this call. */
   timeoutMs?: number;
@@ -344,7 +349,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
         process.env.EXPO_PUBLIC_USE_RN_FETCH === "true" || options.redirect !== "error") {
       throw new Error("Pairing transport unavailable");
     }
-    assertApiBaseTrusted(API_BASE, { dev: false, mock: false });
+    assertApiBaseTrusted(API_BASE, { dev: options.localInDev === true && __DEV__FLAG === true, mock: false });
   }
 
   if (MOCK_MODE) {
@@ -364,6 +369,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     onResponseHeaders,
     onSecondStep,
     expectedStatus,
+    localInDev: _localInDev,
     ...rest
   } = options;
   const requestLocale = getRequestLocale();

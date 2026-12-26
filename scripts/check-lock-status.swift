@@ -83,11 +83,45 @@ struct CheckLockStatus {
         precondition(answer() as? Bool == false)
         wait { shown == nil && app.open.isEmpty }
 
-        // The system takes its time back: the number, which nobody confirmed, goes too.
+        // The system takes its time back: nothing was read, so the number stays and turns stale by itself. The read that
+        // comes too late does not change it, and the next one does.
         show(4)
-        _ = begin()
+        let taken = begin()!
         app.open.values.forEach { $0() }
-        wait { shown == nil && app.open.isEmpty }
+        precondition(refreshed(taken, 0, 8) is NSNull && shown?.pending == 4 && app.open.isEmpty)
+        // The same while the system is busy with the update.
+        let busy = begin()!
+        Phone.slow = true
+        let held = refresh(busy, 0, 5)
+        turn()
+        app.open.values.forEach { $0() }
+        Phone.slow = false
+        wait { held() != nil }
+        precondition(held() is NSNull && shown?.pending == 5 && app.open.isEmpty)
+        // A sign-out after that still takes it away.
+        bridge.clear()
+        wait { shown == nil }
+
+        // The system gives no time at all: also no reason to end it.
+        show(4)
+        app.givesTime = false
+        precondition(begin() == nil && shown?.pending == 4)
+        app.givesTime = true
+
+        // Numbers of the open app that arrive while it is leaving: not shown, and what is shown stays.
+        for phase in [UIApplication.State.inactive, .background] {
+            app.applicationState = phase
+            var answer: Any?
+            bridge.publishChecked(0, pending: 9, activeLabel: "Running", pendingLabel: "Waiting", start: false) { answer = $0[0] }
+            wait { answer != nil }
+            precondition(answer is NSNull && shown?.pending == 4)
+        }
+        // Not allowed any more, or nothing to show: that ends it from there too.
+        precondition(!publish(0, 0) && shown == nil)
+        show(4)
+        Phone.allowed = false
+        precondition(!publish(0, 5) && shown == nil)
+        Phone.allowed = true
 
         // The app came back to the front during a refresh: the app publishes itself.
         show(4)
@@ -120,6 +154,13 @@ struct CheckLockStatus {
             LockBridge.pushArrived(done)(.noData)
             precondition(told == before + 2 && woken == calls)
         }
+        // A reload during a refresh gives the background time back.
+        show(4)
+        _ = begin()!
+        bridge.invalidate()
+        wait { app.open.isEmpty }
+        precondition(shown?.pending == 4)
+
         // A refresh that never comes: the system hears the end at the limit, and only once.
         LockBridge.pushLimit = 0.05
         let open = told
