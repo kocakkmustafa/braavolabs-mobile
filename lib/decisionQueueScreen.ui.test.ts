@@ -30,6 +30,7 @@ vi.mock("./safeOpenUrl", () => ({ openExternalUrl: async () => {} }));
 vi.mock("./decisionQueueConfig", async original => ({ ...await original<typeof import("./decisionQueueConfig")>(), get DECISION_QUEUE_V2() { return ui.v2; } }));
 // Neighbours with no part in this path.
 // The phone key of the external control card (OTO-02): no paired phone here.
+vi.mock("expo-crypto", () => ({}));
 vi.mock("../components/ApprovalPhone", () => ({ useApprovalPhone: () => null }));
 vi.mock("../components/NativeAnimated", () => ({ AnimatedView: "AnimatedView" }));
 vi.mock("../components/DrawerExtras", () => ({ DrawerExtras: () => null, DrawerSettingsButton: () => null }));

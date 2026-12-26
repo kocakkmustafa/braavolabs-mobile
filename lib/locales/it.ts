@@ -1053,6 +1053,7 @@ const messages: Record<string, string> = {
   "approvals.waiting.asks_off": "Le richieste di programmi esterni sono disattivate. Ora è possibile solo un no.",
   "approvals.waiting.not_yours": "Solo la persona a cui è stato chiesto può dire sì. È possibile un no.",
   "approvals.waiting.other_device": "Si può consentire solo sul computer o sul telefono in cui è stato chiesto. Un no è sempre possibile.",
+  "approvals.waiting.phone_password": "Per consentirlo su questo telefono, inserisci di nuovo la password e abbina il telefono al computer. Entrambe le cose sono in Impostazioni e durano cinque minuti. Poi torna qui. Un no è sempre possibile.",
   "approvals.waiting.site_not_now": "Ora non si può aprire. Il computer che ha chiesto deve essere acceso, con la domanda aperta. Resta in attesa.",
   "approvals.waiting.onlyNo": "Ora è possibile solo un no.",
   "approvals.waiting.reminder": "Promemoria giornaliero",

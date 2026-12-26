@@ -1053,6 +1053,7 @@ const messages: Record<string, string> = {
   "approvals.waiting.asks_off": "외부 프로그램의 요청이 꺼져 있습니다. 지금은 거부만 할 수 있습니다.",
   "approvals.waiting.not_yours": "질문을 받은 사람만 승인할 수 있습니다. 거부는 할 수 있습니다.",
   "approvals.waiting.other_device": "질문이 표시된 컴퓨터나 휴대폰에서만 허용할 수 있습니다. 거부는 언제든지 할 수 있습니다.",
+  "approvals.waiting.phone_password": "이 휴대폰에서 허용하려면 비밀번호를 다시 입력하고 휴대폰을 컴퓨터와 연결하세요. 둘 다 설정에 있으며 5분 동안 유효합니다. 그런 다음 여기로 돌아오세요. 거부는 언제든지 할 수 있습니다.",
   "approvals.waiting.site_not_now": "지금은 열 수 없습니다. 질문한 컴퓨터가 켜져 있고 질문이 열려 있어야 합니다. 질문은 계속 기다립니다.",
   "approvals.waiting.onlyNo": "지금은 거부만 할 수 있습니다.",
   "approvals.waiting.reminder": "매일 알림",
