@@ -32,9 +32,9 @@ State binding only, behind the existing `LOCK_STATUS` OFF flag.
 - A push that comes while a read is running is followed by one more read, because the running one may have missed it.
 - When the sign-in token ran out on the locked phone, nothing is renewed there: the numbers turn into a dash and come back
   when the app is opened. Every other failed read in the background ends the display.
-- A read of the home screen that gets no answer while the app is leaving the front leaves the display as it is; the next
-  read decides. The numbers were confirmed less than 45 seconds before or are a dash already. An error answer, a refusal or
-  a list that is not usable ends it there too, and so does any failed read while the app is in front.
+- A read of the home screen that gets no answer, or one that cannot be decoded, while the app is leaving the front leaves
+  the display as it is; the next read decides. The numbers were confirmed less than 45 seconds before or are a dash already. An error answer, a refusal,
+  a list or a number that is not usable ends it there too, and so does any failed read while the app is in front.
 - An app that iOS ended while locked cannot take its display away; it shows dashes until the home screen opens or iOS removes it.
 - A decision made elsewhere sends no push of its own; the old number turns into a dash.
 - Not used: an ActivityKit push token. It needs a sender with Apple's own push key next to the present Expo one.

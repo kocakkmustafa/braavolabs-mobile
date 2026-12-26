@@ -55,6 +55,8 @@ const reply = (body: unknown, status = 200, headers = {}) => ({ ok: status < 300
 let waiting: string[], cut: boolean, down: false | number, reads: number, hold: null | Promise<void>;
 /** Paths whose connection breaks once `hold` is over. */
 let broken: string[];
+/** Answers in the place of the usual ones. */
+let instead: Record<string, () => unknown>;
 let screen: ReturnType<typeof mountScreen>;
 const toggle = () => screen.all().find(n => n.type === "Switch");
 async function go(phase: string) { ui.phase = phase; [...ui.watchers].forEach(cb => cb(phase)); await screen.settle(); }
@@ -74,11 +76,13 @@ beforeEach(async () => {
   useAppStore.getState().setAuth("session-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
   Object.assign(ui, { phase: "active", wake: null, started: false, shown: [], cleared: 0, on: true });
   ui.watchers.clear();
-  waiting = ["a"]; cut = down = false; reads = 0; hold = null; broken = [];
+  waiting = ["a"]; cut = down = false; reads = 0; hold = null; broken = []; instead = {};
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
     if (down) return reply({ error: "down" }, down);
     if (broken.some(start => path.startsWith(start))) { await hold; throw new TypeError("Network request failed"); }
+    const other = Object.keys(instead).find(start => path.startsWith(start));
+    if (other) { await hold; return instead[other](); }
     if (path.startsWith("/approvals")) {
       reads++;
       const rows = waiting;
@@ -201,12 +205,13 @@ describe("lock screen numbers, LOCK_STATUS on", () => {
 
   const ALL = ["/dashboard/health", "/dashboard/runs", "/approvals"];
   /** A read is on its way, the app leaves the front, then the read ends. */
-  async function leaveDuringRead(ends: () => void) {
+  async function leaveDuringRead(ends: () => void, poll = false) {
     await optIn();
     let open!: () => void;
     hold = new Promise(done => { open = done; });
     ends();
-    reload();
+    // The poll of the screen is given up when the app leaves; a reload by hand is not.
+    if (poll) { await go("inactive"); await go("active"); await new Promise(done => setTimeout(done, 5)); } else reload();
     await screen.settle();
     await go("inactive");
     open();
@@ -254,9 +259,24 @@ describe("lock screen numbers, LOCK_STATUS on", () => {
     expect(ui.cleared).toBeGreaterThan(0);
   });
 
-  it("a list that is cut ends the display while the app is leaving, also beside a broken connection", async () => {
-    await leaveDuringRead(() => { cut = true; broken = ALL.slice(0, 1); });
-    expect(ui.cleared).toBe(1);
+  describe.each([["a reload", false], ["the poll", true]])("%s while the app is leaving", (_way, poll) => {
+    it("keeps the display when only connections broke", async () => {
+      await leaveDuringRead(() => { vi.mocked(fetch).mockClear(); broken = ALL; }, poll);
+      expect(fetch).toHaveBeenCalled();
+      expect(ui.cleared).toBe(0);
+    });
+
+    it.each<[string, string, () => unknown]>([
+      ["a cut list", "/approvals", () => reply([], 200, { "X-Result-Truncated": "true" })],
+      ["a list that is none", "/approvals", () => reply({})],
+      ["no health numbers", "/dashboard/health", () => reply(null)],
+      ["a wrong number", "/dashboard/health", () => reply({ activeRuns: -1, pendingApprovals: 1 })],
+      ["a refusal of the runs", "/dashboard/runs", () => reply({ error: "no" }, 403)],
+      ["a refusal of the list", "/approvals", () => reply({ error: "no" }, 403)],
+    ])("ends the display for %s beside broken connections", async (_name, path, answer) => {
+      await leaveDuringRead(() => { instead = { [path]: answer }; broken = ALL.filter(other => other !== path); }, poll);
+      expect(ui.cleared).toBeGreaterThan(0);
+    });
   });
 
   it.each(["inactive", "background"])("a confirmation that comes when the app is %s keeps the display, and the numbers are read again", async phase => {

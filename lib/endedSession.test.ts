@@ -224,6 +224,19 @@ describe("what the person was typing", () => {
     expect(field("steer:r1").read()).toBe("");
   });
 
+  it("that waited does not follow the person into a workspace that a renewal moved them to", async () => {
+    await loseAgain();
+    enter("A");
+    refreshAnswer = () => answer({ token: sessionToken(), refreshToken: randomUUID(), tenant: { id: "tenant-moved" }, user: { id: "A", email: "a@example.invalid", name: "A" } });
+    await ask();
+    expect(store()).toMatchObject({ tenantId: "tenant-moved", user: { id: "A" } });
+    refreshAnswer = () => answer({ error: "revoked" }, 401);
+    await ask();
+    expect(store().token).toBeNull();
+    enter("A", "tenant-moved");
+    expect(field("steer:r1").read()).toBe("");
+  });
+
   it("is taken only from fields of the session that ended", async () => {
     enter("A");
     stop.push(addField({ slot: "chat", text: "of an older session", generation: getAuthSessionSnapshot().generation - 1 }));

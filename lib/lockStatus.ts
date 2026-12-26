@@ -3,7 +3,7 @@ export const LOCK_STATUS = process.env.EXPO_PUBLIC_LOCK_STATUS === "1" && proces
 export const SHORTCUT_STATUS = false;
 
 export type LockSample = { active: number; pending: number; started: number };
-/** A read without an answer (the connection broke or took too long), not one that was refused. A new object each time. */
+/** A read without an answer (the connection broke, took too long or cut the answer off), not one that was refused. A new object each time. */
 export type LockUnanswered = { unanswered: true };
 export type LockBridge = {
   publishChecked(active: number, pending: number, activeLabel: string, pendingLabel: string, start: boolean, result: (ok: boolean) => void): void;
