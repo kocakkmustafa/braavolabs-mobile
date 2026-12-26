@@ -1052,6 +1052,8 @@ const messages: Record<string, string> = {
   "approvals.waiting.connection_changed": "Koneksi atau izinnya berubah sejak ini ditanyakan. Sekarang hanya bisa menjawab tidak.",
   "approvals.waiting.asks_off": "Permintaan dari program luar dimatikan. Sekarang hanya bisa menjawab tidak.",
   "approvals.waiting.not_yours": "Hanya orang yang ditanya yang dapat menjawab ya. Menjawab tidak tetap bisa.",
+  "approvals.waiting.other_device": "Ini hanya dapat diizinkan di komputer atau ponsel tempat pertanyaannya muncul. Menjawab tidak selalu bisa.",
+  "approvals.waiting.site_not_now": "Belum dapat dibuka sekarang. Komputer yang bertanya harus menyala dengan pertanyaan terbuka. Pertanyaan ini tetap menunggu.",
   "approvals.waiting.onlyNo": "Sekarang hanya bisa menjawab tidak.",
   "approvals.waiting.reminder": "Pengingat harian",
   "approvals.waiting.reminderDesc": "Sekali sehari antara pukul 9.00 dan 18.00 waktu Anda, tanpa suara, selama ada yang menunggu keputusan Anda.",

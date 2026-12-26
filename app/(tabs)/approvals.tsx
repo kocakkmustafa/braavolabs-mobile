@@ -59,6 +59,7 @@ import { formatDate, useT, errorMessage } from "../../lib/i18n";
 import { onlyNoOf, blockedKey, goneKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
 import { ExternalAutomationPanel } from "../../components/ExternalAutomationPanel";
+import { SiteQuestionButton } from "../../components/SiteQuestionButton";
 
 type Load<T, Cursor = string> =
   | { status: "loading" }
@@ -1055,6 +1056,7 @@ function ApprovalCard({
           ) : contentCut(approval) && !outside ? (
             <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t(approval.artifact?.changed ? "approvals.artifactChanged" : "approvals.artifactCut")}</Text>
           ) : null}
+          <SiteQuestionButton card={approval} />
           <View style={{ flexDirection: "row", gap: 8 }}>
             {contentCut(approval) ? null : <Button
               variant="primary"

@@ -1052,6 +1052,8 @@ const messages: Record<string, string> = {
   "approvals.waiting.connection_changed": "La connessione o i suoi permessi sono cambiati da quando è stato chiesto. Ora è possibile solo un no.",
   "approvals.waiting.asks_off": "Le richieste di programmi esterni sono disattivate. Ora è possibile solo un no.",
   "approvals.waiting.not_yours": "Solo la persona a cui è stato chiesto può dire sì. È possibile un no.",
+  "approvals.waiting.other_device": "Si può consentire solo sul computer o sul telefono in cui è stato chiesto. Un no è sempre possibile.",
+  "approvals.waiting.site_not_now": "Ora non si può aprire. Il computer che ha chiesto deve essere acceso, con la domanda aperta. Resta in attesa.",
   "approvals.waiting.onlyNo": "Ora è possibile solo un no.",
   "approvals.waiting.reminder": "Promemoria giornaliero",
   "approvals.waiting.reminderDesc": "Una volta al giorno tra le 9:00 e le 18:00 della tua ora, senza suono, finché qualcosa attende la tua decisione.",

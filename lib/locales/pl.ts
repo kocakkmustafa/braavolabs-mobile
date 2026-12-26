@@ -1052,6 +1052,8 @@ const messages: Record<string, string> = {
   "approvals.waiting.connection_changed": "Połączenie lub jego uprawnienia zmieniły się od czasu pytania. Teraz możliwa jest tylko odmowa.",
   "approvals.waiting.asks_off": "Prośby programów zewnętrznych są wyłączone. Teraz możliwa jest tylko odmowa.",
   "approvals.waiting.not_yours": "Zgodę może dać tylko osoba, której zadano pytanie. Odmowa jest możliwa.",
+  "approvals.waiting.other_device": "Zgodę można dać tylko na komputerze lub telefonie, na którym zadano pytanie. Odmowa jest zawsze możliwa.",
+  "approvals.waiting.site_not_now": "Nie można teraz tego otworzyć. Komputer, który pyta, musi być włączony i mieć otwarte pytanie. Pytanie nadal czeka.",
   "approvals.waiting.onlyNo": "Teraz możliwa jest tylko odmowa.",
   "approvals.waiting.reminder": "Codzienne przypomnienie",
   "approvals.waiting.reminderDesc": "Raz dziennie między 9:00 a 18:00 Twojego czasu, bez dźwięku, dopóki coś czeka na Twoją decyzję.",

@@ -174,6 +174,64 @@ describe("the phone's own key (OTO-02)", () => {
   });
 });
 
+describe("a site question that waits (OTO-02)", () => {
+  const granted = "p16_e189dfc2-da00-4475-ba9f-34776bcc77e4";
+  let answer: () => unknown, asked: any[];
+  const site = (more: object = {}) => ({ id: "ap-1", runId: "run-1", type: "SITE_PERMISSION", status: "PENDING", description: "Site permission", amountUsd: null,
+    createdAt: "2026-01-01T00:00:00Z", openEnded: true, expiresAt: null, shown: "s1", metadata: { toolName: "browser.read" }, siteQuestion: { surface: "phone", mine: true, ...more } });
+  beforeEach(() => {
+    asked = [];
+    row = site();
+    answer = () => reply({ approvalId: granted });
+    ui.phone = { signal: new AbortController().signal, handle: () => "b".repeat(64), confirmDecision: async () => null };
+    const other = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: any, init: any = {}) => {
+      if (!String(url).endsWith("/approvals/ap-1/paired/site")) return other(url, init);
+      asked.push([JSON.parse(init.body), init.headers["X-Braavo-Pairing-Handle"]]);
+      return answer();
+    }));
+  });
+  it("opens its review with one tap and decides nothing; the card itself has no yes and no field for words", async () => {
+    await open(DashboardScreen as any);
+    expect(page()).not.toContain(t("approvals.approve"));
+    expect(page()).not.toContain(t("approvals.answerQuestion"));
+    expect(sees(t("approvals.waiting.other_device"))).toBe(true);
+    await tap(c("signOnPhone"));
+    expect(asked).toEqual([[{}, "b".repeat(64)]]);
+    expect(posts).toEqual([]);
+    expect(ui.pushed).toEqual([{ pathname: "/approval/[id]", params: { id: granted, tap: expect.any(String) } }]);
+  });
+  it("says when the computer does not listen, keeps the question, and can be tapped again", async () => {
+    answer = () => reply({ error: "no" }, 404);
+    await open(DashboardScreen as any);
+    await tap(c("signOnPhone"));
+    expect(sees(t("approvals.waiting.site_not_now"))).toBe(true);
+    expect(ui.pushed).toEqual([]);
+    answer = () => reply({ approvalId: granted });
+    await tap(c("signOnPhone"));
+    expect(ui.pushed).toHaveLength(1);
+  });
+  it.each([["asked on a computer", { surface: "desktop" }, "other_device"], ["asked of someone else", { mine: false }, "not_yours"]] as const)(
+    "%s: only a no here, with the reason", async (_name, more, why) => {
+      row = site(more);
+      await open(DashboardScreen as any);
+      expect(sees(c("signOnPhone"))).toBe(false);
+      expect(sees(t(`approvals.waiting.${why}`))).toBe(true);
+      expect(page()).not.toContain(t("approvals.approve"));
+      expect(page()).toContain(t("dashboard.deny"));
+    });
+  it("takes only an id of a signed review, and offers nothing without a phone that can sign", async () => {
+    answer = () => reply({ approvalId: "ap-2" });
+    await open(DashboardScreen as any);
+    await tap(c("signOnPhone"));
+    expect(ui.pushed).toEqual([]);
+    screen.unmount();
+    ui.phone = null;
+    await open(DashboardScreen as any);
+    expect(sees(c("signOnPhone"))).toBe(false);
+  });
+});
+
 describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScreen]] as const)("%s", (_name, Screen) => {
   it.each([["PAUSE", "pause"], ["RESUME", "resume"], ["RETRY", "retry"]] as const)("%s is approved once with the server's review", async (action, title) => {
     row = pinned(action);

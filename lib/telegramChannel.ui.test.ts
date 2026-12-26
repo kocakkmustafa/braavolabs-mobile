@@ -457,6 +457,135 @@ describe("decisions", () => {
   });
 });
 
+describe("a job that waits until the person answers", () => {
+  const DAYS = 3 * 86_400_000;
+  let agent: string, shown: string | null, declineAnswer: () => unknown;
+  const bodies = (path: string) => sent("/telegram/v1" + path).map(r => r.body);
+  const press = async (key: TelegramCopyKey) => { screen.press(c(key)); await screen.settle(); await screen.settle(); };
+  beforeEach(() => {
+    agent = "Writer"; shown = "b".repeat(64);
+    declineAnswer = () => { jobs = []; return reply({ status: "DECLINED" }); };
+    jobs = [job({ issuedAt: new Date(Date.now() - DAYS).toISOString(), confirmBefore: new Date(Date.now() + DAYS).toISOString() })];
+    waitingAnswer = () => reply({ jobs, decisions, waits: true, more: false });
+    const base = globalThis.fetch as any;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
+      const answer = await base(url, init);
+      if (String(url).endsWith("/telegram/v1/open")) return jobs.length ? reply({ ...jobs[0], company: "Bakery", agent, shown }) : reply({}, 404);
+      if (String(url).endsWith("/telegram/v1/decline")) return declineAnswer();
+      return answer;
+    }));
+  });
+
+  it("shows who, what and the cost days later, and the yes carries exactly that", async () => {
+    await signIn();
+    expect(bodies("/pending")[0]).toEqual({ waits: true });
+    expect(screen.texts()).toContain(c("stays"));
+    await press("review");
+    expect(bodies("/open")).toEqual([{ updateId: "71" }]);
+    const texts = screen.texts().join("\n");
+    for (const part of ["Bakery", "Writer", "Weekly summary", "$0.02 – $0.05"]) expect(texts).toContain(part);
+    expect(bodies("/confirm")).toEqual([]);
+    await press("confirm");
+    expect(bodies("/confirm")).toEqual([{ updateId: "71", companyId: "co-1", planHash, confirmed: true, shown: "b".repeat(64),
+      messageDigest: createHash("sha256").update("Write the weekly summary").digest("hex") }]);
+    expect(screen.texts()).toContain(c("started"));
+  });
+
+  it.each([
+    ["the agent", () => { agent = "Editor"; shown = "c".repeat(64); }, () => ["c".repeat(64), planHash]],
+    ["the plan", () => { plan = { ...plan, planHash: "v1:" + "d".repeat(64) }; }, () => ["b".repeat(64), "v1:" + "d".repeat(64)]],
+  ] as const)("changed since it was opened (%s): shown anew, and only another tap says yes to it", async (_name, change, expected) => {
+    const start = confirmAnswer;
+    confirmAnswer = async () => { change(); return reply({ status: "NOT_STARTED", open: true }, 422); };
+    await signIn();
+    await press("review");
+    await press("confirm");
+    expect(screen.texts()).toContain(c("err.changed"));
+    expect(bodies("/confirm")).toHaveLength(1);
+    expect(screen.texts().join("\n")).toContain(agent);
+    confirmAnswer = start;
+    await press("confirm");
+    const last = bodies("/confirm")[1];
+    expect([last.shown, last.planHash]).toEqual(expected());
+    expect(screen.texts()).toContain(c("started"));
+  });
+
+  it("a refused start leaves the question here and says so; one that is gone does not", async () => {
+    confirmAnswer = async () => reply({ status: "NOT_STARTED", open: true }, 422);
+    await signIn();
+    await press("review");
+    await press("confirm");
+    expect(screen.texts()).toEqual(expect.arrayContaining([c("err.kept"), MESSAGE]));
+    expect(screen.button(c("confirm"))).toBeDefined();
+    confirmAnswer = async () => { jobs = []; return reply({ status: "NOT_STARTED" }, 422); };
+    await press("confirm");
+    expect(screen.texts()).toContain(c("err.notStarted"));
+    expect(screen.texts()).not.toContain(MESSAGE);
+  });
+
+  it("a refused start whose question cannot be read again takes the old plan away", async () => {
+    confirmAnswer = async () => { shown = "odd"; return reply({ status: "NOT_STARTED", open: true }, 422); };
+    await signIn();
+    await press("review");
+    await press("confirm");
+    expect(screen.texts()).toEqual(expect.arrayContaining([c("err.kept"), MESSAGE]));
+    expect(screen.button(c("confirm"))).toBeUndefined();
+  });
+
+  const no = async () => {
+    const button = screen.all().find(n => n.props?.accessibilityLabel?.startsWith(c("decline") + ":") && n.props.onPress)!;
+    button.props.onPress();
+    await screen.settle(); await screen.settle();
+  };
+  it("a no ends it, also for somebody who can only refuse", async () => {
+    shown = null;
+    await signIn();
+    await press("review");
+    expect(screen.texts()).toContain(c("onlyNo"));
+    expect(screen.button(c("confirm"))).toBeUndefined();
+    expect(sent("/jobs/plan")).toEqual([]);
+    await no();
+    expect(bodies("/decline")).toEqual([{ updateId: "71" }]);
+    expect(screen.texts()).toContain(c("declined"));
+    expect(screen.texts()).not.toContain(MESSAGE);
+  });
+  it("a plan that cannot be read says so and can be read again", async () => {
+    const good = plan;
+    plan = { intent: "job" } as never;
+    await signIn();
+    await press("review");
+    expect(screen.texts()).toEqual(expect.arrayContaining([c("err.failed"), MESSAGE]));
+    expect(screen.texts()).not.toContain(c("notJob"));
+    expect(screen.button(c("confirm"))).toBeUndefined();
+    plan = good;
+    await press("review");
+    expect(screen.button(c("confirm"))).toBeDefined();
+  });
+  it("a refusal works while the plan cannot be read", async () => {
+    plan = { intent: "job" } as never;
+    await signIn();
+    await press("review");
+    await no();
+    expect(screen.texts()).toContain(c("declined"));
+    expect(screen.texts()).not.toContain(MESSAGE);
+  });
+  it.each([[409, "err.unconfirmed"], [404, "err.closed"], [500, "err.failed"]] as const)("a no answered with %s is not told as done", async (status, key) => {
+    declineAnswer = () => reply({ status: "START_UNCONFIRMED" }, status);
+    await signIn();
+    await press("review");
+    const reads = bodies("/pending").length;
+    await no();
+    expect(screen.texts()).toContain(c(key));
+    expect(screen.texts()).not.toContain(c("declined"));
+    expect(bodies("/pending").length).toBe(reads + 1);
+  });
+  it("says when older ones follow", async () => {
+    waitingAnswer = () => reply({ jobs, decisions, waits: true, more: true });
+    await signIn();
+    expect(screen.texts()).toContain(c("more"));
+  });
+});
+
 describe("copy", () => {
   it("every locale has every key and its placeholders", () => {
     const en = TELEGRAM_COPY_FOR_TESTS.en;

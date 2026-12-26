@@ -23,10 +23,11 @@ const DECIDE_MARGIN_MS = 15_000;
  * unavailable: refused without a reason (channel off, phone session gone, not the owner).
  * company: the account does not own exactly one company. closed: the message is no longer open.
  * unconfirmed: a start was sent and may have happened. notStarted: the server refused the start for certain. blocked: the setting that blocks AI requests; nothing left the phone.
+ * kept: the server refused the start for certain and the question stays open. changed: the same, and what would start is not what was shown.
  * connect: the server wants proof of this phone first (EK1-06); nothing was done.
  * password: the sign-in was renewed, which ended the phone session; nothing was done.
  */
-export type TelegramFault = "auth" | "company" | "rate" | "unavailable" | "closed" | "unconfirmed" | "notStarted" | "blocked" | "password" | "connect" | "failed";
+export type TelegramFault = "auth" | "company" | "rate" | "unavailable" | "closed" | "unconfirmed" | "notStarted" | "kept" | "changed" | "blocked" | "password" | "connect" | "failed";
 export class TelegramError extends Error {
   constructor(readonly code: TelegramFault) {
     super(code);
@@ -36,7 +37,12 @@ export class TelegramError extends Error {
 
 export type ChatLink = Readonly<{ linkedAt: string; expiresAt: string }>;
 export type LinkCode = Readonly<{ code: string; url: string | null; until: number }>;
-export type WaitingJob = Readonly<{ updateId: string; companyId: string; message: string; confirmBefore: number }>;
+export type WaitingJob = Readonly<{ updateId: string; companyId: string; message: string; confirmBefore: number;
+  /** It waits until the person answers, as long as the chat is linked; it is opened (`telegram.open`) before a yes. */
+  waits: boolean;
+}>;
+/** Who would do a waiting job now. `shown`: the server's value for it, sent back with the yes. Null: this person can only refuse. */
+export type OpenedJob = Readonly<{ job: WaitingJob; company: string | null; agent: string | null; shown: string | null }>;
 export type WaitingDecision = ChatAsk & Readonly<{ approvalId: string }>;
 export type JobPlan = Readonly<{
   planHash: string; title: string; goal: string; steps: readonly Readonly<{ title: string; needsApproval: boolean }>[];
@@ -105,6 +111,12 @@ function parsePlan(raw: unknown): JobPlan | null {
   };
 }
 
+function parseJob(j: unknown, waits: boolean): WaitingJob {
+  if (!isRecord(j) || !validTarget(j.updateId) || !validTarget(j.companyId) || !text(j.message, 8000) ||
+      Number.isNaN(time(j.confirmBefore))) throw bad();
+  return { updateId: j.updateId, companyId: j.companyId, message: j.message, confirmBefore: time(j.confirmBefore), waits };
+}
+
 export const telegram = {
   async link(token: string): Promise<ChatLink | null> {
     try {
@@ -138,16 +150,15 @@ export const telegram = {
     }
   },
 
-  async waiting(owner: AuthSessionSnapshot, phone: PhoneSession): Promise<{ jobs: WaitingJob[]; decisions: WaitingDecision[] }> {
+  async waiting(owner: AuthSessionSnapshot, phone: PhoneSession): Promise<{ jobs: WaitingJob[]; decisions: WaitingDecision[]; more: boolean }> {
     try {
-      const raw = await asPhone("/pending", {}, 200, owner, phone);
+      // `waits`: this phone opens a question before its yes. A server without the waiting way ignores it.
+      const raw = await asPhone("/pending", { waits: true }, 200, owner, phone);
       if (!isRecord(raw) || !Array.isArray(raw.jobs) || !Array.isArray(raw.decisions)) throw bad();
+      const waits = raw.waits === true;
       return {
-        jobs: raw.jobs.map(j => {
-          if (!isRecord(j) || !validTarget(j.updateId) || !validTarget(j.companyId) || !text(j.message, 8000) ||
-              Number.isNaN(time(j.confirmBefore))) throw bad();
-          return { updateId: j.updateId, companyId: j.companyId, message: j.message, confirmBefore: time(j.confirmBefore) };
-        }),
+        more: waits && raw.more === true,
+        jobs: raw.jobs.map(j => parseJob(j, waits)),
         decisions: raw.decisions.map(d => {
           if (!isRecord(d) || !validTarget(d.updateId) || !validTarget(d.approvalId) ||
               (d.decision !== "APPROVED" && d.decision !== "REJECTED") || Number.isNaN(time(d.confirmBefore))) throw bad();
@@ -155,6 +166,32 @@ export const telegram = {
         }),
       };
     } catch (e) { throw classify(e); }
+  },
+
+  /** A waiting question as it stands now. Decides nothing. */
+  async open(owner: AuthSessionSnapshot, phone: PhoneSession, job: WaitingJob): Promise<OpenedJob> {
+    try {
+      const raw = await asPhone("/open", { updateId: job.updateId }, 200, owner, phone);
+      const now = parseJob(raw, true);
+      if (!isRecord(raw) || now.updateId !== job.updateId) throw bad();
+      const { company, agent, shown } = raw;
+      if ((company !== null && !text(company, 1000)) || (agent !== null && !text(agent, 1000)) ||
+          (shown !== null && (typeof shown !== "string" || !/^[a-f0-9]{64}$/.test(shown) || !company || !agent))) throw bad();
+      return { job: now, company, agent, shown };
+    } catch (e) { throw e instanceof ApiError && e.status === 404 ? new TelegramError("closed") : classify(e); }
+  },
+
+  /** Says no: the question ends and nothing starts. */
+  async decline(owner: AuthSessionSnapshot, phone: PhoneSession, job: WaitingJob): Promise<void> {
+    try {
+      const raw = await asPhone("/decline", { updateId: job.updateId }, 200, owner, phone);
+      if (!isRecord(raw) || raw.status !== "DECLINED") throw bad();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) throw new TelegramError("closed");
+      // An earlier yes made the job, and its answer never came.
+      if (e instanceof ApiError && e.status === 409) throw new TelegramError("unconfirmed");
+      throw classify(e);
+    }
   },
 
   /** The plan of the message, or null when it asks for no job. Creates nothing. */
@@ -166,19 +203,19 @@ export const telegram = {
     } catch (e) { throw classify(e); }
   },
 
-  /** Says yes to exactly the shown message and plan. The server starts the job through the ordinary start, with its limits and budget. */
-  async confirm(owner: AuthSessionSnapshot, phone: PhoneSession, job: WaitingJob, plan: JobPlan, current: () => boolean): Promise<void> {
+  /** Says yes to exactly the shown message and plan, and for a waiting question to who does it (`shown`). The server starts the job through the ordinary start, with its limits and budget. */
+  async confirm(owner: AuthSessionSnapshot, phone: PhoneSession, job: WaitingJob, plan: JobPlan, current: () => boolean, shown?: string): Promise<void> {
     const messageDigest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, job.message);
     if (!current()) throw bad();
     let reply: unknown;
     try {
       reply = await asPhone("/confirm", {
-        updateId: job.updateId, companyId: job.companyId, messageDigest, planHash: plan.planHash, confirmed: true,
+        updateId: job.updateId, companyId: job.companyId, messageDigest, planHash: plan.planHash, confirmed: true, ...(shown ? { shown } : {}),
       }, 201, owner, phone, CONFIRM_TIMEOUT_MS);
     } catch (e) {
       // 404 also answers a request the HTTP stack sent a second time, so it does not say "not started".
       if (e instanceof ApiError && e.status === 404) throw new TelegramError("closed");
-      if (e instanceof ApiError && e.status === 422) throw new TelegramError("notStarted");
+      if (e instanceof ApiError && e.status === 422) throw new TelegramError(shown ? "kept" : "notStarted");
       // These come before anything is stored. Everything else may follow a started job.
       if (e instanceof TelegramError || e instanceof OfflineBlockedError || e instanceof SessionChangedError ||
           (e instanceof ApiError && [400, 401, 403, 426, 429].includes(e.status))) throw classify(e);

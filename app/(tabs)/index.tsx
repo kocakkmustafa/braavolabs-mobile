@@ -42,6 +42,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { StatusDot } from "../../components/StatusDot";
 import { ExternalAutomationPanel } from "../../components/ExternalAutomationPanel";
+import { SiteQuestionButton } from "../../components/SiteQuestionButton";
 import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
 import { Button } from "../../components/Button";
 import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
@@ -417,6 +418,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
               {t("approvals.openDetails")}
             </Button>
           ) : null}
+          <SiteQuestionButton card={approval} />
           {externalView || signed ? null : deny}
         </View>
       ) : decides && externalView ? (

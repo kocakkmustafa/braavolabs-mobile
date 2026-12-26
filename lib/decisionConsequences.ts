@@ -55,6 +55,8 @@ export function decisionConsequences(a: Pick<Approval, "type" | "amountUsd">): D
       return { approve: "approvals.consequence.approve.resume", reject: "approvals.consequence.reject.sandbox", amount: null };
     case "OUTSIDE_ASK":
       return { approve: "approvals.outside.yes", reject: "approvals.outside.no", amount: null };
+    case "SITE_PERMISSION":
+      return null; // read and signed on its own screen; a no only leaves the site unread
     default:
       // No type: an older server payload; the outcome is not in the data.
       return { approve: UNKNOWN, reject: UNKNOWN, amount: null };

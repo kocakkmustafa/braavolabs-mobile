@@ -13,7 +13,7 @@ import { connectPhoneText } from "../lib/phoneProofCopy";
 import { openExternalUrl } from "../lib/safeOpenUrl";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import {
-  telegram, TelegramError, type ChatLink, type JobPlan, type LinkCode, type TelegramFault, type WaitingDecision, type WaitingJob,
+  telegram, TelegramError, type ChatLink, type JobPlan, type LinkCode, type OpenedJob, type TelegramFault, type WaitingDecision, type WaitingJob,
 } from "../lib/telegramChannel";
 import { telegramCopy } from "../lib/telegramCopy";
 import { spokenText } from "../lib/exactText";
@@ -24,7 +24,11 @@ import { Button } from "./Button";
 import { ExactLine, ExactText, own } from "./ExactText";
 import { GlassCard } from "./GlassCard";
 
-type Waiting = { jobs: WaitingJob[]; decisions: WaitingDecision[] };
+type Waiting = { jobs: WaitingJob[]; decisions: WaitingDecision[]; more: boolean };
+/** What a yes would mean. `opened` only for a question that waits; `fault`: it was opened, but its plan could not be read. */
+type Shown = { job: WaitingJob; plan: JobPlan | null; opened?: OpenedJob; fault?: TelegramFault };
+/** The question is still open after these, and the screen shows it again. */
+const staysOpen = (fault: TelegramFault | null | undefined) => fault === "kept" || fault === "changed";
 
 /** How the last yes ended, null: started. Kept outside the screen: it may come after the person left it, and must not be lost. */
 type Outcome = Readonly<{ generation: number; fault: TelegramFault | null }>;
@@ -49,7 +53,7 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
   const [link, setLink] = useState<ChatLink | null | undefined>(undefined);
   const [code, setCode] = useState<LinkCode | null>(null);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
-  const [shown, setShown] = useState<{ job: WaitingJob; plan: JobPlan | null } | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean; reading?: boolean } | null>(null);
   /** One number per visit of the screen: a late answer for an earlier one is dropped. */
@@ -170,6 +174,7 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
     if (!outcomeText || !focused.current) return;
     if (Platform.OS === "ios") announceCommand(outcomeText);
     onMessage?.();
+    if (staysOpen(outcome?.fault)) return;
     setShown(null);
     refreshRef.current();
   }, [outcome]);
@@ -186,32 +191,59 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
     setLink(null);
     setCode(null);
     setShown(null);
-    setWaiting(w => w && { jobs: [], decisions: [] });
+    setWaiting(w => w && { jobs: [], decisions: [], more: false });
     say(telegramCopy("ended"));
   });
-  const plan = (job: WaitingJob) => {
-    setOutcome(null);
-    return run(owner => telegram.plan(owner.token!, job), made => setShown({ job, plan: made }));
+  const drop = (job: WaitingJob) => {
+    setShown(null);
+    setWaiting(w => w && { ...w, jobs: w.jobs.filter(j => j.updateId !== job.updateId) });
   };
-  const confirm = (session: PhoneSession, job: WaitingJob, approved: JobPlan) => {
+  /** Everything a yes would mean, read now. */
+  const look = async (owner: AuthSessionSnapshot, session: PhoneSession, job: WaitingJob): Promise<Shown> => {
+    if (!job.waits) return { job, plan: await telegram.plan(owner.token!, job) };
+    const opened = await telegram.open(owner, session, job);
+    if (!opened.shown) return { job: opened.job, opened, plan: null };
+    // Without its plan nothing can be started, but the question is still there: it can be refused.
+    try { return { job: opened.job, opened, plan: await telegram.plan(owner.token!, opened.job) }; }
+    catch (e) { if (!(e instanceof TelegramError)) throw e; return { job: opened.job, opened, plan: null, fault: e.code }; }
+  };
+  const plan = (session: PhoneSession, job: WaitingJob) => {
+    setOutcome(null);
+    return run(owner => look(owner, session, job), next => {
+      setShown(next);
+      if (next.fault && Platform.OS === "ios") announceCommand(faultText(next.fault));
+    });
+  };
+  const decline = (session: PhoneSession, job: WaitingJob) => {
+    setOutcome(null);
+    // Whatever comes back, the list is read again: it says what is still open.
+    return run(owner => telegram.decline(owner, session, job), () => { drop(job); say(telegramCopy("declined")); again.current = true; },
+      () => { setShown(null); again.current = true; });
+  };
+  const confirm = (session: PhoneSession, { job, opened }: Shown, approved: JobPlan) => {
     if (Date.now() >= job.confirmBefore) {
-      setShown(null);
-      setWaiting(w => w && { ...w, jobs: w.jobs.filter(j => j.updateId !== job.updateId) });
+      drop(job);
       say(telegramCopy("err.closed"), true);
       return;
     }
     // Yes was said once. Whatever comes back, the plan is gone and the list is read again before another try.
+    // Only a question that stays open is read and shown again at once: the next yes is for what stands there then.
     setOutcome(null);
     void run(async (owner, current) => {
       let fault: TelegramFault | null = null;
-      try { await telegram.confirm(owner, session, job, approved, current); }
+      let next: Shown | null = null;
+      try { await telegram.confirm(owner, session, job, approved, current, opened?.shown ?? undefined); }
       catch (e) { fault = e instanceof TelegramError ? e.code : "unconfirmed"; }
+      if (fault === "kept") {
+        try {
+          next = await look(owner, session, job);
+          if (next.opened?.shown !== opened?.shown || (!next.fault && next.plan?.planHash !== approved.planHash)) fault = "changed";
+        } catch (e) { if (e instanceof TelegramError && e.code === "closed") fault = "notStarted"; }
+      }
       // For this sign-in only, but also when the person has left the screen.
       if (isAuthSessionCurrent(owner)) setOutcome({ generation, fault });
-    }, () => {
-      setShown(null);
-      setWaiting(w => w && { ...w, jobs: w.jobs.filter(j => j.updateId !== job.updateId) });
-    });
+      return { next, open: staysOpen(fault) };
+    }, ({ next, open }) => { if (open) setShown(next); else drop(job); });
   };
   const decide = (ask: WaitingDecision) => {
     const { approvalId, updateId, decision, until } = ask;
@@ -254,16 +286,31 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
         <View style={{ gap: 10 }}>
           <Text role="heading" style={{ ...primary, fontWeight: "600" }}>{telegramCopy("waiting")}</Text>
           {!waiting.jobs.length && !waiting.decisions.length && <Text style={muted}>{telegramCopy("none")}</Text>}
+          {waiting.jobs.some(job => job.waits) && <Text style={muted}>{telegramCopy("stays")}</Text>}
           {waiting.jobs.map(job => (
             <GlassCard key={job.updateId} style={{ gap: 10 }}>
               <ExactText text={job.message} />
               {shown?.job.updateId !== job.updateId
-                ? <Button variant="ghost" disabled={busy} onPress={() => void plan(job)}
+                ? <Button variant="ghost" disabled={busy} onPress={() => void plan(phone, job)}
                   accessibilityLabel={`${telegramCopy("review")}: ${spokenText(job.message, t)}`}>{telegramCopy("review")}</Button>
-                : !shown.plan ? <Text style={muted}>{telegramCopy("notJob")}</Text>
-                  : <Plan plan={shown.plan} busy={busy} confirm={() => confirm(phone, job, shown.plan!)} cancel={() => setShown(null)} />}
+                : <>
+                  {shown.opened?.company && <ExactLine parts={[own(`${telegramCopy("company")}: `), shown.opened.company]} />}
+                  {shown.opened?.agent && <ExactLine parts={[own(`${telegramCopy("agent")}: `), shown.opened.agent]} />}
+                  {shown.plan
+                    ? <Plan plan={shown.plan} busy={busy} confirm={() => confirm(phone, shown, shown.plan!)} cancel={() => setShown(null)} />
+                    : shown.fault
+                      ? <>
+                        <Text accessibilityLiveRegion="polite" role="alert" style={{ color: colors.danger }}>{faultText(shown.fault)}</Text>
+                        <Button variant="ghost" disabled={busy} onPress={() => void plan(phone, job)}
+                          accessibilityLabel={`${telegramCopy("review")}: ${spokenText(job.message, t)}`}>{telegramCopy("review")}</Button>
+                      </>
+                      : <Text style={muted}>{telegramCopy(shown.opened && !shown.opened.shown ? "onlyNo" : "notJob")}</Text>}
+                  {shown.opened && <Button variant="ghost" disabled={busy} onPress={() => void decline(phone, job)}
+                    accessibilityLabel={`${telegramCopy("decline")}: ${spokenText(job.message, t)}`}>{telegramCopy("decline")}</Button>}
+                </>}
             </GlassCard>
           ))}
+          {waiting.more && <Text style={muted}>{telegramCopy("more")}</Text>}
           {waiting.decisions.map(ask => (
             <GlassCard key={ask.updateId} style={{ gap: 10 }}>
               <Text style={primary}>{telegramCopy(ask.decision === "APPROVED" ? "wantApprove" : "wantReject")}</Text>

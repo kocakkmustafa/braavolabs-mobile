@@ -74,8 +74,8 @@ export function hiddenFields(a: Pick<Approval, "details" | "artifact">): { names
 const cutBehind = (value: unknown, length: number) => typeof value === "string" && value.length > length && value.endsWith("…");
 /** Nobody approves content of which only the beginning is here. An older server only ends it with a sign, behind a fixed length.
  * The same rule as on the web (platform `packages/ui/lib/approvalReading.ts`). */
-export function contentCut(a: Pick<Approval, "artifact" | "additionalText" | "type" | "details" | "descriptionCut" | "outsideAsk" | "onlyNo">): boolean {
-  if (onlyNoOf(a as { id?: unknown; onlyNo?: string })) return true;
+export function contentCut(a: Pick<Approval, "artifact" | "additionalText" | "type" | "details" | "descriptionCut" | "outsideAsk" | "onlyNo" | "siteQuestion">): boolean {
+  if (onlyNoOf(a as Parameters<typeof onlyNoOf>[0])) return true;
   const { artifact, additionalText } = a;
   // The question itself is longer than what the server sends.
   if (a.descriptionCut) return true;
@@ -176,6 +176,8 @@ export interface Approval {
   openEnded?: boolean;
   /** The value of a waiting card; goes back unchanged when it is opened for a yes. */
   shown?: string;
+  /** OTO-02: a site question that waits (type SITE_PERMISSION). Read with `onlyNoOf` and phoneSite.ts. */
+  siteQuestion?: { surface: string; mine: boolean };
   /** Why the server closed the card itself. Read with `goneKey`. */
   gone?: string;
   /** Ours (approvalOpen.ts): why only a no is possible. Gone as soon as the list is read again. */
