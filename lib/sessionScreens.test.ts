@@ -106,6 +106,7 @@ function render(name: "ChatScreen" | "SettingsScreen") {
     externalAutomationEnabled: () => false,
     SessionChangedError: client.SessionChangedError, isCanonicalPaidPlan: client.isCanonicalPaidPlan,
     chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, chatMotion, ...chatConversation, ...askCompany, initials,
+    GrowingTextInput: "TextInput",
     ...Object.fromEntries(["DrawerHost", "KeyboardAvoidingView", "BackHeader", "View", "Text", "BrandMascot", "ScrollView",
       "ReportOutputRow", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "TextInput", "Pressable", "IconSend", "MeshBackground", "TrustedDevices", "EmailVerifyBanner", "GlassCard",
       "LinearGradient", "Icon", "Switch", "MoreRow", "Button", "AskModelPicker", "AskCompanyPicker", "ShareDraftControl", "DraftWorkflowStart", "DraftStartNotice", "MicButton", "SpeakButton"].map(value => [value, value])),

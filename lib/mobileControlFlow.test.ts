@@ -134,7 +134,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     useSafeAreaInsets: () => ({ bottom: 0 }), getSent: () => sent, isSentHydrated: () => true, subscribeSent: () => () => {}, hydrateSent: () => {}, requestAnimationFrame: () => 0,
     updateSent: (_id: string, fn: (rows: relayChat.LocalChatEntry[]) => relayChat.LocalChatEntry[]) => { sent = fn(sent); },
     ...panel, Pill: "Pill", SectionTitle: "SectionTitle", POLL_MS: 3000, timeAgo: () => "now", timeUntil: () => null, POLL_IDLE_MS: 2500, POLL_LIVE_MS: 1000, COUNTER_FROM: 3500, SEND_BEFORE_STOP_MS: 10_000,
-    MicButton: "MicButton", Bubble: "Bubble", IconSend: "IconSend", IconStop: "IconStop",
+    MicButton: "MicButton", GrowingTextInput: "TextInput", Bubble: "Bubble", IconSend: "IconSend", IconStop: "IconStop",
     useAppStore: Object.assign((select: (state: unknown) => unknown) => select(getState()), { getState }),
     getTabDecisions: () => shared, getAuthSessionSnapshot: () => ({ ...session }),
     isAuthSessionCurrent: (snapshot: typeof session) => snapshot.generation === session.generation &&

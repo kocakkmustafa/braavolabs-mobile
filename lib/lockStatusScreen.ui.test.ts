@@ -80,7 +80,7 @@ beforeEach(async () => {
   waiting = ["a"]; cut = down = false; reads = 0; hold = null; broken = []; instead = {};
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
-    if (down) return reply({ error: "down" }, down);
+    if (down) { const status = down; await hold; return reply({ error: "down" }, status); }
     if (broken.some(start => path.startsWith(start))) { await hold; throw new TypeError("Network request failed"); }
     const other = Object.keys(instead).find(start => path.startsWith(start));
     if (other) { await hold; return instead[other](); }

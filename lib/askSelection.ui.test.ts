@@ -82,7 +82,7 @@ afterEach(() => { client.setApiRefreshHook(null); client.setAuthSessionAccessor(
 function fixture() {
   const nativeNames = ["View", "Text", "Pressable", "ScrollView", "TextInput", "KeyboardAvoidingView", "DrawerHost", "BackHeader", "BrandMascot", "ValarHeader", "NowButton", "ValarStatusLine", "ValarEmpty", "ReportOutputRow", "IconSend", "AskModelPicker", "AskCompanyPicker", "Modal", "ActivityIndicator", "Button", "ShareDraftControl", "DraftWorkflowStart", "DraftStartNotice", "MicButton", "SpeakButton"];
   const context = {
-    ...Object.fromEntries(nativeNames.map(name => [name, name])), ...selection, AbortController,
+    ...Object.fromEntries(nativeNames.map(name => [name, name])), GrowingTextInput: "TextInput", ...selection, AbortController,
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#112233" }) }), useT: () => (key: string) => key, useLocale: () => "en", useAuthGuard: () => ({ hydrated: true, token: "t" }),
     useReducedMotion: () => true, useDraftStartState: () => ({ pending: false, unconfirmed: false }),
     useKeptText: () => {}, useSafeAreaInsets: () => ({ bottom: 0 }), useKeyboardOpen: () => false, Platform: { OS: "ios" },
