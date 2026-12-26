@@ -702,11 +702,12 @@ export default function DashboardScreen() {
     const started = Date.now();
     // Access can be revoked while an unrelated dashboard request is pending.
     // Invalidate before the aggregate await, even on an aborted poll.
-    // A connection that broke (status 0) is no refusal: LockStatusControl tells them apart. Without an error the answer
+    // A connection that broke (status 0) is no refusal, nor is a sign-in token that could not be renewed now (401; a refused
+    // renewal signs out by itself): LockStatusControl tells them apart. Without an error the answer
     // itself is not usable; that is judged where it arrives, because an aborted poll does not reach the end.
     let unanswered = false, refused = false;
     const invalidateLockSample = (error?: unknown) => {
-      if (error instanceof ApiError && error.status === 0) unanswered = true; else refused = true;
+      if (error instanceof ApiError && (error.status === 0 || error.status === 401)) unanswered = true; else refused = true;
       if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration) {
         setLockSample(refused ? null : { generation: sessionGeneration, unanswered: true });
       }

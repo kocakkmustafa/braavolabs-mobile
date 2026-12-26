@@ -47,7 +47,8 @@ development build writes the reason, without a number, to the Metro log as `[loc
 | Reason | Can it happen at Home or locked |
 | --- | --- |
 | The person switches it off, or dismisses the card | Off: in front only. Dismissed: yes, the app notices at the next read |
-| Sign-out, another account, session ended by the server | Yes, at once |
+| Sign-out, another account | Yes, at once |
+| The server ended the session | When the app is opened: locked, the read only learns that the token is no longer good, and the card turns into a dash |
 | Live Activities are no longer allowed in Settings | Yes, at the next read |
 | Another screen of the app, or the home screen is left | No, in front only |
 | The server refuses the read or answers with an error (a run-out sign-in token does not count) | Yes |

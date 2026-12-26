@@ -54,13 +54,9 @@ function Control({ generation, sample, refresh, bridge, destination }: Props & {
       }
       if (inBackground) return;
       inBackground = true;
-      const { token } = getAuthSessionSnapshot();
-      if (!token) return;
-      const refreshOnce = () => instance.background(() => {
-        const owner = getAuthSessionSnapshot();
-        return owner.token === token && owner.generation === generation && navigation.isFocused() &&
-          AppState.currentState === "background";
-      }, async signal => {
+      // `here` holds on to the session, not to its token: a renewed token is the same person, any other account is not.
+      const refreshOnce = () => instance.background(() => here() && AppState.currentState === "background", async signal => {
+        const { token } = getAuthSessionSnapshot();
         const options = { token, signal, cache: "no-store", redirect: "error", expectedStatus: 200, localInDev: true,
           skipAuthRefresh: true, headers: { "Cache-Control": "no-store" } } as const;
         let cut = false;

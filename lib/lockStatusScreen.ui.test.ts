@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createElement, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -301,7 +302,38 @@ describe("lock screen numbers, LOCK_STATUS on", () => {
     expect(ui.cleared).toBeGreaterThan(0);
   });
 
-  it.each([["an error of the server", 500], ["a refusal", 403], ["a lost sign-in", 401]])("%s while the app is leaving ends the display", async (_name, status) => {
+  it("a sign-in token that ran out and could not be renewed while the app is leaving keeps the display", async () => {
+    await leaveDuringRead(() => { down = 401; });
+    expect([ui.cleared, toggle()!.props.value]).toEqual([0, true]);
+  });
+
+  it("numbers that are all zero end the display also while the app is leaving", async () => {
+    await leaveDuringRead(() => {
+      waiting = [];
+      instead = { "/dashboard/health": () => reply({ activeRuns: 0, pendingApprovals: 0 }) };
+    });
+    expect(ui.cleared).toBeGreaterThan(0);
+  });
+
+  it.each(["during", "after"])("a sign-in token renewed %s the background read keeps the display, and the next push reads with the new one", async when => {
+    await optIn();
+    let open!: () => void;
+    if (when === "during") hold = new Promise(done => { open = done; });
+    await go("background");
+    const renewed = randomUUID();
+    useAppStore.setState({ token: renewed });
+    if (when === "during") { open(); hold = null; }
+    await screen.settle();
+    expect([ui.cleared, toggle()!.props.value]).toEqual([0, true]);
+    waiting = ["a", "b"];
+    vi.mocked(fetch).mockClear();
+    await push();
+    expect([ui.cleared, ui.shown.at(-1)]).toEqual([0, { active: 1, pending: 2 }]);
+    const sent = vi.mocked(fetch).mock.calls.map(([, init]) => new Headers(init?.headers).get("authorization"));
+    expect(new Set(sent)).toEqual(new Set([`Bearer ${renewed}`]));
+  });
+
+  it.each([["an error of the server", 500], ["a refusal", 403]])("%s while the app is leaving ends the display", async (_name, status) => {
     await leaveDuringRead(() => { down = status; });
     expect(ui.cleared).toBeGreaterThan(0);
   });

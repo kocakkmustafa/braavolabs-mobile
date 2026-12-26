@@ -154,6 +154,13 @@ struct CheckLockStatus {
             LockBridge.pushArrived(done)(.noData)
             precondition(told == before + 2 && woken == calls)
         }
+        // A reload during a refresh gives the background time back.
+        show(4)
+        _ = begin()!
+        bridge.invalidate()
+        wait { app.open.isEmpty }
+        precondition(shown?.pending == 4)
+
         // A refresh that never comes: the system hears the end at the limit, and only once.
         LockBridge.pushLimit = 0.05
         let open = told

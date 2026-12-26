@@ -56,7 +56,7 @@ final class LockBridge: NSObject {
 
     // A reload of the JavaScript side leaves no call behind that nobody answers.
     @objc func invalidate() {
-        DispatchQueue.main.async { Self.waiter = nil; Self.endPush() }
+        DispatchQueue.main.async { Self.waiter = nil; Self.endPush(); self.cancelRefreshV1() }
     }
 
     private static func endPush() {

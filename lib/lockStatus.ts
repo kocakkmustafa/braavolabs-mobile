@@ -141,7 +141,10 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
       // Numbers that come while the app is leaving are not shown; the read in the background brings newer ones. A read that
       // got no answer then says nothing about them either: the next one decides, and 45 seconds after they were sent the
       // display itself turns them into a dash, so they never stand there as current. A refused or unusable read ends it.
-      if (sample && started && !current() && leaving()) return true;
+      if (sample && started && !current() && leaving()) {
+        const nothing = destination === "lock" && !("unanswered" in sample) && sample.started >= enabledAt && sample.active === 0 && sample.pending === 0;
+        return nothing ? stop("nothing runs or waits") : true;
+      }
       if (!sample || "unanswered" in sample || !current()) return stop(!sample ? "read refused" : current() ? "no connection in front" : "another screen");
       const { active, pending, started: at } = sample;
       if (at < enabledAt) return true; // An in-flight fetch predates opt-in.
