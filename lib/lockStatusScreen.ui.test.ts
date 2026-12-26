@@ -179,6 +179,58 @@ describe("lock screen numbers, LOCK_STATUS on", () => {
     expect(ui.wake).toBeNull();
   });
 
+  const reload = () => screen.all().find(n => n.type === "ScrollView" && n.props.refreshControl)!.props.refreshControl.props.onRefresh();
+  it("a read that ends while the app is leaving does not end the display", async () => {
+    await optIn();
+    let open!: () => void;
+    hold = new Promise(done => { open = done; });
+    reload();
+    await screen.settle();
+    await go("inactive");
+    hold = null;
+    open();
+    await screen.settle();
+    expect([ui.cleared, ui.shown.length]).toEqual([0, 1]);
+    waiting = ["a", "b"];
+    await go("background");
+    expect([ui.cleared, ui.shown.at(-1)]).toEqual([0, { active: 1, pending: 2 }]);
+  });
+
+  it.each(["inactive", "background"])("a confirmation that comes when the app is %s keeps the display, and the numbers are read again", async phase => {
+    await optIn();
+    let confirm!: (ok: boolean) => void;
+    const publish = bridge.publishChecked;
+    bridge.publishChecked = (active, pending, _a, _p, _start, done) => { ui.shown.push({ active, pending }); confirm = done; };
+    try {
+      reload();
+      await screen.settle();
+      await go("inactive");
+      if (phase === "background") await go("background");
+      confirm(true);
+      await screen.settle();
+      waiting = ["a", "b"];
+      if (phase === "inactive") await go("background");
+      else await push();
+      expect([ui.cleared, ui.shown.at(-1)]).toEqual([0, { active: 1, pending: 2 }]);
+    } finally { bridge.publishChecked = publish; }
+  });
+
+  it.each(["refused", "signed out"])("leaving with an open confirmation still ends it when %s", async why => {
+    await optIn();
+    let confirm!: (ok: boolean) => void;
+    const publish = bridge.publishChecked;
+    bridge.publishChecked = (_active, _pending, _a, _p, _start, done) => { confirm = done; };
+    try {
+      reload();
+      await screen.settle();
+      await go("inactive");
+      if (why === "signed out") useAppStore.getState().setAuth("session-B", "tenant-B", { id: "B", email: "b@example.invalid", name: "B" });
+      confirm(why !== "refused");
+      await screen.settle();
+      expect(ui.cleared).toBeGreaterThan(0);
+    } finally { bridge.publishChecked = publish; }
+  });
+
   it("a cut list cannot be switched on", async () => {
     cut = true;
     screen = mountScreen(() => createElement(DashboardScreen));
