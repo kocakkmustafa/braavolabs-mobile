@@ -48,6 +48,7 @@ import {
   canStopChat,
   chatCommandId,
   withoutUnsent,
+  STOP_ANSWER_TIMEOUT_MS,
   daemonChatHost,
   isAwaitingStale,
   parseChatInput,
@@ -475,7 +476,10 @@ function DaemonChatScreen() {
         if (canAct() && before === stops.current) setNotice(t("companion.commandUnknown"));
         return;
       }
-      if (ids && before === stops.current) acceptedStops.delete(stopKey); // what was said about an earlier Stop is over
+      // What was said about an earlier Stop is over. One that nobody answered yet is still told.
+      const pressed = acceptedStops.get(stopKey);
+      if (ids && before === stops.current && pressed && (pressed.receipt || Date.now() - pressed.at >= STOP_ANSWER_TIMEOUT_MS)) acceptedStops.delete(stopKey);
+      if (outcome.result.duplicate && canAct()) setNotice(t("companion.receipt.duplicate"));
       if (canAct()) void refresh();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;

@@ -266,7 +266,8 @@ function CompanyPanelScreen() {
         return;
       }
       if (outcome.result?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
-      if (canSend()) goToChat();
+      if (outcome.result.duplicate && current()) setNotice(t("companion.receipt.duplicate")); // not started a second time
+      else if (canSend()) goToChat();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
       // May have arrived, now or with its first sending. An answer of the computer is the truth, not the lost server answer.
