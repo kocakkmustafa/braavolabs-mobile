@@ -328,7 +328,8 @@ export default function ChatScreen() {
         const response: ChatMessage = { id: `e${at}`, role: "error", text: text2, at };
         setMessages([...useAppStore.getState().chatMessages, response]);
         if (mounted.current) {
-          setMotionResult(response);
+          // A reached limit is no fault: its own sentence stands alone, without the mark of an error above it.
+          setMotionResult(limitStop ? null : response);
           // The server closed the conversation (unused for days): the question comes back. Normally no model was asked yet.
           if (choice || companyId || (conversationId && e instanceof ApiError && e.status === 409)) {
             setDraft(current => current.trim() ? current : prompt);
