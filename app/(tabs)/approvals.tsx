@@ -56,10 +56,10 @@ import { Icon } from "../../components/Icon";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { formatDate, useT, errorMessage } from "../../lib/i18n";
-import { onlyNoOf, blockedKey, goneKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
+import { blockedKey, goneKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
 import { ExternalAutomationPanel } from "../../components/ExternalAutomationPanel";
-import { SiteQuestionButton } from "../../components/SiteQuestionButton";
+import { SiteQuestionButton, useOnlyNo } from "../../components/SiteQuestionButton";
 
 type Load<T, Cursor = string> =
   | { status: "loading" }
@@ -727,6 +727,7 @@ function ApprovalCard({
 }) {
   const { colors } = useTheme();
   const t = useT();
+  const onlyNo = useOnlyNo(approval);
   const [answerText, setAnswerText] = useState("");
   useKeptText(`inbox-answer:${approval.id}`, answerText, setAnswerText);
   // BRA-539: the card keeps its own clock (flag on, countdown only) so the text moves by itself; the phone clock
@@ -1051,8 +1052,8 @@ function ApprovalCard({
         {/* ACTIONS — Approve is the single primary button; Deny is secondary. */}
         {showActions && kind === "decide" && !expired && !externalView && (
           <View style={{ gap: 8 }}>
-          {onlyNoOf(approval) ? (
-            <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t(blockedKey(onlyNoOf(approval)!))}</Text>
+          {onlyNo ? (
+            <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t(blockedKey(onlyNo))}</Text>
           ) : contentCut(approval) && !outside ? (
             <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t(approval.artifact?.changed ? "approvals.artifactChanged" : "approvals.artifactCut")}</Text>
           ) : null}

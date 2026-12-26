@@ -26,7 +26,7 @@ import { currency, smallCurrency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { timeAgo } from "../../lib/timeAgo";
 import { formatDate, useT, errorMessage } from "../../lib/i18n";
-import { onlyNoOf, blockedKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
+import { blockedKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { LinearGradient } from "expo-linear-gradient";
 
 const WEB_DASHBOARD_URL = "https://app.braavolabs.com/dashboard";
@@ -42,7 +42,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { StatusDot } from "../../components/StatusDot";
 import { ExternalAutomationPanel } from "../../components/ExternalAutomationPanel";
-import { SiteQuestionButton } from "../../components/SiteQuestionButton";
+import { SiteQuestionButton, useOnlyNo } from "../../components/SiteQuestionButton";
 import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
 import { Button } from "../../components/Button";
 import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
@@ -327,7 +327,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   const readText = signed ? (onOpenSigned ? "approvals.signedOpen" : "approvals.signedElsewhere") : empty ? "approvals.outside.missing" : click ? "approvals.clickOnly" : "approvals.readAll";
   const openFull = signed ? onOpenSigned : onReadAll;
   const waiting = waitingLines(approval, (at) => formatDate(at, waitingDate), t);
-  const closed = onlyNoOf(approval);
+  const closed = useOnlyNo(approval);
   const onlyNo = closed ? t(blockedKey(closed)) : null;
   const deny = (
     <Button

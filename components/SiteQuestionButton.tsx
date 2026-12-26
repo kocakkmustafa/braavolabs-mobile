@@ -6,10 +6,15 @@ import { Button } from "./Button";
 import type { Approval } from "../lib/api";
 import { bindApprovalTap } from "../lib/approvalTarget";
 import { externalCopy } from "../lib/externalAutomationCopy";
-import { askPhoneSite, canSignSite } from "../lib/phoneSite";
+import { askPhoneSite, canSignSite, siteOnlyNo } from "../lib/phoneSite";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
+
+/** Why this card can only be refused here, or null. Drawn again when the session of this phone starts or ends. */
+export function useOnlyNo(card: Approval): string | null {
+  return siteOnlyNo(card, useApprovalPhone(), getAuthSessionSnapshot());
+}
 
 /** OTO-02: a site question that waits for this phone. Opening decides nothing; the site is read and signed on the approval screen. */
 export function SiteQuestionButton({ card }: { card: Approval }) {
@@ -23,6 +28,10 @@ export function SiteQuestionButton({ card }: { card: Approval }) {
   const [state, setState] = useState<"no" | "asking" | "notNow">("no");
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // The card says why (`useOnlyNo`); the password and the pairing are both in Settings.
+  if (siteOnlyNo(card, phone, getAuthSessionSnapshot()) === "phone_password") return (
+    <Button variant="primary" icon="key" fullWidth onPress={() => router.push("/settings")}>{t("orderedReviews.openSettings")}</Button>
+  );
   if (!canSignSite(card, phone, getAuthSessionSnapshot())) return null;
 
   const open = async () => {
