@@ -69,10 +69,11 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
     return () => { live = false; clearInterval(timer); };
   }, [view.connectionId]);
 
-  const settle = (r: Resolved | { state: "refused" } ) => {
+  const settle = (r: Resolved | { state: "refused"; seat?: true }) => {
     if (r.state === "recorded" || r.state === "expired") reasonDrafts.delete(key);
     if (r.state === "recorded") setPhase({ k: "done", r: r.decision === "APPROVED" ? "approved" : "rejected" });
     else if (r.state === "expired") setPhase({ k: "done", r: "expired" });
+    else if (r.state === "refused" && r.seat) setPhase({ k: "look", say: "approvals.err.seat" });
     else if (r.state === "refused") setPhase({ k: "done", r: "refused" });
     else setPhase({ k: "done", r: "uncertain" });
   };
@@ -135,7 +136,7 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
       }
       const out = answer.result;
       if (out === "stopped") return;
-      let final: Resolved | { state: "refused" };
+      let final: Resolved | { state: "refused"; seat?: true };
       if (out.state === "uncertain") {
         // One read, never a second send.
         final = await resolveUncertain(() => readApprovalStatus(snap.token as string, view.approvalId));

@@ -258,6 +258,8 @@ it("a refusal says what became of the request: taken back, or still open while t
     expect(refusalKey({ status: 500, message })).toBeNull();
   }
   expect(refusalKey({ status: 409, message: "Run state changed concurrently; retry", code: "RUN_NOT_READY" })).toBe("approvals.err.notWaiting");
+  const seat = { status: 403, message: "x", code: "SEAT_REQUIRED" };
+  expect([decideFailureKind(seat), refusalKey(seat), refusalKey({ ...seat, status: 500 }), refusalKey({ ...seat, code: "OTHER" })]).toEqual(["other", "approvals.err.seat", null, null]);
   for (const e of [null, "x", {}, { status: 409, message: "Approval already decided" }]) expect(refusalKey(e)).toBeNull();
   const ask = { type: "OUTSIDE_ASK", status: "REJECTED", outsideAsk: { program: "Orders", platform: "N8N", text: "Send?", withdrawn: true } };
   expect(takenBack(ask)).toBe(true);

@@ -62,6 +62,30 @@ describe("home waiting card: decide types keep Approve / Deny exactly", () => {
   });
 });
 
+describe("home waiting card: a control of an outside automation", () => {
+  const draw = async (description: string, details: unknown = {}) => {
+    const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");
+    h.row = { ...h.row, type: "EXTERNAL_CONTROL", description, details };
+    await h.mount();
+    return h;
+  };
+  it("is asked in words, and the dialog names the target", async () => {
+    const h = await draw("PAUSE N8N · c1 · t1 · r1");
+    const said = JSON.stringify(cardEl(h).type(cardEl(h).props));
+    expect(said).toContain("approvals.control.PAUSE · n8n");
+    expect(said).not.toMatch(/"(text|accessibilityLabel|children)":"[^"]*PAUSE N8N/);
+    buttons(h)["approvals.approve"].props.onPress();
+    expect(h.alerts.at(-1)[1]).toBe("dashboard.confirmApproveBody\n\napprovals.control.PAUSE · n8n\n\u2068c1 · t1\u2069");
+  });
+  it("a target too long for this card is read on the full card first", async () => {
+    expect(labels(await draw(`PAUSE N8N · c1 · ${"t".repeat(3000)} · r1`)).sort()).toEqual(["approvals.openDetails", "dashboard.deny"]);
+  });
+  it("without details the title carries the target", async () => {
+    const h = await draw("TRIGGER MAKE webhook abc", null);
+    expect(JSON.stringify(cardEl(h).type(cardEl(h).props))).toContain("approvals.control.TRIGGER_WEBHOOK · Make · abc");
+  });
+});
+
 describe("home waiting card: input values the server keeps to itself", () => {
   it("are read about on the full card before the yes", async () => {
     const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/index.tsx"), "mobile", "dashboard");

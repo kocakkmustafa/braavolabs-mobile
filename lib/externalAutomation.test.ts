@@ -82,6 +82,7 @@ describe("uncertain outcome is never retried", () => {
   });
   it.each([400, 403, 404])("%i is a definite refusal", async (status) => {
     expect(await sendDecision(vi.fn().mockRejectedValue(Object.assign(new Error("x"), { status })), "APPROVED")).toEqual({ state: "refused", status });
+    expect(await sendDecision(vi.fn().mockRejectedValue(Object.assign(new Error("x"), { status: 403, code: "SEAT_REQUIRED" })), "APPROVED")).toEqual({ state: "refused", status: 403, seat: true });
   });
   it("one read resolves it; failure or unknown stays uncertain; PENDING means not recorded (no send)", async () => {
     expect(await resolveUncertain(async () => "APPROVED")).toEqual({ state: "recorded", decision: "APPROVED" });

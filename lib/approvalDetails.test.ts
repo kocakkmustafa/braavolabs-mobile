@@ -46,6 +46,16 @@ describe("BRA-UX-MOB-01 normalizeApprovalDetails", () => {
     expect(normalizeApprovalDetails({ permissions: raw.permissions.slice(0, 10), dataTransfer: ["x".repeat(200)] }).cut).toBeUndefined();
   });
 
+  it("what is transferred comes from the fields, not from the server's sentence of one language", () => {
+    const data = (dataTransferStructured: unknown) => normalizeApprovalDetails({ dataTransfer: ["the server's sentence"], dataTransferStructured }).dataTransfer;
+    expect(data({ kind: "input_fields", tool: "send", fields: ["to", "subject"] })).toEqual(["to", "subject"]);
+    expect(data({ kind: "external_control", action: "PAUSE", connectionId: "c", targetId: "7" })).toEqual(["c · 7"]);
+    expect(data({ kind: "handoff", provider: "openai", model: "m-1" })).toEqual(["openai / m-1"]);
+    expect(data({ kind: "handoff", provider: "openai" })).toEqual(["openai"]);
+    for (const s of [undefined, null, [], { kind: "other" }, { kind: "input_fields", fields: [] }, { kind: "external_control", connectionId: 3 }, { kind: "handoff" }]) expect(data(s)).toEqual(["the server's sentence"]);
+    expect(normalizeApprovalDetails({ dataTransferStructured: { kind: "input_fields", fields: ["x".repeat(201)] } }).cut).toBe(true);
+  });
+
   it("reads the full target and the agent's words of a sandbox escape only", () => {
     const target = "/srv/a  b/" + "d".repeat(240);
     expect(escapeTexts({ details: { dataTransferStructured: { kind: "sandbox_escape", target } }, additionalText: " why " })).toEqual({ target, agentText: " why " });

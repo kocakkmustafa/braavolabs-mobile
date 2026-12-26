@@ -18,6 +18,7 @@ import { setLocale, t } from "./i18n";
 import { blockedKey, goneKey, onlyNoOf, waitingDate, waitingLines } from "./approvalOpen";
 import { approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS } from "./decisionQueue";
 import { asText } from "./exactText";
+import { controlTitle } from "./controlWords";
 import { approvalAmount, contentCut, isGuessed, normalizeApprovalDetails } from "./inboxModel";
 
 // BRA-539: draw the actual Approvals-tab ApprovalCard (the TypeScript source of app/(tabs)/approvals.tsx,
@@ -61,7 +62,7 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
     DECISION_QUEUE_V2: opts.v2, NO_EXPIRY: { kind: "none" },
     setInterval: (_fn: unknown, ms: number) => { intervals.push(ms); return intervals.length; }, clearInterval: (id: number) => { cleared.push(id); },
     waitingLines, waitingDate, goneKey, blockedKey, useOnlyNo: onlyNoOf, formatDate: (at: string) => at.slice(0, 10),
-    approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails, contentCut, isGuessed, isOutside, takenBack, asText,
+    approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails, contentCut, isGuessed, isOutside, takenBack, asText, controlTitle,
     smallCurrency: (n: number) => `$${n}`, timeAgo: () => "5m ago", radii: {},
     Text: "Text", View: "View", TextInput: "TextInput", Pressable: "Pressable",
     Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock",

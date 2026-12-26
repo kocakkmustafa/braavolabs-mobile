@@ -49,7 +49,8 @@ import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
 import { ExactText } from "../../components/ExactText";
 import { isOutside, outsideAsk, outsideQuestion } from "../../lib/outsideAsk";
-import { asText, brief, named, spokenText } from "../../lib/exactText";
+import { asText, brief, spokenText } from "../../lib/exactText";
+import { askedAbout, controlLine, controlTitle } from "../../lib/controlWords";
 import { APPROVAL_PUSH_DETAIL, bindApprovalTap } from "../../lib/approvalTarget";
 import { phoneMatches } from "../../lib/approvalRecipient";
 import { useApprovalPhone } from "../../components/ApprovalPhone";
@@ -312,9 +313,12 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   const program = ask?.program;
   // It came without who asks or what: there is no more to read anywhere. The same words as on Approvals.
   const empty = outside && !ask;
-  const { text, whole } = brief(outside ? t("approvals.outside.title") : asText(approval.description) || t("dashboard.approvalRequired"));
-  const title = whole ? text : `${text}…`;
-  const spoken = spokenText(title, t, { emoji: true });
+  const control = controlLine(approval, t);
+  const { text, whole } = brief(outside ? t("approvals.outside.title") : control ?? (asText(approval.description) || t("dashboard.approvalRequired")));
+  const line = whole ? text : `${text}…`;
+  // The details below name the whole target; without them the title does.
+  const title = control && kind === "decide" && approval.details ? controlTitle(approval, t)! : line;
+  const spoken = spokenText(line, t, { emoji: true });
   const company = asText(approval.run?.pipeline?.company?.name);
   const decides = kind === "decide";
   // A signed review is approved and denied only with this phone's signature, on its own screen.
@@ -818,7 +822,7 @@ export default function DashboardScreen() {
   const question = useCallback((id: string, decision: "APPROVED" | "REJECTED", body: string) => {
     const row = approvals.find(row => row.id === id);
     return row && isOutside(row) ? outsideQuestion(row, decision, t)
-      : `${body}\n\n${named(asText(row?.description) || t("dashboard.approvalRequired"))}`;
+      : `${body}\n\n${askedAbout(row, t("dashboard.approvalRequired"), t)}`;
   }, [approvals, t]);
 
   const handleApprove = useCallback(
