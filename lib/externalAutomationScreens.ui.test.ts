@@ -25,7 +25,11 @@ vi.mock("expo-router", () => {
 vi.mock("./useTabApprovalDecision", async original => ({ ...await original<typeof import("./useTabApprovalDecision")>(), verifyOwner: async () => ui.face }));
 // The paired phone's proof of who may read the approval has its own tests.
 vi.mock("./approvalTarget", async original => ({ ...await original<typeof import("./approvalTarget")>(), APPROVAL_PUSH_DETAIL: true }));
-vi.mock("./approvalRecipient", async original => ({ ...await original<typeof import("./approvalRecipient")>(), phoneMatches: () => true, readRecipientTarget: async () => ui.row }));
+// The switches of the phone's own key, as in a build that has it.
+vi.mock("./approvalPhone", async original => ({ ...await original<typeof import("./approvalPhone")>(), PHONE_APPROVAL_SESSIONS: true }));
+vi.mock("./trustedDevices", async original => ({ ...await original<typeof import("./trustedDevices")>(), TRUSTED_DEVICES: true }));
+vi.mock("./pairingIntake", async original => ({ ...await original<typeof import("./pairingIntake")>(), PAIRING_INTAKE: true }));
+vi.mock("./approvalRecipient", async original => ({ ...await original<typeof import("./approvalRecipient")>(), phoneMatches: () => true, readRecipientTarget: async () => ui.row?.status === "PENDING" ? ui.row : null }));
 vi.mock("../components/ApprovalPhone", () => ({ useApprovalPhone: () => ui.phone }));
 vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, selectionAsync: async () => {}, notificationAsync: async () => {},
   ImpactFeedbackStyle: { Light: "light", Medium: "medium" }, NotificationFeedbackType: { Success: "success", Error: "error" } }));
@@ -50,6 +54,7 @@ vi.mock("../components/StatusDot", () => ({ StatusDot: () => null }));
 vi.mock("../components/Icon", () => ({ Icon: () => null }));
 
 import DashboardScreen from "../app/(tabs)/index";
+import ApprovalsScreen from "../app/(tabs)/approvals";
 import ApprovalScreen from "../app/approval/[id]";
 import AutomationsScreen from "../app/settings/automations";
 import { bindApprovalTap } from "./approvalTarget";
@@ -186,6 +191,7 @@ describe("a site question that waits (OTO-02)", () => {
     ui.phone = { signal: new AbortController().signal, handle: () => "b".repeat(64), confirmDecision: async () => null };
     const other = globalThis.fetch;
     vi.stubGlobal("fetch", vi.fn(async (url: any, init: any = {}) => {
+      if (String(url).includes("groupBy=run")) return reply({ groups: [{ runId: "run-1", runTitle: null, approvals: [row] }], nextCursor: null });
       if (!String(url).endsWith("/approvals/ap-1/paired/site")) return other(url, init);
       asked.push([JSON.parse(init.body), init.headers["X-Braavo-Pairing-Handle"]]);
       return answer();
@@ -229,6 +235,41 @@ describe("a site question that waits (OTO-02)", () => {
     ui.phone = null;
     await open(DashboardScreen as any);
     expect(sees(c("signOnPhone"))).toBe(false);
+  });
+  it.each([["home", DashboardScreen, "dashboard.deny"], ["the Approvals tab", ApprovalsScreen, "approvals.deny"]] as const)(
+    "on the phone that asked, with its five minutes over (%s): says that the password is needed again, leads there, and a no stays", async (_name, Screen, deny) => {
+      ui.phone = null;
+      await open(Screen as any);
+      expect(sees(t("approvals.waiting.phone_password"))).toBe(true);
+      expect(sees(t("approvals.waiting.other_device"))).toBe(false);
+      expect(page()).toContain(t(deny));
+      await tap(t("orderedReviews.openSettings"));
+      expect(ui.pushed).toEqual(["/settings"]);
+      expect(posts).toEqual([]);
+    });
+  it("says nothing of a password for a question of another device or person", async () => {
+    ui.phone = null;
+    for (const more of [{ surface: "desktop" }, { mine: false }]) {
+      row = site(more);
+      await open(DashboardScreen as any);
+      expect(sees(t("approvals.waiting.phone_password"))).toBe(false);
+      expect(page()).not.toContain(t("orderedReviews.openSettings"));
+      screen.unmount();
+    }
+  });
+  it("from a notification: the approval screen has neither sign nor no for it, so the list opens, which has both", async () => {
+    await open(ApprovalScreen as any);
+    expect(ui.replaced).toEqual(["/(tabs)/approvals"]);
+    screen.unmount();
+    await open(ApprovalsScreen as any);
+    expect(sees(c("signOnPhone"))).toBe(true);
+    expect(page()).toContain(t("approvals.deny"));
+  });
+  it("from a notification, when the server gives no proof for the ordinary card (it does so for signed reviews only): the list, not a dead sentence", async () => {
+    row = null;
+    await open(ApprovalScreen as any);
+    expect(ui.replaced).toEqual(["/(tabs)/approvals"]);
+    expect(sees(t("common.linkFailed"))).toBe(false);
   });
 });
 

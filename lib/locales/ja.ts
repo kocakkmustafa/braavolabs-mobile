@@ -1056,6 +1056,7 @@ const ja: Record<string, string> = {
   "approvals.waiting.asks_off": "外部プログラムからのリクエストはオフになっています。今は「いいえ」だけ選べます。",
   "approvals.waiting.not_yours": "「はい」と答えられるのは依頼された本人だけです。「いいえ」は選べます。",
   "approvals.waiting.other_device": "許可できるのは、質問が表示されたコンピューターまたはスマートフォンだけです。「いいえ」はいつでも選べます。",
+  "approvals.waiting.phone_password": "このスマートフォンで許可するには、パスワードをもう一度入力し、コンピューターとペアリングしてください。どちらも「設定」にあり、5分間有効です。その後ここに戻ってください。「いいえ」はいつでも選べます。",
   "approvals.waiting.site_not_now": "今は開けません。質問したコンピューターの電源が入っていて、質問が開いている必要があります。質問は待ち続けます。",
   "approvals.waiting.onlyNo": "今は「いいえ」だけ選べます。",
   "approvals.waiting.reminder": "毎日のリマインダー",

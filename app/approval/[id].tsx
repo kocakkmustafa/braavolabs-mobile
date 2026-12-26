@@ -12,7 +12,7 @@ import { phoneControlCopy, type PhoneControl } from "../../lib/phoneControl";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { externalControlView } from "../../lib/externalAutomation";
 import { externalCopy } from "../../lib/externalAutomationCopy";
-import { decisionKey, useDecision } from "../../lib/externalDecisionState";
+import { decisionKey, readDecision, useDecision } from "../../lib/externalDecisionState";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
 import { APPROVAL_PUSH_DETAIL, matchesApprovalTap, validTarget } from "../../lib/approvalTarget";
@@ -336,6 +336,13 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
       }
       void readRecipientTarget(id, owner, api, phone, current).then(row => {
         if (!current()) return;
+        // The server proves a signed review only, and a site question has its sign and its no on the list: there the person can finish.
+        // A control that was answered here stays, and says below what became of it.
+        const answered = ["sending", "checking", "done"].includes(readDecision(decisionKey(owner.generation, id)).k);
+        if ((!row || row.siteQuestion) && !answered && !decisions.settled.has(id)) {
+          router.replace("/(tabs)/approvals");
+          return;
+        }
         if (row?.status !== "PENDING" || decisions.settled.has(id)) {
           setResult("missing");
           return;
@@ -373,7 +380,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
     });
     if (AppState.currentState === "active") load();
     return () => { phone.signal.removeEventListener("abort", revoke); off(); sub.remove(); left = true; clear(); };
-  }, [id, owner, tap, phone, retry, navigation, onPicture, picture]));
+  }, [id, owner, tap, phone, retry, navigation, router, onPicture, picture]));
 
   // MOB-14: a control decided on this screen says what became of it, or that it is on its way, once its card is gone.
   const decision = useDecision(decisionKey(owner.generation, id));

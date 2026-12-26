@@ -77,7 +77,7 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
   };
 
   /** One request at a time. `done` and `failed` run only while this visit and sign-in are still current. */
-  async function run<T>(work: (owner: AuthSessionSnapshot, current: () => boolean) => Promise<T>, done: (value: T) => void, failed?: () => void, reading = false, quiet = false) {
+  async function run<T>(work: (owner: AuthSessionSnapshot, current: () => boolean) => Promise<T>, done: (value: T) => void, failed?: (fault: TelegramFault) => void, reading = false, quiet = false) {
     const owner = getAuthSessionSnapshot();
     if (sending.current || !owner.token || owner.generation !== generation) return;
     const mine = visit.current;
@@ -90,8 +90,9 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
       if (current()) done(value);
     } catch (e) {
       if (current()) {
-        say(faultText(e instanceof TelegramError ? e.code : "failed"), true, reading, quiet);
-        failed?.();
+        const fault = e instanceof TelegramError ? e.code : "failed";
+        say(faultText(fault), true, reading, quiet);
+        failed?.(fault);
       }
     } finally {
       sending.current = false;
@@ -212,6 +213,11 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
     return run(owner => look(owner, session, job), next => {
       setShown(next);
       if (next.fault && Platform.OS === "ios") announceCommand(faultText(next.fault));
+    }, fault => {
+      if (fault !== "closed" && fault !== "unavailable") return;
+      // It is not there any more: the list is read again, so nobody taps on it a second time.
+      setShown(null);
+      again.current = true;
     });
   };
   const decline = (session: PhoneSession, job: WaitingJob) => {

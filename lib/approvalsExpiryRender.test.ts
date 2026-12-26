@@ -60,7 +60,7 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
     Platform: { OS: opts.os ?? "ios" }, AccessibilityInfo: { announceForAccessibility: (s: string) => announced.push(s) },
     DECISION_QUEUE_V2: opts.v2, NO_EXPIRY: { kind: "none" },
     setInterval: (_fn: unknown, ms: number) => { intervals.push(ms); return intervals.length; }, clearInterval: (id: number) => { cleared.push(id); },
-    waitingLines, waitingDate, goneKey, blockedKey, onlyNoOf, formatDate: (at: string) => at.slice(0, 10),
+    waitingLines, waitingDate, goneKey, blockedKey, useOnlyNo: onlyNoOf, formatDate: (at: string) => at.slice(0, 10),
     approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails, contentCut, isGuessed, isOutside, takenBack, asText,
     smallCurrency: (n: number) => `$${n}`, timeAgo: () => "5m ago", radii: {},
     Text: "Text", View: "View", TextInput: "TextInput", Pressable: "Pressable",

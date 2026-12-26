@@ -532,6 +532,17 @@ describe("a job that waits until the person answers", () => {
     expect(screen.button(c("confirm"))).toBeUndefined();
   });
 
+  it("a job that is gone when it is opened: said, and the list is read again without a tap", async () => {
+    await signIn();
+    const reads = bodies("/pending").length;
+    jobs = [];
+    await press("review");
+    expect(screen.texts()).toContain(c("err.closed"));
+    expect(bodies("/pending")).toHaveLength(reads + 1);
+    expect(screen.texts()).not.toContain(MESSAGE);
+    expect(screen.texts()).toContain(c("none"));
+  });
+
   const no = async () => {
     const button = screen.all().find(n => n.props?.accessibilityLabel?.startsWith(c("decline") + ":") && n.props.onPress)!;
     button.props.onPress();

@@ -1053,6 +1053,7 @@ const messages: Record<string, string> = {
   "approvals.waiting.asks_off": "Prośby programów zewnętrznych są wyłączone. Teraz możliwa jest tylko odmowa.",
   "approvals.waiting.not_yours": "Zgodę może dać tylko osoba, której zadano pytanie. Odmowa jest możliwa.",
   "approvals.waiting.other_device": "Zgodę można dać tylko na komputerze lub telefonie, na którym zadano pytanie. Odmowa jest zawsze możliwa.",
+  "approvals.waiting.phone_password": "Aby zezwolić na tym telefonie, wpisz ponownie hasło i sparuj telefon z komputerem. Obie rzeczy są w Ustawieniach i działają przez pięć minut. Potem wróć tutaj. Odmowa jest zawsze możliwa.",
   "approvals.waiting.site_not_now": "Nie można teraz tego otworzyć. Komputer, który pyta, musi być włączony i mieć otwarte pytanie. Pytanie nadal czeka.",
   "approvals.waiting.onlyNo": "Teraz możliwa jest tylko odmowa.",
   "approvals.waiting.reminder": "Codzienne przypomnienie",
