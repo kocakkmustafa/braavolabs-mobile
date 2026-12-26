@@ -6,10 +6,10 @@ import { useTheme } from "../lib/useTheme";
 import { ApiError, apiFetch, type HealthData } from "../lib/api";
 import { getAuthSessionSnapshot } from "../lib/store";
 import { boundPendingCount, listCut } from "../lib/lockPending";
-import { createLockFeed, LOCK_STATUS, SHORTCUT_STATUS, type LockBridge, type LockSample } from "../lib/lockStatus";
+import { createLockFeed, LOCK_STATUS, SHORTCUT_STATUS, type LockBridge, type LockSample, type LockUnanswered } from "../lib/lockStatus";
 
 type Props = { generation: number; /** null: the last read gave no usable numbers. undefined: put away while the app is in the background. */
-  sample: LockSample | null | undefined; refresh(): void };
+  sample: LockSample | LockUnanswered | null | undefined; refresh(): void };
 
 export function LockStatusControl(props: Props) {
   if ((!LOCK_STATUS && !SHORTCUT_STATUS) || Platform.OS !== "ios" || process.env.EXPO_PUBLIC_MOCK === "1") return null;
@@ -98,7 +98,7 @@ function Control({ generation, sample, refresh, bridge, destination }: Props & {
     }
   }, [sample, t, destination]);
 
-  const unavailable = !sample || (destination === "lock" && !sample.active && !sample.pending);
+  const unavailable = !sample || "unanswered" in sample || (destination === "lock" && !sample.active && !sample.pending);
   const label = t(destination === "shortcut" ? "dashboard.shortcutStatus" : "dashboard.lockStatus");
   return (
     <View style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 10 }}>

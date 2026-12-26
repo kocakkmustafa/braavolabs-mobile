@@ -10,6 +10,7 @@ import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
 import {
   api,
+  ApiError,
   isCanonicalPaidPlan,
   type ActivityLog,
   type Approval,
@@ -65,7 +66,7 @@ import {
 } from "../../lib/decisionQueue";
 import { boundPendingCount, listCut } from "../../lib/lockPending";
 import { LockStatusControl } from "../../components/LockStatusControl";
-import type { LockSample } from "../../lib/lockStatus";
+import type { LockSample, LockUnanswered } from "../../lib/lockStatus";
 import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
 
 // ─── KPI tile (2-col grid) ─────────────────────────────────────────────
@@ -653,7 +654,7 @@ export default function DashboardScreen() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const approvalSeq = useRef(0);
   // undefined: put away with the screen in the background, not refused by a read.
-  const [lockSample, setLockSample] = useState<(LockSample & { generation: number }) | null | undefined>(null);
+  const [lockSample, setLockSample] = useState<((LockSample | LockUnanswered) & { generation: number }) | null | undefined>(null);
 
   // Approve/Deny spend money (or halt a pipeline), so confirm first —
   // the same guard the Approvals tab uses. A single mis-tap on the
@@ -699,15 +700,22 @@ export default function DashboardScreen() {
     const started = Date.now();
     // Access can be revoked while an unrelated dashboard request is pending.
     // Invalidate before the aggregate await, even on an aborted poll.
-    const invalidateLockSample = () => {
+    // A connection that broke (status 0) is no refusal: LockStatusControl tells them apart. Without an error the answer
+    // itself is not usable; that is judged where it arrives, because an aborted poll does not reach the end.
+    let unanswered = false, refused = false;
+    const invalidateLockSample = (error?: unknown) => {
+      if (error instanceof ApiError && error.status === 0) unanswered = true; else refused = true;
       if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration) {
-        setLockSample(null);
+        setLockSample(refused ? null : { generation: sessionGeneration, unanswered: true });
       }
     };
     const bound: { rows: Approval[] | null; cut: boolean } = { rows: null, cut: false };
     const results = await Promise.all([
-      api.health(token).catch(() => {
-        invalidateLockSample();
+      api.health(token).then(answer => {
+        if (boundPendingCount(answer?.activeRuns, [], 0, false) === null || boundPendingCount(answer?.pendingApprovals, [], 0, false) === null) invalidateLockSample();
+        return answer;
+      }).catch((error: unknown) => {
+        invalidateLockSample(error);
         return null;
       }),
       api.usage(token).catch(() => null),
@@ -732,7 +740,7 @@ export default function DashboardScreen() {
           return true;
         })
         .catch((error: unknown) => {
-          invalidateLockSample();
+          invalidateLockSample(error);
           if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration && approvalAccessDenied(error)) {
             runLinks.current = [];
             setRunPage(null);
@@ -745,6 +753,7 @@ export default function DashboardScreen() {
           if (seq !== approvalSeq.current || getAuthSessionSnapshot().generation !== sessionGeneration) return false;
           const rows = pendingOnly(list ?? []);
           bound.rows = Array.isArray(list) ? rows.filter(row => row.status === "PENDING") : null;
+          if (boundPendingCount(0, bound.rows, Date.now(), bound.cut) === null) invalidateLockSample();
           reconcile(homeApprovalCards(rows, Date.now(), 3).map(c => c.approval));
           setApprovalStale(false);
           publishApprovals(rows);
@@ -752,7 +761,7 @@ export default function DashboardScreen() {
           return true;
         })
         .catch((error: unknown) => {
-          invalidateLockSample();
+          invalidateLockSample(error);
           if (seq === approvalSeq.current && getAuthSessionSnapshot().generation === sessionGeneration) {
             reconcile([]);
             setApprovalStale(true);
@@ -766,9 +775,9 @@ export default function DashboardScreen() {
     if (!signal?.aborted) {
       // Lock-screen pending is bound to the authenticated pending list (MOB-11).
       const pending = metrics && bound.rows ? boundPendingCount(metrics.pendingApprovals, bound.rows, Date.now(), bound.cut) : null;
-      setLockSample(metrics && runsOK && approvalsOK && pending !== null ? {
+      setLockSample(refused ? null : metrics && runsOK && approvalsOK && pending !== null ? {
         generation: sessionGeneration, active: metrics.activeRuns, pending, started,
-      } : null);
+      } : unanswered ? { generation: sessionGeneration, unanswered: true } : null);
     }
     if (metrics) setHealth(metrics);
     if (consumption) setUsage(consumption);
