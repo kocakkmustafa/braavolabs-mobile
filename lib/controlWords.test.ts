@@ -14,6 +14,14 @@ describe("the approval of an outside control in words", () => {
     expect(controlLine(row("TRIGGER N8N webhook abc"), say)).toBe("approvals.control.TRIGGER_WEBHOOK · n8n · abc");
     expect(controlLine(row('TRIGGER ZAPIER automation "Weekly"'), say)).toBe('approvals.control.TRIGGER · Zapier · "Weekly"');
   });
+  it("a name that somebody gave is told apart by the ids behind it", () => {
+    const named = (connectionId: unknown, targetId?: unknown) => externalControl({ ...row('TRIGGER MAKE automation "My Make"'), details: { dataTransferStructured: { kind: "external_control", connectionId, targetId } } })?.target;
+    expect(named("c1", "9")).toBe('"My Make" · c1 · 9');
+    expect(named("c2", "9")).not.toBe(named("c1", "9"));
+    expect(named("c1")).toBe('"My Make" · c1');
+    expect(named(7, null)).toBe('"My Make"');
+    for (const details of [null, 5, "x", {}, { dataTransferStructured: null }]) expect(externalControl({ ...row('PAUSE MAKE automation "A"'), details })?.target).toBe('"A"');
+  });
   it("leaves every other approval and every unknown form as it is", () => {
     for (const other of [row("PAUSE N8N · c · 7 · r1", "SPEND"), row("WIPE N8N · c · 7 · r1"), row("PAUSE OTHER · c · 7 · r1"), row("PAUSE N8N · c"), row(null)]) {
       expect(externalControl(other)).toBeNull();

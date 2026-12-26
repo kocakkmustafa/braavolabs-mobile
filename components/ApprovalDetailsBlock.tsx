@@ -18,6 +18,7 @@ export function ApprovalDetailsBlock({ approval, full = false }: { approval: Pic
   const d = normalizeApprovalDetails(approval.details, full);
   const escape = full ? escapeTexts(approval) : { target: null, agentText: null };
   const control = externalControl(approval)?.target; // the title above names the action alone
+  const data = d.dataTransfer?.join(", ");
   const target = control ?? escape.target, { agentText } = escape;
   const hidden = full ? hiddenFields(approval) : null;
   // Büyük yazı ölçeğinde etiket ve değer alt alta (etiket kelime ortasından kırılmasın).
@@ -27,7 +28,7 @@ export function ApprovalDetailsBlock({ approval, full = false }: { approval: Pic
   const rows: Row[] = [
     row("approvals.details.risk", d.risk && t(`approvals.details.risk.${d.risk}`)),
     row("approvals.details.permissions", d.permissions?.join(", ")),
-    ...(control && d.dataTransfer?.join() === control ? [] : [row("approvals.details.dataTransfer", d.dataTransfer?.join(", "))]),
+    ...(control && data && ` · ${control}`.endsWith(` · ${data}`) ? [] : [row("approvals.details.dataTransfer", data)]),
     row("approvals.details.reversible", d.reversible === null ? null : d.reversible ? t("approvals.details.yes") : t("approvals.details.no")),
     ...(target ? [{ ...row("approvals.details.target", target), dir: "ltr" as const, options: { line: true, strict: true } }] : []),
     ...(agentText ? [{ ...row("approvals.details.agentText", agentText), options: {} }] : []),
