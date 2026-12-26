@@ -25,9 +25,12 @@ export function addField(field: Field): () => void {
   return () => { fields.delete(field); };
 }
 
-/** Taken before the session is cleared: afterwards the screens are gone. */
+/**
+ * Taken before the session is cleared: afterwards the screens are gone, and so are the words that still wait for a screen
+ * the same account did not open again since its last ended session. They wait on; a newer text of the same field wins.
+ */
 export function collectTyped(owner: Owner & { generation: number }, thread: ChatMessage[]): Kept {
-  const texts = new Map<string, string>();
+  const texts = new Map(kept && owns(owner) ? kept.texts : []);
   for (const { slot, text, generation } of fields) if (generation === owner.generation && text.trim()) texts.set(slot, text);
   return { userId: owner.userId, tenantId: owner.tenantId, texts, thread };
 }

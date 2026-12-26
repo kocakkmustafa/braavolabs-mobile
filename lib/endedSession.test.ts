@@ -182,6 +182,61 @@ describe("what the person was typing", () => {
     expect(field("chat").read()).toBe("");
   });
 
+  /** Signed in again, only the chat is opened, and the server ends that session too. */
+  async function loseAgain(words = "") {
+    await lose();
+    enter("A");
+    const chat = field("chat");
+    expect(chat.read()).toBe("half a question");
+    chat.type(words);
+    await ask();
+    chat.close();
+    expect(store().token).toBeNull();
+  }
+
+  it("waits through a second ended session for a screen that was not opened again", async () => {
+    await loseAgain("newer words");
+    await (enter("A"), ask());
+    enter("A");
+    expect(field("chat").read()).toBe("newer words");
+    expect(field("steer:r1").read()).toBe("go on");
+    expect(field("steer:r1").read()).toBe("");
+  });
+
+  it("does not come back after it was given back and emptied, sent or removed there", async () => {
+    await loseAgain();
+    enter("A");
+    expect(field("chat").read()).toBe("");
+    expect(field("steer:r1").read()).toBe("go on");
+  });
+
+  it.each<[string, () => unknown]>([
+    ["another account", () => { enter("B"); }],
+    ["another account whose session is ended too", async () => { enter("B"); await ask(); }],
+    ["the same person in another workspace", () => { enter("A", "tenant-other"); }],
+    ["a sign-out by hand", () => { enter("A"); store().clearAuth(); }],
+    ["a closed account", async () => { enter("A"); refreshAnswer = () => answer({ code: "ACCOUNT_CLOSED" }, 403); await ask(); }],
+  ])("that waited is dropped by %s", async (_name, next) => {
+    await loseAgain();
+    await next();
+    if (store().token) expect(field("steer:r1").read()).toBe("");
+    enter("A");
+    expect(field("steer:r1").read()).toBe("");
+  });
+
+  it("that waited does not follow the person into a workspace that a renewal moved them to", async () => {
+    await loseAgain();
+    enter("A");
+    refreshAnswer = () => answer({ token: sessionToken(), refreshToken: randomUUID(), tenant: { id: "tenant-moved" }, user: { id: "A", email: "a@example.invalid", name: "A" } });
+    await ask();
+    expect(store()).toMatchObject({ tenantId: "tenant-moved", user: { id: "A" } });
+    refreshAnswer = () => answer({ error: "revoked" }, 401);
+    await ask();
+    expect(store().token).toBeNull();
+    enter("A", "tenant-moved");
+    expect(field("steer:r1").read()).toBe("");
+  });
+
   it("is taken only from fields of the session that ended", async () => {
     enter("A");
     stop.push(addField({ slot: "chat", text: "of an older session", generation: getAuthSessionSnapshot().generation - 1 }));
