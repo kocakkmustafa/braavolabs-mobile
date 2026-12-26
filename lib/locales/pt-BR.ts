@@ -1055,6 +1055,8 @@ const ptBR: Record<string, string> = {
   "approvals.waiting.connection_changed": "A conexão ou suas permissões mudaram desde a pergunta. Agora só é possível um não.",
   "approvals.waiting.asks_off": "Os pedidos de programas externos estão desativados. Agora só é possível um não.",
   "approvals.waiting.not_yours": "Só a pessoa a quem isto foi perguntado pode dizer sim. Um não é possível.",
+  "approvals.waiting.other_device": "Só é possível permitir no computador ou telefone em que foi perguntado. Um não é sempre possível.",
+  "approvals.waiting.site_not_now": "Não é possível abrir agora. O computador que perguntou precisa estar ligado, com a pergunta aberta. Ela continua esperando.",
   "approvals.waiting.onlyNo": "Agora só é possível um não.",
   "approvals.waiting.reminder": "Lembrete diário",
   "approvals.waiting.reminderDesc": "Uma vez por dia entre 9:00 e 18:00 no seu horário, sem som, enquanto algo aguarda sua decisão.",

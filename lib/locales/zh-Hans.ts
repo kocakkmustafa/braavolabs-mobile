@@ -1052,6 +1052,8 @@ const messages: Record<string, string> = {
   "approvals.waiting.connection_changed": "提出请求后，连接或其权限已更改。现在只能拒绝。",
   "approvals.waiting.asks_off": "来自外部程序的请求已关闭。现在只能拒绝。",
   "approvals.waiting.not_yours": "只有被询问的人才能同意。你可以拒绝。",
+  "approvals.waiting.other_device": "只能在提出询问的电脑或手机上允许。你随时可以拒绝。",
+  "approvals.waiting.site_not_now": "现在无法打开。提出询问的电脑必须已开机并打开该询问。它会继续等待。",
   "approvals.waiting.onlyNo": "现在只能拒绝。",
   "approvals.waiting.reminder": "每日提醒",
   "approvals.waiting.reminderDesc": "只要有事项等待你决定，每天在你当地时间 9:00 至 18:00 之间静音提醒一次。",
