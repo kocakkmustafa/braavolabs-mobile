@@ -549,6 +549,26 @@ describe("a job that waits until the person answers", () => {
     expect(screen.texts()).toContain(c("declined"));
     expect(screen.texts()).not.toContain(MESSAGE);
   });
+  it("a plan that cannot be read says so and can be read again", async () => {
+    const good = plan;
+    plan = { intent: "job" } as never;
+    await signIn();
+    await press("review");
+    expect(screen.texts()).toEqual(expect.arrayContaining([c("err.failed"), MESSAGE]));
+    expect(screen.texts()).not.toContain(c("notJob"));
+    expect(screen.button(c("confirm"))).toBeUndefined();
+    plan = good;
+    await press("review");
+    expect(screen.button(c("confirm"))).toBeDefined();
+  });
+  it("a refusal works while the plan cannot be read", async () => {
+    plan = { intent: "job" } as never;
+    await signIn();
+    await press("review");
+    await no();
+    expect(screen.texts()).toContain(c("declined"));
+    expect(screen.texts()).not.toContain(MESSAGE);
+  });
   it.each([[409, "err.unconfirmed"], [404, "err.closed"], [500, "err.failed"]] as const)("a no answered with %s is not told as done", async (status, key) => {
     declineAnswer = () => reply({ status: "START_UNCONFIRMED" }, status);
     await signIn();

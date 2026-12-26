@@ -25,8 +25,8 @@ import { ExactLine, ExactText, own } from "./ExactText";
 import { GlassCard } from "./GlassCard";
 
 type Waiting = { jobs: WaitingJob[]; decisions: WaitingDecision[]; more: boolean };
-/** What a yes would mean. `opened` only for a question that waits. */
-type Shown = { job: WaitingJob; plan: JobPlan | null; opened?: OpenedJob };
+/** What a yes would mean. `opened` only for a question that waits; `fault`: it was opened, but its plan could not be read. */
+type Shown = { job: WaitingJob; plan: JobPlan | null; opened?: OpenedJob; fault?: TelegramFault };
 /** The question is still open after these, and the screen shows it again. */
 const staysOpen = (fault: TelegramFault | null | undefined) => fault === "kept" || fault === "changed";
 
@@ -202,11 +202,17 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
   const look = async (owner: AuthSessionSnapshot, session: PhoneSession, job: WaitingJob): Promise<Shown> => {
     if (!job.waits) return { job, plan: await telegram.plan(owner.token!, job) };
     const opened = await telegram.open(owner, session, job);
-    return { job: opened.job, opened, plan: opened.shown ? await telegram.plan(owner.token!, opened.job) : null };
+    if (!opened.shown) return { job: opened.job, opened, plan: null };
+    // Without its plan nothing can be started, but the question is still there: it can be refused.
+    try { return { job: opened.job, opened, plan: await telegram.plan(owner.token!, opened.job) }; }
+    catch (e) { if (!(e instanceof TelegramError)) throw e; return { job: opened.job, opened, plan: null, fault: e.code }; }
   };
   const plan = (session: PhoneSession, job: WaitingJob) => {
     setOutcome(null);
-    return run(owner => look(owner, session, job), setShown);
+    return run(owner => look(owner, session, job), next => {
+      setShown(next);
+      if (next.fault && Platform.OS === "ios") announceCommand(faultText(next.fault));
+    });
   };
   const decline = (session: PhoneSession, job: WaitingJob) => {
     setOutcome(null);
@@ -231,7 +237,7 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
       if (fault === "kept") {
         try {
           next = await look(owner, session, job);
-          if (next.opened?.shown !== opened?.shown || next.plan?.planHash !== approved.planHash) fault = "changed";
+          if (next.opened?.shown !== opened?.shown || (!next.fault && next.plan?.planHash !== approved.planHash)) fault = "changed";
         } catch (e) { if (e instanceof TelegramError && e.code === "closed") fault = "notStarted"; }
       }
       // For this sign-in only, but also when the person has left the screen.
@@ -292,7 +298,13 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
                   {shown.opened?.agent && <ExactLine parts={[own(`${telegramCopy("agent")}: `), shown.opened.agent]} />}
                   {shown.plan
                     ? <Plan plan={shown.plan} busy={busy} confirm={() => confirm(phone, shown, shown.plan!)} cancel={() => setShown(null)} />
-                    : <Text style={muted}>{telegramCopy(shown.opened && !shown.opened.shown ? "onlyNo" : "notJob")}</Text>}
+                    : shown.fault
+                      ? <>
+                        <Text accessibilityLiveRegion="polite" role="alert" style={{ color: colors.danger }}>{faultText(shown.fault)}</Text>
+                        <Button variant="ghost" disabled={busy} onPress={() => void plan(phone, job)}
+                          accessibilityLabel={`${telegramCopy("review")}: ${spokenText(job.message, t)}`}>{telegramCopy("review")}</Button>
+                      </>
+                      : <Text style={muted}>{telegramCopy(shown.opened && !shown.opened.shown ? "onlyNo" : "notJob")}</Text>}
                   {shown.opened && <Button variant="ghost" disabled={busy} onPress={() => void decline(phone, job)}
                     accessibilityLabel={`${telegramCopy("decline")}: ${spokenText(job.message, t)}`}>{telegramCopy("decline")}</Button>}
                 </>}
