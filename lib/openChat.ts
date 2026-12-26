@@ -17,13 +17,16 @@ export function onlyChat(root: unknown) {
   return { type: "RESET", target: stack.key, payload: { ...stack, index: 0, routes: [chat] } };
 }
 
-/** For the sign-in screens, right after the new session is stored. */
+/**
+ * For the sign-in screens, right after the new session is stored. `dispatchSync` does not wait in the router's queue: the
+ * screens under the sign-in are gone before they are drawn for the new session, so none takes its kept words with it.
+ */
 export function useOpenChat(): () => void {
   const router = useRouter();
   const navigation = useNavigationContainerRef();
   return () => {
     const action = navigation.current ? onlyChat(navigation.current.getRootState()) : null;
-    if (action) navigation.current!.dispatch(action as never);
+    if (action) navigation.current!.dispatchSync(action as never);
     else router.replace("/chat");
   };
 }

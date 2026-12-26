@@ -38,7 +38,7 @@ const build = "../node_modules/expo-router/build";
 const { StackRouter } = load(`${build}/react-navigation/routers/StackRouter.js`);
 const { indexNavigationTree, reduceNavigationTree, resolveOrigin } = load(`${build}/global-state/reduceNavigationTree.js`);
 
-const NAMES = ["index", "(auth)", "(tabs)", "chat/index", "settings/index"];
+const NAMES = ["index", "(auth)", "(tabs)", "chat/index", "settings/index", "runs/[id]"];
 const PATHS: Record<string, string> = { "/chat": "chat/index" };
 const options = (routeNames: string[]) => ({ routeNames, routeParamList: {}, routeGetIdList: {} });
 const router = StackRouter({});
@@ -62,10 +62,10 @@ const act = (action: any) => {
   tree = next.nextState;
 };
 
-/** The words field of the chat, as the screen keeps it. */
-function Chat({ id }: { id: string }) {
+/** One field for words, as a screen keeps it. */
+function Field({ id, slot }: { id: string; slot: string }) {
   const [text, setText] = useState("");
-  useKeptText("chat", text, setText);
+  useKeptText(slot, text, setText);
   typed.set(id, setText); shown.set(id, text);
   return null;
 }
@@ -73,7 +73,8 @@ function Chat({ id }: { id: string }) {
 function Screens() {
   const generation = useAppStore(state => state.sessionGeneration);
   return createElement("View", { key: generation }, stack().routes.map((route: any) => createElement("View", { key: `${generation}:${route.key}` },
-    route.name === "chat/index" ? createElement(Chat, { key: `${generation}:${route.key}`, id: route.key })
+    route.name === "chat/index" ? createElement(Field, { key: `${generation}:${route.key}`, id: route.key, slot: "chat" })
+      : route.name === "runs/[id]" ? createElement(Field, { key: `${generation}:${route.key}`, id: route.key, slot: "steer:r1" })
       : route.name === "(auth)" ? createElement((route.state.routes.at(-1).name === "login" ? LoginScreen : RegisterScreen) as any, { key: `${generation}:${route.key}` }) : null)));
 }
 
@@ -110,7 +111,7 @@ beforeEach(() => {
   tree = { key: "root", type: "stack", stale: false, index: 0, routeKeySeq: 9, routeNames: ["__root"], routes: [{ key: "r", name: "__root",
     state: { key: "stack", type: "stack", stale: false, index: 0, routeKeySeq: 9, routeNames: NAMES, routes: [{ key: "chat/index-0", name: "chat/index" }] } }] };
   ui.replace = to => act({ type: "REPLACE", target: "stack", payload: { name: PATHS[to] } });
-  ui.ref.current = { getRootState: () => tree, dispatch: (action: any) => { if (late) waiting.push(action); else act(action); } };
+  ui.ref.current = { getRootState: () => tree, dispatchSync: (action: any) => { if (late) waiting.push(action); else act(action); } };
   vi.stubGlobal("fetch", vi.fn(async () => answer({ error: "ended" }, 401)));
   useAppStore.getState().clearAuth();
   enter("A");
@@ -164,4 +165,18 @@ describe.each([[false], [true]])("one sign-in, one chat (stack moved a drawing l
     expect(names()).toEqual(["chat/index"]);
     expect(front().key).toBeTruthy();
   });
+});
+
+it("words on another screen under the sign-in wait until that screen is opened again", async () => {
+  late = false;
+  open("runs/[id]", "settings/index");
+  typed.get("runs/[id]-0")!("go on");
+  screen.all();
+  await end();
+  await signIn("A");
+  expect(names()).toEqual(["chat/index"]);
+  expect(shown.get(front().key)).toBe("");
+  act({ type: "PUSH", target: "stack", payload: { name: "runs/[id]" } });
+  screen.all();
+  expect(shown.get(front().key)).toBe("go on");
 });
