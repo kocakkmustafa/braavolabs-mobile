@@ -13,6 +13,8 @@ interface ButtonProps {
   icon?: string;
   iconRight?: string;
   fullWidth?: boolean;
+  /** Nothing stands beside it on the page: at large text the icon stays beside a label that fits there. */
+  ownRow?: boolean;
   style?: ViewStyle;
   accessibilityLabel?: string;
   accessibilityHint?: string;
@@ -28,12 +30,13 @@ export function Button({
   icon,
   iconRight,
   fullWidth,
+  ownRow,
   style,
   accessibilityLabel,
   accessibilityHint,
 }: ButtonProps) {
   const { colors } = useTheme();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
   const primary = variant === "primary";
   const danger = variant === "danger";
   const tone = primary ? colors.onPrimary : danger ? colors.danger : colors.textPrimary;
@@ -45,6 +48,9 @@ export function Button({
   // Android measures an Arabic label a hair narrower than it draws it and breaks it in two although there is room: letters
   // that join take no letter spacing, and a space at the end is measured but never moves a word to the next line.
   const joined = Platform.OS === "android" && I18nManager.isRTL;
+  // Generous widths of a sign (a Chinese, Japanese or Korean one is square). 90: the margins of the page and the button, and the gap.
+  const beside = fontScale < 1.5 || (ownRow === true && typeof children === "string" &&
+    [...children].reduce((sum, sign) => sum + (sign > "\u2e7f" ? 15 : 9), 18 * (Number(!!icon) + Number(!!iconRight))) * fontScale + 90 <= width);
   const resolvedLabel =
     accessibilityLabel ?? (typeof children === "string" ? children : undefined);
 
@@ -72,8 +78,8 @@ export function Button({
         style={{
           paddingVertical: 12,
           paddingHorizontal: 18,
-          // Large text: the icon stands above the label, so the label has the whole width.
-          flexDirection: (icon || iconRight) && fontScale >= 1.5 ? "column" : "row",
+          // Large text: the icon stands above a label that may not fit beside it, so the label has the whole width.
+          flexDirection: (icon || iconRight) && !beside ? "column" : "row",
           alignItems: "center",
           justifyContent: "center",
           gap: 8,

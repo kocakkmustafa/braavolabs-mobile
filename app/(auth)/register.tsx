@@ -8,8 +8,9 @@ import {
   Text,
   View,
 } from "react-native";
-import { Link, useNavigation, useRouter } from "expo-router";
+import { Link, useNavigation } from "expo-router";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { useOpenChat } from "../../lib/openChat";
 import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { api, ApiError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
 import { radii } from "../../lib/theme";
@@ -32,7 +33,7 @@ export default function RegisterScreen() {
   const { colors } = useTheme();
   const t = useT();
   const { scroll: formScroll, section: formSection } = useRevealAboveKeyboard();
-  const router = useRouter();
+  const openChat = useOpenChat();
   const setAuth = useAppStore((s) => s.setAuth);
   const mounted = useRef(true);
   useEffect(() => {
@@ -68,7 +69,7 @@ export default function RegisterScreen() {
       { id: res.user.id, email: res.user.email, name: res.user.name },
       res.refreshToken,
     );
-    router.replace("/chat");
+    openChat();
   };
 
   const handleSubmit = async () => {

@@ -11,8 +11,9 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { Link, useRouter } from "expo-router";
+import { Link } from "expo-router";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
+import { useOpenChat } from "../../lib/openChat";
 import { api, ApiError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
 import { radii } from "../../lib/theme";
 import { Button } from "../../components/Button";
@@ -35,7 +36,7 @@ export default function LoginScreen() {
   const { fontScale } = useWindowDimensions();
   const t = useT();
   const { scroll: formScroll, section: formSection } = useRevealAboveKeyboard();
-  const router = useRouter();
+  const openChat = useOpenChat();
   const setAuth = useAppStore((s) => s.setAuth);
   const mounted = useRef(true);
   useEffect(() => {
@@ -66,7 +67,7 @@ export default function LoginScreen() {
       { id: res.user.id, email: res.user.email, name: res.user.name },
       res.refreshToken,
     );
-    router.replace("/chat");
+    openChat();
   };
 
   const handleSubmit = async () => {

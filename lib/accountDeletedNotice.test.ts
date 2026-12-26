@@ -53,7 +53,7 @@ function render(code: string, name: string, locale: Locale) {
     useState: (value: unknown) => [value, vi.fn()], useWindowDimensions: () => ({ fontScale: 2 }),
     useRef: (value: unknown) => ({ current: value }), useEffect: () => {},
     getAuthSessionSnapshot, isAuthSessionCurrent,
-    useRevealAboveKeyboard: () => ({ section: {} }), useRouter: () => ({ replace: vi.fn() }), Platform: { OS: "ios" }, radii: {},
+    useRevealAboveKeyboard: () => ({ section: {} }), useOpenChat: () => vi.fn(), Platform: { OS: "ios" }, radii: {},
   };
   runInNewContext(code, context);
   return context.exports[name === "LoginScreen" ? "default" : name]();

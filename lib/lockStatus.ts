@@ -13,7 +13,9 @@ export type LockBridge = {
   clear(): void;
 };
 
-export function createLockFeed(bridge: LockBridge, current: () => boolean, notify: (state: "active" | "denied" | "off") => void, destination: "lock" | "shortcut" = "lock") {
+export function createLockFeed(bridge: LockBridge, current: () => boolean, notify: (state: "active" | "denied" | "off") => void, destination: "lock" | "shortcut" = "lock",
+  /** Still the same person and screen, only the app is on its way out of the front: what is shown stays. */
+  leaving: () => boolean = () => false) {
   let waiting = false;
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -28,7 +30,13 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
     waiting = false;
     revision++;
     clearTimeout(timer);
+    const next = again;
+    again = undefined;
     if (confirmed === true && current()) notify("active");
+    else if (confirmed === true && leaving()) {
+      notify("active");
+      next?.(); // The app left while this was on its way: the read that waited for it.
+    }
     else {
       stop();
       notify("denied");
@@ -71,7 +79,7 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
     // `read` answers null when it may not read now (the sign-in ran out): the old numbers turn into a dash by themselves.
     // Only a confirmed foreground activity can receive a refresh: one on the way to the background, one for each push there.
     background(eligible: () => boolean, read: (signal: AbortSignal) => Promise<Pick<LockSample, "active" | "pending"> | null>) {
-      if (request) { again = () => this.background(eligible, read); return; }
+      if (request || (waiting && destination === "lock")) { again = () => this.background(eligible, read); return; }
       if (destination !== "lock" || !started || waiting || !eligible() ||
           !bridge.beginRefreshV1 || !bridge.refreshV1 || !bridge.cancelRefreshV1) return;
       const controller = new AbortController();
@@ -114,6 +122,8 @@ export function createLockFeed(bridge: LockBridge, current: () => boolean, notif
     },
     update(sample: LockSample | null, now: number, runs: string, approvals: string) {
       if (enabledAt === null) return false;
+      // Numbers that come while the app is leaving are not shown; the read in the background brings newer ones.
+      if (sample && started && !current() && leaving()) return true;
       if (!sample || !current()) return stop();
       const { active, pending, started: at } = sample;
       if (at < enabledAt) return true; // An in-flight fetch predates opt-in.

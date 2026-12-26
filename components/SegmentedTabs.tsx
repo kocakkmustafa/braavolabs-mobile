@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "../lib/useTheme";
 
@@ -23,6 +23,13 @@ export function SegmentedTabs<T extends string>({
   onChange,
 }: SegmentedTabsProps<T>) {
   const { colors } = useTheme();
+  const { fontScale, width } = useWindowDimensions();
+  // A tab is at least as wide as the longest word of all of them, so a name breaks between words and never inside one.
+  // Larger text puts fewer tabs beside each other, down to one below the other. 20: the sides of a tab. 40: of the row.
+  const longest = Math.max(0, ...options.flatMap(opt => opt.label.split(/\s+/).map(word => word.length)));
+  const row = width - 40;
+  const wanted = Math.ceil(longest * 9 * fontScale) + 20;
+  const small = wanted > row; // Capitals are wider: without them a long word still has room alone in the row.
   return (
     <View
       style={{
@@ -56,8 +63,8 @@ export function SegmentedTabs<T extends string>({
                 fontSize: 12,
                 fontWeight: "600",
                 fontFamily: "Inter_600SemiBold",
-                letterSpacing: 0.4,
-                textTransform: "uppercase",
+                letterSpacing: small ? 0 : 0.4,
+                textTransform: small ? "none" : "uppercase",
                 color: active ? colors.onPrimary : colors.textSecondary,
                 flexShrink: 1,
                 textAlign: "center",
@@ -104,7 +111,7 @@ export function SegmentedTabs<T extends string>({
             }}
             style={{
               flex: 1,
-              minWidth: 96,
+              minWidth: Math.min(Math.max(96, wanted), row),
               borderRadius: 10,
               overflow: "hidden",
             }}

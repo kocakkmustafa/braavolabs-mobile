@@ -150,6 +150,19 @@ for (const mode of ["light", "dark"] as const) {
   });
 }
 
+it.each([
+  ["Needs approval", 1, 390, 96, "uppercase"], ["Freigabe nötig", 1, 390, 96, "uppercase"], ["بانتظار الموافقة", 1, 390, 96, "uppercase"],
+  ["Needs approval", 3.1, 390, 244, "uppercase"], ["Freigabe nötig", 2, 360, 164, "uppercase"], ["بانتظار الموافقة", 3.1, 390, 244, "uppercase"],
+  ["Czeka na zatwierdzenie", 3.1, 390, 350, "none"],
+])("tab names break between words: %s at %s on %s points", (label, fontScale, width, minWidth, textTransform) => {
+  const f = fixture("SegmentedTabs", "SegmentedTabs");
+  f.context.useWindowDimensions = () => ({ fontScale, width });
+  const tree = f.render({ options: [{ label: "Ok", value: "one" }, { label, value: "two", count: 3 }], value: "one", onChange: vi.fn() });
+  const tabs = nodes(tree).filter(n => n.type === "Pressable");
+  expect(tabs.map(n => n.props.style.minWidth)).toEqual([minWidth, minWidth]);
+  expect(nodes(tabs[1]!).find(n => n.type === "Text")!.props.style.textTransform).toBe(textTransform);
+});
+
 it.each([true, false])("toggle respects reduced-motion=%s and has a 48-point hit box", reduced => {
   const f = fixture("Toggle", "Toggle", "light", reduced), changed = vi.fn();
   const tree = f.render({ value: true, disabled: true, onValueChange: changed });
