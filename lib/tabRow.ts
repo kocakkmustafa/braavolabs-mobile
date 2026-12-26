@@ -11,7 +11,8 @@ export interface TabRowPlan {
   side: number;
   /** The number stands beside the name; else below it. */
   beside: boolean;
-  tabs: { minWidth: number; basis: number }[];
+  /** Every tab begins at its smallest width and only grows: Yoga ends shrinking too early and the row would run over. */
+  tabs: { minWidth: number; grow: number }[];
 }
 
 export const TAB_GAP = 4;
@@ -59,7 +60,8 @@ export function planTabRow(options: { label: string; count?: number }[], room: n
       const name = tabTextWidth(text, caps, fontSize) * fontScale;
       return Math.ceil((beside && badge ? name + COUNT_GAP + badge : Math.max(name, badge)) + 2 * side);
     };
-    return { minWidth: Math.max(44, ...label.split(/\s+/).map(width)), basis: width(label) };
+    const minWidth = Math.max(44, ...label.split(/\s+/).map(width));
+    return { minWidth, grow: Math.max(0, width(label) - minWidth) + 1 }; // Free room goes first to names of several words.
   });
 
   const line = room - TAB_GAP * (options.length - 1);
@@ -71,12 +73,12 @@ export function planTabRow(options: { label: string; count?: number }[], room: n
     const cell = Math.floor((room - TAB_GAP * (columns - 1)) / columns);
     for (const step of LARGE_STEPS) {
       if (plan(step).every(tab => tab.minWidth <= cell)) {
-        return { columns, ...step, tabs: options.map(() => ({ minWidth: cell, basis: cell })) };
+        return { columns, ...step, tabs: options.map(() => ({ minWidth: cell, grow: 1 })) };
       }
     }
   }
   // One word is wider than the whole row: the letters get as much smaller as it needs.
   const widest = Math.max(...plan({ ...LARGE, side: 0 }).map(tab => tab.minWidth));
   const fontSize = Math.floor(((LARGE.fontSize * (room - 2 * LARGE.side)) / widest) * 10) / 10;
-  return { columns: 1, ...LARGE, fontSize, tabs: options.map(() => ({ minWidth: room, basis: room })) };
+  return { columns: 1, ...LARGE, fontSize, tabs: options.map(() => ({ minWidth: room, grow: 1 })) };
 }

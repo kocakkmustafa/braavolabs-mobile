@@ -41,7 +41,7 @@ const MEASURED: Record<Locale, [number, number][]> = {
 type El = ReactElement<Record<string, any>>;
 const all = (value: any): El[] => Array.isArray(value) ? value.flatMap(all) : value?.props ? [value, ...all(value.props.children)] : [];
 
-/** The real component with the real words, laid out by the flex rules of React Native. */
+/** The real component with the real words. A tab may only grow, so the widths at the start decide the lines and whether the row runs over. */
 function look(locale: Locale, width: number, fontScale = 1, count = 888) {
   setLocale(locale, { persist: false });
   Object.assign(size, { width, fontScale });
@@ -58,7 +58,7 @@ function look(locale: Locale, width: number, fontScale = 1, count = 888) {
     const word = (MEASURED[locale][i]![caps ? 1 : 0] * name.fontSize + (caps ? letters * name.letterSpacing : 0)) * fontScale;
     const badge = texts[1] ? Math.max(18, String(texts[1].props.children).length * 6.8 * fontScale + 10) : 0;
     const content = !badge ? word : inner.props.style.flexDirection === "row" && !inner.props.style.flexWrap ? word + inner.props.style.gap + badge : Math.max(word, badge);
-    return { tab, inner, texts, minWidth: tab.props.style.minWidth as number, basis: (tab.props.style.flexBasis ?? 0) as number, need: content + 2 * inner.props.style.paddingHorizontal };
+    return { tab, inner, texts, minWidth: tab.props.style.minWidth as number, basis: (tab.props.style.flexBasis ?? 0) as number, shrink: tab.props.style.flexShrink, need: content + 2 * inner.props.style.paddingHorizontal };
   });
   const lines: number[] = [];
   let used = Infinity;
@@ -68,25 +68,30 @@ function look(locale: Locale, width: number, fontScale = 1, count = 888) {
     else if (!lines.length) { lines.push(1); used = own; }
     else { lines[lines.length - 1]!++; used += gap + own; }
   }
-  const narrowest = tabs.reduce((sum, { minWidth }) => sum + minWidth, 0) + gap * (tabs.length - 1);
-  return { row, tabs, lines, room, narrowest };
+  const start = tabs.reduce((sum, { minWidth, basis }) => sum + Math.max(minWidth, basis), 0) + gap * (tabs.length - 1);
+  return { tabs, lines, room, start };
 }
 
 afterEach(() => setLocale("en", { persist: false }));
 
 describe.each(SUPPORTED_LOCALES)("tabs of the approval queue, %s", locale => {
   it.each(WIDTHS)("stand on one line at %s points, with a number of three digits and no cut word", width => {
-    const { tabs, lines, room, narrowest } = look(locale, width);
-    expect(lines).toEqual([4]);
-    expect(narrowest).toBeLessThanOrEqual(room);
-    for (const { minWidth, need } of tabs) expect(minWidth).toBeGreaterThanOrEqual(need);
+    for (const count of [0, 8, 88, 888]) {
+      const { tabs, lines, room, start } = look(locale, width, 1, count);
+      expect(lines).toEqual([4]);
+      expect(start).toBeLessThanOrEqual(room);
+      for (const { minWidth, need, shrink } of tabs) {
+        expect(minWidth).toBeGreaterThanOrEqual(need);
+        expect(shrink).toBe(0);
+      }
+    }
   });
 
   it.each([1.12, 1.35, 1.64, 2, 2.35, 3.12, 3.571])("have a planned form at text size %s: one line, two and two, or one below the other", fontScale => {
     for (const width of WIDTHS) {
-      const { tabs, lines, room, narrowest } = look(locale, width, fontScale);
+      const { tabs, lines, room, start } = look(locale, width, fontScale);
       expect([[4], [2, 2], [1, 1, 1, 1]]).toContainEqual(lines);
-      if (lines.length === 1) expect(narrowest).toBeLessThanOrEqual(room);
+      if (lines.length === 1) expect(start).toBeLessThanOrEqual(room);
       for (const { minWidth, need } of tabs) {
         expect(minWidth).toBeGreaterThanOrEqual(need);
         expect(minWidth).toBeLessThanOrEqual(room);
@@ -116,6 +121,14 @@ describe.each(SUPPORTED_LOCALES)("tabs of the approval queue, %s", locale => {
       expect(widest(true)).toBeGreaterThanOrEqual(MEASURED[locale][i]![1]);
     });
   });
+});
+
+it("gives usable sizes before the window has a width", () => {
+  const { tabs } = look("pl", 0, 3.571);
+  for (const { minWidth, texts } of tabs) {
+    expect(minWidth).toBeGreaterThan(0);
+    expect(texts[0]!.props.style.fontSize).toBeGreaterThan(0);
+  }
 });
 
 it("keeps the capitals and the number beside the name on the usual iPhones in English and Turkish", () => {

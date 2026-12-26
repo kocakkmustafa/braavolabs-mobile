@@ -25,8 +25,8 @@ export function SegmentedTabs<T extends string>({
 }: SegmentedTabsProps<T>) {
   const { colors } = useTheme();
   const { fontScale, width } = useWindowDimensions();
-  // All tabs on one line; large text has a planned second form. 40: the sides of the row, outside and inside.
-  const plan = planTabRow(options, width - 40, fontScale);
+  // All tabs on one line; large text has a planned second form. 40: the sides of the row, outside and inside. 240: a frame without a width yet.
+  const plan = planTabRow(options, Math.max(240, width - 40), fontScale);
   return (
     <View
       style={{
@@ -107,9 +107,9 @@ export function SegmentedTabs<T extends string>({
               onChange(opt.value);
             }}
             style={{
-              flexGrow: 1,
-              flexShrink: 1,
-              flexBasis: plan.tabs[index]!.basis,
+              flexGrow: plan.tabs[index]!.grow,
+              flexShrink: 0,
+              flexBasis: plan.tabs[index]!.minWidth,
               minWidth: plan.tabs[index]!.minWidth,
               borderRadius: 10,
               overflow: "hidden",
