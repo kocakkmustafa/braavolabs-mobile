@@ -218,9 +218,10 @@ export interface LocalChatEntry {
  * new message, also at once, as in the other chat (`trackedCommand`).
  */
 export function chatCommandId(text: string, sent: LocalChatEntry[], stoppedAt = 0, again?: string | null): { commandId: string; replaces?: string } {
-  const last = sent.at(-1);
-  if (last?.commandId && last.id === again && last.text === text && last.unconfirmed && !last.receipt && last.at > stoppedAt)
-    return { commandId: last.commandId, replaces: last.id };
+  // Also when something else went out in between, such as a button of the company panel.
+  const first = sent.find(e => e.id === again);
+  if (first?.commandId && first.text === text && first.unconfirmed && !first.receipt && first.at > stoppedAt)
+    return { commandId: first.commandId, replaces: first.id };
   return { commandId: trackedCommand({ type: "steer", message: text }, null, null).commandId };
 }
 

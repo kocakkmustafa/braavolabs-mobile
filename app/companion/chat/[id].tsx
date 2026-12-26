@@ -262,6 +262,7 @@ function DaemonChatScreen() {
   const [confirmed, setConfirmed] = useState<number | null>(null);
   const revision = useRef(0);
   const closed = useRef(false);
+  const gone = useRef(false); // refused for this account: the thread left the screen
   const [denied, setDenied] = useState(false);
   const retire = useCallback(() => {
     revision.current++;
@@ -376,6 +377,7 @@ function DaemonChatScreen() {
       setPollFailures((n) => n + 1);
       if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
         closed.current = true;
+        gone.current = true;
         setDenied(true);
         if (typed.current.trim()) nameLost(t("common.linkFailed"), typed.current.trim());
         typed.current = "";
@@ -485,6 +487,8 @@ function DaemonChatScreen() {
       return true;
     };
     const unanswered = () => { if (ids && before === stops.current) giveBack(entry); };
+    // Neither the field nor the thread can say it any more.
+    const goneToo = (why: string) => { if (gone.current && mounted.current) nameLost(why, parsed.wire); };
     Haptics.selectionAsync();
     try {
       const outcome = await withOfflineFallback((opts) => {
@@ -500,7 +504,7 @@ function DaemonChatScreen() {
       }
       if (outcome.result?.success !== true) {
         setLocal((prev) => prev.map((x) => (x.id === entry.id && !x.receipt ? { ...x, failed: true, unconfirmed: true } : x)));
-        if (!getSent(sessionId).some(x => x.id === entry.id && x.receipt)) unanswered();
+        if (!getSent(sessionId).some(x => x.id === entry.id && x.receipt)) { unanswered(); goneToo(t("companion.commandUnknown")); }
         if (canAct() && before === stops.current) setNotice(t("companion.commandUnknown"));
         return;
       }
@@ -517,8 +521,10 @@ function DaemonChatScreen() {
       if (getSent(sessionId).some(x => x.id === entry.id && x.receipt)) return;
       setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
       if (unconfirmed) unanswered();
+      const why = unconfirmed ? t("companion.commandUnknown") : errorMessage(e, t("relayChat.sendFailed"));
+      goneToo(why);
       if (!canAct() || before !== stops.current) return;
-      setNotice(unconfirmed ? t("companion.commandUnknown") : errorMessage(e, t("relayChat.sendFailed")));
+      setNotice(why);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       sendingRef.current = false;

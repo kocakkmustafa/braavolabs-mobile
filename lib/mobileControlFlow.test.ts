@@ -3288,6 +3288,24 @@ describe("MOB-07 Stop after /run", () => {
       expect(f.alert.mock.calls).toEqual([[t("relayChat.title"), expect.stringContaining("“half a thought”")]]);
     });
 
+    it.each([[0, "companion.commandUnknown"], [403, null]] as const)("a message on its way when the chat is refused is named once when it fails too (%i)", async (status, why) => {
+      const f = withReceipts([]);
+      f.read.mockResolvedValueOnce(page(3)).mockRejectedValueOnce(new ApiError(403, "private"));
+      await f.load();
+      let fail!: () => void;
+      f.post.mockReturnValueOnce(new Promise((_, reject) => { fail = () => reject(new ApiError(status, "no")); }));
+      field(f).onChangeText("on its way");
+      f.button("send")!.props.onPress();
+      await settle();
+      f.rerender();
+      await f.load();
+      expect(f.alert).not.toHaveBeenCalled(); // it may still arrive
+      fail();
+      await settle();
+      expect(f.alert.mock.calls).toEqual([[t("relayChat.title"), expect.stringContaining("“on its way”")]]);
+      if (why) expect(f.alert.mock.calls[0]![1]).toContain(t(why));
+    });
+
     it("a refused message is marked with the computer's reason and can be sent again", async () => {
       const f = withReceipts([]);
       f.read.mockResolvedValueOnce(page(3));

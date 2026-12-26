@@ -401,6 +401,11 @@ describe("receipts on the phone's messages (relay commands v2)", () => {
     }
   });
 
+  it("words given back keep their id also when a button was pressed in between", () => {
+    const lost = entry({ failed: true, unconfirmed: true });
+    expect(chatCommandId("go", [lost, entry({ id: "u2", text: "/run", at: 2_000, commandId: "m-00000002" })], 0, "u1")).toEqual({ commandId: "m-00000001", replaces: "u1" });
+  });
+
   it("a button pressed again within a minute of its unanswered press is that press", () => {
     const lost = entry({ failed: true, unconfirmed: true });
     expect(chatCommandId("go", [lost], 0, pressedAgain([lost], 61_000)).replaces).toBe("u1");
@@ -414,7 +419,6 @@ describe("receipts on the phone's messages (relay commands v2)", () => {
     expect(chatCommandId("go", [lost], 1_500, "u1").replaces).toBeUndefined();
     expect(chatCommandId("other", [lost], 0, "u1").replaces).toBeUndefined();
     expect(chatCommandId("go", [{ ...lost, receipt: "written" }], 0, "u1").replaces).toBeUndefined();
-    expect(chatCommandId("go", [lost, entry({ id: "u2", text: "more", commandId: "m-00000002" })], 0, "u1").replaces).toBeUndefined();
   });
 
   it("a message that was not sent leaves the thread, the unanswered one it replaced comes back, an answered one stays", () => {
