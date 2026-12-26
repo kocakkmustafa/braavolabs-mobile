@@ -17,7 +17,11 @@ import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../..
 import { useKeptText } from "../../../lib/useKeptText";
 import { api, ApiError, type SessionEvent } from "../../../lib/api";
 import {
+  RELAY_RECEIPTS,
+  RELAY_RECEIPT_EVENTS,
   killCommand,
+  relaySignals,
+  trackedCommand,
   mergeSessionEvents,
   nextPollAfter,
   sanitizeSessionEvents,
@@ -41,14 +45,17 @@ import {
   buildDaemonChatView,
   canSendChat,
   canStopChat,
+  chatCommandId,
   daemonChatHost,
   isAwaitingStale,
   parseChatInput,
   lastStopAnswer,
   stopAnswerState,
+  withReceipts,
   type ChatBubble,
   type LocalChatEntry,
 } from "../../../lib/relayChat";
+import type { RelaySignal } from "../../../lib/companion";
 import { withOfflineFallback } from "../../../lib/offlineFallback";
 import { useFocusPoll } from "../../../lib/useFocusPoll";
 import { useT, errorMessage } from "../../../lib/i18n";
@@ -113,7 +120,8 @@ function Bubble({
 
   if (bubble.kind === "user") {
     const retryable = bubble.failed && !bubble.unconfirmed;
-    const warning = bubble.unconfirmed ? t("companion.commandUnknown") : t("relayChat.notSent");
+    const warning = bubble.receipt ? t(`companion.receipt.${bubble.receipt}`)
+      : bubble.unconfirmed ? t("companion.commandUnknown") : t("relayChat.notSent");
     const label =
       bubble.command === "new"
         ? t("relayChat.cmdNew")
@@ -256,6 +264,7 @@ function DaemonChatScreen() {
   const sendingRef = useRef(false);
   const sending = useRef<Promise<void> | null>(null); // a Stop goes out behind the message it is meant for
   const answered = useRef(0);
+  const stoppedAt = useRef(0);
   const stops = useRef(0); // a message sent before a Stop does not write over what is said about it
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
@@ -280,6 +289,17 @@ function DaemonChatScreen() {
 
   const view = useMemo(() => buildDaemonChatView(events, local, { ended }), [events, local, ended]);
 
+  // An answer can be read before the server's own reply to the send: keep the last ones.
+  const receipts = useRef<RelaySignal[]>([]);
+  const answerStop = useCallback(() => {
+    const pressed = acceptedStops.get(stopKey);
+    const answer = pressed?.commandId && receipts.current.find(s => s.type === "command-receipt" && s.commandId === pressed.commandId);
+    if (pressed && answer && answer.type === "command-receipt" && pressed.receipt !== answer.outcome) {
+      acceptedStops.set(stopKey, { ...pressed, receipt: answer.outcome });
+      redraw(n => n + 1);
+    }
+  }, [stopKey]);
+
   const poll = useCallback(async (signal?: AbortSignal) => {
     if (!token || !sessionId || denied || ended || pollingRef.current || !current() || signal?.aborted) return;
     const start = revision.current;
@@ -292,7 +312,7 @@ function DaemonChatScreen() {
         return;
       }
       if (!valid()) return;
-      const result = await api.pollRelayEvents(token, sessionId, afterRef.current, { include: PANEL_INCLUDE, signal });
+      const result = await api.pollRelayEvents(token, sessionId, afterRef.current, { include: RELAY_RECEIPTS ? [...PANEL_INCLUDE, ...RELAY_RECEIPT_EVENTS] : PANEL_INCLUDE, signal });
       if (!valid()) return;
       if (!Array.isArray(result.events) || !Number.isSafeInteger(result.lastSeq) ||
           result.lastSeq < afterRef.current || typeof result.ended !== "boolean") throw new Error();
@@ -301,7 +321,14 @@ function DaemonChatScreen() {
       afterRef.current = nextPollAfter(afterRef.current, result);
       if (known.length > 0) setEvents((prev) => mergeSessionEvents(prev, known));
       answered.current = Math.max(answered.current, lastStopAnswer(known));
-      if (answered.current > (acceptedStops.get(stopKey)?.seq ?? Infinity)) acceptedStops.delete(stopKey);
+      const signals = RELAY_RECEIPTS ? relaySignals(result.events) : [];
+      if (signals.length) {
+        receipts.current = [...receipts.current, ...signals].slice(-200);
+        setLocal(prev => withReceipts(prev, receipts.current));
+        answerStop();
+      }
+      const pressed = acceptedStops.get(stopKey);
+      if (pressed && answered.current > pressed.seq && (!pressed.receipt || pressed.receipt === "signalled")) acceptedStops.delete(stopKey);
       // A delayed command must not be replayed against another turn.
       if (known.some(e => e.type === "status" || e.type === "agent-turn" ||
           (e.type === "output" && !view.running))) revision.current++;
@@ -333,7 +360,7 @@ function DaemonChatScreen() {
     } finally {
       pollingRef.current = false;
     }
-  }, [token, sessionId, stopKey, current, retire, denied, ended, view.running]);
+  }, [token, sessionId, stopKey, current, retire, denied, ended, view.running, setLocal, answerStop]);
 
   const snapshot = useMemo(() => latestPanelSnapshot(events), [events]);
   const ready = loadedOnce && sentReady;
@@ -351,7 +378,7 @@ function DaemonChatScreen() {
   });
 
   const stopAnswer = stopAnswerState(acceptedStops.get(stopKey), events, now);
-  const ticking = view.awaitingReply || stopAnswer === "waiting";
+  const ticking = view.awaitingReply || stopAnswer === "waiting" || stopAnswer === "signalled";
   // Clock for the "your computer may be offline" hint while awaiting, and for a Stop without an answer.
   useEffect(() => {
     if (!ticking) return;
@@ -405,23 +432,25 @@ function DaemonChatScreen() {
     sending.current = new Promise<void>(resolve => { sent = resolve; });
     const before = stops.current;
     const at = Date.now();
+    const ids = RELAY_RECEIPTS ? chatCommandId(parsed.wire, getSent(sessionId), at, Math.max(stoppedAt.current, acceptedStops.get(stopKey)?.at ?? 0)) : null;
     const entry: LocalChatEntry = {
       id: `u${at}`,
       text: parsed.wire,
       kind: parsed.kind,
       afterSeq: Math.max(afterRef.current, view.lastSeq),
       at,
+      ...(ids ? { commandId: ids.commandId } : {}),
     };
     const canSend = () => canAct() && useAppStore.getState().aiConsentAt !== null &&
       getSent(sessionId).at(-1)?.id === entry.id && !stopsOnTheWay.has(stopKey);
-    setLocal((prev) => [...prev, entry]);
+    setLocal((prev) => [...(ids?.replaces ? prev.filter(e => e.id !== ids.replaces) : prev), entry]);
     setDraft("");
     setNotice(null);
     Haptics.selectionAsync();
     try {
       const outcome = await withOfflineFallback((opts) => {
         if (!canSend()) throw new Error();
-        return api.sendRelayCommand(token, sessionId, steerCommand(parsed.wire), { ...opts, canReplayAfterRefresh: canSend });
+        return api.sendRelayCommand(token, sessionId, ids ? { ...steerCommand(parsed.wire), commandId: ids.commandId } : steerCommand(parsed.wire), { ...opts, canReplayAfterRefresh: canSend });
       });
       if (!isAuthSessionCurrent(owner)) return;
       if (!outcome.ran) {
@@ -430,14 +459,17 @@ function DaemonChatScreen() {
         return;
       }
       if (outcome.result?.success !== true) {
-        setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed: true } : x)));
+        setLocal((prev) => prev.map((x) => (x.id === entry.id && !x.receipt ? { ...x, failed: true, unconfirmed: true } : x)));
         if (canAct() && before === stops.current) setNotice(t("companion.commandUnknown"));
         return;
       }
+      if (ids && before === stops.current) acceptedStops.delete(stopKey); // what was said about an earlier Stop is over
       if (canAct()) void refresh();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
       const unconfirmed = e instanceof ApiError && (e.status === 0 || e.status >= 500); // may have arrived
+      // The computer already answered: that is the truth, not the lost server answer.
+      if (getSent(sessionId).some(x => x.id === entry.id && x.receipt)) return;
       setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
       if (!canAct() || before !== stops.current) return;
       setNotice(unconfirmed ? t("companion.commandUnknown") : errorMessage(e, t("relayChat.sendFailed")));
@@ -460,7 +492,9 @@ function DaemonChatScreen() {
     };
     stopsOnTheWay.add(stopKey);
     stops.current++;
+    stoppedAt.current = Date.now();
     const seq = Math.max(afterRef.current, view.lastSeq);
+    const command = RELAY_RECEIPTS ? trackedCommand(killCommand(), null, null) : killCommand();
     try {
       if (sending.current) {
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -471,14 +505,17 @@ function DaemonChatScreen() {
       }
       const outcome = await withOfflineFallback((opts) => {
         if (!canStop()) throw new Error();
-        return api.sendRelayCommand(token, sessionId, killCommand(), { ...opts, canReplayAfterRefresh: canStop });
+        return api.sendRelayCommand(token, sessionId, command, { ...opts, canReplayAfterRefresh: canStop });
       });
       if (outcome.ran && outcome.result?.success !== true) {
         stopLost(t("companion.commandUnknown"));
         return;
       }
       if (outcome.ran && answered.current <= seq) {
-        acceptedStops.set(stopKey, { seq, at: Date.now() });
+        // No commandId in the answer: the relay has receipts off.
+        const id = "commandId" in command && outcome.result?.commandId === command.commandId ? command.commandId : undefined;
+        acceptedStops.set(stopKey, { seq, at: Date.now(), ...(id ? { commandId: id } : {}) });
+        answerStop();
         if (current()) setNow(Date.now());
       }
       if (outcome.ran && canStop()) {
@@ -667,9 +704,11 @@ function DaemonChatScreen() {
         {ready && !ended && stopAnswer !== "none" ? (
           <Text
             accessibilityLiveRegion="polite"
-            style={{ fontFamily: "Inter_400Regular", fontSize: 12, lineHeight: 17, color: stopAnswer === "unknown" ? colors.warning : colors.textFaint }}
+            style={{ fontFamily: "Inter_400Regular", fontSize: 12, lineHeight: 17, color: stopAnswer === "unknown" || stopAnswer === "refused" ? colors.warning : colors.textFaint }}
           >
-            {stopAnswer === "unknown" ? t("relayChat.stopUnknown") : t("companion.commandRequested")}
+            {stopAnswer === "unknown" ? t("relayChat.stopUnknown")
+              : stopAnswer === "waiting" ? t("companion.commandRequested")
+                : t(`companion.receipt.${acceptedStops.get(stopKey)?.receipt ?? "signalled"}`)}
           </Text>
         ) : ready && confirmed !== null && view.awaitingReply ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>

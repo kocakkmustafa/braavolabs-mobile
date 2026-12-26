@@ -199,6 +199,7 @@ const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => data }
 let fetcher: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
+  protocol.dropUnansweredCommands();
   setOfflineModeAccessor(null); setAuthSessionAccessor(null);
   setLocale("en", { persist: false });
 });
@@ -799,18 +800,24 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     });
   });
 
-  it("does not track commands for a daemon chat, which sends no receipts", async () => {
+  it.each([["a daemon chat", { surface: "cli" as const, label: "Braavo chat · mac" }], ["the desktop", { surface: "desktop" as const }]])("%s answers like the command line", async (_, session) => {
     const f = fixture("companion", { receipts: true });
-    vi.mocked(api.listRelaySessions).mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "cli", label: "Braavo chat · mac", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
+    vi.mocked(api.listRelaySessions).mockResolvedValue({ sessions: [{ sessionId: "fixture-session", ...session, status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
     await page(f, [signal({ type: "turn", turnId: "turn-1" })]);
     await page(f);
-    expect(urls().at(-1)).not.toContain("include");
-    fetcher.mockResolvedValueOnce(ok({ success: true }));
+    expect(urls().at(-1)).toContain("include=turn%2Ccommand-receipt");
+    relayOn();
     await steer(f);
-    fetcher.mockResolvedValueOnce(ok({ success: true }));
+    expect(bodies()).toEqual([{ type: "steer", message: "go", commandId: expect.any(String), turnId: "turn-1" }]);
+    expect(shown(f)).toBe(t("companion.receipt.waiting"));
+    await page(f, [receipt("refused_busy")]);
+    expect(shown(f)).toBe(t("companion.receipt.refused_busy"));
+    expect(composer(f)!.value).toBe("go");
+    relayOn();
     await stop(f);
-    expect(bodies()).toEqual([{ type: "steer", message: "go" }, { type: "kill" }]);
-    expect(shown(f)).toBe(t("companion.commandRequested"));
+    await page(f, [receipt("signalled")]);
+    // The signal went out. Nothing here says that it ended.
+    expect(shown(f)).toBe(t("companion.receipt.signalled"));
   });
 
   it("keeps the message of a newer command when an older receipt arrives late", async () => {
@@ -907,8 +914,60 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     await page(f, [receipt("signalled")], true);
     expect(shown(f)).toBe(t("companion.receipt.signalled"));
     expect(f.announce).toHaveBeenLastCalledWith(t("companion.receipt.signalled"));
+    // What the computer could not confirm comes after its receipt, before its own "ended".
+    f.rerender();
+    expect(f.pollEnabled()).toBe(true);
+    await page(f, [signal({ type: "audit", summary: "ended by force" }), signal({ type: "status", state: "ended" })], true);
+    expect(f.rerender().filter(n => n.type === "EventRow").map(n => n.props.event.summary)).toContain("ended by force");
+    expect(f.pollEnabled()).toBe(false);
+  });
+
+  it.each(["signalled", "refused_not_running"])("after a Stop's receipt (%s) an ended session is read on only for what may still follow, and not for ever", async outcome => {
+    const f = await live();
+    relayOn();
+    await stop(f);
+    await page(f, [receipt(outcome)], true);
+    for (let i = 0; i < 11; i++) { // the receipt's own poll counts too
+      f.rerender();
+      expect(f.pollEnabled()).toBe(outcome === "signalled");
+      if (outcome !== "signalled") break;
+      await page(f, [], true);
+    }
     f.rerender();
     expect(f.pollEnabled()).toBe(false);
+    expect(shown(f)).toBe(t(`companion.receipt.${outcome}`));
+  });
+
+  it("a refusal that comes after leaving the screen still finds its words, for this account only", async () => {
+    const left = await live();
+    relayOn();
+    await steer(left, "one");
+    const refused = receipt("refused_expired");
+    left.unmount();
+    const back = await live([refused]);
+    expect(composer(back)!.value).toBe("one");
+    expect(shown(back)).toBe(t("companion.receipt.refused_expired"));
+    relayOn();
+    await steer(back, "two");
+    const theirs = receipt("refused_expired");
+    back.unmount();
+    const other = fixture("companion", { receipts: true, generation: 2 });
+    await page(other, [theirs]);
+    expect(composer(other)!.value).toBe("");
+    expect(shown(other)).toBeFalsy();
+  });
+
+  it("the same words after a Stop are a new command", async () => {
+    const f = await live();
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await steer(f);
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await stop(f);
+    relayOn();
+    await steer(f);
+    const [first, , again] = bodies();
+    expect(again).toMatchObject({ type: "steer", message: "go" });
+    expect(again.commandId).not.toBe(first.commandId);
   });
 
   it("stops polling an ended session after a bounded wait for the Stop receipt", async () => {
@@ -921,6 +980,18 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(shown(f)).toBe(t("companion.receipt.no_answer"));
   });
 
+  it("a Stop nobody answered is still said to be unanswered after leaving the screen, although the server calls the session ended", async () => {
+    const left = await live();
+    relayOn();
+    await stop(left);
+    left.unmount();
+    const back = fixture("companion", { receipts: true });
+    for (let i = 0; i < 8; i++) { back.rerender(); expect(back.pollEnabled()).toBe(true); await page(back, [], true); }
+    back.rerender();
+    expect(back.pollEnabled()).toBe(false);
+    expect(shown(back)).toBe(t("companion.receipt.no_answer"));
+  });
+
   it("keeps today's text when the server switch is off", async () => {
     const f = await live();
     fetcher.mockResolvedValueOnce(ok({ success: true }));
@@ -929,11 +1000,9 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(composer(f)!.value).toBe("");
   });
 
-  it.each(["flag off", "desktop session"])("%s: request bodies are unchanged and nothing opts in", async mode => {
-    const f = fixture("companion", { receipts: mode !== "flag off" });
-    if (mode === "desktop session") {
-      vi.mocked(api.listRelaySessions).mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface: "desktop", status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
-    }
+  it.each(["cli", "desktop"] as const)("flag off, %s: request bodies are unchanged and nothing opts in", async surface => {
+    const f = fixture("companion", { receipts: false });
+    vi.mocked(api.listRelaySessions).mockResolvedValue({ sessions: [{ sessionId: "fixture-session", surface, status: "active", createdAt: "2026-10-16T00:00:00Z" }] });
     await page(f, [signal({ type: "turn", turnId: "turn-1" })]);
     await page(f, [signal({ type: "turn", turnId: "turn-1" })]);
     fetcher.mockResolvedValueOnce(ok({ success: true }));
@@ -943,8 +1012,7 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(fetcher.mock.calls.filter(c => c[1]?.method === "POST").map(c => c[1].body)).toEqual([
       '{"type":"steer","message":"go"}', '{"type":"kill"}',
     ]);
-    expect(urls().at(-1)).not.toContain("include");
-    if (mode === "flag off") expect(urls().join()).not.toContain("include");
+    expect(urls().join()).not.toContain("include");
     expect(shown(f)).toBe(t("companion.commandRequested"));
   });
 
@@ -1951,18 +2019,18 @@ describe("relay command lifetime", () => {
 
 describe("a sealed session on the companion screen (ONY-15)", () => {
   const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r)); };
-  async function sealedScreen(sealed = true) {
+  async function sealedScreen(sealed = true, receipts = false) {
     vault.items.clear();
     const phone = lastingPhone({ userId: "synthetic-user", tenantId: "synthetic-tenant" });
-    const computer = await fakeComputer("fixture-session", [phone.key]);
+    const computer = await fakeComputer("fixture-session", [phone.key], receipts);
     const server = { withheld: false };
     fetcher.mockImplementation(async (url: string, init: { method?: string; body?: string } = {}) => {
       if (url.includes("/sealed-peers")) return ok(computer.peers(phone.key));
-      if (init.method === "POST") { await computer.take(JSON.parse(init.body!)); return ok({ success: true }); }
+      if (init.method === "POST") { const body = JSON.parse(init.body!); await computer.take(body); return ok({ success: true, ...(receipts && body.type === "kill" ? { commandId: body.commandId } : {}) }); }
       const page = computer.page(Number(/after=(\d+)/.exec(url)![1]));
       return ok(server.withheld ? { ...page, events: page.events.filter(e => !String(e.type).startsWith("sealed")), sealed: "refused" } : page);
     });
-    const f = fixture("companion", { sealed, lasting: phone.relay });
+    const f = fixture("companion", { sealed, receipts, lasting: phone.relay });
     const show = async () => { f.rerender(); await settle(); return f.rerender(); };
     const tick = async () => { await f.load(); await settle(); return show(); };
     const card = async () => (await show()).find(n => n.type === "SealedCompanionCard")!;
@@ -1996,6 +2064,129 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
     expect(JSON.stringify(fetcher.mock.calls)).not.toMatch(/private/);
     expect(String(fetcher.mock.calls[0]![0])).toContain("include=sealed");
     stop();
+  });
+
+  describe("receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
+    async function opened() {
+      const s = await sealedScreen(true, true);
+      await s.tick();
+      await (await s.card()).props.companion.allow();
+      await settle();
+      await s.computer.allow(s.phone.key);
+      await s.tick();
+      const composer = () => s.f.rerender().find(n => n.type === "CompanionSteerComposer")!.props;
+      const send = async (text: string) => { composer().onChange(text); await composer().onSend(); await settle(); };
+      return { ...s, composer, send };
+    }
+
+    it("a message carries its ids sealed, and only the computer's sealed answer counts", async () => {
+      const { computer, composer, send, tick, stop } = await opened();
+      await computer.host.event({ type: "turn", turnId: "turn-1" });
+      await tick();
+      await send("private answer");
+      const { commandId } = computer.acted.at(-1) as { commandId: string };
+      expect(computer.acted.at(-1)).toEqual({ type: "steer", message: "private answer", commandId: expect.any(String), turnId: "turn-1" });
+      expect(composer().feedback).toBe(t("companion.receipt.waiting"));
+      computer.push({ type: "command-receipt", commandId, outcome: "written" }); // made up by the server
+      await tick();
+      expect(composer().feedback).toBe(t("companion.receipt.waiting"));
+      await computer.host.event({ type: "command-receipt", commandId, outcome: "written", turnId: "turn-1" });
+      await tick();
+      expect(composer().feedback).toBe(t("companion.receipt.written"));
+      expect(JSON.stringify(fetcher.mock.calls)).not.toContain(commandId);
+      stop();
+    });
+
+    it("a computer that says nothing: the words come back, and sent again at once they are the same command", async () => {
+      const { computer, composer, send, tick, stop } = await opened();
+      await computer.host.event({ type: "turn", turnId: null });
+      await tick();
+      await send("private answer");
+      expect(composer().value).toBe("");
+      for (let i = 0; i < 8; i++) await tick();
+      expect(composer().feedback).toBe(t("companion.receipt.no_answer"));
+      expect(composer().value).toBe("private answer");
+      await composer().onSend();
+      await settle();
+      // One id for both: the bridge that takes them carries out the first only.
+      const ids = computer.acted.map(c => c.commandId);
+      expect(ids).toEqual([expect.any(String), ids[0]]);
+      stop();
+    });
+
+    it("only the receipt was lost and the message opened a turn: the words given back are still the same command", async () => {
+      const { computer, composer, send, tick, stop } = await opened();
+      await computer.host.event({ type: "turn", turnId: null });
+      await tick();
+      await send("private answer");
+      await computer.host.event({ type: "turn", turnId: "turn-of-it" });
+      for (let i = 0; i < 8; i++) await tick();
+      expect(composer().value).toBe("private answer");
+      await composer().onSend();
+      await settle();
+      const ids = computer.acted.map(c => c.commandId);
+      expect(ids).toEqual([expect.any(String), ids[0]]);
+      stop();
+    });
+
+    const pressStop = async (f: Awaited<ReturnType<typeof opened>>["f"]) => {
+      f.rerender().find(n => n.type === "Pressable" && n.props.accessibilityLabel === t("companion.kill"))!.props.onPress();
+      await f.alert.mock.calls.at(-1)![2].find((b: { style: string }) => b.style === "destructive").onPress();
+      await settle();
+      return JSON.parse(fetcher.mock.calls.filter(c => c[1]?.method === "POST").at(-1)![1].body).commandId as string;
+    };
+
+    it("a daemon chat goes on after a Stop: a message lost afterwards is told too", async () => {
+      const { f, computer, composer, send, tick, stop } = await opened();
+      await computer.host.event({ type: "turn", turnId: null });
+      await tick();
+      const commandId = await pressStop(f);
+      await computer.host.event({ type: "command-receipt", commandId, outcome: "signalled" });
+      await tick();
+      await send("private answer");
+      for (let i = 0; i < 20; i++) await tick();
+      expect(composer().feedback).toBe(t("companion.receipt.no_answer"));
+      expect(composer().value).toBe("private answer");
+      stop();
+    });
+
+    it("words given back after a Stop came between are meant anew", async () => {
+      const { f, computer, composer, send, tick, stop } = await opened();
+      await computer.host.event({ type: "turn", turnId: null });
+      await tick();
+      await send("private answer");
+      const commandId = await pressStop(f);
+      await computer.host.event({ type: "command-receipt", commandId, outcome: "refused_not_running" });
+      for (let i = 0; i < 9; i++) await tick();
+      expect(composer().value).toBe("private answer");
+      await composer().onSend();
+      await settle();
+      const steers = computer.acted.filter(c => c.type === "steer").map(c => c.commandId);
+      expect(steers).toHaveLength(2);
+      expect(steers[1]).not.toBe(steers[0]);
+      stop();
+    });
+
+    it("typing on does not hide the silence: the lost words are named", async () => {
+      const { computer, composer, send, tick, stop } = await opened();
+      await computer.host.event({ type: "turn", turnId: null });
+      await tick();
+      await send("private answer");
+      composer().onChange("next");
+      for (let i = 0; i < 8; i++) await tick();
+      expect(composer().value).toBe("next");
+      expect(composer().feedback).toBe(`${t("companion.receipt.no_answer")} “private answer”`);
+      stop();
+    });
+
+    it("a computer that never answers (receipts off there, or older): the words are not offered again, it may have done them", async () => {
+      const { composer, send, tick, stop } = await opened();
+      await send("private answer");
+      for (let i = 0; i < 10; i++) await tick();
+      expect(composer().feedback).toBe(t("companion.receipt.no_answer"));
+      expect(composer().value).toBe("");
+      stop();
+    });
   });
 
   it("a Yes that met a new key of the computer can be given again", async () => {
@@ -2630,6 +2821,75 @@ describe("MOB-07 Stop after /run", () => {
     expect(f.says("companion.commandRequested")).toBe(false);
     expect(f.says("relayChat.stopped")).toBe(false);
     expect(relayChat.acceptedStops.size).toBe(0);
+  });
+
+  describe("with receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
+    const withReceipts = (sent = [ran]) => {
+      const f = fixture("daemon", { sent, receipts: true });
+      const read = vi.spyOn(api, "pollRelayEvents");
+      const post = vi.spyOn(api, "sendRelayCommand").mockImplementation(async (_t, _s, c) => ({ success: true, commandId: (c as { commandId?: string }).commandId }));
+      const button = (name: string) => f.rerender().find(n => n.props.accessibilityLabel === t("relayChat." + name));
+      const says = (key: string) => f.rerender().some(n => n.children.includes(t(key)));
+      const idOf = (n: number) => (post.mock.calls[n]![2] as { commandId: string }).commandId;
+      const told = (seq: number, commandId: string, outcome: string) => ({ sessionId: "fixture-session", seq, ts: "2026-10-16T00:00:00Z", type: "command-receipt", commandId, outcome });
+      return { ...f, read, post, button, says, idOf, told };
+    };
+
+    it("a Stop: asked, then signalled, and only the computer's own end closes it; the ids are asked for", async () => {
+      const f = withReceipts();
+      f.read.mockResolvedValueOnce(page(4, status(4, "running")));
+      await f.load();
+      expect(f.read.mock.calls[0]![3]).toMatchObject({ include: ["panel-snapshot", "turn", "command-receipt"] });
+      f.button("stop")!.props.onPress();
+      await settle();
+      expect(f.says("companion.commandRequested")).toBe(true);
+      f.read.mockResolvedValueOnce(page(5, f.told(5, f.idOf(0), "signalled")));
+      await f.load();
+      expect(f.says("companion.receipt.signalled")).toBe(true);
+      expect(f.says("relayChat.stopped")).toBe(false);
+      f.read.mockResolvedValueOnce(page(7, answer(6, "stopped"), status(7, "idle")));
+      await f.load();
+      expect(f.says("companion.receipt.signalled")).toBe(false);
+    });
+
+    it("a refused Stop is said to be refused, also when the turn then ends by itself", async () => {
+      const f = withReceipts();
+      f.read.mockResolvedValueOnce(page(4, status(4, "running")));
+      await f.load();
+      f.button("stop")!.props.onPress();
+      await settle();
+      f.read.mockResolvedValueOnce(page(6, f.told(5, f.idOf(0), "refused_not_running"), status(6, "idle")));
+      await f.load();
+      expect(f.says("companion.receipt.refused_not_running")).toBe(true);
+    });
+
+    it("a refused message is marked with the computer's reason and can be sent again", async () => {
+      const f = withReceipts([]);
+      f.read.mockResolvedValueOnce(page(3));
+      await f.load();
+      f.rerender().find(n => n.type === "TextInput")!.props.onChangeText("hello");
+      f.button("send")!.props.onPress();
+      await settle();
+      expect(f.sent().at(-1)).toMatchObject({ text: "hello", commandId: f.idOf(0) });
+      f.read.mockResolvedValueOnce(page(4, f.told(4, f.idOf(0), "refused_busy")));
+      await f.load();
+      expect(f.sent().at(-1)).toMatchObject({ failed: true, unconfirmed: false, receipt: "refused_busy" });
+    });
+
+    it("a send without an answer is corrected by the computer's receipt", async () => {
+      const f = withReceipts([]);
+      f.read.mockResolvedValueOnce(page(3));
+      await f.load();
+      f.post.mockRejectedValueOnce(new ApiError(0, "offline"));
+      f.rerender().find(n => n.type === "TextInput")!.props.onChangeText("hello");
+      f.button("send")!.props.onPress();
+      await settle();
+      expect(f.sent().at(-1)).toMatchObject({ failed: true, unconfirmed: true });
+      f.read.mockResolvedValueOnce(page(4, f.told(4, f.idOf(0), "written")));
+      await f.load();
+      expect(f.sent().at(-1)).not.toHaveProperty("failed");
+      expect(f.sent().at(-1)).toMatchObject({ receipt: "written" });
+    });
   });
 
   it("a Stop of one account is not told to another", async () => {

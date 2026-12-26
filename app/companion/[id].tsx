@@ -36,9 +36,10 @@ import {
   relaySignals,
   stopsOnTheWay,
   trackedCommand,
+  unansweredCommands,
   type FailedSteer,
   type RelaySignal,
-  type TrackedCommand,
+  type UnansweredCommand,
 } from "../../lib/companion";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -406,14 +407,16 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const killBusy = stopsOnTheWay.has(companionScopeKey(getAuthSessionSnapshot(), sessionId));
   const [loadError, setLoadError] = useState<string | null>(null);
   const afterRef = useRef(0);
-  // Command receipts (RELAY_RECEIPTS, `cli` sessions): the turn the computer
+  // Command receipts (RELAY_RECEIPTS): the turn the computer
   // last named, the commands still unanswered (`order`: when they were sent),
   // the steer whose send just failed (an immediate retry reuses it), and which
   // command the message on screen is about.
   const turn = useRef<string | null>(null);
-  const awaiting = useRef(new Map<string, { command: TrackedCommand; order: number; answered: boolean; draft: { text: string } }>());
+  const awaiting = useRef(unansweredCommands(getAuthSessionSnapshot(), sessionId));
   const failedSteer = useRef<FailedSteer | null>(null);
-  const lastOrder = useRef(0);
+  const lastOrder = useRef(Math.max(0, ...[...awaiting.current.values()].map(c => c.order)));
+  // This sealed computer answers (it named a turn or gave a receipt), so its silence about a message says something.
+  const answersSealed = useRef(false);
   const shownOrder = useRef(0);
   // A steer opens a new turn: the next one waits until the computer named it,
   // or a few polls, so that it does not carry the old turn.
@@ -421,7 +424,16 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   const [awaitingTurn, setAwaitingTurn] = useState(false);
   const staleCommand = useRef<string | null>(null);
   const stopPolls = useRef(0);
-  const [awaitingStop, setAwaitingStop] = useState(false);
+  const endTold = useRef(false); // the computer's own "ended" was read: nothing follows it
+  const [awaitingStop, setAwaitingStop] = useState(() => {
+    // A Stop from before this screen was left, still without an answer: the server may call the session ended, the computer said nothing.
+    const open = [...awaiting.current.values()].filter(c => c.command.type === "kill").at(-1);
+    if (!open) return false;
+    stopPolls.current = 8;
+    quiet.current = { commandId: open.command.commandId, polls: 8 };
+    stoppedOrder.current = shownOrder.current = open.order;
+    return true;
+  });
   const [receiptTone, setReceiptTone] = useState<"textMuted" | "success" | "danger" | null>(null);
 
   const setText = (text: string) => {
@@ -433,9 +445,9 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     steerWait.current = null;
     setAwaitingTurn(false);
   };
-  // A daemon chat is a `cli` session too, but it sends no receipts.
-  const sendsReceipts = (session: Pick<RelaySession, "surface" | "label"> | null | undefined) =>
-    RELAY_RECEIPTS && session?.surface === "cli" && !isDaemonChatSession(session) && !(session as RelaySession).sealed;
+  // The command line, a daemon chat and the desktop answer alike; in a sealed session the answers come sealed.
+  const sendsReceipts = (session: Pick<RelaySession, "surface"> | null | undefined) =>
+    RELAY_RECEIPTS && (session?.surface === "cli" || session?.surface === "desktop");
   const onSignal = (signal: RelaySignal) => {
     if (signal.type === "turn") {
       turn.current = signal.turnId;
@@ -450,8 +462,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     if (steerWait.current?.commandId === signal.commandId) endSteerWait();
     if (command.type === "kill") {
       if (![...awaiting.current.values()].some(c => c.command.type === "kill" && c.order > order)) {
-        stopPolls.current = 0;
-        setAwaitingStop(false);
+        // The signals are out. What could not be confirmed, or was ended by force, is told before the computer ends the session.
+        const wait = signal.outcome === "signalled" && !endTold.current;
+        stopPolls.current = wait ? 12 : 0; // about 30 s
+        setAwaitingStop(wait);
       }
     } else {
       const stale = signal.outcome === "refused_stale_turn";
@@ -518,6 +532,11 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         if (view.step === "waiting") setDecidedActionIds(new Set());
         setLink({ view, companion: channel.current });
       },
+      onSignals: signals => {
+        if (!mine() || !RELAY_RECEIPTS) return;
+        answersSealed.current = true;
+        signals.forEach(onSignal);
+      },
       onEvents: opened => {
         if (!mine()) return; // a retired session has closed its channel
         currentEvents.current = mergeSessionEvents(currentEvents.current, opened);
@@ -582,7 +601,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         setMetadata(session);
       }
       afterRef.current = nextPollAfter(afterRef.current, result);
-      if (sendsReceipts(session)) relaySignals(result.events).forEach(onSignal);
+      // In a sealed session only the computer's sealed receipts count; a readable one could only be the server's word.
+      if (sendsReceipts(session) && !(SEALED_COMPANION && session?.sealed)) relaySignals(result.events).forEach(onSignal);
       if (quiet.current && --quiet.current.polls <= 0) {
         const silent = awaiting.current.has(quiet.current.commandId);
         quiet.current = null;
@@ -592,10 +612,27 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
           announceCommand(t("companion.receipt.no_answer"));
         }
       }
+      // A sealed message the computer cannot open is dropped there without a word, and only this phone can say so: whatever was
+      // typed or sent since. The words come back or are named; sent again they are the same command, which a computer
+      // that answers does not do twice, unless a Stop came between. While a Stop waits for its answer this waits as well.
+      if (stopPolls.current === 0) for (const silent of [...awaiting.current.values()]) {
+        if (silent.command.type !== "steer" || !silent.polls || --silent.polls > 0) continue;
+        const { command } = silent;
+        if (!latest.current.text) {
+          setText(command.message);
+          silent.draft = latest.current; // a late "written" takes them away again
+          if (silent.order > stoppedOrder.current) failedSteer.current = { command, at: Date.now(), silent: true };
+        } else if (latest.current.text.trim() !== command.message) unkept.current.push(command.message);
+        const message = [t("companion.receipt.no_answer"), ...unkept.current.map(words => `“${words}”`)].join(" ");
+        setReceiptTone("danger");
+        setSteerMsg(message);
+        announceCommand(message);
+      }
       const wait = steerWait.current;
       if (wait && (turn.current !== wait.turnId || --wait.polls <= 0)) endSteerWait();
       // A Stop ends the session before the computer answers: poll a few more times for its receipt.
-      if (result.ended && stopPolls.current > 0 && --stopPolls.current === 0) setAwaitingStop(false);
+      // A daemon chat goes on after a Stop; the wait ends all the same.
+      if (stopPolls.current > 0 && --stopPolls.current === 0) setAwaitingStop(false);
       // Unknown or malformed event types (a newer relay/daemon) are skipped,
       // as are opt-in types this feed does not render; the cursor above still
       // moves past them.
@@ -608,6 +645,13 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         setEvents(currentEvents.current);
       }
       if (shouldStopPolling(result)) setEnded(true);
+      if (known.some(e => e.type === "status" && e.state === "ended")) {
+        endTold.current = true;
+        if (![...awaiting.current.values()].some(c => c.command.type === "kill")) {
+          stopPolls.current = 0;
+          setAwaitingStop(false);
+        }
+      }
       // An ended event hides controls immediately. Only the top-level flag stops polling.
       const latestStatus = currentEvents.current.slice().reverse().find(e => e.type === "status");
       const available = !result.ended && (latestStatus?.state ?? status) !== "ended";
@@ -716,9 +760,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     if (stopping) {
       stoppedOrder.current = order;
       quiet.current = null;
+      failedSteer.current = null; // the same words after a Stop are meant anew
     }
     // Listed before sending: the receipt may be polled before the answer arrives.
-    const sent = tracked && { command: tracked, order, answered: false, draft };
+    const sent: UnansweredCommand | null = tracked && { command: tracked, order, answered: false, draft };
     if (sent) awaiting.current.set(sent.command.commandId, sent);
     if (command.type === "steer") {
       failedSteer.current = null;
@@ -735,7 +780,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         const how = { ...opts, canReplayAfterRefresh: maySend };
         // The server cannot measure a sealed message, and the computer drops a longer one without a word.
         if (command.type === "steer" && command.message.length > RELAY_MESSAGE_MAX) throw new ApiError(400, "Message too long");
-        if (command.type === "steer") return companion.steer(command.message, how).then((): Awaited<ReturnType<typeof readable>> => ({ success: true }));
+        if (command.type === "steer") {
+          const ids = tracked?.type === "steer" ? { commandId: tracked.commandId, ...(tracked.turnId ? { turnId: tracked.turnId } : {}) } : {};
+          return companion.steer(command.message, how, ids).then((): Awaited<ReturnType<typeof readable>> => ({ success: true, ...(tracked ? { commandId: tracked.commandId } : {}) }));
+        }
         // A Yes has two halves: the computer needs the sealed one, the server records the readable one.
         return companion.approve(command.actionId, how).then(() => {
           if (!maySend()) throw new Error("Command no longer available");
@@ -744,6 +792,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       });
       if (!outcome.ran) return;
       if (outcome.result?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
+      if (sent && sealed && command.type === "steer" && answersSealed.current && !sent.answered) sent.polls = 8;
       if (!valid()) return;
       // No commandId in the answer: the relay has receipts off.
       const received = tracked !== null && outcome.result.commandId === tracked.commandId;
@@ -777,7 +826,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       if (!decision) {
         shownOrder.current = order;
         setReceiptTone(received ? "textMuted" : null);
-        quiet.current = received ? { commandId: tracked.commandId, polls: 8 } : null; // about 20 s
+        quiet.current = received && !sent?.polls ? { commandId: tracked.commandId, polls: 8 } : null; // about 20 s
         setSteerMsg(message);
       }
       announceCommand(message);
@@ -789,7 +838,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         // Without a refusal from the server the command may still arrive: keep listening for its receipt.
         const status = e instanceof ApiError ? e.status : 0;
         if (status !== 0 && status < 500) awaiting.current.delete(tracked.commandId);
-        else if (tracked.type === "steer" && (status === 0 || status === 503)) failedSteer.current = { command: tracked, at: Date.now() };
+        else if (tracked.type === "steer" && order > stoppedOrder.current && (status === 0 || status === 503)) failedSteer.current = { command: tracked, at: Date.now() };
       }
       // Held back by a Stop: nothing was lost, the words and the question are still there.
       const notify = canSend() && !heldByStop;

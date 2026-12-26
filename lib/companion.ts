@@ -163,13 +163,34 @@ export type TrackedCommand =
   | { type: "steer"; message: string; commandId: string; turnId?: string }
   | { type: "kill"; commandId: string };
 
-/** A steer whose send got no HTTP answer or a 503, and when that happened. */
-export type FailedSteer = { command: Extract<TrackedCommand, { type: "steer" }>; at: number };
+/** A command without an answer yet. `order`: when it was sent; `draft`: the field it came from; `polls`: how many more until its silence is told. */
+export type UnansweredCommand = { command: TrackedCommand; order: number; answered: boolean; draft: { text: string }; polls?: number };
+const MAX_UNANSWERED = 50;
+let unanswered: { owner: string; sessions: Map<string, Map<string, UnansweredCommand>> } | null = null;
+
+/**
+ * The commands of a session that wait for an answer. Outside the screen on purpose: a refusal that comes after leaving it
+ * must still find its words. Memory only, for one account at a time; signing out drops it.
+ */
+export function unansweredCommands(owner: { generation: number; userId: string | null; tenantId: string | null }, sessionId: string): Map<string, UnansweredCommand> {
+  const name = JSON.stringify([owner.generation, owner.userId, owner.tenantId]);
+  if (unanswered?.owner !== name) unanswered = { owner: name, sessions: new Map() };
+  let commands = unanswered.sessions.get(sessionId);
+  if (!commands) unanswered.sessions.set(sessionId, commands = new Map());
+  while (commands.size > MAX_UNANSWERED) commands.delete(commands.keys().next().value!);
+  return commands;
+}
+export function dropUnansweredCommands(): void { unanswered = null; }
+
+/** A steer whose send got no HTTP answer or a 503, and when that happened. `silent`: it was sent, and the computer never answered. */
+export type FailedSteer = { command: Extract<TrackedCommand, { type: "steer" }>; at: number; silent?: true };
 export const STEER_RETRY_WINDOW_MS = 60_000;
 
 /**
  * Every action gets a new id. Only the same words, in the same turn, right after
  * their send failed are that command again; the same words later are meant anew.
+ * Words given back because the computer was silent stay that command: it may have
+ * done them, opened a turn with them and only its receipt was lost.
  * A Stop is always new: a reused id would be swallowed as a repeat of the old one.
  */
 export function trackedCommand(
@@ -179,7 +200,7 @@ export function trackedCommand(
   now = Date.now(),
 ): TrackedCommand {
   if (failed && command.type === "steer" && failed.command.message === command.message &&
-    (failed.command.turnId ?? null) === turnId && now - failed.at <= STEER_RETRY_WINDOW_MS) return failed.command;
+    (failed.silent || ((failed.command.turnId ?? null) === turnId && now - failed.at <= STEER_RETRY_WINDOW_MS))) return failed.command;
   // Unique, not secret: the relay only uses it to tell one action from another.
   const commandId = `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12).padEnd(10, "0")}`;
   return command.type === "kill" ? { type: "kill", commandId }
@@ -268,7 +289,7 @@ export function isBaseSessionEvent(event: SessionEvent): boolean {
 
 // ─── Command builders — one seam so every caller sends the exact wire shape ──
 
-export function steerCommand(message: string): ControlCommand {
+export function steerCommand(message: string): Extract<ControlCommand, { type: "steer" }> {
   return { type: "steer", message };
 }
 export function approveCommand(actionId: string): ControlCommand {
@@ -277,7 +298,7 @@ export function approveCommand(actionId: string): ControlCommand {
 export function rejectCommand(actionId: string): ControlCommand {
   return { type: "reject", actionId };
 }
-export function killCommand(): ControlCommand {
+export function killCommand(): Extract<ControlCommand, { type: "kill" }> {
   return { type: "kill" };
 }
 
