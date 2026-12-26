@@ -13,7 +13,7 @@ vi.mock("react-native", () => ({
   BackHandler: { addEventListener: (_: string, run: () => boolean) => { ui.back.add(run); return { remove: () => { ui.back.delete(run); } }; } },
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
-vi.mock("expo-router", () => ({ Link: "Link", usePathname: () => ui.path, useRouter: () => ({ replace: ui.replace }) }));
+vi.mock("expo-router", () => ({ Link: "Link", usePathname: () => ui.path, useRouter: () => ({ replace: ui.replace }), useNavigationContainerRef: () => ({ current: null }) }));
 vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, ImpactFeedbackStyle: { Light: "light" } }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => {} } }));
