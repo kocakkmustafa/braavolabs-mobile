@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { ChatMessage } from "./chat";
+import { dropUnansweredCommands } from "./companion";
 
 /**
  * A session that the server ended (signed out from another place, or its renewal refused). The person did not ask for
@@ -37,11 +38,13 @@ export function collectTyped(owner: Owner & { generation: number }, thread: Chat
 
 export function sessionEnded(typed: Kept): void {
   kept = typed.userId ? typed : null;
+  dropUnansweredCommands();
   useSessionEnded.setState({ ended: true });
 }
 
 export function dropTyped(): void {
   kept = null;
+  dropUnansweredCommands();
   dismissSessionEnded();
 }
 

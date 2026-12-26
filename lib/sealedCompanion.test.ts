@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({ Platform: { OS: "ios" }, I18nManager: { isRTL: false, allowRTL: vi.fn(), forceRTL: vi.fn() } }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: vi.fn(), setItem: vi.fn() } }));
-import type { SessionEvent } from "./companion";
+import type { RelaySignal, SessionEvent } from "./companion";
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
 import { eventMac, fingerprint, open, seal, wrapFor, type SealedFrame } from "./relay-sealed-core";
 import { createSealedCompanion, decodeText, encodeText, readableInSealed, sealedSessions, type SealedStep, type SealedView } from "./sealedCompanion";
@@ -15,12 +15,13 @@ const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r =>
 const closing: { close(): void }[] = [];
 afterEach(() => { closing.splice(0).forEach(o => o.close()); setLocale("en", { persist: false }); });
 
-async function setup(items = new Map<string, string>()) {
+async function setup(items = new Map<string, string>(), receipts = false) {
   const sessionId = `sess_${randomUUID()}`;
   const phone = lastingPhone(owner);
   const now = { phone: phone as ReturnType<typeof lastingPhone> | null, peers: null as unknown, refuse: false, withheld: false };
-  const computer = await fakeComputer(sessionId, [phone.key]);
+  const computer = await fakeComputer(sessionId, [phone.key], receipts);
   const store = { getItem: async (k: string) => items.get(k) ?? null, setItem: async (k: string, v: string) => { items.set(k, v); } };
+  const signals: RelaySignal[] = [];
   const seen: SessionEvent[] = [], steps: SealedStep[] = [];
   const counted: [string, boolean][] = [], taps: unknown[] = [];
   const companion = createSealedCompanion({
@@ -32,7 +33,7 @@ async function setup(items = new Map<string, string>()) {
       if (now.refuse) throw new Error("409");
       await computer.take(frame as unknown as Record<string, unknown>);
     },
-    onEvents: e => { seen.push(...e); }, onView: v => { steps.push(v.step); },
+    onEvents: e => { seen.push(...e); }, onSignals: s => { signals.push(...s); }, onView: v => { steps.push(v.step); },
   });
   closing.push(companion, { close: () => computer.host.stop() });
   let after = 0;
@@ -43,7 +44,7 @@ async function setup(items = new Map<string, string>()) {
     if (companion.receive(now.withheld ? page.events.filter(e => !String(e.type).startsWith("sealed")) : page.events, now.withheld)) after = 0;
     await settle();
   };
-  return { sessionId, phone, now, computer, companion, items, seen, steps, counted, taps, poll, view: (): SealedView => companion.view(),
+  return { sessionId, phone, now, computer, companion, items, seen, signals, steps, counted, taps, poll, view: (): SealedView => companion.view(),
     texts: () => seen.map(e => (e as { summary?: string }).summary) };
 }
 
@@ -339,6 +340,36 @@ it("remembers sealed sessions per account, the newest forty", async () => {
   expect([await mine.has("sess_44"), await mine.has("sess_5"), await mine.has("sess_4"), await mine.has("sess_x")]).toEqual([true, true, false, false]);
   expect(await sealedSessions(store, { ...owner, tenantId: "other" }).has("sess_44")).toBe(false);
   expect([...items.values()][0]!.length).toBeLessThan(2000);
+});
+
+it("receipts travel sealed: ids out, answers in, and nothing of it is readable for the server (MOB-07)", async () => {
+  const f = await setup(undefined, true);
+  await f.companion.load();
+  await f.companion.allow();
+  await f.poll();
+  await f.computer.allow(f.phone.key);
+  await f.poll();
+  expect(f.view().step).toBe("open");
+  await f.computer.host.event({ type: "turn", turnId: "turn-1" });
+  await f.poll();
+  const commandId = randomUUID();
+  await f.companion.steer("hello", {}, { commandId, turnId: "turn-1" });
+  expect(f.computer.acted).toEqual([{ type: "steer", message: "hello", commandId, turnId: "turn-1" }]);
+  await f.computer.host.event({ type: "command-receipt", commandId, outcome: "written", turnId: "turn-1" });
+  await f.computer.host.event({ type: "turn", turnId: null });
+  await f.poll();
+  expect(f.signals).toEqual([
+    expect.objectContaining({ type: "turn", turnId: "turn-1" }),
+    expect.objectContaining({ type: "command-receipt", commandId, outcome: "written" }),
+    expect.objectContaining({ type: "turn", turnId: null }),
+  ]);
+  expect(f.seen).toEqual([]);
+  const wire = JSON.stringify([f.computer.events, f.computer.commands]);
+  for (const told of [commandId, "turn-1", "written"]) expect(wire).not.toContain(told);
+  // Not even the length says which of them went by.
+  const lengths = f.computer.events.filter(e => e.type === "sealed").slice(-3).map(e => String(e.ct).length);
+  expect(lengths[0]).toBeGreaterThan(400);
+  expect(new Set(lengths).size).toBe(1);
 });
 
 it("drops readable content of a sealed session", () => {
