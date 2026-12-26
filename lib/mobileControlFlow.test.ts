@@ -1140,8 +1140,60 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     await steer(f, "after it");
     for (let i = 0; i < 4; i++) await page(f);
     expect(shown(f)).toBe(t("relayChat.stopUnknown"));
-    for (let i = 0; i < 4; i++) await page(f);
+    for (let i = 0; i < 8; i++) await page(f);
     expect(shown(f)).toBe(t("companion.receipt.no_answer"));
+  });
+
+  it("a Stop and a message sent right after each other: both silences are said", async () => {
+    const f = await live();
+    relayOn();
+    await stop(f);
+    relayOn();
+    await steer(f, "after it");
+    for (let i = 0; i < 8; i++) await page(f);
+    expect(shown(f)).toBe(t("relayChat.stopUnknown"));
+    for (let i = 0; i < 8; i++) await page(f);
+    expect(shown(f)).toBe(t("companion.receipt.no_answer"));
+  });
+
+  it("a Stop that was refused does not take the silence of the message before it away", async () => {
+    const f = await live();
+    relayOn();
+    await steer(f, "before it");
+    fetcher.mockResolvedValueOnce({ ok: false, status: 429, json: async () => ({}) });
+    await stop(f);
+    for (let i = 0; i < 9; i++) await page(f);
+    expect(shown(f)).toBe(t("companion.receipt.no_answer"));
+  });
+
+  it("a message that gets no answer while a refused Stop is on its way stays that message", async () => {
+    const f = await live();
+    const fail = await slow(f, "go");
+    let refuse!: () => void;
+    fetcher.mockReturnValueOnce(new Promise(resolve => { refuse = () => resolve({ ok: false, status: 429, json: async () => ({}) }); }));
+    const stopping = stop(f);
+    await vi.waitFor(() => expect(bodies()).toHaveLength(2));
+    await fail();
+    refuse();
+    await stopping;
+    relayOn();
+    await steer(f, "go");
+    expect(bodies()[2].commandId).toBe(bodies()[0].commandId);
+  });
+
+  it("a message the server no longer takes because a Stop ended the session is named when the field was used again", async () => {
+    const f = await live();
+    let gone!: () => void;
+    fetcher.mockReturnValueOnce(new Promise(resolve => { gone = () => resolve({ ok: false, status: 404, json: async () => ({}) }); }));
+    const sending = steer(f, "first words");
+    await vi.waitFor(() => expect(bodies()).toHaveLength(1));
+    composer(f)!.onChange("next");
+    relayOn();
+    await stop(f);
+    f.alert.mockClear();
+    gone();
+    await sending;
+    expect(f.alert.mock.calls.map(c => String(c[1]))).toEqual([expect.stringContaining("“first words”")]);
   });
 
   it("a second Stop on its way while the first one's wait ends: its own silence is said as well", async () => {
@@ -2402,7 +2454,7 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
       stop();
     });
 
-    it("a session that ends before the message was answered: the silence is said and the words are given back", async () => {
+    it("a session that ends before the message was answered: the silence is said and the words are named", async () => {
       const { computer, send, server, f, tick, show, stop } = await opened();
       await computer.host.event({ type: "turn", turnId: null });
       await tick();
@@ -2411,7 +2463,26 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
       server.ended = true;
       await tick();
       expect(f.pollEnabled()).toBe(false);
-      expect((await show()).some(n => n.children.includes(t("companion.receipt.no_answer")))).toBe(true);
+      expect((await show()).some(n => n.children.includes(`${t("companion.receipt.no_answer")} “private answer”`))).toBe(true);
+      stop();
+    });
+
+    it.each([true, false])("a session that a Stop ends: what came of the Stop and the unanswered message are both on screen (answered %s)", async answered => {
+      const { f, computer, send, server, tick, show, stop } = await opened();
+      await computer.host.event({ type: "turn", turnId: null });
+      await tick();
+      await send("private answer");
+      const commandId = await pressStop(f);
+      if (answered) {
+        await computer.host.event({ type: "command-receipt", commandId, outcome: "signalled" });
+        await tick();
+      }
+      server.ended = true;
+      if (answered) computer.push({ type: "status", state: "ended" });
+      for (let i = 0; i < 14; i++) await tick();
+      expect(f.pollEnabled()).toBe(false);
+      const text = `${t(answered ? "companion.receipt.signalled" : "companion.receipt.no_answer")} ${t("companion.receipt.no_answer")} “private answer”`;
+      expect((await show()).some(n => n.children.includes(text))).toBe(true);
       stop();
     });
 

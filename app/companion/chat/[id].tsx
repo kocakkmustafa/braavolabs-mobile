@@ -336,6 +336,7 @@ function DaemonChatScreen() {
         setLocal(prev => withReceipts(prev, receipts.current));
         answerStop();
       }
+      if (signals.length || known.some(e => e.type === "agent-turn")) setNotice(n => n === t("companion.receipt.duplicate") ? null : n); // it answers now
       const pressed = acceptedStops.get(stopKey);
       if (pressed && answered.current > pressed.seq && (!pressed.receipt || pressed.receipt === "signalled")) acceptedStops.delete(stopKey);
       // A delayed command must not be replayed against another turn.
@@ -479,7 +480,7 @@ function DaemonChatScreen() {
       // What was said about an earlier Stop is over. One that nobody answered yet is still told.
       const pressed = acceptedStops.get(stopKey);
       if (ids && before === stops.current && pressed && (pressed.receipt || Date.now() - pressed.at >= STOP_ANSWER_TIMEOUT_MS)) acceptedStops.delete(stopKey);
-      if (outcome.result.duplicate && canAct()) setNotice(t("companion.receipt.duplicate"));
+      if (outcome.result.duplicate && canAct() && before === stops.current && !getSent(sessionId).some(e => e.id === entry.id && e.receipt)) setNotice(t("companion.receipt.duplicate"));
       if (canAct()) void refresh();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
