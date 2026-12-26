@@ -1109,6 +1109,7 @@ const messages: Record<string, string> = {
   "companion.receipt.refused_not_steerable": "Non consegnato: il lavoro in corso non accetta messaggi. Attendi che finisca, poi invialo di nuovo.",
   "companion.receipt.refused_program": "Non consegnato: il programma sul computer ha risposto con un errore. Controlla la sessione sul computer.",
   "companion.receipt.refused_expired": "Non consegnato: il computer non è stato raggiungibile per 10 minuti e il messaggio è scaduto. Invialo di nuovo se ti serve ancora.",
+  "companion.receipt.refused_not_taken": "Non consegnato: il computer non ha potuto accettare il messaggio, quindi non è stato eseguito. Controlla il computer e invialo di nuovo.",
   "companion.receipt.write_failed": "Impossibile confermare la consegna. Il programma potrebbe averlo ricevuto. Controlla la sessione sul computer prima di inviarlo di nuovo.",
   // Relay chat and company panel (plan 1.4 / 2.7).
   "relayChat.sectionTitle": "Chatta con il tuo computer",

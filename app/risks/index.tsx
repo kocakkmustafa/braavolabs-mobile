@@ -294,9 +294,9 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
         backgroundColor: presentation.dotStatus === "low" ? colors.selected : colors.surface,
         borderWidth: 1,
         borderColor: colors.glassBorder,
-        // Left accent border — key detail from the mock
-        borderLeftWidth: 3,
-        borderLeftColor: accent,
+        // Accent at the start — key detail from the mock
+        borderStartWidth: 3,
+        borderStartColor: accent,
       }}
     >
       {/* Flash overlay for new high-severity events */}

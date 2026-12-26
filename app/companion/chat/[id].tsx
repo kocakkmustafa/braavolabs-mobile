@@ -6,7 +6,6 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useNavigation, useLocalSearchParams, useRouter } from "expo-router";
@@ -22,6 +21,7 @@ import {
   killCommand,
   relaySignals,
   trackedCommand,
+  typedAnew,
   mergeSessionEvents,
   nextPollAfter,
   sanitizeSessionEvents,
@@ -46,6 +46,8 @@ import {
   canSendChat,
   canStopChat,
   chatCommandId,
+  withoutUnsent,
+  STOP_ANSWER_TIMEOUT_MS,
   daemonChatHost,
   isAwaitingStale,
   parseChatInput,
@@ -63,6 +65,7 @@ import { BackHeader } from "../../../components/BackHeader";
 import { StatusDot } from "../../../components/StatusDot";
 import { Skeleton } from "../../../components/Skeleton";
 import { ReportOutputRow } from "../../../components/ReportOutput";
+import { GrowingTextInput } from "../../../components/GrowingTextInput";
 import { MicButton, SpeakButton } from "../../../components/VoiceControls";
 import { SEALED_COMPANION, sealedSessions } from "../../../lib/sealedCompanion";
 import { secureStorage } from "../../../lib/secureStorage";
@@ -236,6 +239,12 @@ function DaemonChatScreen() {
   const [sentReady, setSentReady] = useState(() => (sessionId ? isSentHydrated(sessionId) : true));
   const [draft, setDraft] = useState("");
   useKeptText(`relay:${sessionId}`, draft, setDraft);
+  // The unanswered bubble whose words stand in the field because its repeat was not sent.
+  const again = useRef<LocalChatEntry | null>(null);
+  const type = (text: string) => {
+    if (again.current && typedAnew(again.current.text, text)) again.current = null;
+    setDraft(text);
+  };
   const [notice, setNotice] = useState<string | null>(null);
   const [, redraw] = useState(0);
   useEffect(() => stopsOnTheWay.watch(() => redraw(n => n + 1)), []);
@@ -327,6 +336,7 @@ function DaemonChatScreen() {
         setLocal(prev => withReceipts(prev, receipts.current));
         answerStop();
       }
+      if (signals.length || known.some(e => e.type === "agent-turn")) setNotice(n => n === t("companion.receipt.duplicate") ? null : n); // it answers now
       const pressed = acceptedStops.get(stopKey);
       if (pressed && answered.current > pressed.seq && (!pressed.receipt || pressed.receipt === "signalled")) acceptedStops.delete(stopKey);
       // A delayed command must not be replayed against another turn.
@@ -432,7 +442,9 @@ function DaemonChatScreen() {
     sending.current = new Promise<void>(resolve => { sent = resolve; });
     const before = stops.current;
     const at = Date.now();
-    const ids = RELAY_RECEIPTS ? chatCommandId(parsed.wire, getSent(sessionId), at, Math.max(stoppedAt.current, acceptedStops.get(stopKey)?.at ?? 0)) : null;
+    const ids = RELAY_RECEIPTS ? chatCommandId(parsed.wire, getSent(sessionId), at, Math.max(stoppedAt.current, acceptedStops.get(stopKey)?.at ?? 0), again.current?.id) : null;
+    again.current = null;
+    const replaced = ids?.replaces ? getSent(sessionId).find(e => e.id === ids.replaces) : undefined;
     const entry: LocalChatEntry = {
       id: `u${at}`,
       text: parsed.wire,
@@ -454,7 +466,9 @@ function DaemonChatScreen() {
       });
       if (!isAuthSessionCurrent(owner)) return;
       if (!outcome.ran) {
-        setLocal((prev) => prev.filter((e) => e.id !== entry.id));
+        setLocal((prev) => withoutUnsent(prev, entry.id, replaced));
+        if (getSent(sessionId).some(e => e.id === entry.id)) return; // the first sending was answered meanwhile
+        again.current = replaced ?? null;
         setDraft(parsed.wire);
         return;
       }
@@ -463,11 +477,15 @@ function DaemonChatScreen() {
         if (canAct() && before === stops.current) setNotice(t("companion.commandUnknown"));
         return;
       }
-      if (ids && before === stops.current) acceptedStops.delete(stopKey); // what was said about an earlier Stop is over
+      // What was said about an earlier Stop is over. One that nobody answered yet is still told.
+      const pressed = acceptedStops.get(stopKey);
+      if (ids && before === stops.current && pressed && (pressed.receipt || Date.now() - pressed.at >= STOP_ANSWER_TIMEOUT_MS)) acceptedStops.delete(stopKey);
+      if (outcome.result.duplicate && canAct() && before === stops.current && !getSent(sessionId).some(e => e.id === entry.id && e.receipt)) setNotice(t("companion.receipt.duplicate"));
       if (canAct()) void refresh();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
-      const unconfirmed = e instanceof ApiError && (e.status === 0 || e.status >= 500); // may have arrived
+      // May have arrived, now or with its first sending.
+      const unconfirmed = replaced !== undefined || (e instanceof ApiError && (e.status === 0 || e.status >= 500));
       // The computer already answered: that is the truth, not the lost server answer.
       if (getSent(sessionId).some(x => x.id === entry.id && x.receipt)) return;
       setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
@@ -694,6 +712,7 @@ function DaemonChatScreen() {
               bubble={b}
               sessionId={sessionId ?? ""}
               onRetry={(text) => {
+                again.current = null;
                 setDraft(text);
                 setNotice(null);
               }}
@@ -757,23 +776,13 @@ function DaemonChatScreen() {
               backgroundColor: colors.surface,
             }}
           >
-            <TextInput
+            <GrowingTextInput
               value={draft}
               onChangeText={(v) => {
-                setDraft(v);
+                type(v);
                 if (notice) setNotice(null);
               }}
               placeholder={t("relayChat.placeholder")}
-              placeholderTextColor={colors.textFaint}
-              multiline
-              style={{
-                flex: 1,
-                maxHeight: 110,
-                fontFamily: "Inter_400Regular",
-                fontSize: 14.5,
-                color: colors.textPrimary,
-                paddingVertical: 6,
-              }}
               accessibilityLabel={t("relayChat.placeholder")}
             />
             {showCounter ? (
@@ -790,7 +799,7 @@ function DaemonChatScreen() {
             {!showStop ? (
               <MicButton
                 draft={draft}
-                onDraft={(v) => { setDraft(v); if (notice) setNotice(null); }}
+                onDraft={(v) => { type(v); if (notice) setNotice(null); }}
                 onError={setNotice}
               />
             ) : null}

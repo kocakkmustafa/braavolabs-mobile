@@ -24,6 +24,7 @@ import {
   stopAnswerState,
   utf8DecodeTolerant,
   withReceipts,
+  withoutUnsent,
   type LocalChatEntry,
 } from "./relayChat";
 
@@ -399,6 +400,26 @@ describe("receipts on the phone's messages (relay commands v2)", () => {
       expect(fresh.replaces).toBeUndefined();
     }
     expect(chatCommandId("go", [lost], 2_000, 1_500).commandId).not.toBe("m-00000001"); // a Stop came between
+  });
+
+  it("words given back because their repeat was not sent stay that message however late, but not after a Stop or an answer", () => {
+    const lost = entry({ failed: true, unconfirmed: true });
+    const late = 10 * 60_000;
+    expect(chatCommandId("go", [lost], late, 0, "u1")).toEqual({ commandId: "m-00000001", replaces: "u1" });
+    expect(chatCommandId("go", [lost], late, 1_500, "u1").replaces).toBeUndefined();
+    expect(chatCommandId("other", [lost], late, 0, "u1").replaces).toBeUndefined();
+    expect(chatCommandId("go", [{ ...lost, receipt: "written" }], late, 0, "u1").replaces).toBeUndefined();
+    expect(chatCommandId("go", [lost, entry({ id: "u2", text: "more", commandId: "m-00000002" })], late, 0, "u1").replaces).toBeUndefined();
+  });
+
+  it("a message that was not sent leaves the thread, the unanswered one it replaced comes back, an answered one stays", () => {
+    const lost = entry({ failed: true, unconfirmed: true });
+    const repeat = entry({ id: "u2" });
+    const other = entry({ id: "u0", commandId: "m-00000000" });
+    expect(withoutUnsent([other, repeat], "u2", lost)).toEqual([other, lost]);
+    expect(withoutUnsent([other, repeat], "u2")).toEqual([other]);
+    const answered = { ...repeat, receipt: "written" as const };
+    expect(withoutUnsent([other, answered], "u2", lost)).toEqual([other, answered]);
   });
 
   it("a receipt marks its message only, and survives being stored", () => {

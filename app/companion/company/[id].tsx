@@ -33,7 +33,7 @@ import {
   type CompanyAction,
   type StatusMarkTone,
 } from "../../../lib/companyPanel";
-import { acceptedStops, buildDaemonChatView, canSendChat, chatCommandId, type LocalChatEntry } from "../../../lib/relayChat";
+import { acceptedStops, buildDaemonChatView, canSendChat, chatCommandId, withoutUnsent, type LocalChatEntry } from "../../../lib/relayChat";
 import { getSent, hydrateSent, isSentHydrated, subscribeSent, updateSent } from "../../../lib/relayChatStorage";
 import { withOfflineFallback } from "../../../lib/offlineFallback";
 import { useFocusPoll } from "../../../lib/useFocusPoll";
@@ -242,6 +242,7 @@ function CompanyPanelScreen() {
     setNotice(null);
     const at = Date.now();
     const ids = RELAY_RECEIPTS ? chatCommandId(text, getSent(sessionId), at, acceptedStops.get(stopKey)?.at) : null; // its receipt is shown in the chat
+    const replaced = ids?.replaces ? getSent(sessionId).find(e => e.id === ids.replaces) : undefined;
     const entry: LocalChatEntry = {
       id: `u${at}`,
       text,
@@ -261,15 +262,17 @@ function CompanyPanelScreen() {
       });
       if (!isAuthSessionCurrent(owner)) return;
       if (!outcome.ran) {
-        updateSent(sessionId, (prev) => prev.filter((e) => e.id !== entry.id));
+        updateSent(sessionId, (prev) => withoutUnsent(prev, entry.id, replaced));
         return;
       }
       if (outcome.result?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
-      if (canSend()) goToChat();
+      if (outcome.result.duplicate && current()) setNotice(t("companion.receipt.duplicate")); // not started a second time
+      else if (canSend()) goToChat();
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
-      const unconfirmed = e instanceof ApiError && (e.status === 0 || e.status >= 500); // may have arrived
-      updateSent(sessionId, (prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
+      // May have arrived, now or with its first sending. An answer of the computer is the truth, not the lost server answer.
+      const unconfirmed = replaced !== undefined || (e instanceof ApiError && (e.status === 0 || e.status >= 500));
+      updateSent(sessionId, (prev) => prev.map((x) => (x.id === entry.id && !x.receipt ? { ...x, failed: true, unconfirmed } : x)));
       if (mounted.current && e instanceof ApiError && [403, 404].includes(e.status)) {
         retire();
         setDenied(true);
