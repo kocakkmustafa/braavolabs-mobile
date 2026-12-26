@@ -6,7 +6,6 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useNavigation, useLocalSearchParams, useRouter } from "expo-router";
@@ -63,6 +62,7 @@ import { BackHeader } from "../../../components/BackHeader";
 import { StatusDot } from "../../../components/StatusDot";
 import { Skeleton } from "../../../components/Skeleton";
 import { ReportOutputRow } from "../../../components/ReportOutput";
+import { GrowingTextInput } from "../../../components/GrowingTextInput";
 import { MicButton, SpeakButton } from "../../../components/VoiceControls";
 import { SEALED_COMPANION, sealedSessions } from "../../../lib/sealedCompanion";
 import { secureStorage } from "../../../lib/secureStorage";
@@ -757,23 +757,13 @@ function DaemonChatScreen() {
               backgroundColor: colors.surface,
             }}
           >
-            <TextInput
+            <GrowingTextInput
               value={draft}
               onChangeText={(v) => {
                 setDraft(v);
                 if (notice) setNotice(null);
               }}
               placeholder={t("relayChat.placeholder")}
-              placeholderTextColor={colors.textFaint}
-              multiline
-              style={{
-                flex: 1,
-                maxHeight: 110,
-                fontFamily: "Inter_400Regular",
-                fontSize: 14.5,
-                color: colors.textPrimary,
-                paddingVertical: 6,
-              }}
               accessibilityLabel={t("relayChat.placeholder")}
             />
             {showCounter ? (

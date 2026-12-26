@@ -13,7 +13,6 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import * as Haptics from "expo-haptics";
@@ -39,6 +38,7 @@ import { NowButton } from "../../components/NowSheet";
 import { ValarHeader, ValarStatusLine, ValarEmpty } from "../../components/ValarChat";
 import { DrawerHost } from "../../components/DrawerHost";
 import { ReportOutputRow } from "../../components/ReportOutput";
+import { GrowingTextInput } from "../../components/GrowingTextInput";
 import { MicButton, SpeakButton } from "../../components/VoiceControls";
 import { AskModelPicker } from "../../components/AskModelPicker";
 
@@ -589,21 +589,11 @@ export default function ChatScreen() {
               backgroundColor: colors.surface,
             }}
           >
-            <TextInput
+            <GrowingTextInput
               value={draft}
               onChangeText={editDraft}
               editable={!starting}
               placeholder={t("chat.placeholder")}
-              placeholderTextColor={colors.textFaint}
-              multiline
-              style={{
-                flex: 1,
-                maxHeight: 110,
-                fontFamily: "Inter_400Regular",
-                fontSize: 14.5,
-                color: colors.textPrimary,
-                paddingVertical: 6,
-              }}
               accessibilityLabel={t("chat.placeholder")}
             />
             <MicButton draft={draft} onDraft={setDraft} disabled={busy || starting} onError={(message) => Alert.alert(t("voice.dictate"), message)} />
