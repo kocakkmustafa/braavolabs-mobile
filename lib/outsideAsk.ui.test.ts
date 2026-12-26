@@ -241,6 +241,8 @@ describe("the home card of an outside ask", () => {
     expect(all()).not.toContain("invoice");
     expect(buttons()).not.toContain(t("approvals.approve"));
     expect(all()).toContain(t("approvals.openDetails"));
+    // The same true words as on the Approvals tab: what did not arrive is not "more to read".
+    expect([all().includes(t("approvals.readAll")), all().includes(t("approvals.outside.missing"))]).toEqual([whole, !whole]);
     screen.press(`${t("dashboard.deny")}: ${t("approvals.outside.title")}`);
     expect(dialog().split("\n")[0]).toBe(t("approvals.outside.no"));
     await confirm();

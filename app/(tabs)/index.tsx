@@ -306,7 +306,10 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   const { colors } = useTheme();
   const t = useT();
   const outside = isOutside(approval);
-  const program = outsideAsk(approval)?.program;
+  const ask = outsideAsk(approval);
+  const program = ask?.program;
+  // It came without who asks or what: there is no more to read anywhere. The same words as on Approvals.
+  const empty = outside && !ask;
   const { text, whole } = brief(outside ? t("approvals.outside.title") : asText(approval.description) || t("dashboard.approvalRequired"));
   const title = whole ? text : `${text}…`;
   const spoken = spokenText(title, t, { emoji: true });
@@ -319,7 +322,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   // Approve covers all of the approval. What this card does not draw is read on the full card first.
   const readFirst = decides && (outside || !whole || contentCut(approval) || !!approval.artifact || signed || click || hiddenFields(approval) !== null ||
     !!escape.target || !!escape.agentText || !!normalizeApprovalDetails(approval.details).cut);
-  const readText = signed ? (onOpenSigned ? "approvals.signedOpen" : "approvals.signedElsewhere") : click ? "approvals.clickOnly" : "approvals.readAll";
+  const readText = signed ? (onOpenSigned ? "approvals.signedOpen" : "approvals.signedElsewhere") : empty ? "approvals.outside.missing" : click ? "approvals.clickOnly" : "approvals.readAll";
   const openFull = signed ? onOpenSigned : onReadAll;
   const waiting = waitingLines(approval, (at) => formatDate(at, waitingDate), t);
   const closed = onlyNoOf(approval);
