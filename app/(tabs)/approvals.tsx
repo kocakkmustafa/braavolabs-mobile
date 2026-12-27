@@ -6,6 +6,7 @@ import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
 import { useKeptText } from "../../lib/useKeptText";
 import { approvalAccessDenied, useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
+import { decisionHint } from "../../lib/decisionSpeech";
 import { api, type Approval, type JobReceipt } from "../../lib/api";
 import { saidHandoff, withServerText } from "../../lib/refusal";
 import {
@@ -991,7 +992,7 @@ function ApprovalCard({
         {showActions && kind === "answer" && !expired && contentCut(approval) && (
           <View style={{ gap: 8 }}>
             <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t("approvals.artifactCut")}</Text>
-            <Button variant="ghost" onPress={() => onDecide?.("REJECTED")} disabled={disabled} icon="close" fullWidth>
+            <Button variant="ghost" onPress={() => onDecide?.("REJECTED")} disabled={disabled} icon="close" fullWidth accessibilityHint={decisionHint(approval, "REJECTED")}>
               {t("approvals.deny")}
             </Button>
           </View>
@@ -1072,6 +1073,7 @@ function ApprovalCard({
           <View testID="approval-buttons" style={{ flexDirection: below ? "column" : "row", gap: 8 }}>
             {contentCut(approval) ? null : <Button
               variant="primary"
+              accessibilityHint={decisionHint(approval, "APPROVED")}
               onPress={() => onDecide?.("APPROVED")}
               disabled={disabled}
               icon="check"
@@ -1083,6 +1085,7 @@ function ApprovalCard({
             </Button>}
             <Button
               variant="ghost"
+              accessibilityHint={decisionHint(approval, "REJECTED")}
               onPress={() => onDecide?.("REJECTED")}
               disabled={disabled}
               icon="close"

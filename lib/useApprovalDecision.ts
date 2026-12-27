@@ -17,6 +17,8 @@ export interface DecisionFeedback {
   onSettled?: (id: string, expired: boolean) => void;
   onCommit?: (id: string) => void;
   onSuccess?: (decision: ApprovalDecision) => void;
+  /** The server recorded it and nothing went wrong. Also when a refresh took the card away before the answer came. */
+  onRecorded?: (decision: ApprovalDecision, id: string, note?: string) => void;
   /** `why`: the server's reason (`errorReason`), for `saidHandoff`. */
   onBlocked: (reason?: string, why?: unknown) => void;
   onError: (error: unknown, id: string) => void;
@@ -51,6 +53,7 @@ export function useApprovalDecision<Session>(options: Options<Session>) {
       } else {
         scope.settled.add(id);
       }
+      if (current() && !outcome.claimFailed) callbacks.onRecorded?.(decision, id, note);
       if (!eligible()) return;
       callbacks.onCommit?.(id);
       if (outcome.claimFailed) callbacks.onBlocked(outcome.error, outcome.errorReason);

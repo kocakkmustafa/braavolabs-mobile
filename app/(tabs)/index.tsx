@@ -5,6 +5,7 @@ import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
 import { approvalAccessDenied, useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
+import { decisionHint } from "../../lib/decisionSpeech";
 import { useDisclosureLink } from "../../lib/useDisclosureLink";
 import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
@@ -354,6 +355,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
       fullWidth
       labelSize={labelSize}
       accessibilityLabel={approvalActionLabel(t("dashboard.deny"), spoken)}
+      accessibilityHint={decisionHint(approval, "REJECTED")}
       onPress={() => {
         Haptics.selectionAsync();
         onDeny?.(approval.id);
@@ -442,6 +444,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
               fullWidth
               labelSize={labelSize}
               accessibilityLabel={approvalActionLabel(t("approvals.approve"), spoken)}
+              accessibilityHint={decisionHint(approval, "APPROVED")}
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                 onApprove?.(approval.id);

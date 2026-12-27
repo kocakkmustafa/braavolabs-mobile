@@ -10,6 +10,7 @@ import { blockedKey, decideCard } from "./approvalOpen";
 import { siteOnlyNo } from "./phoneSite";
 import { useApprovalPhone } from "../components/ApprovalPhone";
 import { announceCommand } from "./announceCommand";
+import { decisionSaid } from "./decisionSpeech";
 import { approvalCardKind } from "./decisionQueue";
 import { withOfflineFallback } from "./offlineFallback";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "./store";
@@ -137,6 +138,11 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
   const submit = useApprovalDecision({
     shared,
     ...feedback,
+    onRecorded: (decision, id, note) => {
+      // The card goes away without a word. Said for a yes or a no, not for an answer to a question.
+      const card = cards.find(row => row.id === id);
+      if (card && note === undefined && navigation.isFocused() && AppState.currentState === "active") announceCommand(decisionSaid(card, decision));
+    },
     scopeKey: generation,
     captureSession: getAuthSessionSnapshot,
     isSessionCurrent: owner => !!owner.token && isAuthSessionCurrent(owner),
