@@ -73,7 +73,7 @@ const SENTENCES: Readonly<Record<string, Sentence>> = {
 };
 
 /** Sentences that say of themselves that money may have been spent. */
-const SAYS_COST: ReadonlySet<RefusalCopyKey> = new Set<RefusalCopyKey>(["budgetUsed", "jobLimit", "unreadable", "afterWork", "afterAction", "stoppedAfterWork", "outcomeUnknown", "costShare", "loopLimitReached"]);
+const SAYS_COST: ReadonlySet<RefusalCopyKey> = new Set<RefusalCopyKey>(["budgetInvalid", "companyPaid", "budgetUsed", "jobLimit", "unreadable", "afterWork", "afterAction", "stoppedAfterWork", "outcomeUnknown", "costShare", "loopLimitReached"]);
 
 const join = (first: string, then: string): string => `${first}${first.endsWith("。") ? "" : " "}${then}`;
 /** Something was sent or paid before this refusal: said behind any sentence that does not say it itself. */
@@ -98,7 +98,9 @@ export function refusalSentence(reason: ErrorReason, ofRun = false): string | nu
   if (reason.code === "SPEND_STOPPED") return withCost(withScope(say(ofRun ? "limitReached" : "stepLimitReached"), reason.params), reason.params);
   const sentence = sentenceOf(reason);
   if (!sentence) return null;
-  const { key, money = [], count = [], name = [] } = sentence;
+  const { money = [], count = [], name = [] } = sentence;
+  // The warning stands before the invitation to try again.
+  const key = sentence.key === "company" && reason.params.mayHaveCost ? "companyPaid" : sentence.key;
   const values: Record<string, string> = {};
   for (const field of [...money, ...count, ...name]) {
     const value = reason.params[field];

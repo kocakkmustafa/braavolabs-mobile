@@ -149,6 +149,31 @@ describe("Chat total on the chat screen", () => {
     expect(requests.filter(r => r.path === "/research/cascade")).toHaveLength(1);
   });
 
+  const STOP = { error: "Synthetic stop", code: "SCOPE_STOPPED", errorReason: { code: "SCOPE_STOPPED", params: { mayHaveCost: 1 } } };
+  it("a Stop after a paid answer: the answer is handed over with its mark, the reason stands last, nothing is asked again", async () => {
+    server.refuse = { status: 409, body: { ...STOP, stoppedAnswer: { text: "The earlier answer", provider: "SYNTHETIC", model: "small" } } };
+    open();
+    await ask("first");
+    const saved = useAppStore.getState().chatMessages;
+    expect(saved.map(m => m.role)).toEqual(["user", "assistant", "error"]);
+    expect(saved[1]).toMatchObject({ text: "The earlier answer", meta: "SYNTHETIC · small", stopped: true });
+    const texts = screen.texts(), mark = texts.indexOf(`${refusalText("stoppedAnswer")}\n${refusalText("stoppedAnswerNote")}`);
+    expect(mark).toBeGreaterThan(-1);
+    expect(texts.indexOf("The earlier answer")).toBeGreaterThan(mark);
+    expect(shown()).toContain(refusalText("paidBefore"));
+    expect(shown()).not.toContain("Last reply");
+    expect(requests.filter(r => r.path === "/research/cascade")).toHaveLength(1);
+  });
+
+  it.each([["an older server", {}], ["an odd value", { stoppedAnswer: { text: 5 } }], ["an empty one", { stoppedAnswer: { text: " " } }], ["null", { stoppedAnswer: null }]])(
+    "a Stop without an answer (%s) shows the reason alone", async (_, extra) => {
+      server.refuse = { status: 409, body: { ...STOP, ...extra } };
+      open();
+      await ask("first");
+      expect(useAppStore.getState().chatMessages.map(m => m.role)).toEqual(["user", "error"]);
+      expect(shown()).not.toContain(refusalText("stoppedAnswer"));
+    });
+
   it("a refusal with 422 keeps the conversation for the next question", async () => {
     server.refuse = { status: 422, body: { error: "Synthetic limit", errorReason: { code: "MONTH_LIMIT_REACHED", params: {} } } };
     open();

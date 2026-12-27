@@ -29,6 +29,7 @@ import { computerTargetEnabled } from "../../lib/computerTarget";
 import { CodeTaskMachineLine } from "../../components/CodeTaskMachineLine";
 import { RunCostApproval } from "../../components/RunCostApproval";
 import { saidHandoff, saidRunError, saidStepNote } from "../../lib/refusal";
+import { refusalText } from "../../lib/refusalCopy";
 import { RunHostLine } from "../../components/RunHostLine";
 import { RunExecutorLine } from "../../components/RunExecutorLine";
 import { RefusalText } from "../../components/RefusalText";
@@ -45,7 +46,7 @@ import { noteRunStatus, onStopOutcome, stopOutcome } from "../../lib/stopOutcome
 import { useApprovalPhone } from "../../components/ApprovalPhone";
 import { useApprovalDecision } from "../../lib/useApprovalDecision";
 import { radii } from "../../lib/theme";
-import { formatDate, useT, errorMessage } from "../../lib/i18n";
+import { formatDate, useT, errorMessage, paidErrorMessage } from "../../lib/i18n";
 import { goneKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { mdToText } from "../../lib/markdown";
 import { MeshBackground } from "../../components/MeshBackground";
@@ -705,7 +706,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       setExplain(res);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
-      setExplainErr(e instanceof OfflineBlockedError ? t("chat.errOfflineBlocked") : errorMessage(e, t("runExplain.error")));
+      setExplainErr(e instanceof OfflineBlockedError ? t("chat.errOfflineBlocked") : paidErrorMessage(e, t("runExplain.error"), refusalText("outcomeUnknown")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setExplainBusy(false);

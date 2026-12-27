@@ -4,12 +4,13 @@ import { runInNewContext } from "node:vm";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chatUsageLine, replyPrice, chatErrorText, toAssistantMessage } from "./chat";
+import { chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, toStoppedMessage } from "./chat";
 import { chatMotion } from "./brandMotion";
 import * as chatConversation from "./chatConversation";
 import * as askCompany from "./askCompany";
 import { connectPhoneText } from "./phoneProofCopy";
 import { knownRefusal } from "./refusal";
+import { refusalText } from "./refusalCopy";
 vi.mock("./i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) } }));
 
@@ -90,7 +91,7 @@ function fixture() {
     useAppStore: Object.assign((select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()), { getState: app.useAppStore.getState }),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
     api: client.api, ApiError: client.ApiError, OfflineBlockedError: client.OfflineBlockedError, SessionChangedError: client.SessionChangedError,
-    chatUsageLine, replyPrice, chatErrorText, connectPhoneText, knownRefusal, toAssistantMessage, chatMotion, ...chatConversation, ...askCompany, requestAnimationFrame: vi.fn(), Haptics: { selectionAsync: vi.fn() },
+    chatUsageLine, replyPrice, chatErrorText, connectPhoneText, knownRefusal, refusalText, toAssistantMessage, toStoppedMessage, chatMotion, ...chatConversation, ...askCompany, requestAnimationFrame: vi.fn(), Haptics: { selectionAsync: vi.fn() },
   };
   const screen = component(chatCode, context);
   const render = () => { screen.render(); screen.flush(); return screen.render(); };

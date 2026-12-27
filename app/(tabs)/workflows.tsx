@@ -5,7 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useNavigation, useRouter } from "expo-router";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
-import { api, ApiError, type Pipeline, type Run } from "../../lib/api";
+import { api, ApiError, OfflineBlockedError, type Pipeline, type Run } from "../../lib/api";
 import { isComputerTask } from "../../lib/computerTarget";
 import { acknowledgedRunId, launchBlockKey } from "../../lib/templateLaunch";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
@@ -29,7 +29,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { SectionHead } from "../../components/SectionHead";
 import { EmptyState } from "../../components/EmptyState";
 import { RunCostConsentSheet } from "../../components/RunCostConsentSheet";
-import { useT, errorMessage } from "../../lib/i18n";
+import { useT, errorMessage, paidErrorMessage } from "../../lib/i18n";
 import { PLAYBOOKS_PHONE } from "../../lib/decisionQueueConfig";
 
 // ─── status helpers ────────────────────────────────────────────────────────────
@@ -252,9 +252,11 @@ function WorkflowsScreen() {
         isAuthSessionCurrent(owner) && useAppStore.getState().aiConsentAt === consent;
       triggerInFlight.current = attempt;
       setTriggeringId(id);
+      let sent = false;
       try {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         const outcome = await withOfflineFallback(async (opts) => {
+          sent = false;
           const readToken = useAppStore.getState().token;
           if (!readToken || !eligible()) return null;
           try {
@@ -282,6 +284,7 @@ function WorkflowsScreen() {
             const startToken = useAppStore.getState().token;
             if (!startToken || !eligible()) return null;
             let run;
+            sent = true;
             try {
               run = await api.triggerRun(startToken, id, undefined, { ...opts, canReplayAfterRefresh: eligible, costConsent: cost?.consent });
             } catch (e) {
@@ -311,7 +314,9 @@ function WorkflowsScreen() {
           t("common.error"),
           consentUnsupportedText(e) ?? knownRefusal(e) ?? (e instanceof ApiError && e.status === 409 && !e.code?.startsWith("REQUEST_")
             ? t("workflowDetail.companyConflict")
-            : errorMessage(e, t("workflows.startRunFailed"))),
+            // After the start was sent, neither a fault of the server nor an answer that can not be read says that nothing runs.
+            : !sent || e instanceof OfflineBlockedError ? errorMessage(e, t("workflows.startRunFailed"))
+            : paidErrorMessage(e, t("chat.startUnconfirmed"), t("chat.startUnconfirmed"))),
         );
       } finally {
         triggerInFlight.current = null;

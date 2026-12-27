@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { wordSize } from "./buttonRow";
 import { tileRow } from "./tileRow";
-import { SUPPORTED_LOCALES, setLocale, t, errorMessage, type Locale } from "./i18n";
+import { SUPPORTED_LOCALES, setLocale, t, errorMessage, paidErrorMessage, type Locale } from "./i18n";
 import { api as realApi, ApiError, OfflineBlockedError, setApiRefreshHook, setOfflineModeAccessor } from "./api";
 import { getCompanyRunBlockKey } from "./companyLifecycle";
 import { acknowledgedRunId, launchBlockKey } from "./templateLaunch";
@@ -111,7 +111,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
     }]; },
     useRef: (initial: unknown) => { const slot = refIndex++; return refs[slot] ??= { current: initial }; },
     useCallback: (callback: unknown) => callback, useFocusPoll: (fn: typeof poll) => { poll = fn; },
-    api, withOfflineFallback: fallback, errorMessage, Alert: { alert: native.alert },
+    api, withOfflineFallback: fallback, errorMessage, paidErrorMessage, OfflineBlockedError, Alert: { alert: native.alert },
     Haptics: {
       impactAsync: vi.fn(), selectionAsync: vi.fn(), notificationAsync: notification,
       ImpactFeedbackStyle: { Light: "light" }, NotificationFeedbackType: { Success: "success", Error: "error" },
@@ -367,6 +367,20 @@ describe("workflow list quick-run lifecycle", () => {
     expect(noConsent.fallback).not.toHaveBeenCalled();
     expect(noConsent.api.getPipeline).not.toHaveBeenCalled();
     expect(noConsent.api.triggerRun).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a fault of the server", async () => { throw new ApiError(500, "Internal server error"); }],
+    ["an answer without a run", async () => ({ id: "" })],
+  ])("after the start was sent, %s does not say that it failed or invite to repeat", async (_, answer) => {
+    const f = fixture("ACTIVE");
+    f.api.triggerRun.mockImplementationOnce(answer);
+    await f.press();
+    expect(native.alert).toHaveBeenLastCalledWith(t("common.error"), t("chat.startUnconfirmed"));
+    expect(f.push).not.toHaveBeenCalled();
+    f.api.triggerRun.mockImplementationOnce(async () => { throw new ApiError(429, "slow down"); });
+    await f.press();
+    expect(native.alert).toHaveBeenLastCalledWith(t("common.error"), t("common.serverError"));
   });
 
   it.each(SUPPORTED_LOCALES)("%s fails closed on a detail-fetch failure without leaking server diagnostics", async locale => {

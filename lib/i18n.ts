@@ -8455,6 +8455,16 @@ export function errorMessage(err: unknown, fallback?: string): string {
 }
 
 /**
+ * The same for a request that starts paid work. Behind a 5xx the work may have run, so "try again shortly" would be wrong:
+ * `unsure` is said instead. A refusal that the server explains keeps its own words.
+ */
+export function paidErrorMessage(err: unknown, fallback: string, unsure: string): string {
+  const said = errorMessage(err, fallback);
+  const status = (err as { status?: unknown } | null | undefined)?.status;
+  return typeof status === "number" && status >= 500 && said === t("common.serverError") ? unsure : said;
+}
+
+/**
  * Localized message for an OAuthError, keyed off its `code`. `canceled`
  * is handled by the caller (swallowed) before this is reached.
  */
