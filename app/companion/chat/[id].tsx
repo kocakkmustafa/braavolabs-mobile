@@ -46,6 +46,7 @@ import {
   canSendChat,
   canStopChat,
   chatCommandId,
+  withoutSending,
   withoutUnsent,
   STOP_ANSWER_TIMEOUT_MS,
   daemonChatHost,
@@ -474,7 +475,7 @@ function DaemonChatScreen() {
       kind: parsed.kind,
       afterSeq: Math.max(afterRef.current, view.lastSeq),
       at,
-      ...(ids ? { commandId: ids.commandId } : {}),
+      ...(ids ? { commandId: ids.commandId, sending: true } : {}),
     };
     const canSend = () => canAct() && useAppStore.getState().aiConsentAt !== null &&
       getSent(sessionId).at(-1)?.id === entry.id && !stopsOnTheWay.has(stopKey);
@@ -534,6 +535,8 @@ function DaemonChatScreen() {
       setNotice(why);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
+      // An ended chat is no longer kept on the device: nothing is saved there again.
+      if (ids && isAuthSessionCurrent(owner) && (!closed.current || gone.current)) setLocal(prev => withoutSending(prev, entry.id));
       sendingRef.current = false;
       sending.current = null;
       sent();

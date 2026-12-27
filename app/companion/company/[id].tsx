@@ -33,7 +33,7 @@ import {
   type CompanyAction,
   type StatusMarkTone,
 } from "../../../lib/companyPanel";
-import { acceptedStops, buildDaemonChatView, canSendChat, chatCommandId, pressedAgain, withoutUnsent, type LocalChatEntry } from "../../../lib/relayChat";
+import { acceptedStops, buildDaemonChatView, canSendChat, chatCommandId, pressedAgain, withoutSending, withoutUnsent, type LocalChatEntry } from "../../../lib/relayChat";
 import { getSent, hydrateSent, isSentHydrated, subscribeSent, updateSent } from "../../../lib/relayChatStorage";
 import { withOfflineFallback } from "../../../lib/offlineFallback";
 import { useFocusPoll } from "../../../lib/useFocusPoll";
@@ -249,7 +249,7 @@ function CompanyPanelScreen() {
       kind: "company",
       afterSeq: Math.max(afterRef.current, view.lastSeq),
       at,
-      ...(ids ? { commandId: ids.commandId } : {}),
+      ...(ids ? { commandId: ids.commandId, sending: true } : {}),
     };
     updateSent(sessionId, (prev) => [...(ids?.replaces ? prev.filter(e => e.id !== ids.replaces) : prev), entry]);
     Haptics.selectionAsync();
@@ -283,6 +283,7 @@ function CompanyPanelScreen() {
         ? t("companion.commandUnknown") : errorMessage(e, t("relayPanel.actionFailed")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
+      if (ids && isAuthSessionCurrent(owner)) updateSent(sessionId, prev => withoutSending(prev, entry.id));
       sendingRef.current = false;
       setSending(false);
     }

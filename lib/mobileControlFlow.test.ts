@@ -3360,6 +3360,64 @@ describe("MOB-07 Stop after /run", () => {
     };
     const field = (f: ReturnType<typeof withReceipts>) => f.rerender().find(n => n.type === "TextInput")!.props;
 
+    /** What a restarted app reads of the thread as it is saved now. */
+    const reopened = (f: { sent: () => relayChat.LocalChatEntry[] }) =>
+      relayChat.buildDaemonChatView([event(9)], relayChat.parseStoredSentEntries(relayChat.serializeSentEntries(f.sent()), true)).bubbles;
+
+    it.each(["taken", "lost", "refused"])("a message is saved as being sent until its request settles (%s): found again before that, its result is unknown", async how => {
+      const f = withReceipts([]);
+      f.read.mockResolvedValue(page(3));
+      await f.load();
+      let settleSend!: () => void;
+      f.post.mockImplementationOnce((_t, _s, c) => new Promise((resolve, reject) => {
+        settleSend = () => how === "taken" ? resolve({ success: true, commandId: (c as { commandId: string }).commandId }) : reject(new ApiError(how === "lost" ? 0 : 409, "no"));
+      }));
+      await sendWords(f, "hello");
+      expect(reopened(f)).toMatchObject([{ text: "hello", failed: true, unconfirmed: true }]);
+      settleSend();
+      await settle();
+      expect(f.sent()[0]).not.toHaveProperty("sending");
+      expect(reopened(f)).toMatchObject([{ text: "hello", failed: how !== "taken" }]);
+    });
+
+    it("an answer that is read before the request settles stands, also after a restart", async () => {
+      const f = withReceipts([]);
+      f.read.mockResolvedValueOnce(page(3));
+      await f.load();
+      f.post.mockImplementationOnce(() => new Promise(() => {}));
+      await sendWords(f, "hello");
+      f.read.mockResolvedValueOnce(page(4, f.told(4, f.idOf(0), "written")));
+      await f.load();
+      expect(reopened(f)).toMatchObject([{ text: "hello", failed: false, receipt: "written" }]);
+    });
+
+    it("a chat that ended while the message was on its way is not saved again", async () => {
+      const f = withReceipts([]);
+      f.read.mockResolvedValueOnce(page(3));
+      await f.load();
+      let accept!: () => void;
+      f.post.mockImplementationOnce(() => new Promise(resolve => { accept = () => resolve({ success: true }); }));
+      await sendWords(f, "hello");
+      f.read.mockResolvedValueOnce({ events: [], lastSeq: 4, ended: true });
+      await f.load();
+      const thread = f.sent();
+      accept();
+      await settle();
+      expect(f.sent()).toBe(thread);
+    });
+
+    it("with the switch off nothing is marked", async () => {
+      const f = fixture("daemon", { sent: [] });
+      vi.spyOn(api, "pollRelayEvents").mockResolvedValue(page(3));
+      vi.spyOn(api, "sendRelayCommand").mockImplementation(() => new Promise(() => {}));
+      await f.load();
+      f.rerender().find(n => n.type === "TextInput")!.props.onChangeText("hello");
+      f.rerender().find(n => n.props.accessibilityLabel === t("relayChat.send"))!.props.onPress();
+      await settle();
+      expect(f.sent()).toHaveLength(1);
+      expect(f.sent()[0]).not.toHaveProperty("sending");
+    });
+
     it("words without an answer come back into the field: sent from there the same message, typed anew a new one", async () => {
       for (const anew of [false, true]) {
         const f = withReceipts([]);
@@ -3694,6 +3752,21 @@ describe("MOB-03 company controls", () => {
     expect(f.post.mock.calls[0][3]?.canReplayAfterRefresh?.()).toBe(true);
     protocol.stopsOnTheWay.add(key);
     try { expect(f.post.mock.calls[0][3]?.canReplayAfterRefresh?.()).toBe(false); } finally { protocol.stopsOnTheWay.delete(key); }
+  });
+
+  it("a button pressed in the company panel is saved as being sent until its request settles", async () => {
+    const f = fixture("panel", { receipts: true });
+    vi.spyOn(api, "pollRelayEvents").mockResolvedValue(page());
+    let accept!: () => void;
+    vi.spyOn(api, "sendRelayCommand").mockImplementationOnce(() => new Promise(resolve => { accept = () => resolve({ success: true }); }));
+    await f.load();
+    f.rerender().find(n => n.props.label === t("relayPanel.actionRun"))!.props.onPress();
+    await new Promise(r => setTimeout(r, 0));
+    expect(f.sent()).toMatchObject([{ kind: "company", sending: true }]);
+    accept();
+    await new Promise(r => setTimeout(r, 0));
+    expect(f.sent()).toHaveLength(1);
+    expect(f.sent()[0]).not.toHaveProperty("sending");
   });
 
   it("with receipts, a repeated action that is not sent leaves the unanswered one and its id in the chat", async () => {
