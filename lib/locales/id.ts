@@ -479,6 +479,7 @@ const messages: Record<string, string> = {
   "plans.otherAccount": "Langganan akun toko ini milik akun Braavolabs lain. Tidak ada yang dibeli, karena paket akan masuk ke akun itu. Gunakan akun itu atau hubungi dukungan.",
   "plans.notChecked": "Kami tidak dapat memeriksa apakah ruang kerja ini sudah memiliki paket. Agar Anda tidak membayar dua kali, saat ini tidak ada paket yang dijual. Coba lagi.",
   "plans.nothingBought": "Tidak ada yang dibeli.",
+  "plans.purchasePending": "Toko masih menunggu pembayaran ini, jadi paket belum dimulai. Setelah dibayar, paket dimulai saat Anda membuka aplikasi berikutnya. Anda tidak perlu membeli lagi.",
   "teamSeats.title": "Kursi tim",
   "teamSeats.count": "Dibeli: {bought} · Dipakai: {used}",
   "teamSeats.unknown": "Jumlah kursi yang dibeli belum diketahui.",

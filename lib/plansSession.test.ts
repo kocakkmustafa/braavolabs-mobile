@@ -168,11 +168,14 @@ describe("Plans operation and feedback ownership", () => {
     expect(dispatch).toHaveBeenCalledOnce();
   });
 
+  /** The one function among the arguments. */
+  const dispatchCheck = (args: unknown[]) => args.find(arg => typeof arg === "function") as () => void;
+
   it.each(["purchase", "restore"] as const)("withdraws pending %s permission before native dispatch on blur", async action => {
     const form = await screen();
     const dispatch = action === "purchase" ? form.purchasePackage : form.restorePurchases;
     const pending = form.controls()[action]();
-    const check = dispatch.mock.calls[0].at(-1);
+    const check = dispatchCheck(dispatch.mock.calls[0]);
     expect(typeof check).toBe("function");
     expect(check).not.toThrow();
     form.blur();
@@ -188,7 +191,7 @@ describe("Plans operation and feedback ownership", () => {
     dispatch.mockImplementationOnce(async (...args: unknown[]) => {
       form.blur();
       form.focus();
-      (args.at(-1) as () => void)();
+      dispatchCheck(args)();
       throw new Error("dispatch should have been revoked");
     });
     await form.controls()[action]();
@@ -203,7 +206,7 @@ describe("Plans operation and feedback ownership", () => {
     const pending = form.controls()[action]();
     const dispatch = action === "purchase" ? form.purchasePackage : form.restorePurchases;
     signIn("B");
-    expect(dispatch.mock.calls[0].at(-1)).toThrow();
+    expect(dispatchCheck(dispatch.mock.calls[0])).toThrow();
     await pending;
     expect(form.announce).not.toHaveBeenCalled();
   });
@@ -907,6 +910,23 @@ describe("a workspace that pays already", () => {
       expect(text(tree)).not.toContain("plans.purchaseFailed");
       expect(cards(tree)).toHaveLength(0);
     });
+
+  it("says that a payment is under way, not that nothing was bought, and names who began it", async () => {
+    const form = await screen();
+    const sheet = deferred<any>();
+    form.purchasePackage.mockReturnValueOnce(sheet.promise);
+    const buying = form.controls().purchase();
+    expect(form.purchasePackage.mock.calls[0].at(-1)).toEqual({ tenantId: "tenant-A", userId: "A" });
+    form.render();
+    sheet.reject(new PlanNotForSaleError({ kind: "pending" }));
+    await buying;
+    form.render();
+    await settle();
+    const tree = form.render();
+    expect(text(tree)).toContain("plans.purchasePending");
+    expect(text(tree)).not.toMatch(/plans\.(nothingBought|purchaseFailed)/);
+    expect(cards(tree)).toHaveLength(0);
+  });
 
   it("does not show the answer for one account to the next", async () => {
     const form = await screen({ sale: paid() });

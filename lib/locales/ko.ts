@@ -479,6 +479,7 @@ const messages: Record<string, string> = {
   "plans.otherAccount": "이 스토어 계정의 구독은 다른 Braavolabs 계정에 속해 있습니다. 요금제가 그 계정으로 적용되므로 아무것도 구매하지 않았습니다. 그 계정을 사용하거나 지원팀에 문의하세요.",
   "plans.notChecked": "이 워크스페이스에 이미 요금제가 있는지 확인하지 못했습니다. 이중 결제를 막기 위해 지금은 요금제를 판매하지 않습니다. 다시 시도하세요.",
   "plans.nothingBought": "아무것도 구매하지 않았습니다.",
+  "plans.purchasePending": "스토어가 아직 이 결제를 기다리고 있어 요금제가 시작되지 않았습니다. 결제가 완료되면 다음에 앱을 열 때 요금제가 시작됩니다. 다시 구매할 필요가 없습니다.",
   "teamSeats.title": "팀 좌석",
   "teamSeats.count": "구매함: {bought} · 사용 중: {used}",
   "teamSeats.unknown": "구매한 좌석 수를 아직 알 수 없습니다.",

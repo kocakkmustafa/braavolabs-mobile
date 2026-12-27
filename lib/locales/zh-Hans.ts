@@ -479,6 +479,7 @@ const messages: Record<string, string> = {
   "plans.otherAccount": "此商店账户的订阅属于另一个 Braavolabs 账户。由于套餐会归入那个账户，因此没有购买任何内容。请使用那个账户或联系支持团队。",
   "plans.notChecked": "无法确认此工作区是否已有套餐。为避免重复付款，目前不出售套餐。请重试。",
   "plans.nothingBought": "没有购买任何内容。",
+  "plans.purchasePending": "商店仍在等待这笔付款，因此套餐尚未开始。付款完成后，下次打开应用时套餐即会开始。无需再次购买。",
   "teamSeats.title": "团队席位",
   "teamSeats.count": "已购买：{bought} · 使用中：{used}",
   "teamSeats.unknown": "尚不清楚已购买的席位数。",

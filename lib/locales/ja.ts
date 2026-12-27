@@ -479,6 +479,7 @@ const ja: Record<string, string> = {
   "plans.otherAccount": "このストアアカウントのサブスクリプションは別のBraavolabsアカウントのものです。プランがそちらに付くため、何も購入されていません。そのアカウントを使うか、サポートにお問い合わせください。",
   "plans.notChecked": "このワークスペースにすでにプランがあるか確認できませんでした。二重払いを防ぐため、現在プランを販売していません。もう一度お試しください。",
   "plans.nothingBought": "何も購入されていません。",
+  "plans.purchasePending": "ストアはまだこのお支払いを待っているため、プランは始まっていません。支払いが完了すると、次にアプリを開いたときにプランが始まります。もう一度購入する必要はありません。",
   "teamSeats.title": "チームのシート",
   "teamSeats.count": "購入済み: {bought}・使用中: {used}",
   "teamSeats.unknown": "購入済みのシート数はまだわかりません。",

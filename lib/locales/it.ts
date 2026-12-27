@@ -479,6 +479,7 @@ const messages: Record<string, string> = {
   "plans.otherAccount": "L'abbonamento di questo account dello store appartiene a un altro account Braavolabs. Non è stato acquistato nulla, perché il piano andrebbe a quell'account. Usa quell'account o contatta l'assistenza.",
   "plans.notChecked": "Non siamo riusciti a verificare se questo spazio di lavoro ha già un piano. Per non farti pagare due volte, ora non si vende alcun piano. Riprova.",
   "plans.nothingBought": "Non è stato acquistato nulla.",
+  "plans.purchasePending": "Lo store è ancora in attesa di questo pagamento, quindi il piano non è ancora attivo. Una volta completato, il piano partirà alla prossima apertura dell'app. Non serve acquistare di nuovo.",
   "teamSeats.title": "Posti del team",
   "teamSeats.count": "Acquistati: {bought} · In uso: {used}",
   "teamSeats.unknown": "Il numero di posti acquistati non è ancora noto.",

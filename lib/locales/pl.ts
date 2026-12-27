@@ -479,6 +479,7 @@ const messages: Record<string, string> = {
   "plans.otherAccount": "Subskrypcja tego konta sklepu należy do innego konta Braavolabs. Niczego nie kupiono, bo plan trafiłby na tamto konto. Użyj tamtego konta lub skontaktuj się z pomocą techniczną.",
   "plans.notChecked": "Nie udało się sprawdzić, czy ten obszar roboczy ma już plan. Abyś nie płacił(a) dwa razy, plan nie jest teraz sprzedawany. Spróbuj ponownie.",
   "plans.nothingBought": "Niczego nie kupiono.",
+  "plans.purchasePending": "Sklep wciąż czeka na tę płatność, dlatego plan jeszcze się nie rozpoczął. Po jej zakończeniu plan ruszy przy następnym otwarciu aplikacji. Nie trzeba kupować ponownie.",
   "teamSeats.title": "Miejsca w zespole",
   "teamSeats.count": "Kupione: {bought} · Zajęte: {used}",
   "teamSeats.unknown": "Liczba kupionych miejsc nie jest jeszcze znana.",

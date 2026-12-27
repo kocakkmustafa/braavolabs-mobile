@@ -37,6 +37,7 @@ import {
   type CanonicalPaidPlan,
   type IapVerifyResponse,
 } from "./api";
+import { forgetPurchase, openPurchaseOf, rememberPurchase, type PurchaseOwner } from "./openPurchases";
 import { PlanNotForSaleError, readPlanSale } from "./planSale";
 
 function isCanonicalPaidTier(value: unknown): value is CanonicalPaidPlan {
@@ -75,6 +76,8 @@ export interface RestoreResult {
   finishPending: boolean;
   retryRequired: boolean;
   attentionRequired: boolean;
+  /** The store lists a purchase that is not paid yet. */
+  purchasePending?: boolean;
 }
 
 export interface OfferingPackage {
@@ -134,6 +137,7 @@ let activeIapOperation: IapOperation | null = null;
 const PURCHASE_EVENT_TIMEOUT_MS = 120_000;
 const IOS_RESTORE_READ_TIMEOUT_MS = 30_000;
 const FINISH_TIMEOUT_MS = 10_000;
+const NOTE_TIMEOUT_MS = 2_000;
 const purchaseRestartRequired = new Set<string>();
 
 type IapModule = typeof import("expo-iap");
@@ -193,6 +197,8 @@ function checkoutError(error: unknown): unknown {
   if (code === "user-cancelled" || code === "E_USER_CANCELLED" || legacyCancel) {
     return Object.assign(new Error("User cancelled"), { code: "user-cancelled" });
   }
+  // Ask to Buy, or a bank that wants another step: neither bought nor refused.
+  if (code === "deferred-payment") return new PlanNotForSaleError({ kind: "pending" });
   return error;
 }
 
@@ -313,6 +319,8 @@ function purchaseErrorMatchesRequest(error: unknown, request: PendingPurchase): 
   return productIds.includes(request.expectedProductId);
 }
 
+const isUnpaid = (purchase: Purchase) => (purchase as { purchaseState?: unknown }).purchaseState === "pending";
+
 async function handlePurchaseUpdate(
   IAP: IapModule,
   request: PendingPurchase,
@@ -322,6 +330,8 @@ async function handlePurchaseUpdate(
     if (purchase.productId !== request.expectedProductId) {
       throw new Error("Store purchase does not match the active request");
     }
+    // Google reports a purchase before it is paid (cash, a slow bank). No money, no plan; the server is asked once it is.
+    if (isUnpaid(purchase)) throw new PlanNotForSaleError({ kind: "pending" });
 
     const receipt = receiptForVerify(purchase, request.platform);
     if (!receipt) {
@@ -545,6 +555,7 @@ export function legacyRestorePlanForProduct(
  */
 async function settleEarlierPurchases(iap: IapModule, authToken: string, platform: "ios" | "android", checkDispatch?: () => void): Promise<void> {
   const newest = new Map<string, Purchase>();
+  let unpaid = false;
   try {
     const purchases = await (platform === "ios" ? readIosPurchases(iap, false) : within(iap.getAvailablePurchases(), IOS_RESTORE_READ_TIMEOUT_MS));
     for (const purchase of purchases) {
@@ -552,6 +563,7 @@ async function settleEarlierPurchases(iap: IapModule, authToken: string, platfor
       if (productId !== "com.braavolabs.team.yearly" && legacyRestorePlanForProduct(productId) === null) continue;
       const { ownershipTypeIOS, originalTransactionIdentifierIOS } = purchase as { ownershipTypeIOS?: string | null; originalTransactionIdentifierIOS?: string | null };
       if (ownershipTypeIOS && /family|shared/i.test(ownershipTypeIOS)) continue;
+      if (isUnpaid(purchase)) { unpaid = true; continue; }
       const receipt = receiptForVerify(purchase, platform);
       if (!receipt) throw new Error("Unreadable store history");
       const chain = (platform === "ios" ? originalTransactionIdentifierIOS : null) ?? receipt;
@@ -561,6 +573,7 @@ async function settleEarlierPurchases(iap: IapModule, authToken: string, platfor
   } catch {
     throw new PlanNotForSaleError({ kind: "unread" });
   }
+  if (unpaid) throw new PlanNotForSaleError({ kind: "pending" });
   for (const purchase of newest.values()) {
     checkDispatch?.();
     let known: unknown;
@@ -605,6 +618,7 @@ export async function purchasePackage(
   platform: "ios" | "android",
   pkg: OfferingPackage,
   checkDispatch?: () => void,
+  owner?: PurchaseOwner,
 ): Promise<PurchaseResult> {
   const canonicalTier = "INDIVIDUAL" as const;
   const isApprovedPackage =
@@ -625,6 +639,7 @@ export async function purchasePackage(
   }
 
   let operationRequest: PendingPurchase | null = null;
+  let begunNow = false;
   acquireIapOperation("purchase");
   try {
     const status = await ensureIapReady(platform);
@@ -639,8 +654,11 @@ export async function purchasePackage(
     checkDispatch?.();
     if (sale.kind !== "open") throw new PlanNotForSaleError(sale);
     if (pendingPurchase) throw new Error("A purchase is already in progress");
+    // Without the note a payment that comes later is still found by Restore, so a full disk does not stop the sale.
+    if (owner) begunNow = await within(rememberPurchase(owner, pkg.productId), NOTE_TIMEOUT_MS).catch(() => false);
+    checkDispatch?.();
 
-    return await new Promise<PurchaseResult>((resolve, reject) => {
+    const bought = await new Promise<PurchaseResult>((resolve, reject) => {
       const request: PendingPurchase = {
         authToken,
         platform,
@@ -698,6 +716,13 @@ export async function purchasePackage(
         }
       })();
     });
+    if (owner) void forgetPurchase(owner).catch(() => undefined);
+    return bought;
+  } catch (error) {
+    // Closed without buying, or never opened. Every other end may still have been paid: the note stays.
+    const closed = operationRequest === null || (error as { code?: unknown } | null)?.code === "user-cancelled";
+    if (owner && begunNow && closed) void forgetPurchase(owner).catch(() => undefined);
+    throw error;
   } finally {
     if (operationRequest === null) {
       releaseIapOperation("purchase");
@@ -735,6 +760,46 @@ function isRetryableRestoreError(error: unknown): boolean {
   const status = (error as { status?: unknown }).status;
   if (typeof status !== "number") return true;
   return status === 0 || status >= 500 || status === 408 || status === 429;
+}
+
+/**
+ * At the start of the app: a purchase this person began in this workspace, whose end the app never saw, is taken up
+ * without Restore. Reads the store only when there is such a note. Never syncs the App Store and never sells.
+ */
+export async function takeUpOpenPurchase(platform: "ios" | "android", owner: PurchaseOwner, currentToken: () => string | null): Promise<void> {
+  if (activeIapOperation || !initialized) return;
+  const productId = await openPurchaseOf(owner);
+  if (!productId || !await initialized) return;
+  if (activeIapOperation || !currentToken()) return;
+  // A purchase or restore somebody starts meanwhile goes first; the note stays for the next start.
+  const controller = new AbortController();
+  activeIapOperation = controller;
+  const gone = () => controller.signal.aborted || !currentToken();
+  try {
+    const iap = await loadIap();
+    const purchases = await (platform === "ios" ? readIosPurchases(iap) : within(iap.getAvailablePurchases(), IOS_RESTORE_READ_TIMEOUT_MS));
+    let answered = false;
+    for (const purchase of purchases) {
+      if (purchase.productId !== productId) continue;
+      if (/family|shared/i.test((purchase as { ownershipTypeIOS?: string | null }).ownershipTypeIOS ?? "")) continue;
+      const receipt = receiptForVerify(purchase, platform);
+      if (isUnpaid(purchase) || !receipt) return;
+      const token = currentToken();
+      if (gone() || !token) return;
+      try {
+        const known = await api.verifyIap(token, { provider: platform === "ios" ? "apple" : "google", receipt, productId });
+        if (!isIapVerifyResponse(known)) return;
+        if (known.outcome === "granted") await within(iap.finishTransaction({ purchase, isConsumable: false }), FINISH_TIMEOUT_MS);
+      } catch (error) {
+        // A refusal that stays is an answer too; Plans and Restore say what it means.
+        if (isRetryableRestoreError(error)) return;
+      }
+      answered = true;
+    }
+    if (answered && !gone()) await forgetPurchase(owner);
+  } finally {
+    releaseIapOperation(controller);
+  }
 }
 
 /**
@@ -847,6 +912,7 @@ async function restorePurchasesLocked(
   let finishPending = false;
   let retryRequired = false;
   let attentionRequired = false;
+  let purchasePending = false;
   let IAP: IapModule | null = null;
   let purchases: Purchase[] = [];
 
@@ -873,6 +939,10 @@ async function restorePurchasesLocked(
     const valid = purchases.filter(p => typeof p?.productId === "string" && p.productId.trim() !== "");
     if (valid.length !== purchases.length) retryRequired = true;
     for (const purchase of sortPurchasesForRestore(valid)) {
+      if (isUnpaid(purchase)) {
+        purchasePending = true;
+        continue;
+      }
       const receipt = receiptForVerify(purchase, platform);
       const productId = purchase.productId;
       if (!receipt || !productId) {
@@ -941,5 +1011,6 @@ async function restorePurchasesLocked(
     finishPending,
     retryRequired,
     attentionRequired,
+    ...(purchasePending ? { purchasePending } : {}),
   };
 }

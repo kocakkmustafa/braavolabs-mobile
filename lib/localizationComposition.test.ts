@@ -138,6 +138,7 @@ type Element = { type: unknown; props?: Record<string, unknown>; children: unkno
 function rootHarness(localeReady: Promise<void>, os = "web") {
   const ensureIapReady = vi.fn().mockResolvedValue("READY");
   const silentRestoreAtStartup = vi.fn().mockResolvedValue(undefined);
+  const takeUpPurchaseAtStartup = vi.fn().mockResolvedValue(undefined);
   const effects: Array<{ deps: unknown[]; cleanup?: () => void }> = [];
   const values: unknown[] = [];
   let stateIndex = 0, effectIndex = 0, mounted = true;
@@ -165,7 +166,7 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
     "react": hooks,
     "react-native": { AppState: { addEventListener: () => ({ remove: vi.fn() }) }, Platform: { OS: os }, Pressable: "Pressable", Text: "Text", View: "View" },
     "../lib/iap": { ensureIapReady },
-    "../lib/silentRestore": { silentRestoreAtStartup },
+    "../lib/silentRestore": { silentRestoreAtStartup, takeUpPurchaseAtStartup },
     "expo-router": { Stack: Object.assign(() => undefined, { Screen: "Screen" }) },
     "expo-splash-screen": { preventAutoHideAsync: vi.fn().mockResolvedValue(undefined), hideAsync: hide },
     "expo-font": { useFonts: () => [true, null] },
@@ -196,14 +197,14 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
     },
   });
   return {
-    hide, lateWrites, ensureIapReady, silentRestoreAtStartup, changeAuth: (next: Partial<typeof auth>) => { auth = { ...auth, ...next }; },
+    hide, lateWrites, ensureIapReady, silentRestoreAtStartup, takeUpPurchaseAtStartup, changeAuth: (next: Partial<typeof auth>) => { auth = { ...auth, ...next }; },
     render: () => { stateIndex = 0; effectIndex = 0; scheduled = []; const tree = exports.default() as Element; for (const effect of scheduled) effect(); return tree; },
     unmount: () => { mounted = false; for (const effect of effects) effect?.cleanup?.(); },
   };
 }
 
 describe("actual root source waits for locale hydration", () => {
-  it("starts silent revalidation on authenticated iOS hydration and new sessions, never on bearer rotation", () => {
+  it("starts silent revalidation on authenticated iOS hydration and new sessions, never on bearer rotation", async () => {
     const h = rootHarness(Promise.resolve(), "ios");
     h.changeAuth({ hydrated: false });
     h.render();
@@ -213,9 +214,13 @@ describe("actual root source waits for locale hydration", () => {
     h.render();
     h.changeAuth({ token: "rotated-A" });
     h.render();
+    // The purchase begun here goes first; both read the store and must not run at once.
+    expect(h.takeUpPurchaseAtStartup.mock.calls).toEqual([["ios"]]);
+    expect(h.silentRestoreAtStartup).not.toHaveBeenCalled();
+    await flush();
     expect(h.silentRestoreAtStartup.mock.calls).toEqual([["ios"]]);
     h.changeAuth({ sessionGeneration: 2, user: { id: "B" }, tenantId: "t-B", token: "B" });
-    h.render();
+    h.render(); await flush();
     expect(h.silentRestoreAtStartup).toHaveBeenCalledTimes(2);
     expect(h.ensureIapReady).toHaveBeenCalledOnce();
   });

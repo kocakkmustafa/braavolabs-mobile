@@ -479,6 +479,7 @@ const ptBR: Record<string, string> = {
   "plans.otherAccount": "A assinatura desta conta da loja pertence a outra conta do Braavolabs. Nada foi comprado, porque o plano iria para aquela conta. Use aquela conta ou fale com o suporte.",
   "plans.notChecked": "Não foi possível verificar se este espaço de trabalho já tem um plano. Para que você não pague duas vezes, nenhum plano está à venda agora. Tente novamente.",
   "plans.nothingBought": "Nada foi comprado.",
+  "plans.purchasePending": "A loja ainda aguarda este pagamento, por isso o plano ainda não começou. Quando ele for concluído, o plano começa na próxima vez que você abrir o app. Não é preciso comprar de novo.",
   "teamSeats.title": "Lugares da equipe",
   "teamSeats.count": "Comprados: {bought} · Em uso: {used}",
   "teamSeats.unknown": "O número de lugares comprados ainda não é conhecido.",

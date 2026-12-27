@@ -207,6 +207,7 @@ export function planSaleLines(sale: PlanSale, t: (key: string, vars?: Record<str
   if (sale.kind === "open") return [];
   if (sale.kind === "support") return [t("plans.paidSupport")];
   if (sale.kind === "other-account") return [t("plans.otherAccount")];
+  if (sale.kind === "pending") return [t("plans.purchasePending")];
   if (sale.kind === "unread") return [t("plans.notChecked")];
   const lines = [t({ store: "plans.paidStore", web: "plans.paidWeb", "other-store": "plans.paidOtherStore", unknown: "plans.paidUnknown" }[sale.place])];
   if (sale.grace) lines.push(t("plans.paidGrace"));
@@ -237,6 +238,7 @@ type RestoreFeedbackKey =
   | "plans.restoredOk"
   | "plans.restoredManualReview"
   | "plans.restoredFinishPending"
+  | "plans.purchasePending"
   | "plans.restoredRetryRequired"
   | "plans.restoredAttentionRequired"
   | "plans.restoredNone";
@@ -246,6 +248,7 @@ export function restoreFeedbackKeys(result: RestoreResult): RestoreFeedbackKey[]
   const keys: RestoreFeedbackKey[] = [];
   if (result.effectiveTier) keys.push("plans.restoredOk");
   if (result.manualReviewCases.length > 0) keys.push("plans.restoredManualReview");
+  if (result.purchasePending) keys.push("plans.purchasePending");
   if (result.finishPending) keys.push("plans.restoredFinishPending");
   if (result.retryRequired) keys.push("plans.restoredRetryRequired");
   if (result.attentionRequired) keys.push("plans.restoredAttentionRequired");
@@ -385,7 +388,8 @@ export default function PlansScreen() {
     let feedback: PlanFeedback | null = null;
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
-      const result = await purchasePackage(session.token, platform, pkg, checkDispatch(session));
+      const owner = session.tenantId && session.userId ? { tenantId: session.tenantId, userId: session.userId } : undefined;
+      const result = await purchasePackage(session.token, platform, pkg, checkDispatch(session), owner);
       // A verified receipt and the account's current entitlement are distinct.
       // Never promise an active plan using only the receipt's product tier.
       feedback = result.effectiveTier
@@ -398,7 +402,8 @@ export default function PlansScreen() {
         saleRead.current++;
         refused.current = true;
         setSale({ owner: session.generation, value: err.sale });
-        feedback = { message: t("plans.nothingBought"), attention: true };
+        // A payment under way is no "nothing bought"; the card says what happens with it.
+        if (err.sale.kind !== "pending") feedback = { message: t("plans.nothingBought"), attention: true };
         return;
       }
       // Store cancellation stays silent. Never expose raw native errors.
@@ -684,7 +689,7 @@ export default function PlansScreen() {
                 {t("plans.openBilling")}
               </Button>
             )}
-            {(notForSale.kind === "unread" || notForSale.kind === "other-account") && (
+            {(notForSale.kind === "unread" || notForSale.kind === "other-account" || notForSale.kind === "pending") && (
               <Button variant="ghost" fullWidth disabled={operating} onPress={retrySale}>
                 {t("common.retry")}
               </Button>

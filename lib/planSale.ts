@@ -13,6 +13,8 @@ export type PlanSale =
   | { kind: "support" }
   /** The subscription of this store account belongs to another workspace; the store would continue it there. */
   | { kind: "other-account" }
+  /** The store waits for a payment that was begun: no plan yet, and no second sale. */
+  | { kind: "pending" }
   | { kind: "unread" };
 
 export class PlanNotForSaleError extends Error {
