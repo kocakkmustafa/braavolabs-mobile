@@ -442,7 +442,10 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
       if (expectedStatus !== undefined && (res.status !== expectedStatus || res.redirected)) {
         // Nothing of the answer is passed on, but the budget's code: that request is still open (OTO-02).
         const code = res.status === 409 && !res.redirected ? (await res.json().catch(() => null) as { code?: unknown } | null)?.code : undefined;
+        // Or the word that a yes was not tried and its question is still open (telegramChannel.ts).
+        const left = res.status === 422 && !res.redirected ? await res.json().catch(() => null) as { status?: unknown; open?: unknown } | null : null;
         assertOwner();
+        if (left?.status === "NOT_STARTED" && left.open === true) throw new ApiError(422, "Unexpected credential response", "NOT_STARTED_OPEN");
         throw new ApiError(res.status, "Unexpected credential response", code === "RUN_BUDGET_NO_ROOM" || code === "RUN_BUDGET_UNREADABLE" ? code : undefined);
       }
       if (!res.ok) {
