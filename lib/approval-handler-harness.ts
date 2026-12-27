@@ -107,7 +107,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name.endsWith("/i18n")) return { getLocale: () => "en", useT: () => t, t, errorMessage: (error: any, fallback: string) => h.realErrorMessage
         // Opt-in (h.realErrorMessage): mirrors lib/i18n.ts errorMessage, which never shows a raw server string.
         ? (typeof error?.status === "number"
-          ? (error.status === 0 ? "common.networkError" : error.status === 401 ? "login.invalidCredentials" : error.status >= 500 ? "common.serverError" : (error.status === 400 || error.status === 422) ? "common.invalidInput" : "common.serverError")
+          ? (error.status === 0 ? "common.networkError" : error.status === 401 ? "login.invalidCredentials" : error.status >= 500 ? "common.serverError" : (error.status === 400 || error.status === 422) ? "common.invalidInput" : [402, 403, 409].includes(error.status) ? "The server refused this." : "common.serverError")
           : fallback ?? "common.serverError")
         : error?.message ?? fallback };
       if (name.endsWith("/sounds")) return { sounds: { success: () => h.feedback.push("success"), click: () => h.feedback.push("click"), error: () => h.feedback.push("error") } };

@@ -8414,7 +8414,8 @@ export function messageForApiStatus(status: number, code?: string, answer?: { er
   if (code === "REQUEST_RESULT_GONE" || code === "REQUEST_OUTCOME_UNKNOWN") return t("paid.before");
   if (code === "REQUEST_RUNNING") return t("paid.running");
   // Why the server refused, when its answer says so; 402, 403 and 409 are never a fault of the server.
-  const refused = requestRefusal({ ...answer, status, code });
+  // Not a spread: the message of an Error is not enumerable.
+  const refused = requestRefusal({ status, code, errorReason: answer?.errorReason, message: answer?.message });
   if (refused) return refused;
   // 0 → our synthetic timeout / network-failure status (api.ts).
   if (status === 0) return t("common.networkError");

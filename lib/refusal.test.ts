@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({ Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} } }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => {} } }));
 
+import { ApiError } from "./api";
 import { errorMessage, messageForApiStatus, setLocale, SUPPORTED_LOCALES, t } from "./i18n";
 import { knownRefusal, readReason, refusalSentence, saidRequest, saidRisk, saidRunError, saidStepNote, withServerText } from "./refusal";
 import { REFUSAL_COPY } from "./refusalCopy";
@@ -108,7 +109,6 @@ describe("a refused request", () => {
     for (const status of [402, 403, 409]) for (const code of [undefined, "OTHER"]) expect(messageForApiStatus(status, code)).toBe("The server refused this.");
     expect(messageForApiStatus(402, "SPEND_STOPPED")).toBe("A spending limit was reached.");
     expect(messageForApiStatus(403, "SEAT_REQUIRED")).toBe(REFUSAL_COPY.en.seat);
-    expect(messageForApiStatus(409, "SCOPE_STOPPED")).toBe(REFUSAL_COPY.en.globalStop);
     expect(messageForApiStatus(429)).toBe(t("common.serverError"));
   });
 
@@ -117,6 +117,17 @@ describe("a refused request", () => {
     expect(errorMessage(stop("AGENT_LOCKED", { agent: "Ada" }))).toContain("“Ada” was locked");
     expect(errorMessage(stop("STOPPED_BY_SUPPORT"))).toBe(REFUSAL_COPY.en.support);
     expect(errorMessage(stop("STOP_UNREADABLE"))).toBe(REFUSAL_COPY.en.unreadable);
+  });
+
+  it("a stop of an older server is not guessed to be the global one", () => {
+    expect(errorMessage(new ApiError(409, "This work was stopped by support", "SCOPE_STOPPED"))).toBe("The server refused this.\n\nThe server’s message:\nThis work was stopped by support");
+    expect(messageForApiStatus(409, "SCOPE_STOPPED")).toBe("The server refused this.");
+  });
+
+  it("the server's text of a real ApiError is not lost, neither for a later code nor for a sentence said of several reasons", () => {
+    const thrown = (code: string) => Object.assign(new ApiError(422, "Raw words", code), { errorReason: reason(code) });
+    expect(errorMessage(thrown("A_LATER_CODE"))).toBe("The server refused this.\n\nThe server’s message:\nRaw words");
+    expect(errorMessage(thrown("CALL_NOT_SENT"))).toBe(`${REFUSAL_COPY.en.callNotSent}\n\nThe server’s message:\nRaw words`);
   });
 
   it("a 422 with a code does not send the person to their own input", () => {

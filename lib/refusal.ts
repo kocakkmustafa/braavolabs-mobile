@@ -120,18 +120,27 @@ export function saidStepNote(step: { reasoning?: string | null; error?: string |
 
 type Failure = { status?: unknown; code?: unknown; errorReason?: unknown; message?: unknown };
 
-/** Why a request was refused, when its answer says so; null for every other failure. A newer code comes with the server's text. */
-export function knownRefusal(error: unknown): string | null {
+/** Why a request was refused, when its answer says so; null for every other failure. */
+function refusalOf(error: unknown): Said | null {
   const { status, code, errorReason, message } = (error && typeof error === "object" ? error : {}) as Failure;
   if (typeof status !== "number" || status === 0 || status === 401) return null;
+  // Behind a 5xx the text only says "Internal server error".
+  const text = status < 500 && typeof message === "string" && message ? message : null;
   const given = readReason(errorReason);
-  // The code of the answer is wider than the reason: every stop has SCOPE_STOPPED, also a lock or a stop that could not be read.
+  // The code of the answer is wider than the reason: an older server says SCOPE_STOPPED of every stop, also of a lock, of support or of a stop that could not be read.
+  if (!given && code === "SCOPE_STOPPED") return { said: say("refused"), detail: text };
   const reason = given ?? (typeof code === "string" ? { code, params: {} } : null);
   const sentence = reason && refusalSentence(reason);
-  if (sentence) return sentence;
-  if (code === "SEAT_REQUIRED") return say("seat");
-  // Behind a 5xx the text only says "Internal server error".
-  return given && status < 500 && typeof message === "string" && message ? withServerText(say("refused"), message) : null;
+  if (sentence) return { said: sentence, detail: sentenceOf(reason)?.detail ? text : null };
+  if (code === "SEAT_REQUIRED") return { said: say("seat"), detail: null };
+  // A newer code comes with the server's text.
+  return given && text ? { said: say("refused"), detail: text } : null;
+}
+
+/** The same as one text. */
+export function knownRefusal(error: unknown): string | null {
+  const refusal = refusalOf(error);
+  return refusal && withServerText(refusal.said, refusal.detail);
 }
 
 /** The words for a refused request: 402, 403 and 409 are an answer of the server, not a fault of it. */
@@ -139,11 +148,8 @@ export const requestRefusal = (error: { status: number } & Failure): string | nu
   knownRefusal(error) ?? ([402, 403, 409].includes(error.status) ? say("refused") : null);
 
 /** The same for a place that can show the server's text small below. */
-export function saidRequest(error: { status: number; message: string } & Failure): Said {
-  const given = readReason(error.errorReason);
-  const known = !given || refusalSentence(given) ? knownRefusal(error) : null;
-  return known ? { said: known, detail: given && sentenceOf(given)?.detail ? error.message : null } : { said: say("refused"), detail: error.message };
-}
+export const saidRequest = (error: { status: number; message: string } & Failure): Said =>
+  refusalOf(error) ?? { said: say("refused"), detail: error.message };
 
 /** For an alert, which has one text: the sentence, then what the server wrote. */
 export const withServerText = (sentence: string, text: string | null | undefined): string =>

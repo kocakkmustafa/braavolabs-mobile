@@ -43,7 +43,7 @@ vi.mock("./offlineFallback", () => ({ withOfflineFallback: async (fn: any) => ({
 
 import RisksScreen from "../app/risks/index";
 import RunScreen from "../app/runs/[id]";
-import { setLocale } from "./i18n";
+import { setLocale, t } from "./i18n";
 import { REFUSAL_COPY } from "./refusalCopy";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
@@ -62,7 +62,7 @@ beforeEach(async () => {
   risks = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
-    return path.startsWith("/runs/run-1") ? reply(run) : path.startsWith("/dashboard/risk-events") ? reply(risks) : reply({ error: "Not found" }, 404);
+    return path.includes("/explain") ? reply({ error: "Provider spend blocked: the run waits", errorReason: { code: "RUN_WAITS", params: {} } }, 422) : path.startsWith("/runs/run-1") ? reply(run) : path.startsWith("/dashboard/risk-events") ? reply(risks) : reply({ error: "Not found" }, 404);
   }));
 });
 afterEach(() => { screen?.unmount(); setLocale("en", { persist: false }); vi.unstubAllGlobals(); });
@@ -79,6 +79,14 @@ describe("the run screen", () => {
     const said = small.replace("{limitUsd}", "$0.50").replace("{callUsd}", "$0.70").replace("{leftUsd}", "$0.30").replace("{neededUsd}", "$0.900001");
     expect(shown.filter(text => text === said)).toHaveLength(2);
     expect(shown.join("\n")).not.toContain("Provider spend blocked");
+  });
+
+  it("an explanation refused with a code from later: the server's text, not a fault in the person's input", async () => {
+    run = { ...run, error: "boom" };
+    await open(RunScreen);
+    screen.press(t("runExplain.button"));
+    await screen.settle();
+    expect(screen.texts().join("\n")).toContain("The server refused this.\n\nThe server’s message:\nProvider spend blocked: the run waits");
   });
 
   it("an open call says that it may have been charged, with the server's text below", async () => {
