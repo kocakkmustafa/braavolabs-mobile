@@ -189,8 +189,6 @@ export function dropUnansweredCommands(): void { unanswered = null; }
 
 /** A steer that may have arrived although nobody answered it, and whose words still stand in the field. */
 export type HeldSteer = Extract<TrackedCommand, { type: "steer" }>;
-/** How long the daemon chat takes the same words for its last unanswered message sent again. */
-export const STEER_RETRY_WINDOW_MS = 60_000;
 
 /**
  * Whether the field was emptied (or typed over from the first letter) since it held these words. What is typed after that
