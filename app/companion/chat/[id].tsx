@@ -263,7 +263,7 @@ function DaemonChatScreen() {
   const revision = useRef(0);
   const closed = useRef(false);
   const gone = useRef(false); // refused for this account: the thread left the screen
-  const refused = useRef<string | null>(null); // words the chat itself refused: only the thread still says them
+  const refused = useRef<string | null>(null); // the message the chat itself refused: only the thread still says its words
   const [denied, setDenied] = useState(false);
   const retire = useCallback(() => {
     revision.current++;
@@ -380,7 +380,8 @@ function DaemonChatScreen() {
         closed.current = true;
         gone.current = true;
         setDenied(true);
-        if (refused.current) nameLost(t("common.linkFailed"), refused.current);
+        const lost = getSent(sessionId).find(e => e.id === refused.current && !e.receipt)?.text;
+        if (lost && lost !== typed.current.trim()) nameLost(t("common.linkFailed"), lost);
         refused.current = null;
         if (typed.current.trim()) nameLost(t("common.linkFailed"), typed.current.trim());
         typed.current = "";
@@ -526,7 +527,7 @@ function DaemonChatScreen() {
       setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
       if (unconfirmed) unanswered();
       // The next read may be refused too and take the thread away.
-      else if (!gone.current && e instanceof ApiError && [401, 403, 404].includes(e.status)) refused.current = parsed.wire;
+      else if (!gone.current && e instanceof ApiError && [401, 403, 404].includes(e.status)) refused.current = entry.id;
       const why = unconfirmed ? t("companion.commandUnknown") : errorMessage(e, t("relayChat.sendFailed"));
       goneToo(why);
       if (!canAct() || before !== stops.current) return;

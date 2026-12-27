@@ -3306,6 +3306,22 @@ describe("MOB-07 Stop after /run", () => {
       }
     });
 
+    it.each(["taken up again", "answered"])("a refused message that was %s is not named as lost beside it", async then => {
+      const f = withReceipts([]);
+      f.read.mockResolvedValueOnce(page(3));
+      await f.load();
+      f.post.mockRejectedValueOnce(new ApiError(403, "no"));
+      await sendWords(f, "refused words");
+      if (then === "answered") {
+        f.read.mockResolvedValueOnce(page(4, f.told(4, f.idOf(0), "written")));
+        await f.load();
+      } else f.rerender().find(n => n.props.onRetry)!.props.onRetry("refused words");
+      f.rerender();
+      f.read.mockRejectedValueOnce(new ApiError(403, "private"));
+      await f.load();
+      expect(f.alert).toHaveBeenCalledTimes(then === "answered" ? 0 : 1);
+    });
+
     it.each([[0, "companion.commandUnknown"], [403, null]] as const)("a message on its way when the chat is refused is named once when it fails too (%i)", async (status, why) => {
       const f = withReceipts([]);
       f.read.mockResolvedValueOnce(page(3)).mockRejectedValueOnce(new ApiError(403, "private"));
