@@ -184,6 +184,7 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
     "expo-notifications": { setBadgeCountAsync: vi.fn().mockResolvedValue(undefined) },
     "../components/FindingBanner": { FindingBanner: "FindingBanner" },
     "../components/PhoneInstallation": {},
+    "../lib/installAlertQueue": {},
     "../components/ClosedAccountNotice": { ClosedAccountNotice: "ClosedAccountNotice" },
     "../components/HomeWidget": { HomeWidgetSync: "HomeWidgetSync" },
   };
