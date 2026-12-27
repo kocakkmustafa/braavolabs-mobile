@@ -8,6 +8,7 @@ import { useLocale, useT } from "../lib/i18n";
 import { leaveSignIn, useSecondStep } from "../lib/secondStep";
 import { useTheme } from "../lib/useTheme";
 import { SecondStep } from "./SecondStep";
+import { StatusBarCover } from "./StatusBarCover";
 
 /** Why the sign-in screen is here although nobody signed out. Goes with the next sign-in that begins. */
 function SessionEndedNotice() {
@@ -55,6 +56,8 @@ export function SignInFrame({ children }: { children: ReactNode }) {
         <View style={{ flex: 1 }}>{children}</View>
       </View>
       {asked !== null && <View style={StyleSheet.absoluteFill}><SecondStep key={asked} id={asked} /></View>}
+      {/* These pages scroll as a whole. The notice above them has its own room and its own colour. */}
+      {(!ended || asked !== null) && <StatusBarCover />}
     </View>
   );
 }

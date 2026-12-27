@@ -4,6 +4,7 @@ import { Slot } from "expo-router";
 
 import { useAuthGuard } from "../../lib/useAuthGuard";
 import { DrawerHost } from "../../components/DrawerHost";
+import { StatusBarCover } from "../../components/StatusBarCover";
 
 /**
  * v2 shell (design "Mobile v2", comp 07): the tab bar is RETIRED —
@@ -25,6 +26,8 @@ export default function ShellLayout() {
   return (
     <DrawerHost>
       <Slot />
+      {/* For every tab whose header scrolls; under the menu button and the drawer. */}
+      <StatusBarCover />
     </DrawerHost>
   );
 }

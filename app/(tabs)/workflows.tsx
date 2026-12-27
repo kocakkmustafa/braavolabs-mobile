@@ -14,6 +14,7 @@ import { confirmRunCost, refusedCostText, useRunCostConsent } from "../../lib/us
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
 import { wordSize } from "../../lib/buttonRow";
+import { tileRow, type TileRow } from "../../lib/tileRow";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { compactNumber, currency, percent } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
@@ -329,6 +330,13 @@ function WorkflowsScreen() {
   const stale = (pipelineError && pipelines.length > 0) || (runError && runs.length > 0);
   const scheduledCount = !loaded || (pipelineError && !pipelines.length) ? "—" : pipelines.filter((p) => jobState(p) === "scheduled").length;
 
+  const figures = [
+    { value: compactNumber(stats.totalRuns), label: t("workflows.runs") },
+    { value: percent(stats.successRate), label: t("workflows.success"), accent: colors.statusCompleted },
+    { value: currency(stats.cost), label: t("workflows.spend") },
+  ];
+  const { columns, ...sizes } = tileRow(figures.map(f => ({ ...f, label: f.label.toUpperCase() })), 3, width - 36, 22, 9.5, fontScale);
+
   const top = (
     <Header
       expanded={largeText}
@@ -363,15 +371,9 @@ function WorkflowsScreen() {
             onAction={onRefresh}
           />
         )}
-        {/* ── 3-up KPI row ── */}
-        <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
-          <KpiTile value={compactNumber(stats.totalRuns)} label={t("workflows.runs")} />
-          <KpiTile
-            value={percent(stats.successRate)}
-            label={t("workflows.success")}
-            accent={colors.statusCompleted}
-          />
-          <KpiTile value={currency(stats.cost)} label={t("workflows.spend")} />
+        {/* ── 3-up KPI row; at large text two and one, or one below the other ── */}
+        <View key={`kpi-${columns}`} testID="kpi-row" style={{ flexDirection: "row", flexWrap: columns === 3 ? "nowrap" : "wrap", gap: 10, marginBottom: 14 }}>
+          {figures.map(figure => <KpiTile key={figure.label} {...figure} {...sizes} columns={columns} />)}
         </View>
 
         {/* ── Pipelines section ── */}
@@ -668,17 +670,20 @@ function KpiTile({
   value,
   label,
   accent,
+  columns,
+  valueSize,
+  labelSize,
 }: {
   value: string;
   label: string;
   accent?: string;
-}) {
+} & TileRow) {
   const { colors } = useTheme();
   return (
-    <GlassCard padding={14} style={{ flex: 1 }}>
+    <GlassCard padding={14} style={columns === 3 ? { flex: 1 } : { flexGrow: 1, flexBasis: columns === 2 ? "48%" : "100%" }}>
       <Text
         style={{
-          fontSize: 22,
+          fontSize: valueSize,
           color: accent ?? colors.textPrimary,
           fontFamily: "SpaceGrotesk_700Bold",
           fontWeight: "700",
@@ -690,7 +695,7 @@ function KpiTile({
       </Text>
       <Text
         style={{
-          fontSize: 9.5,
+          fontSize: labelSize,
           color: colors.textFaint,
           marginTop: 4,
           textTransform: "uppercase",

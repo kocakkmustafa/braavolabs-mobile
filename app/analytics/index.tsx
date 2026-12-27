@@ -1,7 +1,7 @@
 import { AnimatedView } from "../../components/NativeAnimated";
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Animated, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useReducedMotion } from "../../lib/useReducedMotion";
@@ -19,6 +19,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useT } from "../../lib/i18n";
 import { validSeries } from "../../lib/chartPresentation";
 import { durationMilliseconds } from "../../lib/duration";
+import { figureSize, tileRow, type TileRow } from "../../lib/tileRow";
 
 interface AgentPerf {
   agentId: string;
@@ -34,14 +35,14 @@ interface AgentPerf {
 // ---------------------------------------------------------------------------
 // KPI card — compact 2-col metric tile (runs / spend)
 // ---------------------------------------------------------------------------
-function KpiCard({ label, value }: { label: string; value: string }) {
+function KpiCard({ label, value, columns, valueSize, labelSize }: { label: string; value: string } & TileRow) {
   const { colors } = useTheme();
   return (
-    <GlassCard style={{ flex: 1, padding: 14 }}>
+    <GlassCard style={columns === 2 ? { flex: 1, padding: 14 } : { padding: 14 }}>
       <Text
         style={{
           fontFamily: "Inter_600SemiBold",
-          fontSize: 9.5,
+          fontSize: labelSize,
           letterSpacing: 0,
           textTransform: "uppercase",
           color: colors.textFaint,
@@ -54,7 +55,7 @@ function KpiCard({ label, value }: { label: string; value: string }) {
         style={{
           fontFamily: "SpaceGrotesk_700Bold",
           fontWeight: "600",
-          fontSize: 26,
+          fontSize: valueSize,
           color: colors.textPrimary,
           lineHeight: 26,
         }}
@@ -288,6 +289,13 @@ function AnalyticsBody({ scope }: { scope: string }) {
     .slice(0, 4);
   const maxRuns = topAgents[0]?.totalRuns ?? 1;
 
+  const { fontScale, width } = useWindowDimensions();
+  const figures = [
+    { label: t("workflows.runs"), value: compactNumber(totalRuns) },
+    { label: t("workflows.spend"), value: currency(totalSpend, 1) },
+  ];
+  const plan = tileRow(figures.map(f => ({ ...f, label: f.label.toUpperCase() })), 2, width - 32, 26, 9.5, fontScale);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
@@ -330,16 +338,17 @@ function AnalyticsBody({ scope }: { scope: string }) {
         }
       >
         {loadFailed && <Text accessibilityRole="alert" style={{ color: colors.danger, marginBottom: 12 }}>{t("common.serverError")}</Text>}
-        {/* ── 2-col KPI row ── */}
+        {/* ── 2-col KPI row; at large text one below the other ── */}
         <View
+          key={`kpi-${plan.columns}`}
+          testID="kpi-row"
           style={{
-            flexDirection: "row",
+            flexDirection: plan.columns === 2 ? "row" : "column",
             gap: 10,
             marginBottom: 14,
           }}
         >
-          <KpiCard label={t("workflows.runs")} value={compactNumber(totalRuns)} />
-          <KpiCard label={t("workflows.spend")} value={currency(totalSpend, 1)} />
+          {figures.map(figure => <KpiCard key={figure.label} {...figure} {...plan} />)}
         </View>
 
         {/* ── Spend trend card ── */}
@@ -371,7 +380,7 @@ function AnalyticsBody({ scope }: { scope: string }) {
             style={{
               fontFamily: "SpaceGrotesk_700Bold",
               fontWeight: "700",
-              fontSize: 30,
+              fontSize: figureSize(currency(totalSpend, 2), 30, width - 64, fontScale),
               color: colors.textPrimary,
               letterSpacing: 0,
               marginBottom: 10,

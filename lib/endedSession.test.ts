@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const disk = vi.hoisted(() => new Map<string, string>());
 vi.mock("react-native", () => ({
   View: "View", Text: "Text", StyleSheet: { absoluteFill: {} }, Platform: { OS: "ios" }, I18nManager: { allowRTL: () => {}, forceRTL: () => {} },
-  AccessibilityInfo: { announceForAccessibility: () => {} }, useColorScheme: () => "light",
+  AccessibilityInfo: { announceForAccessibility: () => {} }, useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
 vi.mock("expo-router", () => ({ usePathname: () => "/login" }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));

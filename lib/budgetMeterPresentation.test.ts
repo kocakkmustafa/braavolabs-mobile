@@ -5,10 +5,12 @@ import ts from "typescript";
 import {expect,it} from "vitest";
 import {currency} from "./format";
 import {getPalette} from "./palette";
+import {besideFigure,figureSize} from "./tileRow";
 const file="app/runs/[id].tsx",source=ts.createSourceFile(file,readFileSync(new URL(`../${file}`,import.meta.url),"utf8"),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 const functions=["fmtSpendUsd","BurnMeterCard"].map(name=>source.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name)!.getText(source));
 const code=ts.transpileModule(functions.join("\n"),{compilerOptions:{jsx:ts.JsxEmit.React,jsxFactory:"element"}}).outputText;
-const render=runInNewContext(code+"\nBurnMeterCard;",{currency,useTheme:()=>({colors:getPalette("light")}),View:"View",Text:"Text",GlassCard:"GlassCard",StatusDot:"StatusDot",element:(type:unknown,props:any,...children:any[])=>({type,props:props??{},children})});
+const size={width:390,fontScale:1};
+const render=runInNewContext(code+"\nBurnMeterCard;",{currency,besideFigure,figureSize,useWindowDimensions:()=>size,useTheme:()=>({colors:getPalette("light")}),View:"View",Text:"Text",GlassCard:"GlassCard",StatusDot:"StatusDot",element:(type:unknown,props:any,...children:any[])=>({type,props:props??{},children})});
 const nodes=(n:any):any[]=>Array.isArray(n)?n.flatMap(nodes):n?.children?[n,...n.children.flatMap(nodes)]:[];
 it.each([[NaN,10,null],[Infinity,10,null],[1,Infinity,null],[1,10,"10%"],[-1,10,"0%"],[30,10,"100%"],[0,10,"0%"]] as const)("actual budget meter cost=%s budget=%s emits bounded truthful geometry %s",(cost,budget,width)=>{
   const tree=render({costUsd:cost,budgetUsd:budget,live:false,t:(key:string)=>key}),all=nodes(tree);
@@ -16,4 +18,15 @@ it.each([[NaN,10,null],[Infinity,10,null],[1,Infinity,null],[1,10,"10%"],[-1,10,
   expect(fills.map(n=>n.props.style.width)).toEqual(width===null?[]:[width]);
   if(width===null)expect(all.some(n=>n.children.includes("cost.statusUnder"))).toBe(false);
   if(!Number.isFinite(cost))expect(all.some(n=>n.children.includes("—"))).toBe(true);
+});
+it.each([[1,true,20],[3.571,false,16]] as const)("at text size %s the budget stands beside the spend: %s",(fontScale,beside,atLeast)=>{
+  size.fontScale=fontScale;
+  const all=nodes(render({costUsd:1234.5,budgetUsd:2000,live:false,t:(key:string,v:any)=>v?`Budget: ${v.amount}`:key}));
+  const line=all.find(n=>n.props.testID==="spend-line");
+  expect(line.props.style.flexDirection).toBe(beside?"row":undefined);
+  expect(line.children.filter(Boolean).map((n:any)=>n.children.join(""))).toEqual(["$1,234.50","Budget: $2,000.00"]);
+  const fontSize=line.children[0].props.style.fontSize;
+  expect(fontSize).toBeGreaterThanOrEqual(atLeast);
+  expect(4.75*fontSize*fontScale).toBeLessThanOrEqual(328);
+  size.fontScale=1;
 });

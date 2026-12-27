@@ -22,7 +22,8 @@ import {
   type UserMe,
 } from "../../lib/api";
 import { radii } from "../../lib/theme";
-import { buttonRow } from "../../lib/buttonRow";
+import { buttonRow, wordSize } from "../../lib/buttonRow";
+import { figureSize } from "../../lib/tileRow";
 import { currency, smallCurrency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { timeAgo } from "../../lib/timeAgo";
@@ -92,6 +93,9 @@ function KpiTile({
   largeText = false,
 }: KpiTileProps) {
   const { colors } = useTheme();
+  const { fontScale, width } = useWindowDimensions();
+  const row = width - 32;
+  const room = (largeText ? row : (row - 10) / 2) - 28;
   return (
     <GlassCard
       padding={14}
@@ -118,7 +122,7 @@ function KpiTile({
             // clipped by it.
             flex: 1,
             fontFamily: "SpaceGrotesk_700Bold",
-            fontSize: 9.5,
+            fontSize: wordSize(label, 9.5, room - (dotStatus ? 13 : 0), fontScale),
             letterSpacing: 0,
             textAlign: Platform.OS === "web" ? undefined : "left",
             color: colors.textFaint,
@@ -138,7 +142,7 @@ function KpiTile({
         <Text
           style={{
             fontFamily: "SpaceGrotesk_700Bold",
-            fontSize: 26,
+            fontSize: figureSize(String(value), 26, room, fontScale),
             fontWeight: "600",
             lineHeight: 28,
             color: warn ? colors.warning : colors.textPrimary,
