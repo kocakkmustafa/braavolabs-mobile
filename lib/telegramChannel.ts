@@ -14,6 +14,8 @@ export function telegramChannelEnabled(): boolean {
 
 /** The server may hold the answer for 20 s while the job starts. */
 const CONFIRM_TIMEOUT_MS = 45_000;
+/** Says that this phone leaves the card when the question is still open. For a phone that does not, the server ends the question. */
+const KEEPS_QUESTION = { "X-Braavo-Keeps-Question": "1" };
 /** The plan may ask the account's own model, which gets 60 s there. */
 const PLAN_TIMEOUT_MS = 75_000;
 /** A signed decision must still reach the server in time. */
@@ -71,7 +73,7 @@ function classify(e: unknown): Error {
 }
 
 /** A request that also proves the live phone session. Never repeated by itself. */
-async function asPhone(path: string, body: object, expectedStatus: number, owner: AuthSessionSnapshot, phone: PhoneSession, timeoutMs?: number) {
+async function asPhone(path: string, body: object, expectedStatus: number, owner: AuthSessionSnapshot, phone: PhoneSession, timeoutMs?: number, more?: Record<string, string>) {
   const handle = phone.handle();
   const { token } = owner;
   if (!token || !handle || handle === token || phone.userId !== owner.userId || phone.tenantId !== owner.tenantId ||
@@ -80,7 +82,7 @@ async function asPhone(path: string, body: object, expectedStatus: number, owner
     return await apiFetch<unknown>("/telegram/v1" + path, {
       token, signal: phone.signal, method: "POST", body: JSON.stringify(body), timeoutMs,
       cache: "no-store", redirect: "error", expectedStatus, skipAuthRefresh: true,
-      headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store" },
+      headers: { "X-Braavo-Pairing-Handle": handle, "Cache-Control": "no-store", ...more },
     });
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 401) throw e;
@@ -211,11 +213,11 @@ export const telegram = {
     try {
       reply = await asPhone("/confirm", {
         updateId: job.updateId, companyId: job.companyId, messageDigest, planHash: plan.planHash, confirmed: true, ...(shown ? { shown } : {}),
-      }, 201, owner, phone, CONFIRM_TIMEOUT_MS);
+      }, 201, owner, phone, CONFIRM_TIMEOUT_MS, KEEPS_QUESTION);
     } catch (e) {
       // 404 also answers a request the HTTP stack sent a second time, so it does not say "not started".
       if (e instanceof ApiError && e.status === 404) throw new TelegramError("closed");
-      if (e instanceof ApiError && e.status === 422) throw new TelegramError(shown ? "kept" : "notStarted");
+      if (e instanceof ApiError && e.status === 422) throw new TelegramError(shown || e.code === "NOT_STARTED_OPEN" ? "kept" : "notStarted");
       // These come before anything is stored. Everything else may follow a started job.
       if (e instanceof TelegramError || e instanceof OfflineBlockedError || e instanceof SessionChangedError ||
           (e instanceof ApiError && [400, 401, 403, 426, 429].includes(e.status))) throw classify(e);

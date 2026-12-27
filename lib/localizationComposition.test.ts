@@ -188,6 +188,7 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
     "../components/PhoneInstallation": {},
     "../lib/installAlertQueue": {},
     "../components/ClosedAccountNotice": { ClosedAccountNotice: "ClosedAccountNotice" },
+    "../components/OpenMessageNotice": { OpenMessageNotice: "OpenMessageNotice" },
     "../components/HomeWidget": { HomeWidgetSync: "HomeWidgetSync" },
   };
   runInNewContext(compile("app/_layout.tsx"), {

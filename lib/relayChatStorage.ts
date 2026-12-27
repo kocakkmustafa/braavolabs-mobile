@@ -15,6 +15,7 @@
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { openMessage } from "./openMessage";
 import { capSentEntries, parseStoredSentEntries, serializeSentEntries, type LocalChatEntry } from "./relayChat";
 
 const SENT_PREFIX = "braavolabs.relayChat.sent.v1.";
@@ -109,6 +110,8 @@ export function subscribeSent(listener: (sessionId: string) => void): () => void
 }
 
 function emit(sessionId: string) {
+  // A message whose request has not settled. With receipts only (RELAY_RECEIPTS); without them nothing is marked `sending`.
+  openMessage.set("thread", [...sentCache.values()].some(entries => entries.some(e => e.sending)));
   for (const l of listeners) l(sessionId);
 }
 

@@ -1127,6 +1127,7 @@ const messages: Record<string, string> = {
   "companion.receipt.waiting": "Inviato. Il computer non ha ancora risposto.",
   "companion.receipt.duplicate": "Già inviato in precedenza, non una seconda volta. Il computer non ha ancora risposto.",
   "companion.receipt.no_answer": "Nessuna risposta dal computer. Potrebbe essere offline, oppure la sua versione di braavo potrebbe essere troppo vecchia per rispondere. Controlla la sessione sul computer.",
+  "companion.leftOpen": "Un messaggio al tuo computer non aveva ancora risposta quando l'app è stata chiusa. Controlla la sessione sul computer prima di inviarlo di nuovo.",
   "companion.receipt.written": "Consegnato al programma sul computer. L'esecuzione non è confermata.",
   "companion.receipt.signalled": "Arresto inviato. La conclusione non è confermata.",
   "companion.receipt.refused_stale_turn": "Non consegnato: il turno a cui era destinato è già finito. Controlla l'attività recente e invialo di nuovo se lo vuoi ancora.",

@@ -34,6 +34,7 @@ import {
   RELAY_RECEIPTS,
   RELAY_RECEIPT_EVENTS,
   relaySignals,
+  steersChanged,
   stopsOnTheWay,
   trackedCommand,
   typedAnew,
@@ -593,6 +594,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     quiet.current = null;
     turn.current = null;
     awaiting.current.clear();
+    steersChanged();
     heldSteer.current = null;
     endSteerWait();
     stopPolls.current = 0;
@@ -604,6 +606,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     const { command } = silent;
     if (command.type !== "steer") return;
     silent.polls = 0;
+    silent.told = true;
     if (quiet.current?.commandId === command.commandId) quiet.current = null;
     if (silent.readable && !over.current) {
       // The next key, or what is said about something newer, would take the notice away: then it is said beside it.
@@ -684,9 +687,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       // In a sealed session only the computer's sealed receipts count; a readable one could only be the server's word.
       if (sendsReceipts(session) && !(SEALED_COMPANION && session?.sealed)) relaySignals(result.events).forEach(onSignal);
       if (stopPolls.current === 0 && quiet.current && --quiet.current.polls <= 0) {
-        const silent = awaiting.current.has(quiet.current.commandId);
+        const silent = awaiting.current.get(quiet.current.commandId);
         quiet.current = null;
         if (silent) {
+          silent.told = true;
           setReceiptTone("danger");
           setSteerMsg(t("companion.receipt.no_answer"));
           announceCommand(t("companion.receipt.no_answer"));
@@ -751,6 +755,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       throw e;
     } finally {
       pollInFlight.current = false;
+      steersChanged();
     }
   }, [token, sessionId, metadata, retireSession]);
 
@@ -865,6 +870,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     // Listed before sending: the receipt may be polled before the answer arrives.
     const sent: UnansweredCommand | null = tracked && { command: tracked, order, answered: false, draft };
     if (sent) awaiting.current.set(sent.command.commandId, sent);
+    steersChanged();
     if (command.type === "steer") {
       heldSteer.current = null;
       shownOrder.current = order;
@@ -951,6 +957,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         const status = e instanceof ApiError ? e.status : 0;
         if ((status !== 0 && status < 500) || (stopping && !posted)) notSent();
         else if (tracked.type === "steer" && !onItsWay.anew && order > stoppedOrder.current) heldSteer.current = tracked;
+        // It never left the phone: nothing is open.
+        if (sent && !posted && !sealed && !(e instanceof ApiError)) sent.told = true;
       }
       // Held back by a Stop: nothing was lost, the words and the question are still there.
       const notify = canSend() && !heldByStop;
@@ -967,8 +975,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       // The field was used for something else meanwhile, or the screen was left: the words are named, or they are gone without a word.
       // A refusal that retires the session below takes the field with it, so there the words are named too.
       const fieldGoes = [401, 403, 404].includes(failure ?? 0) && (notify || (valid() && failure !== 401)) && !(failure === 404 && order < stoppedOrder.current);
-      if (command.type === "steer" && isAuthSessionCurrent(owner) && (fieldGoes || (!notify && (!current() || latest.current.text.trim() !== command.message))))
+      if (command.type === "steer" && isAuthSessionCurrent(owner) && (fieldGoes || (!notify && (!current() || latest.current.text.trim() !== command.message)))) {
         nameLost(!(e instanceof ApiError) ? t("relayChat.sendFailed") : e.status === 0 ? t("companion.commandUnknown") : errorMessage(e), command.message);
+        if (sent) sent.told = true;
+      }
       // The Stop sent after it may have ended the session: that is no loss of access.
       if (!stopping && failure === 404 && order < stoppedOrder.current) return;
       // A vetoed refresh can surface the original 401. A real denial still
@@ -980,6 +990,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       if (command.type === "steer") {
         setReceiptTone(null);
         setSteerMsg(message);
+        if (sent) sent.told = true;
         quiet.current = null;
         announceCommand(message);
       } else Alert.alert(t("common.error"), message);
@@ -990,6 +1001,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       if (valid()) tellLeft(); // the last page may have been read while this was on its way
       if (sending.current === onItsWay) sending.current = null;
       if (valid() && command.type === "steer") setSteerBusy(false);
+      steersChanged();
     }
   };
 
