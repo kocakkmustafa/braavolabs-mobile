@@ -269,6 +269,10 @@ describe("iOS startup revalidation against the real session and REST client", ()
     const run = start("ios");
     await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledOnce());
     const signal = fetchSpy.mock.calls[0][1].signal;
+    // The purchase asks the store and the server whether this workspace already pays.
+    native.getAvailablePurchases.mockResolvedValue([]);
+    fetchSpy.mockImplementation(async (url: string) => ({ ok: true, status: 200, json: async () =>
+      url.endsWith("/billing/subscription") ? { plan: "MANUAL_REVIEW", subscription: null } : { effectiveTier: null } }));
     explicitPurchases++;
     const buying = iap.purchasePackage("A", "ios", pkg).catch(e => e);
     expect(signal.aborted).toBe(true);
@@ -279,7 +283,7 @@ describe("iOS startup revalidation against the real session and REST client", ()
     native.purchaseErrorListener.mock.calls[0][0]({ productId, code: "user-cancelled", message: "cancelled" });
     dispatch.resolve();
     expect(await buying).toBeInstanceOf(Error);
-    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url).endsWith("/restore-owned"))).toHaveLength(1);
   });
 
   it("cancels account A on switch, allows B immediately and never releases B via A's cleanup", async () => {

@@ -15,7 +15,7 @@ import { useAppearanceStore } from "../lib/appearanceStore";
 import { usePushNotifications } from "../lib/usePushNotifications";
 import { initObservability, captureException } from "../lib/observability";
 import { ensureIapReady } from "../lib/iap";
-import { silentRestoreAtStartup } from "../lib/silentRestore";
+import { silentRestoreAtStartup, takeUpPurchaseAtStartup } from "../lib/silentRestore";
 import { cleanInterruptedExports } from "../lib/personalExport";
 import { api } from "../lib/api";
 import { createTimeZoneSync } from "../lib/phoneTimeZone";
@@ -90,9 +90,9 @@ export default function RootLayout() {
   // The listeners only handle the purchase the user just started on the
   // Plans screen (an orphan store event is skipped, lib/iap.ts). They do
   // NOT finish interrupted purchases, Ask-to-Buy approvals or renewals:
-  // interrupted/approved purchases wait in the store queue until the user
-  // taps Restore on the Plans screen; renewals are applied by the server's
-  // store notifications, not by this client.
+  // interrupted/approved purchases wait in the store queue and are taken up
+  // below at the next start, or by Restore; renewals are applied by the
+  // server's store notifications, not by this client.
   // Native stores only — must never crash app boot.
   useEffect(() => {
     const os = Platform.OS;
@@ -106,9 +106,10 @@ export default function RootLayout() {
     }
   }, []);
 
-  // Separate from manual Restore. Only known Apple chains may be rechecked.
+  // Separate from manual Restore. First what this person began here and paid
+  // for; after it only known Apple chains may be rechecked.
   useEffect(() => {
-    if (authHydrated && userId && tenantId) void silentRestoreAtStartup(Platform.OS);
+    if (authHydrated && userId && tenantId) void takeUpPurchaseAtStartup(Platform.OS).then(() => silentRestoreAtStartup(Platform.OS));
   }, [authHydrated, generation, userId, tenantId]);
 
   // Clear the app-icon badge whenever the app comes to the foreground —
