@@ -84,9 +84,24 @@ describe("a purchase the store has not been paid for", () => {
     expect(server.verifyIap).not.toHaveBeenCalled();
   });
 
-  it("Ask to Buy on the iPhone: waits, and closing a second sheet does not forget it", async () => {
-    expect(await buy("ios", () => failed({ code: "deferred-payment", productId: PRODUCT }))).toMatchObject({ sale: { kind: "pending" } });
-    expect(await buy("ios", () => failed({ code: "user-cancelled", productId: PRODUCT }))).toMatchObject({ code: "user-cancelled" });
+  it("Ask to Buy on the iPhone: waits a day for everybody on this phone, and closing a later sheet does not forget it", async () => {
+    const ask = () => buy("ios", () => failed({ code: "deferred-payment", productId: PRODUCT }));
+    expect(await ask()).toMatchObject({ sale: { kind: "pending", asked: true } });
+    const here = (owner?: typeof ANNA) => iap.planSaleHere("token", "ios", owner);
+    await start();
+    // The App Store lists nothing of it.
+    for (const [owner, sale] of [[ANNA, { kind: "pending", asked: true }], [BEN, { kind: "other-owner", waiting: true }], [undefined, { kind: "other-owner", waiting: true }]] as const) {
+      expect(await here(owner)).toEqual(sale);
+      expect(await iap.purchasePackage("token", "ios", { identifier: PRODUCT, productId: PRODUCT, priceLabel: "1", period: "monthly", tier: "INDIVIDUAL" }, undefined, owner)
+        .catch(error => error)).toMatchObject({ sale });
+    }
+    expect(store.requestPurchase).toHaveBeenCalledOnce();
+    // Nobody answered for a day: the request is over and the plan is for sale again.
+    vi.useFakeTimers({ now: Date.now() + 25 * 3_600_000, toFake: ["Date"] });
+    try {
+      expect(await here(ANNA)).toEqual({ kind: "open" });
+      expect(await buy("ios", () => failed({ code: "user-cancelled", productId: PRODUCT }))).toMatchObject({ code: "user-cancelled" });
+    } finally { vi.useRealTimers(); }
     await start();
     store.getAvailablePurchases.mockResolvedValue([bought("ios", "purchased")]);
     await takeUp("ios");
@@ -154,4 +169,162 @@ it("a sheet closed without buying, a refusal before it and a finished purchase l
 it("a full disk does not stop the sale", async () => {
   const set = vi.spyOn(disk, "set").mockImplementation(() => { throw new Error("full"); });
   try { expect(await buy("ios", () => updated(bought("ios", "purchased")))).toMatchObject({ receiptTier: "INDIVIDUAL" }); } finally { set.mockRestore(); }
+});
+
+describe("two people on one phone, one store account", () => {
+  const paidNow = (platform: "ios" | "android", more: object = {}) => ({ ...bought(platform, "purchased"), transactionDate: Date.now(), ...more });
+  const askThenApproved = async (platform: "ios" | "android" = "ios") => {
+    await buy(platform, () => platform === "ios" ? failed({ code: "deferred-payment", productId: PRODUCT }) : updated(bought("android", "pending")));
+    await start();
+    store.requestPurchase.mockClear();
+    store.getAvailablePurchases.mockResolvedValue([paidNow(platform)]);
+  };
+
+  it.each(["ios", "android"] as const)("what Anna began and is paid later goes to nobody else, %s", async platform => {
+    await askThenApproved(platform);
+    // Inside the day of an Ask to Buy request only the note speaks: it cannot know yet that it was approved.
+    expect(await iap.planSaleHere("token", platform, BEN)).toEqual({ kind: "other-owner", ...(platform === "ios" ? { waiting: true } : {}) });
+    expect(await buy(platform, () => undefined, BEN)).toMatchObject({ sale: { kind: "other-owner" } });
+    expect(await iap.restorePurchases("token", platform, undefined, BEN)).toMatchObject({ otherOwner: true, effectiveTier: null, attentionRequired: false });
+    // The same person in another workspace is somebody else too.
+    expect(await iap.restorePurchases("token", platform, undefined, { ...ANNA, tenantId: BEN.tenantId })).toMatchObject({ otherOwner: true });
+    expect(store.requestPurchase).not.toHaveBeenCalled();
+    expect(server.verifyIap).not.toHaveBeenCalled();
+    expect(store.finishTransaction).not.toHaveBeenCalled();
+    // Back at Anna it is taken up.
+    expect(await takeUp(platform)).toBe(true);
+    expect(server.verifyIap).toHaveBeenCalledOnce();
+  });
+
+  it("Anna's own Restore links it, and afterwards the server decides for everybody", async () => {
+    await askThenApproved();
+    expect(await iap.restorePurchases("token", "ios", undefined, ANNA)).not.toHaveProperty("otherOwner");
+    expect(server.verifyIap).toHaveBeenCalledOnce();
+    await takeUp("ios");
+    server.verifyIap.mockReset().mockRejectedValue(status(409));
+    expect(await buy("ios", () => undefined, BEN)).toMatchObject({ sale: { kind: "other-account" } });
+    expect(server.verifyIap).toHaveBeenCalledOnce();
+  });
+
+  it("an old chain that goes on with Anna's purchase is hers; a purchase nobody began here is asked at the server", async () => {
+    await askThenApproved();
+    store.getAvailablePurchases.mockResolvedValue([paidNow("ios", { originalTransactionDateIOS: 1 })]);
+    expect(await iap.restorePurchases("token", "ios", undefined, BEN)).toMatchObject({ otherOwner: true });
+    store.getAvailablePurchases.mockResolvedValue([bought("ios", "purchased")]);
+    expect(await iap.restorePurchases("token", "ios", undefined, BEN)).not.toHaveProperty("otherOwner");
+    // Without a date nothing proves that it is not hers.
+    store.getAvailablePurchases.mockResolvedValue([paidNow("ios", { transactionDate: undefined })]);
+    expect(await iap.restorePurchases("token", "ios", undefined, BEN)).toMatchObject({ otherOwner: true });
+  });
+
+  it("Ben's own later purchase is his, though Anna once left a sheet open", async () => {
+    vi.useFakeTimers({ now: Date.now() - 3 * 86_400_000, toFake: ["Date"] });
+    try {
+      void buy("ios", () => undefined);
+      await vi.waitFor(() => expect(store.requestPurchase).toHaveBeenCalled());
+    } finally { vi.useRealTimers(); }
+    await start();
+    expect(await buy("ios", () => updated(paidNow("ios")), BEN)).toMatchObject({ receiptTier: "INDIVIDUAL" });
+    store.getAvailablePurchases.mockResolvedValue([paidNow("ios")]);
+    expect(await iap.restorePurchases("token", "ios", undefined, BEN)).not.toHaveProperty("otherOwner");
+    // It is linked, so the server answers Anna's look, once.
+    server.verifyIap.mockReset().mockRejectedValue(status(409));
+    store.finishTransaction.mockClear();
+    expect(await takeUp("ios")).toBe(true);
+    expect(await takeUp("ios")).toBe(false);
+    expect(server.verifyIap).toHaveBeenCalledOnce();
+    expect(store.finishTransaction).not.toHaveBeenCalled();
+  });
+
+  it("a purchase the store still waits for is told as waiting, not as somebody's plan", async () => {
+    await askThenApproved("android");
+    store.getAvailablePurchases.mockResolvedValue([{ ...paidNow("android"), purchaseState: "pending" }]);
+    expect(await iap.planSaleHere("token", "android", BEN)).toEqual({ kind: "other-owner", waiting: true });
+    expect(await buy("android", () => undefined, BEN)).toMatchObject({ sale: { kind: "other-owner", waiting: true } });
+  });
+
+  it("Ben's older subscription that goes on stays his, though Anna left a sheet open before he bought", async () => {
+    const day = 86_400_000;
+    const at = async (daysAgo: number, act: () => Promise<unknown>) => {
+      vi.useFakeTimers({ now: Date.now() - daysAgo * day, toFake: ["Date"] });
+      try { await act(); } finally { vi.useRealTimers(); }
+      await start();
+    };
+    const chain = (more: object = {}) => paidNow("ios", { originalTransactionDateIOS: Date.now() - 90 * day, ...more });
+    await at(3, async () => {
+      void buy("ios", () => undefined);
+      await vi.waitFor(() => expect(store.requestPurchase).toHaveBeenCalled());
+    });
+    await at(2, () => buy("ios", () => updated(chain()), BEN));
+    store.getAvailablePurchases.mockResolvedValue([chain()]);
+    expect(await iap.restorePurchases("token", "ios", undefined, BEN)).not.toHaveProperty("otherOwner");
+    // A new sheet he closes again takes nothing from him: neither while it is open nor afterwards.
+    store.getAvailablePurchases.mockResolvedValue([]);
+    expect(await buy("ios", () => failed({ code: "user-cancelled", productId: PRODUCT }), BEN)).toMatchObject({ code: "user-cancelled" });
+    store.getAvailablePurchases.mockResolvedValue([chain({ transactionDate: Date.now() - day })]);
+    await vi.waitFor(async () => expect(await iap.restorePurchases("token", "ios", undefined, BEN)).not.toHaveProperty("otherOwner"));
+  });
+
+  it.each(["purchase-error", "item-unavailable"])("a phone whose clock is wrong: Ben has what he just paid, after Anna's try ended with %s", async code => {
+    vi.useFakeTimers({ now: Date.now() - 3 * 86_400_000, toFake: ["Date"] });
+    try { await buy("ios", () => failed({ code, productId: PRODUCT })); } finally { vi.useRealTimers(); }
+    await start();
+    // The store's clock is two hours behind this phone.
+    expect(await buy("ios", () => updated(paidNow("ios", { transactionDate: Date.now() - 7_200_000 })), BEN)).toMatchObject({ receiptTier: "INDIVIDUAL" });
+    expect(server.verifyIap).toHaveBeenCalledOnce();
+    // Only a try that may have been paid still counts as Anna's.
+    store.getAvailablePurchases.mockResolvedValue([paidNow("ios", { transactionDate: Date.now() - 86_400_000 })]);
+    expect(Boolean((await iap.restorePurchases("token", "ios", undefined, { tenantId: "t-c", userId: "c" })).otherOwner)).toBe(code === "purchase-error");
+  });
+
+  it("an Ask to Buy request is noted although its beginning could not be written", async () => {
+    await buy("ios", () => { disk.clear(); failed({ code: "deferred-payment", productId: PRODUCT }); });
+    await start();
+    expect(await iap.planSaleHere("token", "ios", ANNA)).toEqual({ kind: "pending", asked: true });
+  });
+
+  it("a plan that is there is not asked about again because the store was slow to hear it", async () => {
+    await askThenApproved();
+    store.finishTransaction.mockRejectedValue(new Error("store"));
+    expect(await takeUp("ios")).toBe(true);
+    expect(await takeUp("ios")).toBe(false);
+    expect(server.verifyIap).toHaveBeenCalledOnce();
+  });
+
+  it("the store reports Anna's old purchase while Ben's sheet is open: it is not his", async () => {
+    vi.useFakeTimers({ now: Date.now() - 3 * 86_400_000, toFake: ["Date"] });
+    let old: object;
+    try {
+      void buy("ios", () => undefined);
+      await vi.waitFor(() => expect(store.requestPurchase).toHaveBeenCalled());
+      old = paidNow("ios");
+    } finally { vi.useRealTimers(); }
+    await start();
+    expect(await buy("ios", () => updated(old), BEN)).toMatchObject({ sale: { kind: "other-owner" } });
+    expect(server.verifyIap).not.toHaveBeenCalled();
+    expect(store.finishTransaction).not.toHaveBeenCalled();
+  });
+});
+
+it.each([
+  ["APPLE_SEAT_NOT_A_PURCHASE", "given-seat"], ["GOOGLE_PURCHASE_REPLACED", "replaced"], ["IAP_NOT_ELIGIBLE", "support"],
+  ["IAP_OTHER_ACCOUNT", "other-account"], [undefined, "other-account"],
+])("a refusal of the server names its reason: %s", async (code, kind) => {
+  store.getAvailablePurchases.mockResolvedValue([bought("ios", "purchased")]);
+  server.verifyIap.mockRejectedValue(Object.assign(status(409), { code }));
+  expect(await buy("ios", () => undefined)).toMatchObject({ sale: { kind } });
+  expect(store.requestPurchase).not.toHaveBeenCalled();
+  const restored = await iap.restorePurchases("token", "ios", undefined, ANNA);
+  expect(restored).toMatchObject(kind === "given-seat" ? { givenSeat: true, attentionRequired: false } : { attentionRequired: true });
+});
+
+it("the screen shows what the store still waits for, and a silent store is no answer", async () => {
+  const here = () => iap.planSaleHere("token", "android", ANNA);
+  expect(await here()).toEqual({ kind: "open" });
+  store.getAvailablePurchases.mockResolvedValue([bought("android", "pending")]);
+  expect(await here()).toEqual({ kind: "pending" });
+  store.getAvailablePurchases.mockRejectedValue(new Error("busy"));
+  expect(await here()).toEqual({ kind: "open" });
+  server.getIapEntitlement.mockResolvedValue({ effectiveTier: "TEAM", provider: "stripe" });
+  expect(await here()).toMatchObject({ kind: "paid", place: "web" });
 });
