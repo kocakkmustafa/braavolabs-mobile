@@ -43,7 +43,6 @@ vi.mock("../components/Icon", () => ({ Icon: () => null }));
 import ApprovalsScreen from "../app/(tabs)/approvals";
 import CompaniesScreen from "../app/(tabs)/companies";
 import DashboardScreen from "../app/(tabs)/index";
-import MoreScreen from "../app/(tabs)/more";
 import WorkflowsScreen from "../app/(tabs)/workflows";
 import { buttonsBelow, labelScale } from "./buttonRow";
 import { externalCopy } from "./externalAutomationCopy";
@@ -51,7 +50,7 @@ import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
 import { mountScreen, type Drawn } from "./screenMount";
 import { useAppStore } from "./store";
 
-const SCREENS = { Approvals: ApprovalsScreen, Companies: CompaniesScreen, Workflows: WorkflowsScreen, More: MoreScreen, home: DashboardScreen };
+const SCREENS = { Approvals: ApprovalsScreen, Companies: CompaniesScreen, Workflows: WorkflowsScreen, home: DashboardScreen };
 const LARGEST = 3.571; // iPhone, accessibility-extra-extra-extra-large
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
 const spend = { id: "ap-1", runId: "run-1", type: "SPEND", status: "PENDING", description: "Send the newsletter", amountUsd: null, createdAt: "2026-01-01T00:00:00Z", metadata: {},
@@ -91,7 +90,7 @@ beforeEach(async () => {
 afterEach(() => { screen?.unmount(); setLocale("en", { persist: false }); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("the header of a tab", () => {
-  const TABS = [["Approvals", "tab.approvals"], ["Companies", "nav.companiesTitle"], ["Workflows", "nav.workflowsTitle"], ["More", "nav.more"]] as const;
+  const TABS = [["Approvals", "tab.approvals"], ["Companies", "nav.companiesTitle"], ["Workflows", "nav.workflowsTitle"]] as const;
   const SIZES = [[1, false], [1.353, false], [2, true], [LARGEST, true]] as const;
 
   it.each(TABS.flatMap(tab => SIZES.map(at => [...tab, ...at] as const)))("%s (%s) at text size %s: scrolls with the list: %s", async (name, title, fontScale, scrolls) => {

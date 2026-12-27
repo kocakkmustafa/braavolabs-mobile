@@ -1,12 +1,11 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api } from "../../lib/api";
 import { radii } from "../../lib/theme";
-import { wordScale } from "../../lib/buttonRow";
 import { MeshBackground } from "../../components/MeshBackground";
 import { Header } from "../../components/Header";
 import { Icon } from "../../components/Icon";
@@ -172,9 +171,6 @@ function WorkflowRow({ icon, tone, title, subtitle, badge, isLast, onPress }: Wo
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function MoreScreen() {
-  const { fontScale, width } = useWindowDimensions();
-  // Large text: the header scrolls with the list, as on the home screen.
-  const largeText = fontScale >= 1.5;
   const { colors } = useTheme();
   const t = useT();
   const router = useRouter();
@@ -215,50 +211,43 @@ export default function MoreScreen() {
   // Avatar initials
   const av = user ? initials(user.name, user.email) : "··";
 
-  const top = (
-    <Header
-      expanded={largeText}
-      titleScale={wordScale(t("nav.more"), 26, width - 40, fontScale)}
-      title={t("nav.more")}
-      subtitle={user?.email ?? undefined}
-      trailing={
-        <View
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: radii.pill,
-            backgroundColor: colors.selected,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Text
-            style={{
-              fontFamily: "Inter_600SemiBold",
-              fontSize: 12,
-              fontWeight: "600",
-              color: colors.textPrimary,
-            }}
-          >
-            {av}
-          </Text>
-        </View>
-      }
-    />
-  );
-
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
 
       {/* header: title left, avatar right */}
-      {!largeText && top}
+      <Header
+        title={t("nav.more")}
+        subtitle={user?.email ?? undefined}
+        trailing={
+          <View
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: radii.pill,
+              backgroundColor: colors.selected,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: "Inter_600SemiBold",
+                fontSize: 12,
+                fontWeight: "600",
+                color: colors.textPrimary,
+              }}
+            >
+              {av}
+            </Text>
+          </View>
+        }
+      />
 
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 32 }}
         showsVerticalScrollIndicator={false}
       >
-        {largeText && <View style={{ marginHorizontal: -18 }}>{top}</View>}
         {counts.showBanner && (
           <View
             accessibilityRole="alert"
