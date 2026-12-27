@@ -45,7 +45,7 @@ let server: {
   unrecorded: boolean;
   purchases?: number;
   /** A plan below Team, or one bought elsewhere. */
-  paid: { effectiveTier: string | null; provider: string | null; hasManualReview?: boolean } | null;
+  paid: { effectiveTier: string | null; provider: string | null; hasManualReview?: boolean; manualReviewEnded?: boolean; paymentRetry?: string; storePlanPaused?: string } | null;
 };
 let requests: string[];
 let other: boolean, visit: boolean, busy: boolean[];
@@ -180,6 +180,8 @@ describe("What the card offers", () => {
     ["elsewhere", "Individual paid on the web", () => { server.paid = { effectiveTier: "INDIVIDUAL", provider: "stripe" }; }],
     ["elsewhere", "Individual paid by another Apple account", () => { server.paid = { effectiveTier: "INDIVIDUAL", provider: "apple" }; }],
     ["elsewhere", "an old plan that support has to place", () => { server.paid = { effectiveTier: null, provider: null, hasManualReview: true }; }],
+    ["elsewhere", "a payment a store still collects", () => { server.paid = { effectiveTier: null, provider: null, paymentRetry: "apple" }; }],
+    ["elsewhere", "a pause at the other store", () => { server.paid = { effectiveTier: null, provider: null, storePlanPaused: "google" }; }],
     ["elsewhere", "an old Team plan", () => { owned(4); server.tier = "team-legacy"; server.buyer = null; }],
     ["buyer", "a colleague bought it", () => { owned(4); server.buyer = "B"; }],
     ["unlinked", "not linked yet", () => { store.chains = [{ transactionId: "800", productId: YEARLY, active: true }]; }],

@@ -67,8 +67,19 @@ export type IapVerifyResponse =
 export interface IapEntitlementResponse {
   effectiveTier: CanonicalPaidPlan | null;
   expiresAt?: string | null;
-  provider?: "apple" | "google" | null;
+  provider?: "stripe" | "apple" | "google" | null;
   autoRenew?: boolean | null;
+  status?: "active" | "in_grace_period" | "inactive";
+  /** Pays for an old plan only our support can place. */
+  hasManualReview?: boolean;
+  /** Pays for a plan this answer cannot name; absent on older servers. */
+  unrecordedPlan?: boolean;
+  /** The store that still tries to collect a failed payment. */
+  paymentRetry?: "apple" | "google";
+  /** A paused plan that goes on, and charges, when the pause ends. */
+  storePlanPaused?: "google";
+  /** Every open review is about a plan that is over. */
+  manualReviewEnded?: boolean;
 }
 
 const CANONICAL_PAID_PLAN_SET: ReadonlySet<string> = new Set(CANONICAL_PAID_PLANS);
@@ -965,8 +976,11 @@ async function mockFetch<T>(path: string, options: FetchOptions = {}): Promise<T
     return { sessions: MOCK_RELAY_SESSIONS } as unknown as T;
   }
 
-  if (path === "/billing/usage" || path === "/billing/subscription") {
+  if (path === "/billing/usage") {
     return { plan: "INDIVIDUAL" } as unknown as T;
+  }
+  if (path === "/billing/subscription") {
+    return { plan: "INDIVIDUAL", stripeCustomerId: null, subscription: null } as unknown as T;
   }
 
   if (path === "/billing/iap/entitlement") {
@@ -1792,6 +1806,8 @@ export const api = {
     apiFetch<{
       plan: string;
       stripeCustomerId: string | null;
+      /** There is a subscription, but Stripe did not answer about it. */
+      subscriptionUnread?: boolean;
       subscription: {
         id: string;
         status: string;

@@ -24,6 +24,7 @@ import {
   STOP_ANSWER_TIMEOUT_MS,
   stopAnswerState,
   utf8DecodeTolerant,
+  withoutSending,
   withReceipts,
   withoutUnsent,
   type LocalChatEntry,
@@ -342,6 +343,26 @@ describe("sent-message persistence helpers", () => {
     expect(capped).toHaveLength(MAX_STORED_SENT);
     expect(capped[0]!.id).toBe("u5");
     expect(parseStoredSentEntries(serializeSentEntries(many))).toEqual(capped);
+  });
+
+  it("a message found still being sent has an unknown result; one that was settled, answered or never marked reads as stored", () => {
+    const plain = msg("u1", "hi", 1, 1);
+    const read = (entry: object, receipts = true) => parseStoredSentEntries(JSON.stringify([entry]), receipts)[0];
+    expect(read({ ...plain, sending: true })).toEqual({ ...plain, failed: true, unconfirmed: true });
+    expect(read({ ...plain, sending: true, receipt: "written" })).toEqual({ ...plain, receipt: "written" });
+    expect(read({ ...plain, sending: true, failed: true, unconfirmed: false })).toEqual({ ...plain, failed: true, unconfirmed: false });
+    expect(read(plain)).toEqual(plain);
+    expect(read({ ...plain, sending: "yes" })).toEqual(plain);
+    // The switch off: whatever is stored reads as before.
+    expect(buildDaemonChatView([], [read({ ...plain, sending: true }, false)!]).bubbles[0]).toMatchObject({ failed: false });
+    expect(read({ ...plain, sending: true }, false)).toEqual({ ...plain, sending: true });
+  });
+
+  it("the mark goes with the settled message only, and nothing else changes", () => {
+    const [one, two] = [{ ...msg("u1", "a", 1, 1), sending: true as const }, { ...msg("u2", "b", 2, 2), sending: true as const }];
+    expect(withoutSending([one, two], "u2")).toEqual([one, msg("u2", "b", 2, 2)]);
+    const settled = [msg("u1", "a", 1, 1)];
+    expect(withoutSending(settled, "u1")).toBe(settled);
   });
 
   it("drops corrupt storage instead of throwing", () => {
