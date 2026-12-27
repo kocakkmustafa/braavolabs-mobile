@@ -62,9 +62,11 @@ const isTeam = (productId: string) =>
 export interface PaidPlan { tier: string; provider: string | null }
 /** The plan this workspace pays for now, whoever bought it and wherever; null = none. */
 export async function readPaidPlan(token: string): Promise<PaidPlan | null> {
-  const now = await api.getIapEntitlement(token) as { effectiveTier?: unknown; provider?: unknown; hasManualReview?: unknown } | null;
-  // An old plan that only our support can place is paid too.
-  if (now?.effectiveTier === null) return now.hasManualReview === true ? { tier: "MANUAL_REVIEW", provider: null } : null;
+  const now = await api.getIapEntitlement(token) as Partial<Record<"effectiveTier" | "provider" | "hasManualReview" | "manualReviewEnded" | "paymentRetry" | "storePlanPaused", unknown>> | null;
+  // An old plan that only our support can place is paid too, and so is one whose payment or pause a store will end.
+  if (now?.effectiveTier === null) {
+    return (now.hasManualReview === true && now.manualReviewEnded !== true) || now.paymentRetry || now.storePlanPaused ? { tier: "MANUAL_REVIEW", provider: null } : null;
+  }
   if (typeof now?.effectiveTier !== "string") throw new Error("Unreadable plan");
   return { tier: now.effectiveTier, provider: typeof now.provider === "string" ? now.provider : null };
 }
