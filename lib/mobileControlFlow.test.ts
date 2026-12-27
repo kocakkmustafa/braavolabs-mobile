@@ -436,6 +436,8 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(shown(f)).toBe(t("companion.receipt.written"));
   });
 
+  const silence = (words: string) => `${t("companion.receipt.no_answer")} “${words}”`;
+
   it("says after 8 quiet polls that the computer does not answer; a late receipt still replaces that", async () => {
     const f = await live();
     relayOn();
@@ -443,8 +445,8 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     for (let i = 0; i < 7; i++) await page(f);
     expect(shown(f)).toBe(t("companion.receipt.waiting"));
     await page(f);
-    expect(shown(f)).toBe(t("companion.receipt.no_answer"));
-    expect(f.announce).toHaveBeenLastCalledWith(t("companion.receipt.no_answer"));
+    expect(shown(f)).toBe(silence("go"));
+    expect(f.announce).toHaveBeenLastCalledWith(silence("go"));
     await page(f, [receipt("written")]);
     expect(shown(f)).toBe(t("companion.receipt.written"));
     await page(f);
@@ -464,13 +466,123 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     await pending;
   });
 
-  it("does not bring the silence of an older message up again over new words", async () => {
+  it("typing on does not hide the silence: it is told once, with the words, and the field stays the person's", async () => {
     const f = await live();
     relayOn();
     await steer(f);
     composer(f)!.onChange("next");
-    for (let i = 0; i < 9; i++) await page(f);
+    f.alert.mockClear();
+    for (let i = 0; i < 20; i++) await page(f);
+    expect(alerts(f)).toEqual([silence("go")]);
+    expect(composer(f)!.value).toBe("next");
     expect(shown(f)).toBeFalsy();
+    expect(bodies()).toHaveLength(1);
+  });
+
+  it("each of several unanswered messages is told, a newer one does not take the older one's place", async () => {
+    const f = await live();
+    for (const words of ["one", "two"]) { relayOn(); await steer(f, words); }
+    f.alert.mockClear();
+    for (let i = 0; i < 9; i++) await page(f);
+    expect(alerts(f)).toEqual([silence("one")]);
+    expect(shown(f)).toBe(silence("two"));
+    expect(composer(f)!.value).toBe("");
+  });
+
+  it("a Stop does not take the silence of the message before it away, nor does that silence replace what is said about the Stop", async () => {
+    const f = await live();
+    relayOn();
+    await steer(f);
+    relayOn();
+    await stop(f);
+    f.alert.mockClear();
+    await page(f, [receipt("signalled")]);
+    for (let i = 0; i < 24; i++) await page(f);
+    expect(alerts(f)).toEqual([silence("go")]);
+    expect(shown(f)).toBe(t("companion.receipt.signalled"));
+  });
+
+  it("a Stop on its way when the session ends: afterwards the message before it is still told", async () => {
+    const f = await live();
+    relayOn();
+    await steer(f);
+    let refuse!: () => void;
+    fetcher.mockReturnValueOnce(new Promise(resolve => { refuse = () => resolve({ ok: false, status: 429, json: async () => ({}) }); }));
+    const pending = stop(f);
+    await page(f, [], true);
+    expect(shown(f)).toBe(t("companion.receipt.waiting"));
+    refuse();
+    await pending;
+    expect(shown(f)).toBe(silence("go"));
+  });
+
+  it("leaving the screen does not hide the silence: it is told, once, after coming back", async () => {
+    const left = await live();
+    relayOn();
+    await steer(left);
+    await page(left);
+    left.unmount();
+    const back = fixture("companion", { receipts: true });
+    for (let i = 0; i < 8; i++) await page(back);
+    expect(shown(back)).toBe(silence("go"));
+    back.unmount();
+    const again = fixture("companion", { receipts: true });
+    for (let i = 0; i < 9; i++) await page(again);
+    expect(shown(again)).toBeFalsy();
+    expect(again.alert).not.toHaveBeenCalled();
+  });
+
+  it("two messages whose silence is due at once after coming back are both named", async () => {
+    const left = await live();
+    for (const words of ["one", "two"]) { relayOn(); await steer(left, words); }
+    left.unmount();
+    const back = fixture("companion", { receipts: true });
+    for (let i = 0; i < 9; i++) await page(back);
+    expect(alerts(back)).toEqual([silence("one")]);
+    expect(shown(back)).toBe(silence("two"));
+  });
+
+  it.each(["ended", "gone"])("a session that is %s before the message was answered: its words are named", async how => {
+    const f = await live();
+    relayOn();
+    await steer(f);
+    f.alert.mockClear();
+    if (how === "ended") await page(f, [], true);
+    else {
+      fetcher.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) });
+      await f.load();
+    }
+    if (how === "ended") expect(shown(f)).toBe(silence("go"));
+    else expect(alerts(f)).toEqual([silence("go")]);
+  });
+
+  it.each(["ended", "gone"])("a session that is %s while the message is on its way, which the relay then takes: its words are named", async how => {
+    const f = await live();
+    let accept!: () => void;
+    fetcher.mockImplementationOnce((_url, init) => new Promise(resolve => {
+      accept = () => resolve(ok({ success: true, commandId: JSON.parse(String(init!.body)).commandId }));
+    }));
+    const sending = steer(f);
+    await vi.waitFor(() => expect(bodies()).toHaveLength(1));
+    f.alert.mockClear();
+    if (how === "ended") await page(f, [], true);
+    else {
+      fetcher.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) });
+      await f.load();
+    }
+    accept();
+    await sending;
+    if (how === "ended") expect(shown(f)).toBe(silence("go"));
+    else expect(alerts(f)).toEqual([silence("go")]);
+  });
+
+  it("a refusal that comes after the silence still says so, and names only its own words", async () => {
+    const f = await live();
+    for (const words of ["one", "two"]) { relayOn(); await steer(f, words); }
+    for (let i = 0; i < 9; i++) await page(f);
+    await page(f, [receipt("refused_expired")]);
+    expect(shown(f)).toBe(t("companion.receipt.refused_expired"));
+    expect(composer(f)!.value).toBe("two");
   });
 
   it("keeps the text after a stale turn and sends it again only on purpose, as a new command", async () => {
@@ -1166,7 +1278,7 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     for (let i = 0; i < 4; i++) await page(f);
     expect(shown(f)).toBe(t("relayChat.stopUnknown"));
     for (let i = 0; i < 8; i++) await page(f);
-    expect(shown(f)).toBe(t("companion.receipt.no_answer"));
+    expect(shown(f)).toBe(silence("after it"));
   });
 
   it("a Stop and a message sent right after each other: both silences are said", async () => {
@@ -1178,7 +1290,7 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     for (let i = 0; i < 8; i++) await page(f);
     expect(shown(f)).toBe(t("relayChat.stopUnknown"));
     for (let i = 0; i < 8; i++) await page(f);
-    expect(shown(f)).toBe(t("companion.receipt.no_answer"));
+    expect(shown(f)).toBe(silence("after it"));
   });
 
   it("a Stop that was refused does not take the silence of the message before it away", async () => {
@@ -1188,7 +1300,7 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     fetcher.mockResolvedValueOnce({ ok: false, status: 429, json: async () => ({}) });
     await stop(f);
     for (let i = 0; i < 9; i++) await page(f);
-    expect(shown(f)).toBe(t("companion.receipt.no_answer"));
+    expect(shown(f)).toBe(silence("before it"));
   });
 
   it("a message that gets no answer while a refused Stop is on its way stays that message", async () => {
@@ -1264,7 +1376,7 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     f.unmount();
     const back = fixture("companion", { receipts: true });
     for (let i = 0; i < 9; i++) await page(back);
-    expect(shown(back)).toBeFalsy();
+    expect(shown(back)).toBe(silence("go")); // the message only, nothing about the Stop
   });
 
   it("a message the computer certainly did not take comes back, and is not said to have maybe run", async () => {

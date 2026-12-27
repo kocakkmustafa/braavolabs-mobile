@@ -167,9 +167,10 @@ export type TrackedCommand =
 
 /**
  * A command without an answer yet. `order`: when it was sent; `draft`: the field it came from; `polls`: how many more until its
- * silence is told; `told`: a Stop whose silence was told, kept only for an answer that still comes.
+ * silence is told; `readable`: not sent sealed, its words are only named then, never offered again (an older computer may have
+ * run it and would run it twice); `told`: a Stop whose silence was told, kept only for an answer that still comes.
  */
-export type UnansweredCommand = { command: TrackedCommand; order: number; answered: boolean; draft: { text: string }; polls?: number; told?: true };
+export type UnansweredCommand = { command: TrackedCommand; order: number; answered: boolean; draft: { text: string }; polls?: number; readable?: true; told?: true };
 const MAX_UNANSWERED = 50;
 let unanswered: { owner: string; sessions: Map<string, Map<string, UnansweredCommand>> } | null = null;
 

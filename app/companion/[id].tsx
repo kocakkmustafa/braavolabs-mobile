@@ -575,6 +575,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     // The field goes with the session: what stood in it is named. A message on its way speaks for its own words.
     const left = latest.current.text.trim();
     if (left && sending.current?.message !== left) nameLost(why, left);
+    // Nothing is read here any more: a message that still waits for its answer is told now.
+    for (const { command, polls } of awaiting.current.values()) if (command.type === "steer" && polls) nameLost(t("companion.receipt.no_answer"), command.message);
     channel.current?.close();
     channel.current = null;
     setLink(null);
@@ -597,11 +599,23 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     setAwaitingStop(false);
   }, []);
 
+  const killOnItsWay = () => stopsOnTheWay.has(companionScopeKey(getAuthSessionSnapshot(), sessionId));
   const tellSilentSteer = (silent: UnansweredCommand) => {
     const { command } = silent;
     if (command.type !== "steer") return;
     silent.polls = 0;
     if (quiet.current?.commandId === command.commandId) quiet.current = null;
+    if (silent.readable && !over.current) {
+      // The next key, or what is said about something newer, would take the notice away: then it is said beside it.
+      if (latest.current.text.trim() || silent.order < shownOrder.current ||
+        [...awaiting.current.values()].some(c => c.order > silent.order && c.polls)) return nameLost(t("companion.receipt.no_answer"), command.message);
+      const said = `${t("companion.receipt.no_answer")} “${command.message}”`;
+      shownOrder.current = silent.order;
+      setReceiptTone("danger");
+      setSteerMsg(said);
+      announceCommand(said);
+      return;
+    }
     if (over.current) unkept.current.push(command.message); // no field is drawn any more
     else if (!latest.current.text) {
       setText(command.message);
@@ -617,7 +631,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
   };
   // Nothing is read any more: a message that still waits is told now. An answer that is only being opened still replaces it.
   const tellLeft = () => {
-    if (!over.current || stopPolls.current > 0) return;
+    if (!over.current || stopPolls.current > 0 || killOnItsWay()) return;
     for (const left of [...awaiting.current.values()]) if (left.polls || quiet.current?.commandId === left.command.commandId) tellSilentSteer(left);
   };
 
@@ -677,10 +691,11 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
           announceCommand(t("companion.receipt.no_answer"));
         }
       }
-      // A sealed message the computer cannot open is dropped there without a word, and only this phone can say so: whatever was
-      // typed or sent since. The words come back or are named; sent again from the field they are the same command, which a computer
-      // that answers does not do twice, unless a Stop came between. While a Stop waits for its answer this waits as well.
-      if (stopPolls.current === 0) for (const silent of [...awaiting.current.values()]) if (silent.polls && --silent.polls <= 0) tellSilentSteer(silent);
+      // A message can be dropped without a word (a sealed one the computer cannot open, a readable one it never fetched), and only this
+      // phone can say so: whatever was typed or sent since. Readable words are named. Sealed ones come back or are named; sent again from
+      // the field they are the same command, which a computer that answers does not do twice, unless a Stop came between.
+      // While a Stop is on its way or waits for its answer this waits as well.
+      if (stopPolls.current === 0 && !killOnItsWay()) for (const silent of [...awaiting.current.values()]) if (silent.polls && --silent.polls <= 0) tellSilentSteer(silent);
       const wait = steerWait.current;
       if (wait && (turn.current !== wait.turnId || --wait.polls <= 0)) endSteerWait();
       // A Stop ends the session before the computer answers: poll a few more times for its receipt.
@@ -882,6 +897,13 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       if (outcome.result?.success !== true) throw new ApiError(0, "Missing command acknowledgement");
       if (sent && stopping) sent.told = undefined; // the wait of an earlier Stop may have ended meanwhile; this one starts now
       if (sent && sealed && command.type === "steer" && answersSealed.current && !sent.answered) sent.polls = 8;
+      // Readable: the relay took it and answers with receipts (it named the command).
+      if (sent && !sealed && command.type === "steer" && !sent.answered && outcome.result.commandId === sent.command.commandId) {
+        sent.polls = 8;
+        sent.readable = true;
+        // The session was taken away meanwhile, and what waited in it with it.
+        if (valid() && !awaiting.current.has(sent.command.commandId)) nameLost(t("companion.receipt.no_answer"), command.message);
+      }
       if (!valid()) return;
       // No commandId in the answer: the relay has receipts off.
       const received = tracked !== null && outcome.result.commandId === tracked.commandId;
@@ -964,6 +986,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     } finally {
       if (stopping) stopsOnTheWay.delete(stopKey);
       else actionInFlight.current = false;
+      if (valid()) tellLeft(); // the last page may have been read while this was on its way
       if (sending.current === onItsWay) sending.current = null;
       if (valid() && command.type === "steer") setSteerBusy(false);
     }
