@@ -1099,7 +1099,7 @@ const ptBR: Record<string, string> = {
   "oauth.failed": "Falha ao entrar — tente novamente.",
   "companion.commandUnknown": "O resultado é desconhecido. Verifique a sessão local antes de tentar novamente.",
   "sealed.title": "Sessão privada: o servidor a repassa, mas não consegue lê-la.",
-  "sealed.noPhone": "Este celular não está conectado neste login. Nos Ajustes, em dispositivos confiáveis, registre-o para aprovações e depois faça a etapa que permite que ele se identifique.",
+  "sealed.noPhone": "Este celular não está conectado neste login. Nos Ajustes, em dispositivos confiáveis, registre-o para aprovações e depois toque ali em “{step}”.",
   "sealed.reconnect": "O servidor não reconhece mais este celular. Ele pode ter sido removido ou desconectado. Conecte-o de novo nos Ajustes.",
   "sealed.oldServer": "Este servidor é antigo demais para sessões privadas no celular. Nada foi assinado nem enviado.",
   "sealed.ask": "Este computador é novo para este celular. Compare as letras com as do computador. Se forem diferentes, não continue.",

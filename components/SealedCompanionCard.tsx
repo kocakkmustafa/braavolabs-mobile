@@ -1,6 +1,7 @@
 import { Text, View } from "react-native";
 import { drawnLines } from "../lib/bidi";
 import { useT } from "../lib/i18n";
+import { phoneProofStep, phoneProofText } from "../lib/phoneProofCopy";
 import { radii } from "../lib/theme";
 import { useTheme } from "../lib/useTheme";
 import type { SealedCompanion, SealedView } from "../lib/sealedCompanion";
@@ -26,7 +27,7 @@ export function SealedCompanionCard({ view, companion }: { view: SealedView; com
       {step === "open" ? null : (
         <Text accessibilityRole={alert ? "alert" : "text"} style={{ marginTop: 8, fontFamily: "Inter_400Regular", fontSize: 14, lineHeight: 20,
           color: alert ? colors.danger : colors.textPrimary }}>
-          {step === "loading" ? t("common.loading") : t(`sealed.${step}`)}
+          {step === "loading" ? t("common.loading") : t(`sealed.${step}`, step === "noPhone" ? { step: phoneProofText(phoneProofStep()) } : undefined)}
         </Text>
       )}
       {step === "ask" ? letters(t("sealed.computer"), computer) : null}

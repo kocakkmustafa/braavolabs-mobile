@@ -323,12 +323,12 @@ export default function PlansScreen() {
     }
   };
 
-  const finishOperation = (session: AuthSessionSnapshot, feedback: PlanFeedback | null) => {
+  const finishOperation = (session: AuthSessionSnapshot, feedback: PlanFeedback | null, spoken = feedback?.message) => {
     if (inFlight.current !== session) return;
     inFlight.current = null;
     if (!mounted.current || !isAuthSessionCurrent(session)) return;
     setOperationState({ owner: session.generation, loadingId: null, restoring: false, feedback });
-    if (feedback && isCurrentVisit()) announceCommand(feedback.message);
+    if (spoken && isCurrentVisit()) announceCommand(spoken);
   };
 
   const readOwner = useRef({ visit, sessionGeneration, muted: false });
@@ -418,24 +418,34 @@ export default function PlansScreen() {
     const session = beginOperation(null, true);
     if (!session?.token) return;
     let feedback: PlanFeedback | null = null;
+    let spoken: string | undefined;
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
       const result = await restorePurchases(session.token, platform, checkDispatch(session));
+      // The store still waits for a payment: the card says so, as after Subscribe, and the plan is not offered beside it.
+      const waits = result.purchasePending === true && !result.effectiveTier;
+      if (waits && isAuthSessionCurrent(session)) {
+        saleRead.current++;
+        refused.current = true;
+        setSale({ owner: session.generation, value: { kind: "pending" } });
+      }
       const keys = restoreFeedbackKeys(result);
       const messages = keys.map((key) =>
         key === "plans.restoredManualReview"
           ? t(key, { count: result.manualReviewCases.length })
           : t(key),
       );
-      feedback = {
-        message: messages.join("\n"),
+      spoken = messages.join("\n");
+      const shown = messages.filter((_, i) => !waits || keys[i] !== "plans.purchasePending");
+      if (shown.length > 0) feedback = {
+        message: shown.join("\n"),
         attention: keys.some(key => key !== "plans.restoredOk" && key !== "plans.restoredNone"),
       };
     } catch (err) {
       if (err === detachedIntent) return;
       feedback = { message: t("plans.restoredRetryRequired"), attention: true };
     } finally {
-      finishOperation(session, feedback);
+      finishOperation(session, feedback, spoken);
     }
   };
 

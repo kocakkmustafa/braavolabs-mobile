@@ -1161,7 +1161,7 @@ const EN: Dict = {
 
   "companion.commandUnknown": "The result is unknown. Check the local session before retrying.",
   "sealed.title": "Private session: the server passes it on but cannot read it.",
-  "sealed.noPhone": "This phone is not connected in this sign-in. In Settings, under trusted devices, register it for approvals, then do the step that lets it prove itself.",
+  "sealed.noPhone": "This phone is not connected in this sign-in. In Settings, under trusted devices, register it for approvals, then tap “{step}” there.",
   "sealed.reconnect": "The server no longer counts this phone. It may have been removed or signed out. Connect it again in Settings.",
   "sealed.oldServer": "This server is too old for private sessions on a phone. Nothing was signed or sent.",
   "sealed.ask": "This computer is new to this phone. Compare the letters with the ones on the computer. If they differ, do not continue.",
@@ -2515,7 +2515,7 @@ const TR: Dict = {
 
   "companion.commandUnknown": "Sonuç bilinmiyor. Tekrar denemeden önce yerel oturumu kontrol edin.",
   "sealed.title": "Özel oturum: sunucu iletir ama okuyamaz.",
-  "sealed.noPhone": "Bu telefon bu oturum açmada bağlı değil. Ayarlar'da güvenilen cihazlar altında onaylar için kaydet, sonra kendini kanıtlamasını sağlayan adımı yap.",
+  "sealed.noPhone": "Bu telefon bu oturum açmada bağlı değil. Ayarlar'da güvenilen cihazlar altında onaylar için kaydet, sonra orada “{step}” düğmesine dokun.",
   "sealed.reconnect": "Sunucu bu telefonu artık saymıyor. Kaldırılmış ya da oturumu kapatılmış olabilir. Ayarlar'dan yeniden bağla.",
   "sealed.oldServer": "Bu sunucu telefonda özel oturumlar için fazla eski. Hiçbir şey imzalanmadı ya da gönderilmedi.",
   "sealed.ask": "Bu bilgisayar bu telefon için yeni. Harfleri bilgisayardakilerle karşılaştır. Farklıysa devam etme.",
@@ -3869,7 +3869,7 @@ const ES: Dict = {
 
   "companion.commandUnknown": "Se desconoce el resultado. Revisa la sesión local antes de reintentar.",
   "sealed.title": "Sesión privada: el servidor la transmite, pero no puede leerla.",
-  "sealed.noPhone": "Este teléfono no está conectado en este inicio de sesión. En Ajustes, en dispositivos de confianza, regístralo para aprobaciones y luego haz el paso que le permite identificarse.",
+  "sealed.noPhone": "Este teléfono no está conectado en este inicio de sesión. En Ajustes, en dispositivos de confianza, regístralo para aprobaciones y luego toca allí “{step}”.",
   "sealed.reconnect": "El servidor ya no cuenta este teléfono. Puede que se haya quitado o que se haya cerrado la sesión. Conéctalo de nuevo en Ajustes.",
   "sealed.oldServer": "Este servidor es demasiado antiguo para sesiones privadas en un teléfono. No se firmó ni se envió nada.",
   "sealed.ask": "Este equipo es nuevo para este teléfono. Compara las letras con las del equipo. Si son distintas, no continúes.",
@@ -5223,7 +5223,7 @@ const DE: Dict = {
 
   "companion.commandUnknown": "Das Ergebnis ist unbekannt. Prüfen Sie vor einem erneuten Versuch die lokale Sitzung.",
   "sealed.title": "Private Sitzung: Der Server leitet sie weiter, kann sie aber nicht lesen.",
-  "sealed.noPhone": "Dieses Telefon ist in dieser Anmeldung nicht verbunden. Registrieren Sie es in den Einstellungen unter den vertrauenswürdigen Geräten für Freigaben und führen Sie dann den Schritt aus, mit dem es sich ausweisen darf.",
+  "sealed.noPhone": "Dieses Telefon ist in dieser Anmeldung nicht verbunden. Registrieren Sie es in den Einstellungen unter den vertrauenswürdigen Geräten für Freigaben und tippen Sie dann dort auf „{step}“.",
   "sealed.reconnect": "Der Server zählt dieses Telefon nicht mehr. Es wurde vielleicht entfernt oder abgemeldet. Verbinden Sie es in den Einstellungen erneut.",
   "sealed.oldServer": "Dieser Server ist zu alt für private Sitzungen auf einem Telefon. Es wurde nichts signiert oder gesendet.",
   "sealed.ask": "Dieser Computer ist für dieses Telefon neu. Vergleichen Sie die Zeichen mit denen am Computer. Wenn sie abweichen, fahren Sie nicht fort.",
@@ -6577,7 +6577,7 @@ const FR: Dict = {
 
   "companion.commandUnknown": "Le résultat est inconnu. Vérifiez la session locale avant de réessayer.",
   "sealed.title": "Session privée : le serveur la transmet mais ne peut pas la lire.",
-  "sealed.noPhone": "Ce téléphone n'est pas connecté dans cette session de connexion. Dans les Réglages, sous les appareils de confiance, enregistrez-le pour les approbations, puis faites l'étape qui lui permet de s'identifier.",
+  "sealed.noPhone": "Ce téléphone n'est pas connecté dans cette session de connexion. Dans les Réglages, sous les appareils de confiance, enregistrez-le pour les approbations, puis touchez-y « {step} ».",
   "sealed.reconnect": "Le serveur ne compte plus ce téléphone. Il a peut-être été retiré ou déconnecté. Reconnectez-le dans les Réglages.",
   "sealed.oldServer": "Ce serveur est trop ancien pour les sessions privées sur un téléphone. Rien n'a été signé ni envoyé.",
   "sealed.ask": "Cet ordinateur est nouveau pour ce téléphone. Comparez les lettres avec celles de l'ordinateur. Si elles diffèrent, ne continuez pas.",
@@ -7931,7 +7931,7 @@ const AR: Dict = {
 
   "companion.commandUnknown": "النتيجة غير معروفة. تحقق من الجلسة المحلية قبل إعادة المحاولة.",
   "sealed.title": "جلسة خاصة: ينقلها الخادم لكنه لا يستطيع قراءتها.",
-  "sealed.noPhone": "هذا الهاتف غير متصل في تسجيل الدخول هذا. في الإعدادات، ضمن الأجهزة الموثوقة، سجّله للموافقات ثم نفّذ الخطوة التي تتيح له إثبات هويته.",
+  "sealed.noPhone": "هذا الهاتف غير متصل في تسجيل الدخول هذا. في الإعدادات، ضمن الأجهزة الموثوقة، سجّله للموافقات ثم اضغط هناك على «{step}».",
   "sealed.reconnect": "لم يعد الخادم يعتدّ بهذا الهاتف. ربما أُزيل أو سُجّل خروجه. صِله مجددًا من الإعدادات.",
   "sealed.oldServer": "هذا الخادم قديم جدًا للجلسات الخاصة على الهاتف. لم يُوقَّع أو يُرسل أي شيء.",
   "sealed.ask": "هذا الحاسوب جديد على هذا الهاتف. قارن الأحرف بالأحرف الظاهرة على الحاسوب. إذا اختلفت فلا تتابع.",
