@@ -15,6 +15,8 @@ export interface ChatMessage {
   text: string;
   /** Assistant only: "provider · model · $0.0123" meta line. */
   meta?: string;
+  /** Assistant only: the answer of an earlier model of a question that was stopped. Always shown with that mark. */
+  stopped?: true;
   at: number;
 }
 
@@ -63,6 +65,15 @@ export function toAssistantMessage(
   const answer = str(raw.answer).trim();
   if (!answer) return { id: `m${now}`, role: "error", text: emptyText, at: now };
   return { id: `m${now}`, role: "assistant", text: answer, meta: answerMeta(raw), at: now };
+}
+
+/** The answer that was already there when a Stop ended the question; null when the server sent none. */
+export function toStoppedMessage(error: unknown, now: number): ChatMessage | null {
+  const raw = (error && typeof error === "object" ? (error as { stoppedAnswer?: unknown }).stoppedAnswer : null) as { text?: unknown; provider?: unknown; model?: unknown } | null | undefined;
+  const text = str(raw?.text).trim();
+  if (!text) return null;
+  const meta = [str(raw?.provider), str(raw?.model)].filter(Boolean).join(" · ");
+  return { id: `s${now}`, role: "assistant", text, ...(meta ? { meta } : {}), stopped: true, at: now };
 }
 
 /**

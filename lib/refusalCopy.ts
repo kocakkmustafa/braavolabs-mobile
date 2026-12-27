@@ -48,6 +48,8 @@ const EN = {
   "limitOf.job": "It is the budget of the task.",
   seat: "You have no seat. You can read everything but not start work. Ask a workspace admin for a seat.",
   refused: "The server refused this.",
+  stoppedAnswer: "Answer of an earlier model",
+  stoppedAnswerNote: "The work was stopped before a further model had answered. This is only the answer of a model that was asked earlier. It can be incomplete or wrong, and it may have cost money.",
 };
 
 export type RefusalCopyKey = keyof typeof EN;
@@ -100,6 +102,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "Bu, görevin bütçesi.",
     seat: "Koltuğunuz yok. Her şeyi okuyabilirsiniz ama iş başlatamazsınız. Çalışma alanı yöneticisinden koltuk isteyin.",
     refused: "Sunucu bunu reddetti.",
+    stoppedAnswer: "Daha önce sorulan modelin yanıtı",
+    stoppedAnswerNote: "İş, sonraki model yanıt vermeden durduruldu. Bu yalnızca daha önce sorulan bir modelin yanıtıdır. Eksik ya da yanlış olabilir ve ücretli olmuş olabilir.",
   },
   "es-419": {
     limitTooSmall: "El límite de esta ejecución, {limitUsd}, es demasiado bajo. Esta llamada puede costar hasta {callUsd} y quedan {leftUsd} para ella. Establece el límite en al menos {neededUsd}.",
@@ -147,6 +151,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "Es el presupuesto de la tarea.",
     seat: "No tienes lugar. Puedes leer todo, pero no iniciar trabajos. Pide un lugar a un administrador del espacio.",
     refused: "El servidor lo rechazó.",
+    stoppedAnswer: "Respuesta de un modelo anterior",
+    stoppedAnswerNote: "El trabajo se detuvo antes de que respondiera otro modelo. Esta es solo la respuesta de un modelo consultado antes. Puede estar incompleta o ser incorrecta, y puede haber costado dinero.",
   },
   "pt-BR": {
     limitTooSmall: "O limite desta execução, {limitUsd}, é baixo demais. Esta chamada pode custar até {callUsd}, e restam {leftUsd} para ela. Defina o limite em pelo menos {neededUsd}.",
@@ -194,6 +200,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "É o orçamento da tarefa.",
     seat: "Você não tem um lugar. Você pode ler tudo, mas não iniciar trabalhos. Peça um lugar a um administrador do espaço.",
     refused: "O servidor recusou isto.",
+    stoppedAnswer: "Resposta de um modelo anterior",
+    stoppedAnswerNote: "O trabalho foi interrompido antes que outro modelo respondesse. Esta é apenas a resposta de um modelo consultado antes. Ela pode estar incompleta ou errada e pode ter custado dinheiro.",
   },
   de: {
     limitTooSmall: "Das Limit dieses Laufs, {limitUsd}, ist zu niedrig. Dieser Aufruf kann bis zu {callUsd} kosten, und dafür sind noch {leftUsd} übrig. Setzen Sie das Limit auf mindestens {neededUsd}.",
@@ -241,6 +249,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "Es ist das Budget der Aufgabe.",
     seat: "Du hast keinen Platz. Du kannst alles lesen, aber keine Arbeit starten. Bitte einen Admin des Arbeitsbereichs um einen Platz.",
     refused: "Der Server hat das abgelehnt.",
+    stoppedAnswer: "Antwort eines früheren Modells",
+    stoppedAnswerNote: "Die Arbeit wurde gestoppt, bevor ein weiteres Modell geantwortet hatte. Dies ist nur die Antwort eines Modells, das vorher gefragt wurde. Sie kann unvollständig oder falsch sein und Geld gekostet haben.",
   },
   fr: {
     limitTooSmall: "La limite de cette exécution, {limitUsd}, est trop basse. Cet appel peut coûter jusqu’à {callUsd} et il reste {leftUsd} pour lui. Fixez la limite à au moins {neededUsd}.",
@@ -288,6 +298,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "C’est le budget de la tâche.",
     seat: "Vous n’avez pas de place. Vous pouvez tout lire, mais pas lancer de travail. Demandez une place à un admin de l’espace.",
     refused: "Le serveur a refusé cette demande.",
+    stoppedAnswer: "Réponse d’un modèle précédent",
+    stoppedAnswerNote: "Le travail a été arrêté avant qu’un autre modèle ait répondu. Ceci est seulement la réponse d’un modèle interrogé avant. Elle peut être incomplète ou fausse, et elle a pu coûter de l’argent.",
   },
   ja: {
     limitTooSmall: "この実行の上限 {limitUsd} は小さすぎます。この呼び出しには最大 {callUsd} かかる可能性があり、残りは {leftUsd} です。上限を {neededUsd} 以上に設定してください。",
@@ -335,6 +347,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "これはタスクの予算です。",
     seat: "あなたには席がありません。すべて閲覧できますが、作業は開始できません。ワークスペースの管理者に席を依頼してください。",
     refused: "サーバーがこの操作を拒否しました。",
+    stoppedAnswer: "先に質問したモデルの回答",
+    stoppedAnswerNote: "次のモデルが回答する前に、作業が停止されました。これは先に質問したモデルの回答にすぎません。不完全または誤りの可能性があり、費用がかかっている可能性もあります。",
   },
   ar: {
     limitTooSmall: "حد هذا التشغيل، {limitUsd}، منخفض جدًا. قد تصل تكلفة هذا الاستدعاء إلى {callUsd}، والمتبقي له {leftUsd}. اضبط الحد على {neededUsd} على الأقل.",
@@ -382,6 +396,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "هذه ميزانية المهمة.",
     seat: "ليس لديك مقعد. يمكنك قراءة كل شيء، لكن لا يمكنك بدء العمل. اطلب مقعدًا من مشرف مساحة العمل.",
     refused: "رفض الخادم هذا الطلب.",
+    stoppedAnswer: "إجابة نموذج سابق",
+    stoppedAnswerNote: "أُوقف العمل قبل أن يجيب نموذج آخر. هذه إجابة نموذج سُئل سابقًا فقط. قد تكون ناقصة أو خاطئة، وربما ترتبت عليها تكلفة.",
   },
   it: {
     limitTooSmall: "Il limite di questa esecuzione, {limitUsd}, è troppo basso. Questa chiamata può costare fino a {callUsd} e per essa restano {leftUsd}. Imposta il limite ad almeno {neededUsd}.",
@@ -429,6 +445,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "È il budget dell’attività.",
     seat: "Non hai un posto. Puoi leggere tutto, ma non avviare lavori. Chiedi un posto a un amministratore dello spazio.",
     refused: "Il server ha rifiutato la richiesta.",
+    stoppedAnswer: "Risposta di un modello precedente",
+    stoppedAnswerNote: "Il lavoro è stato fermato prima che un altro modello rispondesse. Questa è solo la risposta di un modello interrogato prima. Può essere incompleta o errata e potrebbe essere costata denaro.",
   },
   ko: {
     limitTooSmall: "이 실행의 한도 {limitUsd}가 너무 작습니다. 이 호출에는 최대 {callUsd}가 들 수 있고 남은 금액은 {leftUsd}입니다. 한도를 {neededUsd} 이상으로 설정하세요.",
@@ -476,6 +494,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "작업의 예산입니다.",
     seat: "좌석이 없습니다. 모든 내용을 읽을 수 있지만 작업을 시작할 수는 없습니다. 워크스페이스 관리자에게 좌석을 요청하세요.",
     refused: "서버가 이 요청을 거부했습니다.",
+    stoppedAnswer: "먼저 질문한 모델의 답변",
+    stoppedAnswerNote: "다음 모델이 답하기 전에 작업이 중지되었습니다. 이것은 먼저 질문한 모델의 답변일 뿐입니다. 불완전하거나 틀릴 수 있으며, 비용이 발생했을 수 있습니다.",
   },
   id: {
     limitTooSmall: "Batas proses ini, {limitUsd}, terlalu kecil. Panggilan ini bisa menghabiskan hingga {callUsd}, dan tersisa {leftUsd} untuknya. Tetapkan batas minimal {neededUsd}.",
@@ -523,6 +543,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "Ini anggaran tugas.",
     seat: "Anda tidak punya kursi. Anda bisa membaca semuanya, tetapi tidak bisa memulai pekerjaan. Minta kursi kepada admin ruang kerja.",
     refused: "Server menolak permintaan ini.",
+    stoppedAnswer: "Jawaban dari model sebelumnya",
+    stoppedAnswerNote: "Pekerjaan dihentikan sebelum model berikutnya menjawab. Ini hanya jawaban dari model yang ditanya sebelumnya. Jawaban ini bisa tidak lengkap atau salah, dan mungkin sudah menimbulkan biaya.",
   },
   pl: {
     limitTooSmall: "Limit tego uruchomienia, {limitUsd}, jest za niski. To wywołanie może kosztować do {callUsd}, a pozostało na nie {leftUsd}. Ustaw limit na co najmniej {neededUsd}.",
@@ -570,6 +592,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "To budżet zadania.",
     seat: "Nie masz miejsca w zespole. Możesz wszystko czytać, ale nie uruchamiać pracy. Poproś administratora obszaru o miejsce.",
     refused: "Serwer odrzucił to żądanie.",
+    stoppedAnswer: "Odpowiedź wcześniejszego modelu",
+    stoppedAnswerNote: "Pracę zatrzymano, zanim odpowiedział kolejny model. To tylko odpowiedź modelu zapytanego wcześniej. Może być niepełna lub błędna i mogła kosztować.",
   },
   hi: {
     limitTooSmall: "इस रन की सीमा {limitUsd} बहुत कम है। इस कॉल की लागत {callUsd} तक हो सकती है और इसके लिए {leftUsd} बचे हैं। सीमा को कम से कम {neededUsd} करें।",
@@ -617,6 +641,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "यह कार्य का बजट है।",
     seat: "आपके पास सीट नहीं है। आप सब कुछ पढ़ सकते हैं, लेकिन काम शुरू नहीं कर सकते। वर्कस्पेस एडमिन से सीट माँगें।",
     refused: "सर्वर ने इस अनुरोध को अस्वीकार किया।",
+    stoppedAnswer: "पहले पूछे गए मॉडल का जवाब",
+    stoppedAnswerNote: "अगले मॉडल के जवाब देने से पहले काम रोक दिया गया। यह केवल पहले पूछे गए मॉडल का जवाब है। यह अधूरा या गलत हो सकता है और इसका खर्च लग चुका हो सकता है।",
   },
   "zh-Hans": {
     limitTooSmall: "此次运行的上限 {limitUsd} 太低。此次调用最多可能花费 {callUsd}，而可用余额为 {leftUsd}。请将上限设为至少 {neededUsd}。",
@@ -664,6 +690,8 @@ export const REFUSAL_COPY: Record<Locale, Record<RefusalCopyKey, string>> = {
     "limitOf.job": "这是任务的预算。",
     seat: "你没有席位。你可以阅读所有内容，但不能启动工作。请向工作区管理员申请席位。",
     refused: "服务器拒绝了此请求。",
+    stoppedAnswer: "先前模型的回答",
+    stoppedAnswerNote: "在后续模型作答之前，工作已被停止。这只是先前询问的模型给出的回答，可能不完整或有误，也可能已经产生费用。",
   },
 };
 

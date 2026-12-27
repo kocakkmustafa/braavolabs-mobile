@@ -190,6 +190,8 @@ export class ApiError extends Error {
   replayed?: boolean;
   /** Why the server refused, unread: see lib/refusal.ts. */
   errorReason?: unknown;
+  /** The answer of an earlier model when a Stop ended the question after it, unread: see lib/chat.ts. */
+  stoppedAnswer?: unknown;
   /** Stable server code (e.g. digest_schedule_too_frequent) when the answer carried one. */
   constructor(public status: number, message: string, public code?: string) {
     super(message);
@@ -481,6 +483,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
         const error = new ApiError(res.status, body.error ?? `API error: ${res.status}`, typeof body.code === "string" ? body.code : undefined);
         error.serverError = !!body.error;
         if (body.errorReason !== undefined) error.errorReason = body.errorReason;
+        if (body.stoppedAnswer !== undefined) error.stoppedAnswer = body.stoppedAnswer;
         error.replayed = (res.headers?.get?.("Idempotency-Replayed") ?? null) !== null;
         throw error;
       }
