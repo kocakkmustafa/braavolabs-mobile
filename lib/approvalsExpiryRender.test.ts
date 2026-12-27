@@ -62,7 +62,7 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
     DECISION_QUEUE_V2: opts.v2, NO_EXPIRY: { kind: "none" },
     setInterval: (_fn: unknown, ms: number) => { intervals.push(ms); return intervals.length; }, clearInterval: (id: number) => { cleared.push(id); },
     waitingLines, waitingDate, goneKey, blockedKey, useOnlyNo: onlyNoOf, formatDate: (at: string) => at.slice(0, 10),
-    approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails, contentCut, isGuessed, isOutside, takenBack, asText, controlTitle,
+    approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails, contentCut, isGuessed, isOutside, takenBack, asText, controlTitle, own: (text: string) => ({ own: text }),
     smallCurrency: (n: number) => `$${n}`, timeAgo: () => "5m ago", radii: {},
     Text: "Text", View: "View", TextInput: "TextInput", Pressable: "Pressable",
     Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock",
@@ -188,6 +188,18 @@ describe("Approvals card, flag OFF (the shipped card)", () => {
     expect(texts(drawn).some((x) => /expire|reject|probably/i.test(x))).toBe(false);
     expect(m.intervals).toEqual([]);
     expect(m.announced).toEqual([]);
+  });
+});
+
+describe("the title of an outside control in Arabic", () => {
+  const draw = (a: ReturnType<typeof row>) => { setLocale("ar", { persist: false }); return mountCard({ v2: true }).draw({ approval: a, kind: "decide", expiry: approvalExpiry(a, NOW), ...actions }); };
+  it.each([["PAUSE N8N · Shop · Weekly export · run-9", "n8n"], ["PAUSE MAKE · Shop · Weekly export · run-9", "Make"]])("%s: the app's own words, not a foreign text", (description, platform) => {
+    const drawn = draw(row({ type: "EXTERNAL_CONTROL", description }));
+    expect(drawn.map((n) => n.props.parts).filter(Boolean)).toEqual([[{ own: `${t("approvals.control.PAUSE")} · ${platform}` }]]);
+    expect(drawn.some((n) => typeof n.props.text === "string" && n.props.text.includes(platform))).toBe(false);
+  });
+  it("a title from outside is still drawn as a foreign text", () => {
+    expect(draw(row({ description: "إيقاف n8n · 7" })).some((n) => n.props.text === "إيقاف n8n · 7")).toBe(true);
   });
 });
 

@@ -47,7 +47,7 @@ import { externalControlView, type ExternalControlView } from "../../lib/externa
 import { Button } from "../../components/Button";
 import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
-import { ExactText } from "../../components/ExactText";
+import { ExactLine, ExactText, own } from "../../components/ExactText";
 import { isOutside, outsideAsk, outsideQuestion } from "../../lib/outsideAsk";
 import { asText, brief, spokenText } from "../../lib/exactText";
 import { askedAbout, controlLine, controlTitle } from "../../lib/controlWords";
@@ -314,10 +314,17 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   // It came without who asks or what: there is no more to read anywhere. The same words as on Approvals.
   const empty = outside && !ask;
   const control = controlLine(approval, t);
-  const { text, whole } = brief(outside ? t("approvals.outside.title") : control ?? (asText(approval.description) || t("dashboard.approvalRequired")));
+  const asked = asText(approval.description);
+  const { text, whole } = brief(outside ? t("approvals.outside.title") : control ?? (asked || t("dashboard.approvalRequired")));
   const line = whole ? text : `${text}…`;
   // The details below name the whole target; without them the title does.
-  const title = control && kind === "decide" && approval.details ? controlTitle(approval, t)! : line;
+  const named = control && !outside ? controlTitle(approval, t)! : null;
+  const lead = `${named} · `;
+  // The app's own words are not drawn as a foreign text; the target in the same line still is.
+  const ours = outside || !asked ? [own(line)]
+    : named !== null && kind === "decide" && approval.details ? [own(named)]
+    : named !== null && line.startsWith(lead) ? [own(lead), line.slice(lead.length)] : null;
+  const heading = { fontFamily: "SpaceGrotesk_700Bold", fontSize: 14, fontWeight: "500", color: colors.textPrimary } as const;
   const spoken = spokenText(line, t, { emoji: true });
   const company = asText(approval.run?.pipeline?.company?.name);
   const decides = kind === "decide";
@@ -362,16 +369,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
       }}
     >
       {/* what */}
-      <ExactText
-        emoji
-        text={title}
-        style={{
-          fontFamily: "SpaceGrotesk_700Bold",
-          fontSize: 14,
-          fontWeight: "500",
-          color: colors.textPrimary,
-        }}
-      />
+      {ours ? <ExactLine emoji parts={ours} style={heading} /> : <ExactText emoji text={line} style={heading} />}
       {/* why / agent */}
       {company ? <ExactText line text={company} style={{ fontFamily: "SpaceGrotesk_700Bold", fontSize: 12, lineHeight: 17, color: colors.textSecondary, marginTop: 3 }} /> : null}
       <Text

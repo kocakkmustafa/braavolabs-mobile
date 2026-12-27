@@ -311,6 +311,17 @@ describe("home waiting card: Approve only for what the card draws in full", () =
     expect(h.calls.filter((c: any[]) => c[0] === "post").map((c: any[]) => c.slice(2, 5))).toEqual([["synthetic-approval", "APPROVED", undefined]]);
   });
 
+  it("the words of a control are the app's own, only its target is a foreign text", async () => {
+    const control = { type: "EXTERNAL_CONTROL", description: "PAUSE N8N · Shop · Weekly export · run-9" };
+    const parts = (h: any) => drawn(h).filter((n) => Array.isArray(n.props.parts)).map((n) => n.props.parts);
+    const whole = await mountRow({ ...control, details: { risk: "low" }, run: { pipeline: { company: { name: "Acme" } } } });
+    expect(parts(whole)).toEqual([[{ own: "approvals.control.PAUSE · n8n" }]]);
+    expect(exact(whole)).toEqual(["Acme"]);
+    const bare = await mountRow({ ...control, details: undefined, run: undefined });
+    expect(parts(bare)).toEqual([[{ own: "approvals.control.PAUSE · n8n · " }, "Shop · Weekly export"]]);
+    expect(exact(bare)).toEqual([]);
+  });
+
   it("draws the details the approval names, so they do not stand in the way", async () => {
     const h = await mountRow({ details: { risk: "high", permissions: ["mail.send"] } });
     expect(drawn(h).some((n) => n.props.approval?.details?.risk === "high")).toBe(true);

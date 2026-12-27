@@ -311,6 +311,19 @@ describe("a line of the app's own words and a name", () => {
     expect(text).toContain("↵");
     expect(text.split(marks)[0]).not.toContain("\n");
   });
+  it("the title of an outside control is said once; a target that turns is still said twice, itself alone", () => {
+    const title = "إيقاف مؤقت · n8n";
+    expect(drawn(ExactText({ text: title }))).toContain(order); // as a foreign text it would be
+    expect(line([own(title)])).toBe(`‏${title}`);
+    expect(line([own(`${title} · `), "Shop · Weekly export"])).not.toContain(order);
+    const target = "متجر · Weekly 7";
+    expect(line([own(`${title} · `), target]).split(order)[1]).toBe(`${LRM}‭${target}‬`);
+  });
+  it("an emoji in a target gets no mark where the text of an approval gets none", () => {
+    const parts = [own("Pause · "), "❤️ Shop"];
+    expect(line(parts)).toContain(marks);
+    expect(drawn(ExactLine({ parts, emoji: true }))).not.toContain(marks);
+  });
   it("one foreign value alone is drawn as ever", () => {
     expect(ExactLine({ parts: ["سارة 12"] })).toMatchObject({ type: ExactText, props: { line: true, text: "سارة 12" } });
   });

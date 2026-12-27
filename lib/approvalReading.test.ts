@@ -19,7 +19,7 @@ vi.mock("react", async (real) => ({
 vi.mock("react-native", () => ({ Text: "Text", View: "View", ScrollView: "ScrollView", useWindowDimensions: () => ({ fontScale: 1 }) }));
 vi.mock("./i18n", () => ({ getLocale: () => "en", useT: () => (key: string) => key }));
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
-vi.mock("../components/ExactText", () => ({ ExactText: "ExactText" }));
+vi.mock("../components/ExactText", () => ({ ExactText: "ExactText", ExactLine: "ExactLine", own: (text: string) => ({ own: text }) }));
 
 interface Node { type: unknown; props: Record<string, any> }
 const all = (node: unknown): Node[] => Array.isArray(node) ? node.flatMap(all)

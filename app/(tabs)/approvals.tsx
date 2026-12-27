@@ -34,7 +34,7 @@ import {
 import { RunPlace } from "../../components/RunPlace";
 import { ApprovalDetailsBlock } from "../../components/ApprovalDetailsBlock";
 import { ConsequencesBlock } from "../../components/ConsequencesBlock";
-import { ExactText } from "../../components/ExactText";
+import { ExactLine, ExactText, own } from "../../components/ExactText";
 import { OutsideAskBlock } from "../../components/OutsideAskBlock";
 import { isOutside, jobName, outsideQuestion, takenBack } from "../../lib/outsideAsk";
 import { ScrollBox } from "../../components/ScrollBox";
@@ -777,7 +777,10 @@ function ApprovalCard({
   }
   // Pick a contextual icon by reason keyword.
   const outside = isOutside(approval);
-  const reason = outside ? t("approvals.outside.title") : controlTitle(approval, t) ?? (asText(approval.description) || t("approvals.reasonFallback"));
+  const asked = asText(approval.description);
+  // The app's own words are not drawn as a foreign text.
+  const ours = outside ? t("approvals.outside.title") : controlTitle(approval, t) ?? (asked ? null : t("approvals.reasonFallback"));
+  const reason = ours ?? asked;
   const icon =
     /email|mail/i.test(reason)
       ? "mail"
@@ -789,6 +792,7 @@ function ApprovalCard({
 
   const company = asText(approval.run?.pipeline?.company?.name);
   const amount = approvalAmount(approval);
+  const what = { fontSize: 14, fontWeight: "500", color: colors.textPrimary, fontFamily: "Inter_500Medium", lineHeight: 20 } as const;
 
   return (
     // Ilık Grafit M7: borderless tonal card; pending state is the ◆ mark + word.
@@ -809,17 +813,7 @@ function ApprovalCard({
           </Text>
         ) : null}
         {/* WHAT — white, 14px medium */}
-        <ExactText
-          emoji
-          text={reason}
-          style={{
-            fontSize: 14,
-            fontWeight: "500",
-            color: colors.textPrimary,
-            fontFamily: "Inter_500Medium",
-            lineHeight: 20,
-          }}
-        />
+        {ours !== null ? <ExactLine parts={[own(ours)]} style={what} /> : <ExactText emoji text={reason} style={what} />}
 
         {/* WHY — agent/context + time, text-mid 12px */}
         {company ? <ExactText line text={company} style={{ fontSize: 12, color: colors.textSecondary, marginTop: 3, fontFamily: "Inter_400Regular", lineHeight: 17 }} /> : null}
