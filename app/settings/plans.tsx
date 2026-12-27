@@ -15,7 +15,7 @@ import { useTheme } from "../../lib/useTheme";
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Alert, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, AppState, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useNavigation } from "expo-router";
 import { announceCommand } from "../../lib/announceCommand";
 import { LinearGradient } from "expo-linear-gradient";
@@ -39,8 +39,9 @@ import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { Skeleton } from "../../components/Skeleton";
 import { radii } from "../../lib/theme";
-import { useT } from "../../lib/i18n";
+import { formatDate, useT } from "../../lib/i18n";
 import { plansEmptyState } from "../../lib/plansView";
+import { PlanNotForSaleError, readPlanSale, type PlanSale } from "../../lib/planSale";
 import { SeatsCard, seatsOffered } from "../../components/SeatsCard";
 
 // ─── Tier feature bullet ─────────────────────────────────────────────────────
@@ -199,6 +200,19 @@ function TierCard({
       </GlassCard>
     </View>
   );
+}
+
+/** Why the plan is not offered: what the workspace has, where it is paid and changed. Never a price or a web link. */
+export function planSaleLines(sale: PlanSale, t: (key: string, vars?: Record<string, string>) => string, date: (iso: string) => string): string[] {
+  if (sale.kind === "open") return [];
+  if (sale.kind === "support") return [t("plans.paidSupport")];
+  if (sale.kind === "other-account") return [t("plans.otherAccount")];
+  if (sale.kind === "unread") return [t("plans.notChecked")];
+  const lines = [t({ store: "plans.paidStore", web: "plans.paidWeb", "other-store": "plans.paidOtherStore", unknown: "plans.paidUnknown" }[sale.place])];
+  if (sale.grace) lines.push(t("plans.paidGrace"));
+  if (sale.endsAt) lines.push(t("plans.paidEnds", { date: date(sale.endsAt) }));
+  else lines.push(t("plans.paidTwice"));
+  return lines;
 }
 
 const STORE_SUBSCRIPTIONS_URL =
@@ -379,6 +393,13 @@ export default function PlansScreen() {
         : { message: t("plans.purchaseNeedsAttention"), attention: true };
     } catch (err) {
       if (err === detachedIntent) return;
+      if (err instanceof PlanNotForSaleError) {
+        saleRead.current++;
+        refused.current = true;
+        setSale({ owner: session.generation, value: err.sale });
+        feedback = { message: t("plans.nothingBought"), attention: true };
+        return;
+      }
       // Store cancellation stays silent. Never expose raw native errors.
       const code = err && typeof err === "object" && "code" in err ? err.code : undefined;
       if (code !== "user-cancelled") feedback = { message: t("plans.purchaseFailed"), attention: true };
@@ -412,6 +433,35 @@ export default function PlansScreen() {
     }
   };
 
+  // Null = not answered yet: nothing is sold until the server said that this workspace does not pay already.
+  const [sale, setSale] = useState<{ owner: number; value: PlanSale } | null>(null);
+  const planSale = sale?.owner === sessionGeneration ? sale.value : null;
+  const saleRead = useRef(0);
+  // The store sheet was just refused: that answer stays on the screen, a new read could not name the reason.
+  const refused = useRef(false);
+  const readSale = async () => {
+    const session = getAuthSessionSnapshot();
+    if (!session.token) return;
+    const mine = ++saleRead.current;
+    const value = await readPlanSale(session.token, Platform.OS === "ios" ? "ios" : "android");
+    if (mounted.current && mine === saleRead.current && isAuthSessionCurrent(session)) setSale({ owner: session.generation, value });
+  };
+  const operating = restoring || loadingId !== null;
+  useEffect(() => {
+    // After a purchase or a restore the answer is another one.
+    if (operating) return;
+    if (!refused.current) void readSale();
+    refused.current = false;
+    // Back from the store's own subscription page.
+    const state = AppState.addEventListener("change", next => { if (next === "active" && !inFlight.current) void readSale(); });
+    return () => state.remove();
+  }, [sessionGeneration, operating]);
+  const retrySale = () => {
+    if (!isCurrentVisit() || inFlight.current) return;
+    setSale(null);
+    void readSale();
+  };
+
   const linkAttempt = useRef<{ visit: number; sessionGeneration: number; pending: boolean } | null>(null);
   const openPlanLink = async (label: string, open: () => Promise<boolean>) => {
     const current = () => isCurrentVisit() && getAuthSessionSnapshot().generation === sessionGeneration;
@@ -435,16 +485,19 @@ export default function PlansScreen() {
 
   const restoreDisabled = restoring || loadingId !== null || status !== "READY";
   const priceSummary =
-    status === "READY" ? authoritativePriceSummary(packages) : null;
+    status === "READY" && planSale?.kind === "open" ? authoritativePriceSummary(packages) : null;
+  // What stands in place of the products while the plan is not for sale to this workspace.
+  const notForSale = status === "READY" && planSale && planSale.kind !== "open" ? planSale : null;
   const view = plansEmptyState({
     platform: Platform.OS === "ios" ? "ios" : "android",
     status,
     packageCount: packages.length,
-    offeringsLoaded,
+    offeringsLoaded: offeringsLoaded && planSale !== null,
   });
   // Announce the action after it appears, without moving focus or speaking
   // over a restore result. A late failure may add retry after management.
-  const recovery = view.kind === "load-failed"
+  const recovery = notForSale ? (notForSale.kind === "unread" ? "retry" : null)
+    : view.kind === "load-failed"
     ? (canRetry ? "manage-retry" : "manage")
     : view.kind === "no-offerings" || (view.kind === "loading" && slowCatalogue)
       ? "retry" : null;
@@ -510,13 +563,13 @@ export default function PlansScreen() {
         )}
 
         {/* ── Loading skeletons ───────────────────────────────────── */}
-        {view.kind === "loading" && (
+        {view.kind === "loading" && !notForSale && (
           <View accessible accessibilityLabel={t("common.loading")} accessibilityState={{ busy: true }} style={{ gap: 14 }}>
             <Skeleton height={160} radius={radii.lg} />
           </View>
         )}
 
-        {view.kind === "loading" && slowCatalogue && (
+        {view.kind === "loading" && !notForSale && slowCatalogue && (
           <Button variant="ghost" fullWidth disabled={restoring || loadingId !== null} onPress={retryPlans}>
             {t("common.retry")}
           </Button>
@@ -587,7 +640,7 @@ export default function PlansScreen() {
         )}
 
         {/* ── No offerings ────────────────────────────────────────── */}
-        {view.kind === "no-offerings" && (
+        {view.kind === "no-offerings" && !notForSale && (
           <GlassCard>
             <Text
               style={{
@@ -606,8 +659,40 @@ export default function PlansScreen() {
           </GlassCard>
         )}
 
+        {/* ── The workspace pays already, or nobody could say ─────── */}
+        {notForSale && (
+          <GlassCard style={{ marginBottom: 14 }}>
+            {notForSale.kind === "paid" && (
+              <Text
+                accessibilityRole="header"
+                style={{ fontSize: 15, fontFamily: "SpaceGrotesk_700Bold", fontWeight: "700", color: colors.textPrimary, marginBottom: 8 }}
+              >
+                {t("plans.hasPlan")}
+              </Text>
+            )}
+            {notForSale.kind === "paid" && notForSale.tier && (
+              <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: colors.textPrimary, marginBottom: 6 }}>{notForSale.tier}</Text>
+            )}
+            {planSaleLines(notForSale, t, formatDate).map(line => (
+              <Text key={line} style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.textSecondary, lineHeight: 20, marginBottom: 8 }}>
+                {line}
+              </Text>
+            ))}
+            {notForSale.kind === "paid" && notForSale.place === "store" && (
+              <Button variant="ghost" fullWidth icon="open_in_new" onPress={() => openPlanLink("plans.openBilling", () => openExternalUrl(STORE_SUBSCRIPTIONS_URL))}>
+                {t("plans.openBilling")}
+              </Button>
+            )}
+            {(notForSale.kind === "unread" || notForSale.kind === "other-account") && (
+              <Button variant="ghost" fullWidth disabled={operating} onPress={retrySale}>
+                {t("common.retry")}
+              </Button>
+            )}
+          </GlassCard>
+        )}
+
         {/* ── Tier cards ──────────────────────────────────────────── */}
-        {status === "READY" &&
+        {status === "READY" && planSale?.kind === "open" &&
           packages.map((pkg) => (
             <TierCard
               key={pkg.identifier}

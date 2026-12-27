@@ -1,0 +1,64 @@
+/**
+ * Whether the plan may be sold to this workspace now. Asked when the Plans screen opens and again right before the
+ * store sheet: a workspace that already pays, here, on the web or in another store, is never sold a second plan.
+ * No answer is no permission. Old servers do not send every field; a missing one never reads as "free to sell" alone.
+ */
+import { api, type CanonicalPaidPlan } from "./api";
+
+export type PlanSale =
+  | { kind: "open" }
+  /** Pays already. `endsAt` only for a plan that was cancelled and still runs; `grace`: the last payment failed. */
+  | { kind: "paid"; tier: CanonicalPaidPlan | null; place: "store" | "web" | "other-store" | "unknown"; grace: boolean; endsAt: string | null }
+  /** Pays for a plan only our support can place. */
+  | { kind: "support" }
+  /** The subscription of this store account belongs to another workspace; the store would continue it there. */
+  | { kind: "other-account" }
+  | { kind: "unread" };
+
+export class PlanNotForSaleError extends Error {
+  readonly sale: PlanSale;
+  constructor(sale: PlanSale) {
+    super("The plan is not for sale to this workspace");
+    this.name = "PlanNotForSaleError";
+    this.sale = sale;
+  }
+}
+
+const OWN_STORE = { ios: "apple", android: "google" } as const;
+/** Web subscriptions that take money now or still can. */
+const WEB_RUNNING = ["active", "trialing", "past_due", "incomplete"];
+const paidTier = (value: unknown): CanonicalPaidPlan | null => value === "INDIVIDUAL" || value === "TEAM" ? value : null;
+const record = (value: unknown): Record<string, unknown> => {
+  if (!value || typeof value !== "object") throw new Error("Unreadable plan");
+  return value as Record<string, unknown>;
+};
+
+export async function readPlanSale(token: string, platform: "ios" | "android"): Promise<PlanSale> {
+  try {
+    // The first names every plan in our records, the second a plan from before them and the web subscription itself.
+    const [ours, web] = (await Promise.all([api.getIapEntitlement(token), api.billingSubscription(token)])).map(record);
+    const tier = paidTier(ours!.effectiveTier);
+    if (!tier && ours!.effectiveTier !== null) throw new Error("Unreadable plan");
+    if (tier) {
+      const { provider, expiresAt } = ours!;
+      const grace = ours!.status === "in_grace_period";
+      const ends = !grace && ours!.autoRenew === false && typeof expiresAt === "string" && Date.parse(expiresAt) > Date.now();
+      return {
+        kind: "paid", tier, grace, endsAt: ends ? expiresAt as string : null,
+        place: provider === OWN_STORE[platform] ? "store" : provider === "stripe" ? "web"
+          : provider === "apple" || provider === "google" ? "other-store" : "unknown",
+      };
+    }
+    if (typeof web!.plan !== "string" || web!.subscription === undefined) throw new Error("Unreadable plan");
+    const status = web!.subscription === null ? null : record(web!.subscription).status;
+    if (status !== null && typeof status !== "string") throw new Error("Unreadable plan");
+    const old = paidTier(web!.plan);
+    if (status !== null && WEB_RUNNING.includes(status)) {
+      return { kind: "paid", tier: old, place: "web", grace: status === "past_due", endsAt: null };
+    }
+    if (old) return { kind: "paid", tier: old, place: "unknown", grace: false, endsAt: null };
+    return ours!.hasManualReview === true || ours!.unrecordedPlan === true ? { kind: "support" } : { kind: "open" };
+  } catch {
+    return { kind: "unread" };
+  }
+}

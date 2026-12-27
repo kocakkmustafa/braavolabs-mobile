@@ -37,6 +37,7 @@ import {
   type CanonicalPaidPlan,
   type IapVerifyResponse,
 } from "./api";
+import { PlanNotForSaleError, readPlanSale } from "./planSale";
 
 function isCanonicalPaidTier(value: unknown): value is CanonicalPaidPlan {
   return value === "INDIVIDUAL" || value === "TEAM";
@@ -537,7 +538,49 @@ export function legacyRestorePlanForProduct(
 }
 
 /**
+ * What this store account already bought from us, ended subscriptions included: a new purchase continues the same
+ * chain, and our server gives that chain to the workspace that owns it. So the server is told about each one first.
+ * A paid purchase it never heard of is taken up here instead of being sold again.
+ */
+async function settleEarlierPurchases(iap: IapModule, authToken: string, platform: "ios" | "android", checkDispatch?: () => void): Promise<void> {
+  const newest = new Map<string, Purchase>();
+  try {
+    const purchases = await (platform === "ios" ? readIosPurchases(iap, false) : iap.getAvailablePurchases());
+    for (const purchase of purchases) {
+      const { productId } = purchase;
+      if (productId !== "com.braavolabs.team.yearly" && legacyRestorePlanForProduct(productId) === null) continue;
+      const { ownershipTypeIOS, originalTransactionIdentifierIOS } = purchase as { ownershipTypeIOS?: string | null; originalTransactionIdentifierIOS?: string | null };
+      if (ownershipTypeIOS && ownershipTypeIOS.toLowerCase() !== "purchased") continue;
+      const receipt = receiptForVerify(purchase, platform);
+      if (!receipt) throw new Error("Unreadable store history");
+      const chain = (platform === "ios" ? originalTransactionIdentifierIOS : null) ?? receipt;
+      const known = newest.get(chain);
+      if (!known || Number(purchase.transactionDate ?? 0) > Number(known.transactionDate ?? 0)) newest.set(chain, purchase);
+    }
+  } catch {
+    throw new PlanNotForSaleError({ kind: "unread" });
+  }
+  for (const purchase of newest.values()) {
+    checkDispatch?.();
+    let known: unknown;
+    try {
+      known = await api.verifyIap(authToken, {
+        provider: platform === "ios" ? "apple" : "google", receipt: receiptForVerify(purchase, platform)!, productId: purchase.productId,
+      });
+    } catch (error) {
+      const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
+      throw new PlanNotForSaleError({ kind: status === 409 ? "other-account" : "unread" });
+    }
+    if (!isIapVerifyResponse(known)) throw new PlanNotForSaleError({ kind: "unread" });
+    if (known.outcome === "granted") {
+      try { await iap.finishTransaction({ purchase, isConsumable: false }); } catch { console.warn("[iap] earlier_transaction_acknowledgement_failed"); }
+    }
+  }
+}
+
+/**
  * Purchase a package end-to-end:
+ *   0. The server and the store are asked whether this workspace already pays (lib/planSale.ts); then nothing is sold.
  *   1. requestPurchase opens the native StoreKit / Play Billing sheet.
  *   2. The native side returns a Purchase carrying the transaction id.
  *   3. POST receipt → backend → Apple/Google verification → entitlement
@@ -580,6 +623,11 @@ export async function purchasePackage(
     // the purchase must settle even if its initiating screen disappears.
     const IAP = await loadIap();
     checkDispatch?.();
+    await settleEarlierPurchases(IAP, authToken, platform, checkDispatch);
+    checkDispatch?.();
+    const sale = await readPlanSale(authToken, platform);
+    checkDispatch?.();
+    if (sale.kind !== "open") throw new PlanNotForSaleError(sale);
     if (pendingPurchase) throw new Error("A purchase is already in progress");
 
     return await new Promise<PurchaseResult>((resolve, reject) => {
@@ -739,11 +787,11 @@ async function recheckActiveChains(currentToken: () => string | null, signal: Ab
 // Only bound the read, never receipt verification or acknowledgement. Native
 // enumeration cannot be cancelled. Keep late results out of both the restore
 // loop and the foreground purchase listener that may own the next operation.
-async function readIosRestorePurchases(iap: IapModule): Promise<Purchase[]> {
+async function readIosPurchases(iap: IapModule, activeOnly = true): Promise<Purchase[]> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      iap.getAvailablePurchases({ alsoPublishToEventListenerIOS: false }),
+      iap.getAvailablePurchases({ alsoPublishToEventListenerIOS: false, ...(activeOnly ? {} : { onlyIncludeActiveItemsIOS: false }) }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error("Restore read timed out")), IOS_RESTORE_READ_TIMEOUT_MS);
       }),
@@ -791,7 +839,7 @@ async function restorePurchasesLocked(
   if (IAP) {
     try {
       purchases = (platform === "ios"
-        ? await readIosRestorePurchases(IAP)
+        ? await readIosPurchases(IAP)
         : await IAP.getAvailablePurchases()) ?? [];
     } catch {
       retryRequired = true;

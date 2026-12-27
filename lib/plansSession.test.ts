@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { plansEmptyState } from "./plansView";
+import { PlanNotForSaleError, type PlanSale } from "./planSale";
 
 vi.mock("./i18n", () => ({ t: (key: string) => key }));
 vi.mock("./secureStorage", () => ({ secureStorage: {
@@ -38,7 +39,7 @@ function text(value: unknown): string {
 function compile() {
   const path = "../app/settings/plans.tsx";
   const source = ts.createSourceFile(path, readFileSync(new URL(path, import.meta.url), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const names = ["PlansScreen", "authoritativePriceSummary", "restoreFeedbackKeys"];
+  const names = ["PlansScreen", "authoritativePriceSummary", "restoreFeedbackKeys", "planSaleLines"];
   const code = source.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text ?? "")).map(node => node.getText(source)).join("\n");
   return ts.transpileModule(code, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, jsxFactory: "element",
@@ -47,7 +48,7 @@ function compile() {
 
 // Real Plans JSX/event closures and real Zustand session generation. Native
 // StoreKit/Play, React scheduling and their deferred results are synthetic.
-async function screen(options: { pendingConnection?: Promise<string>; retryable?: boolean; os?: "ios" | "android"; seats?: boolean; status?: "READY" | "UNAVAILABLE"; offerings?: unknown[]; pendingOfferings?: Promise<unknown[]> } = {}) {
+async function screen(options: { pendingConnection?: Promise<string>; retryable?: boolean; os?: "ios" | "android"; seats?: boolean; status?: "READY" | "UNAVAILABLE"; offerings?: unknown[]; pendingOfferings?: Promise<unknown[]>; sale?: PlanSale | Promise<PlanSale> } = {}) {
   const { os = "ios", status = "READY", offerings = [pkg] } = options;
   const values: unknown[] = [];
   const refs: Array<{ current: any }> = [];
@@ -57,6 +58,8 @@ async function screen(options: { pendingConnection?: Promise<string>; retryable?
   let stateSlot = 0, refSlot = 0, effectSlot = 0;
   const purchasePackage = vi.fn().mockResolvedValue({ receiptTier: "INDIVIDUAL", effectiveTier: "INDIVIDUAL" });
   const restorePurchases = vi.fn().mockResolvedValue(restored);
+  const readPlanSale = vi.fn().mockImplementation(async () => options.sale ?? { kind: "open" });
+  let foreground = (_state: string) => {};
   const announce = vi.fn();
   let focused = true;
   let blur = () => {};
@@ -78,6 +81,8 @@ async function screen(options: { pendingConnection?: Promise<string>; retryable?
     seatsOffered: () => options.seats === true,
     canRetryIapConnection: () => options.retryable === true,
     openExternalUrl: vi.fn(), ensureIapReady: vi.fn().mockResolvedValue(options.pendingConnection ?? status), listOfferings: vi.fn().mockImplementation(() => options.pendingOfferings ?? Promise.resolve(offerings)),
+    readPlanSale, PlanNotForSaleError, formatDate: (iso: string) => iso,
+    AppState: { addEventListener: (_event: string, callback: (state: string) => void) => { foreground = callback; return { remove: () => { foreground = () => {}; } }; } },
     purchasePackage, restorePurchases, SessionChangedError: client.SessionChangedError,
     useAppStore: (select: (state: ReturnType<typeof app.useAppStore.getState>) => unknown) => select(app.useAppStore.getState()),
     getAuthSessionSnapshot: app.getAuthSessionSnapshot, isAuthSessionCurrent: app.isAuthSessionCurrent,
@@ -131,7 +136,7 @@ async function screen(options: { pendingConnection?: Promise<string>; retryable?
     await new Promise(resolve => setTimeout(resolve, 0));
     return { tree: render(false), openExternalUrl: context.openExternalUrl as ReturnType<typeof vi.fn> };
   }
-  return { render, announce, alert: context.Alert.alert, blur: () => { focused = false; blur(); }, focus: () => { focused = true; }, listOfferings: context.listOfferings, ensureIapReady: context.ensureIapReady, controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
+  return { render, readPlanSale, foreground: () => foreground("active"), announce, alert: context.Alert.alert, blur: () => { focused = false; blur(); }, focus: () => { focused = true; }, listOfferings: context.listOfferings, ensureIapReady: context.ensureIapReady, controls, settled, writes, purchasePackage, restorePurchases, unmount: () => effects.forEach(effect => effect.cleanup?.()) };
 }
 
 beforeEach(async () => {
@@ -146,6 +151,8 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe("Plans operation and feedback ownership", () => {
   it.each(["purchase", "restore"] as const)("ignores old %s presses across blur and return", async action => {
@@ -359,6 +366,8 @@ describe("Plans operation and feedback ownership", () => {
     form.restorePurchases.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise);
     const pendingA = form.controls().restore();
     signIn("B");
+    form.render();
+    await settle(); // B's own answer about the plan
     const pendingB = form.controls().restore();
     const writes = form.writes.length;
     old.resolve(restored);
@@ -376,7 +385,7 @@ describe("Plans operation and feedback ownership", () => {
     await form.controls().restore();
     expect(text(form.controls().tree)).toContain("plans.restoredOk");
     signIn("B");
-    expect(text(form.controls(false).tree)).not.toContain("plans.restoredOk");
+    expect(text(form.render(false))).not.toContain("plans.restoredOk");
   });
 
   it("does not start billing from a detached A callback after B signs in", async () => {
@@ -787,5 +796,110 @@ describe("Team seats on the plans screen", () => {
     expect(locked()).toEqual([true, true]);
     seatsCard(view.controls().tree)!.props.onBusy(false);
     expect(locked()).toEqual([false, false]);
+  });
+});
+
+describe("a workspace that pays already", () => {
+  const cards = (tree: unknown) => elements(tree).filter(node => node.type === "TierCard");
+  const button = (tree: unknown, label: string) => elements(tree).find(node => node.type === "Button" && text(node) === label);
+  const paid = (more: Partial<Extract<PlanSale, { kind: "paid" }>> = {}): PlanSale =>
+    ({ kind: "paid", tier: "INDIVIDUAL", place: "web", grace: false, endsAt: null, ...more });
+
+  it.each([
+    ["web", paid(), "plans.paidWeb", false],
+    ["store", paid({ place: "store" }), "plans.paidStore", true],
+    ["other store", paid({ place: "other-store" }), "plans.paidOtherStore", false],
+    ["unknown", paid({ place: "unknown" }), "plans.paidUnknown", false],
+  ] as const)("says where it is paid (%s) and offers no purchase and no price", async (_where, sale, line, link) => {
+    const form = await screen({ sale });
+    await settle();
+    const tree = form.render();
+    expect(cards(tree)).toHaveLength(0);
+    expect(text(tree)).toContain("plans.hasPlan");
+    expect(text(tree)).toContain(line);
+    expect(text(tree)).toContain("plans.paidTwice");
+    expect(text(tree)).not.toContain("TRY 10");
+    expect(Boolean(button(tree, "plans.openBilling"))).toBe(link);
+  });
+
+  it("names a failed payment, and the end of a cancelled plan", async () => {
+    let form = await screen({ sale: paid({ grace: true }) });
+    await settle();
+    expect(text(form.render())).toContain("plans.paidGrace");
+    form = await screen({ sale: paid({ endsAt: "2099-09-01" }) });
+    await settle();
+    expect(text(form.render())).toContain("plans.paidEnds");
+    expect(text(form.render())).not.toContain("plans.paidTwice");
+  });
+
+  it("shows no purchase before the answer is there", async () => {
+    const answer = deferred<PlanSale>();
+    const form = await screen({ sale: answer.promise });
+    await settle();
+    expect(cards(form.render())).toHaveLength(0);
+    answer.resolve({ kind: "open" });
+    await settle();
+    expect(cards(form.render())).toHaveLength(1);
+  });
+
+  it("sells nothing without an answer, says so, and tries again", async () => {
+    const form = await screen({ sale: { kind: "unread" } });
+    await settle();
+    const tree = form.render();
+    expect(cards(tree)).toHaveLength(0);
+    expect(text(tree)).toContain("plans.notChecked");
+    expect(form.announce).toHaveBeenCalledWith("plans.title. common.retry");
+    form.readPlanSale.mockResolvedValue({ kind: "open" });
+    button(tree, "common.retry")!.props.onPress();
+    await settle();
+    expect(cards(form.render())).toHaveLength(1);
+  });
+
+  it("asks again when the person comes back from the store and after a purchase", async () => {
+    const form = await screen();
+    await settle();
+    form.readPlanSale.mockResolvedValue(paid({ place: "store" }));
+    form.foreground();
+    await settle();
+    expect(cards(form.render())).toHaveLength(0);
+    form.readPlanSale.mockResolvedValue({ kind: "open" });
+    form.foreground();
+    await settle();
+    form.readPlanSale.mockResolvedValue(paid({ place: "store" }));
+    const sheet = deferred<any>();
+    form.purchasePackage.mockReturnValueOnce(sheet.promise);
+    const buying = form.controls().purchase();
+    form.render();
+    sheet.resolve({ receiptTier: "INDIVIDUAL", effectiveTier: "INDIVIDUAL" });
+    await buying;
+    form.render();
+    await settle();
+    expect(cards(form.render())).toHaveLength(0);
+  });
+
+  it.each([[paid(), "plans.paidWeb"], [{ kind: "other-account" }, "plans.otherAccount"], [{ kind: "support" }, "plans.paidSupport"]] as const)(
+    "keeps the reason of a refused purchase on the screen: %o", async (sale, line) => {
+      const form = await screen();
+      const sheet = deferred<any>();
+      form.purchasePackage.mockReturnValueOnce(sheet.promise);
+      const buying = form.controls().purchase();
+      form.render();
+      sheet.reject(new PlanNotForSaleError(sale));
+      await buying;
+      form.render();
+      await settle();
+      const tree = form.render();
+      expect(text(tree)).toContain(line);
+      expect(text(tree)).toContain("plans.nothingBought");
+      expect(text(tree)).not.toContain("plans.purchaseFailed");
+      expect(cards(tree)).toHaveLength(0);
+    });
+
+  it("does not show the answer for one account to the next", async () => {
+    const form = await screen({ sale: paid() });
+    await settle();
+    form.readPlanSale.mockImplementation(() => new Promise(() => {}));
+    signIn("B");
+    expect(text(form.render())).not.toContain("plans.hasPlan");
   });
 });

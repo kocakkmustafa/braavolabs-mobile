@@ -78,6 +78,8 @@ vi.mock("./i18n", () => ({
 const verifyIap = vi.hoisted(() => vi.fn());
 const getIapEntitlement = vi.hoisted(() => vi.fn());
 vi.mock("./api", () => ({ api: { verifyIap, getIapEntitlement } }));
+// These tests are about the store's events. Whether the plan may be sold at all: planSale.test.ts.
+vi.mock("./planSale", async original => ({ ...await original<typeof import("./planSale")>(), readPlanSale: async () => ({ kind: "open" }) }));
 
 import type { Purchase } from "expo-iap";
 import { authoritativePriceSummary, restoreFeedbackKeys } from "../app/settings/plans";
@@ -219,6 +221,7 @@ function deferred<T>() {
 beforeEach(() => {
   vi.clearAllMocks();
   iapMock.finishTransaction.mockResolvedValue(undefined);
+  iapMock.getAvailablePurchases.mockResolvedValue([]);
   verifyIap.mockResolvedValue(granted());
   getIapEntitlement.mockResolvedValue({ effectiveTier: "INDIVIDUAL" });
 });
@@ -680,6 +683,8 @@ describe("canonical mobile catalog", () => {
     iapMock.getAvailablePurchases.mockResolvedValue([]);
     getIapEntitlement.mockResolvedValue({ effectiveTier: null });
     const { result: pending } = await dispatchIndividualPurchase();
+    // The purchase itself looks at earlier purchases once.
+    iapMock.getAvailablePurchases.mockClear();
 
     const blocked = await restorePurchases("token", "ios").then(
       () => null,

@@ -55,9 +55,10 @@ describe("billing recovery URL boundary", () => {
     },
   );
 
-  it("uses one platform URL authority for both Plans actions", () => {
+  it("uses one platform URL authority for every Plans action", () => {
     const plansSource = source("app/settings/plans.tsx");
-    expect(plansSource.match(/STORE_SUBSCRIPTIONS_URL/g)).toHaveLength(3);
+    expect(plansSource.match(/STORE_SUBSCRIPTIONS_URL/g)).toHaveLength(4);
+    expect(plansSource.split("openExternalUrl(STORE_SUBSCRIPTIONS_URL)")).toHaveLength(4);
     expect(plansSource.split(APPLE_SUBSCRIPTIONS_URL)).toHaveLength(2);
     expect(plansSource.split(PLAY_SUBSCRIPTIONS_URL)).toHaveLength(2);
     expect(plansSource).toContain('Platform.OS === "ios"');
