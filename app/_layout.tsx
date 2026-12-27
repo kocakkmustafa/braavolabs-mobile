@@ -29,6 +29,7 @@ import { useReducedMotion } from "../lib/useReducedMotion";
 import { FindingBanner } from "../components/FindingBanner";
 import { HomeWidgetSync } from "../components/HomeWidget";
 import "../components/PhoneInstallation";
+import "../lib/installAlertQueue";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 // Once at cold start, before any route can start a share. Never on foreground.

@@ -13,6 +13,7 @@ import { URL, fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
+import { alertsInTurn } from "./alertQueue";
 import { announceCommand } from "./announceCommand";
 import { withOfflineFallback } from "./offlineFallback";
 import { useApprovalDecision } from "./useApprovalDecision";
@@ -487,6 +488,25 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(alerts(f)).toEqual([silence("one")]);
     expect(shown(f)).toBe(silence("two"));
     expect(composer(f)!.value).toBe("");
+  });
+
+  it("on Android three unanswered messages are three notices, one after the other, also after the screen was left", async () => {
+    const native = vi.fn();
+    const f = await live();
+    f.alert.mockImplementation(alertsInTurn(native, { android: true, app: { currentState: "active", addEventListener: vi.fn() }, owner: () => f.session.userId }));
+    for (const words of ["first", "second", "third"]) { relayOn(); await steer(f, words); }
+    composer(f)!.onChange("next");
+    for (let i = 0; i < 20; i++) await page(f);
+    const words = () => native.mock.calls.map(c => c[1]);
+    const close = () => native.mock.calls.at(-1)![2][0].onPress();
+    expect(words()).toEqual([silence("first")]);
+    close();
+    expect(words()).toEqual(["first", "second"].map(silence));
+    f.unmount();
+    close();
+    close();
+    expect(words()).toEqual(["first", "second", "third"].map(silence));
+    expect(composer(f)!.value).toBe("next");
   });
 
   it("a Stop does not take the silence of the message before it away, nor does that silence replace what is said about the Stop", async () => {
