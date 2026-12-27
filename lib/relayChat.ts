@@ -26,6 +26,7 @@
 
 import {
   COMMAND_OUTCOMES,
+  RELAY_RECEIPTS,
   base64ToBytes,
   mergeSessionEvents,
   sanitizeSessionEvents,
@@ -209,6 +210,17 @@ export interface LocalChatEntry {
   /** Relay commands v2 (RELAY_RECEIPTS): the id it was sent with, and what the computer answered to it. */
   commandId?: string;
   receipt?: CommandOutcome;
+  /** With receipts: its request has not settled. Found on load, the app was closed meanwhile and the result is not known. */
+  sending?: true;
+}
+
+/** The request of a message settled; the same array when there is nothing to change. */
+export function withoutSending(sent: LocalChatEntry[], id: string): LocalChatEntry[] {
+  return sent.some(e => e.id === id && e.sending) ? sent.map(e => {
+    if (e.id !== id) return e;
+    const { sending: _sending, ...rest } = e;
+    return rest;
+  }) : sent;
 }
 
 /**
@@ -526,19 +538,21 @@ function isStoredEntry(v: unknown): v is LocalChatEntry {
 }
 
 /** An id or receipt this version does not know is left out; the message stays. */
-function knownFields({ commandId, receipt, ...entry }: LocalChatEntry): LocalChatEntry {
+function knownFields({ commandId, receipt, ...stored }: LocalChatEntry, receipts: boolean): LocalChatEntry {
+  const { sending, ...rest } = stored;
+  const entry = !receipts ? stored : sending === true && !receipt && !rest.failed ? { ...rest, failed: true, unconfirmed: true } : rest;
   return { ...entry, ...(typeof commandId === "string" ? { commandId } : {}),
     ...((COMMAND_OUTCOMES as readonly unknown[]).includes(receipt) ? { receipt } : {}) };
 }
 
 /** Parse what lib/relayChatStorage.ts stored. Corrupt or foreign data yields
  *  [] (or just the valid entries) instead of throwing. */
-export function parseStoredSentEntries(raw: string | null | undefined): LocalChatEntry[] {
+export function parseStoredSentEntries(raw: string | null | undefined, receipts = RELAY_RECEIPTS): LocalChatEntry[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return capSentEntries(parsed.filter(isStoredEntry).map(knownFields));
+    return capSentEntries(parsed.filter(isStoredEntry).map(entry => knownFields(entry, receipts)));
   } catch {
     return [];
   }
