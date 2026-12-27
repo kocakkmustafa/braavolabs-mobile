@@ -1125,6 +1125,7 @@ const messages: Record<string, string> = {
   "companion.receipt.waiting": "已发送。电脑尚未回复。",
   "companion.receipt.duplicate": "之前已发送，没有重复发送。电脑尚未回复。",
   "companion.receipt.no_answer": "电脑没有回复。它可能已离线，或其中的 braavo 版本过旧而无法回复。请在电脑上检查会话。",
+  "companion.leftOpen": "应用关闭时，发送到您电脑的一条消息还没有收到回复。再次发送前，请在电脑上检查会话。",
   "companion.receipt.written": "已交给电脑上的程序。尚未确认是否已执行。",
   "companion.receipt.signalled": "已发送停止指令。尚未确认是否已结束。",
   "companion.receipt.refused_stale_turn": "未送达：它所针对的那一轮已经结束。请查看最新动态，如仍需要请重新发送。",

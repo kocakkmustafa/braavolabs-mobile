@@ -1125,6 +1125,7 @@ const ja: Record<string, string> = {
   "companion.receipt.waiting": "送信しました。パソコンからの応答はまだありません。",
   "companion.receipt.duplicate": "すでに送信済みで、二重には送信していません。パソコンからの応答はまだありません。",
   "companion.receipt.no_answer": "パソコンから応答がありません。オフラインか、パソコンの braavo が古くて応答できない可能性があります。パソコンでセッションを確認してください。",
+  "companion.leftOpen": "アプリが閉じられたとき、パソコンへのメッセージ1件にまだ応答がありませんでした。もう一度送る前に、パソコンでセッションを確認してください。",
   "companion.receipt.written": "パソコン上のプログラムに渡しました。実行されたかは確認できていません。",
   "companion.receipt.signalled": "停止を送信しました。終了したかは確認できていません。",
   "companion.receipt.refused_stale_turn": "届いていません：対象のターンはすでに終わっています。最新のアクティビティを確認し、必要であればもう一度送信してください。",

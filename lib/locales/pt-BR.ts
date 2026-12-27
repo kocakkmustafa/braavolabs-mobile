@@ -1125,6 +1125,7 @@ const ptBR: Record<string, string> = {
   "companion.receipt.waiting": "Enviado. O computador ainda não respondeu.",
   "companion.receipt.duplicate": "Já tinha sido enviado antes, não foi enviado uma segunda vez. O computador ainda não respondeu.",
   "companion.receipt.no_answer": "Sem resposta do computador. Ele pode estar offline, ou o braavo nele pode ser antigo demais para responder. Verifique a sessão lá.",
+  "companion.leftOpen": "Uma mensagem para o seu computador estava sem resposta quando o app foi fechado. Verifique a sessão lá antes de enviá-la de novo.",
   "companion.receipt.written": "Entregue ao programa no computador. Não há confirmação de que foi executado.",
   "companion.receipt.signalled": "Parada enviada. Não há confirmação de que terminou.",
   "companion.receipt.refused_stale_turn": "Não entregue: a rodada a que se destinava já terminou. Veja a atividade recente e envie de novo se ainda quiser.",

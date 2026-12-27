@@ -1125,6 +1125,7 @@ const messages: Record<string, string> = {
   "companion.receipt.waiting": "Terkirim. Komputer belum menjawab.",
   "companion.receipt.duplicate": "Sudah dikirim sebelumnya, tidak dikirim untuk kedua kalinya. Komputer belum menjawab.",
   "companion.receipt.no_answer": "Tidak ada jawaban dari komputer. Mungkin sedang offline, atau versi braavo di sana terlalu lama untuk menjawab. Periksa sesinya di sana.",
+  "companion.leftOpen": "Satu pesan ke komputer Anda belum mendapat jawaban saat aplikasi ditutup. Periksa sesinya di sana sebelum mengirimnya lagi.",
   "companion.receipt.written": "Diberikan ke program di komputer. Belum dipastikan sudah dijalankan.",
   "companion.receipt.signalled": "Penghentian terkirim. Belum dipastikan sudah berakhir.",
   "companion.receipt.refused_stale_turn": "Tidak tersampaikan: giliran yang dituju sudah selesai. Periksa aktivitas terbaru, lalu kirim lagi jika masih ingin.",

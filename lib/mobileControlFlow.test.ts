@@ -402,6 +402,31 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(shown(f)).toBe(t("companion.receipt.waiting"));
   });
 
+  it("a message counts as open until its answer, or until its silence was said, and not after the session of the person ends", async () => {
+    let open = false;
+    protocol.watchOpenSteers(on => { open = on; });
+    const f = await live();
+    relayOn();
+    await steer(f);
+    expect(open).toBe(true);
+    await page(f, [receipt("written")]);
+    expect(open).toBe(false);
+    relayOn();
+    await steer(f, "two");
+    expect(open).toBe(true);
+    for (let i = 0; i < 8; i++) await page(f);
+    expect(f.rerender().length).toBeGreaterThan(0);
+    expect(open).toBe(false); // the screen said that no answer came
+    fetcher.mockRejectedValueOnce(new TypeError("synthetic disconnect"));
+    await steer(f, "three");
+    expect(open).toBe(false); // the screen said that the result is not known
+    relayOn();
+    await steer(f, "four");
+    expect(open).toBe(true);
+    protocol.dropUnansweredCommands();
+    expect(open).toBe(false);
+  });
+
   it("sends no turnId before a turn event named one, or after the turn closed, and a new id per action", async () => {
     const f = await live();
     relayOn();

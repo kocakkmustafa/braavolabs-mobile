@@ -168,7 +168,7 @@ export type TrackedCommand =
 /**
  * A command without an answer yet. `order`: when it was sent; `draft`: the field it came from; `polls`: how many more until its
  * silence is told; `readable`: not sent sealed, its words are only named then, never offered again (an older computer may have
- * run it and would run it twice); `told`: a Stop whose silence was told, kept only for an answer that still comes.
+ * run it and would run it twice); `told`: its silence was said, it is kept only for an answer that still comes.
  */
 export type UnansweredCommand = { command: TrackedCommand; order: number; answered: boolean; draft: { text: string }; polls?: number; readable?: true; told?: true };
 const MAX_UNANSWERED = 50;
@@ -186,7 +186,18 @@ export function unansweredCommands(owner: { generation: number; userId: string |
   while (commands.size > MAX_UNANSWERED) commands.delete(commands.keys().next().value!);
   return commands;
 }
-export function dropUnansweredCommands(): void { unanswered = null; }
+export function dropUnansweredCommands(): void {
+  unanswered = null;
+  steersChanged();
+}
+
+let onOpenSteers: ((open: boolean) => void) | null = null;
+/** Hears whether any message waits for an answer whose absence was not said yet (lib/openMessage.ts). */
+export function watchOpenSteers(listener: (open: boolean) => void): void { onOpenSteers = listener; }
+export function steersChanged(): void {
+  onOpenSteers?.([...(unanswered?.sessions.values() ?? [])].some(commands =>
+    [...commands.values()].some(c => c.command.type === "steer" && !c.answered && !c.told)));
+}
 
 /** A steer that may have arrived although nobody answered it, and whose words still stand in the field. */
 export type HeldSteer = Extract<TrackedCommand, { type: "steer" }>;
