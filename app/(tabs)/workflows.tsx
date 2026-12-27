@@ -1,6 +1,6 @@
 import { useTheme } from "../../lib/useTheme";
 import { ReactNode, useCallback, useLayoutEffect, useRef, useState } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Haptics from "expo-haptics";
 import { useNavigation, useRouter } from "expo-router";
@@ -13,6 +13,7 @@ import { consentUnsupportedText } from "../../lib/runCostConsentCopy";
 import { confirmRunCost, refusedCostText, useRunCostConsent } from "../../lib/useRunCostConsent";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
+import { wordScale } from "../../lib/buttonRow";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { compactNumber, currency, percent } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
@@ -59,6 +60,9 @@ export default function WorkflowsRoute() {
 }
 
 function WorkflowsScreen() {
+  const { fontScale, width } = useWindowDimensions();
+  // Large text: the header scrolls with the list, as on the home screen.
+  const largeText = fontScale >= 1.5;
   const { colors, gradients } = useTheme();
   const RUN_DOT_COLOR: Record<string, string> = {
     RUNNING: colors.statusRunning,  // ember
@@ -325,13 +329,19 @@ function WorkflowsScreen() {
   const stale = (pipelineError && pipelines.length > 0) || (runError && runs.length > 0);
   const scheduledCount = !loaded || (pipelineError && !pipelines.length) ? "—" : pipelines.filter((p) => jobState(p) === "scheduled").length;
 
+  const top = (
+    <Header
+      expanded={largeText}
+      titleScale={wordScale(t("nav.workflowsTitle"), 26, width - 40, fontScale)}
+      title={t("nav.workflowsTitle")}
+      subtitle={t("workflows.subtitle", { scheduled: scheduledCount, total: stats.totalRuns ?? "—" })}
+    />
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <MeshBackground />
-      <Header
-        title={t("nav.workflowsTitle")}
-        subtitle={t("workflows.subtitle", { scheduled: scheduledCount, total: stats.totalRuns ?? "—" })}
-      />
+      {!largeText && top}
       <RunCostConsentSheet {...costSheet} />
 
       <ScrollView
@@ -345,6 +355,7 @@ function WorkflowsScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
+        {largeText && <View style={{ marginHorizontal: -18 }}>{top}</View>}
         {loaded && (pipelineError || runError || statsError) && (
           <SectionHead
             title={t(stale ? "common.staleData" : "common.error")}

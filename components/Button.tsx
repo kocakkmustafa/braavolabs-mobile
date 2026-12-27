@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { ActivityIndicator, I18nManager, Platform, Pressable, Text, View, ViewStyle, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
+import { labelScale } from "../lib/buttonRow";
 import { useTheme } from "../lib/useTheme";
 
 interface ButtonProps {
@@ -93,6 +94,8 @@ export function Button({
             {icon && <Icon name={icon} size={18} color={tone} />}
             <Text
               key={Platform.OS === "android" ? `button-label-${fontScale}` : undefined}
+              // Large text on a narrow phone: the letters stop growing before a word breaks.
+              maxFontSizeMultiplier={typeof children === "string" ? labelScale(children, width, fontScale) : undefined}
               style={{
                 color: tone,
                 fontWeight: "600",

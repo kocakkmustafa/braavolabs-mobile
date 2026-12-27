@@ -1,6 +1,6 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useMemo, useLayoutEffect, useRef, useState } from "react";
-import { AppState, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { AppState, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
@@ -9,6 +9,7 @@ import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
 import { apiFetch, RUN_LOCATION, api, isCanonicalPaidPlan, type Company, type Pipeline, type UserMe } from "../../lib/api";
 import { radii } from "../../lib/theme";
+import { wordScale } from "../../lib/buttonRow";
 import { timeAgo, timeUntil } from "../../lib/timeAgo";
 import { confirmedFailurePauses, describeJob, SHOW_SCHEDULE_FAILURE_PAUSE } from "../../lib/pipelines";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -133,6 +134,9 @@ async function workspacePipelines(token: string, companies: Company[], current: 
 }
 
 export default function CompaniesScreen() {
+  const { fontScale, width } = useWindowDimensions();
+  // Large text: the header scrolls with the list, as on the home screen.
+  const largeText = fontScale >= 1.5;
   const { colors } = useTheme();
   const token = useAppStore((s) => s.token);
   const navigation = useNavigation();
@@ -295,10 +299,12 @@ export default function CompaniesScreen() {
   const visibleIds = new Set(visible.map(c => c.id));
   const visibleJobs = pipelines.filter(p => visibleIds.has(p.companyId));
 
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+  const top = (
+    <>
       {/* Page header — "Workspaces" + count subtitle (mhead pattern) */}
       <Header
+        expanded={largeText}
+        titleScale={wordScale(t("nav.companiesTitle"), 26, width - 40, fontScale)}
         title={t("nav.companiesTitle")}
         subtitle={loaded && (!loadError || companies.length > 0) ? t("companies.count", { n: companies.length }) : undefined}
       />
@@ -320,6 +326,12 @@ export default function CompaniesScreen() {
         onChange={setFilter}
         renderLabel={(opt) => t(FILTER_LABEL_KEY[opt])}
       />
+    </>
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      {!largeText && top}
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
       <ScrollView
@@ -334,6 +346,7 @@ export default function CompaniesScreen() {
           />
         }
       >
+        {largeText && <View style={{ marginHorizontal: -16 }}>{top}</View>}
         {observe && offline && (
           <Text style={{ color: colors.textMuted }}>{locationLabel(getLocale(), null, true)}</Text>
         )}
