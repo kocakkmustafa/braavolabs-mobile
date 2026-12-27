@@ -623,10 +623,10 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
       if (silent.order > stoppedOrder.current) heldSteer.current = command;
     } else if (latest.current.text.trim() !== command.message) unkept.current.push(command.message);
     const message = [t("companion.receipt.no_answer"), ...unkept.current.map(words => `“${words}”`)].join(" ");
-    // At the end both are said in one notice: what came of the Stop, and this.
-    const stop = over.current ? stopSaid.current : null;
+    // At the end, or while what came of a later Stop is on screen, both are said in one notice.
+    const stop = over.current || (silent.order < stoppedOrder.current && shownOrder.current === stoppedOrder.current) ? stopSaid.current : null;
     setReceiptTone("danger");
-    setSteerMsg([stop, message].filter(Boolean).join(" "));
+    setSteerMsg([stop === message ? null : stop, message].filter(Boolean).join(" "));
     announceCommand(message);
   };
   // Nothing is read any more: a message that still waits is told now. An answer that is only being opened still replaces it.

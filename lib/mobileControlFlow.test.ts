@@ -2582,6 +2582,20 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
       stop();
     });
 
+    it.each([true, false])("what came of a Stop stays on screen beside the silence of the message before it (answered %s)", async answered => {
+      const { f, computer, composer, send, tick, stop } = await opened();
+      await computer.host.event({ type: "turn", turnId: null });
+      await tick();
+      await send("private answer");
+      const commandId = await pressStop(f);
+      if (answered) await computer.host.event({ type: "command-receipt", commandId, outcome: "signalled" });
+      for (let i = 0; i < 30; i++) await tick();
+      const silent = t("companion.receipt.no_answer");
+      expect(composer().feedback).toBe(answered ? `${t("companion.receipt.signalled")} ${silent}` : silent);
+      expect(composer().value).toBe("private answer");
+      stop();
+    });
+
     it("words given back after a Stop came between are meant anew", async () => {
       const { f, computer, composer, send, tick, stop } = await opened();
       await computer.host.event({ type: "turn", turnId: null });
