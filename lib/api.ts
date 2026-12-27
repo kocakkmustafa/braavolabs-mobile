@@ -175,7 +175,7 @@ export interface FetchOptions extends RequestInit {
 export class ApiError extends Error {
   /** The words are the server's own, not those of a proxy in front of it. */
   serverError?: boolean;
-  /** It is the first answer to a paid request, given again (lib/paidOnce.ts). */
+  /** The server has written this answer down under the id of the press (lib/paidOnce.ts). */
   replayed?: boolean;
   /** Stable server code (e.g. digest_schedule_too_frequent) when the answer carried one. */
   constructor(public status: number, message: string, public code?: string) {
@@ -464,7 +464,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
         if (sentProof && body.code === "CALLER_IDENTITY_REQUIRED") callerRefused?.(sentProof);
         const error = new ApiError(res.status, body.error ?? `API error: ${res.status}`, typeof body.code === "string" ? body.code : undefined);
         error.serverError = !!body.error;
-        error.replayed = res.headers?.get?.("Idempotency-Replayed") === "true";
+        error.replayed = (res.headers?.get?.("Idempotency-Replayed") ?? null) !== null;
         throw error;
       }
       onResponseHeaders?.(res.headers);

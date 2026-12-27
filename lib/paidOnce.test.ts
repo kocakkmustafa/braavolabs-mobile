@@ -45,6 +45,24 @@ describe("one press is paid once", () => {
     expect(ids[3]).not.toBe(ids[0]);
   });
 
+  it("a press that never arrived: the refusal the server wrote down for the next one ends the id, so a yes to the cost is a new request", async () => {
+    const asked = new Response(JSON.stringify({ error: "Approve the cost", code: "cost-consent-required" }), { status: 409, headers: { "Idempotency-Replayed": "false" } });
+    net.mockRejectedValueOnce(new TypeError("Network request failed")).mockResolvedValueOnce(asked).mockImplementation(async () => answer(200, {}));
+    await expect(ask("unsent")).rejects.toThrow();
+    await expect(ask("unsent")).rejects.toMatchObject({ status: 409 });
+    await ask("unsent");
+    const [first, again, next] = once();
+    expect(again).toBe(first);
+    expect(next).not.toBe(first);
+  });
+
+  it.each([408, 499])("a proxy that gave up waiting (%i) is no answer", async status => {
+    net.mockResolvedValueOnce(answer(status, {})).mockImplementation(async () => answer(200, {}));
+    await expect(ask("unsent")).rejects.toThrow();
+    await ask("unsent");
+    expect(new Set(once()).size).toBe(1);
+  });
+
   it("a start whose answer was lost after the yes to its cost limit: pressed again, it is the same start", async () => {
     net.mockRejectedValueOnce(new TypeError("Network request failed")).mockImplementation(async () => answer(200, { id: "run" }, true));
     await expect(api.triggerRun("t", "p", {}, { costConsent: { quoteId: "q", upperBoundUsd: null } })).rejects.toThrow();
