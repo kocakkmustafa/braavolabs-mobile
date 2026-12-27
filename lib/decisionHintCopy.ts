@@ -14,7 +14,7 @@ const COPY: Record<Locale, Copy> = {
   hi: { signedNo: "आपका इनकार दर्ज किया जाता है। इससे कुछ शुरू नहीं होता।", siteNo: "साइट नहीं पढ़ी जाती। रन रद्द नहीं होता।" },
   id: { signedNo: "Penolakan Anda dicatat. Ini tidak memulai apa pun.", siteNo: "Situs tidak dibaca. Proses tidak dibatalkan." },
   it: { signedNo: "Il tuo rifiuto viene registrato. Non avvia nulla.", siteNo: "Il sito non viene letto. L’esecuzione non viene annullata." },
-  ja: { signedNo: "拒否が記録されます。これによって何も開始されません。", siteNo: "サイトは読み取られません。実行はキャンセルされません。" },
+  ja: { signedNo: "却下が記録されます。これによって何も開始されません。", siteNo: "サイトは読み取られません。実行はキャンセルされません。" },
   ko: { signedNo: "거부가 기록됩니다. 이로 인해 시작되는 작업은 없습니다.", siteNo: "사이트를 읽지 않습니다. 실행은 취소되지 않습니다." },
   pl: { signedNo: "Twoja odmowa zostanie zapisana. Niczego nie uruchamia.", siteNo: "Strona nie zostanie odczytana. Uruchomienie nie zostanie anulowane." },
   "pt-BR": { signedNo: "Sua recusa é registrada. Ela não inicia nada.", siteNo: "O site não é lido. A execução não é cancelada." },

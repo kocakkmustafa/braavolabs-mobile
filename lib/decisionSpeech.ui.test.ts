@@ -70,7 +70,7 @@ const row = (type: string, extra: Record<string, unknown> = {}) => ({
   metadata: {}, details: { risk: "low", permissions: null, dataTransfer: null, reversible: true }, ...extra,
 });
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
-let card: ReturnType<typeof row>, answer: (decision: string) => unknown, screen: ReturnType<typeof mountScreen>, session = 0;
+let card: ReturnType<typeof row>, cards: [] | null, answer: (decision: string) => unknown, screen: ReturnType<typeof mountScreen>, session = 0;
 const inside = (n: Drawn | string): string => (typeof n === "string" ? n : n.children.map(inside).join(""));
 const button = (label: string) => screen.all().find(n => n.type === "Pressable" && inside(n) === label);
 const hint = (label: string) => button(label)?.props.accessibilityHint;
@@ -88,11 +88,12 @@ beforeEach(async () => {
   ui.alert.mockReset(); ui.verify.mockReset().mockResolvedValue({ success: true });
   signIn();
   card = row("SPEND");
+  cards = null;
   answer = decision => reply({ success: true, decision });
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
     if (path.startsWith("/approvals?") && !path.includes("status=REJECTED") && !path.includes("status=APPROVED")) return reply(path.includes("groupBy=run")
-      ? { groups: [{ runId: card.runId, runTitle: "Letters", approvals: [card] }], nextCursor: null } : [card]);
+      ? { groups: [{ runId: card.runId, runTitle: "Letters", approvals: [card] }].slice(0, cards ? 0 : 1), nextCursor: null } : cards ?? [card]);
     if (path.endsWith("/open")) return reply({ error: "Not found" }, 404); // an older server
     if (path.endsWith("/decide")) return answer(JSON.parse(init.body).decision);
     if (path === "/dashboard/health") return reply({ activeRuns: 0, pendingApprovals: 1 });
@@ -129,9 +130,11 @@ describe.each(["ios", "android"])("%s", os => {
       }
     });
     it.each(KINDS)("%s: each answer names its own effect", async (type, yes, no) => {
-      card = row(type);
+      card = type === "SANDBOX_ESCAPE" ? row(type, { details: { risk: "low", dataTransferStructured: { kind: "sandbox_escape", target: "/tmp/x" } } }) : row(type);
       await open(Screen);
-      expect(hint(t("approvals.approve"))).toBe(t(yes));
+      // The home card sends a request to leave the sandbox to its full text first: no Approve there.
+      if (Screen === HomeScreen && type === "SANDBOX_ESCAPE") expect(button(t("approvals.approve"))).toBeUndefined();
+      else expect(hint(t("approvals.approve"))).toBe(t(yes));
       expect(hint(t(deny))).toBe(t(no));
     });
     it("an outside program and a site question: a no does not speak of a cancelled run", async () => {
@@ -146,6 +149,26 @@ describe.each(["ios", "android"])("%s", os => {
       await tap(t(deny));
       await confirm();
       expect(ui.said).toEqual([`${t("status.rejected")}. ${decisionHintCopy("siteNo")}`]);
+    });
+    it.each(["here", "in another account"])("the list is read again before the answer comes, the person is %s", async where => {
+      let release = () => {};
+      const held = new Promise<void>(done => { release = done; });
+      answer = async decision => { await held; return reply({ success: true, decision }); };
+      await open(Screen);
+      await tap(t(deny));
+      ui.alert.mock.calls.at(-1)![2].find((b: any) => b.style !== "cancel").onPress();
+      await screen.settle();
+      cards = [];
+      const refresh = screen.all().map(n => n.props.refreshControl?.props.onRefresh ?? n.props.onRefresh).find(Boolean);
+      expect(refresh).toBeTypeOf("function");
+      refresh();
+      await screen.settle();
+      expect(button(t(deny))).toBeUndefined();
+      expect(ui.said).toEqual([]);
+      if (where !== "here") signIn();
+      release();
+      await screen.settle();
+      expect(ui.said).toEqual(where === "here" ? [`${t("status.rejected")}. ${t("approvals.consequence.reject.cancel")}`] : []);
     });
     it("a refusal and a takeover that did not start are never read out as approved", async () => {
       card = row("HANDOFF");
@@ -198,6 +221,17 @@ describe.each(["ios", "android"])("%s", os => {
       await show();
       expect(hint(t("approvals.approve"))).toContain("https://example.org");
       expect(screen.texts()).toContain(hint(t("approvals.approve")));
+    });
+    it("a pause signed here: Reject says that the waiting run ends, as the server does", async () => {
+      ui.review = { ...ui.review as object, control: { action: "PAUSE", targetId: "flow-9" } };
+      await show();
+      expect(hint(t("approvals.approve"))).toContain("flow-9");
+      expect(hint(t("approvals.reject"))).toBe(t("approvals.consequence.reject.cancel"));
+    });
+    it("a review that does not open says so", async () => {
+      ui.review = null;
+      await show();
+      expect(ui.said).toEqual([t("common.linkFailed")]);
     });
     it("nothing was sent: that is said, and never Approved", async () => {
       decide.mockResolvedValue(false);

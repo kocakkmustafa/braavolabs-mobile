@@ -138,11 +138,10 @@ export function useTabApprovalDecision(cards: Approval[], feedback: DecisionFeed
   const submit = useApprovalDecision({
     shared,
     ...feedback,
-    onSuccess: (decision, id, note) => {
-      feedback.onSuccess?.(decision, id, note);
+    onRecorded: (decision, id, note) => {
       // The card goes away without a word. Said for a yes or a no, not for an answer to a question.
       const card = cards.find(row => row.id === id);
-      if (card && note === undefined) announceCommand(decisionSaid(card, decision));
+      if (card && note === undefined && navigation.isFocused() && AppState.currentState === "active") announceCommand(decisionSaid(card, decision));
     },
     scopeKey: generation,
     captureSession: getAuthSessionSnapshot,

@@ -408,11 +408,11 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <ExactText dir="ltr" text={change} style={{ color: colors.textSecondary }} />
         </> : change !== null ? (
           <ExactText dir="ltr" text={change} />
-        ) : result === "missing" && !settledControl && (signEnded || budget) ? (
-          <SaidLine>{signEnded ? externalCopy("signAgain") : t(budget!)}</SaidLine>
+        ) : (result === "missing" || result === "error") && !settledControl ? (
+          <SaidLine>{result === "error" ? t("common.error") : signEnded ? externalCopy("signAgain") : t(budget ?? "common.linkFailed")}</SaidLine>
         ) : typeof result === "string" ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-            {settledControl ? externalCopy(settledControl) : t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
+            {settledControl ? externalCopy(settledControl) : t("common.loading")}
           </Text>
         ) : (
           <ApprovalCard approval={result} kind="open" showActions disabled={false}
@@ -432,7 +432,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         {change !== null && action && <>
           <Text style={{ color: colors.textPrimary }}>{notice}</Text>
           <Button variant="primary" disabled={!!click && !canApprove} onPress={() => action.submit("APPROVED")} accessibilityHint={notice}>{t("approvals.approve")}</Button>
-          <Button variant="ghost" onPress={() => action.submit("REJECTED")} accessibilityHint={decisionHintCopy("signedNo")}>{t("approvals.reject")}</Button>
+          <Button variant="ghost" onPress={() => action.submit("REJECTED")} accessibilityHint={phoneControl ? t("approvals.consequence.reject.cancel") : decisionHintCopy("signedNo")}>{t("approvals.reject")}</Button>
           {budget && <SaidLine>{t(budget)}</SaidLine>}
           {watch?.note && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>{watchCopy(watch.note)}</Text>}
           {watch?.run && <Button variant="ghost" onPress={watch.run}>{watchCopy("connect")}</Button>}
