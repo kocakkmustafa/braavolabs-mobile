@@ -6,7 +6,7 @@ import { Button } from "./Button";
 import { ExactText } from "./ExactText";
 import { useTheme } from "../lib/useTheme";
 import { radii } from "../lib/theme";
-import { buttonsBelow } from "../lib/buttonRow";
+import { buttonRow } from "../lib/buttonRow";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { announceCommand } from "../lib/announceCommand";
 import { decisionKey, readDecision, reasonDrafts, useDecision, writeDecision, type DecisionPhase } from "../lib/externalDecisionState";
@@ -179,7 +179,7 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
   const onlyNo = !!onlyNoOf(card) || !!look?.onlyNo;
   // With the text shown while sending: a press must not move the other button.
   const { fontScale, width } = useWindowDimensions();
-  const below = buttonsBelow([externalCopy("approve"), externalCopy("sending"), externalCopy("reject")], true, width, fontScale);
+  const { below, labelSize } = buttonRow([externalCopy("approve"), externalCopy("sending"), externalCopy("reject")], true, width, fontScale);
   return (
     <View style={{ gap: 8, marginTop: 8 }}>
       <View accessibilityLiveRegion="polite" style={{ padding: 10, borderRadius: radii.sm, gap: 4 }}>
@@ -211,11 +211,11 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
           ) : null}
           {note ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, color: colors.errorTone }}>{note}</Text> : null}
           <View testID="control-buttons" style={{ flexDirection: below ? "column" : "row", gap: 8 }}>
-            {onlyNo ? null : <Button variant={view.action === "STOP" ? "danger" : "primary"} icon="check" style={below ? undefined : { flex: 1 }} fullWidth
+            {onlyNo ? null : <Button variant={view.action === "STOP" ? "danger" : "primary"} icon="check" style={below ? undefined : { flex: 1 }} labelSize={labelSize} fullWidth
               disabled={phase.k === "sending"} onPress={() => void submit("APPROVED")}>
               {phase.k === "sending" ? externalCopy("sending") : externalCopy("approve")}
             </Button>}
-            <Button variant="ghost" icon="close" style={below ? undefined : { flex: 1 }} fullWidth
+            <Button variant="ghost" icon="close" style={below ? undefined : { flex: 1 }} labelSize={labelSize} fullWidth
               disabled={phase.k === "sending"} onPress={() => void submit("REJECTED")}>
               {externalCopy("reject")}
             </Button>

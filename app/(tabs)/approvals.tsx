@@ -44,7 +44,7 @@ import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
 import { ArtifactPreview } from "../../components/ArtifactPreview";
 import { ARTIFACT_PREVIEW, DECISION_QUEUE_V2, INBOX_OBSERVATIONS } from "../../lib/decisionQueueConfig";
 import { radii } from "../../lib/theme";
-import { buttonsBelow, wordScale } from "../../lib/buttonRow";
+import { buttonRow, wordSize } from "../../lib/buttonRow";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { smallCurrency } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
@@ -435,7 +435,7 @@ export default function ApprovalsScreen() {
     <>
       <Header
         expanded={largeText}
-        titleScale={wordScale(t("tab.approvals"), 26, width - 40, fontScale)}
+        titleSize={wordSize(t("tab.approvals"), 26, width - 40, fontScale)}
         title={t("tab.approvals")}
         subtitle={
           tab === "needs_approval" && allPending.length > 0 && totalAmount(allPending) > 0
@@ -743,7 +743,7 @@ function ApprovalCard({
   const t = useT();
   const onlyNo = useOnlyNo(approval);
   const { fontScale, width } = useWindowDimensions();
-  const below = buttonsBelow([t("approvals.approve"), t("approvals.deny")], true, width, fontScale);
+  const { below, labelSize } = buttonRow([t("approvals.approve"), t("approvals.deny")], true, width, fontScale);
   const [answerText, setAnswerText] = useState("");
   useKeptText(`inbox-answer:${approval.id}`, answerText, setAnswerText);
   // BRA-539: the card keeps its own clock (flag on, countdown only) so the text moves by itself; the phone clock
@@ -1075,6 +1075,7 @@ function ApprovalCard({
               disabled={disabled}
               icon="check"
               style={below ? undefined : { flex: 1 }}
+              labelSize={labelSize}
               fullWidth
             >
               {t("approvals.approve")}
@@ -1085,6 +1086,7 @@ function ApprovalCard({
               disabled={disabled}
               icon="close"
               style={below ? undefined : { flex: 1 }}
+              labelSize={labelSize}
               fullWidth
             >
               {t("approvals.deny")}

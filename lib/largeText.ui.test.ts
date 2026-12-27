@@ -44,7 +44,7 @@ import ApprovalsScreen from "../app/(tabs)/approvals";
 import CompaniesScreen from "../app/(tabs)/companies";
 import DashboardScreen from "../app/(tabs)/index";
 import WorkflowsScreen from "../app/(tabs)/workflows";
-import { buttonsBelow, labelScale } from "./buttonRow";
+import { buttonRow } from "./buttonRow";
 import { externalCopy } from "./externalAutomationCopy";
 import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
 import { mountScreen, type Drawn } from "./screenMount";
@@ -141,8 +141,10 @@ describe("the two buttons of a decision", () => {
   it.each(Object.entries(REAL))("%s never breaks: beside the other only with room, alone never wider than its button", (word, em) => {
     for (const width of [320, 360, 375, 390, 402, 430]) for (const fontScale of [0.85, 1, 1.118, 1.3, 1.353, 1.499, 1.5, 1.786, 2, 2.643, LARGEST]) {
       const beside = (width - 72) / 2 - 36 - (fontScale < 1.5 ? 26 : 0);
-      if (!buttonsBelow([word], true, width, fontScale)) expect(em * 14 * fontScale, `${width} ${fontScale}`).toBeLessThanOrEqual(beside);
-      expect(Math.min(fontScale, labelScale(word, width, fontScale) ?? fontScale) * em * 14, `${width} ${fontScale}`).toBeLessThanOrEqual(width - 100);
+      const { below, labelSize } = buttonRow([word], true, width, fontScale);
+      expect(em * labelSize * fontScale, `${width} ${fontScale}`).toBeLessThanOrEqual(below ? width - 100 : beside);
+      // Smaller only when the whole width is not enough, and then by no more than the rounding of the widths.
+      if (labelSize < 14) expect(em * 14 * fontScale * 1.15, `${width} ${fontScale}`).toBeGreaterThan(width - 100);
     }
   });
 
@@ -150,8 +152,7 @@ describe("the two buttons of a decision", () => {
     setLocale(locale, { persist: false });
     const card = [t("approvals.approve"), t("approvals.deny"), t("dashboard.deny")];
     const panel = [externalCopy("approve"), externalCopy("reject"), externalCopy("sending")];
-    for (const width of [360, 375, 390, 402, 430]) expect(buttonsBelow(card, true, width, 1), String(width)).toBe(false);
-    for (const width of [390, 402, 430]) expect(buttonsBelow(panel, true, width, 1), String(width)).toBe(false);
-    for (const label of [...card, ...panel]) expect(labelScale(label, 320, 1)).toBeUndefined();
+    for (const width of [360, 375, 390, 402, 430]) expect(buttonRow(card, true, width, 1), String(width)).toEqual({ below: false, labelSize: 14 });
+    for (const width of [390, 402, 430]) expect(buttonRow(panel, true, width, 1), String(width)).toEqual({ below: false, labelSize: 14 });
   });
 });

@@ -9,7 +9,7 @@ import { openExternalUrl } from "../../lib/safeOpenUrl";
 import { workspaceEmptyState } from "../../lib/workspaceEmptyState";
 import { apiFetch, RUN_LOCATION, api, isCanonicalPaidPlan, type Company, type Pipeline, type UserMe } from "../../lib/api";
 import { radii } from "../../lib/theme";
-import { wordScale } from "../../lib/buttonRow";
+import { wordSize } from "../../lib/buttonRow";
 import { timeAgo, timeUntil } from "../../lib/timeAgo";
 import { confirmedFailurePauses, describeJob, SHOW_SCHEDULE_FAILURE_PAUSE } from "../../lib/pipelines";
 import { useFocusPoll } from "../../lib/useFocusPoll";
@@ -304,7 +304,7 @@ export default function CompaniesScreen() {
       {/* Page header — "Workspaces" + count subtitle (mhead pattern) */}
       <Header
         expanded={largeText}
-        titleScale={wordScale(t("nav.companiesTitle"), 26, width - 40, fontScale)}
+        titleSize={wordSize(t("nav.companiesTitle"), 26, width - 40, fontScale)}
         title={t("nav.companiesTitle")}
         subtitle={loaded && (!loadError || companies.length > 0) ? t("companies.count", { n: companies.length }) : undefined}
       />

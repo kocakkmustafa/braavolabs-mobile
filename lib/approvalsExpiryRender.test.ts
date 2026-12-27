@@ -3,6 +3,7 @@ import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
+import { buttonRow } from "./buttonRow";
 
 vi.mock("react-native", () => ({
   I18nManager: { allowRTL: vi.fn(), forceRTL: vi.fn() }, Platform: { OS: "ios" },
@@ -64,6 +65,7 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
     waitingLines, waitingDate, goneKey, blockedKey, useOnlyNo: onlyNoOf, formatDate: (at: string) => at.slice(0, 10),
     approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails, contentCut, isGuessed, isOutside, takenBack, asText, controlTitle, own: (text: string) => ({ own: text }),
     smallCurrency: (n: number) => `$${n}`, timeAgo: () => "5m ago", radii: {},
+    useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }), buttonRow,
     Text: "Text", View: "View", TextInput: "TextInput", Pressable: "Pressable",
     Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock",
   };

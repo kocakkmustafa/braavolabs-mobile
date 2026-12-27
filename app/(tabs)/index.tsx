@@ -22,7 +22,7 @@ import {
   type UserMe,
 } from "../../lib/api";
 import { radii } from "../../lib/theme";
-import { buttonsBelow } from "../../lib/buttonRow";
+import { buttonRow } from "../../lib/buttonRow";
 import { currency, smallCurrency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { timeAgo } from "../../lib/timeAgo";
@@ -341,12 +341,13 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   const waiting = waitingLines(approval, (at) => formatDate(at, waitingDate), t);
   const closed = useOnlyNo(approval);
   const { fontScale, width } = useWindowDimensions();
-  const below = buttonsBelow([t("approvals.approve"), t("dashboard.deny")], false, width, fontScale);
+  const { below, labelSize } = buttonRow([t("approvals.approve"), t("dashboard.deny")], false, width, fontScale);
   const onlyNo = closed ? t(blockedKey(closed)) : null;
   const deny = (
     <Button
       variant="ghost"
       fullWidth
+      labelSize={labelSize}
       accessibilityLabel={approvalActionLabel(t("dashboard.deny"), spoken)}
       onPress={() => {
         Haptics.selectionAsync();
@@ -434,6 +435,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
             <Button
               variant="primary"
               fullWidth
+              labelSize={labelSize}
               accessibilityLabel={approvalActionLabel(t("approvals.approve"), spoken)}
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);

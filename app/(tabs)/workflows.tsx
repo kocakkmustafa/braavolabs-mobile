@@ -13,7 +13,7 @@ import { consentUnsupportedText } from "../../lib/runCostConsentCopy";
 import { confirmRunCost, refusedCostText, useRunCostConsent } from "../../lib/useRunCostConsent";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
-import { wordScale } from "../../lib/buttonRow";
+import { wordSize } from "../../lib/buttonRow";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { compactNumber, currency, percent } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
@@ -332,7 +332,7 @@ function WorkflowsScreen() {
   const top = (
     <Header
       expanded={largeText}
-      titleScale={wordScale(t("nav.workflowsTitle"), 26, width - 40, fontScale)}
+      titleSize={wordSize(t("nav.workflowsTitle"), 26, width - 40, fontScale)}
       title={t("nav.workflowsTitle")}
       subtitle={t("workflows.subtitle", { scheduled: scheduledCount, total: stats.totalRuns ?? "—" })}
     />
