@@ -928,6 +928,25 @@ describe("a workspace that pays already", () => {
     expect(cards(tree)).toHaveLength(0);
   });
 
+  it.each([null, "INDIVIDUAL"])("a payment the store still waits for keeps the waiting card after Restore; the plan in force is %s", async effectiveTier => {
+    const form = await screen();
+    const reading = deferred<any>();
+    form.restorePurchases.mockReturnValueOnce(reading.promise);
+    const restoring = form.controls().restore();
+    form.render();
+    reading.resolve({ ...restored, effectiveTier, purchasePending: true, retryRequired: true });
+    await restoring;
+    form.render();
+    await settle();
+    const tree = form.render();
+    // The sentence stands once; what else Restore found stays beside it.
+    expect(text(tree).split("plans.purchasePending")).toHaveLength(2);
+    expect(text(tree)).toContain("plans.restoredRetryRequired");
+    expect(form.announce).toHaveBeenCalledExactlyOnceWith(`${effectiveTier ? "plans.restoredOk\n" : ""}plans.purchasePending\nplans.restoredRetryRequired`);
+    expect(cards(tree)).toHaveLength(effectiveTier ? 1 : 0);
+    expect(Boolean(button(tree, "common.retry"))).toBe(!effectiveTier);
+  });
+
   it("does not show the answer for one account to the next", async () => {
     const form = await screen({ sale: paid() });
     await settle();
