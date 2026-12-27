@@ -170,7 +170,7 @@ describe("real persisted Zustand session and REST boundary", () => {
     refresh.resolve(response(200, refreshed("A")));
     expect((await run).error).toMatchObject({ status: 401 });
     await expect(me).resolves.toMatchObject({ id: "A" });
-    expect(fetchSpy.mock.calls.filter(([url]) => String(url).endsWith("/pipelines/p/run"))).toHaveLength(1);
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url).includes("/pipelines/p/run?once="))).toHaveLength(1);
     expect(fetchSpy.mock.calls.filter(([url]) => String(url).endsWith("/auth/refresh"))).toHaveLength(1);
     expect(tokenAt(3).Authorization).toBe("Bearer A-fresh");
   });

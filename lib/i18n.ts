@@ -489,6 +489,8 @@ const EN: Dict = {
   "chat.startConfirm": "“{name}” starts with the text in the box below as its input.",
   "chat.startNow": "Start",
   "chat.startUnconfirmed": "The start was not confirmed. The run may exist: check recent runs before you start again.",
+  "paid.before": "This request was already sent once and may have been paid, but its result is no longer available. Look whether it is there first: starting again may cost again.",
+  "paid.running": "This request is still being worked on. Send it again in a moment to get its result; it is not started a second time.",
   "chat.startedAway": "The workflow has started with the shared text.",
   "chat.promptTooLong": "Questions can contain up to 4000 characters.",
   "chat.modelEffort": "Reasoning effort",
@@ -1828,6 +1830,8 @@ const TR: Dict = {
   "chat.startConfirm": "“{name}”, aşağıdaki kutuda duran metni girdi olarak alıp başlar.",
   "chat.startNow": "Başlat",
   "chat.startUnconfirmed": "Başlatma doğrulanamadı. Çalıştırma başlamış olabilir: yeniden başlatmadan önce son çalıştırmalara bakın.",
+  "paid.before": "Bu istek daha önce bir kez gönderildi ve ücreti alınmış olabilir, ama sonucu artık elde değil. Önce sonucun oluşup oluşmadığına bak: yeniden başlatmak yeniden ücret doğurabilir.",
+  "paid.running": "Bu istek üzerinde hâlâ çalışılıyor. Sonucunu almak için birazdan yeniden gönder; ikinci kez başlatılmaz.",
   "chat.startedAway": "İş akışı, paylaşılan metinle başladı.",
   "chat.promptTooLong": "Sorular en fazla 4000 karakter içerebilir.",
   "chat.modelEffort": "Akıl yürütme eforu",
@@ -3167,6 +3171,8 @@ const ES: Dict = {
   "chat.startConfirm": "«{name}» se inicia con el texto del cuadro de abajo como entrada.",
   "chat.startNow": "Iniciar",
   "chat.startUnconfirmed": "No se confirmó el inicio. Puede que la ejecución exista: revisa las ejecuciones recientes antes de iniciar otra vez.",
+  "paid.before": "Esta solicitud ya se envió una vez y puede que se haya cobrado, pero su resultado ya no está disponible. Comprueba primero si está ahí: volver a iniciarla puede tener otro coste.",
+  "paid.running": "Todavía se está trabajando en esta solicitud. Vuelve a enviarla en un momento para obtener el resultado; no se inicia por segunda vez.",
   "chat.startedAway": "El flujo se inició con el texto compartido.",
   "chat.promptTooLong": "Las preguntas pueden tener hasta 4000 caracteres.",
   "chat.modelEffort": "Esfuerzo de razonamiento",
@@ -4506,6 +4512,8 @@ const DE: Dict = {
   "chat.startConfirm": "„{name}“ startet mit dem Text im Feld unten als Eingabe.",
   "chat.startNow": "Starten",
   "chat.startUnconfirmed": "Der Start wurde nicht bestätigt. Der Lauf kann existieren: Prüfe die letzten Läufe, bevor du erneut startest.",
+  "paid.before": "Diese Anfrage wurde schon einmal gesendet und möglicherweise bezahlt, ihr Ergebnis ist aber nicht mehr verfügbar. Prüfe zuerst, ob es vorhanden ist: Ein neuer Start kann erneut kosten.",
+  "paid.running": "An dieser Anfrage wird noch gearbeitet. Sende sie gleich noch einmal, um das Ergebnis zu erhalten; sie wird nicht ein zweites Mal gestartet.",
   "chat.startedAway": "Der Workflow wurde mit dem geteilten Text gestartet.",
   "chat.promptTooLong": "Fragen dürfen bis zu 4000 Zeichen enthalten.",
   "chat.modelEffort": "Denkaufwand",
@@ -5845,6 +5853,8 @@ const FR: Dict = {
   "chat.startConfirm": "« {name} » démarre avec le texte du champ ci-dessous comme entrée.",
   "chat.startNow": "Lancer",
   "chat.startUnconfirmed": "Le lancement n’a pas été confirmé. L’exécution existe peut-être : vérifiez les exécutions récentes avant de relancer.",
+  "paid.before": "Cette demande a déjà été envoyée une fois et a peut-être été payée, mais son résultat n’est plus disponible. Vérifiez d’abord s’il est présent : la relancer peut coûter à nouveau.",
+  "paid.running": "Cette demande est encore en cours. Renvoyez-la dans un instant pour obtenir le résultat ; elle n’est pas démarrée une seconde fois.",
   "chat.startedAway": "Le workflow a démarré avec le texte partagé.",
   "chat.promptTooLong": "Les questions peuvent contenir jusqu’à 4000 caractères.",
   "chat.modelEffort": "Effort de raisonnement",
@@ -7184,6 +7194,8 @@ const AR: Dict = {
   "chat.startConfirm": "سيبدأ «{name}» بالنص الموجود في المربع أدناه كمدخل.",
   "chat.startNow": "بدء",
   "chat.startUnconfirmed": "لم يتم تأكيد البدء. ربما بدأ التشغيل بالفعل: راجع عمليات التشغيل الأخيرة قبل البدء مرة أخرى.",
+  "paid.before": "أُرسل هذا الطلب مرة من قبل وربما تم دفع تكلفته، لكن نتيجته لم تعد متاحة. تحقق أولًا مما إذا كانت موجودة: فالبدء من جديد قد يكلّف مرة أخرى.",
+  "paid.running": "ما زال العمل جاريًا على هذا الطلب. أرسله مجددًا بعد قليل للحصول على النتيجة؛ لن يبدأ مرة ثانية.",
   "chat.startedAway": "بدأ سير العمل بالنص المشترك.",
   "chat.promptTooLong": "يمكن أن تحتوي الأسئلة على 4000 حرف كحد أقصى.",
   "chat.modelEffort": "جهد الاستدلال",
@@ -8271,6 +8283,9 @@ export function messageForApiStatus(status: number, code?: string): string {
   if (code === "SECOND_STEP_EXPIRED") return t("secondStep.expired");
   const connect = connectPhoneText(code);
   if (connect) return connect;
+  // Answers about a paid request that was sent before (lib/paidOnce.ts).
+  if (code === "REQUEST_RESULT_GONE" || code === "REQUEST_OUTCOME_UNKNOWN") return t("paid.before");
+  if (code === "REQUEST_RUNNING") return t("paid.running");
   // 0 → our synthetic timeout / network-failure status (api.ts).
   if (status === 0) return t("common.networkError");
   if (status === 401) return t("login.invalidCredentials");

@@ -125,7 +125,7 @@ beforeEach(async () => {
   server = { quote: () => reply({ quote: quote(), consentRequired: true }), run: accepted };
   requests = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
-    const path = String(url).replace(/^.*\/api\/v1/, "");
+    const path = String(url).replace(/^.*\/api\/v1/, "").replace(/\?once=[0-9a-f-]{36}$/, ""); // the id of one press: paidOnce.test.ts
     const method = init.method ?? "GET";
     requests.push({ method, path, body: init.body ? JSON.parse(init.body) : undefined });
     if (path === "/pipelines/pipe-1/cost-quote") return server.quote();

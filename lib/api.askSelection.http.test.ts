@@ -13,7 +13,7 @@ beforeAll(async () => {
   server = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
-    const path = req.url!, auth = req.headers.authorization ?? "";
+    const path = req.url!.replace(/\?once=[0-9a-f-]{36}$/, ""), auth = req.headers.authorization ?? "";
     requests.push({ path, method: req.method!, auth, ...(body ? { body: JSON.parse(body) } : {}) });
     res.setHeader("Content-Type", "application/json");
     if (auth !== "Bearer synthetic-http-token") { res.writeHead(401).end(JSON.stringify({ error: "synthetic auth required" })); return; }

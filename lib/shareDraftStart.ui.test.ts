@@ -71,7 +71,7 @@ beforeEach(async () => {
   server = { companies: [{ id: "co-1", name: "First" }, { id: "co-2", name: "Second" }], list: [PIPE], fresh: { ...PIPE, company: { status: "ACTIVE" } }, run: () => reply({ id: "run-1", pipelineId: "pipe-1", workspaceId: "co-1" }, 201) };
   requests = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
-    const path = String(url).replace(/^.*\/api\/v1/, "");
+    const path = String(url).replace(/^.*\/api\/v1/, "").replace(/\?once=[0-9a-f-]{36}$/, ""); // the id of one press: paidOnce.test.ts
     const method = init.method ?? "GET";
     requests.push({ method, path, body: init.body ? JSON.parse(init.body) : undefined });
     if (method === "POST" && path === "/pipelines/pipe-1/run") return server.run();

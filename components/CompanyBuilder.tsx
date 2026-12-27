@@ -70,7 +70,9 @@ export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapsho
     } catch (e) {
       setDraft(undefined);
       if (draft) setText("");
-      setNotice(connectPhoneText((e as { code?: unknown } | null)?.code) ?? retry);
+      const code = (e as { code?: unknown } | null)?.code;
+      setNotice(connectPhoneText(code) ?? (code === "REQUEST_RUNNING" ? t("paid.running")
+        : code === "REQUEST_RESULT_GONE" || code === "REQUEST_OUTCOME_UNKNOWN" ? t("paid.before") : retry));
     } finally {
       pending.current = false;
       setBusy(false);

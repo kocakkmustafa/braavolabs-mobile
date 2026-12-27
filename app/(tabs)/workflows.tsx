@@ -303,7 +303,7 @@ function WorkflowsScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         Alert.alert(
           t("common.error"),
-          consentUnsupportedText(e) ?? (e instanceof ApiError && e.status === 409
+          consentUnsupportedText(e) ?? (e instanceof ApiError && e.status === 409 && !e.code?.startsWith("REQUEST_")
             ? t("workflowDetail.companyConflict")
             : errorMessage(e, t("workflows.startRunFailed"))),
         );

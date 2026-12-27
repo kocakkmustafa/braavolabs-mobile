@@ -431,6 +431,8 @@ const messages: Record<string, string> = {
   "chat.startConfirm": "“{name}”이(가) 아래 상자의 텍스트를 입력으로 시작합니다.",
   "chat.startNow": "시작",
   "chat.startUnconfirmed": "시작이 확인되지 않았습니다. 이미 실행 중일 수 있으니 다시 시작하기 전에 최근 실행을 확인하세요.",
+  "paid.before": "이 요청은 이미 한 번 전송되어 비용이 청구되었을 수 있지만, 결과를 더 이상 가져올 수 없습니다. 먼저 결과가 있는지 확인하세요. 다시 시작하면 비용이 또 발생할 수 있습니다.",
+  "paid.running": "이 요청은 아직 처리 중입니다. 잠시 후 다시 보내면 결과를 받을 수 있으며, 두 번 시작되지 않습니다.",
   "chat.startedAway": "공유한 텍스트로 워크플로가 시작되었습니다.",
   "chat.promptTooLong": "질문은 최대 4000자까지 입력할 수 있습니다.",
   "chat.modelEffort": "추론 수준",

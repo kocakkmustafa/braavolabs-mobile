@@ -307,13 +307,16 @@ export default function ChatScreen() {
           rateLimited: t("chat.errRateLimited"),
           generic: t("chat.errGeneric"),
         });
-        if (conversationId && !companyGone && e instanceof ApiError && (e.status === 409 || e.status === 404 || e.status === 400)) setConv(null);
+        // A question that was sent before keeps the conversation: in another one it would be asked and paid anew.
+        const before = e instanceof ApiError && e.status === 409 && !!e.code?.startsWith("REQUEST_");
+        if (conversationId && !companyGone && !before && e instanceof ApiError && (e.status === 409 || e.status === 404 || e.status === 400)) setConv(null);
         const limitStop = isCompanyLimitStop(e, companyId);
         if (limitStop) setSavedCompany(current => current && { ...current, note: "limit" });
         const text2 =
           e instanceof OfflineBlockedError
             ? t("chat.errOfflineBlocked")
             : e instanceof ApiError && connectPhoneText(e.code) ? connectPhoneText(e.code)!
+            : before ? t((e as ApiError).code === "REQUEST_RUNNING" ? "paid.running" : "paid.before")
             : limitStop ? t("askCompany.limitReached", { company: askCompanyRef.current?.company?.name ?? "" })
             : companyGone ? t("askCompany.gone")
             : unbound ? t("askCompany.unsupported")

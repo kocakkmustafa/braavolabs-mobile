@@ -98,7 +98,7 @@ export async function advanceBuilder(token: string, text: string, current: () =>
   const value = text.trim();
   if (value.length < (draft ? 1 : 10)) throw new Error("Missing input");
   const response = await apiFetch<Draft>(draft ? path + "/answer" : path, {
-    ...options, method: "POST", body: JSON.stringify(draft ? { answer: value } : { description: value }),
+    ...options, method: "POST", paid: true, body: JSON.stringify(draft ? { answer: value } : { description: value }),
   });
   return checked(response, draft?.sessionId);
 }

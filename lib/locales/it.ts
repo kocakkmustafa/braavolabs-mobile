@@ -431,6 +431,8 @@ const messages: Record<string, string> = {
   "chat.startConfirm": "“{name}” parte con il testo nella casella qui sotto come input.",
   "chat.startNow": "Avvia",
   "chat.startUnconfirmed": "L’avvio non è stato confermato. L’esecuzione potrebbe esistere: controlla le esecuzioni recenti prima di riavviare.",
+  "paid.before": "Questa richiesta è già stata inviata una volta e potrebbe essere stata pagata, ma il risultato non è più disponibile. Controlla prima se è presente: avviarla di nuovo può avere un altro costo.",
+  "paid.running": "Questa richiesta è ancora in corso. Inviala di nuovo tra poco per avere il risultato; non viene avviata una seconda volta.",
   "chat.startedAway": "Il flusso di lavoro è partito con il testo condiviso.",
   "chat.promptTooLong": "Le domande possono contenere fino a 4000 caratteri.",
   "chat.modelEffort": "Livello di ragionamento",
