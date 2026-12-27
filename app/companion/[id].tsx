@@ -643,6 +643,7 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
     // Something newer is on screen: the text has to name the Stop.
     const message = t(silent.at(-1)!.order < shownOrder.current ? "relayChat.stopUnknown" : "companion.receipt.no_answer");
     stopSaid.current = message;
+    shownOrder.current = Math.max(shownOrder.current, silent.at(-1)!.order); // an older message's silence is said beside it
     setReceiptTone("danger");
     setSteerMsg(message);
     announceCommand(message);

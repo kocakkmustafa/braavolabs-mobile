@@ -502,6 +502,26 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(shown(f)).toBe(t("companion.receipt.signalled"));
   });
 
+  it("a Stop accepted after the screen was left: its silence stays on screen, the message before it is told beside it", async () => {
+    const f = await live();
+    relayOn();
+    await steer(f);
+    let accept!: () => void;
+    fetcher.mockImplementationOnce((_url, init) => new Promise(resolve => {
+      accept = () => resolve(ok({ success: true, commandId: JSON.parse(String(init!.body)).commandId }));
+    }));
+    const pending = stop(f);
+    f.navigation.blur(); // "open as chat": the screen stays mounted under the chat
+    accept();
+    await pending;
+    f.alert.mockClear();
+    const said = new Set<string>();
+    for (let i = 0; i < 24; i++) { await page(f); said.add(shown(f)); }
+    expect(said).not.toContain(silence("go"));
+    expect(alerts(f)).toEqual([silence("go")]);
+    expect(shown(f)).toBe(t("companion.receipt.no_answer"));
+  });
+
   it("a Stop on its way when the session ends: afterwards the message before it is still told", async () => {
     const f = await live();
     relayOn();
