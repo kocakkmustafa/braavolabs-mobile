@@ -139,6 +139,8 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
   const ensureIapReady = vi.fn().mockResolvedValue("READY");
   const silentRestoreAtStartup = vi.fn().mockResolvedValue(undefined);
   const takeUpPurchaseAtStartup = vi.fn().mockResolvedValue(undefined);
+  const takeUpPurchase = vi.fn().mockResolvedValue(false);
+  const listeners = new Set<(state: string) => void>();
   const effects: Array<{ deps: unknown[]; cleanup?: () => void }> = [];
   const values: unknown[] = [];
   let stateIndex = 0, effectIndex = 0, mounted = true;
@@ -164,9 +166,9 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
   };
   const boundary: Record<string, any> = {
     "react": hooks,
-    "react-native": { AppState: { addEventListener: () => ({ remove: vi.fn() }) }, Platform: { OS: os }, Pressable: "Pressable", Text: "Text", View: "View" },
+    "react-native": { AppState: { addEventListener: (_: string, heard: (state: string) => void) => { listeners.add(heard); return { remove: () => listeners.delete(heard) }; } }, Platform: { OS: os }, Pressable: "Pressable", Text: "Text", View: "View" },
     "../lib/iap": { ensureIapReady },
-    "../lib/silentRestore": { silentRestoreAtStartup, takeUpPurchaseAtStartup },
+    "../lib/silentRestore": { silentRestoreAtStartup, takeUpPurchaseAtStartup, takeUpPurchase },
     "expo-router": { Stack: Object.assign(() => undefined, { Screen: "Screen" }) },
     "expo-splash-screen": { preventAutoHideAsync: vi.fn().mockResolvedValue(undefined), hideAsync: hide },
     "expo-font": { useFonts: () => [true, null] },
@@ -198,7 +200,7 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
     },
   });
   return {
-    hide, lateWrites, ensureIapReady, silentRestoreAtStartup, takeUpPurchaseAtStartup, changeAuth: (next: Partial<typeof auth>) => { auth = { ...auth, ...next }; },
+    hide, lateWrites, ensureIapReady, silentRestoreAtStartup, takeUpPurchaseAtStartup, takeUpPurchase, appState: (state: string) => listeners.forEach(heard => heard(state)), changeAuth: (next: Partial<typeof auth>) => { auth = { ...auth, ...next }; },
     render: () => { stateIndex = 0; effectIndex = 0; scheduled = []; const tree = exports.default() as Element; for (const effect of scheduled) effect(); return tree; },
     unmount: () => { mounted = false; for (const effect of effects) effect?.cleanup?.(); },
   };
@@ -224,6 +226,23 @@ describe("actual root source waits for locale hydration", () => {
     h.render(); await flush();
     expect(h.silentRestoreAtStartup).toHaveBeenCalledTimes(2);
     expect(h.ensureIapReady).toHaveBeenCalledOnce();
+  });
+
+  it("asks for a late purchase at every return to the app, only while somebody is signed in", async () => {
+    const h = rootHarness(Promise.resolve(), "ios");
+    h.changeAuth({ hydrated: false });
+    h.render();
+    h.appState("active");
+    expect(h.takeUpPurchase).not.toHaveBeenCalled();
+    h.changeAuth({ hydrated: true });
+    h.render(); await flush();
+    h.appState("background");
+    expect(h.takeUpPurchase).not.toHaveBeenCalled();
+    h.appState("active");
+    expect(h.takeUpPurchase.mock.calls).toEqual([["ios"]]);
+    h.unmount();
+    h.appState("active");
+    expect(h.takeUpPurchase).toHaveBeenCalledOnce();
   });
 
   it("auth hydration hides retained navigation and owner changes replace its key without bearer resets", async () => {
