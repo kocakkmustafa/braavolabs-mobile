@@ -15,6 +15,8 @@ import { externalCopy } from "../../lib/externalAutomationCopy";
 import { decisionKey, readDecision, useDecision } from "../../lib/externalDecisionState";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
+import { SaidLine } from "../../components/SaidLine";
+import { decisionHintCopy } from "../../lib/decisionHintCopy";
 import { APPROVAL_PUSH_DETAIL, matchesApprovalTap, validTarget } from "../../lib/approvalTarget";
 import { holdStop } from "../../lib/signedStop";
 import { useApprovalPhone } from "../../components/ApprovalPhone";
@@ -387,16 +389,17 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   const control = result === "missing" ? decision : null;
   const settledControl = control?.k === "done" ? (control.r === "refused" ? null : control.r) : control?.k === "sending" || control?.k === "checking" ? "sending" : null;
 
+  // What a yes does: on the page above the buttons, and read out with Approve.
+  const notice = computer ? ("command" in computer ? commandReviewCopy("notice") : computerReviewCopy("notice")) : click ? computerReviewCopy("clickNotice") : site ? sitePermissionCopy(site) : phoneControl ? phoneControlCopy(phoneControl) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly");
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <BackHeader title={t("tab.approvals")} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
         {outcome ? (
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-            {t(outcome === "APPROVED" ? "approvals.approved" : "approvals.rejected")}
-          </Text>
+          <SaidLine>{t(outcome === "APPROVED" ? "status.approved" : "status.rejected")}</SaidLine>
         ) : inFlight ? (
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{executionCopy(inFlight.state === "pending" ? "sending" : "unknown")}</Text>
+          <SaidLine>{executionCopy(inFlight.state === "pending" ? "sending" : "unknown")}</SaidLine>
         ) : change !== null && computer ? <>
           {"command" in computer ? <CommandReview review={computer} /> : <ComputerReview review={computer} />}
           <ExactText dir="ltr" text={change} style={{ color: colors.textSecondary }} />
@@ -405,9 +408,11 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <ExactText dir="ltr" text={change} style={{ color: colors.textSecondary }} />
         </> : change !== null ? (
           <ExactText dir="ltr" text={change} />
+        ) : result === "missing" && !settledControl && (signEnded || budget) ? (
+          <SaidLine>{signEnded ? externalCopy("signAgain") : t(budget!)}</SaidLine>
         ) : typeof result === "string" ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-            {settledControl ? externalCopy(settledControl) : result === "missing" && signEnded ? externalCopy("signAgain") : result === "missing" && budget ? t(budget) : t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
+            {settledControl ? externalCopy(settledControl) : t(result === "loading" ? "common.loading" : result === "missing" ? "common.linkFailed" : "common.error")}
           </Text>
         ) : (
           <ApprovalCard approval={result} kind="open" showActions disabled={false}
@@ -425,10 +430,10 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
             }} />
         )}
         {change !== null && action && <>
-          <Text style={{ color: colors.textPrimary }}>{computer ? ("command" in computer ? commandReviewCopy("notice") : computerReviewCopy("notice")) : click ? computerReviewCopy("clickNotice") : site ? sitePermissionCopy(site) : phoneControl ? phoneControlCopy(phoneControl) : executesOnce ? executionCopy("notice") : t("pair.reviewOnly")}</Text>
-          <Button variant="primary" disabled={!!click && !canApprove} onPress={() => action.submit("APPROVED")}>{t("approvals.approve")}</Button>
-          <Button variant="ghost" onPress={() => action.submit("REJECTED")}>{t("approvals.reject")}</Button>
-          {budget && <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{t(budget)}</Text>}
+          <Text style={{ color: colors.textPrimary }}>{notice}</Text>
+          <Button variant="primary" disabled={!!click && !canApprove} onPress={() => action.submit("APPROVED")} accessibilityHint={notice}>{t("approvals.approve")}</Button>
+          <Button variant="ghost" onPress={() => action.submit("REJECTED")} accessibilityHint={decisionHintCopy("signedNo")}>{t("approvals.reject")}</Button>
+          {budget && <SaidLine>{t(budget)}</SaidLine>}
           {watch?.note && <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>{watchCopy(watch.note)}</Text>}
           {watch?.run && <Button variant="ghost" onPress={watch.run}>{watchCopy("connect")}</Button>}
         </>}
@@ -439,9 +444,9 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         <Button variant="ghost" onPress={() => { if (isCurrentVisit()) router.replace("/(tabs)/approvals"); }}>{t("tab.approvals")}</Button>
         {outcome && execution && <>
           <Text style={{ color: colors.textPrimary }}>{executionCopy("signed")}</Text>
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
-            {execution.result === "loading" ? t("common.loading") : executionCopy(execution.result)}
-          </Text>
+          {execution.result === "loading"
+            ? <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>{t("common.loading")}</Text>
+            : <SaidLine>{executionCopy(execution.result)}</SaidLine>}
           {execution.result !== "loading" && (
             <Button variant="ghost" onPress={() => { if (isCurrentVisit()) execution.check(); }}>{executionCopy("check")}</Button>
           )}

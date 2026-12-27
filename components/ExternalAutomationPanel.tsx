@@ -14,6 +14,7 @@ import { verifyOwner } from "../lib/useTabApprovalDecision";
 import { t } from "../lib/i18n";
 import { useKeptText } from "../lib/useKeptText";
 import { externalCopy } from "../lib/externalAutomationCopy";
+import { decisionHint } from "../lib/decisionSpeech";
 import { onlyNoOf, blockedKey, decideCard, type OpenableCard } from "../lib/approvalOpen";
 import { api, type Approval } from "../lib/api";
 import { bindApprovalTap } from "../lib/approvalTarget";
@@ -212,11 +213,11 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
           {note ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, color: colors.errorTone }}>{note}</Text> : null}
           <View testID="control-buttons" style={{ flexDirection: below ? "column" : "row", gap: 8 }}>
             {onlyNo ? null : <Button variant={view.action === "STOP" ? "danger" : "primary"} icon="check" style={below ? undefined : { flex: 1 }} labelSize={labelSize} fullWidth
-              disabled={phase.k === "sending"} onPress={() => void submit("APPROVED")}>
+              disabled={phase.k === "sending"} onPress={() => void submit("APPROVED")} accessibilityHint={decisionHint(card, "APPROVED")}>
               {phase.k === "sending" ? externalCopy("sending") : externalCopy("approve")}
             </Button>}
             <Button variant="ghost" icon="close" style={below ? undefined : { flex: 1 }} labelSize={labelSize} fullWidth
-              disabled={phase.k === "sending"} onPress={() => void submit("REJECTED")}>
+              disabled={phase.k === "sending"} onPress={() => void submit("REJECTED")} accessibilityHint={decisionHint(card, "REJECTED")}>
               {externalCopy("reject")}
             </Button>
           </View>

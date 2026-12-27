@@ -16,7 +16,7 @@ export interface DecisionFeedback {
   /** Retire pending rows for the same owner, even after leaving the tab. */
   onSettled?: (id: string, expired: boolean) => void;
   onCommit?: (id: string) => void;
-  onSuccess?: (decision: ApprovalDecision) => void;
+  onSuccess?: (decision: ApprovalDecision, id: string, note?: string) => void;
   /** `why`: the server's reason (`errorReason`), for `saidHandoff`. */
   onBlocked: (reason?: string, why?: unknown) => void;
   onError: (error: unknown, id: string) => void;
@@ -54,7 +54,7 @@ export function useApprovalDecision<Session>(options: Options<Session>) {
       if (!eligible()) return;
       callbacks.onCommit?.(id);
       if (outcome.claimFailed) callbacks.onBlocked(outcome.error, outcome.errorReason);
-      else callbacks.onSuccess?.(decision);
+      else callbacks.onSuccess?.(decision, id, note);
     } catch (error) {
       // #635 may reject the pending row before the hourly sweep updates lists.
       const failure = decideFailureKind(error);
