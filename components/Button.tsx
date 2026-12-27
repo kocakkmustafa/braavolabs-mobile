@@ -15,6 +15,8 @@ interface ButtonProps {
   fullWidth?: boolean;
   /** Nothing stands beside it on the page: at large text the icon stays beside a label that fits there. */
   ownRow?: boolean;
+  /** Smaller only where the longest word would break in the whole width: `buttonRow`. */
+  labelSize?: number;
   style?: ViewStyle;
   accessibilityLabel?: string;
   accessibilityHint?: string;
@@ -31,6 +33,7 @@ export function Button({
   iconRight,
   fullWidth,
   ownRow,
+  labelSize = 14,
   style,
   accessibilityLabel,
   accessibilityHint,
@@ -96,7 +99,7 @@ export function Button({
               style={{
                 color: tone,
                 fontWeight: "600",
-                fontSize: 14,
+                fontSize: labelSize,
                 fontFamily: "Inter_600SemiBold",
                 letterSpacing: joined ? 0 : -0.1,
                 flexShrink: 1,

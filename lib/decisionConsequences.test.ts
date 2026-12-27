@@ -3,6 +3,7 @@ import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import ts from "typescript";
+import { buttonRow } from "./buttonRow";
 
 vi.mock("react-native", () => ({
   I18nManager: { allowRTL: vi.fn(), forceRTL: vi.fn() }, Platform: { OS: "ios" },
@@ -158,6 +159,7 @@ describe("ApprovalCard gate (real source)", () => {
       waitingLines: () => null, waitingDate: {}, formatDate: () => "", goneKey: () => null, blockedKey: () => "", useOnlyNo: () => null,
       refreshExpiry: (e: unknown) => e, approvalActionLabel: () => "", answerCounter: () => null, ANSWER_MAX_CHARS: 4000,
       approvalAmount: () => null, normalizeApprovalDetails: () => ({}), contentCut, isOutside, takenBack, controlTitle, own: String, asText: String, smallCurrency: String, timeAgo: () => "", radii: {},
+      useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }), buttonRow,
       TextInput: "TextInput", Pressable: "Pressable", Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock", ConsequencesBlock: "ConsequencesBlock",
     });
     const approval = { id: "a1", status: "PENDING", type: "SPEND", description: "x", runId: "r1", createdAt: "2026-12-13T11:00:00Z", amountUsd: null, ...(props.approval as object) };

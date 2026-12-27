@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { buttonRow, wordSize } from "./buttonRow";
 import { createTabDecisions } from "./tabDecisions";
 
 const decisions = new WeakMap<object, { generation: number; shared: ReturnType<typeof createTabDecisions> }>();
@@ -94,7 +95,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
           h.appState = fn;
           return { remove: () => { h.appState = undefined; } };
         },
-      }, Platform: { get Version() { return h.version ?? 34; }, get OS() { return h.os ?? "android"; } }, Alert: { alert: (...args: any[]) => h.alerts.push(args) }, useWindowDimensions: () => ({ fontScale: 1 }) }, { get: (obj: any, k: any) => k in obj ? obj[k] : String(k) });
+      }, Platform: { get Version() { return h.version ?? 34; }, get OS() { return h.os ?? "android"; } }, Alert: { alert: (...args: any[]) => h.alerts.push(args) }, useWindowDimensions: () => ({ width: 390, fontScale: 1 }) }, { get: (obj: any, k: any) => k in obj ? obj[k] : String(k) });
       if (name === "expo-local-authentication") return { authenticateAsync: (opts: unknown) => h.authenticate(opts) };
       if (name === "expo-haptics") return { NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" }, notificationAsync: (kind: string) => { h.feedback.push(kind); }, impactAsync() {}, selectionAsync() {} };
       if (name === "expo-router") return { useNavigation: () => navigation, useRouter: () => ({ push: (target: string) => { h.calls.push(["push", target]); }, replace() {} }) };
@@ -118,6 +119,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name.endsWith("/activity")) return { filterActivity: (rows: any) => rows };
       if (name.endsWith("/format")) return new Proxy({ currency: () => "$0" }, { get: (obj: any, key: any) => key in obj ? obj[key] : () => "U" });
       if (name.endsWith("/ExactText")) return { ExactText: () => null, ExactLine: () => null, own: (text: string) => ({ own: text }) };
+      if (name.endsWith("/buttonRow")) return { buttonRow, wordSize };
       if (name.endsWith("/theme")) return { radii: {} };
       if (name.endsWith("/approvalTarget")) return { get APPROVAL_PUSH_DETAIL() { return h.pushDetail === true; }, get APPROVAL_EXPIRY_HISTORY() { return h.expiryHistory === true; },
         bindApprovalTap: (id: string, owner: any) => { h.calls.push(["tap", id, owner.userId]); return "synthetic-tap"; }, validTarget: (id: unknown) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id) };

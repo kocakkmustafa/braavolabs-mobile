@@ -16,6 +16,8 @@ interface HeaderProps {
   trailing?: ReactNode;
   /** Full-width, scroll-hosted layout; opt in only where the screen supports it. */
   expanded?: boolean;
+  /** Expanded: smaller only where the longest word of the title would break in the whole width. */
+  titleSize?: number;
 }
 
 /**
@@ -23,7 +25,7 @@ interface HeaderProps {
  * safe area + a generous gap so the title sits comfortably below the
  * dynamic island.
  */
-export function Header({ title, subtitle, showLogo, live, trailing, expanded = false }: HeaderProps) {
+export function Header({ title, subtitle, showLogo, live, trailing, expanded = false, titleSize = 26 }: HeaderProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   if (expanded) {
@@ -48,7 +50,7 @@ export function Header({ title, subtitle, showLogo, live, trailing, expanded = f
             style={{
               fontFamily: "Inter_700Bold",
               fontWeight: "700",
-              fontSize: 26,
+              fontSize: titleSize,
               color: colors.textPrimary,
               letterSpacing: -0.5,
               textAlign: Platform.OS === "web" ? undefined : "left",

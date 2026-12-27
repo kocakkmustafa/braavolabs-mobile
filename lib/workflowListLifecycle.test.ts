@@ -3,6 +3,7 @@ import { URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
+import { wordSize } from "./buttonRow";
 import { SUPPORTED_LOCALES, setLocale, t, errorMessage, type Locale } from "./i18n";
 import { api as realApi, ApiError, OfflineBlockedError, setApiRefreshHook, setOfflineModeAccessor } from "./api";
 import { getCompanyRunBlockKey } from "./companyLifecycle";
@@ -86,7 +87,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
     exports: {}, Fragment: "Fragment", ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey, isComputerTask: (p: any) => p?.computerTask === true,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) =>
       ({ type, props: props ?? {}, children }),
-    PLAYBOOKS_PHONE,
+    PLAYBOOKS_PHONE, wordSize, useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
     useTheme: () => ({ colors: {}, gradients: { brand: ["#111", "#222"] } }),
     useT: () => t, useRouter: () => ({ push }),
     useAppStore: Object.assign((selector: (s: unknown) => unknown) => selector(getState()), { getState }),
