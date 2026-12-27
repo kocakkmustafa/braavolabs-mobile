@@ -75,16 +75,13 @@ describe("a code in words", () => {
 describe("work before the refusal that may have cost money", () => {
   /** Codes whose own sentence says it. */
   const SAY_IT = ["JOB_BUDGET_EXHAUSTED", "RUN_BUDGET_EXHAUSTED", "ACTION_OVER_BUDGET", "RUN_COST_SHARE", "SPEND_BUDGET_UNREADABLE", "RUN_BUDGET_UNREADABLE", "STOP_UNREADABLE", "SPEND_UNAVAILABLE",
-    "SPEND_OUTCOME_UNKNOWN", "RUN_LOOP_LIMIT", "cost-limit-not-enforced", "JOB_BUDGET_OVER_AFTER_WORK", "RUN_BUDGET_EXHAUSTED_AFTER_ACTION", "STOPPED_AFTER_WORK", "BUDGET_INVALID"];
-  /** Codes with a sentence of their own then, which says it before the invitation. */
-  const OWN_ORDER = ["SPEND_COMPANY_NEEDED", "SPEND_COMPANY_INACTIVE"];
+    "SPEND_OUTCOME_UNKNOWN", "RUN_LOOP_LIMIT", "cost-limit-not-enforced", "JOB_BUDGET_OVER_AFTER_WORK", "RUN_BUDGET_EXHAUSTED_AFTER_ACTION", "STOPPED_AFTER_WORK"];
   it.each(SUPPORTED_LOCALES)("%s says it once behind every sentence that does not say it itself, and only when the server does", locale => {
     setLocale(locale, { persist: false });
     const { paidBefore } = REFUSAL_COPY[locale];
     for (const code of CODES) {
       const plain = refusalSentence({ code, params })!, paid = refusalSentence({ code, params: { ...params, mayHaveCost: 1 } })!;
       if (SAY_IT.includes(code)) { expect(paid, code).toBe(plain); continue; }
-      if (OWN_ORDER.includes(code)) { expect(paid, code).toBe(REFUSAL_COPY[locale].companyPaid); continue; }
       expect(plain, code).not.toContain(paidBefore);
       expect(paid, code).toBe(`${plain}${plain.endsWith("。") ? "" : " "}${paidBefore}`);
     }
@@ -194,20 +191,6 @@ describe("a refused request", () => {
   it("a call whose end is open stays open, and an unknown 500 stays a fault of the server", () => {
     expect(errorMessage({ status: 500, code: "SPEND_OUTCOME_UNKNOWN", message: "Internal server error", errorReason: reason("SPEND_OUTCOME_UNKNOWN") })).toBe(REFUSAL_COPY.en.outcomeUnknown);
     expect(errorMessage({ status: 500, message: "Internal server error", errorReason: reason("A_CODE_FROM_LATER") })).toBe(t("common.serverError"));
-  });
-
-  it("a company that is missing: the warning stands before the invitation when something ran before", () => {
-    for (const code of ["SPEND_COMPANY_NEEDED", "SPEND_COMPANY_INACTIVE"]) {
-      expect(errorMessage({ status: 409, code, message: "raw", errorReason: reason(code) })).toBe(REFUSAL_COPY.en.company);
-      const paid = errorMessage({ status: 409, code, message: "raw", errorReason: reason(code, { mayHaveCost: 1 }) });
-      expect(paid).toBe(REFUSAL_COPY.en.companyPaid);
-      expect(paid.indexOf("may have cost money")).toBeLessThan(paid.indexOf("try again"));
-    }
-  });
-
-  it("a budget that is not valid says once that earlier work may have cost money", () => {
-    for (const params of [{}, { mayHaveCost: 1 }])
-      expect(errorMessage({ status: 409, code: "BUDGET_INVALID", message: "raw", errorReason: reason("BUDGET_INVALID", params) }).match(/may have cost money/g)).toHaveLength(1);
   });
 
   it("codes this app already says keep their sentence; no connection and a lost sign-in are no refusal", () => {

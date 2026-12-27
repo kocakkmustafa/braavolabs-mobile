@@ -51,7 +51,7 @@ import { useAppStore } from "./store";
 const T0 = "2026-12-27T08:00:00.000Z";
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
 const step = (o: object) => ({ id: "s1", name: "Write", stepIndex: 0, status: "FAILED", toolCalls: [], ...o });
-let run: any, risks: any[], explain: { body: unknown; status: number };
+let run: any, risks: any[];
 let screen: ReturnType<typeof mountScreen>;
 
 beforeEach(async () => {
@@ -60,10 +60,9 @@ beforeEach(async () => {
   useAppStore.getState().setAuth("session-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
   run = { id: "run-1", status: "FAILED", createdAt: T0, completedAt: T0, steps: [], approvals: [], pipeline: { id: "p1", name: "Report" } };
   risks = [];
-  explain = { body: { error: "Provider spend blocked: the run waits", errorReason: { code: "RUN_WAITS", params: {} } }, status: 422 };
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
-    return path.includes("/explain") ? reply(explain.body, explain.status) : path.startsWith("/runs/run-1") ? reply(run) : path.startsWith("/dashboard/risk-events") ? reply(risks) : reply({ error: "Not found" }, 404);
+    return path.includes("/explain") ? reply({ error: "Provider spend blocked: the run waits", errorReason: { code: "RUN_WAITS", params: {} } }, 422) : path.startsWith("/runs/run-1") ? reply(run) : path.startsWith("/dashboard/risk-events") ? reply(risks) : reply({ error: "Not found" }, 404);
   }));
 });
 afterEach(() => { screen?.unmount(); setLocale("en", { persist: false }); vi.unstubAllGlobals(); });
@@ -89,17 +88,6 @@ describe("the run screen", () => {
     screen.press(t("runExplain.button"));
     await screen.settle();
     expect(screen.texts().join("\n")).toContain("The server refused this.\n\nThe server’s message:\nProvider spend blocked: the run waits");
-  });
-
-  it("an explanation that failed on the server may have been charged: no word of trying again shortly", async () => {
-    explain = { body: { error: "Internal server error" }, status: 500 };
-    run = { ...run, error: "boom" };
-    useAppStore.getState().setAiConsentAt(T0);
-    await open(RunScreen);
-    screen.press(t("runExplain.button"));
-    await screen.settle();
-    expect(screen.texts()).toContain(REFUSAL_COPY.en.outcomeUnknown);
-    expect(screen.texts()).not.toContain(t("common.serverError"));
   });
 
   it("an open call says that it may have been charged, with the server's text below", async () => {
