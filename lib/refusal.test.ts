@@ -5,7 +5,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem
 
 import { ApiError } from "./api";
 import { errorMessage, messageForApiStatus, setLocale, SUPPORTED_LOCALES, t } from "./i18n";
-import { knownRefusal, readReason, refusalSentence, saidRequest, saidRisk, saidRunError, saidStepNote, withServerText } from "./refusal";
+import { knownRefusal, readReason, refusalSentence, saidHandoff, saidRequest, saidRisk, saidRunError, saidStepNote, withServerText } from "./refusal";
 import { REFUSAL_COPY } from "./refusalCopy";
 import { runCostCopy } from "./runCostConsentCopy";
 
@@ -14,7 +14,8 @@ const CODES = ["RUN_LIMIT_TOO_SMALL", "MONTH_LIMIT_REACHED", "RUN_BUDGET_NO_ROOM
   "CONNECTOR_CAP_REACHED", "BUDGET_INVALID", "SPEND_BUDGET_UNREADABLE", "RUN_BUDGET_UNREADABLE", "STOP_UNREADABLE", "SPEND_UNAVAILABLE", "OWN_KEY_NEEDED", "MEMBER_KEY_NEEDED",
   "SPEND_PRICE_UNKNOWN", "TEAM_MODEL_DENIED", "SPEND_COMPANY_NEEDED", "SPEND_COMPANY_INACTIVE", "SPEND_COST_WAITING", "SPEND_HALTED", "SCOPE_STOPPED", "AGENT_LOCKED",
   "STOPPED_BY_SUPPORT", "STEP_FAILURES", "RUN_TIMED_OUT", "RUN_STOPPED", "RUN_CHANGED", "STEP_ATTEMPT_SUPERSEDED", "ACTION_NOT_RUN", "CALL_NOT_SENT", "VOICE_AGENT_DISABLED",
-  "VOICE_AGENT_INACTIVE", "OUTSIDE_CALL_WINDOW", "VOICE_CALL_LIMIT", "VOICE_QUOTA_UNREADABLE", "SPEND_OUTCOME_UNKNOWN", "SPEND_STOPPED", "RUN_LOOP_LIMIT", "cost-limit-not-enforced"];
+  "VOICE_AGENT_INACTIVE", "OUTSIDE_CALL_WINDOW", "VOICE_CALL_LIMIT", "VOICE_QUOTA_UNREADABLE", "SPEND_OUTCOME_UNKNOWN", "SPEND_STOPPED", "RUN_LOOP_LIMIT", "cost-limit-not-enforced",
+  "JOB_BUDGET_OVER_AFTER_WORK", "RUN_BUDGET_EXHAUSTED_AFTER_ACTION", "STOPPED_AFTER_WORK", "TEAM_RULES_UNREADABLE", "CONNECTOR_CAP_GONE", "HANDOFF_INCOMPLETE"];
 /** Known to the server, but it knows no more than its text; the last two are not known at all. */
 const GENERAL = ["RUN_WAITS", "RUN_RETRIES_EXHAUSTED", "RUN_FAILED_UNSPECIFIED", "JOB_SCOPE_MISMATCH", "MEDIA_AUTHORITY_CONFLICT", "COMPARE_ALL_FAILED", "A_CODE_FROM_LATER", "toString"];
 const params = { limitUsd: 0.5, callUsd: 0.734, leftUsd: 0.31, neededUsd: 0.930001, costUsd: 1.25, budgetUsd: 2, percent: 60, count: 5, agent: "Ada", scope: "project", seconds: 90 };
@@ -68,6 +69,56 @@ describe("a code in words", () => {
     for (const odd of [undefined, null, 5, "x", [], {}, { code: 3 }]) expect(readReason(odd)).toBeNull();
     expect(readReason({ code: "X", params: [1] })).toEqual({ code: "X", params: {} });
     expect(readReason({ code: "X", params: { a: 1, b: {} } })).toEqual({ code: "X", params: { a: 1 } });
+  });
+});
+
+describe("work before the refusal that may have cost money", () => {
+  /** Codes whose own sentence says it. */
+  const SAY_IT = ["JOB_BUDGET_EXHAUSTED", "RUN_BUDGET_EXHAUSTED", "ACTION_OVER_BUDGET", "RUN_COST_SHARE", "SPEND_BUDGET_UNREADABLE", "RUN_BUDGET_UNREADABLE", "STOP_UNREADABLE", "SPEND_UNAVAILABLE",
+    "SPEND_OUTCOME_UNKNOWN", "RUN_LOOP_LIMIT", "cost-limit-not-enforced", "JOB_BUDGET_OVER_AFTER_WORK", "RUN_BUDGET_EXHAUSTED_AFTER_ACTION", "STOPPED_AFTER_WORK"];
+  it.each(SUPPORTED_LOCALES)("%s says it once behind every sentence that does not say it itself, and only when the server does", locale => {
+    setLocale(locale, { persist: false });
+    const { paidBefore } = REFUSAL_COPY[locale];
+    for (const code of CODES) {
+      const plain = refusalSentence({ code, params })!, paid = refusalSentence({ code, params: { ...params, mayHaveCost: 1 } })!;
+      if (SAY_IT.includes(code)) { expect(paid, code).toBe(plain); continue; }
+      expect(plain, code).not.toContain(paidBefore);
+      expect(paid, code).toBe(`${plain}${plain.endsWith("。") ? "" : " "}${paidBefore}`);
+    }
+  });
+
+  it("no sentence of work that ran invites to start again or says that nothing was spent", () => {
+    for (const code of SAY_IT) {
+      const said = refusalSentence({ code, params })!;
+      expect(said, code).not.toMatch(/nothing (?:more )?was|then (?:start|try) again|To go on, start/i);
+      if (code !== "RUN_COST_SHARE") expect(said, code).toMatch(/may (?:already )?have (?:cost money|been charged)/);
+    }
+    for (const locale of SUPPORTED_LOCALES) expect(runCostCopy("limitLost", locale), locale).not.toMatch(/nothing more was spent|daha fazla harcama yapılmadı|nichts weiter ausgegeben/);
+    // Every language has the same middle sentence, "Work that already ran may have cost money", in all three texts.
+    for (const locale of SUPPORTED_LOCALES) {
+      const { budgetUsed, jobLimit } = locale === "en" ? REFUSAL_COPY.en : REFUSAL_COPY[locale];
+      const paid = budgetUsed.split(/(?<=[.。।])\s*/)[1]!;
+      expect(paid.length, locale).toBeGreaterThan(8);
+      for (const said of [runCostCopy("limitLost", locale), jobLimit]) expect(said, locale).toContain(paid);
+    }
+  });
+
+  it("a later code with it says it beside the server's text", () => {
+    const later = reason("A_CODE_FROM_LATER", { mayHaveCost: 1 });
+    expect(saidRunError("raw", later)).toEqual({ said: `${REFUSAL_COPY.en.paidBefore} The server’s message:`, detail: "raw" });
+    expect(saidRequest({ status: 422, code: "X", message: "raw", errorReason: later })).toEqual({ said: `The server refused this. ${REFUSAL_COPY.en.paidBefore}`, detail: "raw" });
+    // Behind a 5xx there is no text worth showing, but the money is said.
+    expect(knownRefusal({ status: 500, message: "Internal server error", errorReason: later })).toBe(`The server refused this. ${REFUSAL_COPY.en.paidBefore}`);
+    expect(knownRefusal({ status: 500, message: "Internal server error", errorReason: reason("A_CODE_FROM_LATER") })).toBeNull();
+  });
+
+  it("an approval whose takeover did not complete: the decision first, then the reason that is known", () => {
+    const { handoff, globalStop, paidBefore } = REFUSAL_COPY.en;
+    for (const older of [undefined, null, "x"]) expect(saidHandoff("raw", older)).toBeNull();
+    expect(saidHandoff("raw", reason("HANDOFF_INCOMPLETE"))).toBe(`${handoff}\n\nThe server’s message:\nraw`);
+    expect(saidHandoff(undefined, reason("HANDOFF_INCOMPLETE", { mayHaveCost: 1 }))).toBe(`${handoff} ${paidBefore}`);
+    expect(saidHandoff("raw", reason("SCOPE_STOPPED"))).toBe(`${handoff}\n\n${globalStop}`);
+    expect(saidHandoff("raw", reason("A_CODE_FROM_LATER", { mayHaveCost: 1 }))).toBe(`${handoff} ${paidBefore}\n\nThe server’s message:\nraw`);
   });
 });
 

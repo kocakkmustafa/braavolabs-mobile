@@ -841,7 +841,7 @@ const messages: Record<string, string> = {
   "askCompany.label": "此问题所属的公司",
   "askCompany.none": "无公司",
   "askCompany.loadFailed": "无法加载公司。",
-  "askCompany.limitReached": "{company} 的支出限额已用完。问题未发送给付费模型。",
+  "askCompany.limitReached": "{company} 的支出限额已用完。",
   "agentModel.saving": "正在检查并保存…",
   "askCompany.unsupported": "此服务器尚不能将问题关联到公司。",
   "askCompany.gone": "你已无法访问这家公司。",

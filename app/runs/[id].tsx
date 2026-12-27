@@ -28,7 +28,7 @@ import { computerLocation } from "../../lib/computerLocation";
 import { computerTargetEnabled } from "../../lib/computerTarget";
 import { CodeTaskMachineLine } from "../../components/CodeTaskMachineLine";
 import { RunCostApproval } from "../../components/RunCostApproval";
-import { saidRunError, saidStepNote } from "../../lib/refusal";
+import { saidHandoff, saidRunError, saidStepNote } from "../../lib/refusal";
 import { RunHostLine } from "../../components/RunHostLine";
 import { RunExecutorLine } from "../../components/RunExecutorLine";
 import { RefusalText } from "../../components/RefusalText";
@@ -858,9 +858,9 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     },
     onCommit: () => { void load(); },
     onSuccess: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); },
-    onBlocked: () => {
+    onBlocked: (reason, why) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: t("approvals.handoffNeedsAttention") }));
+      Alert.alert(t("common.error"), saidHandoff(reason, why) ?? t("approvals.handoffIncomplete", { reason: t("approvals.handoffNeedsAttention") }));
     },
     onError: (e) => {
       if (decideFailureKind(e) !== "other") void load();

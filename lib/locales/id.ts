@@ -841,7 +841,7 @@ const messages: Record<string, string> = {
   "askCompany.label": "Perusahaan untuk pertanyaan ini",
   "askCompany.none": "Tanpa perusahaan",
   "askCompany.loadFailed": "Perusahaan tidak dapat dimuat.",
-  "askCompany.limitReached": "Batas pengeluaran {company} tercapai. Pertanyaan tidak dikirim ke model berbayar.",
+  "askCompany.limitReached": "Batas pengeluaran {company} tercapai.",
   "agentModel.saving": "Memeriksa dan menyimpan…",
   "askCompany.unsupported": "Server ini belum dapat mengaitkan pertanyaan dengan perusahaan.",
   "askCompany.gone": "Perusahaan ini tidak lagi tersedia untukmu.",

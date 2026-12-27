@@ -10,7 +10,7 @@ import * as chatConversation from "./chatConversation";
 import * as askCompany from "./askCompany";
 import { connectPhoneText } from "./phoneProofCopy";
 import { knownRefusal } from "./refusal";
-vi.mock("./i18n", () => ({ t: (key: string) => key }));
+vi.mock("./i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: vi.fn(async () => null), setItem: vi.fn(async () => {}) } }));
 
 type Props = Record<string, any>;

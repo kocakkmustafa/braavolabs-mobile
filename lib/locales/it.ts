@@ -841,7 +841,7 @@ const messages: Record<string, string> = {
   "askCompany.label": "Azienda per questa domanda",
   "askCompany.none": "Nessuna azienda",
   "askCompany.loadFailed": "Impossibile caricare le aziende.",
-  "askCompany.limitReached": "Il limite di spesa di {company} è raggiunto. La domanda non è stata inviata a un modello a pagamento.",
+  "askCompany.limitReached": "Il limite di spesa di {company} è raggiunto.",
   "agentModel.saving": "Verifica e salvataggio…",
   "askCompany.unsupported": "Questo server non può ancora associare una domanda a un'azienda.",
   "askCompany.gone": "Non hai più accesso a questa azienda.",
