@@ -957,6 +957,8 @@ export function CompanionDetailBody({ sessionId, scope, currentScope }: { sessio
         const status = e instanceof ApiError ? e.status : 0;
         if ((status !== 0 && status < 500) || (stopping && !posted)) notSent();
         else if (tracked.type === "steer" && !onItsWay.anew && order > stoppedOrder.current) heldSteer.current = tracked;
+        // It never left the phone: nothing is open.
+        if (sent && !posted && !sealed && !(e instanceof ApiError)) sent.told = true;
       }
       // Held back by a Stop: nothing was lost, the words and the question are still there.
       const notify = canSend() && !heldByStop;
