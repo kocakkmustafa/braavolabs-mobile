@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // MOB-14: a silent automation push to the list, and a pinned control decided from the home card and from the approval
 // screen, with EXPO_PUBLIC_EXTERNAL_AUTOMATION on (and once off). Real screens, store, api client and translations; the
 // network and the native modules are synthetic. Not a device test.
-const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any, pushed: [] as any[], replaced: [] as any[], path: "/", focused: true }));
+const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any, pushed: [] as any[], replaced: [] as any[], path: "/", focused: true, confirms: false }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image", "KeyboardAvoidingView"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
-  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: () => {} }, NativeModules: {},
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: (_title: string, _text?: string, buttons?: { style?: string; onPress?: () => void }[]) => { if (ui.confirms) buttons?.find(b => b.onPress && b.style !== "cancel")?.onPress?.(); } }, NativeModules: {},
   BackHandler: { addEventListener: () => ({ remove: () => {} }) }, StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1, absoluteFill: {} },
   AccessibilityInfo: { announceForAccessibility: (line: string) => { ui.said.push(line); } },
   Animated: { Value: class { setValue() {} interpolate() { return 0; } }, timing: () => ({ start: () => {} }) },
@@ -93,7 +93,7 @@ beforeEach(async () => {
   setLocale("en", { persist: false });
   // A new sign-in for each test: what is remembered about a decision belongs to one sign-in.
   useAppStore.getState().setAuth(`session-${++session}`, "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
-  ui.face = true; ui.said = []; ui.pushed = []; ui.replaced = []; ui.path = "/"; ui.focused = true; posts = []; paths = [];
+  ui.face = true; ui.said = []; ui.pushed = []; ui.replaced = []; ui.path = "/"; ui.focused = true; ui.confirms = false; posts = []; paths = [];
   ui.tap = bindApprovalTap("ap-1", getAuthSessionSnapshot());
   ui.phone = { signal: new AbortController().signal };
   Object.defineProperty(ui, "row", { configurable: true, get: () => row });
@@ -242,10 +242,25 @@ describe("a site question that waits (OTO-02)", () => {
       await open(Screen as any);
       expect(sees(t("approvals.waiting.phone_password"))).toBe(true);
       expect(sees(t("approvals.waiting.other_device"))).toBe(false);
+      expect(page()).not.toContain(t("approvals.approve"));
       expect(page()).toContain(t(deny));
       await tap(t("orderedReviews.openSettings"));
       expect(ui.pushed).toEqual(["/settings"]);
       expect(posts).toEqual([]);
+    });
+  it.each([["home", DashboardScreen], ["the Approvals tab", ApprovalsScreen]] as const)(
+    "a card from before the server marked it (%s): the answer to the Yes says what the card then says", async (_name, Screen) => {
+      ui.phone = null;
+      const { siteQuestion: _mark, ...unmarked } = site() as any;
+      row = { ...unmarked, details: { risk: "low", reversible: true } };
+      opened = () => reply({ card: site(), shown: "s1", changed: false, window: null, blocked: "other_device" });
+      ui.confirms = true;
+      await open(Screen as any);
+      await tap(t("approvals.approve"));
+      expect(posts).toEqual([]);
+      expect(sees(t("approvals.waiting.phone_password"))).toBe(true);
+      expect(ui.said).toEqual([t("approvals.waiting.phone_password")]);
+      expect(page()).not.toContain(t("approvals.approve"));
     });
   it("says nothing of a password for a question of another device or person", async () => {
     ui.phone = null;
