@@ -83,6 +83,7 @@ describe("the run screen", () => {
 
   it("an explanation refused with a code from later: the server's text, not a fault in the person's input", async () => {
     run = { ...run, error: "boom" };
+    useAppStore.getState().setAiConsentAt(T0);
     await open(RunScreen);
     screen.press(t("runExplain.button"));
     await screen.settle();
