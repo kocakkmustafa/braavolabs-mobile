@@ -27,7 +27,7 @@ describe("actual riskEvents GET response contract", () => {
     fetchSpy.mockResolvedValue({ ok: true, status: 200, json: async () => [wireEvent] });
     expect(await api.riskEvents("synthetic")).toEqual([{
       id: "risk-1", companyId: null, type: "governance.cost_anomaly_stop",
-      severity: "UNKNOWN", message: "Test budget condition", createdAt: wireEvent.createdAt,
+      severity: "UNKNOWN", message: "Test budget condition", errorReason: null, createdAt: wireEvent.createdAt,
     }]);
     expect(fetchSpy).toHaveBeenCalledOnce();
     expect(fetchSpy.mock.calls[0]![0]).toContain("/dashboard/risk-events?limit=50");

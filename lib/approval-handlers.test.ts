@@ -16,6 +16,8 @@ for (const [name, relative, surface, screen] of targets) {
       expect(h.rows()).toHaveLength(0); expect(h.postCount()).toBe(1);
       expect(h.feedback).not.toContain("success"); expect(h.feedback).toContain("error");
       expect(h.text()).toContain("handoff"); expect(h.text()).toContain("not frozen");
+      // The sentence first, the server's own text introduced and below it.
+      expect(h.text()).toMatch(/handoff[^]*The server’s message:[^]*not frozen/);
     });
     it.each(["APPROVED", "REJECTED"])("retains ordinary %s behavior", async decision => {
       h.response = { success: true, decision }; await h.decide(decision);

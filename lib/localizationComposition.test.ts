@@ -47,6 +47,7 @@ function languageRuntime(storageResult: Promise<string | null>, deviceLocale = "
       if (name === "./format") return { setFormatLocaleAccessor: vi.fn() };
       if (name === "./requestLocale") return requestLocale;
       if (name === "./phoneProofCopy") return { connectPhoneText: () => null };
+      if (name === "./refusal") return { requestRefusal: () => null };
       if (name === "react-native") return { I18nManager: direction, Platform: { OS: "ios" } };
       if (name === "@react-native-async-storage/async-storage") return { default: storage };
       if (name === "react") return { useSyncExternalStore: () => undefined };

@@ -122,13 +122,13 @@ describe("the server's Stop on the phone", () => {
       expect(posts).toEqual([{ path: "/governance/scope-stop", body: { scope: "tenant" } }]);
     });
 
-  it("shows a refusal in the server's words; a lost or strange answer is unclear", async () => {
+  it("shows a refusal as a sentence with the server's words below; a lost or strange answer is unclear", async () => {
     latches = [latch()];
     await open();
     const release = async () => { await press(`${say("release")}: Acme`); await confirm(); };
     change = reply({ error: "Insufficient permissions" }, 403);
     await release();
-    expect(shown()).toContain("The server refused: Insufficient permissions");
+    expect(shown()).toContain("The server refused this.\nInsufficient permissions");
     expect(shown()).toContain("Stopped: company Acme");
     for (const answer of ["cut", reply({ error: "x" }, 502), reply({}), reply({ success: true, scope: "tenant", released: [] })]) {
       change = answer;

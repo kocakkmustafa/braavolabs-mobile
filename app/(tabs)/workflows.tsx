@@ -10,6 +10,7 @@ import { isComputerTask } from "../../lib/computerTarget";
 import { acknowledgedRunId, launchBlockKey } from "../../lib/templateLaunch";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
 import { consentUnsupportedText } from "../../lib/runCostConsentCopy";
+import { knownRefusal } from "../../lib/refusal";
 import { confirmRunCost, refusedCostText, useRunCostConsent } from "../../lib/useRunCostConsent";
 import { withOfflineFallback } from "../../lib/offlineFallback";
 import { radii } from "../../lib/theme";
@@ -308,7 +309,7 @@ function WorkflowsScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         Alert.alert(
           t("common.error"),
-          consentUnsupportedText(e) ?? (e instanceof ApiError && e.status === 409 && !e.code?.startsWith("REQUEST_")
+          consentUnsupportedText(e) ?? knownRefusal(e) ?? (e instanceof ApiError && e.status === 409 && !e.code?.startsWith("REQUEST_")
             ? t("workflowDetail.companyConflict")
             : errorMessage(e, t("workflows.startRunFailed"))),
         );

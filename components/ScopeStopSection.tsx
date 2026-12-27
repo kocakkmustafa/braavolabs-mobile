@@ -6,10 +6,12 @@ import {
   type ChangeResult, type Choices, type Latch, type StopScope, type StopTarget,
 } from "../lib/scopeStop";
 import { scopeStopText, type ScopeStopCopyKey } from "../lib/scopeStopCopy";
+import { saidRequest, type Said } from "../lib/refusal";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
+import { RefusalText } from "./RefusalText";
 
 const ASK: Record<StopScope, ScopeStopCopyKey> = { tenant: "askTeam", company: "askCompany", agent: "askAgent" };
 const ASK_RELEASE: Record<StopScope, ScopeStopCopyKey> = { tenant: "askReleaseTeam", company: "askReleaseCompany", agent: "askReleaseAgent" };
@@ -32,7 +34,7 @@ export function ScopeStopSection({ token }: { token: string }) {
   const [company, setCompany] = useState<StopTarget | null>(null);
   const [agents, setAgents] = useState<Choices>(NO_ROWS);
   const [target, setTarget] = useState<StopTarget>(WHOLE_TEAM);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<Said | null>(null);
   const [busy, setBusy] = useState(false);
   const session = useRef(getAuthSessionSnapshot());
   const alive = useRef(true);
@@ -63,10 +65,11 @@ export function ScopeStopSection({ token }: { token: string }) {
     const got = await loadAgents(token, row.id);
     if (live() && wanted.current === row.id) setAgents(got);
   };
-  const said = (r: ChangeResult): string =>
+  const said = (r: ChangeResult): Said =>
+    r.kind === "refused" ? saidRequest(r.error) : { said: outcome(r), detail: null };
+  const outcome = (r: Exclude<ChangeResult, { kind: "refused" }>): string =>
     r.kind === "stopped" ? [say("done", { count: r.stopped }), ...(r.failed ? [say("partial", { count: r.failed })] : [])].join(" ")
-      : r.kind === "released" ? say(r.count ? "released" : "nothing")
-        : r.kind === "refused" ? say("refused", { reason: r.reason }) : say("unclear");
+      : r.kind === "released" ? say(r.count ? "released" : "nothing") : say("unclear");
   const send = async (kind: "stop" | "release", on: StopTarget) => {
     if (lock.current || !live()) return;
     lock.current = true;
@@ -128,7 +131,7 @@ export function ScopeStopSection({ token }: { token: string }) {
               );
             })}
       </View>
-      {note ? <Text accessibilityLiveRegion="polite" style={strong}>{note}</Text> : null}
+      {note ? <View accessibilityLiveRegion="polite"><RefusalText {...note} style={strong} /></View> : null}
       {choosing ? (
         <View accessibilityRole="radiogroup" accessibilityLabel={say("scope")} style={{ gap: 8 }}>
           <Text style={strong}>{say("scope")}</Text>

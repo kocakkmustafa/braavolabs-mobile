@@ -7,6 +7,7 @@ import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
 import { useKeptText } from "../../lib/useKeptText";
 import { approvalAccessDenied, useTabApprovalDecision } from "../../lib/useTabApprovalDecision";
 import { api, type Approval, type JobReceipt } from "../../lib/api";
+import { withServerText } from "../../lib/refusal";
 import {
   INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, rejectedHistory, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
   type InboxApprovalGroup, type InboxBucket, type InboxRun,
@@ -222,7 +223,7 @@ export default function ApprovalsScreen() {
     onSuccess: () => { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); },
     onBlocked: (reason) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
+      Alert.alert(t("common.error"), withServerText(t("approvals.handoffIncomplete", { reason: t("approvals.handoffNeedsAttention") }), reason));
     },
     onError: (e) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);

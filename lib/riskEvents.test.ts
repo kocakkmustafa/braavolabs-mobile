@@ -12,8 +12,14 @@ describe("risk events wire normalization", () => {
   ])("preserves action %s without inferring severity or company identity", (action) => {
     expect(normalizeRiskEvents([{ ...raw, action }])).toEqual([{
       id: raw.id, companyId: null, type: action, severity: "UNKNOWN",
-      message: raw.details.reason, createdAt,
+      message: raw.details.reason, createdAt, errorReason: null,
     }]);
+  });
+
+  it("hands on the server's code beside the reason, and none for the older shape", () => {
+    const errorReason = { code: "MONTH_LIMIT_REACHED", params: {} };
+    expect(normalizeRiskEvents([{ ...raw, errorReason }])[0]!.errorReason).toEqual(errorReason);
+    expect(normalizeRiskEvents([{ ...legacy, errorReason }])[0]!.errorReason).toBeUndefined();
   });
 
   it("keeps genuine source writer records without reason, without inventing details", () => {

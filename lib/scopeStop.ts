@@ -16,8 +16,8 @@ export interface Latch {
 export type ChangeResult =
   | { kind: "stopped"; stopped: number; failed: number }
   | { kind: "released"; count: number }
-  /** The server said no; nothing changed. Its own words. */
-  | { kind: "refused"; reason: string }
+  /** The server said no; nothing changed. `error`: its answer, for lib/refusal.ts. */
+  | { kind: "refused"; error: ApiError }
   /** No clear answer: the change may or may not have happened. */
   | { kind: "unclear" };
 
@@ -71,7 +71,7 @@ export async function changeStop(token: string, kind: "stop" | "release", target
     });
   } catch (err) {
     return err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408
-      ? { kind: "refused", reason: err.message } : { kind: "unclear" };
+      ? { kind: "refused", error: err } : { kind: "unclear" };
   }
   if (body?.scope !== target.scope) return { kind: "unclear" };
   if (kind === "release") return body.success === true && ids(body.released) ? { kind: "released", count: body.released.length } : { kind: "unclear" };

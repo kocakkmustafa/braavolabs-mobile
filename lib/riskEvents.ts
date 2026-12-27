@@ -9,6 +9,8 @@ export interface RiskEvent {
   type: string;
   severity: RiskSeverity;
   message: string | null;
+  /** Set when `message` is why a run was stopped; null = the server gave no code for it. See lib/refusal.ts. */
+  errorReason?: unknown;
   createdAt: string;
 }
 
@@ -59,6 +61,7 @@ export function normalizeRiskEvents(value: unknown): RiskEvent[] {
         severity: "UNKNOWN", // None of the current ActivityLog writers supplies severity.
         message: nonemptyText(wire.details.reason) ? wire.details.reason : null,
         createdAt: wire.createdAt,
+        errorReason: nonemptyText(wire.details.reason) ? row.errorReason ?? null : undefined,
       };
     }
 

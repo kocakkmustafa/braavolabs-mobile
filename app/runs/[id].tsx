@@ -28,10 +28,10 @@ import { computerLocation } from "../../lib/computerLocation";
 import { computerTargetEnabled } from "../../lib/computerTarget";
 import { CodeTaskMachineLine } from "../../components/CodeTaskMachineLine";
 import { RunCostApproval } from "../../components/RunCostApproval";
-import { isLimitLost } from "../../lib/runCostConsent";
-import { runCostCopy } from "../../lib/runCostConsentCopy";
+import { saidRunError, saidStepNote } from "../../lib/refusal";
 import { RunHostLine } from "../../components/RunHostLine";
 import { RunExecutorLine } from "../../components/RunExecutorLine";
+import { RefusalText } from "../../components/RefusalText";
 import { SpendStopNotice } from "../../components/SpendStopNotice";
 import { RunReceipts } from "../../components/RunReceipts";
 import { receiptsSettling } from "../../lib/receiptCoverage";
@@ -188,7 +188,8 @@ function StepNode({
 
           {/* Reasoning text */}
           {step.reasoning ? (
-            <Text
+            <RefusalText
+              {...(saidStepNote(step) ?? { said: mdToText(step.reasoning), detail: null })}
               style={{
                 fontSize: 13,
                 color: colors.textPrimary,
@@ -196,9 +197,7 @@ function StepNode({
                 lineHeight: 19,
                 marginTop: 5,
               }}
-            >
-              {mdToText(step.reasoning)}
-            </Text>
+            />
           ) : null}
 
           {/* Tool-call chips */}
@@ -1046,7 +1045,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     {t("runDetail.runError")}
                   </Text>
                 </View>
-                <Text
+                <RefusalText
+                  {...saidRunError(run.error, run.errorReason)}
                   style={{
                     fontSize: 12,
                     color: colors.danger,
@@ -1054,9 +1054,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     lineHeight: 18,
                     opacity: 0.9,
                   }}
-                >
-                  {isLimitLost(run.error) ? runCostCopy("limitLost") : run.error}
-                </Text>
+                />
 
                 {/* AI explain affordance (D2) — only for FAILED runs */}
                 {isFailed ? (

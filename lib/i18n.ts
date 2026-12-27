@@ -33,6 +33,7 @@ import { SUPPORTED_LOCALES, resolveLocale, type Locale } from "./localeRegistry"
 import { pluralMessage } from "./localePlural";
 export { SUPPORTED_LOCALES, resolveLocale, type Locale } from "./localeRegistry";
 import { connectPhoneText } from "./phoneProofCopy";
+import { requestRefusal } from "./refusal";
 import { setFormatLocaleAccessor } from "./format";
 import { setRequestLocaleAccessor } from "./requestLocale";
 import { I18nManager, Platform } from "react-native";
@@ -8403,7 +8404,7 @@ export function t(key: string, vars?: Record<string, string | number>): string {
  * (invalid credentials) before reaching this — it's intentionally
  * mapped to the generic server message here as a safe fallback.
  */
-export function messageForApiStatus(status: number, code?: string): string {
+export function messageForApiStatus(status: number, code?: string, answer?: { errorReason?: unknown; message?: unknown }): string {
   // The closed-account notice says the rest.
   if (code === "ACCOUNT_CLOSED") return t("closedAccount.title");
   if (code === "SECOND_STEP_EXPIRED") return t("secondStep.expired");
@@ -8412,6 +8413,9 @@ export function messageForApiStatus(status: number, code?: string): string {
   // Answers about a paid request that was sent before (lib/paidOnce.ts).
   if (code === "REQUEST_RESULT_GONE" || code === "REQUEST_OUTCOME_UNKNOWN") return t("paid.before");
   if (code === "REQUEST_RUNNING") return t("paid.running");
+  // Why the server refused, when its answer says so; 402, 403 and 409 are never a fault of the server.
+  const refused = requestRefusal({ ...answer, status, code });
+  if (refused) return refused;
   // 0 → our synthetic timeout / network-failure status (api.ts).
   if (status === 0) return t("common.networkError");
   if (status === 401) return t("login.invalidCredentials");
@@ -8420,7 +8424,7 @@ export function messageForApiStatus(status: number, code?: string): string {
   // complexity, email format). The fault is the user's input, not the
   // server, so steer them to fix it instead of blaming our backend.
   if (status === 400 || status === 422) return t("common.invalidInput");
-  // Other 4xx (429 rate-limit, 409 conflict, etc.) — generic server
+  // Other 4xx (429 rate-limit, etc.) — generic server
   // message so we never leak a raw backend string to the UI.
   return t("common.serverError");
 }
@@ -8444,7 +8448,7 @@ export function errorMessage(err: unknown, fallback?: string): string {
     "status" in err &&
     typeof (err as { status?: unknown }).status === "number"
   ) {
-    return messageForApiStatus((err as { status: number }).status, (err as { code?: string }).code);
+    return messageForApiStatus((err as { status: number }).status, (err as { code?: string }).code, err as { errorReason?: unknown; message?: unknown });
   }
   return fallback ?? t("common.serverError");
 }

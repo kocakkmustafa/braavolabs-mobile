@@ -32,6 +32,7 @@ vi.mock("../components/Icon", () => ({ Icon: () => null }));
 import ChatScreen from "../app/chat/index";
 import { api } from "./api";
 import { setLocale, t } from "./i18n";
+import { refusalText } from "./refusalCopy";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
 
@@ -39,7 +40,7 @@ const ID = "11111111-1111-4111-8111-111111111111";
 const ID2 = "22222222-2222-4222-8222-222222222222";
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
 const matched = (id: string, calls: number) => ({ version: "conversation-usage.v1", conversationId: id, closed: true, status: "matched", final: true, openCalls: 0, totalMicroUsd: "12300", calls, cancelled: 0, tokens: null });
-let server: { calls: number; unknown: boolean; closeFails: boolean; closedByServer: string | null; opened: string[] };
+let server: { calls: number; unknown: boolean; closeFails: boolean; closedByServer: string | null; opened: string[]; refuse?: { status: number; body: unknown } };
 let requests: { path: string; body: any }[];
 let screen: ReturnType<typeof mountScreen>;
 
@@ -66,6 +67,7 @@ beforeEach(async () => {
     if (action === "usage") return reply(server.unknown
       ? { version: "conversation-usage.v1", conversationId: id, closed: true, status: "unknown", reason: "call-open", openCalls: 1, totalMicroUsd: null, calls: null, tokens: null }
       : matched(id, server.calls));
+    if (server.refuse) return reply(server.refuse.body, server.refuse.status);
     if (server.closedByServer && body?.conversationId === server.closedByServer) return reply({ error: "Conversation is closed" }, 409);
     return reply({ answer: "Synthetic answer", provider: "SYNTHETIC", model: "paid", totalCostUsd: 0.001, escalated: false, attempts: [] });
   }));
@@ -133,6 +135,27 @@ describe("Chat total on the chat screen", () => {
     expect(shown()).toContain(t("chat.totalUnknown"));
     await close();
     expect(native.announce.mock.calls).toEqual([[t("chat.convFailed")], [t("chat.convFailed")]]);
+  });
+
+  it.each([
+    [422, { error: "Synthetic limit", errorReason: { code: "MONTH_LIMIT_REACHED", params: {} } }, () => refusalText("monthLimit")],
+    [422, { error: "Synthetic new reason", errorReason: { code: "A_LATER_CODE", params: {} } }, () => "Synthetic new reason"],
+    [409, { error: "Synthetic stop", code: "SCOPE_STOPPED", errorReason: { code: "SCOPE_STOPPED", params: {} } }, () => refusalText("globalStop")],
+  ])("a question refused with %i says why and is sent once", async (status, body, said) => {
+    server.refuse = { status, body };
+    open();
+    await ask("first");
+    expect(shown()).toContain(said());
+    expect(requests.filter(r => r.path === "/research/cascade")).toHaveLength(1);
+  });
+
+  it("a refusal with 422 keeps the conversation for the next question", async () => {
+    server.refuse = { status: 422, body: { error: "Synthetic limit", errorReason: { code: "MONTH_LIMIT_REACHED", params: {} } } };
+    open();
+    await ask("first");
+    server.refuse = undefined;
+    await ask("second");
+    expect(requests.filter(r => r.path === "/research/cascade").map(r => r.body.conversationId)).toEqual([ID, ID]);
   });
 
   it("Android leaves the announcement to the live region", async () => {
