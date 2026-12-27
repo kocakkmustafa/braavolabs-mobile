@@ -15,8 +15,9 @@ export type PlanSale =
   | { kind: "support" }
   /** The subscription of this store account belongs to another workspace; the store would continue it there. */
   | { kind: "other-account" }
-  /** Begun on this phone by another person or in another workspace, and it never reached them. Nobody else gets it. */
-  | { kind: "other-owner" }
+  /** Begun on this phone by another person or in another workspace, and it never reached them. Nobody else gets it.
+   *  `waiting`: it still has to be allowed or paid, so there is no plan yet. */
+  | { kind: "other-owner"; waiting?: true }
   /** This store account has a seat in the plan of another team: that is no purchase of its own. */
   | { kind: "given-seat" }
   /** The store put a newer purchase in the place of this one. */

@@ -209,7 +209,7 @@ export function planSaleLines(sale: PlanSale, t: (key: string, vars?: Record<str
   if (sale.kind === "open") return [];
   if (sale.kind === "support") return [t("plans.paidSupport")];
   if (sale.kind === "other-account") return [t("plans.otherAccount")];
-  if (sale.kind === "other-owner") return [t("plans.startedByOther")];
+  if (sale.kind === "other-owner") return [t(sale.waiting ? "plans.waitingOther" : "plans.startedByOther")];
   if (sale.kind === "given-seat") return [t("plans.givenSeat")];
   if (sale.kind === "replaced") return [t("plans.purchaseReplaced")];
   if (sale.kind === "pending") return [t("plans.purchasePending"), ...(sale.asked ? [t("plans.pendingDeclined")] : [])];
@@ -477,7 +477,7 @@ export default function PlansScreen() {
   // A purchase paid meanwhile is taken up first; the look is short when nothing is open.
   const readSaleAfterStore = async () => {
     const mine = ++saleRead.current;
-    await takeUpPurchase(Platform.OS);
+    await takeUpPurchase(Platform.OS, 8000);
     if (mounted.current && mine === saleRead.current && !inFlight.current) await readSale();
   };
   const operating = restoring || loadingId !== null;

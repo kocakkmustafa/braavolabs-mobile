@@ -481,6 +481,7 @@ const messages: Record<string, string> = {
   "plans.nothingBought": "Tidak ada yang dibeli.",
   "plans.purchasePending": "Toko masih menunggu pembayaran ini, jadi paket belum dimulai. Setelah dibayar, paket dimulai saat Anda membuka aplikasi berikutnya. Anda tidak perlu membeli lagi.",
   "plans.startedByOther": "Pembelian di ponsel ini dimulai di akun atau ruang kerja Braavolabs lain. Paketnya milik akun itu, jadi tidak ada yang ditautkan atau dibeli di sini. Masuk ke sana untuk memakainya.",
+  "plans.waitingOther": "Pembelian yang dimulai di ponsel ini di akun atau ruang kerja Braavolabs lain masih menunggu persetujuan atau pembayaran. Agar tidak ada yang membayar dua kali, sampai saat itu tidak ada yang dijual di sini. Permintaan yang tidak disetujui siapa pun berakhir setelah satu hari.",
   "plans.givenSeat": "Akun toko ini memiliki kursi dalam paket tim lain. Itu bukan pembelian Anda sendiri, jadi tidak ada yang dibeli. Minta tim itu menambahkan Anda.",
   "plans.purchaseReplaced": "Toko telah mengganti pembelian ini dengan yang lebih baru. Tidak ada yang dibeli. Pilih Pulihkan pembelian untuk memakai yang lebih baru.",
   "plans.pendingDeclined": "Jika permintaan ditolak, Anda dapat membeli lagi di sini satu hari setelah memintanya.",

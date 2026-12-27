@@ -335,6 +335,8 @@ const isForeign = (purchase: Purchase, owner: PurchaseOwner | undefined): Promis
   purchase.productId, [(purchase as { originalTransactionDateIOS?: number | null }).originalTransactionDateIOS, purchase.transactionDate], owner,
 ).catch(() => false);
 
+const otherOwnerSale = (purchase: Purchase): PlanSale => ({ kind: "other-owner", ...(isUnpaid(purchase) ? { waiting: true } : {}) });
+
 async function handlePurchaseUpdate(
   IAP: IapModule,
   request: PendingPurchase,
@@ -577,7 +579,7 @@ async function settleEarlierPurchases(
 ): Promise<void> {
   const newest = new Map<string, Purchase>();
   let unpaid = false;
-  let foreign = false;
+  let foreign: PlanSale | null = null;
   try {
     const purchases = await (platform === "ios" ? readIosPurchases(iap, false) : within(iap.getAvailablePurchases(), IOS_RESTORE_READ_TIMEOUT_MS));
     for (const purchase of purchases) {
@@ -585,7 +587,7 @@ async function settleEarlierPurchases(
       if (productId !== "com.braavolabs.team.yearly" && legacyRestorePlanForProduct(productId) === null) continue;
       const { ownershipTypeIOS, originalTransactionIdentifierIOS } = purchase as { ownershipTypeIOS?: string | null; originalTransactionIdentifierIOS?: string | null };
       if (ownershipTypeIOS && /family|shared/i.test(ownershipTypeIOS)) continue;
-      if (await isForeign(purchase, owner)) { foreign = true; continue; }
+      if (await isForeign(purchase, owner)) { foreign = otherOwnerSale(purchase); continue; }
       if (isUnpaid(purchase)) { unpaid = true; continue; }
       const receipt = receiptForVerify(purchase, platform);
       if (!receipt) throw new Error("Unreadable store history");
@@ -596,7 +598,7 @@ async function settleEarlierPurchases(
   } catch {
     throw new PlanNotForSaleError({ kind: "unread" });
   }
-  if (foreign) throw new PlanNotForSaleError({ kind: "other-owner" });
+  if (foreign) throw new PlanNotForSaleError(foreign);
   if (unpaid) throw new PlanNotForSaleError({ kind: "pending" });
   for (const purchase of newest.values()) {
     checkDispatch?.();
@@ -628,7 +630,7 @@ async function settleEarlierPurchases(
 /** The App Store does not list an Ask to Buy request; only our own note knows of it. */
 async function askedSale(platform: "ios" | "android", owner: PurchaseOwner | undefined): Promise<PlanSale | null> {
   const asked = platform === "ios" ? await askedHere(owner).catch(() => null) : null;
-  return asked === null ? null : asked === "own" ? { kind: "pending", asked: true } : { kind: "other-owner" };
+  return asked === null ? null : asked === "own" ? { kind: "pending", asked: true } : { kind: "other-owner", waiting: true };
 }
 
 /**
@@ -648,7 +650,7 @@ export async function planSaleHere(authToken: string, platform: "ios" | "android
       let unpaid = false;
       for (const purchase of await (platform === "ios" ? readIosPurchases(iap) : iap.getAvailablePurchases())) {
         if (legacyRestorePlanForProduct(purchase.productId) === null) continue;
-        if (await isForeign(purchase, owner)) return { kind: "other-owner" };
+        if (await isForeign(purchase, owner)) return otherOwnerSale(purchase);
         if (isUnpaid(purchase)) unpaid = true;
       }
       return unpaid ? { kind: "pending" } : sale;
@@ -786,7 +788,7 @@ export async function purchasePackage(
     if (owner && begunNow && closed) void forgetPurchase(owner).catch(() => undefined);
     // Written before anybody can tap again: until it is answered nothing else is sold.
     if (owner && operationRequest && error instanceof PlanNotForSaleError && error.sale.kind === "pending" && error.sale.asked) {
-      await within(askedForPurchase(owner), NOTE_TIMEOUT_MS).catch(() => undefined);
+      await within(askedForPurchase(owner, pkg.productId), NOTE_TIMEOUT_MS).catch(() => undefined);
     }
     throw error;
   } finally {
@@ -858,8 +860,11 @@ export async function takeUpOpenPurchase(platform: "ios" | "android", owner: Pur
       try {
         const known = await api.verifyIap(token, { provider: platform === "ios" ? "apple" : "google", receipt, productId });
         if (!isIapVerifyResponse(known)) return false;
-        if (known.outcome === "granted") granted = true;
-        if (known.outcome === "granted") await within(iap.finishTransaction({ purchase, isConsumable: false }), FINISH_TIMEOUT_MS);
+        if (known.outcome === "granted") {
+          granted = true;
+          // The plan is there; a store that is slow to hear it is no reason to ask our server again each time.
+          try { await within(iap.finishTransaction({ purchase, isConsumable: false }), FINISH_TIMEOUT_MS); } catch { console.warn("[iap] late_transaction_acknowledgement_failed"); }
+        }
       } catch (error) {
         // Only a refusal of this purchase itself is an answer; Plans and Restore say what it means. A session that ran
         // out, or a purchase the store has not shown our server yet, is asked about again at the next start.

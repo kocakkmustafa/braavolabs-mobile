@@ -481,6 +481,7 @@ const messages: Record<string, string> = {
   "plans.nothingBought": "没有购买任何内容。",
   "plans.purchasePending": "商店仍在等待这笔付款，因此套餐尚未开始。付款完成后，下次打开应用时套餐即会开始。无需再次购买。",
   "plans.startedByOther": "此手机上的一笔购买是在另一个 Braavolabs 账户或工作区中开始的。套餐属于那里，因此这里没有关联或购买任何内容。请在那里登录以使用该套餐。",
+  "plans.waitingOther": "此手机上在另一个 Braavolabs 账户或工作区中开始的一笔购买仍在等待批准或付款。为避免重复付款，在此之前这里不出售任何内容。无人批准的请求会在一天后结束。",
   "plans.givenSeat": "此商店账户在另一个团队的套餐中有一个席位。这不是你自己的购买，因此没有购买任何内容。请让该团队添加你。",
   "plans.purchaseReplaced": "商店已用较新的购买取代了这笔购买，没有购买任何内容。请选择“恢复购买”以使用较新的购买。",
   "plans.pendingDeclined": "如果请求被拒绝，你可以在发出请求一天后在此重新购买。",

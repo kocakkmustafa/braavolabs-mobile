@@ -17,9 +17,17 @@ let takingUp: { generation: number; done: Promise<boolean> } | null = null;
 
 /**
  * The same whenever the app comes back: a payment is often approved while it only sleeps. The app and the Plans screen
- * both ask, so one look answers both. True = the plan may be another one now.
+ * both ask, so one look answers both. True = the plan may be another one now. `ms`: how long the caller waits for it; the
+ * look itself goes on.
  */
-export function takeUpPurchase(platform: string): Promise<boolean> {
+export function takeUpPurchase(platform: string, ms?: number): Promise<boolean> {
+  const look = lookOnce(platform);
+  if (ms === undefined) return look;
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([look, new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), ms); })]).finally(() => clearTimeout(timer));
+}
+
+function lookOnce(platform: string): Promise<boolean> {
   const { generation } = getAuthSessionSnapshot();
   if (takingUp?.generation === generation) return takingUp.done;
   const mine = { generation, done: lookForPurchase(platform).finally(() => { if (takingUp === mine) takingUp = null; }) };

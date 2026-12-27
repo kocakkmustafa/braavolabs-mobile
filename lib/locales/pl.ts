@@ -481,6 +481,7 @@ const messages: Record<string, string> = {
   "plans.nothingBought": "Niczego nie kupiono.",
   "plans.purchasePending": "Sklep wciąż czeka na tę płatność, dlatego plan jeszcze się nie rozpoczął. Po jej zakończeniu plan ruszy przy następnym otwarciu aplikacji. Nie trzeba kupować ponownie.",
   "plans.startedByOther": "Zakup na tym telefonie rozpoczęto na innym koncie lub w innym obszarze roboczym Braavolabs. Plan należy do niego, dlatego tutaj niczego nie połączono ani nie kupiono. Zaloguj się tam, aby z niego korzystać.",
+  "plans.waitingOther": "Zakup rozpoczęty na tym telefonie na innym koncie lub w innym obszarze roboczym Braavolabs wciąż czeka na zgodę lub płatność. Aby nikt nie płacił dwa razy, do tego czasu niczego tu nie sprzedajemy. Prośba, której nikt nie zatwierdzi, wygasa po jednym dniu.",
   "plans.givenSeat": "To konto sklepu ma miejsce w planie innego zespołu. To nie jest Twój własny zakup, dlatego nic nie kupiono. Poproś ten zespół o dodanie Cię.",
   "plans.purchaseReplaced": "Sklep zastąpił ten zakup nowszym. Nic nie kupiono. Wybierz Przywróć zakupy, aby użyć nowszego.",
   "plans.pendingDeclined": "Jeśli prośba zostanie odrzucona, możesz kupić tutaj ponownie dzień po jej wysłaniu.",

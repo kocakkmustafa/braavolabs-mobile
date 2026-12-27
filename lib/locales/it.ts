@@ -481,6 +481,7 @@ const messages: Record<string, string> = {
   "plans.nothingBought": "Non è stato acquistato nulla.",
   "plans.purchasePending": "Lo store è ancora in attesa di questo pagamento, quindi il piano non è ancora attivo. Una volta completato, il piano partirà alla prossima apertura dell'app. Non serve acquistare di nuovo.",
   "plans.startedByOther": "Un acquisto su questo telefono è stato iniziato in un altro account o spazio di lavoro Braavolabs. Il piano appartiene a quello, quindi qui non è stato collegato né acquistato nulla. Accedi lì per usarlo.",
+  "plans.waitingOther": "Un acquisto iniziato su questo telefono in un altro account o spazio di lavoro Braavolabs è ancora in attesa di approvazione o pagamento. Perché nessuno paghi due volte, fino ad allora qui non si vende nulla. Una richiesta che nessuno approva scade dopo un giorno.",
   "plans.givenSeat": "Questo account dello store ha un posto nel piano di un altro team. Non è un tuo acquisto, quindi non è stato acquistato nulla. Chiedi a quel team di aggiungerti.",
   "plans.purchaseReplaced": "Lo store ha sostituito questo acquisto con uno più recente. Non è stato acquistato nulla. Scegli Ripristina acquisti per usare quello più recente.",
   "plans.pendingDeclined": "Se la richiesta viene rifiutata, potrai acquistare di nuovo qui un giorno dopo averla inviata.",

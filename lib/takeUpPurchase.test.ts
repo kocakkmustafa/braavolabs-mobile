@@ -43,6 +43,16 @@ it("two who ask at once share one look; another person gets their own", async ()
   expect(await Promise.all([first, second])).toEqual([false, false]);
 });
 
+it("who waits for it waits only so long; the look goes on", async () => {
+  let answer!: (value: boolean) => void;
+  iap.takeUpOpenPurchase.mockReturnValueOnce(new Promise<boolean>(done => { answer = done; }));
+  expect(await mod.takeUpPurchase("ios", 5)).toBe(false);
+  const later = mod.takeUpPurchase("ios");
+  answer(true);
+  expect(await later).toBe(true);
+  expect(iap.takeUpOpenPurchase).toHaveBeenCalledOnce();
+});
+
 it("asks nothing without a person, on the web, and survives a broken store", async () => {
   expect(await mod.takeUpPurchase("web")).toBe(false);
   session.now = { token: null, userId: null, tenantId: null, generation: 3 };

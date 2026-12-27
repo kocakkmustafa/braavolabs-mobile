@@ -26,6 +26,8 @@ interface Note {
   askedAt?: number;
   /** Its owner has the plan. Kept, because it still tells whose the purchase is. */
   done?: true;
+  /** The finished purchase before this one: closing a new sheet without buying brings it back. */
+  before?: Note;
 }
 type Open = Record<string, Note>;
 const nameOf = (owner: PurchaseOwner) => `${owner.tenantId}:${owner.userId}`;
@@ -65,17 +67,17 @@ export async function askedHere(owner: PurchaseOwner | undefined): Promise<"own"
 
 /**
  * Whether a purchase the store lists was begun here by another person or in another workspace, and never reached it.
- * `dates`: the first one of its chain, then its newest. A purchase nobody began here is the server's question.
+ * `dates`: the first one of its chain, then its newest; without any, the last one begun here counts. A purchase nobody
+ * began here is the server's question, and so is one whose owner has the plan.
  */
 export async function begunByOther(productId: string, dates: readonly unknown[], owner: PurchaseOwner | undefined): Promise<boolean> {
-  const notes = Object.entries(await read()).filter(([, note]) => note.productId === productId);
+  const notes = Object.entries(await read()).flatMap(([name, note]) =>
+    [note, ...(note.before ? [note.before] : [])].filter(one => one.productId === productId).map(one => ({ name, note: one })));
   const days = dates.map(Number).filter(date => Number.isFinite(date) && date > 0);
-  const foreign = ([name, note]: [string, Note]) => !note.done && !(owner && name === nameOf(owner));
-  if (days.length === 0) return notes.some(foreign);
-  for (const [i, day] of days.entries()) {
-    // The last one begun before it. An older chain that goes on again is asked by its newest date, of open notes only.
-    const before = notes.filter(([, note]) => note.at <= day + CLOCK_MS && (i === 0 || !note.done)).sort((a, b) => b[1].at - a[1].at);
-    if (before[0]) return foreign(before[0]);
+  for (const day of days.length > 0 ? days : [Infinity]) {
+    // The last one begun before it. An older chain that goes on again is asked by its newest date.
+    const [begun] = notes.filter(({ note }) => note.at <= day + CLOCK_MS).sort((a, b) => b.note.at - a.note.at);
+    if (begun) return !begun.note.done && !(owner && begun.name === nameOf(owner));
   }
   return false;
 }
@@ -84,7 +86,8 @@ export async function begunByOther(productId: string, dates: readonly unknown[],
 export const rememberPurchase = (owner: PurchaseOwner, productId: string): Promise<boolean> => change(open => {
   const known = open[nameOf(owner)];
   const isNew = !known || known.done === true || known.productId !== productId;
-  open[nameOf(owner)] = isNew ? { productId, at: Date.now() } : { ...known, last: Date.now() };
+  open[nameOf(owner)] = !isNew ? { ...known, last: Date.now() }
+    : { productId, at: Date.now(), ...(known?.done ? { before: { productId: known.productId, at: known.at, done: true } } : {}) };
   return isNew;
 });
 
@@ -92,7 +95,14 @@ const mark = (owner: PurchaseOwner, more: Partial<Note>): Promise<void> => chang
   const note = open[nameOf(owner)];
   if (note) open[nameOf(owner)] = { ...note, ...more, last: Date.now() };
 });
-export const askedForPurchase = (owner: PurchaseOwner): Promise<void> => mark(owner, { askedAt: Date.now() });
+/** Written also when the note of the beginning is missing: without it a second request could be made. */
+export const askedForPurchase = (owner: PurchaseOwner, productId: string): Promise<void> => change(open => {
+  const now = Date.now();
+  open[nameOf(owner)] = { ...(open[nameOf(owner)] ?? { productId, at: now }), askedAt: now, last: now };
+});
 export const finishPurchase = (owner: PurchaseOwner): Promise<void> => mark(owner, { done: true });
 
-export const forgetPurchase = (owner: PurchaseOwner): Promise<void> => change(open => { delete open[nameOf(owner)]; });
+export const forgetPurchase = (owner: PurchaseOwner): Promise<void> => change(open => {
+  const before = open[nameOf(owner)]?.before;
+  if (before) open[nameOf(owner)] = { ...before, last: Date.now() }; else delete open[nameOf(owner)];
+});

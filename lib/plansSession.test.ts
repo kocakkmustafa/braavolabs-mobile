@@ -980,7 +980,7 @@ describe("a workspace that pays already", () => {
   });
 
   it.each([
-    [{ kind: "other-owner" }, ["plans.startedByOther"], true], [{ kind: "given-seat" }, ["plans.givenSeat"], true],
+    [{ kind: "other-owner" }, ["plans.startedByOther"], true], [{ kind: "other-owner", waiting: true }, ["plans.waitingOther"], true], [{ kind: "given-seat" }, ["plans.givenSeat"], true],
     [{ kind: "replaced" }, ["plans.purchaseReplaced"], true],
     [{ ...paid({ place: "store" }), tier: null, grace: true, endsAt: null, freeFrom: "2027-01-02" }, ["plans.paidGrace", "plans.paidTwice", "plans.paidCancelled:2027-01-02"], false],
   ] as [PlanSale, string[], boolean][])("says why nothing is sold: %o", async (sale, lines, retry) => {
