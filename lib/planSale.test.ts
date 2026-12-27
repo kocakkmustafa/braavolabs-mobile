@@ -63,6 +63,7 @@ describe("before the store sheet of the iPhone opens", () => {
     ["an old plan support has to place", { hasManualReview: true }, {}, { kind: "support" }],
     ["a payment this store still tries to collect", { paymentRetry: "apple" }, {}, { kind: "paid", tier: null, place: "store", grace: true }],
     ["a payment another store still tries to collect", { paymentRetry: "google" }, {}, { kind: "paid", place: "other-store", grace: true }],
+    ["a paused plan of the other store", { storePlanPaused: "google" }, {}, { kind: "paid", tier: null, place: "other-store", grace: false }],
     ["a paid plan the server cannot name", { unrecordedPlan: true }, {}, { kind: "support" }],
   ])("does not sell beside %s", async (_what, entitlement, subscription, sale) => {
     server.getIapEntitlement.mockResolvedValue({ ...none, ...entitlement });
@@ -110,7 +111,7 @@ describe("before the store sheet of the iPhone opens", () => {
   it.each([
     ["an active one goes to support", 404, null, { sale: { kind: "support" } }],
     ["one the store calls over stands in nobody's way", 404, 1, { code: "user-cancelled" }],
-    ["a mismatch of an ended one as well", 400, 1, { code: "user-cancelled" }],
+    ["an ended one that is another plan by now goes to support", 400, 1, { sale: { kind: "support" } }],
     ["an ended one of another workspace is still refused", 409, 1, { sale: { kind: "other-account" } }],
     ["an ended one without an answer is still unread", 503, 1, { sale: { kind: "unread" } }],
   ])("an earlier purchase the server refuses: %s", async (_what, status, expirationDateIOS, outcome) => {

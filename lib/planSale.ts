@@ -62,6 +62,9 @@ export async function readPlanSale(token: string, platform: "ios" | "android"): 
     if (retry === "apple" || retry === "google") {
       return { kind: "paid", tier: null, place: retry === OWN_STORE[platform] ? "store" : "other-store", grace: true, endsAt: null };
     }
+    if (ours!.storePlanPaused === "google") {
+      return { kind: "paid", tier: null, place: platform === "android" ? "store" : "other-store", grace: false, endsAt: null };
+    }
     return (ours!.hasManualReview === true && ours!.manualReviewEnded !== true) || ours!.unrecordedPlan === true ? { kind: "support" } : { kind: "open" };
   } catch {
     return { kind: "unread" };

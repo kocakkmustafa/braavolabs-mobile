@@ -574,9 +574,10 @@ async function settleEarlierPurchases(iap: IapModule, authToken: string, platfor
       const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
       if (status === 409) throw new PlanNotForSaleError({ kind: "other-account" });
       if (isRetryableRestoreError(error)) throw new PlanNotForSaleError({ kind: "unread" });
-      // A refusal that stays: what the store itself calls over stands in nobody's way, the rest is for support.
+      // A refusal that stays: a purchase nobody knows and the store calls over stands in nobody's way. The rest is for
+      // support, a 400 too: it can mean that this chain has moved on to another plan since.
       const { expirationDateIOS } = purchase as { expirationDateIOS?: number | null };
-      if (typeof expirationDateIOS === "number" && expirationDateIOS > 0 && expirationDateIOS < Date.now()) continue;
+      if (status === 404 && typeof expirationDateIOS === "number" && expirationDateIOS > 0 && expirationDateIOS < Date.now()) continue;
       throw new PlanNotForSaleError({ kind: "support" });
     }
     if (!isIapVerifyResponse(known)) throw new PlanNotForSaleError({ kind: "unread" });

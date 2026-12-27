@@ -76,6 +76,8 @@ export interface IapEntitlementResponse {
   unrecordedPlan?: boolean;
   /** The store that still tries to collect a failed payment. */
   paymentRetry?: "apple" | "google";
+  /** A paused plan that goes on, and charges, when the pause ends. */
+  storePlanPaused?: "google";
   /** Every open review is about a plan that is over. */
   manualReviewEnded?: boolean;
 }
