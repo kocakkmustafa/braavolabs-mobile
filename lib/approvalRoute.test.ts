@@ -50,6 +50,7 @@ vi.mock("./i18n", () => ({ getLocale: () => "en", useT: () => (k: string) => k, 
 vi.mock("../app/(tabs)/approvals", () => ({ ApprovalCard: "ApprovalCard" }));
 vi.mock("../components/ComputerClick", () => ({ ComputerClick: "ComputerClick" }));
 vi.mock("../components/Button", () => ({ Button: "Button" }));
+vi.mock("../components/SaidLine", () => ({ SaidLine: "Text" }));
 vi.mock("../components/BackHeader", () => ({ BackHeader: "BackHeader" }));
 
 const row = { id: "a", runId: "r", status: "PENDING" };
@@ -233,7 +234,7 @@ it("asks for a site permission in words and drops them with the decision", async
     await approve.props.onPress();
     expect(decide).toHaveBeenCalledExactlyOnceWith("APPROVED", expect.any(Function), undefined,
       { sent: expect.any(Function), refused: expect.any(Function) });
-    expect(render().props.children).toBe("approvals.approved");
+    expect(render().props.children).toBe("status.approved");
     expect(render(1)).toBe(false);
   } finally { leave(); ui.id = "a"; }
 });
@@ -255,7 +256,7 @@ it("shows what the computer will do above the details, says what a yes means, an
     const [notice, approve] = render(1).props.children;
     expect(notice.props.children).toContain("your computer does exactly this, once");
     await approve.props.onPress();
-    expect(render().props.children).toBe("approvals.approved");
+    expect(render().props.children).toBe("status.approved");
     expect(JSON.stringify(ui.state)).not.toContain("private");
   } finally { leave(); ui.id = "a"; }
 });
@@ -295,7 +296,7 @@ it("takes no yes to a click before its picture is on the screen, and always a no
         await approve.props.onPress();
       } else await reject.props.onPress();
       expect(decide).toHaveBeenCalledExactlyOnceWith(choice, expect.any(Function), undefined, expect.anything());
-      expect(render().props.children).toBe(choice === "APPROVED" ? "approvals.approved" : "approvals.rejected");
+      expect(render().props.children).toBe(choice === "APPROVED" ? "status.approved" : "status.rejected");
       expect(JSON.stringify(ui.state)).not.toContain("private title");
     } finally { leave(); ui.id = "a"; }
   }
@@ -321,7 +322,7 @@ it("allows only the refocused snapshot to decide and retires both buttons immedi
     await Promise.all([reject.props.onPress(), approve.props.onPress()]);
     expect(decide).toHaveBeenCalledExactlyOnceWith("REJECTED", expect.any(Function), undefined,
       { sent: expect.any(Function), refused: expect.any(Function) });
-    expect(render().props.children).toBe("approvals.rejected");
+    expect(render().props.children).toBe("status.rejected");
   } finally { close(); ui.id = "a"; }
 });
 
@@ -367,10 +368,10 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     expect(render(1)).toBe(false);
     expect(render(2)).toBe(false);
     await w.answer(true);
-    expect(text()).toBe("approvals.approved");
+    expect(text()).toBe("status.approved");
     leave();
     await tapAgain();
-    expect(text()).toBe("approvals.approved");
+    expect(text()).toBe("status.approved");
     expect(render(1)).toBe(false);
     expect(w.decide).toHaveBeenCalledTimes(1);
   });
@@ -381,7 +382,7 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     await w.answer(true);
     ui.change("active");
     await tick();
-    expect(text()).toBe("approvals.approved");
+    expect(text()).toBe("status.approved");
     expect(w.decide).toHaveBeenCalledTimes(1);
   });
 
@@ -412,7 +413,7 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     w.read.mockResolvedValueOnce(approved);
     render(2).props.onPress();
     await tick();
-    expect(text()).toBe("approvals.approved");
+    expect(text()).toBe("status.approved");
     expect(w.decide).toHaveBeenCalledTimes(1);
   });
 
@@ -427,7 +428,7 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     } finally { ui.app = "active"; }
     ui.change("active");
     await tick();
-    expect(text()).toBe(ok ? "approvals.approved" : executionCopy("unknown"));
+    expect(text()).toBe(ok ? "status.approved" : executionCopy("unknown"));
     expect(w.decide).toHaveBeenCalledTimes(1);
   });
 
@@ -438,7 +439,7 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     leave();
     w.read.mockResolvedValueOnce(approved);
     await open();
-    expect(text()).toBe("approvals.approved");
+    expect(text()).toBe("status.approved");
     expect(w.decide).toHaveBeenCalledTimes(1);
   });
 
@@ -561,6 +562,6 @@ describe("a decision and its screen: leaving, coming back, a lost answer", () =>
     await tick();
     expect(w.decide.mock.calls.map(c => c[0])).toEqual(["APPROVED", "REJECTED"]);
     await w.answer(true);
-    expect(text()).toBe("approvals.rejected");
+    expect(text()).toBe("status.rejected");
   });
 });

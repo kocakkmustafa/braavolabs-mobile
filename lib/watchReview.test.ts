@@ -65,6 +65,7 @@ vi.mock("../app/(tabs)/approvals", () => ({ ApprovalCard: "ApprovalCard" }));
 vi.mock("../components/ComputerClick", () => ({ ComputerClick: "ComputerClick" }));
 vi.mock("../components/ComputerReview", () => ({ ComputerReview: "ComputerReview" }));
 vi.mock("../components/Button", () => ({ Button: "Button" }));
+vi.mock("../components/SaidLine", () => ({ SaidLine: "Text" }));
 vi.mock("../components/BackHeader", () => ({ BackHeader: "BackHeader" }));
 
 const pair = () => generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -239,7 +240,7 @@ describe("a decision on the Watch", () => {
     await settle();
     expect(server.committed).toMatchObject({ decision: "REJECTED", approvalId: ui.id });
     expect(watch.status).toBe("REJECTED");
-    expect(screen().texts).toContain("approvals.rejected");
+    expect(screen().texts).toContain("status.rejected");
     expect(server.calls).toEqual(["keys", "grants", "decisions"]);
     expect(decide).not.toHaveBeenCalled();
     // Nothing of the phone's own authority went to the Watch.
@@ -254,7 +255,7 @@ describe("a decision on the Watch", () => {
     watch.tap("APPROVED");
     await settle();
     expect(server.committed).toMatchObject({ decision: "APPROVED" });
-    expect(screen().texts).toContain("approvals.approved");
+    expect(screen().texts).toContain("status.approved");
   });
 
   it.each([["computer", { computer: {} }], ["click", { click: {} }], ["long text", { text: "x".repeat(2_001) }]])(
@@ -338,7 +339,7 @@ describe("a decision on the Watch", () => {
     expect(screen().texts).toContain(executionCopy("sending"));
     answer();
     await settle();
-    expect(screen().texts).toContain("approvals.rejected");
+    expect(screen().texts).toContain("status.rejected");
     expect(server.calls).toEqual(["keys", "grants", "decisions"]);
   });
 
@@ -381,7 +382,7 @@ describe("a decision on the Watch", () => {
     await settle();
     expect(watch.status).toBe("UNKNOWN");
     expect(server.calls).toEqual(["keys", "grants", "decisions", "receipt"]);
-    expect(screen().texts).toContain("approvals.rejected");
+    expect(screen().texts).toContain("status.rejected");
   });
 
   it("says that it is not known while no record can be read", async () => {
