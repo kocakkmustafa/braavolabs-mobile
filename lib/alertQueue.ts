@@ -61,11 +61,8 @@ export function alertsInTurn(raise: Raise, { android, app, owner, onOwner }: Pho
     if (state !== "active") return;
     // Android may have ended the window meanwhile, or dropped it in the moment the app went away, and says neither.
     // Raised again it takes its own place there; on the iPhone the open one stands and a second would lie over it.
-    if (android && open) {
-      waiting.unshift(open);
-      open = null;
-    }
-    next();
+    if (android && open) show(open);
+    else next();
   });
   onOwner(next);
 

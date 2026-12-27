@@ -177,6 +177,21 @@ describe("Android, the app in the background", () => {
     expect(p.shown()).toBe("two");
   });
 
+  it("a sign-in that ended while the app was away leaves the open question its buttons, and nothing comes twice", () => {
+    const p = phone("android");
+    const yes = vi.fn(), dismissed = vi.fn();
+    p.alert("Stop?", "question", [{ text: "Stop", onPress: yes }], { onDismiss: dismissed });
+    p.leave();
+    p.signIn(null);
+    p.come();
+    expect(p.windows.map(w => w.message)).toEqual(["question"]);
+    p.press();
+    expect(yes).toHaveBeenCalledOnce();
+    expect(dismissed).not.toHaveBeenCalled();
+    p.signIn("person-a");
+    expect(p.windows).toEqual([]);
+  });
+
   it("an alert dropped in the moment the app goes away comes on the return and holds nothing up", () => {
     const p = phone("android");
     p.pause(); // JavaScript has not heard of it yet
