@@ -208,6 +208,8 @@ function checkoutError(error: unknown): unknown {
   }
   // Ask to Buy, or a bank that wants another step: neither bought nor refused.
   if (code === "deferred-payment") return new PlanNotForSaleError({ kind: "pending", asked: true });
+  // The store hands over a plain object; without its code nobody can tell a sheet that never sold from a lost payment.
+  if (typeof code === "string" && !(error instanceof Error)) return Object.assign(errorFromUnknown(error, "Purchase failed"), { code });
   return error;
 }
 
@@ -335,6 +337,9 @@ const isForeign = (purchase: Purchase, owner: PurchaseOwner | undefined): Promis
   purchase.productId, [(purchase as { originalTransactionDateIOS?: number | null }).originalTransactionDateIOS, purchase.transactionDate], owner,
 ).catch(() => false);
 
+/** Ends of the store sheet after which nothing can have been paid. A network or purchase error is none of them. */
+const NOTHING_BOUGHT = ["user-cancelled", "item-unavailable", "sku-not-found", "billing-unavailable", "iap-not-available", "feature-not-supported"];
+
 const otherOwnerSale = (purchase: Purchase): PlanSale => ({ kind: "other-owner", ...(isUnpaid(purchase) ? { waiting: true } : {}) });
 
 async function handlePurchaseUpdate(
@@ -349,8 +354,9 @@ async function handlePurchaseUpdate(
     // Google reports a purchase before it is paid (cash, a slow bank). No money, no plan; the server is asked once it is.
     if (isUnpaid(purchase)) throw new PlanNotForSaleError({ kind: "pending" });
     // The store also reports here what somebody else began earlier and what is paid only now. Asked only about a purchase
-    // from before this request, so nothing on the disk can stand between a person and what they just paid.
-    if (Number(purchase.transactionDate) < request.begunAt - 60_000 && await isForeign(purchase, request.owner)) {
+    // from long before this request, so nothing on the disk stands between a person and what they just paid, a phone with a
+    // wrong clock included. What was begun in the last day is seen before the sheet opens: listed by the store, or asked for.
+    if (Number(purchase.transactionDate) < request.begunAt - 86_400_000 && await isForeign(purchase, request.owner)) {
       throw new PlanNotForSaleError({ kind: "other-owner" });
     }
 
@@ -784,7 +790,7 @@ export async function purchasePackage(
     return bought;
   } catch (error) {
     // Closed without buying, or never opened. Every other end may still have been paid: the note stays.
-    const closed = operationRequest === null || (error as { code?: unknown } | null)?.code === "user-cancelled";
+    const closed = operationRequest === null || NOTHING_BOUGHT.includes(String((error as { code?: unknown } | null)?.code));
     if (owner && begunNow && closed) void forgetPurchase(owner).catch(() => undefined);
     // Written before anybody can tap again: until it is answered nothing else is sold.
     if (owner && operationRequest && error instanceof PlanNotForSaleError && error.sale.kind === "pending" && error.sale.asked) {

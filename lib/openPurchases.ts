@@ -67,17 +67,19 @@ export async function askedHere(owner: PurchaseOwner | undefined): Promise<"own"
 
 /**
  * Whether a purchase the store lists was begun here by another person or in another workspace, and never reached it.
- * `dates`: the first one of its chain, then its newest; without any, the last one begun here counts. A purchase nobody
- * began here is the server's question, and so is one whose owner has the plan.
+ * `dates`: the first one of its chain, then its newest; without any, one open note of somebody else is enough. A purchase
+ * nobody began here is the server's question, and so is one whose owner has the plan.
  */
 export async function begunByOther(productId: string, dates: readonly unknown[], owner: PurchaseOwner | undefined): Promise<boolean> {
   const notes = Object.entries(await read()).flatMap(([name, note]) =>
     [note, ...(note.before ? [note.before] : [])].filter(one => one.productId === productId).map(one => ({ name, note: one })));
   const days = dates.map(Number).filter(date => Number.isFinite(date) && date > 0);
-  for (const day of days.length > 0 ? days : [Infinity]) {
+  const foreign = ({ name, note }: { name: string; note: Note }) => !note.done && !(owner && name === nameOf(owner));
+  if (days.length === 0) return notes.some(foreign);
+  for (const day of days) {
     // The last one begun before it. An older chain that goes on again is asked by its newest date.
     const [begun] = notes.filter(({ note }) => note.at <= day + CLOCK_MS).sort((a, b) => b.note.at - a.note.at);
-    if (begun) return !begun.note.done && !(owner && begun.name === nameOf(owner));
+    if (begun) return foreign(begun);
   }
   return false;
 }
@@ -98,7 +100,9 @@ const mark = (owner: PurchaseOwner, more: Partial<Note>): Promise<void> => chang
 /** Written also when the note of the beginning is missing: without it a second request could be made. */
 export const askedForPurchase = (owner: PurchaseOwner, productId: string): Promise<void> => change(open => {
   const now = Date.now();
-  open[nameOf(owner)] = { ...(open[nameOf(owner)] ?? { productId, at: now }), askedAt: now, last: now };
+  const known = open[nameOf(owner)];
+  open[nameOf(owner)] = known && !known.done ? { ...known, askedAt: now, last: now }
+    : { productId, at: now, askedAt: now, ...(known ? { before: known } : {}) };
 });
 export const finishPurchase = (owner: PurchaseOwner): Promise<void> => mark(owner, { done: true });
 

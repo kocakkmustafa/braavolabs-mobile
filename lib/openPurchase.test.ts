@@ -265,6 +265,18 @@ describe("two people on one phone, one store account", () => {
     await vi.waitFor(async () => expect(await iap.restorePurchases("token", "ios", undefined, BEN)).not.toHaveProperty("otherOwner"));
   });
 
+  it.each(["purchase-error", "item-unavailable"])("a phone whose clock is wrong: Ben has what he just paid, after Anna's try ended with %s", async code => {
+    vi.useFakeTimers({ now: Date.now() - 3 * 86_400_000, toFake: ["Date"] });
+    try { await buy("ios", () => failed({ code, productId: PRODUCT })); } finally { vi.useRealTimers(); }
+    await start();
+    // The store's clock is two hours behind this phone.
+    expect(await buy("ios", () => updated(paidNow("ios", { transactionDate: Date.now() - 7_200_000 })), BEN)).toMatchObject({ receiptTier: "INDIVIDUAL" });
+    expect(server.verifyIap).toHaveBeenCalledOnce();
+    // Only a try that may have been paid still counts as Anna's.
+    store.getAvailablePurchases.mockResolvedValue([paidNow("ios", { transactionDate: Date.now() - 86_400_000 })]);
+    expect(Boolean((await iap.restorePurchases("token", "ios", undefined, { tenantId: "t-c", userId: "c" })).otherOwner)).toBe(code === "purchase-error");
+  });
+
   it("an Ask to Buy request is noted although its beginning could not be written", async () => {
     await buy("ios", () => { disk.clear(); failed({ code: "deferred-payment", productId: PRODUCT }); });
     await start();

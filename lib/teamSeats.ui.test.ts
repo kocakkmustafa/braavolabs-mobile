@@ -449,12 +449,12 @@ describe("Buying", () => {
     expect(store.bought).toEqual([]);
   });
 
-  it.each([
-    ["the last one to begin is somebody else: not taken over", 1, 2, false], ["the own finished purchase came later: the server is asked", 2, 1, true],
-  ])("a purchase begun here by another person; %s", async (_, own, theirs, goes) => {
+  // The native module tells no dates, so the seats cannot know whose chain it is: then nothing is sold.
+  it.each([["is open: not taken over", {}, false], ["reached its owner: the server is asked", { done: true }, true]])(
+    "a purchase begun here by another person %s", async (_, theirs, goes) => {
     const note = (daysOn: number, more: object = {}) => ({ productId: MONTHLY, at: Date.now() - (9 - daysOn) * 86_400_000, ...more });
     owned(4);
-    ui.notes = JSON.stringify({ "tenant-A:A": note(own, { done: true }), "tenant-B:B": note(theirs) });
+    ui.notes = JSON.stringify({ "tenant-A:A": note(2, { done: true }), "tenant-B:B": note(1, theirs) });
     const s = await open();
     const before = requests.length;
     s.press("Change number of seats");
