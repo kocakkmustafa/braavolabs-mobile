@@ -240,7 +240,9 @@ export function TelegramPanel({ generation, onMessage }: { generation: number; o
       let next: Shown | null = null;
       try { await telegram.confirm(owner, session, job, approved, current, opened?.shown ?? undefined); }
       catch (e) { fault = e instanceof TelegramError ? e.code : "unconfirmed"; }
-      if (fault === "kept") {
+      // Asked the older way: an older server holds the yes together with this plan, so the same card stays and nothing is read anew.
+      if (fault === "kept" && !job.waits) next = { job, plan: approved };
+      else if (fault === "kept") {
         try {
           next = await look(owner, session, job);
           if (next.opened?.shown !== opened?.shown || (!next.fault && next.plan?.planHash !== approved.planHash)) fault = "changed";

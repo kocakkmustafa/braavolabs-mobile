@@ -1127,6 +1127,7 @@ const messages: Record<string, string> = {
   "companion.receipt.waiting": "보냈습니다. 컴퓨터가 아직 응답하지 않았습니다.",
   "companion.receipt.duplicate": "이미 보낸 내용이라 두 번 보내지 않았습니다. 컴퓨터가 아직 응답하지 않았습니다.",
   "companion.receipt.no_answer": "컴퓨터에서 응답이 없습니다. 오프라인이거나 컴퓨터의 braavo가 너무 오래되어 응답하지 못할 수 있습니다. 컴퓨터에서 세션을 확인하세요.",
+  "companion.leftOpen": "앱이 종료될 때 컴퓨터로 보낸 메시지에 아직 응답이 없었습니다. 다시 보내기 전에 컴퓨터에서 세션을 확인하세요.",
   "companion.receipt.written": "컴퓨터의 프로그램에 전달했습니다. 실행되었는지는 확인되지 않았습니다.",
   "companion.receipt.signalled": "중지를 보냈습니다. 종료되었는지는 확인되지 않았습니다.",
   "companion.receipt.refused_stale_turn": "전달되지 않음: 대상 턴이 이미 끝났습니다. 최근 활동을 확인한 뒤 여전히 원하면 다시 보내세요.",

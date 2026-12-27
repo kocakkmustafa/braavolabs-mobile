@@ -374,6 +374,30 @@ describe("jobs", () => {
     expect(sent("/telegram/v1/confirm")).toHaveLength(1);
     expect(screen.button(c("confirm"))).toBeUndefined();
   });
+  it("a start refused while the question is open: the card stays with its plan, says so, and the same yes starts one job", async () => {
+    const start = confirmAnswer;
+    confirmAnswer = async () => reply({ status: "NOT_STARTED", open: true }, 422);
+    await signIn();
+    screen.press(c("review"));
+    await screen.settle();
+    screen.press(c("confirm"));
+    await screen.settle();
+    expect(screen.texts()).toEqual(expect.arrayContaining([c("err.kept"), MESSAGE]));
+    expect(screen.texts()).not.toContain(c("err.notStarted"));
+    expect(sent("/telegram/v1/confirm")).toHaveLength(1);
+    // An older server stored the yes with this plan, so another plan could not start it any more.
+    plan = { ...plan, planHash: "v1:" + "d".repeat(64) };
+    confirmAnswer = start;
+    screen.press(c("confirm"));
+    await screen.settle();
+    const [first, second] = sent("/telegram/v1/confirm");
+    expect(second.body).toEqual(first.body);
+    // It tells a newer server that this phone keeps the card.
+    expect(first.headers.get("X-Braavo-Keeps-Question")).toBe("1");
+    expect(requests.filter(r => r.path !== "/telegram/v1/confirm" && r.headers.has("X-Braavo-Keeps-Question"))).toEqual([]);
+    expect(screen.texts()).toContain(c("started"));
+    expect(screen.texts()).not.toContain(MESSAGE);
+  });
   it("shows an unknown price, approval steps and hidden characters as they are", async () => {
     jobs = [job({ message: "Pay ‮evil" })];
     plan = { intent: "job", planHash, card: card({ risk: "high", steps: [{ title: "Pay", needsApproval: true, risk: "high" }],

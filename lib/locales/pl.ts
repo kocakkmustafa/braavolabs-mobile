@@ -1127,6 +1127,7 @@ const messages: Record<string, string> = {
   "companion.receipt.waiting": "Wysłano. Komputer jeszcze nie odpowiedział.",
   "companion.receipt.duplicate": "Wysłano już wcześniej, nie wysłano po raz drugi. Komputer jeszcze nie odpowiedział.",
   "companion.receipt.no_answer": "Brak odpowiedzi z komputera. Może być offline albo braavo jest na nim zbyt stare, by odpowiedzieć. Sprawdź tam sesję.",
+  "companion.leftOpen": "Wiadomość do Twojego komputera nie miała odpowiedzi, gdy aplikacja została zamknięta. Sprawdź tam sesję, zanim wyślesz ją ponownie.",
   "companion.receipt.written": "Przekazano do programu na komputerze. Wykonanie nie jest potwierdzone.",
   "companion.receipt.signalled": "Wysłano zatrzymanie. Zakończenie nie jest potwierdzone.",
   "companion.receipt.refused_stale_turn": "Nie dostarczono: tura, do której to było skierowane, już się zakończyła. Sprawdź ostatnią aktywność i wyślij ponownie, jeśli nadal chcesz.",
