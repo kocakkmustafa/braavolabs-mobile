@@ -263,6 +263,7 @@ function DaemonChatScreen() {
   const revision = useRef(0);
   const closed = useRef(false);
   const gone = useRef(false); // refused for this account: the thread left the screen
+  const refused = useRef<string | null>(null); // the message the chat itself refused: only the thread still says its words
   const [denied, setDenied] = useState(false);
   const retire = useCallback(() => {
     revision.current++;
@@ -379,6 +380,9 @@ function DaemonChatScreen() {
         closed.current = true;
         gone.current = true;
         setDenied(true);
+        const lost = getSent(sessionId).find(e => e.id === refused.current && !e.receipt)?.text;
+        if (lost && lost !== typed.current.trim()) nameLost(t("common.linkFailed"), lost);
+        refused.current = null;
         if (typed.current.trim()) nameLost(t("common.linkFailed"), typed.current.trim());
         typed.current = "";
         setDraft("");
@@ -476,6 +480,7 @@ function DaemonChatScreen() {
       getSent(sessionId).at(-1)?.id === entry.id && !stopsOnTheWay.has(stopKey);
     setLocal((prev) => [...(ids?.replaces ? prev.filter(e => e.id !== ids.replaces) : prev), entry]);
     typed.current = "";
+    refused.current = null;
     setDraft("");
     setNotice(null);
     // With receipts the words of a message that may have arrived come back into an empty field, still that same message.
@@ -521,6 +526,8 @@ function DaemonChatScreen() {
       if (getSent(sessionId).some(x => x.id === entry.id && x.receipt)) return;
       setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
       if (unconfirmed) unanswered();
+      // The next read may be refused too and take the thread away.
+      else if (!gone.current && e instanceof ApiError && [401, 403, 404].includes(e.status)) refused.current = entry.id;
       const why = unconfirmed ? t("companion.commandUnknown") : errorMessage(e, t("relayChat.sendFailed"));
       goneToo(why);
       if (!canAct() || before !== stops.current) return;

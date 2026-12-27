@@ -117,6 +117,7 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
       if (name.endsWith("/useFocusPoll")) return { useFocusPoll: (fn: any) => { h.polls = [fn]; return { lastUpdated: null }; } };
       if (name.endsWith("/activity")) return { filterActivity: (rows: any) => rows };
       if (name.endsWith("/format")) return new Proxy({ currency: () => "$0" }, { get: (obj: any, key: any) => key in obj ? obj[key] : () => "U" });
+      if (name.endsWith("/ExactText")) return { ExactText: () => null, ExactLine: () => null, own: (text: string) => ({ own: text }) };
       if (name.endsWith("/theme")) return { radii: {} };
       if (name.endsWith("/approvalTarget")) return { get APPROVAL_PUSH_DETAIL() { return h.pushDetail === true; }, get APPROVAL_EXPIRY_HISTORY() { return h.expiryHistory === true; },
         bindApprovalTap: (id: string, owner: any) => { h.calls.push(["tap", id, owner.userId]); return "synthetic-tap"; }, validTarget: (id: unknown) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id) };
