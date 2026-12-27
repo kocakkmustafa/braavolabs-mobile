@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { useLocale } from "../lib/i18n";
 import { phoneProofEnabled } from "../lib/callerStatement";
-import { phoneProofText } from "../lib/phoneProofCopy";
+import { phoneProofStep, phoneProofText } from "../lib/phoneProofCopy";
 import { LoginWithoutId } from "../lib/phoneInstallation";
 import { StopNotAsked } from "../lib/stopSigner";
 import { useTheme } from "../lib/useTheme";
@@ -27,7 +27,8 @@ export function PhoneProofStep({ quiet, onChange }: { quiet?: boolean; onChange?
   if (!phoneInstallation || (quiet && !own && !ready && !note)) return null;
   const say = (key: Parameters<typeof phoneProofText>[0]) => phoneProofText(key, {}, locale);
   // With sealed sessions alone the key signs no message and no run, so nothing here says so.
-  const [asking, about, connected] = phoneProofEnabled() ? ["ask", "askNote", "on"] as const : ["sealedAsk", "sealedNote", "sealedOn"] as const;
+  const asking = phoneProofStep();
+  const [about, connected] = phoneProofEnabled() ? ["askNote", "on"] as const : ["sealedNote", "sealedOn"] as const;
 
   async function start() {
     if (!session || !phoneInstallation || visit.current) return;
