@@ -94,6 +94,7 @@ export function isCanonicalPaidPlan(plan: unknown): plan is CanonicalPaidPlan {
   return typeof plan === "string" && CANONICAL_PAID_PLAN_SET.has(plan);
 }
 import { classifyPath, routeGeneration } from "./offlineRouting";
+import { payOnce } from "./paidOnce";
 import { stampRuns } from "./runPlace";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
 import type { AnySealedFrame } from "./relay-sealed-core";
@@ -174,6 +175,8 @@ export interface FetchOptions extends RequestInit {
   skipAuthRefresh?: boolean;
   /** An initiating screen may retire its own request while a shared refresh is pending. */
   canReplayAfterRefresh?: () => boolean;
+  /** It costs money: the same press is paid once, also when its answer is lost (lib/paidOnce.ts). A text stands for the content where the body also carries a yes to a cost limit. */
+  paid?: true | string;
   /** Başarılı yanıtın başlıklarını okur (örn. düz /approvals listesinde `X-Next-Cursor`). */
   onResponseHeaders?: (headers: { get(name: string): string | null }) => void;
   /** A sign-in that needs a code. The handle goes here and nowhere else: the thrown error does not carry it. */
@@ -181,6 +184,10 @@ export interface FetchOptions extends RequestInit {
 }
 
 export class ApiError extends Error {
+  /** The words are the server's own, not those of a proxy in front of it. */
+  serverError?: boolean;
+  /** The server has written this answer down under the id of the press (lib/paidOnce.ts). */
+  replayed?: boolean;
   /** Stable server code (e.g. digest_schedule_too_frequent) when the answer carried one. */
   constructor(public status: number, message: string, public code?: string) {
     super(message);
@@ -334,6 +341,10 @@ async function tryRefreshOnce(session: AuthSessionSnapshot | null, token: string
 }
 
 export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
+  if (options.paid && !MOCK_MODE) {
+    const { paid, ...single } = options;
+    return payOnce(`${path}\n${paid === true ? options.body ?? "" : paid}`, (id) => apiFetch<T>(`${path}?once=${id}`, single), options.signal);
+  }
   // Read the current preference at every dispatch, including a 401 replay.
   // A backend registration alone cannot authorize egress or claim native AI.
   const assertRouting = () => {
@@ -462,7 +473,10 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
           if (typeof handle === "string" && handle) onSecondStep?.(handle);
         }
         if (sentProof && body.code === "CALLER_IDENTITY_REQUIRED") callerRefused?.(sentProof);
-        throw new ApiError(res.status, body.error ?? `API error: ${res.status}`, typeof body.code === "string" ? body.code : undefined);
+        const error = new ApiError(res.status, body.error ?? `API error: ${res.status}`, typeof body.code === "string" ? body.code : undefined);
+        error.serverError = !!body.error;
+        error.replayed = (res.headers?.get?.("Idempotency-Replayed") ?? null) !== null;
+        throw error;
       }
       onResponseHeaders?.(res.headers);
       if (res.status === 204) return undefined as T;
@@ -1480,6 +1494,7 @@ export const api = {
   ) =>
     apiFetch<Run>(`/pipelines/${pipelineId}/run`, {
       method: "POST",
+      paid: JSON.stringify([input, launchBudget(opts?.budget)]),
       body: JSON.stringify({ input, budget: launchBudget(opts?.budget), ...(opts?.costConsent ? { costConsent: opts.costConsent } : {}) }),
       token,
       forceCloud: opts?.forceCloud,
@@ -1493,6 +1508,7 @@ export const api = {
   ) =>
     apiFetch<Run & { targetComputerId?: unknown }>(`/pipelines/${encodeURIComponent(pipelineId)}/run-on-computer`, {
       method: "POST",
+      paid: JSON.stringify([targetComputerId, workHash, launchBudget(opts?.budget)]),
       body: JSON.stringify({ targetComputerId, workHash, budget: launchBudget(opts?.budget), ...(opts?.costConsent ? { costConsent: opts.costConsent } : {}) }),
       token,
       forceCloud: opts?.forceCloud,
@@ -1562,7 +1578,7 @@ export const api = {
   // AI-generated explanation of a FAILED run + a one-line suggested fix.
   // Uses the tenant's own LLM key; UI labels the result as AI-generated.
   explainRun: (token: string, id: string) =>
-    apiFetch<RunExplanation>(`/runs/${id}/explain`, { method: "POST", token }),
+    apiFetch<RunExplanation>(`/runs/${id}/explain`, { method: "POST", token, paid: true }),
 
   // Approvals
   listApprovals: (token: string, status: "PENDING" | "APPROVED" | "REJECTED" = "PENDING", onResponseHeaders?: FetchOptions["onResponseHeaders"]) =>
@@ -1725,7 +1741,7 @@ export const api = {
       provider: string;
       model: string;
       totalCostUsd: number;
-    }>("/research/cascade", { method: "POST", body: JSON.stringify({ prompt, ...(conversationId ? { conversationId } : {}), ...(companyId ? { companyId } : {}) }), token }),
+    }>("/research/cascade", { method: "POST", body: JSON.stringify({ prompt, ...(conversationId ? { conversationId } : {}), ...(companyId ? { companyId } : {}) }), token, paid: true }),
 
   // EK1-04 c (flag OFF, lib/chatConversation.ts): the server issues the id and
   // owns the total; these three only carry it. Answers are parsed by the caller.
@@ -1744,7 +1760,7 @@ export const api = {
     if (!prompt.trim() || prompt.length > 4000) throw new RangeError("Ask prompt must contain 1 to 4000 characters");
     const selection = parseAskSelection(choice);
     const result = await apiFetch<unknown>("/research/cascade/selected", {
-      method: "POST", body: JSON.stringify({ prompt, selection, ...(conversationId ? { conversationId } : {}), ...(companyId ? { companyId } : {}) }), token,
+      method: "POST", body: JSON.stringify({ prompt, selection, ...(conversationId ? { conversationId } : {}), ...(companyId ? { companyId } : {}) }), token, paid: true,
     });
     return parseSelectedAskAnswer(result, selection);
   },

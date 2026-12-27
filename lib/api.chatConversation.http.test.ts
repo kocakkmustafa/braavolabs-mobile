@@ -12,7 +12,7 @@ beforeAll(async () => {
   server = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
-    const path = req.url!;
+    const path = req.url!.replace(/\?once=[0-9a-f-]{36}$/, ""); // the id of one press: paidOnce.test.ts
     requests.push({ path, method: req.method!, ...(body ? { body: JSON.parse(body) } : {}) });
     res.setHeader("Content-Type", "application/json");
     if (path === "/api/v1/research/conversations") res.writeHead(201).end(JSON.stringify({ id: ID }));

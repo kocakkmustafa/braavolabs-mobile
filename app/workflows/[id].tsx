@@ -519,7 +519,7 @@ function WorkflowDetail({ id }: { id: string }) {
       }
       if (!eligible()) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setFeedback(consentUnsupportedText(e) ?? (e instanceof ApiError && e.status === 409
+      setFeedback(consentUnsupportedText(e) ?? (e instanceof ApiError && e.status === 409 && !e.code?.startsWith("REQUEST_")
         ? t("workflowDetail.companyConflict")
         : errorMessage(e, t("workflowDetail.runFailed"))));
     } finally {

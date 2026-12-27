@@ -431,6 +431,8 @@ const ptBR: Record<string, string> = {
   "chat.startConfirm": "“{name}” começa com o texto da caixa abaixo como entrada.",
   "chat.startNow": "Iniciar",
   "chat.startUnconfirmed": "O início não foi confirmado. A execução pode existir: verifique as execuções recentes antes de iniciar de novo.",
+  "paid.before": "Esta solicitação já foi enviada uma vez e pode ter sido cobrada, mas o resultado não está mais disponível. Verifique primeiro se ele existe: iniciar de novo pode gerar outro custo.",
+  "paid.running": "Esta solicitação ainda está em andamento. Envie-a de novo daqui a pouco para obter o resultado; ela não é iniciada uma segunda vez.",
   "chat.startedAway": "O fluxo de trabalho começou com o texto compartilhado.",
   "chat.promptTooLong": "As perguntas podem conter até 4000 caracteres.",
   "chat.modelEffort": "Esforço de raciocínio",

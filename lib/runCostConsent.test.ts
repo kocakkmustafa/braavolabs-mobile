@@ -176,7 +176,7 @@ describe("api: costQuote and costConsent on the run request", () => {
   function capture() {
     const calls: { url: string; body: any }[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: any) => {
-      calls.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : undefined });
+      calls.push({ url: String(url).replace(/\?once=[0-9a-f-]{36}$/, ""), body: init?.body ? JSON.parse(init.body) : undefined });
       return new Response(JSON.stringify({ id: "run_1", pipelineId: PID }), { status: 200, headers: { "content-type": "application/json" } });
     }));
     setAuthSessionAccessor(null);

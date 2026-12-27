@@ -25,7 +25,7 @@ describe("mobile Ask selected API adapter", () => {
     fetcher.mockResolvedValueOnce(response({ answer: "Synthetic selected answer", provider: choice.provider, model: choice.model, totalCostUsd: 0.002, selection: choice, attempts: [{ provider: choice.provider, model: choice.model }], escalated: false }));
     const result = await api.selectedCascade("synthetic-token", "Synthetic question", choice);
     const [url, init] = fetcher.mock.calls[0];
-    expect(String(url)).toMatch(/\/research\/cascade\/selected$/);
+    expect(String(url)).toMatch(/\/research\/cascade\/selected\?once=[0-9a-f-]{36}$/);
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body)).toEqual({ prompt: "Synthetic question", selection: choice });
     expect(result.model).toBe(choice.model);
@@ -34,7 +34,7 @@ describe("mobile Ask selected API adapter", () => {
     fetcher.mockResolvedValueOnce(response({ error: "synthetic rejection" }, status));
     await expect(api.selectedCascade("synthetic-token", "question", choice)).rejects.toMatchObject({ status });
     expect(fetcher).toHaveBeenCalledOnce();
-    expect(String(fetcher.mock.calls[0][0])).toMatch(/\/cascade\/selected$/);
+    expect(String(fetcher.mock.calls[0][0])).toMatch(/\/cascade\/selected\?once=[0-9a-f-]{36}$/);
   });
   it("rejects a selected success whose actual model differs", async () => {
     fetcher.mockResolvedValueOnce(response({ answer: "Wrong model answer", provider: choice.provider, model: "OTHER", totalCostUsd: 1, selection: choice, attempts: [{ ...choice }], escalated: false }));
@@ -55,7 +55,7 @@ describe("mobile Ask selected API adapter", () => {
   it("keeps the legacy automatic request unchanged", async () => {
     fetcher.mockResolvedValueOnce(response({ answer: "auto", provider: "ACTUAL", model: "automatic-result", totalCostUsd: 0 }));
     await api.cascade("synthetic-token", "question");
-    expect(String(fetcher.mock.calls[0][0])).toMatch(/\/research\/cascade$/);
+    expect(String(fetcher.mock.calls[0][0])).toMatch(/\/research\/cascade\?once=[0-9a-f-]{36}$/);
     expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ prompt: "question" });
   });
   it.each(["", "   ", "x".repeat(4001)])("rejects invalid prompt length before any selected request (case %#)", async prompt => {

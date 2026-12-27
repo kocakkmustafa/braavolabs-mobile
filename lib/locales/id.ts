@@ -431,6 +431,8 @@ const messages: Record<string, string> = {
   "chat.startConfirm": "“{name}” dimulai dengan teks di kotak bawah sebagai masukan.",
   "chat.startNow": "Mulai",
   "chat.startUnconfirmed": "Permulaan tidak terkonfirmasi. Proses mungkin sudah berjalan: periksa proses terbaru sebelum memulai lagi.",
+  "paid.before": "Permintaan ini sudah pernah dikirim sekali dan mungkin sudah dibayar, tetapi hasilnya tidak tersedia lagi. Periksa dulu apakah hasilnya ada: memulai lagi dapat menimbulkan biaya lagi.",
+  "paid.running": "Permintaan ini masih dikerjakan. Kirim lagi sebentar lagi untuk mendapatkan hasilnya; permintaan tidak dimulai dua kali.",
   "chat.startedAway": "Alur kerja telah dimulai dengan teks yang dibagikan.",
   "chat.promptTooLong": "Pertanyaan dapat berisi hingga 4000 karakter.",
   "chat.modelEffort": "Tingkat penalaran",

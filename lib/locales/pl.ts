@@ -431,6 +431,8 @@ const messages: Record<string, string> = {
   "chat.startConfirm": "„{name}” uruchomi się z tekstem z pola poniżej jako danymi wejściowymi.",
   "chat.startNow": "Uruchom",
   "chat.startUnconfirmed": "Nie potwierdzono uruchomienia. Przebieg może już istnieć: sprawdź ostatnie przebiegi, zanim uruchomisz ponownie.",
+  "paid.before": "To żądanie zostało już raz wysłane i mogło zostać opłacone, ale jego wynik nie jest już dostępny. Najpierw sprawdź, czy wynik istnieje: ponowne uruchomienie może znów kosztować.",
+  "paid.running": "To żądanie jest nadal wykonywane. Wyślij je ponownie za chwilę, aby otrzymać wynik; nie zostanie rozpoczęte drugi raz.",
   "chat.startedAway": "Przepływ pracy został uruchomiony z udostępnionym tekstem.",
   "chat.promptTooLong": "Pytania mogą mieć do 4000 znaków.",
   "chat.modelEffort": "Poziom rozumowania",

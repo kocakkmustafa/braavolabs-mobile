@@ -57,7 +57,7 @@ beforeEach(async () => {
   server = { calls: 2, unknown: false, closeFails: false, closedByServer: null, opened: [ID, ID2] };
   requests = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
-    const path = String(url).replace(/^.*\/api\/v1/, "");
+    const path = String(url).replace(/^.*\/api\/v1/, "").replace(/\?once=[0-9a-f-]{36}$/, ""); // the id of one press: paidOnce.test.ts
     const body = init.body ? JSON.parse(init.body) : undefined;
     requests.push({ path, body });
     if (path === "/research/conversations") return reply({ id: server.opened.shift() }, 201);

@@ -126,7 +126,7 @@ describe("actual Ask model picker and source flows", () => {
     expect(f.pickerProps().selection).toBeNull(); expect(fetcher).not.toHaveBeenCalled();
     fetcher.mockResolvedValueOnce(response({ answer: "automatic answer", provider: "ACTUAL_AUTO", model: "actual-auto-model", totalCostUsd: 0 }));
     await f.send("question");
-    expect(String(fetcher.mock.calls[0][0])).toMatch(/\/research\/cascade$/);
+    expect(String(fetcher.mock.calls[0][0])).toMatch(/\/research\/cascade\?once=[0-9a-f-]{36}$/);
     expect(app.useAppStore.getState().chatMessages.at(-1)).toMatchObject({ role: "assistant", meta: "ACTUAL_AUTO · actual-auto-model · $0" });
   });
 
@@ -150,7 +150,7 @@ describe("actual Ask model picker and source flows", () => {
     expect(f.pickerProps().selection).toEqual(chosen);
     fetcher.mockResolvedValueOnce(answer(chosen)); await f.send("selected question");
     expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({ prompt: "selected question", selection: chosen });
-    expect(String(fetcher.mock.calls[1][0])).toMatch(/\/cascade\/selected$/);
+    expect(String(fetcher.mock.calls[1][0])).toMatch(/\/cascade\/selected\?once=[0-9a-f-]{36}$/);
     expect(app.useAppStore.getState().chatMessages.at(-1)).toMatchObject({ role: "assistant", meta: "SYNTHETIC_B · same-model · $0.0010" });
   });
 
@@ -175,7 +175,7 @@ describe("actual Ask model picker and source flows", () => {
     expect(f.pickerProps().selection).toBeNull();
     expect(f.button("chat.modelApply").props.disabled).toBe(false); f.apply();
     fetcher.mockResolvedValueOnce(response({ answer: "automatic", provider: "AUTO", model: "actual", totalCostUsd: 0 })); await f.send("question");
-    expect(String(fetcher.mock.calls[1][0])).toMatch(/\/cascade$/);
+    expect(String(fetcher.mock.calls[1][0])).toMatch(/\/cascade\?once=[0-9a-f-]{36}$/);
   });
 
   it("metadata retry recovers without inference and an old cancelled page cannot replace it", async () => {
@@ -193,9 +193,9 @@ describe("actual Ask model picker and source flows", () => {
     expect(f.input().props.value).toBe("keep my question"); expect(f.pickerProps().selection).toEqual(pairB);
     expect(f.sendButton().props.disabled).toBe(true);
     expect(app.useAppStore.getState().chatMessages.at(-1)).toMatchObject({ role: "error", text: "chat.modelStale" });
-    expect(fetcher.mock.calls.filter(([url]) => /\/cascade$/.test(String(url)))).toHaveLength(0);
+    expect(fetcher.mock.calls.filter(([url]) => /\/cascade\?once=[0-9a-f-]{36}$/.test(String(url)))).toHaveLength(0);
     f.pickerProps().onApply(null); fetcher.mockResolvedValueOnce(response({ answer: "explicit automatic", provider: "AUTO", model: "actual", totalCostUsd: 0 })); await f.send("keep my question");
-    expect(fetcher.mock.calls.filter(([url]) => /\/cascade$/.test(String(url)))).toHaveLength(1);
+    expect(fetcher.mock.calls.filter(([url]) => /\/cascade\?once=[0-9a-f-]{36}$/.test(String(url)))).toHaveLength(1);
   });
 
   it("selected 404 keeps the choice unsupported until the user explicitly chooses Automatic", async () => {
@@ -232,7 +232,7 @@ describe("actual Ask model picker and source flows", () => {
     await f.send("first question"); f.setDraft("new unsent question"); pending.resolve(response({ error: "synthetic failure" }, 503)); await nextTurn();
     expect(f.input().props.value).toBe("new unsent question");
     fetcher.mockResolvedValueOnce(answer()); await f.send("first question");
-    expect(fetcher.mock.calls.slice(1).every(([url]) => /\/cascade\/selected$/.test(String(url)))).toBe(true);
+    expect(fetcher.mock.calls.slice(1).every(([url]) => /\/cascade\/selected\?once=[0-9a-f-]{36}$/.test(String(url)))).toBe(true);
   });
 
   it("selected same-frame duplicate taps dispatch once; consent and offline gates still apply", async () => {

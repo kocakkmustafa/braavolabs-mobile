@@ -70,7 +70,7 @@ beforeEach(async () => {
   ui.pushed = []; ui.alerts = []; ui.spoken = []; ui.focused = true; sent = []; screen = null;
   server = { computerTask: true, company: "ACTIVE", computers: [row(MAC, "Studio Mac"), row(LAPTOP, "Laptop")], owner: true, race: () => {}, answers: asked => asked, nameDown: null, work: WORK };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
-    const path = String(url).replace(/^.*\/api\/v1/, "");
+    const path = String(url).replace(/^.*\/api\/v1/, "").replace(/\?once=[0-9a-f-]{36}$/, ""); // the id of one press: paidOnce.test.ts
     const method = init.method ?? "GET";
     const body = init.body ? JSON.parse(init.body) : undefined;
     sent.push({ method, path, body });

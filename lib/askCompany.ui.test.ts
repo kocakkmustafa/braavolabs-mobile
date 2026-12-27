@@ -64,7 +64,7 @@ beforeEach(async () => {
   server = { over: false, binds: true, gone: false, goneAtQuestion: false, refuse: null, conversation: "11111111-1111-4111-8111-111111111111", lostConversation: null, slow: null, refuseOptions: 0, slowQuestion: null };
   requests = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
-    const path = String(url).replace(/^.*\/api\/v1/, "");
+    const path = String(url).replace(/^.*\/api\/v1/, "").replace(/\?once=[0-9a-f-]{36}$/, ""); // the id of one press: paidOnce.test.ts
     const body = init.body ? JSON.parse(init.body) : undefined;
     requests.push({ method: init.method ?? "GET", path, body });
     if (path === "/companies") return reply([{ id: "co-1", name: "Acme", status: "ACTIVE" }, { id: "co-9", name: "Old", status: "ARCHIVED" }]);

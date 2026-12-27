@@ -171,7 +171,7 @@ export function DraftWorkflowStart({ text, onStarted, onStep }: { text: string; 
       if (sent && !refused) {
         unconfirmed = true;
       } else if (here(ticket)) {
-        setFeedback(consentUnsupportedText(e) ?? (refused && e.status === 409 && !RUN_COST_CONSENT_PHONE
+        setFeedback(consentUnsupportedText(e) ?? (refused && e.status === 409 && !e.code?.startsWith("REQUEST_") && !RUN_COST_CONSENT_PHONE
           ? t("workflowDetail.companyConflict")
           : errorMessage(e, t("workflows.startRunFailed"))));
       }

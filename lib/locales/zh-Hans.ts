@@ -431,6 +431,8 @@ const messages: Record<string, string> = {
   "chat.startConfirm": "“{name}”将以下方输入框中的文本作为输入启动。",
   "chat.startNow": "启动",
   "chat.startUnconfirmed": "启动未得到确认。运行可能已经存在：再次启动前请查看最近的运行。",
+  "paid.before": "此请求已发送过一次，可能已经产生费用，但其结果已无法获取。请先查看结果是否存在：重新开始可能会再次产生费用。",
+  "paid.running": "此请求仍在处理中。稍后再次发送即可获取结果；它不会被第二次启动。",
   "chat.startedAway": "工作流已使用分享的文本启动。",
   "chat.promptTooLong": "问题最多可包含 4000 个字符。",
   "chat.modelEffort": "推理强度",
