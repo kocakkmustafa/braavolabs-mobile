@@ -340,8 +340,9 @@ export default function ChatScreen() {
           // A reached limit is no fault: its own sentence stands alone, without the mark of an error above it.
           setMotionResult(limitStop ? null : response);
           // The server closed the conversation (unused for days): the question comes back. Normally no model was asked yet.
+          // A question that got a paid answer does not stand ready to be paid again.
           if (choice || companyId || (conversationId && e instanceof ApiError && e.status === 409)) {
-            setDraft(current => current.trim() ? current : prompt);
+            if (!stopped) setDraft(current => current.trim() ? current : prompt);
             if (choice && !companyGone && !conversationLost && e instanceof ApiError && e.status === 404) updateModels(state => ({ ...state, status: "unsupported" }));
             lostCompany = companyGone ? "gone" : unbound ? "unsupported" : null;
             rediscover = choice !== null && e instanceof ApiError && e.status === 400;

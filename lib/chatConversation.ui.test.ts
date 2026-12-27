@@ -162,6 +162,7 @@ describe("Chat total on the chat screen", () => {
     expect(texts.indexOf("The earlier answer")).toBeGreaterThan(mark);
     expect(shown()).toContain(refusalText("paidBefore"));
     expect(shown()).not.toContain("Last reply");
+    expect(input().props.value).toBe("");
     expect(requests.filter(r => r.path === "/research/cascade")).toHaveLength(1);
   });
 
@@ -172,6 +173,8 @@ describe("Chat total on the chat screen", () => {
       await ask("first");
       expect(useAppStore.getState().chatMessages.map(m => m.role)).toEqual(["user", "error"]);
       expect(shown()).not.toContain(refusalText("stoppedAnswer"));
+      // Nobody got an answer: the question comes back, as before.
+      expect(input().props.value).toBe("first");
     });
 
   it("a refusal with 422 keeps the conversation for the next question", async () => {
