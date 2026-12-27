@@ -9,7 +9,7 @@ import * as chatConversation from "./chatConversation";
 import * as askCompany from "./askCompany";
 import { initials } from "./format";
 
-vi.mock("./i18n", () => ({ t: (key: string) => key }));
+vi.mock("./i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
 vi.mock("./secureStorage", () => ({ secureStorage: {
   getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn().mockResolvedValue(undefined),
 } }));

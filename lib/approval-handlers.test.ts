@@ -19,6 +19,12 @@ for (const [name, relative, surface, screen] of targets) {
       // The sentence first, the server's own text introduced and below it.
       expect(h.text()).toMatch(/handoff[^]*The server’s message:[^]*not frozen/);
     });
+    it("says of an incomplete takeover that the decision is saved, and to look before starting again", async () => {
+      h.response = { success: true, decision: "APPROVED", claimFailed: true, error: "not frozen", code: "HANDOFF_INCOMPLETE", errorReason: { code: "HANDOFF_INCOMPLETE", params: {} } };
+      await h.decide();
+      expect(h.postCount()).toBe(1); expect(h.feedback).not.toContain("success");
+      expect(h.text()).toMatch(/Your decision was saved, but the takeover was not completed\. Look at the state of the run before you start it again\.[^]*not frozen/);
+    });
     it.each(["APPROVED", "REJECTED"])("retains ordinary %s behavior", async decision => {
       h.response = { success: true, decision }; await h.decide(decision);
       expect(h.rows()).toHaveLength(0); expect(h.postCount()).toBe(1); expect(h.text()).not.toContain("handoff");

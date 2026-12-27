@@ -297,6 +297,38 @@ describe("Ask for one company", () => {
     expect(input().props.value).toBe("again");
   });
 
+  it("does not say that nothing was sent when earlier work may have cost money, nor that a limit was reached when paid calls were stopped", async () => {
+    open();
+    await pickCompany();
+    const reached = t("askCompany.limitReached", { company: "Acme" }), paid = refusalText("paidBefore");
+    for (const [refuse, said] of [
+      [{ status: 402, code: "SPEND_STOPPED", errorReason: { code: "SPEND_STOPPED", params: { scope: "company", mayHaveCost: 1 } } }, `${refusalText("stepLimitReached")} ${refusalText("limitOf.company")} ${paid}`],
+      [{ status: 402, code: "SPEND_STOPPED", errorReason: { code: "SPEND_HALTED", params: {} } }, refusalText("halted")],
+      [{ status: 403, code: "TEAM_RULES_UNREADABLE", errorReason: { code: "TEAM_RULES_UNREADABLE", params: {} } }, refusalText("teamUnread")],
+    ] as const) {
+      server.refuse = refuse;
+      await ask("again");
+      expect(screen.texts().join("\n")).toContain(said);
+      expect(screen.texts().join("\n")).not.toContain(reached);
+      expect(screen.texts()).not.toContain(t("agentModel.refusal.policy"));
+      expect(input().props.value).toBe("again");
+    }
+    // The rule itself keeps its sentence.
+    server.refuse = { status: 403, code: "TEAM_MODEL_DENIED", errorReason: { code: "TEAM_MODEL_DENIED", params: {} } };
+    await ask("again");
+    expect(screen.texts()).toContain(t("agentModel.refusal.policy"));
+  });
+
+  it("a fault of the server after the question went out is not called a failure to just repeat", async () => {
+    open();
+    await pickCompany();
+    server.refuse = { status: 500 };
+    await ask("again");
+    expect(screen.texts()).toContain(refusalText("outcomeUnknown"));
+    expect(screen.texts()).not.toContain(t("chat.errGeneric"));
+    expect(input().props.value).toBe("again");
+  });
+
   it("a lost conversation is not taken for a lost company", async () => {
     vi.stubEnv("EXPO_PUBLIC_CHAT_CONVERSATIONS", "1");
     open();

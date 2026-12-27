@@ -16,6 +16,7 @@ import ts from "typescript";
 import { alertsInTurn } from "./alertQueue";
 import { announceCommand } from "./announceCommand";
 import { withOfflineFallback } from "./offlineFallback";
+import { saidHandoff } from "./refusal";
 import { useApprovalDecision } from "./useApprovalDecision";
 import { ANSWER_MAX_CHARS, checkAnswer, decideFailureKind, refusalKey } from "./decisionQueue";
 import { wholeQuestion } from "./inboxModel";
@@ -183,7 +184,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     RELAY_RECEIPTS: opts.receipts ?? false,
     ...sealedCompanion, SEALED_COMPANION: opts.sealed ?? false, getRandomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)), secureStorage: vault,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
-    SealedCompanionCard: "SealedCompanionCard", OrderedReviewsNotice: "OrderedReviewsNotice", withOfflineFallback, useApprovalDecision, checkAnswer, wholeQuestion, goneKey, waitingLines, waitingDate, formatDate, decideFailureKind, refusalKey, ANSWER_MAX_CHARS,
+    SealedCompanionCard: "SealedCompanionCard", OrderedReviewsNotice: "OrderedReviewsNotice", withOfflineFallback, useApprovalDecision, saidHandoff, checkAnswer, wholeQuestion, goneKey, waitingLines, waitingDate, formatDate, decideFailureKind, refusalKey, ANSWER_MAX_CHARS,
     Haptics: { selectionAsync: vi.fn(), notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "RunExecutorLine", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
@@ -1856,6 +1857,15 @@ describe("run INPUT answers", () => {
     expect(f.alert).toHaveBeenLastCalledWith(t("common.error"), t("approvals.handoffIncomplete", { reason: t("approvals.handoffNeedsAttention") }));
     expect(f.notification).not.toHaveBeenCalledWith("success");
     expect(send(f)).toBeUndefined();
+  });
+
+  it("a newer server says why the handoff failed: its reason and its text are not dropped", async () => {
+    const { f, pending, buttons } = await cloudPrompt();
+    fetcher.mockResolvedValueOnce(ok({ success: true, decision: "APPROVED", claimFailed: true, error: "raw-detail", errorReason: { code: "HANDOFF_INCOMPLETE", params: {} } })).mockResolvedValueOnce(ok(question()));
+    buttons[1].onPress();
+    await pending;
+    expect(f.alert).toHaveBeenLastCalledWith(t("common.error"), saidHandoff("raw-detail", { code: "HANDOFF_INCOMPLETE", params: {} }));
+    expect(saidHandoff("raw-detail", { code: "HANDOFF_INCOMPLETE", params: {} })).toContain("raw-detail");
   });
 });
 

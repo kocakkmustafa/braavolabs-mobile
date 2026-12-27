@@ -841,7 +841,7 @@ const messages: Record<string, string> = {
   "askCompany.label": "Firma dla tego pytania",
   "askCompany.none": "Bez firmy",
   "askCompany.loadFailed": "Nie udało się wczytać firm.",
-  "askCompany.limitReached": "Limit wydatków firmy {company} został osiągnięty. Pytanie nie trafiło do płatnego modelu.",
+  "askCompany.limitReached": "Limit wydatków firmy {company} został osiągnięty.",
   "agentModel.saving": "Sprawdzanie i zapisywanie…",
   "askCompany.unsupported": "Ten serwer nie potrafi jeszcze powiązać pytania z firmą.",
   "askCompany.gone": "Nie masz już dostępu do tej firmy.",

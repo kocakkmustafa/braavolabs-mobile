@@ -72,7 +72,7 @@ import { boundPendingCount, listCut } from "../../lib/lockPending";
 import { LockStatusControl } from "../../components/LockStatusControl";
 import type { LockSample, LockUnanswered } from "../../lib/lockStatus";
 import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
-import { withServerText } from "../../lib/refusal";
+import { saidHandoff, withServerText } from "../../lib/refusal";
 
 // ─── KPI tile (2-col grid) ─────────────────────────────────────────────
 
@@ -692,9 +692,9 @@ export default function DashboardScreen() {
         void fetchAll().catch(() => { /* retain the dashboard error state */ });
       } else publishApprovals(approvalLinks.current.map(a => a.id === card.id ? card : a));
     },
-    onBlocked: (reason) => {
+    onBlocked: (reason, why) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), withServerText(t("approvals.handoffIncomplete", { reason: t("approvals.handoffNeedsAttention") }), reason));
+      Alert.alert(t("common.error"), saidHandoff(reason, why) ?? withServerText(t("approvals.handoffIncomplete", { reason: t("approvals.handoffNeedsAttention") }), reason));
     },
     onError: (e) => {
       void fetchAll().catch(() => { /* retain the dashboard error state */ });

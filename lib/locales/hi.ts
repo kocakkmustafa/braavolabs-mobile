@@ -841,7 +841,7 @@ const messages: Record<string, string> = {
   "askCompany.label": "इस सवाल की कंपनी",
   "askCompany.none": "कोई कंपनी नहीं",
   "askCompany.loadFailed": "कंपनियाँ लोड नहीं हो सकीं।",
-  "askCompany.limitReached": "{company} की खर्च सीमा पूरी हो गई है। सवाल किसी सशुल्क मॉडल को नहीं भेजा गया।",
+  "askCompany.limitReached": "{company} की खर्च सीमा पूरी हो गई है।",
   "agentModel.saving": "जाँचा और सहेजा जा रहा है…",
   "askCompany.unsupported": "यह सर्वर अभी किसी सवाल को कंपनी से नहीं जोड़ सकता।",
   "askCompany.gone": "यह कंपनी अब आपके लिए उपलब्ध नहीं है।",
