@@ -3288,6 +3288,24 @@ describe("MOB-07 Stop after /run", () => {
       expect(f.alert.mock.calls).toEqual([[t("relayChat.title"), expect.stringContaining("“half a thought”")]]);
     });
 
+    it.each([401, 403, 404])("a message refused with %i before the chat itself is refused: its words are named when the thread goes", async status => {
+      for (const since of ["", "next"]) {
+        const f = withReceipts([]);
+        f.read.mockResolvedValueOnce(page(3)).mockRejectedValueOnce(new ApiError(status, "private"));
+        await f.load();
+        f.post.mockRejectedValueOnce(new ApiError(status, "no"));
+        await sendWords(f, "refused words");
+        expect(f.sent().at(-1)).toMatchObject({ text: "refused words", failed: true }); // still in the thread
+        expect(f.alert).not.toHaveBeenCalled();
+        if (since) field(f).onChangeText(since);
+        f.rerender();
+        await f.load();
+        expect(f.alert.mock.calls.map(c => c[1])).toEqual([expect.stringContaining("“refused words”"), ...(since ? [expect.stringContaining("“next”")] : [])]);
+        f.alert.mockClear();
+        f.post.mockClear();
+      }
+    });
+
     it.each([[0, "companion.commandUnknown"], [403, null]] as const)("a message on its way when the chat is refused is named once when it fails too (%i)", async (status, why) => {
       const f = withReceipts([]);
       f.read.mockResolvedValueOnce(page(3)).mockRejectedValueOnce(new ApiError(403, "private"));

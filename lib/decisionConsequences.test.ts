@@ -157,7 +157,7 @@ describe("ApprovalCard gate (real source)", () => {
       approvalExpiry: () => ({ kind: "none" }), expiryAnnouncement: () => null, expiryLabel: () => null, expiryStage: () => "none",
       waitingLines: () => null, waitingDate: {}, formatDate: () => "", goneKey: () => null, blockedKey: () => "", useOnlyNo: () => null,
       refreshExpiry: (e: unknown) => e, approvalActionLabel: () => "", answerCounter: () => null, ANSWER_MAX_CHARS: 4000,
-      approvalAmount: () => null, normalizeApprovalDetails: () => ({}), contentCut, isOutside, takenBack, controlTitle, asText: String, smallCurrency: String, timeAgo: () => "", radii: {},
+      approvalAmount: () => null, normalizeApprovalDetails: () => ({}), contentCut, isOutside, takenBack, controlTitle, own: String, asText: String, smallCurrency: String, timeAgo: () => "", radii: {},
       TextInput: "TextInput", Pressable: "Pressable", Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock", ConsequencesBlock: "ConsequencesBlock",
     });
     const approval = { id: "a1", status: "PENDING", type: "SPEND", description: "x", runId: "r1", createdAt: "2026-12-13T11:00:00Z", amountUsd: null, ...(props.approval as object) };

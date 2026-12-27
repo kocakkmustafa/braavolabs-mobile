@@ -76,11 +76,11 @@ const RTL_WRITING = /[֐-ࣿיִ-﷿ﹰ-ﻼ\u{10800}-\u{10fff}\u{1e800}-\u{1efff}
 /** One line made of the app's own words and foreign parts. Only the foreign parts are drawn as ExactText draws them, each
  * apart from the words around it: the app's words need no note, and a sign in a name turns nothing outside the name.
  * The line runs in the direction of the app. */
-export function ExactLine({ parts, style, header }: { parts: readonly LinePart[]; style?: TextStyle; header?: boolean }) {
+export function ExactLine({ parts, style, header, emoji }: { parts: readonly LinePart[]; style?: TextStyle; header?: boolean; emoji?: boolean }) {
   const { colors } = useTheme();
   const t = useT();
-  if (parts.length === 1 && typeof parts[0] === "string") return <ExactText line header={header} text={parts[0]} style={style} />;
-  const line = { line: true } as const;
+  if (parts.length === 1 && typeof parts[0] === "string") return <ExactText line emoji={emoji} header={header} text={parts[0]} style={style} />;
+  const line = { line: true, emoji };
   const rtl = I18nManager.isRTL;
   const mark = (sign: string, key: string) =>
     <Text key={key} style={{ color: colors.warning, backgroundColor: colors.surfaceVariant, fontWeight: "700" }}>{`⁦${sign}⁩`}</Text>;
