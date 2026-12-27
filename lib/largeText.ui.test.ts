@@ -5,25 +5,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // and the native modules are synthetic. It shows what stands inside the scrolling list and how the buttons are placed,
 // not the drawn picture: that is a look on a device.
 const size = vi.hoisted(() => ({ width: 390, height: 844, fontScale: 1 }));
+const phone = vi.hoisted(() => ({ os: "ios", scheme: "light" }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image", "KeyboardAvoidingView"].map(n => [n, n])),
-  Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
+  Platform: { get OS() { return phone.os; }, select: (o: any) => o[phone.os] ?? o.default }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: () => {} }, NativeModules: {}, Linking: { openURL: async () => {} },
   BackHandler: { addEventListener: () => ({ remove: () => {} }) }, AccessibilityInfo: { announceForAccessibility: () => {} }, StyleSheet: { create: (s: any) => s },
-  Animated: { Value: class { setValue() {} interpolate() { return 0; } }, timing: () => ({ start: () => {} }) },
-  useColorScheme: () => "light", useWindowDimensions: () => size,
+  Animated: { Value: class { setValue() {} interpolate() { return 0; } stopAnimation() {} }, timing: () => ({ start: () => {} }) },
+  useColorScheme: () => phone.scheme, useWindowDimensions: () => size,
 }));
 vi.mock("expo-router", () => {
   const navigation = { isFocused: () => true, addListener: () => () => {} };
   const router = { push: () => {}, replace: () => {} };
-  return { useNavigation: () => navigation, useRouter: () => router, usePathname: () => "/", useLocalSearchParams: () => ({}), useFocusEffect: (cb: () => void) => useEffect(cb, [cb]) };
+  return { Slot: "Slot", Link: "Link", useSegments: () => ["(tabs)"], useNavigation: () => navigation, useRouter: () => router, usePathname: () => "/", useLocalSearchParams: () => ({}), useFocusEffect: (cb: () => void) => useEffect(cb, [cb]) };
 });
 vi.mock("expo-crypto", () => ({ CryptoDigestAlgorithm: { SHA256: "SHA-256" }, digestStringAsync: async () => "", randomUUID: () => "" }));
 vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, selectionAsync: async () => {}, notificationAsync: async () => {},
   ImpactFeedbackStyle: { Light: "light", Medium: "medium" }, NotificationFeedbackType: { Success: "success", Error: "error" } }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: "LinearGradient" }));
 vi.mock("react-native-svg", () => ({ Svg: "Svg", Path: "Path" }));
-vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 31, bottom: 0 }) }));
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => {} } }));
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: async () => null, setItem: async () => {} } }));
 vi.mock("./useReducedMotion", () => ({ useReducedMotion: () => true }));
@@ -37,18 +38,27 @@ vi.mock("../components/CompanyBuilder", () => ({ CompanyBuilder: () => null }));
 vi.mock("../components/RunCostConsentSheet", () => ({ RunCostConsentSheet: () => null }));
 vi.mock("../components/Skeleton", () => ({ Skeleton: () => null }));
 vi.mock("../components/StatusDot", () => ({ StatusDot: () => null }));
+vi.mock("../components/SparkLine", () => ({ SparkLine: () => null }));
+vi.mock("../components/BackButton", () => ({ BackButton: () => null }));
+vi.mock("../components/DrawerExtras", () => ({ DrawerExtras: () => null, DrawerSettingsButton: () => null }));
 vi.mock("../components/HelmetLogo", () => ({ HelmetLogo: () => null }));
 vi.mock("../components/Icon", () => ({ Icon: () => null }));
 
 import ApprovalsScreen from "../app/(tabs)/approvals";
 import CompaniesScreen from "../app/(tabs)/companies";
 import DashboardScreen from "../app/(tabs)/index";
+import ShellLayout from "../app/(tabs)/_layout";
 import WorkflowsScreen from "../app/(tabs)/workflows";
+import AnalyticsScreen from "../app/analytics";
+import { SignInFrame } from "../components/SignInFrame";
+import { useSessionEnded } from "./endedSession";
+import { getPalette } from "./palette";
 import { buttonRow } from "./buttonRow";
 import { externalCopy } from "./externalAutomationCopy";
 import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
 import { mountScreen, type Drawn } from "./screenMount";
 import { useAppStore } from "./store";
+import { besideFigure, figureSize, tileRow } from "./tileRow";
 
 const SCREENS = { Approvals: ApprovalsScreen, Companies: CompaniesScreen, Workflows: WorkflowsScreen, home: DashboardScreen };
 const LARGEST = 3.571; // iPhone, accessibility-extra-extra-extra-large
@@ -58,6 +68,7 @@ const spend = { id: "ap-1", runId: "run-1", type: "SPEND", status: "PENDING", de
 const control = { ...spend, type: "EXTERNAL_CONTROL",
   controlReview: { action: "PAUSE", approvalId: "ap-1", runId: "run-1", userId: "A", connectionId: "cn-1", targetId: "flow-9", revision: "a".repeat(64) } };
 let row: any;
+let cost: number;
 let screen: ReturnType<typeof mountScreen>;
 const text = (n: Drawn | string): string => (typeof n === "string" ? n : n.children.map(text).join(""));
 const inside = (n: Drawn): Drawn[] => n.children.flatMap(c => (typeof c === "string" ? [] : [c, ...inside(c)]));
@@ -76,12 +87,14 @@ beforeEach(async () => {
   await useAppStore.persist.rehydrate();
   setLocale("en", { persist: false });
   useAppStore.getState().setAuth("token-A", "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
-  row = spend;
+  row = spend; cost = 1.2; phone.os = "ios"; phone.scheme = "light";
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
     if (path.startsWith("/approvals?") && !/status=(REJECTED|APPROVED)/.test(path)) return reply(path.includes("groupBy=run")
       ? { groups: [{ runId: "run-1", runTitle: "Newsletter", approvals: [row] }], nextCursor: null } : [row]);
     if (path.startsWith("/approvals")) return reply([]);
+    if (path === "/dashboard/usage") return reply({ totalRuns: 4, successRate: 1 });
+    if (path === "/dashboard/finance") return reply({ totalCostUsd: cost });
     if (path === "/dashboard/health") return reply({ activeRuns: 0, pendingApprovals: 1 });
     if (path.startsWith("/runs?")) return reply({ runs: [], nextCursor: null });
     return reply({ error: "not part of this test" }, 500);
@@ -154,5 +167,98 @@ describe("the two buttons of a decision", () => {
     const panel = [externalCopy("approve"), externalCopy("reject"), externalCopy("sending")];
     for (const width of [360, 375, 390, 402, 430]) expect(buttonRow(card, true, width, 1), String(width)).toEqual({ below: false, labelSize: 14 });
     for (const width of [390, 402, 430]) expect(buttonRow(panel, true, width, 1), String(width)).toEqual({ below: false, labelSize: 14 });
+  });
+});
+
+describe("the figure tiles", () => {
+  /** Widths in parts of the font size, measured with CoreText in Geist SemiBold and the system fonts. */
+  const FIGURES = { "4": 0.64, "—": 0.91, "1.2K": 1.97, "1,2\u00a0Mio.": 3.5, "1.2万": 2.29, "100%": 2.61, "100\u00a0%": 2.84, "٪100": 2.31, "$1.20": 2.63, "$0.0042": 4.22, "$1,234.50": 4.75, "1.234,50\u00a0$US": 6.36, "USD\u00a01.234,50": 6.42, "$1,234,567.89": 6.58 };
+  const WORDS = { SUCCESS: 4.76, MONTH: 3.65, AUSGABEN: 5.5, "EXÉCUTIONS": 6.31, EJECUCIONES: 7.06, "EXECUÇÕES": 6.08, "ÇALIŞTIRMA": 5.96, URUCHOMIENIA: 7.78, KEBERHASILAN: 7.6, "تشغيلات": 3.65, "सफलताएँ": 3.68, "이번": 1.73, Arbeitsbereiche: 7.61 };
+  const SCALES = [1.118, 1.3, 1.499, 1.5, 2, 2.643, LARGEST];
+
+  it("no figure, unit or word breaks, on any width", () => {
+    for (const [value, figureEm] of Object.entries(FIGURES)) for (const [label, wordEm] of Object.entries(WORDS)) for (const most of [2, 3]) for (const width of [320, 360, 390, 430]) for (const scale of SCALES) {
+      const { columns, valueSize, labelSize } = tileRow([{ value, label }], most, width - 36, 22, 9.5, scale);
+      const room = (width - 36 - 10 * (columns - 1)) / columns - 28;
+      const at = `${value} ${label} ${most} ${width} ${scale}`;
+      expect(figureEm * valueSize * scale, at).toBeLessThanOrEqual(room);
+      expect(wordEm * labelSize * scale, at).toBeLessThanOrEqual(room);
+      if (columns > 1) expect([valueSize, labelSize], at).toEqual([22, 9.5]);
+    }
+  });
+
+  it.each(SUPPORTED_LOCALES)("%s: at normal text three beside each other, in their own size, also with a long amount", locale => {
+    setLocale(locale, { persist: false });
+    const tiles = [["12.5K", "workflows.runs"], ["100%", "workflows.success"], ["$1,234,567.89", "workflows.spend"]].map(([value, key]) => ({ value: value!, label: t(key!).toUpperCase() }));
+    for (const width of [320, 390]) for (const scale of [0.85, 1]) expect(tileRow(tiles, 3, width - 36, 22, 9.5, scale)).toEqual({ columns: 3, valueSize: 22, labelSize: 9.5 });
+  });
+
+  it("two and one while there is room for two", () => {
+    expect(tileRow([{ value: "$1.20", label: "SUCCESS" }], 3, 354, 22, 9.5, 2).columns).toBe(2);
+    expect(tileRow([{ value: "$1.20", label: "SUCCESS" }], 3, 354, 22, 9.5, LARGEST).columns).toBe(1);
+  });
+
+  const tiles = () => { const found = screen.all().find(n => n.props.testID === "kpi-row")!; return { row: found.props.style, cards: found.children.filter(c => typeof c !== "string").map(c => Object.assign({}, ...[(c as Drawn).props.style].flat())), read: names(inside(found)) }; };
+
+  it.each([["Workflows", WorkflowsScreen, 3], ["Analytics", AnalyticsScreen, 2]] as const)("%s: beside each other at normal text, below each other at the largest, the same order", async (_name, Screen, most) => {
+    await open(Screen as any, 1);
+    const before = tiles();
+    expect(before.row).toMatchObject({ flexDirection: "row", gap: 10 });
+    expect(before.cards.map(c => c.flex)).toEqual(Array(most).fill(1));
+    screen.unmount();
+    await open(Screen as any, LARGEST);
+    const after = tiles();
+    // A share of the height would press a tile of a column flat.
+    expect(after.cards.map(c => c.flex)).toEqual(Array(most).fill(undefined));
+    expect(after.row.flexDirection === "column" || after.cards.every(c => c.flexBasis === "100%")).toBe(true);
+    expect(after.read).toEqual(before.read);
+    expect(after.read.some(x => x.startsWith("$1.2"))).toBe(true);
+  });
+
+  it("Home: a long amount gets smaller letters only where it would break", async () => {
+    cost = 12_345_678;
+    const amount = () => screen.all().find(n => n.type === "Text" && text(n) === "$12,345,678")!.props.style.fontSize;
+    await open(DashboardScreen, 1);
+    expect(amount()).toBe(26);
+    screen.unmount();
+    await open(DashboardScreen, LARGEST);
+    expect(amount()).toBeLessThan(26);
+    expect(5.7 * amount() * LARGEST).toBeLessThanOrEqual(390 - 60);
+  });
+
+  it("the budget of a run stands below the spend when both have no room on one line", () => {
+    expect(besideFigure("$1,234.50", 20, "Budget: $2,000.00", 11, 328, 1)).toBe(true);
+    expect(besideFigure("$1,234.50", 20, "Budget: $2,000.00", 11, 328, LARGEST)).toBe(false);
+    expect(4.75 * figureSize("$1,234.50", 20, 328, LARGEST) * LARGEST).toBeLessThanOrEqual(328);
+  });
+});
+
+describe("the page under the status bar", () => {
+  const cover = () => screen.all().find(n => n.props.testID === "status-bar-cover");
+
+  it.each(["light", "dark"] as const)("Android, large text, %s: the tabs end below it, the menu button stays on top", async scheme => {
+    phone.os = "android"; phone.scheme = scheme;
+    await open(ShellLayout, 2);
+    expect(cover()!.props).toMatchObject({ pointerEvents: "none", style: { position: "absolute", top: 0, left: 0, right: 0, height: 31, backgroundColor: getPalette(scheme).background } });
+    const at = (match: (n: Drawn) => boolean) => screen.all().findIndex(match);
+    const covered = at(n => n.props.testID === "status-bar-cover");
+    expect(at(n => n.type === "Slot")).toBeLessThan(covered);
+    expect(covered).toBeLessThan(at(n => n.props.accessibilityLabel?.startsWith(t("drawer.menuA11y"))));
+  });
+
+  it.each([["android", 1], ["android", 1.3], ["ios", 1], ["ios", LARGEST]] as const)("%s at text size %s: nothing is added", async (os, fontScale) => {
+    phone.os = os;
+    await open(ShellLayout, fontScale);
+    expect(screen.all().some(n => n.type === "Slot")).toBe(true);
+    expect(cover()).toBeUndefined();
+  });
+
+  it("the sign-in pages, but not under the notice that has its own colour", async () => {
+    phone.os = "android";
+    await open(() => createElement(SignInFrame, null, "page"), 2);
+    expect(cover()).toBeTruthy();
+    useSessionEnded.setState({ ended: true } as any); await screen.settle();
+    expect(cover()).toBeUndefined();
+    useSessionEnded.setState({ ended: false } as any);
   });
 });

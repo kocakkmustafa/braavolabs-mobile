@@ -15,6 +15,7 @@ import {
   ScrollView,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
@@ -22,6 +23,7 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { getTabDecisions, getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useKeptText } from "../../lib/useKeptText";
+import { besideFigure, figureSize } from "../../lib/tileRow";
 import { computerLocation } from "../../lib/computerLocation";
 import { computerTargetEnabled } from "../../lib/computerTarget";
 import { CodeTaskMachineLine } from "../../components/CodeTaskMachineLine";
@@ -356,6 +358,10 @@ function BurnMeterCard({
   t: (k: string, v?: Record<string, string | number>) => string;
 }) {
   const { colors } = useTheme();
+  const { fontScale, width } = useWindowDimensions();
+  const spent = fmtSpendUsd(costUsd);
+  const budget = t("cost.budget", { amount: fmtSpendUsd(budgetUsd ?? 0) });
+  const room = width - 62; // the page, the card and its frame, both sides
   const hasBudget = Number.isFinite(costUsd) && budgetUsd != null && Number.isFinite(budgetUsd) && budgetUsd > 0;
   const ratio = hasBudget ? costUsd / (budgetUsd as number) : 0;
   const pct = Math.max(0, Math.min(ratio * 100, 100));
@@ -390,19 +396,24 @@ function BurnMeterCard({
         {live ? <StatusDot status="running" size={6} ping /> : null}
       </View>
 
-      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
+      <View
+        testID="spend-line"
+        style={!hasBudget || besideFigure(spent, 20, budget, 11, room, fontScale)
+          ? { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }
+          : { alignItems: "flex-start", gap: 4 }}
+      >
         <Text
           style={{
             fontFamily: "Inter_400Regular",
-            fontSize: 20,
+            fontSize: figureSize(spent, 20, room, fontScale),
             color: hasBudget ? fillColor : colors.textPrimary,
           }}
         >
-          {fmtSpendUsd(costUsd)}
+          {spent}
         </Text>
         {hasBudget ? (
           <Text style={{ fontFamily: "Inter_400Regular", fontSize: 11, color: colors.textFaint }}>
-            {t("cost.budget", { amount: fmtSpendUsd(budgetUsd as number) })}
+            {budget}
           </Text>
         ) : null}
       </View>

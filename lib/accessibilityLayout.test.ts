@@ -11,6 +11,8 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
 import { directionWaits } from "./layoutDirection";
 import { LOCALE_OPTIONS } from "./localeRegistry";
+import { wordSize } from "./buttonRow";
+import { figureSize } from "./tileRow";
 
 type Props = Record<string, any>;
 type Node = { type: string; props: Props; children: unknown[]; key?: string };
@@ -80,7 +82,7 @@ function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
     isAuthSessionCurrent: () => true,
     useApprovalPhone: () => null, phoneMatches: () => false, APPROVAL_PUSH_DETAIL: false,
     Linking: { openSettings: calls.openSettings }, Notifications: { getPermissionsAsync: calls.permissions }, api,
-    initials, currency, timeAgo: () => "fixture time", isCanonicalPaidPlan: () => false,
+    initials, currency, wordSize, figureSize, timeAgo: () => "fixture time", isCanonicalPaidPlan: () => false,
     radii: { sm: 8, lg: 16 }, Haptics: { selectionAsync: vi.fn(), impactAsync: vi.fn(), ImpactFeedbackStyle: { Light: "light" } },
     ...Object.fromEntries(["View", "Text", "HelmetLogo", "StatusDot", "KeyboardAvoidingView", "ScrollView", "Pressable", "RefreshControl", "MeshBackground", "BackHeader", "GlassCard", "HomeWidgetRow", "Icon", "Toggle", "Skeleton", "SectLabel", "CompanyRow", "ActivityRow", "EmptyState", "ConnErrorCard", "StaleBanner", "ActiveRunRow", "LockStatusControl", "ApprovalCard", "LinearGradient"].map(name => [name, name])),
   } };

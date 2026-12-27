@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { getPalette } from "./palette";
 import { compactNumber, currency, percent, initials } from "./format";
 import { validSeries } from "./chartPresentation";
+import { figureSize, tileRow } from "./tileRow";
 
 type Node = { type: string; props: Record<string, any>; children: any[] };
 function nodes(value: any): Node[] { return Array.isArray(value) ? value.flatMap(nodes) : value?.children ? [value, ...value.children.flatMap(nodes)] : []; }
@@ -28,7 +29,7 @@ function fixture(name = "AnalyticsBody", reduced = true) {
   const timing = vi.fn(() => ({ start: vi.fn(), stop: vi.fn() }));
   class Value { constructor(public value: number) {} setValue = vi.fn(); stopAnimation = vi.fn(); interpolate = vi.fn(() => 0); }
   const context = {
-    exports: {}, ...helpers, useAppStore, api, compactNumber, currency, percent, initials, validSeries, durationMilliseconds: () => "fixture-duration",
+    exports: {}, ...helpers, useAppStore, api, compactNumber, currency, percent, initials, validSeries, figureSize, tileRow, useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }), durationMilliseconds: () => "fixture-duration",
     useTheme: () => ({ colors: getPalette("light"), gradients: { brand: ["a", "b", "c"] } }), useT: () => (key: string) => key,
     useReducedMotion: () => reduced, useCallback: (fn: any) => fn,
     useState: (initial: any) => { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], (value: any) => { writes(i, value); state[i] = typeof value === "function" ? value(state[i]) : value; }]; },
