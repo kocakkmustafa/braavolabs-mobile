@@ -825,6 +825,9 @@ export function phoneProofText(key: PhoneProofCopyKey, vars: Record<string, stri
   return PHONE_PROOF_COPY[locale][key].replace(/\{(\w+)\}/g, (all, name: string) => vars[name] ?? all);
 }
 
+/** The words on the button of the step under trusted devices (components/PhoneProofStep.tsx). With sealed sessions alone the key signs no message and no run. */
+export const phoneProofStep = () => phoneProofEnabled() ? "ask" as const : "sealedAsk" as const;
+
 /** What to say when the server wants a proof that this phone could not give; null for every other error and while the switch is off. */
 export function connectPhoneText(code: unknown): string | null {
   return code === "CALLER_IDENTITY_REQUIRED" && phoneProofEnabled()

@@ -1097,7 +1097,7 @@ const messages: Record<string, string> = {
   "companion.historyLimited": "Hanya aktivitas terbaru (hingga 500 peristiwa). Peristiwa sebelumnya tidak ditampilkan di sini; periksa komputer lokal.",
   "companion.commandUnknown": "Hasil belum diketahui. Periksa sesi lokal sebelum mencoba lagi.",
   "sealed.title": "Sesi pribadi: server meneruskannya tetapi tidak dapat membacanya.",
-  "sealed.noPhone": "Ponsel ini tidak terhubung pada proses masuk ini. Di Pengaturan, pada perangkat tepercaya, daftarkan untuk persetujuan, lalu lakukan langkah yang mengizinkannya membuktikan diri.",
+  "sealed.noPhone": "Ponsel ini tidak terhubung pada proses masuk ini. Di Pengaturan, pada perangkat tepercaya, daftarkan untuk persetujuan, lalu ketuk “{step}” di sana.",
   "sealed.reconnect": "Server tidak lagi mengakui ponsel ini. Mungkin sudah dihapus atau dikeluarkan. Hubungkan lagi di Pengaturan.",
   "sealed.oldServer": "Server ini terlalu lama untuk sesi pribadi di ponsel. Tidak ada yang ditandatangani atau dikirim.",
   "sealed.ask": "Komputer ini baru bagi ponsel ini. Bandingkan hurufnya dengan yang ada di komputer. Jika berbeda, jangan lanjutkan.",
