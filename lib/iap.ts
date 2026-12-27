@@ -791,8 +791,9 @@ export async function takeUpOpenPurchase(platform: "ios" | "android", owner: Pur
         if (!isIapVerifyResponse(known)) return;
         if (known.outcome === "granted") await within(iap.finishTransaction({ purchase, isConsumable: false }), FINISH_TIMEOUT_MS);
       } catch (error) {
-        // A refusal that stays is an answer too; Plans and Restore say what it means.
-        if (isRetryableRestoreError(error)) return;
+        // Only a refusal of this purchase itself is an answer; Plans and Restore say what it means. A session that ran
+        // out, or a purchase the store has not shown our server yet, is asked about again at the next start.
+        if (![400, 409, 422].includes((error as { status?: number } | null)?.status ?? 0)) return;
       }
       answered = true;
     }

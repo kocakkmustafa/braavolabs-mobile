@@ -113,7 +113,7 @@ describe("an app closed after paying", () => {
     expect(store.finishTransaction).toHaveBeenCalledOnce();
   });
 
-  it.each([["no network", new Error("offline"), 2], ["a server error", status(503), 2], ["another owner", status(409), 1]])(
+  it.each([["no network", new Error("offline"), 2], ["a server error", status(503), 2], ["a session that ran out", status(401), 2], ["a store that is late", status(404), 2], ["another owner", status(409), 1]])(
     "after %s the next start asks again only where that can help", async (_what, error, asked) => {
       await closedAfterPaying();
       server.verifyIap.mockRejectedValue(error);
