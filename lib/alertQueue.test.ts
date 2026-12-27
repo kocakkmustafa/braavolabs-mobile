@@ -5,29 +5,29 @@ import { alertsInTurn } from "./alertQueue";
 
 type Window = { title: string; message?: string; buttons: AlertButton[]; options?: AlertOptions };
 
-/** The phone's own alert, as React Native 0.81+ has it: Android holds ONE window and drops what comes in the background, iOS stacks them. */
+/** The phone's own alert, as React Native has it: Android holds ONE window, iOS stacks them, and what comes while the app is away appears on neither. */
 function phone(os: "android" | "ios") {
   const listeners: ((state: string) => void)[] = [];
   const app = { currentState: "active", addEventListener: (_: "change", fn: (state: string) => void) => listeners.push(fn) };
   const windows: Window[] = [], raised: (string | undefined)[] = [];
-  let owner: string | null = "person-a";
+  let owner: string | null = "person-a", ownerChanged = () => {};
   let paused = false; // the activity itself, a moment ahead of what JavaScript knows
   const raise = vi.fn((title: string, message?: string, buttons?: AlertButton[], options?: AlertOptions) => {
     raised.push(message);
-    if (os === "android" && paused) return;
+    if (paused) return;
     if (os === "android") windows.pop()?.options?.onDismiss?.();
     windows.push({ title, message, buttons: buttons ?? [], options });
   });
-  const alert = alertsInTurn(raise, { android: os === "android", app, owner: () => owner });
+  const alert = alertsInTurn(raise, { android: os === "android", app, owner: () => owner, onOwner: fn => { ownerChanged = fn; } });
   const state = (to: string) => { app.currentState = to; listeners.forEach(fn => fn(to)); };
   return {
     alert, raise, raised, windows,
     shown: () => windows.at(-1)?.message,
     press: (at = 0) => windows.pop()!.buttons[at]!.onPress!(),
     back: () => windows.pop()!.options!.onDismiss!(),
-    signIn: (who: string | null) => { owner = who; },
+    signIn: (who: string | null) => { owner = who; ownerChanged(); },
     pause: () => { paused = true; },
-    leave: () => { paused = true; state("background"); },
+    leave: (how = "background") => { paused = true; state(how); },
     /** The system ends the activity while the app is away. */
     destroy: () => windows.pop()?.options?.onDismiss?.(),
     come: () => { paused = false; state("active"); },
@@ -119,18 +119,27 @@ describe.each(["android", "ios"] as const)("alerts in turn on %s", os => {
     p.press();
     expect(p.raised).toEqual(["open", "for B"]);
     expect(declined).toHaveBeenCalledOnce(); // whoever waits for the answer is let go
-    p.signIn("person-b");
-    p.alert("Chat", "words of B");
-    p.signIn(null); // the sign-in ended by itself
-    p.press();
-    expect(p.shown()).toBe("words of B");
   });
-});
 
-describe("Android, the app in the background", () => {
-  it("what is raised there waits for the return, where Android would drop it", () => {
-    const p = phone("android");
-    p.leave();
+  it("a sign-in that ended by itself: notices wait for their person, questions are let go, others pass", () => {
+    const p = phone(os);
+    const declined = vi.fn();
+    for (const words of ["open", "private"]) p.alert("Chat", words);
+    p.alert("Run in the cloud?", "question", [{ text: "Run" }], { onDismiss: declined });
+    p.signIn(null);
+    p.press();
+    expect(p.windows).toEqual([]);
+    expect(declined).toHaveBeenCalledOnce();
+    p.alert("Error", "wrong password");
+    expect(p.shown()).toBe("wrong password");
+    p.press();
+    p.signIn("person-a");
+    expect(p.shown()).toBe("private");
+  });
+
+  it.each(["background", "inactive"])("raised while the app is %s, it waits for the return, where the phone would drop it", how => {
+    const p = phone(os);
+    p.leave(how);
     p.alert("Chat", "one");
     p.alert("Chat", "two");
     expect(p.raised).toEqual([]);
@@ -140,22 +149,24 @@ describe("Android, the app in the background", () => {
     expect(p.shown()).toBe("two");
   });
 
-  it("an open alert stays as it is over leaving and returning", () => {
-    const p = phone("android");
+  it("an alert that is open stands there once after leaving and returning", () => {
+    const p = phone(os);
     p.alert("Chat", "one");
-    vi.advanceTimersByTime(5000);
+    p.alert("Chat", "two");
     p.leave();
     p.come();
-    expect(p.raised).toEqual(["one"]);
-    expect(p.shown()).toBe("one");
+    expect(p.windows.map(w => w.message)).toEqual(["one"]);
+    p.press();
+    expect(p.windows.map(w => w.message)).toEqual(["two"]);
   });
+});
 
+describe("Android, the app in the background", () => {
   it("a window the system took down with the activity was not closed by the person: it comes again", () => {
     const p = phone("android");
     const dismissed = vi.fn();
     p.alert("Chat", "one", undefined, { onDismiss: dismissed });
     p.alert("Chat", "two");
-    vi.advanceTimersByTime(5000);
     p.leave();
     p.destroy();
     expect(p.raised).toEqual(["one"]);
@@ -166,19 +177,17 @@ describe("Android, the app in the background", () => {
     expect(p.shown()).toBe("two");
   });
 
-  it.each([true, false])("raised in the moment the app goes away, it is raised again and holds nothing up (it had appeared: %s)", appeared => {
+  it("an alert dropped in the moment the app goes away comes on the return and holds nothing up", () => {
     const p = phone("android");
-    if (!appeared) p.pause();
+    p.pause(); // JavaScript has not heard of it yet
     p.alert("Chat", "one");
     p.alert("Chat", "two");
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(60_000);
     p.leave();
     p.come();
     expect(p.windows.map(w => w.message)).toEqual(["one"]);
     p.press();
-    expect(p.windows.map(w => w.message)).toEqual(["two"]);
-    p.press();
-    expect(p.windows).toEqual([]);
+    expect(p.shown()).toBe("two");
   });
 });
 
@@ -186,7 +195,7 @@ it("the root layout puts every alert of the app through the queue, before a scre
   const native = vi.fn();
   const Alert = { alert: native };
   vi.doMock("react-native", () => ({ Alert, AppState: { currentState: "active", addEventListener: vi.fn() }, Platform: { OS: "android" } }));
-  vi.doMock("./store", () => ({ getAuthSessionSnapshot: () => ({ userId: "person-a" }) }));
+  vi.doMock("./store", () => ({ getAuthSessionSnapshot: () => ({ userId: "person-a" }), useAppStore: { subscribe: vi.fn() } }));
   await import("./installAlertQueue");
   Alert.alert("Chat", "one");
   Alert.alert("Chat", "two");

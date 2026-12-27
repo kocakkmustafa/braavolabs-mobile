@@ -493,7 +493,7 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
   it("on Android three unanswered messages are three notices, one after the other, also after the screen was left", async () => {
     const native = vi.fn();
     const f = await live();
-    f.alert.mockImplementation(alertsInTurn(native, { android: true, app: { currentState: "active", addEventListener: vi.fn() }, owner: () => f.session.userId }));
+    f.alert.mockImplementation(alertsInTurn(native, { android: true, app: { currentState: "active", addEventListener: vi.fn() }, owner: () => f.session.userId, onOwner: vi.fn() }));
     for (const words of ["first", "second", "third"]) { relayOn(); await steer(f, words); }
     composer(f)!.onChange("next");
     for (let i = 0; i < 20; i++) await page(f);
