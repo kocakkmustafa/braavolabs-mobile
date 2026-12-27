@@ -27,6 +27,7 @@ import { blockKey as targetBlockKey, computerTargetEnabled, isComputerTask, refu
 import { useComputerTarget } from "../../lib/useComputerTarget";
 import { RUN_COST_CONSENT_PHONE } from "../../lib/decisionQueueConfig";
 import { consentUnsupportedText } from "../../lib/runCostConsentCopy";
+import { knownRefusal } from "../../lib/refusal";
 import { confirmRunCost, refusedCostText, useRunCostConsent } from "../../lib/useRunCostConsent";
 import { DigestCard } from "../../components/DigestCard";
 import { RunCostConsentSheet } from "../../components/RunCostConsentSheet";
@@ -519,7 +520,7 @@ function WorkflowDetail({ id }: { id: string }) {
       }
       if (!eligible()) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setFeedback(consentUnsupportedText(e) ?? (e instanceof ApiError && e.status === 409 && !e.code?.startsWith("REQUEST_")
+      setFeedback(consentUnsupportedText(e) ?? knownRefusal(e) ?? (e instanceof ApiError && e.status === 409 && !e.code?.startsWith("REQUEST_")
         ? t("workflowDetail.companyConflict")
         : errorMessage(e, t("workflowDetail.runFailed"))));
     } finally {

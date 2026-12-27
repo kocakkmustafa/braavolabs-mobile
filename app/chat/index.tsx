@@ -23,6 +23,7 @@ import { useKeptText } from "../../lib/useKeptText";
 import { api, ApiError, OfflineBlockedError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
 import { replyPrice, chatUsageLine, chatErrorText, toAssistantMessage, type ChatMessage } from "../../lib/chat";
 import { connectPhoneText } from "../../lib/phoneProofCopy";
+import { knownRefusal } from "../../lib/refusal";
 import { chatMotion } from "../../lib/brandMotion";
 import {
   chatConversationsEnabled, conversationTotalKey, parseConversationClosed, parseConversationId, parseConversationUsage,
@@ -321,6 +322,7 @@ export default function ChatScreen() {
             : companyGone ? t("askCompany.gone")
             : unbound ? t("askCompany.unsupported")
             : refusal ? t(refusal)
+            : asked && knownRefusal(e) ? knownRefusal(e)!
             // The check failed and no model was asked: nothing is said about the chosen one.
             : !asked ? (e instanceof AskSelectionProtocolError ? t("chat.errGeneric") : plainText())
             : choice && e instanceof AskSelectionProtocolError ? t("chat.modelProtocol")

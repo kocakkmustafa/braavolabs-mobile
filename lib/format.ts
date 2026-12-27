@@ -43,6 +43,11 @@ export function smallCurrency(value: number | string | null | undefined): string
   return formattedNumber(Number(value), { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: digits }, `USD\u00a0${Number(value).toFixed(digits)}`);
 }
 
+/** An amount as the server wrote it, up to six decimals: a limit "of at least" that is rounded down would be too small. */
+export function exactCurrency(value: number): string {
+  return formattedNumber(value, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 6 }, `USD\u00a0${value}`);
+}
+
 /** A plain number in the person's language, at most two decimals. */
 export function plainNumber(value: number): string {
   return formattedNumber(value, { maximumFractionDigits: 2 }, String(value));

@@ -72,6 +72,7 @@ import { boundPendingCount, listCut } from "../../lib/lockPending";
 import { LockStatusControl } from "../../components/LockStatusControl";
 import type { LockSample, LockUnanswered } from "../../lib/lockStatus";
 import { DECISION_QUEUE_V2 } from "../../lib/decisionQueueConfig";
+import { withServerText } from "../../lib/refusal";
 
 // ─── KPI tile (2-col grid) ─────────────────────────────────────────────
 
@@ -693,7 +694,7 @@ export default function DashboardScreen() {
     },
     onBlocked: (reason) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(t("common.error"), t("approvals.handoffIncomplete", { reason: reason ?? t("approvals.handoffNeedsAttention") }));
+      Alert.alert(t("common.error"), withServerText(t("approvals.handoffIncomplete", { reason: t("approvals.handoffNeedsAttention") }), reason));
     },
     onError: (e) => {
       void fetchAll().catch(() => { /* retain the dashboard error state */ });

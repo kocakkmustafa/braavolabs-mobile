@@ -53,6 +53,7 @@ import { RunCostApproval } from "../components/RunCostApproval";
 import { setApiRefreshHook } from "./api";
 import { draftStartState } from "./draftStart";
 import { setLocale, SUPPORTED_LOCALES, t } from "./i18n";
+import { refusalText } from "./refusalCopy";
 import { runCostCopy } from "./runCostConsentCopy";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
@@ -309,6 +310,20 @@ describe.each(rereading)("a refused start, flag ON: %s", name => {
     await approve();
     expect(caller.said()).toContain(t("workflowDetail.companyConflict"));
     expect(to("run")).toHaveLength(1);
+  });
+
+  it.each([
+    ["global Stop", 409, { error: "Synthetic stop", code: "SCOPE_STOPPED", errorReason: { code: "SCOPE_STOPPED", params: {} } }, () => refusalText("globalStop")],
+    ["a limit, 422 since the server knows codes", 422, { error: "Synthetic limit", errorReason: { code: "MONTH_LIMIT_REACHED", params: {} } }, () => refusalText("monthLimit")],
+  ])("a start refused by %s says why, not the company conflict, and is not sent again", async (_n, status, body, said) => {
+    server.run = () => reply(body, status);
+    const caller = await mount(name);
+    await caller.tap();
+    await approve();
+    expect(caller.said()).toContain(said());
+    expect(caller.said()).not.toContain(t("workflowDetail.companyConflict"));
+    expect(to("run")).toHaveLength(1);
+    expect(caller.startButton()).toBeDefined();
   });
 });
 

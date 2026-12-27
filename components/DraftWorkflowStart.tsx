@@ -9,6 +9,7 @@ import { claimDraftStart, draftStartState, settleDraftStart, useDraftStartState 
 import { errorMessage, useT } from "../lib/i18n";
 import { withOfflineFallback } from "../lib/offlineFallback";
 import { consentUnsupportedText } from "../lib/runCostConsentCopy";
+import { knownRefusal } from "../lib/refusal";
 import { confirmRunCost, useRunCostConsent } from "../lib/useRunCostConsent";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { acknowledgedRunId, launchBlockKey } from "../lib/templateLaunch";
@@ -171,7 +172,7 @@ export function DraftWorkflowStart({ text, onStarted, onStep }: { text: string; 
       if (sent && !refused) {
         unconfirmed = true;
       } else if (here(ticket)) {
-        setFeedback(consentUnsupportedText(e) ?? (refused && e.status === 409 && !e.code?.startsWith("REQUEST_") && !RUN_COST_CONSENT_PHONE
+        setFeedback(consentUnsupportedText(e) ?? knownRefusal(e) ?? (refused && e.status === 409 && !e.code?.startsWith("REQUEST_") && !RUN_COST_CONSENT_PHONE
           ? t("workflowDetail.companyConflict")
           : errorMessage(e, t("workflows.startRunFailed"))));
       }

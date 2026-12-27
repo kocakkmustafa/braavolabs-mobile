@@ -211,7 +211,7 @@ describe("home waiting card: expired approval (BRA-322)", () => {
   it.each([
     [{ status: 409, message: "Approval expired" }, "approvals.err.expired"],
     [{ status: 409, message: "Approval already decided" }, "approvals.err.decided"],
-    [{ status: 409, message: "Something new" }, "common.serverError"],
+    [{ status: 409, message: "Something new" }, "The server refused this."],
     [{ status: 500, message: "Boom" }, "common.serverError"],
   ])("a failed Approve %j shows %s with the flag off", async (reject, shown) => {
     const h = await mountExpired(false, {});

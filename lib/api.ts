@@ -188,6 +188,8 @@ export class ApiError extends Error {
   serverError?: boolean;
   /** The server has written this answer down under the id of the press (lib/paidOnce.ts). */
   replayed?: boolean;
+  /** Why the server refused, unread: see lib/refusal.ts. */
+  errorReason?: unknown;
   /** Stable server code (e.g. digest_schedule_too_frequent) when the answer carried one. */
   constructor(public status: number, message: string, public code?: string) {
     super(message);
@@ -478,6 +480,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
         if (sentProof && body.code === "CALLER_IDENTITY_REQUIRED") callerRefused?.(sentProof);
         const error = new ApiError(res.status, body.error ?? `API error: ${res.status}`, typeof body.code === "string" ? body.code : undefined);
         error.serverError = !!body.error;
+        if (body.errorReason !== undefined) error.errorReason = body.errorReason;
         error.replayed = (res.headers?.get?.("Idempotency-Replayed") ?? null) !== null;
         throw error;
       }
@@ -1148,6 +1151,9 @@ export interface RunStepDetail {
   status: string;
   startedAt?: string | null;
   reasoning?: string;
+  error?: string | null;
+  /** What the server knows about a refusal in `reasoning`: see lib/refusal.ts. */
+  noteReason?: unknown;
   costUsd?: number | string | null;
   toolCalls?: Array<{ id: string; toolName: string; status: string; durationMs?: number; error?: string | null }>;
 }
@@ -1174,6 +1180,8 @@ export interface RunDetail {
   costUsd?: number | string | null;
   budgetUsd?: number | string | null;
   error?: string | null;
+  /** What the server knows about `error`: see lib/refusal.ts. */
+  errorReason?: unknown;
   createdAt?: string;
   completedAt?: string | null;
   steps?: RunStepDetail[];

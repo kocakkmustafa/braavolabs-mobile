@@ -40,6 +40,7 @@ vi.mock("../components/Icon", () => ({ Icon: () => null }));
 
 import ChatScreen from "../app/chat/index";
 import { setLocale, t } from "./i18n";
+import { refusalText } from "./refusalCopy";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
 
@@ -47,7 +48,7 @@ const PAIR = { provider: "SYNTHETIC", model: "paid" };
 const LOCAL = { provider: "OLLAMA", model: "local" };
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
 /** `binds`: the server ties choices to a company (its switch is on). */
-let server: { over: boolean; binds: boolean; gone: boolean; refuse: { status: number; code?: string } | null; goneAtQuestion: boolean; conversation: string; lostConversation: string | null; slow: Promise<void> | null; refuseOptions: number; slowQuestion: Promise<void> | null };
+let server: { over: boolean; binds: boolean; gone: boolean; refuse: { status: number; code?: string; errorReason?: unknown } | null; goneAtQuestion: boolean; conversation: string; lostConversation: string | null; slow: Promise<void> | null; refuseOptions: number; slowQuestion: Promise<void> | null };
 let requests: { method: string; path: string; body: any }[];
 let screen: ReturnType<typeof mountScreen>;
 const last = () => requests.at(-1)!;
@@ -73,7 +74,7 @@ beforeEach(async () => {
     if (server.slow && path.includes("companyId=")) await server.slow;
     if (path === "/research/conversations") return reply({ id: server.conversation }, 201);
     if (server.lostConversation && body?.conversationId === server.lostConversation) return reply({ error: "Conversation not found" }, 404);
-    if (server.refuse && body?.companyId) return reply({ error: "refused", code: server.refuse.code }, server.refuse.status);
+    if (server.refuse && body?.companyId) return reply({ error: "refused", code: server.refuse.code, errorReason: server.refuse.errorReason }, server.refuse.status);
     if (server.refuseOptions && path.startsWith("/research/cascade/options")) return reply(server.refuseOptions === 200 ? { selectionContract: "exact-single-v1", companyId: "co-1" } : { error: "unavailable" }, server.refuseOptions);
     if (path.startsWith("/research/cascade/options")) {
       const bound = server.binds && path.includes("companyId=co-1");
@@ -278,6 +279,22 @@ describe("Ask for one company", () => {
       expect(screen.texts()).toContain(t(text));
       expect(input().props.value).toBe("again");
     }
+  });
+
+  it("the workspace's limit and a missing seat are not said to be the company's", async () => {
+    open();
+    await pickCompany();
+    server.refuse = { status: 402, code: "SPEND_STOPPED", errorReason: { code: "SPEND_STOPPED", params: { scope: "tenant" } } };
+    await ask("again");
+    expect(screen.texts()).toContain(`${refusalText("stepLimitReached")} ${refusalText("limitOf.tenant")}`);
+    expect(screen.texts().join("\n")).not.toContain(t("askCompany.limitReached", { company: "Acme" }));
+    server.refuse = { status: 402, code: "SPEND_STOPPED", errorReason: { code: "SPEND_STOPPED", params: { scope: "company" } } };
+    await ask("again");
+    expect(screen.texts()).toContain(t("askCompany.limitReached", { company: "Acme" }));
+    server.refuse = { status: 403, code: "SEAT_REQUIRED" };
+    await ask("again");
+    expect(screen.texts()).toContain(refusalText("seat"));
+    expect(input().props.value).toBe("again");
   });
 
   it("a lost conversation is not taken for a lost company", async () => {

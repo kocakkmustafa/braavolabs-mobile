@@ -1,3 +1,5 @@
+import { readReason } from "./refusal";
+
 /**
  * MAL-08: Ask for one company, so that company's membership, team policy and spending limit bind the question.
  * Behind a build flag, OFF: with it off no company is offered or sent and Ask is the tenant-wide question it was.
@@ -33,12 +35,14 @@ export function companyRefusalText(err: unknown, companyId: string | undefined):
   const e = err as { status?: unknown; code?: unknown };
   // The question itself is refused with this code for one reason only: the stored limit cannot be read.
   if (e.status === 422 && e.code === "MODEL_NOT_AVAILABLE") return "agentModel.refusal.budget-unreadable";
-  return e.status === 403 ? "agentModel.refusal.policy" : null;
+  // A missing seat is no rule about the model: lib/refusal.ts says it.
+  return e.status === 403 && e.code !== "SEAT_REQUIRED" ? "agentModel.refusal.policy" : null;
 }
 
-/** The company limit refused the question: 402 SPEND_STOPPED on a request that named a company. */
+/** The company limit refused the question: 402 SPEND_STOPPED on a request that named a company, unless the server names another owner of the limit. */
 export function isCompanyLimitStop(err: unknown, companyId: string | undefined): boolean {
   if (!companyId || !err || typeof err !== "object") return false;
-  const e = err as { status?: unknown; code?: unknown };
-  return e.status === 402 && e.code === "SPEND_STOPPED";
+  const e = err as { status?: unknown; code?: unknown; errorReason?: unknown };
+  const scope = readReason(e.errorReason)?.params.scope;
+  return e.status === 402 && e.code === "SPEND_STOPPED" && (scope === undefined || scope === "company");
 }

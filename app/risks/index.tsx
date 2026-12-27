@@ -13,6 +13,8 @@ import {
 import * as Haptics from "expo-haptics";
 import { useAppStore } from "../../lib/store";
 import { api, type RiskEvent } from "../../lib/api";
+import { RefusalText } from "../../components/RefusalText";
+import { saidRisk } from "../../lib/refusal";
 import { getRiskSeverityPresentation, getRiskTypeLabel } from "../../lib/presentationLabels";
 import { radii } from "../../lib/theme";
 import { timeAgo } from "../../lib/timeAgo";
@@ -372,16 +374,17 @@ function RiskCard({ risk, flash }: { risk: RiskEvent; flash: boolean }) {
         </View>
 
         {/* Row 2: description */}
-        <Text
+        <RefusalText
+          {...(risk.message && risk.errorReason !== undefined
+            ? saidRisk(risk.message, risk.errorReason)
+            : { said: risk.message ?? t("risks.noDetails"), detail: null })}
           style={{
             fontSize: 13.5,
             color: colors.textPrimary,
             lineHeight: 20,
             fontFamily: "Inter_400Regular",
           }}
-        >
-          {risk.message ?? t("risks.noDetails")}
-        </Text>
+        />
       </View>
     </View>
   );

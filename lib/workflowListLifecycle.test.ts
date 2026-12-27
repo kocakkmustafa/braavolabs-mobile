@@ -10,6 +10,7 @@ import { api as realApi, ApiError, OfflineBlockedError, setApiRefreshHook, setOf
 import { getCompanyRunBlockKey } from "./companyLifecycle";
 import { acknowledgedRunId, launchBlockKey } from "./templateLaunch";
 import { withOfflineFallback } from "./offlineFallback";
+import { knownRefusal } from "./refusal";
 import { consentUnsupportedText } from "./runCostConsentCopy";
 import { PLAYBOOKS_PHONE } from "./decisionQueueConfig";
 
@@ -83,7 +84,7 @@ function fixture(status: unknown = "ACTIVE", opts: {
   const fallback = vi.fn(withOfflineFallback);
   const render = runInNewContext(compiled + "\nWorkflowsScreen;", {
     // Flag OFF here; the approval itself runs with the real hook in lib/runCostConsentScreens.ui.test.ts.
-    RUN_COST_CONSENT_PHONE: false, RunCostConsentSheet: "RunCostConsentSheet", consentUnsupportedText,
+    RUN_COST_CONSENT_PHONE: false, RunCostConsentSheet: "RunCostConsentSheet", consentUnsupportedText, knownRefusal,
     useRunCostConsent: () => ({ askCost: async () => false, sheet: { offer: null } }),
     exports: {}, Fragment: "Fragment", ApiError, getCompanyRunBlockKey, acknowledgedRunId, launchBlockKey, isComputerTask: (p: any) => p?.computerTask === true,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) =>
