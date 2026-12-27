@@ -25,8 +25,9 @@ const SENTENCES: Readonly<Record<string, Sentence>> = {
   MONTH_LIMIT_REACHED: { key: "monthLimit" },
   RUN_BUDGET_NO_ROOM: { key: "monthLimit" },
   JOB_BUDGET_EXHAUSTED: { key: "budgetUsed", detail: true },
-  RUN_BUDGET_EXHAUSTED: { key: "budgetUsed" },
-  ACTION_OVER_BUDGET: { key: "budgetUsed" },
+  // Also said after an action that ran and was paid: only the server's text tells.
+  RUN_BUDGET_EXHAUSTED: { key: "budgetUsed", detail: true },
+  ACTION_OVER_BUDGET: { key: "budgetUsed", detail: true },
   RUN_COST_SHARE: { key: "costShare", money: ["costUsd", "budgetUsd"], count: ["percent"] },
   CONNECTOR_CAP_REACHED: { key: "connectorCap", detail: true },
   BUDGET_INVALID: { key: "budgetInvalid", detail: true },
@@ -37,7 +38,8 @@ const SENTENCES: Readonly<Record<string, Sentence>> = {
   OWN_KEY_NEEDED: { key: "key" },
   MEMBER_KEY_NEEDED: { key: "memberKey" },
   SPEND_PRICE_UNKNOWN: { key: "price" },
-  TEAM_MODEL_DENIED: { key: "team" },
+  // Also said when the rules could not be read.
+  TEAM_MODEL_DENIED: { key: "team", detail: true },
   SPEND_COMPANY_NEEDED: { key: "company" },
   SPEND_COMPANY_INACTIVE: { key: "company" },
   SPEND_COST_WAITING: { key: "costWaiting" },
