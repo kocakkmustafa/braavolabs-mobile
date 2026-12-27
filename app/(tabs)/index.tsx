@@ -22,6 +22,7 @@ import {
   type UserMe,
 } from "../../lib/api";
 import { radii } from "../../lib/theme";
+import { buttonRow } from "../../lib/buttonRow";
 import { currency, smallCurrency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { timeAgo } from "../../lib/timeAgo";
@@ -339,11 +340,14 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   const openFull = signed ? onOpenSigned : onReadAll;
   const waiting = waitingLines(approval, (at) => formatDate(at, waitingDate), t);
   const closed = useOnlyNo(approval);
+  const { fontScale, width } = useWindowDimensions();
+  const { below, labelSize } = buttonRow([t("approvals.approve"), t("dashboard.deny")], false, width, fontScale);
   const onlyNo = closed ? t(blockedKey(closed)) : null;
   const deny = (
     <Button
       variant="ghost"
       fullWidth
+      labelSize={labelSize}
       accessibilityLabel={approvalActionLabel(t("dashboard.deny"), spoken)}
       onPress={() => {
         Haptics.selectionAsync();
@@ -426,11 +430,12 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
       ) : decides && externalView ? (
         <ExternalAutomationPanel view={externalView} card={approval} onSettled={() => onExternalSettled?.()} />
       ) : decides ? (
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          <View style={{ flex: 1 }}>
+        <View testID="approval-buttons" style={{ flexDirection: below ? "column" : "row", gap: 8 }}>
+          <View style={below ? undefined : { flex: 1 }}>
             <Button
               variant="primary"
               fullWidth
+              labelSize={labelSize}
               accessibilityLabel={approvalActionLabel(t("approvals.approve"), spoken)}
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -440,7 +445,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
               {t("approvals.approve")}
             </Button>
           </View>
-          <View style={{ flex: 1 }}>{deny}</View>
+          <View style={below ? undefined : { flex: 1 }}>{deny}</View>
         </View>
       ) : kind === "answer" ? (
         // An agent question: the answer is typed on the run screen (consent gate, keyboard handling live there).

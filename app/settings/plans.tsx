@@ -26,6 +26,7 @@ import {
   canRetryIapConnection,
   ensureIapReady,
   listOfferings,
+  planSaleHere,
   purchasePackage,
   restorePurchases,
   type OfferingPackage,
@@ -41,7 +42,8 @@ import { Skeleton } from "../../components/Skeleton";
 import { radii } from "../../lib/theme";
 import { formatDate, useT } from "../../lib/i18n";
 import { plansEmptyState } from "../../lib/plansView";
-import { PlanNotForSaleError, readPlanSale, type PlanSale } from "../../lib/planSale";
+import { PlanNotForSaleError, type PlanSale } from "../../lib/planSale";
+import { takeUpPurchase } from "../../lib/silentRestore";
 import { SeatsCard, seatsOffered } from "../../components/SeatsCard";
 
 // ─── Tier feature bullet ─────────────────────────────────────────────────────
@@ -207,12 +209,16 @@ export function planSaleLines(sale: PlanSale, t: (key: string, vars?: Record<str
   if (sale.kind === "open") return [];
   if (sale.kind === "support") return [t("plans.paidSupport")];
   if (sale.kind === "other-account") return [t("plans.otherAccount")];
-  if (sale.kind === "pending") return [t("plans.purchasePending")];
+  if (sale.kind === "other-owner") return [t(sale.waiting ? "plans.waitingOther" : "plans.startedByOther")];
+  if (sale.kind === "given-seat") return [t("plans.givenSeat")];
+  if (sale.kind === "replaced") return [t("plans.purchaseReplaced")];
+  if (sale.kind === "pending") return [t("plans.purchasePending"), ...(sale.asked ? [t("plans.pendingDeclined")] : [])];
   if (sale.kind === "unread") return [t("plans.notChecked")];
   const lines = [t({ store: "plans.paidStore", web: "plans.paidWeb", "other-store": "plans.paidOtherStore", unknown: "plans.paidUnknown" }[sale.place])];
   if (sale.grace) lines.push(t("plans.paidGrace"));
   if (sale.endsAt) lines.push(t("plans.paidEnds", { date: date(sale.endsAt) }));
   else lines.push(t("plans.paidTwice"));
+  if (sale.freeFrom) lines.push(t("plans.paidCancelled", { date: date(sale.freeFrom) }));
   return lines;
 }
 
@@ -239,6 +245,8 @@ type RestoreFeedbackKey =
   | "plans.restoredManualReview"
   | "plans.restoredFinishPending"
   | "plans.purchasePending"
+  | "plans.startedByOther"
+  | "plans.givenSeat"
   | "plans.restoredRetryRequired"
   | "plans.restoredAttentionRequired"
   | "plans.restoredNone";
@@ -249,6 +257,8 @@ export function restoreFeedbackKeys(result: RestoreResult): RestoreFeedbackKey[]
   if (result.effectiveTier) keys.push("plans.restoredOk");
   if (result.manualReviewCases.length > 0) keys.push("plans.restoredManualReview");
   if (result.purchasePending) keys.push("plans.purchasePending");
+  if (result.otherOwner) keys.push("plans.startedByOther");
+  if (result.givenSeat) keys.push("plans.givenSeat");
   if (result.finishPending) keys.push("plans.restoredFinishPending");
   if (result.retryRequired) keys.push("plans.restoredRetryRequired");
   if (result.attentionRequired) keys.push("plans.restoredAttentionRequired");
@@ -323,6 +333,8 @@ export default function PlansScreen() {
     }
   };
 
+  const ownerOf = ({ tenantId, userId }: AuthSessionSnapshot) => (tenantId && userId ? { tenantId, userId } : undefined);
+
   const finishOperation = (session: AuthSessionSnapshot, feedback: PlanFeedback | null, spoken = feedback?.message) => {
     if (inFlight.current !== session) return;
     inFlight.current = null;
@@ -388,8 +400,7 @@ export default function PlansScreen() {
     let feedback: PlanFeedback | null = null;
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
-      const owner = session.tenantId && session.userId ? { tenantId: session.tenantId, userId: session.userId } : undefined;
-      const result = await purchasePackage(session.token, platform, pkg, checkDispatch(session), owner);
+      const result = await purchasePackage(session.token, platform, pkg, checkDispatch(session), ownerOf(session));
       // A verified receipt and the account's current entitlement are distinct.
       // Never promise an active plan using only the receipt's product tier.
       feedback = result.effectiveTier
@@ -421,13 +432,14 @@ export default function PlansScreen() {
     let spoken: string | undefined;
     try {
       const platform = Platform.OS === "ios" ? "ios" : "android";
-      const result = await restorePurchases(session.token, platform, checkDispatch(session));
-      // The store still waits for a payment: the card says so, as after Subscribe, and the plan is not offered beside it.
-      const waits = result.purchasePending === true && !result.effectiveTier;
-      if (waits && isAuthSessionCurrent(session)) {
+      const result = await restorePurchases(session.token, platform, checkDispatch(session), ownerOf(session));
+      // The store still waits for a payment, or lists what somebody else began here: the card says so, as after
+      // Subscribe, and the plan is not offered beside it.
+      const onCard = result.effectiveTier ? null : result.otherOwner ? "plans.startedByOther" : result.purchasePending ? "plans.purchasePending" : null;
+      if (onCard && isAuthSessionCurrent(session)) {
         saleRead.current++;
         refused.current = true;
-        setSale({ owner: session.generation, value: { kind: "pending" } });
+        setSale({ owner: session.generation, value: { kind: result.otherOwner ? "other-owner" : "pending" } });
       }
       const keys = restoreFeedbackKeys(result);
       const messages = keys.map((key) =>
@@ -436,7 +448,7 @@ export default function PlansScreen() {
           : t(key),
       );
       spoken = messages.join("\n");
-      const shown = messages.filter((_, i) => !waits || keys[i] !== "plans.purchasePending");
+      const shown = messages.filter((_, i) => keys[i] !== onCard);
       if (shown.length > 0) feedback = {
         message: shown.join("\n"),
         attention: keys.some(key => key !== "plans.restoredOk" && key !== "plans.restoredNone"),
@@ -459,8 +471,14 @@ export default function PlansScreen() {
     const session = getAuthSessionSnapshot();
     if (!session.token) return;
     const mine = ++saleRead.current;
-    const value = await readPlanSale(session.token, Platform.OS === "ios" ? "ios" : "android");
+    const value = await planSaleHere(session.token, Platform.OS === "ios" ? "ios" : "android", ownerOf(session));
     if (mounted.current && mine === saleRead.current && isAuthSessionCurrent(session)) setSale({ owner: session.generation, value });
+  };
+  // A purchase paid meanwhile is taken up first; the look is short when nothing is open.
+  const readSaleAfterStore = async () => {
+    const mine = ++saleRead.current;
+    await takeUpPurchase(Platform.OS, 8000);
+    if (mounted.current && mine === saleRead.current && !inFlight.current) await readSale();
   };
   const operating = restoring || loadingId !== null;
   useEffect(() => {
@@ -468,14 +486,14 @@ export default function PlansScreen() {
     if (operating) return;
     if (!refused.current) void readSale();
     refused.current = false;
-    // Back from the store's own subscription page.
-    const state = AppState.addEventListener("change", next => { if (next === "active" && !inFlight.current) void readSale(); });
+    // Back from the store's own subscription page, or after somebody approved the purchase.
+    const state = AppState.addEventListener("change", next => { if (next === "active" && !inFlight.current) void readSaleAfterStore(); });
     return () => state.remove();
   }, [sessionGeneration, operating]);
   const retrySale = () => {
     if (!isCurrentVisit() || inFlight.current) return;
     setSale(null);
-    void readSale();
+    void readSaleAfterStore();
   };
 
   const linkAttempt = useRef<{ visit: number; sessionGeneration: number; pending: boolean } | null>(null);
@@ -699,7 +717,7 @@ export default function PlansScreen() {
                 {t("plans.openBilling")}
               </Button>
             )}
-            {(notForSale.kind === "unread" || notForSale.kind === "other-account" || notForSale.kind === "pending") && (
+            {notForSale.kind !== "paid" && notForSale.kind !== "support" && (
               <Button variant="ghost" fullWidth disabled={operating} onPress={retrySale}>
                 {t("common.retry")}
               </Button>

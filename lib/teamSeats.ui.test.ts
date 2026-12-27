@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // EK4-04: the seats card with the real purchase code, api client, store and translations. The App Store is a synthetic
 // native module and the server a synthetic fetch that keeps the platform's rules: only a verified purchase counts, a
 // chain linked to another account answers 409, the switch off answers 404. No real purchase and not a device test.
-const ui = vi.hoisted(() => ({ native: null as any, resume: [] as ((s: string) => void)[], said: [] as string[] }));
+const ui = vi.hoisted(() => ({ native: null as any, resume: [] as ((s: string) => void)[], said: [] as string[], notes: null as string | null }));
 vi.mock("expo", () => ({ requireOptionalNativeModule: () => ui.native }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "Pressable", "ActivityIndicator"].map(n => [n, n])),
@@ -15,7 +15,7 @@ vi.mock("react-native", () => ({
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
 vi.mock("expo-haptics", () => ({ impactAsync: async () => {}, ImpactFeedbackStyle: { Light: "light" } }));
-vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => {} } }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async (key: string) => key === "braavolabs.open-purchases.v1" ? ui.notes : null, setItem: async () => {} } }));
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: async () => null, setItem: async () => {} } }));
 vi.mock("../components/Icon", () => ({ Icon: () => null }));
 
@@ -61,7 +61,7 @@ beforeEach(async () => {
   await useAppStore.persist.rehydrate();
   setLocale("en", { persist: false });
   useAppStore.getState().setAuth(randomUUID(), "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
-  ui.resume = []; ui.said = []; heldOutcomes.clear();
+  ui.resume = []; ui.said = []; ui.notes = null; heldOutcomes.clear();
   store = { chains: [], seats: 0, answer: null, bought: [], finished: [], unreadable: false };
   server = { off: false, manages: true, tier: "not-team", capacity: 0, members: ["A", "B", "C"], buyer: null, stripe: null, late: false, offline: () => false, foreign: false, inactive: false, uncounted: false, check: null, unrecorded: false, paid: null };
   requests = []; other = false; visit = true; busy = []; screen = null;
@@ -449,6 +449,30 @@ describe("Buying", () => {
     expect(store.bought).toEqual([]);
   });
 
+  // The native module tells no dates, so the seats cannot know whose chain it is: then nothing is sold.
+  it.each([["is open: not taken over", {}, false], ["reached its owner: the server is asked", { done: true }, true]])(
+    "a purchase begun here by another person %s", async (_, theirs, goes) => {
+    const note = (daysOn: number, more: object = {}) => ({ productId: MONTHLY, at: Date.now() - (9 - daysOn) * 86_400_000, ...more });
+    owned(4);
+    ui.notes = JSON.stringify({ "tenant-A:A": note(2, { done: true }), "tenant-B:B": note(1, theirs) });
+    const s = await open();
+    const before = requests.length;
+    s.press("Change number of seats");
+    await s.settle();
+    expect(s.texts().includes(outcome("other-account"))).toBe(!goes);
+    expect(requests.slice(before).some(path => path.includes("/iap/verify"))).toBe(goes);
+  });
+
+  it("a seat in another team's plan is named as that, not as another account", async () => {
+    store.chains = [{ transactionId: "700", productId: MONTHLY, active: false }];
+    server.check = { status: 409, body: { error: "This seat belongs to another team", code: "APPLE_SEAT_NOT_A_PURCHASE" } };
+    const s = await open();
+    s.press("Buy seats");
+    await s.settle();
+    expect(s.texts()).toContain(outcome("given-seat"));
+    expect(store.bought).toEqual([]);
+  });
+
   it.each([
     ["the server cannot be asked", () => { server.offline = () => true; }],
     ["the store history cannot be read", () => { store.unreadable = true; }],
@@ -552,7 +576,7 @@ describe("Buying", () => {
 it("every language has words for every line", () => {
   const lines = ["title", "buy", "change", "tooFew", "fewerNote", "changeNote", "countAgain", "needsUpdate", "notForSale", "loadFailed", "unknown",
     ...["elsewhere", "paid", "buyer", "unlinked", "grace", "unclear"].map(k => `blocked.${k}`),
-    ...["done", "counting", "unconfirmed", "unlinked", "pending", "unknown", "refused", "changed", "not-checked", "check-failed", "other-account"].map(k => `outcome.${k}`)];
+    ...["done", "counting", "unconfirmed", "unlinked", "pending", "unknown", "refused", "changed", "not-checked", "check-failed", "other-account", "given-seat"].map(k => `outcome.${k}`)];
   const all = SUPPORTED_LOCALES.map(locale => { setLocale(locale, { persist: false }); return lines.map(k => t(`teamSeats.${k}` as any)); });
   setLocale("en", { persist: false });
   expect(all).toHaveLength(14);

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState, Alert, Platform, Text, TextInput, View } from "react-native";
+import { AppState, Alert, Platform, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useNavigation, usePathname, useRouter } from "expo-router";
 import { useApprovalPhone } from "./ApprovalPhone";
 import { Button } from "./Button";
 import { ExactText } from "./ExactText";
 import { useTheme } from "../lib/useTheme";
 import { radii } from "../lib/theme";
+import { buttonRow } from "../lib/buttonRow";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { announceCommand } from "../lib/announceCommand";
 import { decisionKey, readDecision, reasonDrafts, useDecision, writeDecision, type DecisionPhase } from "../lib/externalDecisionState";
@@ -176,6 +177,9 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
   const note = answered === "refused" ? externalCopy("refused") : phase.k === "need_reason" ? externalCopy("reasonNeeded")
     : phase.k === "unverified" ? t("approvals.decideFailed") : look ? t(look.say) : onlyNoOf(card) ? t(blockedKey(onlyNoOf(card)!)) : null;
   const onlyNo = !!onlyNoOf(card) || !!look?.onlyNo;
+  // With the text shown while sending: a press must not move the other button.
+  const { fontScale, width } = useWindowDimensions();
+  const { below, labelSize } = buttonRow([externalCopy("approve"), externalCopy("sending"), externalCopy("reject")], true, width, fontScale);
   return (
     <View style={{ gap: 8, marginTop: 8 }}>
       <View accessibilityLiveRegion="polite" style={{ padding: 10, borderRadius: radii.sm, gap: 4 }}>
@@ -206,12 +210,12 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
             />
           ) : null}
           {note ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 12.5, color: colors.errorTone }}>{note}</Text> : null}
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {onlyNo ? null : <Button variant={view.action === "STOP" ? "danger" : "primary"} icon="check" style={{ flex: 1 }} fullWidth
+          <View testID="control-buttons" style={{ flexDirection: below ? "column" : "row", gap: 8 }}>
+            {onlyNo ? null : <Button variant={view.action === "STOP" ? "danger" : "primary"} icon="check" style={below ? undefined : { flex: 1 }} labelSize={labelSize} fullWidth
               disabled={phase.k === "sending"} onPress={() => void submit("APPROVED")}>
               {phase.k === "sending" ? externalCopy("sending") : externalCopy("approve")}
             </Button>}
-            <Button variant="ghost" icon="close" style={{ flex: 1 }} fullWidth
+            <Button variant="ghost" icon="close" style={below ? undefined : { flex: 1 }} labelSize={labelSize} fullWidth
               disabled={phase.k === "sending"} onPress={() => void submit("REJECTED")}>
               {externalCopy("reject")}
             </Button>

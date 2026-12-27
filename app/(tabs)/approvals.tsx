@@ -1,6 +1,6 @@
 import { useTheme } from "../../lib/useTheme";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useAppStore, getAuthSessionSnapshot } from "../../lib/store";
@@ -44,6 +44,7 @@ import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
 import { ArtifactPreview } from "../../components/ArtifactPreview";
 import { ARTIFACT_PREVIEW, DECISION_QUEUE_V2, INBOX_OBSERVATIONS } from "../../lib/decisionQueueConfig";
 import { radii } from "../../lib/theme";
+import { buttonRow, wordSize } from "../../lib/buttonRow";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { smallCurrency } from "../../lib/format";
 import { timeAgo } from "../../lib/timeAgo";
@@ -87,6 +88,9 @@ const EMPTY_KEY: Record<InboxBucket, string> = {
 
 export default function ApprovalsScreen() {
   const { colors } = useTheme();
+  const { fontScale, width } = useWindowDimensions();
+  // Large text: the header and the filters scroll with the list, as on the home screen.
+  const largeText = fontScale >= 1.5;
   const t = useT();
   const router = useRouter();
   const token = useAppStore((s) => s.token);
@@ -427,15 +431,11 @@ export default function ApprovalsScreen() {
     </View>
   );
 
-  return (
-    // Same keyboard handling as the run screen: the answer field of a question card must stay visible.
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      behavior="padding"
-      keyboardVerticalOffset={0}
-    >
-      <MeshBackground />
+  const top = (
+    <>
       <Header
+        expanded={largeText}
+        titleSize={wordSize(t("tab.approvals"), 26, width - 40, fontScale)}
         title={t("tab.approvals")}
         subtitle={
           tab === "needs_approval" && allPending.length > 0 && totalAmount(allPending) > 0
@@ -452,11 +452,24 @@ export default function ApprovalsScreen() {
           count: b === "needs_approval" ? pendingCount : undefined,
         }))}
       />
+    </>
+  );
+
+  return (
+    // Same keyboard handling as the run screen: the answer field of a question card must stay visible.
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      behavior="padding"
+      keyboardVerticalOffset={0}
+    >
+      <MeshBackground />
+      {!largeText && top}
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.text2} />}
       >
+        {largeText && <View style={{ marginHorizontal: -16 }}>{top}</View>}
         {tab === "needs_approval" && <OrderedReviewsNotice key={sessionGeneration} />}
         {INBOX_OBSERVATIONS && tab === "needs_approval" && stuck?.generation === sessionGeneration && (
           <Pressable cssInterop={false} testID="observed-stuck" accessibilityRole="button"
@@ -557,7 +570,7 @@ export default function ApprovalsScreen() {
             </Pressable>
             {historyOpen && (
               <View style={{ gap: 12 }}>
-                <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   {(["APPROVED", "REJECTED"] as const).map((st) => (
                     <Pressable
                       key={st}
@@ -729,6 +742,8 @@ function ApprovalCard({
   const { colors } = useTheme();
   const t = useT();
   const onlyNo = useOnlyNo(approval);
+  const { fontScale, width } = useWindowDimensions();
+  const { below, labelSize } = buttonRow([t("approvals.approve"), t("approvals.deny")], true, width, fontScale);
   const [answerText, setAnswerText] = useState("");
   useKeptText(`inbox-answer:${approval.id}`, answerText, setAnswerText);
   // BRA-539: the card keeps its own clock (flag on, countdown only) so the text moves by itself; the phone clock
@@ -1053,13 +1068,14 @@ function ApprovalCard({
             <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t(approval.artifact?.changed ? "approvals.artifactChanged" : "approvals.artifactCut")}</Text>
           ) : null}
           <SiteQuestionButton card={approval} />
-          <View style={{ flexDirection: "row", gap: 8 }}>
+          <View testID="approval-buttons" style={{ flexDirection: below ? "column" : "row", gap: 8 }}>
             {contentCut(approval) ? null : <Button
               variant="primary"
               onPress={() => onDecide?.("APPROVED")}
               disabled={disabled}
               icon="check"
-              style={{ flex: 1 }}
+              style={below ? undefined : { flex: 1 }}
+              labelSize={labelSize}
               fullWidth
             >
               {t("approvals.approve")}
@@ -1069,7 +1085,8 @@ function ApprovalCard({
               onPress={() => onDecide?.("REJECTED")}
               disabled={disabled}
               icon="close"
-              style={{ flex: 1 }}
+              style={below ? undefined : { flex: 1 }}
+              labelSize={labelSize}
               fullWidth
             >
               {t("approvals.deny")}
