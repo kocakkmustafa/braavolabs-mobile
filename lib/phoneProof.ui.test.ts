@@ -30,6 +30,7 @@ import { readFileSync } from "node:fs";
 import ModelsPerAppScreen from "../app/settings/models-per-app";
 import { phoneInstallation, relayKeyCounted } from "../components/PhoneInstallation";
 import { PhoneProofStep } from "../components/PhoneProofStep";
+import { SealedCompanionCard } from "../components/SealedCompanionCard";
 import { errorMessage, messageForApiStatus, setLocale, SUPPORTED_LOCALES } from "./i18n";
 import { connectPhoneText, PHONE_PROOF_COPY, phoneProofText as say } from "./phoneProofCopy";
 import { ChatEditor, chatLabels } from "./run-chat";
@@ -111,6 +112,24 @@ describe("the step on this phone", () => {
     screen.unmount();
     screen = mountScreen(() => createElement(PhoneProofStep, { quiet: true }));
     expect(screen.all()).toEqual([]);
+  });
+
+  // ONY-15: the companion screen sends the person to this step, so it says the words that stand on its button.
+  it.each([["with the proof of requests", "1"], ["for sealed sessions alone", "0"]])("is named by its own button on the companion screen, %s", async (_, proof) => {
+    vi.stubEnv("EXPO_PUBLIC_PHONE_PROOF", proof);
+    pair();
+    for (const locale of SUPPORTED_LOCALES) {
+      setLocale(locale, { persist: false });
+      screen = mountScreen(() => createElement(PhoneProofStep, { quiet: true }));
+      const [button, ...more] = screen.all().filter(n => n.type === "Pressable").map(n => n.props.accessibilityLabel);
+      expect(more, locale).toEqual([]);
+      expect(button, locale).toBe(say(proof === "1" ? "ask" : "sealedAsk"));
+      screen.unmount();
+      screen = mountScreen(() => createElement(SealedCompanionCard, { view: { step: "noPhone" }, companion: {} as never }));
+      expect(shown(), locale).toContain(button);
+      expect(shown(), locale).not.toContain("{");
+      screen.unmount();
+    }
   });
 
   it("offers the step again when the sealed session says the server does not count this phone", async () => {

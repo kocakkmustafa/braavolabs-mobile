@@ -1097,7 +1097,7 @@ const messages: Record<string, string> = {
   "companion.historyLimited": "Solo attività recenti (fino a 500 eventi). Gli eventi precedenti non sono mostrati qui; controlla il computer locale.",
   "companion.commandUnknown": "Il risultato è sconosciuto. Controlla la sessione locale prima di riprovare.",
   "sealed.title": "Sessione privata: il server la inoltra ma non può leggerla.",
-  "sealed.noPhone": "Questo telefono non è collegato in questo accesso. Nelle Impostazioni, tra i dispositivi attendibili, registralo per le approvazioni e poi esegui il passaggio che gli consente di identificarsi.",
+  "sealed.noPhone": "Questo telefono non è collegato in questo accesso. Nelle Impostazioni, tra i dispositivi attendibili, registralo per le approvazioni e poi tocca lì “{step}”.",
   "sealed.reconnect": "Il server non considera più questo telefono. Potrebbe essere stato rimosso o disconnesso. Collegalo di nuovo nelle Impostazioni.",
   "sealed.oldServer": "Questo server è troppo vecchio per le sessioni private su un telefono. Nulla è stato firmato o inviato.",
   "sealed.ask": "Questo computer è nuovo per questo telefono. Confronta le lettere con quelle sul computer. Se sono diverse, non continuare.",

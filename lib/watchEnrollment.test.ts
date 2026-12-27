@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { isRelayInput, relayKid } from "./relaySigner";
 import { SUPPORTED_LOCALES } from "./localeRegistry";
+import { SESSION_REPLY_COPY } from "./sessionReplyCopy";
 import { WATCH_COPY_FOR_TESTS } from "./watchCopy";
 import { enrollmentInput, enrollmentPrefix, enrollmentTailSource, isEnrollmentInput, parseEnrolled, parseWatchKey, possessionInput, WATCH_VALID_SEC } from "./watchEnrollment";
 
@@ -84,4 +85,13 @@ it("has its own words in every language", () => {
     expect(labels[locale][0]).toContain(copy.connect);
     if (locale !== "en") for (const [k, v] of Object.entries(copy)) expect(v, `${locale}:${k}`).not.toBe(WATCH_COPY_FOR_TESTS.en[k as "sign"]);
   }
+});
+
+// The first strong letter decides from which end a line is laid out, so a Latin word in front needs U+200F before it.
+it("starts every Arabic Watch sentence from the right", () => {
+  const texts: string[] = [...JSON.parse(read("watch-status/labels.json")).ar, ...Object.values(WATCH_COPY_FOR_TESTS.ar), ...Object.values(SESSION_REPLY_COPY.ar)];
+  const wrong = texts.filter(text => !/^[^\p{L}\u200e\u200f]*(?:\u200f|\p{Script=Arabic})/u.test(text));
+  expect(wrong).toEqual([]);
+  // Written as an escape, so that a reader of the file sees the mark.
+  expect(read("watch-status/labels.json")).not.toContain("\u200f");
 });

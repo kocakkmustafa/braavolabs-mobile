@@ -1097,7 +1097,7 @@ const messages: Record<string, string> = {
   "companion.historyLimited": "仅显示最近活动（最多 500 个事件）。更早的事件不会显示在此处，请检查本地计算机。",
   "companion.commandUnknown": "结果未知。重试前请检查本地会话。",
   "sealed.title": "私密会话：服务器只负责转发，无法读取。",
-  "sealed.noPhone": "此手机在当前登录中尚未连接。请在设置的受信任设备中将其注册为审批设备，然后完成让它证明自己的步骤。",
+  "sealed.noPhone": "此手机在当前登录中尚未连接。请在设置的受信任设备中将其注册为审批设备，然后在那里点按“{step}”。",
   "sealed.reconnect": "服务器不再认可此手机。它可能已被移除或退出登录。请在设置中重新连接。",
   "sealed.oldServer": "此服务器版本过旧，不支持手机上的私密会话。未签名也未发送任何内容。",
   "sealed.ask": "此手机首次遇到这台计算机。请将这些字符与计算机上的字符进行比较。如果不同，请勿继续。",
