@@ -21,9 +21,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../../lib/store";
 import { useKeptText } from "../../lib/useKeptText";
 import { api, ApiError, OfflineBlockedError, SessionChangedError, type AuthSessionSnapshot } from "../../lib/api";
-import { replyPrice, chatUsageLine, chatErrorText, toAssistantMessage, type ChatMessage } from "../../lib/chat";
+import { replyPrice, chatUsageLine, chatErrorText, toAssistantMessage, toStoppedMessage, type ChatMessage } from "../../lib/chat";
 import { connectPhoneText } from "../../lib/phoneProofCopy";
 import { knownRefusal } from "../../lib/refusal";
+import { refusalText } from "../../lib/refusalCopy";
 import { chatMotion } from "../../lib/brandMotion";
 import {
   chatConversationsEnabled, conversationTotalKey, parseConversationClosed, parseConversationId, parseConversationUsage,
@@ -331,13 +332,17 @@ export default function ChatScreen() {
             : choice && e instanceof ApiError && e.status >= 500 ? `${t("chat.modelSelectedFailed")}\n${uncertainAsk(e)}`
             : uncertainAsk(e) ?? plainText();
         const response: ChatMessage = { id: `e${at}`, role: "error", text: text2, at };
-        setMessages([...useAppStore.getState().chatMessages, response]);
+        // What an earlier model had answered before a Stop is handed over, marked, above the reason.
+        const stopped = toStoppedMessage(e, at);
+        if (stopped && conversationId) convMessages.current.messages.add(stopped.id);
+        setMessages([...useAppStore.getState().chatMessages, ...(stopped ? [stopped] : []), response]);
         if (mounted.current) {
           // A reached limit is no fault: its own sentence stands alone, without the mark of an error above it.
           setMotionResult(limitStop ? null : response);
           // The server closed the conversation (unused for days): the question comes back. Normally no model was asked yet.
+          // A question that got a paid answer does not stand ready to be paid again.
           if (choice || companyId || (conversationId && e instanceof ApiError && e.status === 409)) {
-            setDraft(current => current.trim() ? current : prompt);
+            if (!stopped) setDraft(current => current.trim() ? current : prompt);
             if (choice && !companyGone && !conversationLost && e instanceof ApiError && e.status === 404) updateModels(state => ({ ...state, status: "unsupported" }));
             lostCompany = companyGone ? "gone" : unbound ? "unsupported" : null;
             rediscover = choice !== null && e instanceof ApiError && e.status === 400;
@@ -514,6 +519,11 @@ export default function ChatScreen() {
                 </View>
               ) : m.role === "assistant" ? (
                 <View key={m.id} style={{ gap: 6 }}>
+                  {m.stopped ? (
+                    <Text style={{ fontFamily: "Inter_400Regular", fontSize: 13.5, color: colors.warning, lineHeight: 20 }}>
+                      {`${refusalText("stoppedAnswer")}\n${refusalText("stoppedAnswerNote")}`}
+                    </Text>
+                  ) : null}
                   <Text
                     style={{
                       fontFamily: "Inter_400Regular",
@@ -532,7 +542,7 @@ export default function ChatScreen() {
                   {/* Apple 1.2 / Play AI-GC: a VISIBLE reporting affordance per
                       answer, using the same component + reason enum as run
                       output — a long-press-only path is not discoverable. */}
-                  <SpeakButton text={m.text} handsFree={!busy && !draft && aiConsentAt && m === messages[messages.length - 1]
+                  <SpeakButton text={m.stopped ? `${refusalText("stoppedAnswer")}\n${refusalText("stoppedAnswerNote")}\n${m.text}` : m.text}handsFree={!busy && !draft && aiConsentAt && m === messages[messages.length - 1]
                     ? { generation: sessionGeneration, onDraft: value => {
                         if (!inFlight.current && getAuthSessionSnapshot().generation === sessionGeneration) {
                           setDraft(current => current || value);
