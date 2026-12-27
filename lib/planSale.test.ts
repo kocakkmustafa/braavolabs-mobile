@@ -52,7 +52,7 @@ describe("before the store sheet of the iPhone opens", () => {
     expect(error).toMatchObject({ sale: { kind: "paid", ...sale } });
   });
 
-  it.each(["active", "trialing", "past_due", "incomplete"])("does not sell beside a web subscription our records do not count (%s)", async status => {
+  it.each(["active", "trialing", "past_due", "incomplete", "unpaid", "paused"])("does not sell beside a web subscription our records do not count (%s)", async status => {
     server.billingSubscription.mockResolvedValue({ ...free, subscription: { id: "sub", status, currentPeriodEnd: FUTURE, cancelAtPeriodEnd: false } });
     expect(await buy()).toMatchObject({ sale: { kind: "paid", place: "web" } });
     expect(store.requestPurchase).not.toHaveBeenCalled();
@@ -61,6 +61,8 @@ describe("before the store sheet of the iPhone opens", () => {
   it.each([
     ["a plan from before the records", {}, { plan: "INDIVIDUAL" }, { kind: "paid", tier: "INDIVIDUAL", place: "unknown" }],
     ["an old plan support has to place", { hasManualReview: true }, {}, { kind: "support" }],
+    ["a payment this store still tries to collect", { paymentRetry: "apple" }, {}, { kind: "paid", tier: null, place: "store", grace: true }],
+    ["a payment another store still tries to collect", { paymentRetry: "google" }, {}, { kind: "paid", place: "other-store", grace: true }],
     ["a paid plan the server cannot name", { unrecordedPlan: true }, {}, { kind: "support" }],
   ])("does not sell beside %s", async (_what, entitlement, subscription, sale) => {
     server.getIapEntitlement.mockResolvedValue({ ...none, ...entitlement });
@@ -69,7 +71,7 @@ describe("before the store sheet of the iPhone opens", () => {
     expect(store.requestPurchase).not.toHaveBeenCalled();
   });
 
-  it.each(["canceled", "incomplete_expired", "unpaid"])("sells again when the plan has ended (%s)", async status => {
+  it.each(["canceled", "incomplete_expired"])("sells again when the plan has ended (%s)", async status => {
     server.billingSubscription.mockResolvedValue({ ...free, subscription: { id: "sub", status, currentPeriodEnd: "2000-01-01T00:00:00.000Z", cancelAtPeriodEnd: false } });
     expect(await buy()).toMatchObject({ code: "user-cancelled" });
     expect(store.requestPurchase).toHaveBeenCalledOnce();
@@ -83,6 +85,7 @@ describe("before the store sheet of the iPhone opens", () => {
     ["an unknown plan", () => server.getIapEntitlement.mockResolvedValue({ effectiveTier: "GOLD" })],
     ["no answer about the web subscription", () => server.billingSubscription.mockRejectedValue(new Error("offline"))],
     ["an unreadable web subscription", () => server.billingSubscription.mockResolvedValue({})],
+    ["a web subscription Stripe says nothing about", () => server.billingSubscription.mockResolvedValue({ ...free, subscriptionUnread: true })],
     ["no answer of the store", () => store.getAvailablePurchases.mockRejectedValue(new Error("store"))],
     ["an earlier purchase that cannot be checked", () => {
       store.getAvailablePurchases.mockResolvedValue([chain("2", "1", 2)]);
@@ -97,6 +100,52 @@ describe("before the store sheet of the iPhone opens", () => {
     server.billingSubscription.mockResolvedValue(free);
     await buy();
     expect(store.requestPurchase).toHaveBeenCalledOnce();
+  });
+
+  it("sells again when the plan that waited for support is over", async () => {
+    server.getIapEntitlement.mockResolvedValue({ ...none, hasManualReview: true, manualReviewEnded: true });
+    expect(await buy()).toMatchObject({ code: "user-cancelled" });
+  });
+
+  it.each([
+    ["an active one goes to support", 404, null, { sale: { kind: "support" } }],
+    ["one the store calls over stands in nobody's way", 404, 1, { code: "user-cancelled" }],
+    ["a mismatch of an ended one as well", 400, 1, { code: "user-cancelled" }],
+    ["an ended one of another workspace is still refused", 409, 1, { sale: { kind: "other-account" } }],
+    ["an ended one without an answer is still unread", 503, 1, { sale: { kind: "unread" } }],
+  ])("an earlier purchase the server refuses: %s", async (_what, status, expirationDateIOS, outcome) => {
+    store.getAvailablePurchases.mockResolvedValue([chain("2", "1", 2, { expirationDateIOS })]);
+    server.verifyIap.mockRejectedValue(Object.assign(new Error("x"), { status }));
+    expect(await buy()).toMatchObject(outcome);
+  });
+
+  it("does not sell beside a running purchase that waits for support, whatever the records say", async () => {
+    store.getAvailablePurchases.mockResolvedValue([chain("2", "1", 2)]);
+    server.verifyIap.mockResolvedValue({ outcome: "manual_review", receiptTier: null, effectiveTier: null, providerStatus: "active", expiresAt: FUTURE, reviewCaseId: "case_1" });
+    expect(await buy()).toMatchObject({ sale: { kind: "support" } });
+    expect(store.requestPurchase).not.toHaveBeenCalled();
+  });
+
+  it("a change of account during the check ends the purchase without an answer about the plan", async () => {
+    const left = new Error("left");
+    let here = true;
+    store.getAvailablePurchases.mockResolvedValue([chain("2", "1", 2)]);
+    server.verifyIap.mockImplementation(async () => { here = false; throw new Error("session changed"); });
+    await expect(iap.purchasePackage("token", "ios", PKG, () => { if (!here) throw left; })).rejects.toBe(left);
+    expect(store.requestPurchase).not.toHaveBeenCalled();
+  });
+
+  it("a hanging acknowledgement does not lock the store for good", async () => {
+    vi.useFakeTimers();
+    try {
+      store.getAvailablePurchases.mockResolvedValue([chain("2", "1", 2)]);
+      server.verifyIap.mockResolvedValue(granted);
+      store.finishTransaction.mockReturnValue(new Promise(() => undefined));
+      const bought = buy();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await bought;
+      expect(() => iap.acquireIapOperation("restore")).not.toThrow();
+    } finally { vi.useRealTimers(); }
   });
 
   it("does not sell in a second workspace what the store would add to the first one", async () => {

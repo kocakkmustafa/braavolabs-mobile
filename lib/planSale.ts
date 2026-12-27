@@ -25,8 +25,8 @@ export class PlanNotForSaleError extends Error {
 }
 
 const OWN_STORE = { ios: "apple", android: "google" } as const;
-/** Web subscriptions that take money now or still can. */
-const WEB_RUNNING = ["active", "trialing", "past_due", "incomplete"];
+/** Web subscriptions that take money now or still can: an unpaid or paused one goes on once it is paid or resumed. */
+const WEB_RUNNING = ["active", "trialing", "past_due", "incomplete", "unpaid", "paused"];
 const paidTier = (value: unknown): CanonicalPaidPlan | null => value === "INDIVIDUAL" || value === "TEAM" ? value : null;
 const record = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== "object") throw new Error("Unreadable plan");
@@ -49,15 +49,20 @@ export async function readPlanSale(token: string, platform: "ios" | "android"): 
           : provider === "apple" || provider === "google" ? "other-store" : "unknown",
       };
     }
-    if (typeof web!.plan !== "string" || web!.subscription === undefined) throw new Error("Unreadable plan");
+    if (typeof web!.plan !== "string" || web!.subscription === undefined || web!.subscriptionUnread === true) throw new Error("Unreadable plan");
     const status = web!.subscription === null ? null : record(web!.subscription).status;
     if (status !== null && typeof status !== "string") throw new Error("Unreadable plan");
     const old = paidTier(web!.plan);
     if (status !== null && WEB_RUNNING.includes(status)) {
-      return { kind: "paid", tier: old, place: "web", grace: status === "past_due", endsAt: null };
+      return { kind: "paid", tier: old, place: "web", grace: status === "past_due" || status === "unpaid", endsAt: null };
     }
     if (old) return { kind: "paid", tier: old, place: "unknown", grace: false, endsAt: null };
-    return ours!.hasManualReview === true || ours!.unrecordedPlan === true ? { kind: "support" } : { kind: "open" };
+    // A store still tries to collect the last payment, maybe from a colleague: with the money that plan is back.
+    const retry = ours!.paymentRetry;
+    if (retry === "apple" || retry === "google") {
+      return { kind: "paid", tier: null, place: retry === OWN_STORE[platform] ? "store" : "other-store", grace: true, endsAt: null };
+    }
+    return (ours!.hasManualReview === true && ours!.manualReviewEnded !== true) || ours!.unrecordedPlan === true ? { kind: "support" } : { kind: "open" };
   } catch {
     return { kind: "unread" };
   }

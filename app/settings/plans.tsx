@@ -394,6 +394,7 @@ export default function PlansScreen() {
     } catch (err) {
       if (err === detachedIntent) return;
       if (err instanceof PlanNotForSaleError) {
+        if (!isAuthSessionCurrent(session)) return;
         saleRead.current++;
         refused.current = true;
         setSale({ owner: session.generation, value: err.sale });

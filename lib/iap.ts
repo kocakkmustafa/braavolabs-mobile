@@ -133,6 +133,7 @@ type IapOperation = "purchase" | "restore" | AbortController;
 let activeIapOperation: IapOperation | null = null;
 const PURCHASE_EVENT_TIMEOUT_MS = 120_000;
 const IOS_RESTORE_READ_TIMEOUT_MS = 30_000;
+const FINISH_TIMEOUT_MS = 10_000;
 const purchaseRestartRequired = new Set<string>();
 
 type IapModule = typeof import("expo-iap");
@@ -545,12 +546,12 @@ export function legacyRestorePlanForProduct(
 async function settleEarlierPurchases(iap: IapModule, authToken: string, platform: "ios" | "android", checkDispatch?: () => void): Promise<void> {
   const newest = new Map<string, Purchase>();
   try {
-    const purchases = await (platform === "ios" ? readIosPurchases(iap, false) : iap.getAvailablePurchases());
+    const purchases = await (platform === "ios" ? readIosPurchases(iap, false) : within(iap.getAvailablePurchases(), IOS_RESTORE_READ_TIMEOUT_MS));
     for (const purchase of purchases) {
       const { productId } = purchase;
       if (productId !== "com.braavolabs.team.yearly" && legacyRestorePlanForProduct(productId) === null) continue;
       const { ownershipTypeIOS, originalTransactionIdentifierIOS } = purchase as { ownershipTypeIOS?: string | null; originalTransactionIdentifierIOS?: string | null };
-      if (ownershipTypeIOS && ownershipTypeIOS.toLowerCase() !== "purchased") continue;
+      if (ownershipTypeIOS && /family|shared/i.test(ownershipTypeIOS)) continue;
       const receipt = receiptForVerify(purchase, platform);
       if (!receipt) throw new Error("Unreadable store history");
       const chain = (platform === "ios" ? originalTransactionIdentifierIOS : null) ?? receipt;
@@ -568,12 +569,20 @@ async function settleEarlierPurchases(iap: IapModule, authToken: string, platfor
         provider: platform === "ios" ? "apple" : "google", receipt: receiptForVerify(purchase, platform)!, productId: purchase.productId,
       });
     } catch (error) {
+      // Signed in as somebody else meanwhile: that is no answer about this workspace.
+      checkDispatch?.();
       const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
-      throw new PlanNotForSaleError({ kind: status === 409 ? "other-account" : "unread" });
+      if (status === 409) throw new PlanNotForSaleError({ kind: "other-account" });
+      if (isRetryableRestoreError(error)) throw new PlanNotForSaleError({ kind: "unread" });
+      // A refusal that stays: what the store itself calls over stands in nobody's way, the rest is for support.
+      const { expirationDateIOS } = purchase as { expirationDateIOS?: number | null };
+      if (typeof expirationDateIOS === "number" && expirationDateIOS > 0 && expirationDateIOS < Date.now()) continue;
+      throw new PlanNotForSaleError({ kind: "support" });
     }
     if (!isIapVerifyResponse(known)) throw new PlanNotForSaleError({ kind: "unread" });
+    if (known.outcome === "manual_review") throw new PlanNotForSaleError({ kind: "support" });
     if (known.outcome === "granted") {
-      try { await iap.finishTransaction({ purchase, isConsumable: false }); } catch { console.warn("[iap] earlier_transaction_acknowledgement_failed"); }
+      try { await within(iap.finishTransaction({ purchase, isConsumable: false }), FINISH_TIMEOUT_MS); } catch { console.warn("[iap] earlier_transaction_acknowledgement_failed"); }
     }
   }
 }
@@ -788,12 +797,19 @@ async function recheckActiveChains(currentToken: () => string | null, signal: Ab
 // enumeration cannot be cancelled. Keep late results out of both the restore
 // loop and the foreground purchase listener that may own the next operation.
 async function readIosPurchases(iap: IapModule, activeOnly = true): Promise<Purchase[]> {
+  return within(
+    iap.getAvailablePurchases({ alsoPublishToEventListenerIOS: false, ...(activeOnly ? {} : { onlyIncludeActiveItemsIOS: false }) }),
+    IOS_RESTORE_READ_TIMEOUT_MS,
+  );
+}
+
+async function within<T>(answer: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      iap.getAvailablePurchases({ alsoPublishToEventListenerIOS: false, ...(activeOnly ? {} : { onlyIncludeActiveItemsIOS: false }) }),
+      answer,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Restore read timed out")), IOS_RESTORE_READ_TIMEOUT_MS);
+        timer = setTimeout(() => reject(new Error("The store did not answer in time")), ms);
       }),
     ]);
   } finally {

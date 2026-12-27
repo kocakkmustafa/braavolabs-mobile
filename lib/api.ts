@@ -74,6 +74,10 @@ export interface IapEntitlementResponse {
   hasManualReview?: boolean;
   /** Pays for a plan this answer cannot name; absent on older servers. */
   unrecordedPlan?: boolean;
+  /** The store that still tries to collect a failed payment. */
+  paymentRetry?: "apple" | "google";
+  /** Every open review is about a plan that is over. */
+  manualReviewEnded?: boolean;
 }
 
 const CANONICAL_PAID_PLAN_SET: ReadonlySet<string> = new Set(CANONICAL_PAID_PLANS);
@@ -1800,6 +1804,8 @@ export const api = {
     apiFetch<{
       plan: string;
       stripeCustomerId: string | null;
+      /** There is a subscription, but Stripe did not answer about it. */
+      subscriptionUnread?: boolean;
       subscription: {
         id: string;
         status: string;

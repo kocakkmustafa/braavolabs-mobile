@@ -76,7 +76,7 @@ async function screen(options: { pendingConnection?: Promise<string>; retryable?
     exports: {} as Record<string, () => Element>,
     element: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     useTheme: () => ({ colors: new Proxy({}, { get: () => "#000" }) }),
-    useT: () => (key: string, args?: Record<string, unknown>) => args?.tier ? `${key}:${args.tier}` : key,
+    useT: () => (key: string, args?: Record<string, unknown>) => args?.tier ?? args?.date ? `${key}:${args?.tier ?? args?.date}` : key,
     Platform: { OS: os }, radii: {}, plansEmptyState, STORE_SUBSCRIPTIONS_URL: "https://apps.apple.com/account/subscriptions",
     seatsOffered: () => options.seats === true,
     canRetryIapConnection: () => options.retryable === true,
@@ -378,6 +378,19 @@ describe("Plans operation and feedback ownership", () => {
     await pendingB;
     expect(text(form.controls().tree)).toContain("plans.restoredRetryRequired");
     expect(text(form.controls().tree)).not.toContain("plans.restoredOk");
+  });
+
+  it("a refusal for the account before does not take the answer from the new one", async () => {
+    const form = await screen();
+    const old = deferred<any>();
+    form.purchasePackage.mockReturnValueOnce(old.promise);
+    const pending = form.controls().purchase();
+    signIn("B");
+    form.render();
+    await settle();
+    old.reject(new PlanNotForSaleError({ kind: "unread" }));
+    await pending;
+    expect(() => form.controls()).not.toThrow(); // still offers the plan to B
   });
 
   it("hides old feedback on the first new-owner render before passive effects", async () => {
