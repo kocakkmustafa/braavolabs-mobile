@@ -25,12 +25,18 @@ const SENTENCES: Readonly<Record<string, Sentence>> = {
   MONTH_LIMIT_REACHED: { key: "monthLimit" },
   RUN_BUDGET_NO_ROOM: { key: "monthLimit" },
   JOB_BUDGET_EXHAUSTED: { key: "budgetUsed", detail: true },
-  // Also said after an action that ran and was paid: only the server's text tells.
+  // An older server also says it after an action that ran and was paid: only its text tells.
   RUN_BUDGET_EXHAUSTED: { key: "budgetUsed", detail: true },
   ACTION_OVER_BUDGET: { key: "budgetUsed", detail: true },
   RUN_COST_SHARE: { key: "costShare", money: ["costUsd", "budgetUsd"], count: ["percent"] },
   CONNECTOR_CAP_REACHED: { key: "connectorCap", detail: true },
   BUDGET_INVALID: { key: "budgetInvalid", detail: true },
+  CONNECTOR_CAP_GONE: { key: "connectorGone" },
+  // The work ran, or a part of it: never "start again".
+  JOB_BUDGET_OVER_AFTER_WORK: { key: "afterWork", detail: true },
+  RUN_BUDGET_EXHAUSTED_AFTER_ACTION: { key: "afterAction", detail: true },
+  STOPPED_AFTER_WORK: { key: "stoppedAfterWork", detail: true },
+  HANDOFF_INCOMPLETE: { key: "handoff", detail: true },
   SPEND_BUDGET_UNREADABLE: { key: "unreadable" },
   RUN_BUDGET_UNREADABLE: { key: "unreadable" },
   STOP_UNREADABLE: { key: "unreadable" },
@@ -38,8 +44,9 @@ const SENTENCES: Readonly<Record<string, Sentence>> = {
   OWN_KEY_NEEDED: { key: "key" },
   MEMBER_KEY_NEEDED: { key: "memberKey" },
   SPEND_PRICE_UNKNOWN: { key: "price" },
-  // Also said when the rules could not be read.
+  // An older server also says it when the rules could not be read.
   TEAM_MODEL_DENIED: { key: "team", detail: true },
+  TEAM_RULES_UNREADABLE: { key: "teamUnread" },
   SPEND_COMPANY_NEEDED: { key: "company" },
   SPEND_COMPANY_INACTIVE: { key: "company" },
   SPEND_COST_WAITING: { key: "costWaiting" },
@@ -65,6 +72,15 @@ const SENTENCES: Readonly<Record<string, Sentence>> = {
   RUN_LOOP_LIMIT: { key: "loopLimitReached" },
 };
 
+/** Sentences that say of themselves that money may have been spent. */
+const SAYS_COST: ReadonlySet<RefusalCopyKey> = new Set<RefusalCopyKey>(["budgetUsed", "jobLimit", "unreadable", "afterWork", "afterAction", "stoppedAfterWork", "outcomeUnknown", "costShare", "loopLimitReached"]);
+
+const join = (first: string, then: string): string => `${first}${first.endsWith("。") ? "" : " "}${then}`;
+/** Something was sent or paid before this refusal: said behind any sentence that does not say it itself. */
+const withCost = (said: string, params: ErrorReason["params"]): string => params.mayHaveCost ? join(said, say("paidBefore")) : said;
+/** Above a text of the server that has no sentence here. */
+const generalWords = (reason: ErrorReason | null): string => reason?.params.mayHaveCost ? join(say("paidBefore"), say("general")) : say("general");
+
 /** A job stops at its money, or at its time, steps, tokens or retries: only the first is "raise the budget". */
 const sentenceOf = ({ code, params }: ErrorReason): Sentence | undefined =>
   code === "JOB_BUDGET_EXHAUSTED" && params.limit !== "usd" ? { key: "jobLimit", detail: true } : Object.hasOwn(SENTENCES, code) ? SENTENCES[code] : undefined;
@@ -73,13 +89,13 @@ const SCOPES = ["tenant", "company", "project", "agent", "run", "job"] as const;
 /** The sentence and whose limit it is, when the server says that. */
 function withScope(said: string, params: ErrorReason["params"]): string {
   const scope = SCOPES.find(s => s === params.scope);
-  return scope ? `${said}${said.endsWith("。") ? "" : " "}${say(`limitOf.${scope}`)}` : said;
+  return scope ? join(said, say(`limitOf.${scope}`)) : said;
 }
 
 /** The sentence of a code in the language of the app; null when there is none or a value it needs is missing. */
 export function refusalSentence(reason: ErrorReason, ofRun = false): string | null {
   if (reason.code === "cost-limit-not-enforced") return runCostCopy("limitLost");
-  if (reason.code === "SPEND_STOPPED") return withScope(say(ofRun ? "limitReached" : "stepLimitReached"), reason.params);
+  if (reason.code === "SPEND_STOPPED") return withCost(withScope(say(ofRun ? "limitReached" : "stepLimitReached"), reason.params), reason.params);
   const sentence = sentenceOf(reason);
   if (!sentence) return null;
   const { key, money = [], count = [], name = [] } = sentence;
@@ -89,15 +105,28 @@ export function refusalSentence(reason: ErrorReason, ofRun = false): string | nu
     if (name.includes(field) ? typeof value !== "string" || !value : typeof value !== "number" || !Number.isFinite(value)) return null;
     values[field] = typeof value === "string" ? value : money.includes(field) ? exactCurrency(value!) : plainNumber(value!);
   }
-  const said = say(key, values);
-  return reason.code === "MONTH_LIMIT_REACHED" ? withScope(said, reason.params) : said;
+  const plain = say(key, values);
+  const said = reason.code === "MONTH_LIMIT_REACHED" ? withScope(plain, reason.params) : plain;
+  return SAYS_COST.has(key) ? said : withCost(said, reason.params);
 }
 
 /** A stored refusal text. Without a reason, or with one this version does not know: a general sentence and the text itself. */
 function saidText(text: string, value: unknown, ofRun = false): Said {
   const reason = readReason(value);
   const sentence = reason && refusalSentence(reason, ofRun);
-  return sentence ? { said: sentence, detail: sentenceOf(reason)?.detail ? text : null } : { said: say("general"), detail: text };
+  return sentence ? { said: sentence, detail: sentenceOf(reason)?.detail ? text : null } : { said: generalWords(reason), detail: text };
+}
+
+/**
+ * An approval that was recorded while the takeover behind it did not complete: that first, then the reason when the server knows one.
+ * null: an older server, which sends no reason.
+ */
+export function saidHandoff(text: string | undefined, value: unknown): string | null {
+  const reason = readReason(value);
+  if (!reason) return null;
+  const why = refusalSentence(reason);
+  if (reason.code === "HANDOFF_INCOMPLETE") return withServerText(why ?? say("handoff"), text);
+  return why ? withServerText(`${say("handoff")}\n\n${why}`, sentenceOf(reason)?.detail ? text : null) : withServerText(withCost(say("handoff"), reason.params), text);
 }
 
 /** Why a run ended. */
@@ -136,7 +165,7 @@ function refusalOf(error: unknown): Said | null {
   if (sentence) return { said: sentence, detail: sentenceOf(reason)?.detail ? text : null };
   if (code === "SEAT_REQUIRED") return { said: say("seat"), detail: null };
   // A newer code comes with the server's text.
-  return given && text ? { said: say("refused"), detail: text } : null;
+  return given && text ? { said: withCost(say("refused"), given.params), detail: text } : null;
 }
 
 /** The same as one text. */

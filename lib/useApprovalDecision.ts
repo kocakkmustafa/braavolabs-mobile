@@ -17,7 +17,8 @@ export interface DecisionFeedback {
   onSettled?: (id: string, expired: boolean) => void;
   onCommit?: (id: string) => void;
   onSuccess?: (decision: ApprovalDecision) => void;
-  onBlocked: (reason?: string) => void;
+  /** `why`: the server's reason (`errorReason`), for `saidHandoff`. */
+  onBlocked: (reason?: string, why?: unknown) => void;
   onError: (error: unknown, id: string) => void;
 }
 
@@ -52,7 +53,7 @@ export function useApprovalDecision<Session>(options: Options<Session>) {
       }
       if (!eligible()) return;
       callbacks.onCommit?.(id);
-      if (outcome.claimFailed) callbacks.onBlocked(outcome.error);
+      if (outcome.claimFailed) callbacks.onBlocked(outcome.error, outcome.errorReason);
       else callbacks.onSuccess?.(decision);
     } catch (error) {
       // #635 may reject the pending row before the hourly sweep updates lists.

@@ -6,6 +6,8 @@ export interface ApprovalDecisionOutcome {
   decision: ApprovalDecision;
   claimFailed?: boolean;
   error?: string;
+  /** Why the takeover did not complete: a code and its values (lib/refusal.ts). An older server sends none. */
+  errorReason?: unknown;
 }
 
 export function parseApprovalDecision(value: unknown, expected: ApprovalDecision): ApprovalDecisionOutcome {
@@ -23,5 +25,6 @@ export function parseApprovalDecision(value: unknown, expected: ApprovalDecision
     decision: expected,
     ...(result.claimFailed === undefined ? {} : { claimFailed: result.claimFailed as boolean }),
     ...(typeof result.error === "string" && result.error.trim() ? { error: result.error.trim() } : {}),
+    ...(result.claimFailed === true && result.errorReason ? { errorReason: result.errorReason } : {}),
   };
 }
