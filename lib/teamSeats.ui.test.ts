@@ -449,6 +449,16 @@ describe("Buying", () => {
     expect(store.bought).toEqual([]);
   });
 
+  it("a seat in another team's plan is named as that, not as another account", async () => {
+    store.chains = [{ transactionId: "700", productId: MONTHLY, active: false }];
+    server.check = { status: 409, body: { error: "This seat belongs to another team", code: "APPLE_SEAT_NOT_A_PURCHASE" } };
+    const s = await open();
+    s.press("Buy seats");
+    await s.settle();
+    expect(s.texts()).toContain(outcome("given-seat"));
+    expect(store.bought).toEqual([]);
+  });
+
   it.each([
     ["the server cannot be asked", () => { server.offline = () => true; }],
     ["the store history cannot be read", () => { store.unreadable = true; }],
@@ -552,7 +562,7 @@ describe("Buying", () => {
 it("every language has words for every line", () => {
   const lines = ["title", "buy", "change", "tooFew", "fewerNote", "changeNote", "countAgain", "needsUpdate", "notForSale", "loadFailed", "unknown",
     ...["elsewhere", "paid", "buyer", "unlinked", "grace", "unclear"].map(k => `blocked.${k}`),
-    ...["done", "counting", "unconfirmed", "unlinked", "pending", "unknown", "refused", "changed", "not-checked", "check-failed", "other-account"].map(k => `outcome.${k}`)];
+    ...["done", "counting", "unconfirmed", "unlinked", "pending", "unknown", "refused", "changed", "not-checked", "check-failed", "other-account", "given-seat"].map(k => `outcome.${k}`)];
   const all = SUPPORTED_LOCALES.map(locale => { setLocale(locale, { persist: false }); return lines.map(k => t(`teamSeats.${k}` as any)); });
   setLocale("en", { persist: false });
   expect(all).toHaveLength(14);

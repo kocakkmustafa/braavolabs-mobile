@@ -119,7 +119,7 @@ export function SeatsCard({ otherOperation, onBusy, isCurrentVisit }: {
     let result: SeatOutcome;
     try {
       ({ outcome: result } = await purchaseTeamSeats({
-        token: session.token, userId: session.userId, kind: choice, productId: offer.productId, seats: wanted,
+        token: session.token, userId: session.userId, tenantId: session.tenantId, kind: choice, productId: offer.productId, seats: wanted,
         checkDispatch: () => { if (!mounted.current || !isCurrentVisit() || !isAuthSessionCurrent(session)) throw gone; },
       }));
     } catch {

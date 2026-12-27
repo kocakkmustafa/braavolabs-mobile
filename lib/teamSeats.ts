@@ -7,6 +7,7 @@
  */
 import { api, ApiError } from "./api";
 import { acquireIapOperation, isIapVerifyResponse, legacyRestorePlanForProduct, releaseIapOperation } from "./iap";
+import { begunByOther } from "./openPurchases";
 import { buySeats, finishSeatSale, readStoreChains, type StoreChain } from "./teamSeatsNative";
 
 export const TEAM_SEAT_PRODUCTS = ["com.braavolabs.team.monthly", "com.braavolabs.team.yearly"] as const;
@@ -105,7 +106,7 @@ export type SeatOutcome =
   | "done" | "counting"                       // bought and confirmed by the server; "counting" = the new number is not there yet
   | "unconfirmed" | "unlinked"                // the store took the purchase, the server has not confirmed it / refused to link it
   | "pending" | "unknown"                     // waits for approval / nobody can say
-  | "cancelled" | "refused" | "changed" | "not-checked" | "check-failed" | "other-account"; // nothing was bought
+  | "cancelled" | "refused" | "changed" | "not-checked" | "check-failed" | "other-account" | "given-seat"; // nothing was bought
 
 /** After these the store may hold a purchase of ours: buying again waits until the person had the seats counted anew. */
 export const HOLD: readonly SeatOutcome[] = ["counting", "unconfirmed", "unlinked", "pending", "unknown"];
@@ -118,8 +119,8 @@ const failedChecks = new Set<string>();
  * Trying later helps when nobody answered or the server had a bad moment (also an answer nobody can read: status 500).
  * It does not when the server refused this purchase, or fails on the same one again: then only support can help.
  */
-function checkFailure(status: number, chainKey: string): SeatOutcome {
-  if (status === 409) return "other-account";
+function checkFailure(status: number, chainKey: string, code?: string): SeatOutcome {
+  if (status === 409) return code === "APPLE_SEAT_NOT_A_PURCHASE" ? "given-seat" : "other-account";
   if (status < 400 || [401, 408, 425, 429].includes(status)) return "not-checked";
   const again = failedChecks.has(chainKey);
   failedChecks.add(chainKey);
@@ -129,6 +130,7 @@ function checkFailure(status: number, chainKey: string): SeatOutcome {
 export interface SeatPurchase {
   token: string;
   userId: string;
+  tenantId: string | null;
   /** What the person saw on the screen: a first purchase or a change. */
   kind: "buy" | "change";
   productId: string;
@@ -138,7 +140,7 @@ export interface SeatPurchase {
 }
 
 export async function purchaseTeamSeats(input: SeatPurchase): Promise<{ outcome: SeatOutcome; view: SeatView | null }> {
-  const { token, userId, kind, productId, seats, checkDispatch } = input;
+  const { token, userId, tenantId, kind, productId, seats, checkDispatch } = input;
   const nothing = (outcome: SeatOutcome, view: SeatView | null = null) => ({ outcome, view });
   acquireIapOperation("purchase");
   try {
@@ -150,12 +152,14 @@ export async function purchaseTeamSeats(input: SeatPurchase): Promise<{ outcome:
       checkDispatch();
       for (const chain of chains) {
         const chainKey = `${userId}:${chain.transactionId}`;
+        // Begun on this phone by somebody else and never linked: it stays theirs.
+        if (chain.active && await begunByOther(chain.productId, [], tenantId ? { tenantId, userId } : undefined)) return nothing("other-account");
         let known: unknown;
         try {
           known = await api.verifyIap(token, { provider: "apple", receipt: chain.transactionId, productId: chain.productId });
         } catch (error) {
           checkDispatch();
-          return nothing(checkFailure(error instanceof ApiError ? error.status : 0, chainKey));
+          return nothing(error instanceof ApiError ? checkFailure(error.status, chainKey, error.code) : checkFailure(0, chainKey));
         }
         checkDispatch();
         if (!isIapVerifyResponse(known)) return nothing(checkFailure(500, chainKey));

@@ -8,13 +8,21 @@ import { api, type CanonicalPaidPlan } from "./api";
 export type PlanSale =
   | { kind: "open" }
   /** Pays already. `endsAt` only for a plan that was cancelled and still runs; `grace`: the last payment failed. */
-  | { kind: "paid"; tier: CanonicalPaidPlan | null; place: "store" | "web" | "other-store" | "unknown"; grace: boolean; endsAt: string | null }
+  | { kind: "paid"; tier: CanonicalPaidPlan | null; place: "store" | "web" | "other-store" | "unknown"; grace: boolean; endsAt: string | null;
+      /** The store may still collect a payment. Whatever became of it, a plan can be sold again from this day. */
+      freeFrom?: string }
   /** Pays for a plan only our support can place. */
   | { kind: "support" }
   /** The subscription of this store account belongs to another workspace; the store would continue it there. */
   | { kind: "other-account" }
-  /** The store waits for a payment that was begun: no plan yet, and no second sale. */
-  | { kind: "pending" }
+  /** Begun on this phone by another person or in another workspace, and it never reached them. Nobody else gets it. */
+  | { kind: "other-owner" }
+  /** This store account has a seat in the plan of another team: that is no purchase of its own. */
+  | { kind: "given-seat" }
+  /** The store put a newer purchase in the place of this one. */
+  | { kind: "replaced" }
+  /** The store waits for a payment that was begun: no plan yet, and no second sale. `asked`: somebody has to allow it. */
+  | { kind: "pending"; asked?: true }
   | { kind: "unread" };
 
 export class PlanNotForSaleError extends Error {
@@ -51,6 +59,8 @@ export async function readPlanSale(token: string, platform: "ios" | "android"): 
           : provider === "apple" || provider === "google" ? "other-store" : "unknown",
       };
     }
+    // Stripe answered and does not know the subscription on record: asking again does not help.
+    if (web!.subscriptionUnknown === true) return { kind: "support" };
     if (typeof web!.plan !== "string" || web!.subscription === undefined || web!.subscriptionUnread === true) throw new Error("Unreadable plan");
     const status = web!.subscription === null ? null : record(web!.subscription).status;
     if (status !== null && typeof status !== "string") throw new Error("Unreadable plan");
@@ -60,15 +70,25 @@ export async function readPlanSale(token: string, platform: "ios" | "android"): 
     }
     if (old) return { kind: "paid", tier: old, place: "unknown", grace: false, endsAt: null };
     // A store still tries to collect the last payment, maybe from a colleague: with the money that plan is back.
-    const retry = ours!.paymentRetry;
+    const { paymentRetry: retry, storeHoldEndsAt: until } = ours!;
+    const freeFrom = typeof until === "string" && Date.parse(until) > Date.now() ? { freeFrom: until } : {};
     if (retry === "apple" || retry === "google") {
-      return { kind: "paid", tier: null, place: retry === OWN_STORE[platform] ? "store" : "other-store", grace: true, endsAt: null };
+      return { kind: "paid", tier: null, place: retry === OWN_STORE[platform] ? "store" : "other-store", grace: true, endsAt: null, ...freeFrom };
     }
     if (ours!.storePlanPaused === "google") {
-      return { kind: "paid", tier: null, place: platform === "android" ? "store" : "other-store", grace: false, endsAt: null };
+      return { kind: "paid", tier: null, place: platform === "android" ? "store" : "other-store", grace: false, endsAt: null, ...freeFrom };
     }
     return (ours!.hasManualReview === true && ours!.manualReviewEnded !== true) || ours!.unrecordedPlan === true ? { kind: "support" } : { kind: "open" };
   } catch {
     return { kind: "unread" };
   }
+}
+
+/** What a refusal (409) of a purchase means for the sale. Servers before these codes send none. */
+export function refusedSale(error: unknown): PlanSale {
+  const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+  if (code === "APPLE_SEAT_NOT_A_PURCHASE") return { kind: "given-seat" };
+  if (code === "GOOGLE_PURCHASE_REPLACED") return { kind: "replaced" };
+  if (code === "IAP_NOT_ELIGIBLE") return { kind: "support" };
+  return { kind: "other-account" };
 }
