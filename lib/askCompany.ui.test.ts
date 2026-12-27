@@ -319,6 +319,16 @@ describe("Ask for one company", () => {
     expect(screen.texts()).toContain(t("agentModel.refusal.policy"));
   });
 
+  it("a fault of the server after the question went out is not called a failure to just repeat", async () => {
+    open();
+    await pickCompany();
+    server.refuse = { status: 500 };
+    await ask("again");
+    expect(screen.texts()).toContain(refusalText("outcomeUnknown"));
+    expect(screen.texts()).not.toContain(t("chat.errGeneric"));
+    expect(input().props.value).toBe("again");
+  });
+
   it("a lost conversation is not taken for a lost company", async () => {
     vi.stubEnv("EXPO_PUBLIC_CHAT_CONVERSATIONS", "1");
     open();

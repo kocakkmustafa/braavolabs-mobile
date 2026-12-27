@@ -164,8 +164,8 @@ function refusalOf(error: unknown): Said | null {
   const sentence = reason && refusalSentence(reason);
   if (sentence) return { said: sentence, detail: sentenceOf(reason)?.detail ? text : null };
   if (code === "SEAT_REQUIRED") return { said: say("seat"), detail: null };
-  // A newer code comes with the server's text.
-  return given && text ? { said: withCost(say("refused"), given.params), detail: text } : null;
+  // A newer code comes with the server's text; that earlier work may have cost money is said without one too.
+  return given && (text || given.params.mayHaveCost) ? { said: withCost(say("refused"), given.params), detail: text } : null;
 }
 
 /** The same as one text. */

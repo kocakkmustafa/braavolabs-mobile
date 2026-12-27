@@ -94,12 +94,22 @@ describe("work before the refusal that may have cost money", () => {
       if (code !== "RUN_COST_SHARE") expect(said, code).toMatch(/may (?:already )?have (?:cost money|been charged)/);
     }
     for (const locale of SUPPORTED_LOCALES) expect(runCostCopy("limitLost", locale), locale).not.toMatch(/nothing more was spent|daha fazla harcama yapılmadı|nichts weiter ausgegeben/);
+    // Every language has the same middle sentence, "Work that already ran may have cost money", in all three texts.
+    for (const locale of SUPPORTED_LOCALES) {
+      const { budgetUsed, jobLimit } = locale === "en" ? REFUSAL_COPY.en : REFUSAL_COPY[locale];
+      const paid = budgetUsed.split(/(?<=[.。।])\s*/)[1]!;
+      expect(paid.length, locale).toBeGreaterThan(8);
+      for (const said of [runCostCopy("limitLost", locale), jobLimit]) expect(said, locale).toContain(paid);
+    }
   });
 
   it("a later code with it says it beside the server's text", () => {
     const later = reason("A_CODE_FROM_LATER", { mayHaveCost: 1 });
     expect(saidRunError("raw", later)).toEqual({ said: `${REFUSAL_COPY.en.paidBefore} The server’s message:`, detail: "raw" });
     expect(saidRequest({ status: 422, code: "X", message: "raw", errorReason: later })).toEqual({ said: `The server refused this. ${REFUSAL_COPY.en.paidBefore}`, detail: "raw" });
+    // Behind a 5xx there is no text worth showing, but the money is said.
+    expect(knownRefusal({ status: 500, message: "Internal server error", errorReason: later })).toBe(`The server refused this. ${REFUSAL_COPY.en.paidBefore}`);
+    expect(knownRefusal({ status: 500, message: "Internal server error", errorReason: reason("A_CODE_FROM_LATER") })).toBeNull();
   });
 
   it("an approval whose takeover did not complete: the decision first, then the reason that is known", () => {

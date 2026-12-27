@@ -30,7 +30,7 @@ import {
   type ConversationTotal,
 } from "../../lib/chatConversation";
 import { AskCompanyPicker } from "../../components/AskCompanyPicker";
-import { askCompanyEnabled, companyRefusalText, isCompanyLimitStop, keepAskCompany, keptAskCompany, type AskCompany, type AskCompanyNote } from "../../lib/askCompany";
+import { askCompanyEnabled, companyRefusalText, isCompanyLimitStop, keepAskCompany, keptAskCompany, uncertainAsk, type AskCompany, type AskCompanyNote } from "../../lib/askCompany";
 import { AskSelectionProtocolError, AskSelectionUnsupportedError, isAskSelectionAvailable, type AskChoiceState, type AskOptionsStatus, type AskSelection } from "../../lib/askSelection";
 
 import { useT } from "../../lib/i18n";
@@ -328,8 +328,8 @@ export default function ChatScreen() {
             : choice && e instanceof AskSelectionProtocolError ? t("chat.modelProtocol")
             : choice && !conversationLost && e instanceof ApiError && e.status === 404 ? t("chat.modelUnsupported")
             : choice && e instanceof ApiError && e.status === 400 ? t("chat.modelStale")
-            : choice && e instanceof ApiError && e.status >= 500 ? t("chat.modelSelectedFailed")
-            : plainText();
+            : choice && e instanceof ApiError && e.status >= 500 ? `${t("chat.modelSelectedFailed")}\n${uncertainAsk(e)}`
+            : uncertainAsk(e) ?? plainText();
         const response: ChatMessage = { id: `e${at}`, role: "error", text: text2, at };
         setMessages([...useAppStore.getState().chatMessages, response]);
         if (mounted.current) {

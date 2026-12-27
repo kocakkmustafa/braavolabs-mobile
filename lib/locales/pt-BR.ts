@@ -841,7 +841,7 @@ const ptBR: Record<string, string> = {
   "askCompany.label": "Empresa desta pergunta",
   "askCompany.none": "Nenhuma empresa",
   "askCompany.loadFailed": "Não foi possível carregar as empresas.",
-  "askCompany.limitReached": "O limite de gastos de {company} foi atingido. A pergunta não foi enviada a um modelo pago.",
+  "askCompany.limitReached": "O limite de gastos de {company} foi atingido.",
   "agentModel.saving": "Verificando e salvando…",
   "askCompany.unsupported": "Este servidor ainda não consegue vincular uma pergunta a uma empresa.",
   "askCompany.gone": "Você não tem mais acesso a esta empresa.",

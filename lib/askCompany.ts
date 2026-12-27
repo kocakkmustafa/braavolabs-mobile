@@ -1,4 +1,5 @@
 import { readReason } from "./refusal";
+import { refusalText } from "./refusalCopy";
 
 /**
  * MAL-08: Ask for one company, so that company's membership, team policy and spending limit bind the question.
@@ -42,8 +43,14 @@ export function companyRefusalText(err: unknown, companyId: string | undefined):
   return e.status === 403 && e.code !== "SEAT_REQUIRED" ? "agentModel.refusal.policy" : null;
 }
 
+/** A fault of the server after the question went out: nobody knows whether a model answered and was paid, so nobody is told to just ask again. */
+export function uncertainAsk(err: unknown): string | null {
+  const { status } = (err && typeof err === "object" ? err : {}) as { status?: unknown };
+  return typeof status === "number" && status >= 500 ? refusalText("outcomeUnknown") : null;
+}
+
 /** The company limit refused the question: 402 SPEND_STOPPED on a request that named a company, unless the server names another
- * owner of the limit, says that paid calls were stopped, or that something before it may have cost money: "not sent" would be too much. */
+ * owner of the limit, says that paid calls were stopped, or that something before it may have cost money. */
 export function isCompanyLimitStop(err: unknown, companyId: string | undefined): boolean {
   if (!companyId || !err || typeof err !== "object") return false;
   const e = err as { status?: unknown; code?: unknown; errorReason?: unknown };
