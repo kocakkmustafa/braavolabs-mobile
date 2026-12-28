@@ -57,6 +57,9 @@ import { AskModelPicker } from "../../components/AskModelPicker";
  */
 
 
+/** Whose answer it is and why it is only that: above the answer, and read aloud before it. */
+const stoppedMark = (m: ChatMessage): string => `${refusalText("stoppedAnswer")}\n${refusalText(m.failed ? "failedAnswerNote" : "stoppedAnswerNote")}`;
+
 function IconSend({ disabled }: { disabled: boolean }) {
   const { colors } = useTheme();
   return (
@@ -521,7 +524,7 @@ export default function ChatScreen() {
                 <View key={m.id} style={{ gap: 6 }}>
                   {m.stopped ? (
                     <Text style={{ fontFamily: "Inter_400Regular", fontSize: 13.5, color: colors.warning, lineHeight: 20 }}>
-                      {`${refusalText("stoppedAnswer")}\n${refusalText("stoppedAnswerNote")}`}
+                      {stoppedMark(m)}
                     </Text>
                   ) : null}
                   <Text
@@ -542,7 +545,7 @@ export default function ChatScreen() {
                   {/* Apple 1.2 / Play AI-GC: a VISIBLE reporting affordance per
                       answer, using the same component + reason enum as run
                       output — a long-press-only path is not discoverable. */}
-                  <SpeakButton text={m.stopped ? `${refusalText("stoppedAnswer")}\n${refusalText("stoppedAnswerNote")}\n${m.text}` : m.text}handsFree={!busy && !draft && aiConsentAt && m === messages[messages.length - 1]
+                  <SpeakButton text={m.stopped ? `${stoppedMark(m)}\n${m.text}` : m.text}handsFree={!busy && !draft && aiConsentAt && m === messages[messages.length - 1]
                     ? { generation: sessionGeneration, onDraft: value => {
                         if (!inFlight.current && getAuthSessionSnapshot().generation === sessionGeneration) {
                           setDraft(current => current || value);
