@@ -17,6 +17,8 @@ export interface ChatMessage {
   meta?: string;
   /** Assistant only: the answer of an earlier model of a question that was stopped. Always shown with that mark. */
   stopped?: true;
+  /** Beside `stopped`: not a Stop ended the question, a further model failed. */
+  failed?: true;
   at: number;
 }
 
@@ -67,13 +69,13 @@ export function toAssistantMessage(
   return { id: `m${now}`, role: "assistant", text: answer, meta: answerMeta(raw), at: now };
 }
 
-/** The answer that was already there when a Stop ended the question; null when the server sent none. */
+/** The answer that was already there when a Stop ended the question or a further model failed; null when the server sent none. */
 export function toStoppedMessage(error: unknown, now: number): ChatMessage | null {
-  const raw = (error && typeof error === "object" ? (error as { stoppedAnswer?: unknown }).stoppedAnswer : null) as { text?: unknown; provider?: unknown; model?: unknown } | null | undefined;
+  const raw = (error && typeof error === "object" ? (error as { stoppedAnswer?: unknown }).stoppedAnswer : null) as { text?: unknown; provider?: unknown; model?: unknown; failed?: unknown } | null | undefined;
   const text = str(raw?.text).trim();
   if (!text) return null;
   const meta = [str(raw?.provider), str(raw?.model)].filter(Boolean).join(" · ");
-  return { id: `s${now}`, role: "assistant", text, ...(meta ? { meta } : {}), stopped: true, at: now };
+  return { id: `s${now}`, role: "assistant", text, ...(meta ? { meta } : {}), stopped: true, ...(raw?.failed === true ? { failed: true as const } : {}), at: now };
 }
 
 /**
