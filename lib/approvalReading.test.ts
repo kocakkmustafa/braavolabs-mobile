@@ -216,6 +216,13 @@ describe("the Approvals tab", () => {
       expect(h.alerts.at(-1).slice(0, 2)).toEqual([title, `${body}\n\nPay[U+200B] 5`]);
     }
   });
+
+  it.each([["HANDOFF", "handoff"], ["SANDBOX_ESCAPE", "sandbox"], ["SITE_PERMISSION", "site"]])(
+    "does not say before a no that the work stops where it does not (%s)", async (type, key) => {
+      const h = await mount({ type, description: "Pay" });
+      h.card().props.onDecide("REJECTED");
+      expect(h.alerts.at(-1)[1]).toBe(`approvals.consequence.reject.${key}\n\nPay`);
+    });
 });
 
 describe("approving a draft", () => {

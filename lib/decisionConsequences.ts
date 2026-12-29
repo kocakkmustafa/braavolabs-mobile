@@ -20,6 +20,7 @@ export type ConsequenceKey =
   | "approvals.consequence.reject.cancel"
   | "approvals.consequence.reject.handoff"
   | "approvals.consequence.reject.sandbox"
+  | "approvals.consequence.reject.site"
   | "approvals.outside.yes"
   | "approvals.outside.no"
   | "approvals.consequence.unknown";
@@ -34,6 +35,16 @@ export interface DecisionConsequences {
 }
 
 const UNKNOWN = "approvals.consequence.unknown" as const;
+
+/** What the question before a no says where a no does not stop the work. Null: the usual sentence holds. */
+export function rejectKeepsRun(type: string | null | undefined): ConsequenceKey | null {
+  switch (type) {
+    case "HANDOFF": return "approvals.consequence.reject.handoff";
+    case "SANDBOX_ESCAPE": return "approvals.consequence.reject.sandbox";
+    case "SITE_PERMISSION": return "approvals.consequence.reject.site";
+    default: return null;
+  }
+}
 
 /** null = this card offers no approve/reject choice (answer or open-only), so there is nothing to pre-state. */
 export function decisionConsequences(a: Pick<Approval, "type" | "amountUsd">): DecisionConsequences | null {

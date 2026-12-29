@@ -54,10 +54,11 @@ export function useApprovalDecision<Session>(options: Options<Session>) {
         scope.settled.add(id);
       }
       if (current() && !outcome.claimFailed) callbacks.onRecorded?.(decision, id, note);
-      if (!eligible()) return;
-      callbacks.onCommit?.(id);
-      if (outcome.claimFailed) callbacks.onBlocked(outcome.error, outcome.errorReason);
-      else callbacks.onSuccess?.(decision);
+      const cardThere = eligible();
+      if (cardThere) callbacks.onCommit?.(id);
+      // A takeover that could not start is said even when a reload took the card away before the answer came.
+      if (outcome.claimFailed) { if (current()) callbacks.onBlocked(outcome.error, outcome.errorReason); }
+      else if (cardThere) callbacks.onSuccess?.(decision);
     } catch (error) {
       // #635 may reject the pending row before the hourly sweep updates lists.
       const failure = decideFailureKind(error);
