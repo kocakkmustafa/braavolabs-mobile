@@ -86,6 +86,7 @@ function screen() {
   let index = 0;
   let focus: () => () => void;
   let ownerCurrent = true;
+  const app = { aiConsentAt: "2026-01-01T00:00:00Z" as string | null, setConsentSheetVisible: vi.fn() };
   const onCreated = vi.fn();
   const jsx = (type: string, props: any) => ({ type, props });
   const modules: Record<string, unknown> = {
@@ -105,7 +106,7 @@ function screen() {
     "../lib/companyBuilderCopy": { builderCopy },
     "../lib/i18n": { useLocale: () => "tr", useT: () => (key: string) => key },
     "../lib/phoneProofCopy": { connectPhoneText: (code: unknown) => code === "CALLER_IDENTITY_REQUIRED" ? "connect" : null },
-    "../lib/store": { getAuthSessionSnapshot: () => ({ token: "token" }), isAuthSessionCurrent: () => ownerCurrent },
+    "../lib/store": { getAuthSessionSnapshot: () => ({ token: "token" }), isAuthSessionCurrent: () => ownerCurrent, useAppStore: { getState: () => app } },
     "../lib/useKeptText": { useKeptText: () => {} },
     "../lib/useTheme": { useTheme: () => ({ colors: {} }) },
     "./Button": { Button: "Button" },
@@ -131,7 +132,7 @@ function screen() {
   const blur = focus!();
   button("Yeni çalışma alanı").onPress();
   render().find(n => n.onChangeText).onChangeText("Daily news");
-  return { button, render, onCreated, leave: () => { blur(); focus(); }, switchUser: () => { ownerCurrent = false; } };
+  return { app, button, render, onCreated, leave: () => { blur(); focus(); }, switchUser: () => { ownerCurrent = false; } };
 }
 
 it("renders every server time above confirmation and consumes a stale approval", async () => {
@@ -232,5 +233,28 @@ it("says how to connect this phone when the server asks for its proof, and does 
   send.mockRejectedValueOnce({ status: 403, code: "CALLER_IDENTITY_REQUIRED" });
   await ui.button("Önizle").onPress();
   expect(ui.render().find(n => n.accessibilityRole === "alert").children).toBe("connect");
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("sends nothing without AI consent, asks for it, keeps the text and goes on after a yes", async () => {
+  const ui = screen();
+  ui.app.aiConsentAt = null;
+  await ui.button("Önizle").onPress();
+  expect(send).not.toHaveBeenCalled();
+  expect(ui.app.setConsentSheetVisible).toHaveBeenCalledWith(true);
+  expect(ui.render().find(n => n.onChangeText).value).toBe("Daily news");
+  ui.app.aiConsentAt = "2026-01-02T00:00:00Z";
+  send.mockResolvedValueOnce(ready);
+  await ui.button("Önizle").onPress();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("stops between steps when AI consent is withdrawn", async () => {
+  const ui = screen();
+  send.mockResolvedValueOnce({ sessionId, turn: 1, status: "clarifying", message: "When?" });
+  await ui.button("Önizle").onPress();
+  ui.render().find(n => n.onChangeText).onChangeText("03:30");
+  ui.app.aiConsentAt = null;
+  await ui.button("Yanıtla").onPress();
   expect(send).toHaveBeenCalledTimes(1);
 });
