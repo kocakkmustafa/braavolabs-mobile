@@ -68,7 +68,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
   setLocale(mode.locale, { persist: false });
   const calls = {
     back: vi.fn(), push: vi.fn(), replace: vi.fn(), selection: vi.fn(), notification: vi.fn(),
-    setLocale: vi.fn(), setAppearance: vi.fn(), approvals: vi.fn(), motion: vi.fn(),
+    setLocale: vi.fn(), setAppearance: vi.fn(), approvals: vi.fn(), motion: vi.fn(), crashReports: vi.fn(),
     clearAuth: vi.fn(), setUser: vi.fn(), openExternal: vi.fn(), openMail: vi.fn().mockResolvedValue(undefined), revokeLogout: vi.fn(),
     setState: vi.fn(), focus: vi.fn(), apiMe: vi.fn(), alert: vi.fn(), timing: vi.fn((_value: unknown, _config: Props) => ({ start: vi.fn() })),
   };
@@ -79,6 +79,7 @@ function render(name: Screen, mode: Mode, props: Props = {}, options: Props = {}
     token: "fixture-token", user, setUser: calls.setUser, clearAuth: calls.clearAuth,
     approvalsOnPhone: true, setApprovalsOnPhone: calls.approvals,
     reduceMotionPref: false, setReduceMotionPref: calls.motion,
+    crashReportsBy: null, setCrashReports: calls.crashReports,
   };
   const effects: Array<() => unknown> = [];
   class Value {
@@ -132,7 +133,7 @@ const settingsKeys = [
   "settings.plan", "settings.planUnavailable", "settings.appearance",
   ...["system", "light", "dark"].map(choice => `settings.appearance.${choice}`),
   "settings.compPairTitle", "settings.compPairSub", "settings.compApprovalsTitle", "settings.compApprovalsSub",
-  "settings.compMotionTitle", "settings.compMotionSub", "settings.compRedactSub", "settings.compManagedNote",
+  "settings.compMotionTitle", "settings.compMotionSub", "settings.crashReportsTitle", "settings.crashReportsSub", "settings.compRedactSub", "settings.compManagedNote",
   "settings.offline", "settings.offlineSubtitle",
 ];
 const expectedCodes = ["en", "tr", "es-419", "pt-BR", "de", "fr", "ja", "ar", "it", "ko", "id", "pl", "hi", "zh-Hans"];
@@ -145,7 +146,7 @@ function expectLeading(el: Element, mode: Mode) {
 }
 
 describe("scoped native RTL chrome", () => {
-  it("touches exactly 21 existing Text slots with web-preserving native leading alignment", () => {
+  it("touches exactly 23 Text slots with web-preserving native leading alignment", () => {
     const counts: Partial<Record<Screen, number>> = {};
     for (const [name, source] of Object.entries(sources)) {
       let count = 0;
@@ -159,7 +160,7 @@ describe("scoped native RTL chrome", () => {
       visit(source);
       counts[name as Screen] = count;
     }
-    expect(counts).toEqual({ DrawerHost: 2, BackHeader: 1, MoreRow: 2, BackButton: 0, SettingsScreen: 14, LanguageScreen: 2 });
+    expect(counts).toEqual({ DrawerHost: 2, BackHeader: 1, MoreRow: 2, BackButton: 0, SettingsScreen: 16, LanguageScreen: 2 });
   });
 
   it.each(modes)("$locale / $os / effective RTL=$rtl emits the correct scoped Text and glyph props", mode => {
@@ -244,11 +245,12 @@ describe("scoped native RTL chrome", () => {
     const settings = render("SettingsScreen", mode);
     const all = nodes(settings.tree);
     const switches = all.filter(el => el.type === "Switch");
-    expect(switches.map(el => el.props.accessibilityLabel)).toEqual([t("settings.compApprovalsTitle"), t("settings.compMotionTitle")]);
-    expect(switches.map(el => el.props.value)).toEqual([true, false]);
-    switches[0].props.onValueChange(false); switches[1].props.onValueChange(true);
+    expect(switches.map(el => el.props.accessibilityLabel)).toEqual([t("settings.compApprovalsTitle"), t("settings.compMotionTitle"), t("settings.crashReportsTitle")]);
+    expect(switches.map(el => el.props.value)).toEqual([true, false, false]);
+    switches[0].props.onValueChange(false); switches[1].props.onValueChange(true); switches[2].props.onValueChange(true);
     expect(settings.calls.approvals).toHaveBeenCalledExactlyOnceWith(false);
     expect(settings.calls.motion).toHaveBeenCalledExactlyOnceWith(true);
+    expect(settings.calls.crashReports).toHaveBeenCalledExactlyOnceWith(true);
     const appearance = all.filter(el => el.props.accessibilityRole === "radio");
     appearance.forEach(el => el.props.onPress());
     expect(settings.calls.setAppearance.mock.calls).toEqual([["system"], ["light"], ["dark"]]);

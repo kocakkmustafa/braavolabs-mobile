@@ -11,12 +11,12 @@ async function hooks() {
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   });
-  const wrapper: { initObservability?: () => Promise<void> } = {};
+  const wrapper: { setCrashReportsAllowed?: (yes: boolean) => Promise<void> } = {};
   runInNewContext(outputText, {
     exports: wrapper, require: () => ({ init }),
     process: { env: { EXPO_PUBLIC_SENTRY_DSN: "synthetic" } },
   });
-  await wrapper.initObservability!();
+  await wrapper.setCrashReportsAllowed!(true);
   return init.mock.calls[0][0];
 }
 
@@ -83,5 +83,52 @@ describe("mobile diagnostic redaction", () => {
     expect(JSON.stringify(result)).not.toContain("PRIVATE");
     expect(result.category).toBe("request");
     expect(crumb.data.headers["X-Auth-Token"]).toBe("PRIVATE");
+  });
+});
+
+describe("crash reports only with consent", () => {
+  function load() {
+    const sdk = { init: vi.fn(), close: vi.fn(async () => {}), captureException: vi.fn() };
+    const { outputText } = ts.transpileModule(readFileSync(new URL("./observability.ts", import.meta.url), "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
+    const wrapper: any = {};
+    runInNewContext(outputText, { exports: wrapper, require: () => sdk, process: { env: { EXPO_PUBLIC_SENTRY_DSN: "synthetic" } } });
+    return { sdk, wrapper };
+  }
+
+  it("starts and sends nothing before a yes", async () => {
+    const { sdk, wrapper } = load();
+    wrapper.captureException(new Error("early"));
+    await wrapper.setCrashReportsAllowed(false);
+    expect(sdk.init).not.toHaveBeenCalled();
+    expect(sdk.captureException).not.toHaveBeenCalled();
+  });
+
+  it("stops when the yes is withdrawn, and starts again after a new one", async () => {
+    const { sdk, wrapper } = load();
+    await wrapper.setCrashReportsAllowed(true);
+    const { beforeSend } = sdk.init.mock.calls[0][0];
+    await wrapper.setCrashReportsAllowed(false);
+    wrapper.captureException(new Error("late"));
+    expect(sdk.close).toHaveBeenCalledTimes(1);
+    expect(sdk.captureException).not.toHaveBeenCalled();
+    expect(beforeSend({ message: "queued" })).toBeNull();
+    await wrapper.setCrashReportsAllowed(true);
+    expect(sdk.init).toHaveBeenCalledTimes(2);
+  });
+
+  it("a quick off and on again waits for the old SDK to close", async () => {
+    const { sdk, wrapper } = load();
+    await wrapper.setCrashReportsAllowed(true);
+    let closed!: () => void;
+    sdk.close.mockReturnValueOnce(new Promise<void>(resolve => { closed = resolve; }));
+    const off = wrapper.setCrashReportsAllowed(false);
+    const on = wrapper.setCrashReportsAllowed(true);
+    await Promise.resolve();
+    expect(sdk.init).toHaveBeenCalledTimes(1);
+    closed();
+    await Promise.all([off, on]);
+    expect(sdk.init).toHaveBeenCalledTimes(2);
   });
 });
