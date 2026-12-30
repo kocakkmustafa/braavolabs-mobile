@@ -105,6 +105,16 @@ describe("crash reports only with consent", () => {
     expect(sdk.captureException).not.toHaveBeenCalled();
   });
 
+  it("asks for crashes and errors only: no traces, no session records", async () => {
+    const { sdk, wrapper } = load();
+    await wrapper.setCrashReportsAllowed(true);
+    const options = sdk.init.mock.calls[0][0];
+    expect(options).not.toHaveProperty("tracesSampleRate");
+    expect(options).not.toHaveProperty("tracesSampler");
+    expect(options).not.toHaveProperty("replaysSessionSampleRate");
+    expect(options).toMatchObject({ enableAutoSessionTracking: false, sendClientReports: false });
+  });
+
   it("stops when the yes is withdrawn, and starts again after a new one", async () => {
     const { sdk, wrapper } = load();
     await wrapper.setCrashReportsAllowed(true);

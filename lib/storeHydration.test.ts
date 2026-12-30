@@ -165,3 +165,20 @@ describe("SecureStore hydration retains the owner present when its read started"
     expect(hydration.durableState().token).toBe("B");
   });
 });
+
+it("marks the stored crash reports for deletion on every yes and no, and keeps whose yes it was", async () => {
+  const hydration = await initialRead(null);
+  hydration.read.resolve(null);
+  await hydration.finish;
+  freshAuth("A");
+  const store = app.useAppStore;
+  expect(store.getState()).toMatchObject({ crashReportsBy: null, crashReportsStale: false });
+  store.getState().setCrashReports(true);
+  expect(store.getState()).toMatchObject({ crashReportsBy: "A", crashReportsStale: true });
+  store.setState({ crashReportsStale: false });
+  store.getState().clearAuth();
+  expect(store.getState().crashReportsBy).toBe("A");
+  freshAuth("A");
+  store.getState().setCrashReports(false);
+  expect(store.getState()).toMatchObject({ crashReportsBy: null, crashReportsStale: true });
+});

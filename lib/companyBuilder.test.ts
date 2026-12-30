@@ -258,3 +258,12 @@ it("stops between steps when AI consent is withdrawn", async () => {
   await ui.button("Yanıtla").onPress();
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+it("does not confirm when AI consent is withdrawn while the preview is being read again", async () => {
+  const ui = screen();
+  send.mockResolvedValueOnce(ready).mockImplementationOnce(async () => { ui.app.aiConsentAt = null; return ready; });
+  await ui.button("Önizle").onPress();
+  await ui.button("Onayla ve oluştur").onPress();
+  expect(send.mock.calls.map(([url]) => url)).toEqual(["/companies/build", path]);
+  expect(ui.onCreated).not.toHaveBeenCalled();
+});

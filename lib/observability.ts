@@ -95,6 +95,7 @@ function outgoing(event: Record<string, unknown>): unknown {
 export async function setCrashReportsAllowed(yes: boolean): Promise<void> {
   allowed = yes;
   if (yes) return initObservability();
+  if (closing) await closing;
   if (!sentryReady || !sentry) return;
   const sdk = sentry;
   sentry = null;
@@ -120,9 +121,10 @@ async function initObservability(): Promise<void> {
     sentry.init({
       dsn,
       environment: process.env.EXPO_PUBLIC_ENV ?? "development",
-      tracesSampleRate: 0.1,
+      // The setting promises reports of crashes and errors: no timing traces, no session records, no drop counts.
       enableNative: true,
-      enableAutoSessionTracking: true,
+      enableAutoSessionTracking: false,
+      sendClientReports: false,
       // Strip secrets + PII from breadcrumb bodies. The redaction list
       // matches the web's pino redaction list so the two sides agree on
       // what's safe to log.
