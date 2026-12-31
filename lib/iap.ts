@@ -40,6 +40,7 @@ import {
 import {
   askedForPurchase, askedHere, begunByOther, finishPurchase, forgetPurchase, openPurchaseOf, rememberPurchase, type PurchaseOwner,
 } from "./openPurchases";
+import { accountTokenOf, carriedOwner, purchaseAccountToken } from "./purchaseAccount";
 import { PlanNotForSaleError, readPlanSale, refusedSale, type PlanSale } from "./planSale";
 
 function isCanonicalPaidTier(value: unknown): value is CanonicalPaidPlan {
@@ -332,10 +333,21 @@ function purchaseErrorMatchesRequest(error: unknown, request: PendingPurchase): 
 
 const isUnpaid = (purchase: Purchase) => (purchase as { purchaseState?: unknown }).purchaseState === "pending";
 
-/** Begun on this phone by somebody else than `owner`, so it is not told to the server for `owner`. */
-const isForeign = (purchase: Purchase, owner: PurchaseOwner | undefined): Promise<boolean> => begunByOther(
-  purchase.productId, [(purchase as { originalTransactionDateIOS?: number | null }).originalTransactionDateIOS, purchase.transactionDate], owner,
-).catch(() => false);
+/** A purchase that is over gives nobody a plan: what it carries does not keep it from the server, which knows its chain. */
+const isOver = (purchase: Purchase) => Number((purchase as { expirationDateIOS?: number | null }).expirationDateIOS ?? Infinity) < Date.now();
+
+/**
+ * Somebody else's than `owner`, so it is not told to the server for `owner`: as the purchase itself says, else as begun
+ * on this phone.
+ */
+async function isForeign(purchase: Purchase, owner: PurchaseOwner | undefined): Promise<boolean> {
+  const carried = carriedOwner(purchase, owner);
+  if (carried === "own") return false;
+  if (carried === "other" && !isOver(purchase)) return true;
+  return begunByOther(
+    purchase.productId, [(purchase as { originalTransactionDateIOS?: number | null }).originalTransactionDateIOS, purchase.transactionDate], owner,
+  ).catch(() => false);
+}
 
 /** Ends of the store sheet after which nothing can have been paid. A network or purchase error is none of them. */
 const NOTHING_BOUGHT = ["user-cancelled", "item-unavailable", "sku-not-found", "billing-unavailable", "iap-not-available", "feature-not-supported"];
@@ -356,7 +368,9 @@ async function handlePurchaseUpdate(
     // The store also reports here what somebody else began earlier and what is paid only now. Asked only about a purchase
     // from long before this request, so nothing on the disk stands between a person and what they just paid, a phone with a
     // wrong clock included. What was begun in the last day is seen before the sheet opens: listed by the store, or asked for.
-    if (Number(purchase.transactionDate) < request.begunAt - 86_400_000 && await isForeign(purchase, request.owner)) {
+    // What the purchase itself says is on no disk and has no clock, so it counts at once.
+    const mayBeForeign = carriedOwner(purchase, request.owner) !== null || Number(purchase.transactionDate) < request.begunAt - 86_400_000;
+    if (mayBeForeign && await isForeign(purchase, request.owner)) {
       throw new PlanNotForSaleError({ kind: "other-owner" });
     }
 
@@ -725,6 +739,7 @@ export async function purchasePackage(
     // Without the note a payment that comes later is still found by Restore, so a full disk does not stop the sale.
     if (owner) begunNow = await within(rememberPurchase(owner, pkg.productId), NOTE_TIMEOUT_MS).catch(() => false);
     checkDispatch?.();
+    const account = owner && purchaseAccountToken() ? accountTokenOf(owner) : undefined;
 
     const bought = await new Promise<PurchaseResult>((resolve, reject) => {
       const request: PendingPurchase = {
@@ -759,12 +774,13 @@ export async function purchasePackage(
                       subscriptionOffers: pkg.offerToken
                         ? [{ sku: pkg.productId, offerToken: pkg.offerToken }]
                         : undefined,
+                      ...(account ? { obfuscatedAccountId: account } : {}),
                     },
                   },
                 }
               : {
                   type: "subs",
-                  request: { apple: { sku: pkg.productId } },
+                  request: { apple: { sku: pkg.productId, ...(account ? { appAccountToken: account } : {}) } },
                 },
           );
           if (pendingPurchase === request && !request.processing) {
