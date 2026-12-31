@@ -181,7 +181,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     },
     api, ApiError, OfflineBlockedError, errorMessage, ...protocol, ...relayChat, COMPANY_MASCOT: opts.mascot ?? COMPANY_MASCOT, SESSION_DIAGNOSTICS: opts.diagnosis ?? protocol.SESSION_DIAGNOSTICS,
     companionMotion, companionMotionStatus, runMotion, currency, jobName, computerTargetEnabled,
-    RELAY_RECEIPTS: opts.receipts ?? false,
+    RELAY_RECEIPTS: opts.receipts ?? false, MEMORY_ASK: false,
     ...sealedCompanion, SEALED_COMPANION: opts.sealed ?? false, getRandomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)), secureStorage: vault,
     isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
     SealedCompanionCard: "SealedCompanionCard", OrderedReviewsNotice: "OrderedReviewsNotice", useHeldControls: () => [], withOfflineFallback, useApprovalDecision, saidHandoff, checkAnswer, wholeQuestion, goneKey, waitingLines, waitingDate, formatDate, decideFailureKind, refusalKey, ANSWER_MAX_CHARS,
@@ -189,7 +189,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
     ...Object.fromEntries(["DrawerHost", "RunExecutorLine", "View", "Text", "BackHeader", "ScrollView", "RefreshControl", "Skeleton", "EmptyState", "SessionRow",
       "KeyboardAvoidingView", "MeshBackground", "Pressable", "Icon", "StatusDot", "BrandMascot", "EventRow", "CompanionSteerComposer",
-      "RunChat", "RunHostLine", "RunCostApproval", "CodeTaskMachineLine", "SpendStopNotice", "RunReceipts", "SavePlaybookSection", "SteerComposer", "ExactText", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
+      "RunChat", "RunHostLine", "RunCostApproval", "CodeTaskMachineLine", "SpendStopNotice", "RunReceipts", "SavePlaybookSection", "RunMemoryAsk", "RunMemoryHint", "SteerComposer", "ExactText", "GlassCard", "TextInput", "Button", "StepNode", "ReportOutputRow", "BurnMeterCard"].map(name => [name, name])),
   }) as () => Node;
   const rerender = () => { slot = 0; ref = 0; effectSlot = 0; return nodes((render as any)({ id: "fixture-session", sessionId: "fixture-session", scope: "scope-A", currentScope })); };
   rerender();

@@ -14,6 +14,7 @@ import { launchBudget, type LaunchBudget } from "./templateLaunch";
  * useful for browsing the UI without a backend.
  */
 import { parsePlaybookPage, type PlaybookPage } from "./playbooks";
+import type { ConsentBody } from "./memoryAsk";
 import { SHOWS } from "./computerReview";
 import { getLocale, t } from "./i18n";
 import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
@@ -1478,6 +1479,12 @@ export const api = {
     ),
   getPipeline: (token: string, id: string) =>
     apiFetch<Pipeline>(`/pipelines/${id}`, { token, cache: "no-store" }),
+  /** SOH-06: what this person may be asked about the memory of a run. Read through lib/memoryAsk.ts. */
+  memoryOptions: (token: string, companyId: string, runId: string) =>
+    apiFetch<unknown>(`/memory/options?companyId=${encodeURIComponent(companyId)}&runId=${encodeURIComponent(runId)}`, { token, cache: "no-store" }),
+  /** The answer of a person to one question of a run, or how it stands. */
+  captureConsent: (token: string, body: ConsentBody) =>
+    apiFetch<unknown>("/memory/capture-consent", { method: "POST", body: JSON.stringify(body), token, cache: "no-store" }),
   /** EK1-08: one page of saved jobs, newest first; null when this server does not offer playbooks. */
   listPlaybooks: async (token: string, cursor?: string): Promise<PlaybookPage | null> => {
     try {
