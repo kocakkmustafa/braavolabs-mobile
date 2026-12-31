@@ -28,7 +28,9 @@ overrides:
   semver@>=7.0.0 <7.8.6: 7.8.6
   shell-quote@<1.12.0: 1.12.0
   undici@>=6.0.0 <6.29.1: 6.29.1
-  node-forge@<1.4.4: 1.4.4
+  node-forge@<1.7.0: 1.7.0
+  ua-parser-js@<0.7.42: 0.7.42
+  ua-parser-js@>=1.0.0 <1.0.42: 1.0.42
   cross-spawn@>=7.0.0 <7.1.1: 7.1.2
   source-map-js@>=1.0.0 <1.2.2: 1.2.2
   compression@<1.8.2: 1.8.2
@@ -3925,8 +3927,8 @@ packages:
       encoding:
         optional: true
 
-  node-forge@1.4.4:
-    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
+  node-forge@1.7.0:
+    resolution: {integrity: sha512-eE8X2Vwr9PRJiSjqY5fNwHJDOd5YWiCYv9x72Ur0NnK5NtqfMdgoKePqTZLgz59fOwdEzM/a/S9IK83AXN08XQ==}
     engines: {node: '>= 6.13.0'}
 
   node-int64@0.4.0:
@@ -4741,12 +4743,12 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
-  ua-parser-js@0.7.41:
-    resolution: {integrity: sha512-O3oYyCMPYgNNHuO7Jjk3uacJWZF8loBgwrfd/5LE/HyZ3lUIOdniQ7DNXJcIgZbwioZxk0fLfI4EVnetdiX5jg==}
+  ua-parser-js@0.7.42:
+    resolution: {integrity: sha512-ul+kFKZWeI3tW5+h4OQdzAOtNh8U8da1AHgoh4BC7u0vPm8dA5RRm1+Wk6Rz0jLXme7E5xgYkJNtOQWj5+szrg==}
     hasBin: true
 
-  ua-parser-js@1.0.41:
-    resolution: {integrity: sha512-LbBDqdIC5s8iROCUjMbW1f5dJQTEFB1+KO9ogbvlb3nm9n4YHa5p4KTvFPWvh2Hs8gZMBuiB1/8+pdfe/tDPug==}
+  ua-parser-js@1.0.42:
+    resolution: {integrity: sha512-aJEnHmvqbgJ9BB5LNNApWxdALWqKVLqCJI5hYeDTO63gGhcHbS9dPcn77WoaFE6vkXTX/5P21yuM/G39p3r4Pg==}
     hasBin: true
 
   unbox-primitive@1.1.0:
@@ -5740,7 +5742,7 @@ snapshots:
       fetch-nodeshim: 0.4.12
       lan-network: 0.2.1
       multitars: 1.0.6
-      node-forge: 1.4.4
+      node-forge: 1.7.0
       npm-package-arg: 11.0.3
       ora: 3.4.0
       picomatch: 4.0.7
@@ -5777,7 +5779,7 @@ snapshots:
 
   '@expo/code-signing-certificates@0.0.7':
     dependencies:
-      node-forge: 1.4.4
+      node-forge: 1.7.0
 
   '@expo/config-plugins@58.0.15(typescript@6.0.3)':
     dependencies:
@@ -8014,7 +8016,7 @@ snapshots:
   expo-device@58.0.5(expo@58.1.5):
     dependencies:
       expo: 58.1.5(@babel/core@7.29.7)(@expo/dom-webview@58.0.2)(@expo/metro-runtime@58.0.19)(expo-router@58.1.2)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.3(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.7)(@react-native/metro-config@0.89.0(@babel/core@7.29.7))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
-      ua-parser-js: 0.7.41
+      ua-parser-js: 0.7.42
 
   expo-eas-client@58.0.2: {}
 
@@ -8325,7 +8327,7 @@ snapshots:
       object-assign: 4.1.1
       promise: 7.3.1
       setimmediate: 1.0.5
-      ua-parser-js: 1.0.41
+      ua-parser-js: 1.0.42
     transitivePeerDependencies:
       - encoding
 
@@ -9382,7 +9384,7 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  node-forge@1.4.4: {}
+  node-forge@1.7.0: {}
 
   node-int64@0.4.0: {}
 
@@ -10332,9 +10334,9 @@ snapshots:
 
   typescript@6.0.3: {}
 
-  ua-parser-js@0.7.41: {}
+  ua-parser-js@0.7.42: {}
 
-  ua-parser-js@1.0.41: {}
+  ua-parser-js@1.0.42: {}
 
   unbox-primitive@1.1.0:
     dependencies:
