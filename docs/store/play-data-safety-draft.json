@@ -129,7 +129,7 @@
       "purposes": [
         "App functionality"
       ],
-      "evidence": "Sentry automatic session tracking (lib/observability.ts enableAutoSessionTracking: true) when a DSN is configured; approval/run actions are recorded server-side against the account",
+      "evidence": "approval/run actions are recorded server-side against the account; no Sentry session records (lib/observability.ts enableAutoSessionTracking: false)",
       "note": "Kept to match the ASC 'Product Interaction' row in privacy-draft.json; there are no analytics events in source."
     },
     {
@@ -154,7 +154,7 @@
       "purposes": [
         "App functionality"
       ],
-      "evidence": "Sentry tracesSampleRate 0.1 (performance); OS version sent with push registration (lib/notifications.ts)"
+      "evidence": "device and OS details inside a Sentry crash or error report, only after the person turns crash reports on (lib/observability.ts, lib/crashReports.ts); no performance tracing; OS version sent with push registration (lib/notifications.ts)"
     },
     {
       "category": "Device or other IDs",

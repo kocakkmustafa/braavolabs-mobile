@@ -3163,7 +3163,7 @@ const ES: Dict = {
   "settings.compMotionTitle": "Movimiento reducido",
   "settings.compMotionSub": "Desactiva las animaciones en bucle (el ajuste del sistema siempre gana).",
   "settings.crashReportsTitle": "Enviar informes de fallos",
-  "settings.crashReportsSub": "Si la app se cierra o tiene un error, se envía un informe técnico. Desactivado hasta que lo actives.",
+  "settings.crashReportsSub": "Si la app se cierra inesperadamente o tiene un error, se envía un informe técnico. Desactivado hasta que lo actives.",
   "settings.compRedactSub": "El contenido del flujo puede incluir datos sensibles. Revísalo antes de compartirlo; administra las claves y los tokens en tu equipo anfitrión.",
   "settings.compManagedNote": "Las claves, servidores MCP, hosts y límites de gasto se gestionan en la app de escritorio.",
   "companion.approvalsOff": "Las aprobaciones están desactivadas en este teléfono — actívalas en Ajustes.",

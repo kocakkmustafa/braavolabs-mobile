@@ -374,7 +374,7 @@ const messages: Record<string, string> = {
   "settings.compMotionTitle": "Kurangi gerakan",
   "settings.compMotionSub": "Matikan animasi berulang (pengaturan sistem selalu diutamakan).",
   "settings.crashReportsTitle": "Kirim laporan kerusakan",
-  "settings.crashReportsSub": "Jika aplikasi macet atau mengalami galat, laporan teknis akan dikirim. Nonaktif sampai Anda mengaktifkannya.",
+  "settings.crashReportsSub": "Jika aplikasi berhenti tiba-tiba atau mengalami galat, laporan teknis akan dikirim. Nonaktif sampai Anda mengaktifkannya.",
   "settings.compRedactSub": "Konten aliran dapat berisi data sensitif. Periksa sebelum membagikannya; kelola kunci dan token di host Anda.",
   "settings.compManagedNote": "Kunci, server MCP, host, dan batas pengeluaran dikelola di aplikasi desktop.",
   "companion.approvalsOff": "Persetujuan dinonaktifkan di ponsel ini — aktifkan di Pengaturan.",

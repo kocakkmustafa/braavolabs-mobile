@@ -26,6 +26,9 @@ type SentryShim = {
   captureMessage: (m: string, level?: string) => void;
   setUser: (u: { id?: string; email?: string } | null) => void;
   close: () => Promise<void>;
+  getGlobalScope: () => { clear: () => unknown };
+  getIsolationScope: () => { clear: () => unknown };
+  getCurrentScope: () => { clear: () => unknown };
 };
 
 let sentry: SentryShim | null = null;
@@ -92,6 +95,11 @@ function outgoing(event: Record<string, unknown>): unknown {
   return allowed ? deepRedact(event) : null;
 }
 
+/** The scopes outlive the SDK: without this, steps recorded under an earlier yes ride along after a new one. */
+function forgetSteps(sdk: SentryShim): void {
+  for (const scope of [sdk.getGlobalScope(), sdk.getIsolationScope(), sdk.getCurrentScope()]) scope.clear();
+}
+
 export async function setCrashReportsAllowed(yes: boolean): Promise<void> {
   allowed = yes;
   if (yes) return initObservability();
@@ -100,7 +108,10 @@ export async function setCrashReportsAllowed(yes: boolean): Promise<void> {
   const sdk = sentry;
   sentry = null;
   sentryReady = false;
-  closing = Promise.resolve(sdk.close?.()).catch(() => {}).then(() => { closing = null; });
+  closing = Promise.resolve(sdk.close?.()).catch(() => {}).then(() => {
+    forgetSteps(sdk);
+    closing = null;
+  });
   await closing;
 }
 
@@ -121,17 +132,23 @@ async function initObservability(): Promise<void> {
     sentry.init({
       dsn,
       environment: process.env.EXPO_PUBLIC_ENV ?? "development",
-      // The setting promises reports of crashes and errors: no timing traces, no session records, no drop counts.
+      // The setting promises reports of crashes and errors: no timing traces, no session records, no drop
+      // counts, no freeze reports. The native side keeps no web request trail of its own: it would not pass
+      // the filters below.
       enableNative: true,
       enableAutoSessionTracking: false,
       sendClientReports: false,
+      enableAppHangTracking: false,
+      enableNetworkBreadcrumbs: false,
       // Strip secrets + PII from breadcrumb bodies. The redaction list
       // matches the web's pino redaction list so the two sides agree on
       // what's safe to log.
       beforeBreadcrumb: (crumb: Record<string, unknown>) => outgoing(crumb),
-      // beforeSend gets the whole event right before transmit — last
-      // line of defence for anything beforeBreadcrumb missed (e.g.
-      // captured exception messages that interpolate a token).
+      // beforeSend gets the whole JavaScript event right before transmit —
+      // last line of defence for anything beforeBreadcrumb missed (e.g.
+      // captured exception messages that interpolate a token). A native
+      // crash report is written and sent by the native side and does not
+      // pass it; the steps it carries from here passed beforeBreadcrumb.
       beforeSend: (event: Record<string, unknown>) => outgoing(event),
       // Performance telemetry uses separate callbacks from error reports.
       beforeSendTransaction: (event: Record<string, unknown>) => outgoing(event),
