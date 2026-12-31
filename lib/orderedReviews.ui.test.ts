@@ -1,14 +1,16 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // EKP-08: the real screens with the real api client, store and texts, from the presses to the requests. The server and
 // the phone key are synthetic. Not a device test.
-const ui = vi.hoisted(() => ({ push: vi.fn(), phone: null as any, change: null as null | ((s: string) => void) }));
+const ui = vi.hoisted(() => ({ push: vi.fn(), phone: null as any, change: null as null | ((s: string) => void), said: [] as string[] }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "Pressable", "ActivityIndicator", "ScrollView", "RefreshControl"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { currentState: "active", addEventListener: (_: string, fn: any) => { ui.change = fn; return { remove: () => {} }; } },
+  AccessibilityInfo: { announceForAccessibility: (line: string) => { ui.said.push(line); } },
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
 vi.mock("expo-router", async () => {
@@ -35,7 +37,9 @@ import { useAppStore } from "./store";
 
 const ID = "403e6e5c-9ad6-46e2-b643-6f244f89bb32";
 const UNTIL = new Date(Date.now() + 3_600_000).toISOString();
-const text = (s: string, o: object = {}) => ({ text: s, length: s.length, cut: false, redacted: false, sha256: "b".repeat(64), ...o });
+/** As the server makes it: of the value as canonical JSON. */
+const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const text = (s: string, o: object = {}) => ({ text: s, length: s.length, cut: false, redacted: false, sha256: fingerprint(s), ...o });
 const card = (o: object = {}) => ({
   runId: "run1", stepIndex: 1, position: 0, reviewerCount: 2, attempt: 1,
   step: { name: "Send the offer", agentRole: "writer", config: { tone: "short", note: "مرحبا (1)" } }, agent: { systemPrompt: "Write politely", tools: ["email"], model: "m1" },
@@ -65,7 +69,7 @@ beforeEach(async () => {
   list = { more: false, items: [{ runId: "run1", stepIndex: 1, position: 0, reviewerCount: 2, stepName: "Send the offer", pipelineName: "Sales", companyName: "Acme",
     runStatus: "WAITING_APPROVAL", expiresAt: UNTIL, myTurn: true, requester: false }] };
   confirm = vi.fn(async () => signature);
-  ui.phone = phone(); ui.push.mockReset(); ui.change = null;
+  ui.phone = phone(); ui.push.mockReset(); ui.change = null; ui.said = [];
   const recorded = (d: string) => { view = { ...view, myTurn: false, reviewers: [{ ...view.reviewers[0], decision: d, at: UNTIL }, view.reviewers[1]] }; };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
@@ -91,7 +95,7 @@ const says = (key: string) => shown().includes(t(`orderedReviews.${key}`));
 
 describe("reading", () => {
   it("shows everything the signature covers, cut and hidden values named as such", async () => {
-    view = { ...view, input: text("Hello", { length: 9000, cut: true, redacted: true }) };
+    view = { ...view, input: text("Hello", { length: 9000, cut: true, redacted: true, sha256: "b".repeat(64) }) };
     await open();
     for (const part of ["Send the offer", "writer", "Hello", "remember", "Write politely", "email", "crm · s1 · CRM / sales · Reads contacts", "P · m1", '"tone": "short"', '\u200e  "note": "مرحبا (1)"', "Ada", "Cy", "Bo", "b".repeat(64)])
       expect(shown()).toContain(part);
@@ -245,6 +249,53 @@ describe("signing", () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(posts).toEqual([]);
     expect(says("signFailed")).toBe(true);
+  });
+
+  const parts: [string, (value: object) => object][] = [["input", value => ({ input: value })], ["memory", value => ({ memory: [{ key: "plan", ...value }] })],
+    ["parameters", value => ({ connectors: [{ ...card().connectors[0], parameters: value }] })]];
+  const offer = (o: object) => { view = { ...view, ...o }; toSign = { ...toSign, ...o }; };
+  it.each(parts)("asks for no yes when the %s on the screen is not what its fingerprint names; a no goes out", async (_part, put) => {
+    offer(put(text("Pay 10", { sha256: fingerprint("Pay 1000") })));
+    await open();
+    await press("approve");
+    expect(confirm).not.toHaveBeenCalled();
+    expect(says("signFailed")).toBe(true);
+    await press("approve"); // Answered at once, without a request: said again all the same.
+    expect(ui.said).toEqual([1, 2].map(() => t("orderedReviews.signFailed")));
+    await press("reject");
+    expect(posts.map(p => p.decision)).toEqual(["REJECTED"]);
+  });
+  it.each([
+    ["an object, whatever the order of its keys", JSON.stringify({ to: "Bo", sum: 1.5, tags: ["b", { z: 1, a: null }] }, null, 2), { sum: 1.5, tags: ["b", { a: null, z: 1 }], to: "Bo" }],
+    ["nothing", "null", null], ["a number", "7", 7], ["words that look like a number", "7", "7"], ["words of every kind", "Grüße\n„Ayşe“ 🙂 مرحبا", "Grüße\n„Ayşe“ 🙂 مرحبا"], ["an empty text", "", ""],
+  ])("a yes is possible for %s", async (_what, shownText, value) => {
+    offer({ input: text(shownText, { sha256: fingerprint(value) }) });
+    await open(); await press("approve");
+    expect(posts).toHaveLength(1);
+  });
+  it.each([["cut", { cut: true, length: 9000 }], ["hidden in part", { redacted: true, sha256: null }]])("a value that is %s says so on the screen and holds up no yes", async (_what, how) => {
+    offer({ input: text("Hello", { sha256: "b".repeat(64), ...how }) });
+    await open(); await press("approve");
+    expect(posts).toHaveLength(1);
+  });
+
+  it("says each result aloud, a repeated one again, and once each", async () => {
+    const line = (key: string) => t(`orderedReviews.${key}`);
+    confirm.mockRejectedValueOnce(Error("Unavailable")).mockRejectedValueOnce(Error("Unavailable"));
+    await open();
+    expect(ui.said).toEqual([]);
+    await press("approve"); await press("approve");
+    expect(ui.said).toEqual([line("signFailed"), line("signFailed")]);
+    await press("approve");
+    expect(ui.said.slice(2)).toEqual([line("signed")]);
+    // Android would say it a second time.
+    const said = screen.all().find(n => n.type === "Text" && n.children.includes(line("signed")))!;
+    expect(said.props.accessibilityLiveRegion).toBeUndefined();
+    expect(said.props.accessibilityRole).toBeUndefined();
+    screen.unmount(); ui.said = [];
+    view = reply({ error: "Unavailable" }, 500);
+    await open();
+    expect(ui.said).toEqual([line("loadError")]);
   });
 
   it("sends nothing when the person cancels the prompt or the key is replaced meanwhile", async () => {
