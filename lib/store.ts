@@ -67,6 +67,8 @@ interface AppState {
   reduceMotionPref: boolean;
   /** The user id that said yes to crash reports on this phone; null = nobody. Default off. */
   crashReportsBy: string | null;
+  /** Reports stored before the last yes or no are still to be deleted (lib/crashReports.ts). */
+  crashReportsStale: boolean;
   /**
    * Apple 5.1.2(i) — server-side AI data-sharing consent timestamp,
    * cached from /users/me. A non-null timestamp means consent is
@@ -110,6 +112,7 @@ export const useAppStore = create<AppState>()(
       approvalsOnPhone: true,
       reduceMotionPref: false,
       crashReportsBy: null,
+      crashReportsStale: false,
       aiConsentAt: null,
       consentSheetVisible: false,
       setAiConsentAt: (v) => set({ aiConsentAt: v }),
@@ -156,7 +159,9 @@ export const useAppStore = create<AppState>()(
       setOfflineMode: (offlineMode) => set({ offlineMode }),
       setApprovalsOnPhone: (v) => set({ approvalsOnPhone: v }),
       setReduceMotionPref: (v) => set({ reduceMotionPref: v }),
-      setCrashReports: (on) => set((state) => ({ crashReportsBy: on ? state.user?.id ?? null : null })),
+      setCrashReports: (on) => set((state) => ({
+        crashReportsBy: on ? state.user?.id ?? null : null, crashReportsStale: true,
+      })),
       // Capped here (not at call sites) so every caller automatically stays
       // within MAX_PERSISTED_CHAT_MESSAGES regardless of how large an array
       // it passes in.
