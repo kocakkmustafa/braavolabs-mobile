@@ -1323,6 +1323,7 @@ const messages: Record<string, string> = {
   "orderedReviews.signed": "La tua firma è stata registrata.",
   "orderedReviews.signFailed": "Non è stato registrato nulla. Ricarica la revisione.",
   "orderedReviews.signUnknown": "La risposta non è arrivata. Controlla sopra se la tua firma è stata registrata.",
+  "orderedReviews.signUnproven": "Questo telefono non ha potuto confermare che ciò che verrebbe firmato sia ciò che è mostrato qui. Non è stato firmato nulla. Ricarica la revisione. Se il problema resta, aggiorna l’app.",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "Ricevute e costo registrato",
   "receipt.coverage.covered": "Coperto · nulla fuori dalle ricevute in questa esecuzione",

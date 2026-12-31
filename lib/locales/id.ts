@@ -1323,6 +1323,7 @@ const messages: Record<string, string> = {
   "orderedReviews.signed": "Tanda tangan Anda tercatat.",
   "orderedReviews.signFailed": "Tidak ada yang tercatat. Muat ulang tinjauan.",
   "orderedReviews.signUnknown": "Jawaban tidak diterima. Periksa di atas apakah tanda tangan Anda tercatat.",
+  "orderedReviews.signUnproven": "Ponsel ini tidak dapat memastikan bahwa yang akan ditandatangani sama dengan yang ditampilkan di sini. Tidak ada yang ditandatangani. Muat ulang tinjauan. Jika tetap begini, perbarui aplikasi.",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "Bukti dan biaya tercatat",
   "receipt.coverage.covered": "Tercakup · tidak ada di luar bukti pada eksekusi ini",

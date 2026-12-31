@@ -1,12 +1,9 @@
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
 import { budgetKey } from "./approvalOpen";
 import { ApiError, apiFetch, OfflineBlockedError, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
-import { parseReviewCard, parseReviewList, parseReviewView, type ReviewCard, type ReviewView, type Shown } from "./orderedReviewParse";
+import { parseReviewCard, parseReviewList, parseReviewView, type ReviewCard, type ReviewView } from "./orderedReviewParse";
 import { isOrderedInput, orderedPrefix } from "./orderedSigner";
-import { canonicalJson } from "./callerStatement";
-import { encodeText } from "./sealedCompanion";
+import { provesHash, showsWhatItNames } from "./orderedSignedText";
 
 /** Build flag, OFF. Expo inlines EXPO_PUBLIC_* at build time; only "1" turns it on. */
 export const orderedReviewsEnabled = () =>
@@ -16,8 +13,9 @@ export type ReviewDecision = "APPROVED" | "REJECTED";
 // signed: the server answered that it is recorded, or a later read shows it.
 // failed: nothing was signed, or nothing was recorded.
 // unknown: it was sent and no answer proves either.
+// orderedReviews.signUnproven: nothing was signed, because what would be signed is not provably what is on the screen.
 /** A key of `approvals.waiting`: the last signature was not taken, for the budget of the run. */
-export type SignOutcome = "signed" | "failed" | "unknown" | "approvals.waiting.noRoom" | "approvals.waiting.unreadable";
+export type SignOutcome = "signed" | "failed" | "unknown" | "orderedReviews.signUnproven" | "approvals.waiting.noRoom" | "approvals.waiting.unreadable";
 
 const root = "/pipelines/ordered-reviews";
 const path = (runId: string) => {
@@ -40,19 +38,6 @@ function same(card: ReviewCard, shown: ReviewView) {
   const { runStatus: _run, state: _state, outdated: _old, changed: _changed, myTurn: _turn, expiresAt: _end, ...rest } = shown;
   return JSON.stringify(card) === JSON.stringify(rest);
 }
-
-const digestOf = (value: unknown) => bytesToHex(sha256(encodeText(canonicalJson(value))));
-
-/**
- * Whether the text on the screen is the value its fingerprint names (platform ordered-review-view.ts `shown`): the text of
- * a string is the string itself, of everything else its indented JSON. A value that is cut or hidden says so on the
- * screen, and its fingerprint is of more than what is there.
- */
-function isWhatItNames({ text, cut, redacted, sha256: named }: Shown): boolean {
-  if (cut || redacted || named === null || digestOf(text) === named) return true;
-  try { return digestOf(JSON.parse(text)) === named; } catch { return false; }
-}
-const showsWhatItNames = (card: ReviewCard) => [card.input, ...card.memory, ...card.connectors.map(c => c.parameters)].every(isWhatItNames);
 
 const FIELDS = ["tenantId", "userId", "deviceId", "keyId", "sessionId", "runId", "approvalId", "actionId",
   "actionHash", "nonce", "expiresAtMs", "decision"] as const;
@@ -78,7 +63,8 @@ export const canSign = (phone: PhoneSession | null, owner: AuthSessionSnapshot):
 
 /**
  * One signature for exactly what `shown` had on the screen, never repeated by itself. The card to sign is read again and must
- * be the same, so a change while the person was reading asks for a new look instead of a signature. Never throws.
+ * be the same, so a change while the person was reading asks for a new look instead of a signature. Where the card brings the
+ * text its hash is made of, a yes is given only when this phone computes the same hash from it. Never throws.
  */
 export async function signReview(shown: ReviewView, decision: ReviewDecision, owner: AuthSessionSnapshot, phone: PhoneSession | null,
   view: AbortSignal): Promise<SignOutcome> {
@@ -88,7 +74,7 @@ export async function signReview(shown: ReviewView, decision: ReviewDecision, ow
     const key = canSign(phone, owner) ? phone.credential!() : null;
     if (!token || !phone || !key || shown.state !== "waiting" || shown.outdated || !shown.myTurn) return "failed";
     // A yes is only for values that are what their fingerprints say. A no allows nothing and stays possible.
-    if (decision === "APPROVED" && !showsWhatItNames(shown)) return "failed";
+    if (decision === "APPROVED" && !showsWhatItNames(shown)) return "orderedReviews.signUnproven";
     const live = () => {
       const now = phone.credential!();
       return !view.aborted && phoneMatches(phone, owner) && now?.deviceId === key.deviceId && now.keyId === key.keyId;
@@ -98,6 +84,7 @@ export async function signReview(shown: ReviewView, decision: ReviewDecision, ow
     const card = parseReviewCard(raw);
     const signing = same(card, shown) ? payloadOf(raw, card, owner, key, decision) : null;
     if (!signing || !live()) return "failed";
+    if (decision === "APPROVED" && !provesHash(raw, card, signing.payload.actionHash)) return "orderedReviews.signUnproven";
     const { challenge, payload, input } = signing;
     const signature = await phone.confirmOrdered!(input, view);
     if (!live() || !/^[A-Za-z0-9_-]{85}[AQgw]$/.test(signature)) return "failed";
@@ -119,7 +106,7 @@ export async function signReview(shown: ReviewView, decision: ReviewDecision, ow
 /** What a fresh read says about a signature whose answer was lost. */
 export function settleOutcome(outcome: SignOutcome, decision: ReviewDecision, before: ReviewView, now: ReviewView): SignOutcome | null {
   // The same person can be asked again later: that answer was for the review before. That nothing was signed stays true.
-  if (now.runId !== before.runId || now.stepIndex !== before.stepIndex || now.attempt !== before.attempt) return outcome === "failed" ? outcome : null;
+  if (now.runId !== before.runId || now.stepIndex !== before.stepIndex || now.attempt !== before.attempt) return outcome === "failed" || outcome === "orderedReviews.signUnproven" ? outcome : null;
   if (outcome !== "unknown") return outcome;
   const mine = now.reviewers[before.position];
   // Not there yet: the request may still be on its way, so "nothing was recorded" is not said.

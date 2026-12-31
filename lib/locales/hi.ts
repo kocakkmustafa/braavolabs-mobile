@@ -1323,6 +1323,7 @@ const messages: Record<string, string> = {
   "orderedReviews.signed": "आपका हस्ताक्षर दर्ज हो गया।",
   "orderedReviews.signFailed": "कुछ भी दर्ज नहीं हुआ। समीक्षा फिर से लोड करें।",
   "orderedReviews.signUnknown": "उत्तर नहीं पहुँचा। ऊपर देखें कि आपका हस्ताक्षर दर्ज हुआ या नहीं।",
+  "orderedReviews.signUnproven": "यह फ़ोन पुष्टि नहीं कर सका कि जिस पर हस्ताक्षर होंगे वह वही है जो यहाँ दिखाया गया है। किसी चीज़ पर हस्ताक्षर नहीं हुए। समीक्षा फिर से लोड करें। अगर ऐसा ही रहे, तो ऐप अपडेट करें।",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "रसीदें और दर्ज लागत",
   "receipt.coverage.covered": "कवर · इस रन में रसीदों से बाहर कुछ नहीं",

@@ -1323,6 +1323,7 @@ const messages: Record<string, string> = {
   "orderedReviews.signed": "서명이 기록되었습니다.",
   "orderedReviews.signFailed": "아무것도 기록되지 않았습니다. 검토를 다시 불러오세요.",
   "orderedReviews.signUnknown": "응답이 도착하지 않았습니다. 서명이 기록되었는지 위에서 확인하세요.",
+  "orderedReviews.signUnproven": "이 휴대폰은 서명될 내용이 여기에 표시된 내용과 같은지 확인하지 못했습니다. 아무것도 서명되지 않았습니다. 검토를 다시 불러오세요. 계속 같으면 앱을 업데이트하세요.",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "확인서와 기록된 비용",
   "receipt.coverage.covered": "포함됨 · 이 실행에서 확인서 밖의 항목이 없습니다",
