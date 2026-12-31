@@ -100,20 +100,25 @@ export async function sealStoredChats(): Promise<void> {
   }
 }
 
-export async function loadSentEntries(sessionId: string): Promise<LocalChatEntry[]> {
+/** `whole`: everything that is stored was read. Otherwise there may be more, and nothing may be written over it. */
+async function readStored(sessionId: string): Promise<{ entries: LocalChatEntry[]; whole: boolean }> {
   try {
     return await inOrder(async () => {
       try {
         await sealOpen(sessionId);
       } catch {
         const open = parseStoredSentEntries(await AsyncStorage.getItem(OPEN_PREFIX + sessionId));
-        if (open.length > 0) return open;
+        if (open.length > 0) return { entries: open, whole: false };
       }
-      return read(sessionId);
+      return { entries: await read(sessionId), whole: true };
     });
   } catch {
-    return [];
+    return { entries: [], whole: false };
   }
+}
+
+export async function loadSentEntries(sessionId: string): Promise<LocalChatEntry[]> {
+  return (await readStored(sessionId)).entries;
 }
 
 export async function saveSentEntries(sessionId: string, entries: LocalChatEntry[]): Promise<void> {
@@ -192,6 +197,8 @@ export async function clearAllRelayChatHistory(): Promise<void> {
 
 const sentCache = new Map<string, LocalChatEntry[]>();
 const hydrated = new Set<string>();
+/** Shown, but what is stored could not be read to the end: read again before anything is written. */
+const partial = new Set<string>();
 /** The newest load of each session. A session forgotten meanwhile has none: what the load brings is not wanted any more. */
 const loads = new Map<string, symbol>();
 const listeners = new Set<(sessionId: string) => void>();
@@ -217,21 +224,23 @@ function emit(sessionId: string) {
   for (const l of listeners) l(sessionId);
 }
 
-/** Load a session's stored messages once. Entries added before the load
- *  finished are kept (merged by id). */
+/** Load a session's stored messages once, or again after a load that failed.
+ *  Entries added before the load finished are kept (merged by id). */
 export async function hydrateSent(sessionId: string): Promise<void> {
-  if (hydrated.has(sessionId)) return;
+  if (hydrated.has(sessionId) && !partial.has(sessionId)) return;
   const load = Symbol();
   loads.set(sessionId, load);
-  const stored = await loadSentEntries(sessionId);
+  const { entries: stored, whole } = await readStored(sessionId);
   if (loads.get(sessionId) !== load) return;
   loads.delete(sessionId);
   const current = sentCache.get(sessionId) ?? [];
   const merged = merge(stored, current);
   sentCache.set(sessionId, merged);
   hydrated.add(sessionId);
+  if (whole) partial.delete(sessionId);
+  else partial.add(sessionId);
   emit(sessionId);
-  if (current.length > 0) void saveSentEntries(sessionId, merged);
+  if (whole && current.length > 0) void saveSentEntries(sessionId, merged);
 }
 
 export function updateSent(sessionId: string, update: (prev: LocalChatEntry[]) => LocalChatEntry[]): void {
@@ -240,13 +249,15 @@ export function updateSent(sessionId: string, update: (prev: LocalChatEntry[]) =
   emit(sessionId);
   // Before hydration the mirror lacks the stored history — writing now would
   // overwrite it. hydrateSent() writes the merged list instead.
-  if (hydrated.has(sessionId)) void saveSentEntries(sessionId, next);
+  if (partial.has(sessionId)) void hydrateSent(sessionId);
+  else if (hydrated.has(sessionId)) void saveSentEntries(sessionId, next);
 }
 
 /** The session ended (or is gone): drop its thread from memory and disk. */
 export async function forgetSession(sessionId: string): Promise<void> {
   sentCache.delete(sessionId);
   hydrated.delete(sessionId);
+  partial.delete(sessionId);
   loads.delete(sessionId);
   emit(sessionId);
   await clearSessionHistory(sessionId);
@@ -257,6 +268,7 @@ export async function forgetAllSessions(): Promise<void> {
   const ids = [...sentCache.keys()];
   sentCache.clear();
   hydrated.clear();
+  partial.clear();
   loads.clear();
   ids.forEach(emit);
   await clearAllRelayChatHistory();

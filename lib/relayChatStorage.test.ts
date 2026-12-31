@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mem = new Map<string, string>();
 let failNext = false;
+let failing = false; // until it is switched off
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: {
     getItem: vi.fn(async (k: string) => {
+      if (failing) throw new Error("disk");
       if (failNext) { failNext = false; throw new Error("disk"); }
       return mem.get(k) ?? null;
     }),
@@ -40,6 +42,7 @@ const entry = (i: number): LocalChatEntry => ({ id: `u${i}`, text: `m${i}`, kind
 
 beforeEach(async () => {
   locked = false;
+  failing = false;
   await clearAllRelayChatHistory(); // also forgets the key this module holds
   mem.clear();
   vault.clear();
@@ -146,6 +149,69 @@ describe("what the disk shows of a sent message", () => {
     expect(await m.loadSentEntries("s2")).toEqual([said(2)]);
     expect(readable()).toEqual([]);
     expect(await m.loadSentEntries("s1")).toEqual([said(1)]);
+  });
+
+  describe.each([["the secure store", () => { locked = true; }, () => { locked = false; }], ["the disk", () => { failing = true; }, () => { failing = false; }]] as const)("%s does not answer when a chat opens", (_what, fail, recover) => {
+    const settle = () => new Promise(r => setTimeout(r, 5));
+    const ids = (entries: LocalChatEntry[]) => entries.map(e => e.id);
+
+    it("what is stored stays, and comes back with the next message", async () => {
+      await saveSentEntries("s1", [said(1), said(2)]);
+      const m = await restart();
+      fail();
+      await m.hydrateSent("s1");
+      expect(m.isSentHydrated("s1")).toBe(true); // The screen is not held up by it.
+      m.updateSent("s1", prev => [...prev, said(3)]); // Still no answer: nothing is written.
+      await settle();
+      expect(ids(m.getSent("s1"))).toEqual(["u3"]);
+      recover();
+      expect(ids(await loadSentEntries("s1"))).toEqual(["u1", "u2"]);
+      m.updateSent("s1", prev => [...prev, said(4)]);
+      m.updateSent("s1", prev => prev.map(e => e.id === "u3" ? { ...e, failed: true } : e));
+      await settle();
+      expect(ids(m.getSent("s1"))).toEqual(["u1", "u2", "u3", "u4"]);
+      expect(await (await restart()).loadSentEntries("s1")).toEqual([said(1), said(2), { ...said(3), failed: true }, said(4)]);
+    });
+
+    it("the next visit reads it again; after that it is written as always", async () => {
+      await saveSentEntries("s1", [said(1)]);
+      const m = await restart();
+      fail();
+      await m.hydrateSent("s1");
+      recover();
+      await m.hydrateSent("s1");
+      expect(ids(m.getSent("s1"))).toEqual(["u1"]);
+      m.updateSent("s1", () => []);
+      await settle();
+      expect(await loadSentEntries("s1")).toEqual([]);
+    });
+
+    it("signed out meanwhile: nothing comes back", async () => {
+      await saveSentEntries("s1", [said(1)]);
+      const m = await restart();
+      fail();
+      await m.hydrateSent("s1");
+      recover();
+      m.updateSent("s1", prev => [...prev, said(2)]);
+      await m.forgetAllSessions();
+      await settle();
+      expect(m.getSent("s1")).toEqual([]);
+      expect(mem.size).toBe(0);
+    });
+  });
+
+  it("only the older form could be read: it is shown, and the sealed messages stay", async () => {
+    await saveSentEntries("s1", [said(1)]);
+    mem.set(OLD + "s1", JSON.stringify([said(2)]));
+    const m = await restart();
+    locked = true;
+    await m.hydrateSent("s1");
+    expect(m.getSent("s1").map(e => e.id)).toEqual(["u2"]);
+    locked = false;
+    m.updateSent("s1", prev => [...prev, said(3)]);
+    await new Promise(r => setTimeout(r, 5));
+    expect((await loadSentEntries("s1")).map(e => e.id)).toEqual(["u1", "u2", "u3"]);
+    expect(readable()).toEqual([]);
   });
 
   it("a changed text, one from another chat and one of a key that is gone are not shown", async () => {
