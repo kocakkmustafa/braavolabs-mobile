@@ -167,7 +167,7 @@ const messages: Record<string, string> = {
   "settings.offline": "AI 请求控制",
   "settings.offlineSubtitle": "阻止新的 AI 请求",
   "offline.title": "AI 请求控制",
-  "offline.intro": "启用后，将阻止此手机发起新的 AI 请求。服务器操作和伴侣设备命令仅在您允许该项操作时发送。在电脑会话中，“拒绝”、“停止”和“终止”不受此设置限制。",
+  "offline.intro": "启用后，将阻止此手机发起新的 AI 请求。服务器操作和伴侣设备命令仅在您允许该项操作时发送。在电脑会话中，“拒绝”、“停止”和“终止”不受此设置限制。拒绝审批请求同样不受限制。",
   "offline.toggleLabel": "阻止新的 AI 请求",
   "offline.toggleSubtitle": "发送服务器操作和伴侣设备命令前，先征求您的许可。",
   "offline.cloudRunTitle": "发送此项操作？",

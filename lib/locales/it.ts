@@ -167,7 +167,7 @@ const messages: Record<string, string> = {
   "settings.offline": "Controlli delle richieste AI",
   "settings.offlineSubtitle": "Blocca nuove richieste AI",
   "offline.title": "Controlli delle richieste AI",
-  "offline.intro": "Se attivo, blocca le nuove richieste AI da questo telefono. Le azioni sul server e i comandi companion vengono inviati solo se li autorizzi. In una sessione sul computer, questa impostazione non blocca “Nega”, “Interrompi” e “Termina”.",
+  "offline.intro": "Se attivo, blocca le nuove richieste AI da questo telefono. Le azioni sul server e i comandi companion vengono inviati solo se li autorizzi. In una sessione sul computer, questa impostazione non blocca “Nega”, “Interrompi” e “Termina”. Non blocca nemmeno il rifiuto di un’approvazione.",
   "offline.toggleLabel": "Blocca nuove richieste AI",
   "offline.toggleSubtitle": "Richiedi il tuo permesso prima di inviare azioni sul server e comandi companion.",
   "offline.cloudRunTitle": "Inviare questa azione?",

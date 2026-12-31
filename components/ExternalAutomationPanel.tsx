@@ -16,7 +16,8 @@ import { useKeptText } from "../lib/useKeptText";
 import { externalCopy } from "../lib/externalAutomationCopy";
 import { decisionHint } from "../lib/decisionSpeech";
 import { onlyNoOf, blockedKey, decideCard, type OpenableCard } from "../lib/approvalOpen";
-import { api, type Approval } from "../lib/api";
+import { api, OfflineBlockedError, type Approval } from "../lib/api";
+import { NOT_ALLOWED } from "../lib/approvalDecisionFlow";
 import { bindApprovalTap } from "../lib/approvalTarget";
 import { askPhoneControl, canSignControl } from "../lib/phoneControl";
 import {
@@ -122,9 +123,9 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
           // It throws only when the server said that nothing was sent; what the second opening answers is about a card still undecided by us.
           return sendDecision(() => postExternalDecision(snap.token as string, view.approvalId, window ? { ...body, window } : body), decision)
             .catch((e: unknown) => { sent = false; throw e; });
-        }).catch(() => {
-        // The opening failed: nothing was sent. Decided elsewhere or no connection; the list says which.
-        if (!sent) { setPhase({ k: "unverified" }); settled.current(); }
+        }).catch((e: unknown) => {
+        // The opening failed: nothing was sent. The person's own setting, decided elsewhere or no connection; the list says which.
+        if (!sent) { setPhase(e instanceof OfflineBlockedError ? { k: "look", say: NOT_ALLOWED } : { k: "unverified" }); settled.current(); }
         return null;
       });
       if (!answer) return;

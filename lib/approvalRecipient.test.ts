@@ -1,6 +1,6 @@
 import receipts from "./auditReceipt.fixture.json";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { api, setApiRefreshHook, setAuthSessionAccessor } from "./api";
+import { api, setApiRefreshHook, setAuthSessionAccessor, setOfflineModeAccessor } from "./api";
 import { readRecipientTarget, type PhoneSession } from "./approvalRecipient";
 import { APPROVAL_PUSH_DETAIL, bindApprovalTap, chatAsk } from "./approvalTarget";
 
@@ -43,6 +43,7 @@ beforeEach(() => {
 afterEach(() => {
   setApiRefreshHook(null);
   setAuthSessionAccessor(null);
+  setOfflineModeAccessor(null);
   vi.unstubAllGlobals();
 });
 
@@ -324,6 +325,29 @@ it.each(["REJECTED", "APPROVED"] as const)("signs the owner session for %s and a
   expect(verify("sha256", Buffer.from(text), { key: publicKey, dsaEncoding: "ieee-p1363" },
     Buffer.from(body.envelope.signature, "base64url"))).toBe(true);
 });
+
+it.each([["REJECTED", false], ["REJECTED", true], ["APPROVED", false], ["APPROVED", true]] as const)(
+  "with new AI requests blocked the review is read and a %s (asked for in the chat: %s) is let through only as a no", async (decision, viaChat) => {
+    setOfflineModeAccessor(() => true);
+    const value = await review();
+    reply(recipient); reply(value); reply(recipient);
+    const shown = await change();
+    expect(shown).not.toBeNull();
+    if (viaChat) bindApprovalTap(pairedId, owner, { updateId: "77", decision, until: Date.now() + 60_000 });
+    try {
+      send.mockClear();
+      if (decision === "REJECTED") {
+        reply({ success: true, approvalId: pairedId, decision, actionHash: value.fields.actionHash });
+        reply({ ...receipts.approved, decision, decidedAtMs: Date.now() });
+      }
+      const watch = { sent: vi.fn(), refused: vi.fn() };
+      const session = { ...phone, confirmDecision: async () => "A".repeat(86) };
+      expect(await submitReview(pairedId, decision, owner, session, current, async () => shown!.delivery, undefined, watch)).toBe(decision === "REJECTED");
+      expect(send).toHaveBeenCalledTimes(decision === "REJECTED" ? 2 : 0);
+      // A yes stays on the phone, and the person reads which setting holds it.
+      expect(watch.refused.mock.calls).toEqual(decision === "REJECTED" ? [] : [["chat.errOfflineBlocked"]]);
+    } finally { bindApprovalTap("", owner); }
+  });
 
 // AJS-10: a decision asked for in the Telegram chat carries the message it answers, and only then.
 it.each([

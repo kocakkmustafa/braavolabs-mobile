@@ -4,7 +4,7 @@ import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRoute
 import { readPairedChange } from "../../lib/pairedReview";
 import { readExecutionResult, type BoundEffect, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
 import { executionCopy } from "../../lib/executionResultCopy";
-import { lookUpDecision, NOT_SENT, NOT_TAKEN, settledByEarlier, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
+import { lookUpDecision, NOT_ALLOWED, NOT_SENT, NOT_TAKEN, settledByEarlier, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
 import { connectWatch, forgetWatch, offerToWatch, watchDecide, watchLink, watchOffer, watchReviews, type WatchBridge } from "../../lib/watchLink";
 import { watchCopy } from "../../lib/watchCopy";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
@@ -365,7 +365,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         pin = { tap, binding: "", rejected: true, signUntil };
       }
       // The last tap sent nothing, and the review does not open again: that is what the person has to know.
-      const unsent = budgetNote === NOT_SENT || budgetNote === NOT_TAKEN ? budgetNote : null;
+      const unsent = budgetNote === NOT_SENT || budgetNote === NOT_TAKEN || budgetNote === NOT_ALLOWED ? budgetNote : null;
       clear();
       if (unsent) setBudget(unsent);
       setSignEnded(!!signUntil);

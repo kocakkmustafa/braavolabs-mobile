@@ -167,7 +167,7 @@ const messages: Record<string, string> = {
   "settings.offline": "Kontrol permintaan AI",
   "settings.offlineSubtitle": "Blokir permintaan AI baru",
   "offline.title": "Kontrol permintaan AI",
-  "offline.intro": "Jika diaktifkan, permintaan AI baru dari ponsel ini diblokir. Tindakan server dan perintah companion hanya dikirim jika Anda mengizinkan tindakan tersebut. Dalam sesi komputer, “Tolak” dan “Hentikan” tidak ditahan oleh pengaturan ini.",
+  "offline.intro": "Jika diaktifkan, permintaan AI baru dari ponsel ini diblokir. Tindakan server dan perintah companion hanya dikirim jika Anda mengizinkan tindakan tersebut. Dalam sesi komputer, “Tolak” dan “Hentikan” tidak ditahan oleh pengaturan ini. Menolak permintaan persetujuan juga tidak ditahan.",
   "offline.toggleLabel": "Blokir permintaan AI baru",
   "offline.toggleSubtitle": "Minta izin Anda sebelum tindakan server dan perintah companion dikirim.",
   "offline.cloudRunTitle": "Kirim tindakan ini?",

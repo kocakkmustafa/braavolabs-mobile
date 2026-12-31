@@ -167,7 +167,7 @@ const ptBR: Record<string, string> = {
   "settings.offline": "Controles de solicitações de IA",
   "settings.offlineSubtitle": "Bloquear novas solicitações de IA",
   "offline.title": "Controles de solicitações de IA",
-  "offline.intro": "Quando ativado, bloqueia novas solicitações de IA deste celular. Ações do servidor e comandos do Companion só são enviados se você permitir a ação. Em uma sessão no computador, esta configuração não retém “Negar”, “Parar” nem “Encerrar”.",
+  "offline.intro": "Quando ativado, bloqueia novas solicitações de IA deste celular. Ações do servidor e comandos do Companion só são enviados se você permitir a ação. Em uma sessão no computador, esta configuração não retém “Negar”, “Parar” nem “Encerrar”. Também não retém a recusa de uma aprovação.",
   "offline.toggleLabel": "Bloquear novas solicitações de IA",
   "offline.toggleSubtitle": "Pedir sua permissão antes de enviar ações do servidor e comandos do Companion.",
   "offline.cloudRunTitle": "Enviar esta ação?",

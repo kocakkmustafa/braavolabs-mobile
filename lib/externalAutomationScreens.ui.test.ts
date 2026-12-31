@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // MOB-14: a silent automation push to the list, and a pinned control decided from the home card and from the approval
 // screen, with EXPO_PUBLIC_EXTERNAL_AUTOMATION on (and once off). Real screens, store, api client and translations; the
 // network and the native modules are synthetic. Not a device test.
-const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any, pushed: [] as any[], replaced: [] as any[], path: "/", focused: true, confirms: false }));
+const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any, pushed: [] as any[], replaced: [] as any[], path: "/", focused: true, confirms: false, stop: "", asked: [] as string[] }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image", "KeyboardAvoidingView"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
-  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: (_title: string, _text?: string, buttons?: { style?: string; onPress?: () => void }[]) => { if (ui.confirms) buttons?.find(b => b.onPress && b.style !== "cancel")?.onPress?.(); } }, NativeModules: {},
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: (title: string, _text?: string, buttons?: { style?: string; onPress?: () => void }[]) => { ui.asked.push(title); if (ui.confirms && title !== ui.stop) buttons?.find(b => b.onPress && b.style !== "cancel")?.onPress?.(); } }, NativeModules: {},
   BackHandler: { addEventListener: () => ({ remove: () => {} }) }, StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1, absoluteFill: {} },
   AccessibilityInfo: { announceForAccessibility: (line: string) => { ui.said.push(line); } },
   Animated: { Value: class { setValue() {} interpolate() { return 0; } }, timing: () => ({ start: () => {} }) },
@@ -93,7 +93,7 @@ beforeEach(async () => {
   setLocale("en", { persist: false });
   // A new sign-in for each test: what is remembered about a decision belongs to one sign-in.
   useAppStore.getState().setAuth(`session-${++session}`, "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
-  ui.face = true; ui.said = []; ui.pushed = []; ui.replaced = []; ui.path = "/"; ui.focused = true; ui.confirms = false; posts = []; paths = [];
+  ui.face = true; ui.said = []; ui.pushed = []; ui.replaced = []; ui.path = "/"; ui.focused = true; ui.confirms = false; ui.asked = []; ui.stop = ""; posts = []; paths = [];
   ui.tap = bindApprovalTap("ap-1", getAuthSessionSnapshot());
   ui.phone = { signal: new AbortController().signal };
   Object.defineProperty(ui, "row", { configurable: true, get: () => row });
@@ -288,6 +288,33 @@ describe("a site question that waits (OTO-02)", () => {
   });
 });
 
+describe.each([["home", DashboardScreen, "dashboard.deny"], ["the Approvals tab", ApprovalsScreen, "approvals.deny"]] as const)("new AI requests blocked: %s", (_name, Screen, deny) => {
+  beforeEach(() => {
+    useAppStore.setState({ offlineMode: true });
+    // The person confirms the action itself. The question about the setting stays without a yes.
+    ui.confirms = true; ui.stop = t("offline.cloudRunTitle");
+    row = { id: "ap-1", runId: "run-1", type: "SPEND", status: "PENDING", description: "Synthetic spend", amountUsd: 2, createdAt: "2026-01-01T00:00:00Z",
+      metadata: {}, details: { risk: "low", reversible: true } };
+    const other = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: any, init: any = {}) => String(url).includes("groupBy=run")
+      ? reply({ groups: row.status === "PENDING" ? [{ runId: "run-1", runTitle: null, approvals: [row] }] : [], nextCursor: null }) : other(url, init)));
+  });
+  afterEach(() => { useAppStore.setState({ offlineMode: false }); });
+  it("a no goes out at once, without the question", async () => {
+    await open(Screen as any);
+    await tap(t(deny));
+    expect(ui.asked).toHaveLength(1);
+    expect(ui.asked).not.toContain(ui.stop);
+    expect(posts).toEqual([{ decision: "REJECTED" }]);
+  });
+  it("a yes is asked about first; without a yes there nothing is sent", async () => {
+    await open(Screen as any);
+    await tap(t("approvals.approve"));
+    expect(ui.asked).toContain(ui.stop);
+    expect(posts).toEqual([]);
+  });
+});
+
 describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScreen]] as const)("%s", (_name, Screen) => {
   it.each([["PAUSE", "pause"], ["RESUME", "resume"], ["RETRY", "retry"]] as const)("%s is approved once with the server's review", async (action, title) => {
     row = pinned(action);
@@ -403,6 +430,20 @@ describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScree
     await open(Screen as any);
     await tap(c("reject"));
     expect(posts).toEqual([{ decision: "REJECTED" }]);
+  });
+
+  it("new AI requests blocked: a reject goes out at once, an approval stays on the phone and says why", async () => {
+    useAppStore.setState({ offlineMode: true });
+    try {
+      await open(Screen as any);
+      await tap(c("approve"));
+      expect(posts).toEqual([]);
+      expect(paths.some(path => path.endsWith("/open"))).toBe(false);
+      expect(sees(t("chat.errOfflineBlocked"))).toBe(true);
+      await tap(c("reject"));
+      expect(posts).toEqual([{ decision: "REJECTED" }]);
+      expect(ui.asked).toEqual([]);
+    } finally { useAppStore.setState({ offlineMode: false }); }
   });
 
   it("no Face ID, no decision, and the written reason stays when the card is drawn again", async () => {
