@@ -13,7 +13,8 @@ import * as Notifications from "expo-notifications";
 import { useTheme } from "../lib/useTheme";
 import { useAppearanceStore } from "../lib/appearanceStore";
 import { usePushNotifications } from "../lib/usePushNotifications";
-import { initObservability, captureException } from "../lib/observability";
+import { captureException } from "../lib/observability";
+import { followCrashConsent } from "../lib/crashReports";
 import { ensureIapReady } from "../lib/iap";
 import { silentRestoreAtStartup, takeUpPurchase, takeUpPurchaseAtStartup } from "../lib/silentRestore";
 import { cleanInterruptedExports } from "../lib/personalExport";
@@ -38,7 +39,7 @@ cleanInterruptedExports();
 
 // Fire-and-forget — noop unless EXPO_PUBLIC_SENTRY_DSN is set, in
 // which case @sentry/react-native is dynamically required + init'd.
-initObservability().catch(() => {});
+followCrashConsent();
 
 // Locale resolution: stored override → OS locale → English.
 // Keep the splash visible until the stored/device locale has resolved.

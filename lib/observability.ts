@@ -9,9 +9,11 @@
  *   2. Set EXPO_PUBLIC_SENTRY_DSN in eas.json build profiles
  *   3. Run `eas build` — the wrapper picks it up automatically
  *
+ * Nothing is started or sent before the person says yes (`setCrashReportsAllowed`).
+ *
  * Used as:
- *   import { initObservability, captureException } from "@/lib/observability";
- *   initObservability();        // call once in app/_layout.tsx
+ *   import { setCrashReportsAllowed, captureException } from "@/lib/observability";
+ *   setCrashReportsAllowed(yes); // lib/crashReports.ts follows the person's setting
  *   captureException(err);      // anywhere
  *
  * Typed as `any` deliberately — adding @sentry/react-native to deps
@@ -23,10 +25,13 @@ type SentryShim = {
   captureException: (e: unknown, ctx?: Record<string, unknown>) => void;
   captureMessage: (m: string, level?: string) => void;
   setUser: (u: { id?: string; email?: string } | null) => void;
+  close: () => Promise<void>;
 };
 
 let sentry: SentryShim | null = null;
 let sentryReady = false;
+let allowed = false;
+let closing: Promise<void> | null = null;
 
 /**
  * Keys whose values we strip from any breadcrumb / event body before it
@@ -82,9 +87,27 @@ function deepRedact(value: unknown, depth = 0, path = new WeakSet<object>()): un
   }
 }
 
-export async function initObservability(): Promise<void> {
+/** Events pass only while the yes stands; what a closing SDK still holds is dropped. */
+function outgoing(event: Record<string, unknown>): unknown {
+  return allowed ? deepRedact(event) : null;
+}
+
+export async function setCrashReportsAllowed(yes: boolean): Promise<void> {
+  allowed = yes;
+  if (yes) return initObservability();
+  if (!sentryReady || !sentry) return;
+  const sdk = sentry;
+  sentry = null;
+  sentryReady = false;
+  closing = Promise.resolve(sdk.close?.()).catch(() => {}).then(() => { closing = null; });
+  await closing;
+}
+
+async function initObservability(): Promise<void> {
+  // An SDK that is still closing would take the native side of a new one down with it.
+  if (closing) await closing;
   const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
-  if (!dsn || sentryReady) return;
+  if (!dsn || sentryReady || !allowed) return;
   try {
     /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any */
     // The type-cast lets us require Sentry without committing it as a
@@ -103,13 +126,13 @@ export async function initObservability(): Promise<void> {
       // Strip secrets + PII from breadcrumb bodies. The redaction list
       // matches the web's pino redaction list so the two sides agree on
       // what's safe to log.
-      beforeBreadcrumb: (crumb: Record<string, unknown>) => deepRedact(crumb),
+      beforeBreadcrumb: (crumb: Record<string, unknown>) => outgoing(crumb),
       // beforeSend gets the whole event right before transmit — last
       // line of defence for anything beforeBreadcrumb missed (e.g.
       // captured exception messages that interpolate a token).
-      beforeSend: (event: Record<string, unknown>) => deepRedact(event),
+      beforeSend: (event: Record<string, unknown>) => outgoing(event),
       // Performance telemetry uses separate callbacks from error reports.
-      beforeSendTransaction: (event: Record<string, unknown>) => deepRedact(event),
+      beforeSendTransaction: (event: Record<string, unknown>) => outgoing(event),
       beforeSendSpan: (span: Record<string, unknown>) => deepRedact(span),
     });
     sentryReady = true;
