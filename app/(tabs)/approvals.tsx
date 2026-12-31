@@ -1,4 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
+import { rejectKeepsRun } from "../../lib/decisionConsequences";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
@@ -394,7 +395,7 @@ export default function ApprovalsScreen() {
     Alert.alert(
       decision === "APPROVED" ? t("approvals.approveTitle") : t("approvals.rejectTitle"),
       row && isOutside(row) ? outsideQuestion(row, decision, t)
-        : `${decision === "APPROVED" ? t("approvals.approveBody") : t("approvals.rejectBody")}\n\n${what}`,
+        : `${decision === "APPROVED" ? t("approvals.approveBody") : t(rejectKeepsRun(row?.type) ?? "approvals.rejectBody")}\n\n${what}`,
       [
         { text: t("common.cancel"), style: "cancel" },
         {

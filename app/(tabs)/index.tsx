@@ -1,4 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
+import { rejectKeepsRun } from "../../lib/decisionConsequences";
 import { useCallback, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
@@ -850,12 +851,13 @@ export default function DashboardScreen() {
   const handleDeny = useCallback(
     (id: string) => {
       if (!token) return;
-      Alert.alert(t("dashboard.confirmDenyTitle"), question(id, "REJECTED", t("dashboard.confirmDenyBody")), [
+      const keeps = rejectKeepsRun(approvals.find(row => row.id === id)?.type);
+      Alert.alert(t("dashboard.confirmDenyTitle"), question(id, "REJECTED", t(keeps ?? "dashboard.confirmDenyBody")), [
         { text: t("common.cancel"), style: "cancel" },
         { text: t("dashboard.deny"), style: "destructive", onPress: prepareDecision(id, "REJECTED") },
       ]);
     },
-    [token, prepareDecision, question, t],
+    [token, prepareDecision, question, approvals, t],
   );
 
   // Greeting line matching mock: "X runs streaming · Y approvals waiting"
