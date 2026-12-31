@@ -4374,7 +4374,7 @@ const DE: Dict = {
   "settings.pushEmail": "Push und E-Mail",
   "settings.openWeb": "Web-Übersicht öffnen",
   "settings.helpSupport": "Hilfe und Support",
-  "settings.feedback": "Feedback",
+  "settings.feedback": "Dein Feedback",
   "settings.feedbackHint": "Schreib uns, was fehlt oder stört",
   "settings.fontLicenses": "Schriftlizenzen",
   "providerKeys.title": "Meine Anbieterschlüssel",
