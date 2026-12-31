@@ -79,7 +79,6 @@ export const canSign = (phone: PhoneSession | null, owner: AuthSessionSnapshot):
 /**
  * One signature for exactly what `shown` had on the screen, never repeated by itself. The card to sign is read again and must
  * be the same, so a change while the person was reading asks for a new look instead of a signature. Never throws.
- * The action hash itself also covers what the server keeps to itself, so it cannot be made again here.
  */
 export async function signReview(shown: ReviewView, decision: ReviewDecision, owner: AuthSessionSnapshot, phone: PhoneSession | null,
   view: AbortSignal): Promise<SignOutcome> {

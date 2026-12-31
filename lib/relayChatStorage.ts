@@ -26,7 +26,7 @@ import { decodeText, encodeText } from "./sealedCompanion";
 import { secureStorage } from "./secureStorage";
 
 const SENT_PREFIX = "braavolabs.relayChat.sent.v2.";
-/** Where an earlier version kept them, readable. Only read, to seal them, and removed. */
+/** The form of an earlier version. Only read, to seal it, and removed. */
 const OPEN_PREFIX = "braavolabs.relayChat.sent.v1.";
 const SEEN_PREFIX = "braavolabs.relayChat.findingSeq.v1.";
 const KEY_NAME = "braavolabs.relayChat.key.v1";
@@ -80,7 +80,7 @@ function merge(older: LocalChatEntry[], newer: LocalChatEntry[]): LocalChatEntry
   return capSentEntries([...older.filter((e) => !ids.has(e.id)), ...newer].sort((a, b) => a.at - b.at));
 }
 
-/** What an earlier version left readable is sealed and removed. Without a key it stays for the next try. */
+/** What an earlier version left is sealed and its form removed. Without a key it stays for the next try. */
 async function sealOpen(sessionId: string): Promise<void> {
   const open = parseStoredSentEntries(await AsyncStorage.getItem(OPEN_PREFIX + sessionId));
   if (open.length > 0) await write(sessionId, merge(await read(sessionId), open));

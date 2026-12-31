@@ -61,7 +61,7 @@ export function FindingBanner() {
   const busyRef = useRef(false);
   const hadTokenRef = useRef(false);
 
-  // Messages an earlier version stored readable are sealed, whether or not their chat is opened again.
+  // Messages in the form of an earlier version are sealed, whether or not their chat is opened again.
   useEffect(() => { void sealStoredChats(); }, []);
 
   // Sign-out: nothing of this account's daemon chats stays on the device.
