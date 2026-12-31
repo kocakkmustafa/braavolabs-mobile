@@ -173,6 +173,17 @@ describe("what the disk shows of a sent message", () => {
       expect(await (await restart()).loadSentEntries("s1")).toEqual([said(1), said(2), { ...said(3), failed: true }, said(4)]);
     });
 
+    it("a change of nothing reads it again too", async () => {
+      await saveSentEntries("s1", [said(1)]);
+      const m = await restart();
+      fail();
+      await m.hydrateSent("s1");
+      recover();
+      m.updateSent("s1", prev => prev);
+      await settle();
+      expect(ids(m.getSent("s1"))).toEqual(["u1"]);
+    });
+
     it("the next visit reads it again; after that it is written as always", async () => {
       await saveSentEntries("s1", [said(1)]);
       const m = await restart();
@@ -282,6 +293,32 @@ describe("how often a chat is written", () => {
     m.updateSent("s1", prev => prev.filter(e => e.id !== "u1"));
     await run();
     expect(await onDisk()).toEqual(["u2+failed"]);
+  });
+
+  it("in a full chat a new message is written at once, though the list is no longer", async () => {
+    await sent(...Array.from({ length: MAX_STORED_SENT }, (_, i) => entry(i)));
+    await sent(entry(MAX_STORED_SENT));
+    const stored = await onDisk();
+    expect(stored).toHaveLength(MAX_STORED_SENT);
+    expect(stored.at(-1)).toBe(`u${MAX_STORED_SENT}`);
+  });
+
+  it("marks changed after a gathered write are written too", async () => {
+    await sent(marked(1), marked(2));
+    m.updateSent("s1", prev => [unmark(prev)[0]!, prev[1]!]);
+    await run(2_000);
+    expect(await onDisk()).toEqual(["u1", "u2+sending"]);
+    m.updateSent("s1", unmark);
+    await run(2_000);
+    expect(await onDisk()).toEqual(["u1", "u2"]);
+  });
+
+  it("another session being gone does not drop what waits", async () => {
+    await sent(marked(1));
+    m.updateSent("s1", unmark);
+    await m.pruneSessionHistory(new Set(["s1"]));
+    await run(2_000);
+    expect(await onDisk()).toEqual(["u1"]);
   });
 
   it("changes of marks are gathered into one later write", async () => {

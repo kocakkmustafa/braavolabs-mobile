@@ -268,7 +268,7 @@ function mustNotWait(prev: LocalChatEntry[], next: LocalChatEntry[]): boolean {
 /** Away from the front a timer may never fire: write what waits, and everything after it at once. */
 export function setSentAppActive(active: boolean): void {
   appActive = active;
-  if (!active) [...waiting.keys()].forEach(saveNow);
+  [...waiting.keys()].forEach(saveNow);
 }
 
 export function updateSent(sessionId: string, update: (prev: LocalChatEntry[]) => LocalChatEntry[]): void {
