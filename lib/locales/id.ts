@@ -241,6 +241,8 @@ const messages: Record<string, string> = {
   "settings.pushEmail": "Kanal push dan email",
   "settings.openWeb": "Buka dasbor web",
   "settings.helpSupport": "Bantuan dan dukungan",
+  "settings.feedback": "Masukan",
+  "settings.feedbackHint": "Beri tahu kami apa yang kurang atau mengganggu",
   "settings.fontLicenses": "Lisensi font",
   "providerKeys.title": "Kunci penyedia saya",
   "providerKeys.subtitle": "Bayar pekerjaan Anda dengan kunci Anda sendiri",

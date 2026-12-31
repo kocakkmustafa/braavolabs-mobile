@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // MOB-14: a silent automation push to the list, and a pinned control decided from the home card and from the approval
 // screen, with EXPO_PUBLIC_EXTERNAL_AUTOMATION on (and once off). Real screens, store, api client and translations; the
 // network and the native modules are synthetic. Not a device test.
-const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any, pushed: [] as any[], replaced: [] as any[], path: "/", focused: true, confirms: false, stop: "", asked: [] as string[] }));
+const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any, pushed: [] as any[], replaced: [] as any[], path: "/", focused: true, confirms: false, stop: "", asked: [] as string[], blur: new Set<() => void>() }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image", "KeyboardAvoidingView"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
@@ -16,7 +16,11 @@ vi.mock("react-native", () => ({
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
 vi.mock("expo-router", () => {
-  const navigation = { isFocused: () => ui.focused, addListener: () => () => {} };
+  const navigation = { isFocused: () => ui.focused, addListener: (name: string, cb: () => void) => {
+    if (name !== "blur") return () => {};
+    ui.blur.add(cb);
+    return () => { ui.blur.delete(cb); };
+  } };
   const router = { push: (to: unknown) => { ui.pushed.push(to); }, replace: (to: unknown) => { ui.replaced.push(to); }, back: () => {}, canGoBack: () => true };
   return { useNavigation: () => navigation, useRouter: () => router, usePathname: () => ui.path, useLocalSearchParams: () => ({ id: "ap-1", tap: ui.tap }), Redirect: "Redirect",
     useIsFocused: () => true, useFocusEffect: (cb: () => void) => useEffect(cb, [cb]) };
@@ -534,6 +538,85 @@ describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScree
     await open(Screen as any);
     expect(sees(c("pause"))).toBe(false);
     expect(paths.filter(p => p.startsWith("/external-connections"))).toEqual([]);
+  });
+});
+
+describe.each([["home", DashboardScreen], ["the Approvals tab", ApprovalsScreen], ["the approval screen", ApprovalScreen]] as const)("an unknown answer whose card the list does not bring any more: %s", (_name, Screen) => {
+  beforeEach(() => {
+    row.description = "Pause the night sync";
+    const other = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: any, init: any = {}) => String(url).includes("groupBy=run")
+      ? readable ? reply({ groups: row.status === "PENDING" ? [{ runId: "run-1", runTitle: null, approvals: [row] }] : [], nextCursor: null }) : reply({ error: "down" }, 500)
+      : other(url, init)));
+    // The server took it, but neither its answer nor the look at it came through.
+    decide = () => { row = { ...row, status: "APPROVED", controlReview: undefined }; readable = false; throw new TypeError("Network request failed"); };
+  });
+  /** The app was put away and is back: the screen reads everything again. */
+  const back = async () => { screen.unmount(); readable = true; await open(Screen as any); };
+
+  it("stays with its button, says what became of it, and goes when the person leaves", async () => {
+    await open(Screen as any);
+    await tap(c("approve"));
+    await back();
+    expect(sees(c("uncertain"))).toBe(true);
+    expect(sees("flow-9")).toBe(true);
+    expect(sees("Pause the night sync")).toBe(true);
+    expect(sees(t("approvals.emptyPendingTitle"))).toBe(false);
+    expect(page()).not.toContain(c("approve"));
+    await tap(c("check"));
+    expect(posts).toHaveLength(1);
+    expect(sees(c("approved"))).toBe(true);
+    expect(page()).not.toContain(c("check"));
+    expect(ui.said.at(-1)).toBe(c("approved"));
+    [...ui.blur].forEach(cb => cb());
+    await screen.settle();
+    expect(sees("flow-9")).toBe(false);
+  });
+
+  it("not known yet when the person leaves: it is still there afterwards", async () => {
+    await open(Screen as any);
+    await tap(c("approve"));
+    await back();
+    readable = false;
+    await tap(c("check"));
+    [...ui.blur].forEach(cb => cb());
+    await back();
+    expect(page()).toContain(c("check"));
+  });
+
+  it("not recorded after all: the ordinary card is back, once, and can be decided", async () => {
+    await open(Screen as any);
+    await tap(c("approve"));
+    await back();
+    row = pinned("PAUSE");
+    await tap(c("check"));
+    await screen.settle();
+    expect(page().filter(line => line === c("approve"))).toHaveLength(1);
+    expect(sees(c("uncertain"))).toBe(false);
+    expect(posts).toHaveLength(1);
+    // Decided by somebody else later: nothing of it is left to decide here.
+    row = { ...row, status: "REJECTED", controlReview: undefined };
+    await back();
+    expect(page()).not.toContain(c("approve"));
+    expect(sees("flow-9")).toBe(false);
+  });
+
+  it("a card the list still brings is drawn once", async () => {
+    decide = () => { readable = false; throw new TypeError("Network request failed"); };
+    await open(Screen as any);
+    await tap(c("approve"));
+    await back();
+    expect(page().filter(line => line === c("check"))).toHaveLength(1);
+  });
+
+  it("the next person signed in here sees nothing of it", async () => {
+    await open(Screen as any);
+    await tap(c("approve"));
+    screen.unmount();
+    useAppStore.getState().setAuth("session-other", "tenant-B", { id: "B", email: "b@example.invalid", name: "B" });
+    await back();
+    expect(page()).not.toContain(c("check"));
+    expect(sees("flow-9")).toBe(false);
   });
 });
 

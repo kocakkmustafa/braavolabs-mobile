@@ -610,6 +610,20 @@ export default function SettingsScreen() {
               }
             />
             <MoreRow
+              icon="feedback"
+              tone="muted"
+              title={t("settings.feedback")}
+              subtitle={t("settings.feedbackHint")}
+              onPress={() =>
+                openWithRetry("settings.feedback", async () => {
+                  // Which app it is about, nothing of the person or the account.
+                  const subject = `Braavolabs ${Constants.expoConfig?.version ?? ""} ${Platform.OS}: ${t("settings.feedback")}`;
+                  await Linking.openURL(`mailto:support@yulalab.com?subject=${encodeURIComponent(subject)}`);
+                  return true;
+                }, "support@yulalab.com")
+              }
+            />
+            <MoreRow
               icon="description"
               tone="muted"
               title={t("settings.fontLicenses")}

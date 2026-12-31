@@ -3,13 +3,14 @@ import { AppState, Alert, Platform, Text, TextInput, useWindowDimensions, View }
 import { useNavigation, usePathname, useRouter } from "expo-router";
 import { useApprovalPhone } from "./ApprovalPhone";
 import { Button } from "./Button";
+import { GlassCard } from "./GlassCard";
 import { ExactText } from "./ExactText";
 import { useTheme } from "../lib/useTheme";
 import { radii } from "../lib/theme";
 import { buttonRow } from "../lib/buttonRow";
 import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
 import { announceCommand } from "../lib/announceCommand";
-import { decisionKey, readDecision, reasonDrafts, useDecision, writeDecision, type DecisionPhase } from "../lib/externalDecisionState";
+import { decisionKey, holdControl, letGoOfKnown, readDecision, reasonDrafts, useDecision, writeDecision, type DecisionPhase, type HeldControl } from "../lib/externalDecisionState";
 import { verifyOwner } from "../lib/useTabApprovalDecision";
 import { t } from "../lib/i18n";
 import { useKeptText } from "../lib/useKeptText";
@@ -53,6 +54,7 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
   shownCard.current = card;
   const setPhase = (next: DecisionPhase) => {
     writeDecision(key, next);
+    if (next.k === "done" && next.r === "uncertain") holdControl(owner.current.generation, view, shownCard.current);
     // Android reads the live regions below.
     const line = next.k === "need_reason" ? externalCopy("reasonNeeded") : next.k === "unverified" ? t("approvals.decideFailed") : next.k === "look" ? t(next.say)
       : next.k === "done" ? externalCopy(next.r) : null;
@@ -232,5 +234,21 @@ export function ExternalAutomationPanel({ view, card, onSettled }: { view: Exter
         </>
       )}
     </View>
+  );
+}
+
+/** Controls with an unknown answer whose card the list does not bring any more (lib/externalDecisionState.ts). */
+export function HeldControls({ controls, onSettled }: { controls: readonly HeldControl[]; onSettled: () => void }) {
+  const navigation = useNavigation();
+  useEffect(() => navigation.addListener("blur", letGoOfKnown), [navigation]);
+  return (
+    <>
+      {controls.map(({ key, view, card }) => (
+        <GlassCard key={key}>
+          {card.description ? <ExactText text={card.description} style={{ fontSize: 13, lineHeight: 18 }} /> : null}
+          <ExternalAutomationPanel view={view} card={card} onSettled={onSettled} />
+        </GlassCard>
+      ))}
+    </>
   );
 }

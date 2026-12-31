@@ -241,6 +241,8 @@ const ptBR: Record<string, string> = {
   "settings.pushEmail": "Canais de push e e-mail",
   "settings.openWeb": "Abrir painel web",
   "settings.helpSupport": "Ajuda e suporte",
+  "settings.feedback": "Comentários",
+  "settings.feedbackHint": "Conte o que falta ou o que atrapalha",
   "settings.fontLicenses": "Licenças de fontes",
   "providerKeys.title": "Minhas chaves de provedor",
   "providerKeys.subtitle": "Pague o seu próprio trabalho com a sua própria chave",

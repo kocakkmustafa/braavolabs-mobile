@@ -241,6 +241,8 @@ const messages: Record<string, string> = {
   "settings.pushEmail": "푸시 및 이메일 채널",
   "settings.openWeb": "웹 대시보드 열기",
   "settings.helpSupport": "도움말 및 지원",
+  "settings.feedback": "의견 보내기",
+  "settings.feedbackHint": "부족한 점이나 불편한 점을 알려 주세요",
   "settings.fontLicenses": "글꼴 라이선스",
   "providerKeys.title": "내 제공업체 키",
   "providerKeys.subtitle": "내 작업을 내 키로 결제",

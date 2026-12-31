@@ -241,6 +241,8 @@ const messages: Record<string, string> = {
   "settings.pushEmail": "推送与电子邮件渠道",
   "settings.openWeb": "打开网页控制台",
   "settings.helpSupport": "帮助与支持",
+  "settings.feedback": "意见反馈",
+  "settings.feedbackHint": "告诉我们缺少什么或哪里不好用",
   "settings.fontLicenses": "字体许可",
   "providerKeys.title": "我的提供商密钥",
   "providerKeys.subtitle": "用自己的密钥支付自己的工作",

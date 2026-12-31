@@ -241,6 +241,8 @@ const ja: Record<string, string> = {
   "settings.pushEmail": "プッシュ通知・メールの設定",
   "settings.openWeb": "Webダッシュボードを開く",
   "settings.helpSupport": "ヘルプとサポート",
+  "settings.feedback": "フィードバック",
+  "settings.feedbackHint": "足りない点や使いにくい点をお知らせください",
   "settings.fontLicenses": "フォントライセンス",
   "providerKeys.title": "自分のプロバイダーキー",
   "providerKeys.subtitle": "自分の作業を自分のキーで支払う",

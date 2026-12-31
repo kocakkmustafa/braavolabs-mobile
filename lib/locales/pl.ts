@@ -241,6 +241,8 @@ const messages: Record<string, string> = {
   "settings.pushEmail": "Kanały push i e-mail",
   "settings.openWeb": "Otwórz pulpit w przeglądarce",
   "settings.helpSupport": "Pomoc i wsparcie",
+  "settings.feedback": "Twoja opinia",
+  "settings.feedbackHint": "Napisz nam, czego brakuje lub co przeszkadza",
   "settings.fontLicenses": "Licencje czcionek",
   "providerKeys.title": "Moje klucze dostawców",
   "providerKeys.subtitle": "Płać za własną pracę własnym kluczem",

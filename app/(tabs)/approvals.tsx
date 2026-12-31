@@ -63,7 +63,8 @@ import { Skeleton } from "../../components/Skeleton";
 import { formatDate, useT, errorMessage } from "../../lib/i18n";
 import { blockedKey, goneKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
-import { ExternalAutomationPanel } from "../../components/ExternalAutomationPanel";
+import { ExternalAutomationPanel, HeldControls } from "../../components/ExternalAutomationPanel";
+import { useHeldControls } from "../../lib/externalDecisionState";
 import { SiteQuestionButton, useOnlyNo } from "../../components/SiteQuestionButton";
 
 type Load<T, Cursor = string> =
@@ -112,6 +113,8 @@ export default function ApprovalsScreen() {
     ? { status: "loading" as const } : groupState;
   const [receipts, setReceipts] = useState<Record<string, ReceiptState>>({});
   useEffect(() => { setReceipts({}); }, [sessionGeneration]);
+  // Answered here, the result unknown, and not in the list any more: only the card can look, so it stays above the list.
+  const held = useHeldControls(sessionGeneration, groups.status === "ready" ? groups.data.flatMap(g => g.approvals) : []);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<{ generation: number; id: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -487,12 +490,15 @@ export default function ApprovalsScreen() {
         {tab === "needs_approval" && (
           <View style={{ marginBottom: 20 }}>
             <SectionTitle>{t("inbox.approvalsTitle")}</SectionTitle>
+            {groups.status !== "loading" && held.length > 0 ? (
+              <View style={{ gap: 12, marginBottom: 12 }}><HeldControls controls={held} onSettled={() => void load(true)} /></View>
+            ) : null}
             {groups.status === "loading" ? (
               <Skeleton height={170} radius={radii.md} />
             ) : groups.status === "error" ? (
               // Never "Caught up" on a failure: explicit error + retry.
               <ConnErrorCard title={t("inbox.approvalsErrorTitle")} body={t("inbox.errorBody")} onRetry={() => void loadGroups(null, true)} />
-            ) : groups.data.length === 0 && !groups.cursor ? (
+            ) : groups.data.length === 0 && !groups.cursor ? held.length > 0 ? null : (
               <GlassCard padding={0}>
                 <EmptyState icon="check_circle" title={t("approvals.emptyPendingTitle")} description={t("approvals.emptyPendingDesc")} />
               </GlassCard>
