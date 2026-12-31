@@ -8,22 +8,109 @@
  * - The last finding (audit) seq already surfaced per session, so the finding
  *   banner never repeats an old finding after a restart.
  *
- * AsyncStorage (not the secure store): it is already a dependency (lib/i18n.ts
- * keeps the locale there), and chat text can exceed SecureStore's small
- * per-item limit. Every call swallows storage errors — losing this cache is
- * never worth crashing a screen.
+ * The messages are sealed (XChaCha20-Poly1305, bound to their session) with a
+ * key that only this device's secure store holds and that goes at sign-out;
+ * chat text can exceed SecureStore's small per-item limit, so the sealed text
+ * itself is in AsyncStorage. Without the key nothing is written: the messages
+ * then live in memory only. Every call swallows storage errors — losing this
+ * cache is never worth crashing a screen.
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
+import { getRandomBytes } from "expo-crypto";
 import { openMessage } from "./openMessage";
+import { fromB64u, toB64u } from "./relay-sealed-core";
 import { capSentEntries, parseStoredSentEntries, serializeSentEntries, type LocalChatEntry } from "./relayChat";
+import { decodeText, encodeText } from "./sealedCompanion";
+import { secureStorage } from "./secureStorage";
 
-const SENT_PREFIX = "braavolabs.relayChat.sent.v1.";
+const SENT_PREFIX = "braavolabs.relayChat.sent.v2.";
+/** Where an earlier version kept them, readable. Only read, to seal them, and removed. */
+const OPEN_PREFIX = "braavolabs.relayChat.sent.v1.";
 const SEEN_PREFIX = "braavolabs.relayChat.findingSeq.v1.";
+const KEY_NAME = "braavolabs.relayChat.key.v1";
+const KEY_BYTES = 32;
+const NONCE_BYTES = 24;
+
+// One at a time and in order: a save that began before a sign-out is not written after it, nor with a key that is gone.
+let queue: Promise<unknown> = Promise.resolve();
+function inOrder<T>(work: () => Promise<T>): Promise<T> {
+  const run = queue.then(work);
+  queue = run.catch(() => {});
+  return run;
+}
+
+let held: Uint8Array | null = null;
+/** Throws while the secure store does not answer. */
+async function sealingKey(): Promise<Uint8Array> {
+  if (held) return held;
+  const stored = await secureStorage.getItem(KEY_NAME);
+  if (stored && /^[A-Za-z0-9_-]{43}$/.test(stored)) return (held = fromB64u(stored));
+  const made = getRandomBytes(KEY_BYTES);
+  await secureStorage.setItem(KEY_NAME, toB64u(made));
+  return (held = made);
+}
+
+async function write(sessionId: string, entries: LocalChatEntry[]): Promise<void> {
+  const name = SENT_PREFIX + sessionId;
+  const nonce = getRandomBytes(NONCE_BYTES);
+  const sealed = xchacha20poly1305(await sealingKey(), nonce, encodeText(name)).encrypt(encodeText(serializeSentEntries(entries)));
+  await AsyncStorage.setItem(name, `${toB64u(nonce)}.${toB64u(sealed)}`);
+}
+
+/** Changed, moved from another session or sealed with a key that is gone: null. Throws while there is no key to try. */
+async function read(sessionId: string): Promise<LocalChatEntry[]> {
+  const name = SENT_PREFIX + sessionId;
+  const stored = await AsyncStorage.getItem(name);
+  if (!stored) return [];
+  const key = await sealingKey();
+  try {
+    const [nonce = "", sealed = "", more] = stored.split(".");
+    if (more !== undefined) return [];
+    return parseStoredSentEntries(decodeText(xchacha20poly1305(key, fromB64u(nonce), encodeText(name)).decrypt(fromB64u(sealed))));
+  } catch {
+    return [];
+  }
+}
+
+/** By id; what is in `newer` wins. */
+function merge(older: LocalChatEntry[], newer: LocalChatEntry[]): LocalChatEntry[] {
+  const ids = new Set(newer.map((e) => e.id));
+  return capSentEntries([...older.filter((e) => !ids.has(e.id)), ...newer].sort((a, b) => a.at - b.at));
+}
+
+/** What an earlier version left readable is sealed and removed. Without a key it stays for the next try. */
+async function sealOpen(sessionId: string): Promise<void> {
+  const open = parseStoredSentEntries(await AsyncStorage.getItem(OPEN_PREFIX + sessionId));
+  if (open.length > 0) await write(sessionId, merge(await read(sessionId), open));
+  await AsyncStorage.removeItem(OPEN_PREFIX + sessionId);
+}
+
+/** At the start of the app: also the sessions nobody opens again. */
+export async function sealStoredChats(): Promise<void> {
+  try {
+    await inOrder(async () => {
+      for (const name of await AsyncStorage.getAllKeys()) {
+        if (name.startsWith(OPEN_PREFIX)) await sealOpen(name.slice(OPEN_PREFIX.length)).catch(() => {});
+      }
+    });
+  } catch {
+    /* best effort */
+  }
+}
 
 export async function loadSentEntries(sessionId: string): Promise<LocalChatEntry[]> {
   try {
-    return parseStoredSentEntries(await AsyncStorage.getItem(SENT_PREFIX + sessionId));
+    return await inOrder(async () => {
+      try {
+        await sealOpen(sessionId);
+      } catch {
+        const open = parseStoredSentEntries(await AsyncStorage.getItem(OPEN_PREFIX + sessionId));
+        if (open.length > 0) return open;
+      }
+      return read(sessionId);
+    });
   } catch {
     return [];
   }
@@ -31,8 +118,11 @@ export async function loadSentEntries(sessionId: string): Promise<LocalChatEntry
 
 export async function saveSentEntries(sessionId: string, entries: LocalChatEntry[]): Promise<void> {
   try {
-    if (entries.length === 0) await AsyncStorage.removeItem(SENT_PREFIX + sessionId);
-    else await AsyncStorage.setItem(SENT_PREFIX + sessionId, serializeSentEntries(entries));
+    await inOrder(async () => {
+      if (entries.length === 0) await AsyncStorage.removeItem(SENT_PREFIX + sessionId);
+      else await write(sessionId, entries);
+      await AsyncStorage.removeItem(OPEN_PREFIX + sessionId);
+    });
   } catch {
     /* best effort */
   }
@@ -40,7 +130,7 @@ export async function saveSentEntries(sessionId: string, entries: LocalChatEntry
 
 export async function clearSessionHistory(sessionId: string): Promise<void> {
   try {
-    await AsyncStorage.multiRemove([SENT_PREFIX + sessionId, SEEN_PREFIX + sessionId]);
+    await inOrder(() => AsyncStorage.multiRemove([SENT_PREFIX, OPEN_PREFIX, SEEN_PREFIX].map((prefix) => prefix + sessionId)));
   } catch {
     /* best effort */
   }
@@ -67,12 +157,14 @@ export async function saveSeenFindingSeq(sessionId: string, seq: number): Promis
 /** Remove every stored session whose id is not in `keep` (ended or gone). */
 export async function pruneSessionHistory(keep: ReadonlySet<string>): Promise<void> {
   try {
-    const keys = await AsyncStorage.getAllKeys();
-    const stale = keys.filter((k) => {
-      const prefix = k.startsWith(SENT_PREFIX) ? SENT_PREFIX : k.startsWith(SEEN_PREFIX) ? SEEN_PREFIX : null;
-      return prefix !== null && !keep.has(k.slice(prefix.length));
+    await inOrder(async () => {
+      const keys = await AsyncStorage.getAllKeys();
+      const stale = keys.filter((k) => {
+        const prefix = [SENT_PREFIX, OPEN_PREFIX, SEEN_PREFIX].find((p) => k.startsWith(p));
+        return prefix !== undefined && !keep.has(k.slice(prefix.length));
+      });
+      if (stale.length > 0) await AsyncStorage.multiRemove(stale);
     });
-    if (stale.length > 0) await AsyncStorage.multiRemove(stale);
   } catch {
     /* best effort */
   }
@@ -81,6 +173,14 @@ export async function pruneSessionHistory(keep: ReadonlySet<string>): Promise<vo
 /** Sign-out: nothing of this account's daemon chats stays on the device. */
 export async function clearAllRelayChatHistory(): Promise<void> {
   await pruneSessionHistory(new Set());
+  try {
+    await inOrder(async () => {
+      held = null;
+      await secureStorage.removeItem(KEY_NAME);
+    });
+  } catch {
+    /* best effort */
+  }
 }
 
 // ─── In-memory mirror shared by the chat and company screens ────────────────
@@ -92,6 +192,8 @@ export async function clearAllRelayChatHistory(): Promise<void> {
 
 const sentCache = new Map<string, LocalChatEntry[]>();
 const hydrated = new Set<string>();
+/** The newest load of each session. A session forgotten meanwhile has none: what the load brings is not wanted any more. */
+const loads = new Map<string, symbol>();
 const listeners = new Set<(sessionId: string) => void>();
 
 export function getSent(sessionId: string): LocalChatEntry[] {
@@ -119,10 +221,13 @@ function emit(sessionId: string) {
  *  finished are kept (merged by id). */
 export async function hydrateSent(sessionId: string): Promise<void> {
   if (hydrated.has(sessionId)) return;
+  const load = Symbol();
+  loads.set(sessionId, load);
   const stored = await loadSentEntries(sessionId);
+  if (loads.get(sessionId) !== load) return;
+  loads.delete(sessionId);
   const current = sentCache.get(sessionId) ?? [];
-  const ids = new Set(current.map((e) => e.id));
-  const merged = capSentEntries([...stored.filter((e) => !ids.has(e.id)), ...current].sort((a, b) => a.at - b.at));
+  const merged = merge(stored, current);
   sentCache.set(sessionId, merged);
   hydrated.add(sessionId);
   emit(sessionId);
@@ -142,6 +247,7 @@ export function updateSent(sessionId: string, update: (prev: LocalChatEntry[]) =
 export async function forgetSession(sessionId: string): Promise<void> {
   sentCache.delete(sessionId);
   hydrated.delete(sessionId);
+  loads.delete(sessionId);
   emit(sessionId);
   await clearSessionHistory(sessionId);
 }
@@ -151,6 +257,7 @@ export async function forgetAllSessions(): Promise<void> {
   const ids = [...sentCache.keys()];
   sentCache.clear();
   hydrated.clear();
+  loads.clear();
   ids.forEach(emit);
   await clearAllRelayChatHistory();
 }
