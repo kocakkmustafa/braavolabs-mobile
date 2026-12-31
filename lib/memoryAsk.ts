@@ -69,10 +69,10 @@ export function runMemoryState(run: unknown) {
   };
 }
 
-/** An answer that will not be another one the next time; silence or a fault of the server is none. */
+/** An answer that will not be another one the next time; silence, a fault of the server or a token that is being renewed is none. */
 const final = (error: unknown) => {
   const status = Number(record(error)?.status);
-  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+  return status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
 };
 const stateOf = (consent: Consent) => `${consent.state} ${consent.revision}`;
 
@@ -144,7 +144,7 @@ export class MemoryAsk {
         this.show(asks, status);
       }
     }
-    await Promise.all(this.held.filter(q => !q.seen || q.seen.state === "ACCEPT" || Math.abs(Date.now() - q.readAt) >= FRESH_MS).map(q => this.read(q)));
+    await Promise.all(this.held.filter(q => !q.seen || q.failed === "look" || q.seen.state === "ACCEPT" || Math.abs(Date.now() - q.readAt) >= FRESH_MS).map(q => this.read(q)));
   }
 
   /** One tap on the button of a question, on what the person saw there. */

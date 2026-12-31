@@ -61,7 +61,7 @@ class Server {
   sent: { path: string; body?: any }[] = [];
   consents = new Map<string, { revision: string; state: string; expiresAtMs: number }>();
   /** One answer to the next request that fits, in place of the server's own; "lost": it is done, and nobody hears of it. */
-  next: { when: (path: string, body?: any) => boolean; as: "down" | "lost" | "late"; then?: () => void }[] = [];
+  next: { when: (path: string, body?: any) => boolean; as: "down" | "lost" | "late" | 401; then?: () => void }[] = [];
   release: (() => void)[] = [];
 
   state(ask: { origin: string; type: string }) {
@@ -100,6 +100,7 @@ class Server {
     const found = this.next.findIndex(one => one.when(path, body));
     const { as, then } = found < 0 ? {} : this.next.splice(found, 1)[0]!;
     if (as === "down") throw new TypeError("synthetic disconnect");
+    if (as === 401) return reply({ error: "Token expired" }, 401);
     const [answer, status] = this.answer(path, body);
     then?.();
     if (as === "lost") throw new TypeError("synthetic disconnect");
@@ -344,6 +345,38 @@ describe("one tap, one answer", () => {
     expect(screen.texts()).not.toContain(t("memoryAsk.failed"));
   });
 
+  it.each([
+    ["used", () => server.agentKeeps(FACT, "one")],
+    ["expired", () => pass(300_001)],
+  ] as const)("taking back a yes that is already %s says both: what became of it, and that this did not go through", async (state, change) => {
+    await open();
+    await tap("allow");
+    pass(5_000);
+    change();
+    await tap("revoke");
+    expect(screen.texts()).toEqual(expect.arrayContaining([t(`memoryAsk.${state}`), t("memoryAsk.failed")]));
+    expect(native.said.at(-1)).toBe(`A fact. ${t(`memoryAsk.${state}`)} ${t("memoryAsk.failed")}`);
+  });
+
+  it("an open yes stays on the page while a look at it is lost", async () => {
+    await open();
+    await tap("allow");
+    server.next.push({ when: consent, as: "down" });
+    await poll();
+    expect(screen.texts().some(text => text.startsWith("Allowed until"))).toBe(true);
+    expect(screen.texts()).toContain(t("memoryAsk.failed"));
+  });
+
+  it("a yes whose answer and next look were both lost is seen at the next poll", async () => {
+    await open();
+    server.next.push({ when: answering, as: "lost" }, { when: consent, as: "down" });
+    await tap("allow");
+    expect(screen.button(named("allow"))).toBeTruthy();
+    await poll();
+    expect(screen.button(named("revoke"))).toBeTruthy();
+    expect(screen.texts()).not.toContain(t("memoryAsk.failed"));
+  });
+
   it("each question has its own answer", async () => {
     server.asks = [FACT, EVENT];
     await open();
@@ -435,6 +468,13 @@ describe("no button moves by itself under the finger", () => {
 describe("looking again", () => {
   it("a lost look for the questions is repeated, and the questions come then", async () => {
     server.next.push({ when: path => path.startsWith("/memory/options"), as: "down" });
+    await open();
+    expect(section()).toBeUndefined();
+    await poll();
+    expect(section()).toBeTruthy();
+  });
+  it("a token that could not be renewed at once does not end the questions", async () => {
+    server.next.push({ when: path => path.startsWith("/memory/options"), as: 401 });
     await open();
     expect(section()).toBeUndefined();
     await poll();

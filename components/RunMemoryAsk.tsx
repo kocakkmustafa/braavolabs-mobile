@@ -81,9 +81,11 @@ function Row({ question, onMove, onPress }: { question: Question; onMove: () => 
   const does = meaning(question);
   const label = t(does === "retry" ? "common.retry" : `memoryAsk.${does}`);
   const failed = failedNow(question);
-  const said = failed ? t("memoryAsk.failed")
-    : seen?.state === "ACCEPT" ? t("memoryAsk.until", { time: new Date(seen.expiresAtMs).toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }) })
+  const state = seen?.state === "ACCEPT" ? t("memoryAsk.until", { time: new Date(seen.expiresAtMs).toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" }) })
     : seen?.state === "USED" ? t("memoryAsk.used") : seen?.state === "EXPIRED" ? t("memoryAsk.expired") : "";
+  // Both stand there: a choice that did not go through, and what became of the entry instead.
+  const wrong = failed ? t("memoryAsk.failed") : "";
+  const said = [state, wrong].filter(Boolean).join(" ");
   // What was there when the row came up is on the page to read; what happens afterwards is said.
   const before = useRef(said);
   useEffect(() => {
@@ -95,9 +97,10 @@ function Row({ question, onMove, onPress }: { question: Question; onMove: () => 
       <Text style={{ color: colors.textPrimary, fontSize: 14, lineHeight: 20 }}>{what}</Text>
       <Button variant="ghost" disabled={busy} accessibilityLabel={`${label}: ${what}`} onPress={() => onPress(name)}
         style={{ backgroundColor: colors.surfaceVariant }}>{label}</Button>
-      {/* The line keeps its place, so that the next question stays where it is. */}
-      <View style={{ minHeight: 18 * fontScale }}>
-        {said ? <Text style={{ color: failed ? colors.danger : colors.textSecondary, fontSize: 12, lineHeight: 18 }}>{said}</Text> : null}
+      {/* Both lines keep their place, so that the next question stays where it is. */}
+      <View style={{ minHeight: 36 * fontScale }}>
+        {state ? <Text style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18 }}>{state}</Text> : null}
+        {wrong ? <Text style={{ color: colors.danger, fontSize: 12, lineHeight: 18 }}>{wrong}</Text> : null}
       </View>
     </View>
   );
