@@ -13,7 +13,7 @@ const allowed: [string, string][] = [
   ["DELETE", "/users/me"], ["PATCH", "/companies/c1"],
   ["DELETE", "/companies/c1"], ["POST", "/billing/iap/verify"],
   ["POST", "/auth/second-step"], ["POST", "/auth/pairing-session"], ["POST", "/telegram/v1/link"], ["DELETE", "/telegram/v1/link"], ["POST", "/telegram/v1/pending"], ["POST", "/telegram/v1/open"], ["POST", "/telegram/v1/decline"],
-  ["POST", "/approvals/a1/paired/review"], ["POST", "/approvals/paired/receipt"],
+  ["POST", "/approvals/a1/paired/review"], ["POST", "/approval-frames/v1/p1/frame"], ["POST", "/approvals/paired/receipt"],
   ["POST", "/artifact-review/v1/pending"], ["POST", "/artifact-review/v1/preview"],
   ["POST", "/watch-decisions/v1/grants"], ["POST", "/watch-decisions/v1/receipt"],
   ["POST", "/media/phone-installations"], ["DELETE", "/media/phone-installations/i1"],
@@ -49,6 +49,11 @@ describe("mobile method/path inventory", () => {
       }
     }
   });
+
+  it.each(["/approval-frames/v1/deposit", "/approval-frames/v1/revoke", "/approval-frames/v1/p1/x/frame"])(
+    "lets only the picture of one approval through, not %s", (path) => {
+      expect(classifyPath(path, "POST", true)).toBe("unknown-write");
+    });
 
   it.each(reads)("preserves read access to %s", (path) => {
     expect(classifyPath(path, "GET", false)).toBe("infra");

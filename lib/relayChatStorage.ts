@@ -161,6 +161,7 @@ export async function saveSeenFindingSeq(sessionId: string, seq: number): Promis
 
 /** Remove every stored session whose id is not in `keep` (ended or gone). */
 export async function pruneSessionHistory(keep: ReadonlySet<string>): Promise<void> {
+  [...waiting.keys()].filter((id) => !keep.has(id)).forEach(unwait);
   try {
     await inOrder(async () => {
       const keys = await AsyncStorage.getAllKeys();
@@ -192,8 +193,10 @@ export async function clearAllRelayChatHistory(): Promise<void> {
 //
 // Both screens add the user's own messages to the same session thread (a
 // quick action on the Company screen shows up as a sent bubble in the chat).
-// The mirror is the single source while the app runs; storage is written
-// through on every change and read once per session (hydrateSent).
+// The mirror is the single source while the app runs; storage is read once per
+// session (hydrateSent). Every write seals the whole list, which a long chat
+// feels: a new, removed or failed message is written at once, the other marks of
+// a message are gathered for SAVE_GATHER_MS, or until the app leaves the front.
 
 const sentCache = new Map<string, LocalChatEntry[]>();
 const hydrated = new Set<string>();
@@ -202,6 +205,10 @@ const partial = new Set<string>();
 /** The newest load of each session. A session forgotten meanwhile has none: what the load brings is not wanted any more. */
 const loads = new Map<string, symbol>();
 const listeners = new Set<(sessionId: string) => void>();
+const SAVE_GATHER_MS = 2_000;
+/** Sessions with changed marks that are not written yet. */
+const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+let appActive = true;
 
 export function getSent(sessionId: string): LocalChatEntry[] {
   return sentCache.get(sessionId) ?? [];
@@ -243,14 +250,42 @@ export async function hydrateSent(sessionId: string): Promise<void> {
   if (whole && current.length > 0) void saveSentEntries(sessionId, merged);
 }
 
+function unwait(sessionId: string): void {
+  clearTimeout(waiting.get(sessionId));
+  waiting.delete(sessionId);
+}
+
+function saveNow(sessionId: string): void {
+  unwait(sessionId);
+  void saveSentEntries(sessionId, getSent(sessionId));
+}
+
+/** Another list of messages, or one that failed: what must not be lost if the app ends now. */
+function mustNotWait(prev: LocalChatEntry[], next: LocalChatEntry[]): boolean {
+  return prev.length !== next.length || next.some((e, i) => e.id !== prev[i]!.id || (e.failed === true && !prev[i]!.failed));
+}
+
+/** Away from the front a timer may never fire: write what waits, and everything after it at once. */
+export function setSentAppActive(active: boolean): void {
+  appActive = active;
+  if (!active) [...waiting.keys()].forEach(saveNow);
+}
+
 export function updateSent(sessionId: string, update: (prev: LocalChatEntry[]) => LocalChatEntry[]): void {
-  const next = capSentEntries(update(getSent(sessionId)));
+  const prev = getSent(sessionId);
+  const next = capSentEntries(update(prev));
+  if (next === prev) {
+    if (partial.has(sessionId)) void hydrateSent(sessionId);
+    return;
+  }
   sentCache.set(sessionId, next);
   emit(sessionId);
   // Before hydration the mirror lacks the stored history — writing now would
   // overwrite it. hydrateSent() writes the merged list instead.
   if (partial.has(sessionId)) void hydrateSent(sessionId);
-  else if (hydrated.has(sessionId)) void saveSentEntries(sessionId, next);
+  else if (!hydrated.has(sessionId)) return;
+  else if (!appActive || mustNotWait(prev, next)) saveNow(sessionId);
+  else if (!waiting.has(sessionId)) waiting.set(sessionId, setTimeout(() => saveNow(sessionId), SAVE_GATHER_MS));
 }
 
 /** The session ended (or is gone): drop its thread from memory and disk. */

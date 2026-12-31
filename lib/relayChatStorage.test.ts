@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mem = new Map<string, string>();
 let failNext = false;
@@ -249,6 +249,93 @@ describe("what the disk shows of a sent message", () => {
     await loading;
     expect(m.getSent("s1")).toEqual([]);
     expect(m.isSentHydrated("s1")).toBe(false);
+    expect([...mem.keys()]).toEqual([]);
+  });
+});
+
+describe("how often a chat is written", () => {
+  const marked = (i: number): LocalChatEntry => ({ ...entry(i), sending: true });
+  const NAME = "braavolabs.relayChat.sent.v2.s1";
+  let m: typeof import("./relayChatStorage");
+  const run = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+  const onDisk = async () => (await m.loadSentEntries("s1")).map(e => `${e.id}${e.sending ? "+sending" : ""}${e.failed ? "+failed" : ""}`);
+  const unmark = (list: LocalChatEntry[]) => list.map(({ sending: _sending, ...e }) => e);
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    m = await import("./relayChatStorage");
+    await m.hydrateSent("s1");
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const sent = async (...list: LocalChatEntry[]) => { m.updateSent("s1", prev => [...prev, ...list]); await run(); };
+
+  it("a new, a removed and a failed message are written at once", async () => {
+    await sent(entry(1));
+    expect(await onDisk()).toEqual(["u1"]);
+    await sent(entry(2));
+    expect(await onDisk()).toEqual(["u1", "u2"]);
+    m.updateSent("s1", prev => prev.map(e => e.id === "u2" ? { ...e, failed: true } : e));
+    await run();
+    expect(await onDisk()).toEqual(["u1", "u2+failed"]);
+    m.updateSent("s1", prev => prev.filter(e => e.id !== "u1"));
+    await run();
+    expect(await onDisk()).toEqual(["u2+failed"]);
+  });
+
+  it("changes of marks are gathered into one later write", async () => {
+    await sent(marked(1), marked(2), marked(3));
+    const before = mem.get(NAME);
+    const upTo = (n: number) => m.updateSent("s1", prev => prev.map((e, i) => i < n ? unmark([e])[0]! : e));
+    upTo(1);
+    await run(500);
+    upTo(2);
+    await run(500);
+    upTo(3);
+    await run(999);
+    expect(mem.get(NAME)).toBe(before);
+    expect(m.getSent("s1").some(e => e.sending)).toBe(false); // The screen has it at once.
+    await run(1);
+    expect(await onDisk()).toEqual(["u1", "u2", "u3"]);
+    const written = mem.get(NAME);
+    await run(10_000);
+    expect(mem.get(NAME)).toBe(written); // Once for all three.
+  });
+
+  it("a change of nothing writes nothing", async () => {
+    await sent(entry(1));
+    const before = mem.get(NAME);
+    m.updateSent("s1", prev => prev);
+    await run(10_000);
+    expect(mem.get(NAME)).toBe(before);
+  });
+
+  it("leaving the app writes what waits, and while away nothing waits", async () => {
+    await sent(marked(1), marked(2));
+    m.updateSent("s1", prev => [unmark(prev)[0]!, prev[1]!]);
+    m.setSentAppActive(false);
+    await run();
+    expect(await onDisk()).toEqual(["u1", "u2+sending"]);
+    m.updateSent("s1", unmark);
+    await run();
+    expect(await onDisk()).toEqual(["u1", "u2"]);
+    m.setSentAppActive(true);
+    const before = mem.get(NAME);
+    m.updateSent("s1", prev => prev.map(e => ({ ...e, sending: true as const })));
+    await run();
+    expect(mem.get(NAME)).toBe(before);
+  });
+
+  it.each([
+    ["the session is forgotten", () => m.forgetSession("s1")],
+    ["the session is gone", () => m.pruneSessionHistory(new Set())],
+    ["of sign-out", () => m.forgetAllSessions()],
+  ])("nothing that waits comes back after %s", async (_why, end) => {
+    await sent(marked(1));
+    m.updateSent("s1", unmark);
+    await end();
+    await run(10_000);
     expect([...mem.keys()]).toEqual([]);
   });
 });
