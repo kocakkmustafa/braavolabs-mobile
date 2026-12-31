@@ -2386,7 +2386,9 @@ describe("relay command lifetime", () => {
     return { f, submit, composer };
   }
   for (const action of ["kill", "approve", "reject", "steer"]) {
-    for (const stage of ["cloud", "refresh"]) {
+    // Stop and Deny have no offline question to wait at: they are rechecked at the refresh alone, also with the setting on.
+    const halts = action === "kill" || action === "reject";
+    for (const stage of [halts ? "blocked refresh" : "cloud", "refresh"]) {
       it.each(["blur", "disabled", "ended", "unchanged", ...(action === "steer" ? ["withdrawn", "edit"] : [])])(
         action + " " + stage + " rechecks after %s", async change => {
           const { f, submit, composer } = await prepare(action);
@@ -2409,19 +2411,45 @@ describe("relay command lifetime", () => {
             f.alert.mock.calls[0][2][1].onPress();
             await pending;
           } else {
+            if (stage === "blocked refresh") setOfflineModeAccessor(() => true);
             fetcher.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) });
             setApiRefreshHook(async () => { await update(); return f.session.token = "rotated"; });
             await submit();
             expect(f.session.token).toBe("rotated");
+            expect(f.alert.mock.calls.map(c => c[0])).not.toContain(t("offline.cloudRunTitle"));
           }
           const posts = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/commands"));
-          expect(posts).toHaveLength(Number(stage === "refresh") + Number(change === "unchanged"));
+          expect(posts).toHaveLength(Number(stage !== "cloud") + Number(change === "unchanged"));
           expect(f.notification).toHaveBeenCalledTimes(Number(change === "unchanged"));
           const label = action === "approve" || action === "reject" ? "companion.decisionSent" : "companion.commandRequested";
           expect(f.announce.mock.calls).toEqual(change === "unchanged" ? [[t(label)]] : []);
         });
     }
   }
+  const commands = () => fetcher.mock.calls.filter(([url]) => String(url).endsWith("/commands")).map(([, init]) => JSON.parse(init.body));
+  it.each([["kill", { type: "kill" }], ["reject", { type: "reject", actionId: "a1" }]])("with AI requests blocked, %s goes out at once and asks nothing", async (action, body) => {
+    const { f, submit } = await prepare(action);
+    setOfflineModeAccessor(() => true);
+    fetcher.mockResolvedValueOnce(ok({ success: true }));
+    await submit();
+    expect(commands()).toEqual([body]);
+    expect(f.alert).not.toHaveBeenCalled();
+    expect(f.notification).toHaveBeenCalledExactlyOnceWith("success");
+  });
+
+  it.each(["approve", "steer"])("with AI requests blocked, %s asks first and a no sends nothing", async action => {
+    const { f, submit } = await prepare(action);
+    setOfflineModeAccessor(() => true);
+    const pending = submit();
+    await vi.waitFor(() => expect(f.alert).toHaveBeenCalledOnce());
+    expect(f.alert.mock.calls[0][0]).toBe(t("offline.cloudRunTitle"));
+    expect(commands()).toEqual([]);
+    f.alert.mock.calls[0][2][0].onPress();
+    await pending;
+    expect(commands()).toEqual([]);
+    expect(f.notification).not.toHaveBeenCalled();
+  });
+
   it.each([403, 404])("clears private events after late %s despite blur and an older poll", async status => {
     const { f, submit } = await prepare("steer");
     fetcher.mockResolvedValueOnce({ ok: false, status, json: async () => ({}) });
@@ -2816,6 +2844,34 @@ describe("a sealed session on the companion screen (ONY-15)", () => {
     f.rerender().find(n => n.type === "Pressable" && n.props.accessibilityLabel === t("companion.kill"))!.props.onPress();
     await f.alert.mock.calls.at(-1)![2].find((b: { style: string }) => b.style === "destructive").onPress();
     expect(computer.acted.at(-1)).toEqual({ type: "kill" });
+    stop();
+  });
+
+  it("with AI requests blocked a sealed session is denied and stopped without a question; a Yes still asks", async () => {
+    const { f, phone, computer, card, tick, stop } = await sealedScreen();
+    await tick();
+    await (await card()).props.companion.allow();
+    await settle();
+    await computer.allow(phone.key);
+    await computer.ask("act-1", "Run the private command?");
+    const row = (await tick()).find(n => n.type === "EventRow")!;
+    const before = computer.commands.length;
+    setOfflineModeAccessor(() => true);
+    native.alert.mockClear();
+    const yes = row.props.onDecide("act-1", true);
+    await vi.waitFor(() => expect(native.alert).toHaveBeenCalledTimes(1));
+    expect(native.alert.mock.calls[0]![0]).toBe(t("offline.cloudRunTitle"));
+    expect(computer.commands).toHaveLength(before);
+    native.alert.mock.calls[0]![2][0].onPress();
+    await yes;
+    expect(computer.commands).toHaveLength(before);
+    native.alert.mockClear();
+    await row.props.onDecide("act-1", false);
+    expect(native.alert).not.toHaveBeenCalled();
+    f.rerender().find(n => n.type === "Pressable" && n.props.accessibilityLabel === t("companion.kill"))!.props.onPress();
+    await native.alert.mock.calls[0]![2].find((b: { style: string }) => b.style === "destructive").onPress();
+    expect(native.alert).toHaveBeenCalledTimes(1); // only "end this session?"
+    expect(computer.commands.slice(before)).toEqual([{ type: "reject", actionId: "act-1" }, { type: "kill" }]);
     stop();
   });
 
@@ -3267,6 +3323,19 @@ describe("MOB-07 Stop after /run", () => {
     expect(f.post.mock.calls.map(c => c[2])).toEqual([{ type: "kill" }]);
     expect(f.says("companion.commandRequested")).toBe(true);
     expect(f.says("relayChat.stopped")).toBe(false);
+  });
+
+  it("with AI requests blocked: Stop goes out at once and asks nothing", async () => {
+    const f = open();
+    f.post.mockRestore();
+    f.read.mockResolvedValue(page(3));
+    await f.load();
+    setOfflineModeAccessor(() => true);
+    fetcher.mockResolvedValue(ok({ success: true }));
+    f.button("stop")!.props.onPress();
+    await settle();
+    expect(fetcher.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual([{ type: "kill" }]);
+    expect(f.alert).not.toHaveBeenCalled();
   });
 
   it("while /run waits on a silent computer: Stop is still offered, beside Send", async () => {

@@ -19,6 +19,7 @@ your workspaces, workflows, approvals and risk events on the go.
   agent-run requests. Account/workspace reads and allowed non-generative actions
   retain network access; push, telemetry, billing and updates are outside this
   control. A blocked AI request requires explicit per-request cloud consent.
+  Stop and Deny of a computer session are never blocked.
   The app does not run AI models on the device.
 - **Workspace terminology** + i18n across all 14 locales (tr, en, es-419, pt-BR, de, fr, ja, ar, it, ko, id, pl, hi, zh-Hans; `lib/localeRegistry.ts`).
 
