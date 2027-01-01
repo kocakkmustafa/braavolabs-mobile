@@ -2327,7 +2327,7 @@ const TR: Dict = {
   "runDetail.noSteps": "Henüz adım yok",
   "runDetail.stepLabel": "adım {n}",
   "runDetail.askUserTitle": "Ajanın girdine ihtiyacı var",
-  "runDetail.answerLabel": "Cevabın",
+  "runDetail.answerLabel": "Cevabınız",
   "runDetail.answerPlaceholder": "Cevabını yaz…",
   "runDetail.sendAnswer": "Cevabı gönder",
   "runDetail.steerPlaceholder": "Sonraki turu yönlendir…",
