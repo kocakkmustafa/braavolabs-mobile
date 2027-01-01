@@ -6,10 +6,10 @@ import { draftTimeKey } from "./draftPresentation";
 
 afterEach(() => setLocale("en", { persist: false }));
 
-// The words of the web for a draft's time: a waiting draft, an approved one, a sent one.
+// A draft's time: a waiting draft, an approved one, a sent one. English and Turkish as approved for the phone, the other languages as on the web.
 const words: Array<[Locale, string, string, string]> = [
-  ["en", "Wished time, not approved:", "Wished time, not published automatically:", "Wished time:"],
-  ["tr", "İstenen zaman, onaylanmadı:", "İstenen zaman, kendiliğinden yayımlanmaz:", "İstenen zaman:"],
+  ["en", "Requested time (not approved):", "Requested time (won't publish automatically):", "Requested time:"],
+  ["tr", "İstenen zaman (onaylanmadı):", "İstenen zaman (kendiliğinden yayımlanmaz):", "İstenen zaman:"],
   ["es-419", "Hora deseada, sin aprobar:", "Hora deseada, no se publica automáticamente:", "Hora deseada:"],
   ["pt-BR", "Horário desejado, não aprovado:", "Horário desejado, não é publicado automaticamente:", "Horário desejado:"],
   ["de", "Gewünschte Zeit, nicht genehmigt:", "Gewünschte Zeit, wird nicht automatisch veröffentlicht:", "Gewünschte Zeit:"],
@@ -28,7 +28,7 @@ it("has the words in every language of the app", () => {
   expect(words.map(([locale]) => locale).sort()).toEqual([...SUPPORTED_LOCALES].sort());
 });
 
-it.each(words)("%s says of a draft's time what the web says", (locale, wished, approved, sent) => {
+it.each(words)("%s says of a draft's time in the approved words", (locale, wished, approved, sent) => {
   setLocale(locale, { persist: false });
   expect(t(draftTimeKey("PENDING"))).toBe(wished);
   expect(t(draftTimeKey("REJECTED"))).toBe(wished);

@@ -41,7 +41,7 @@ import { mountScreen } from "./screenMount";
 import { getAuthSessionSnapshot, useAppStore } from "./store";
 
 const STAMP = "2026-12-31T08:00:00.000Z", NOW = Date.parse(STAMP) + 60_000;
-const TITLE = "Which agents may use this entry";
+const TITLE = "Which agents can use this entry?";
 type Held = { company: string; status: "APPROVED" | "CANDIDATE"; content: string; roles: string[] | null };
 const reply = (body: unknown, status = 200) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
 
