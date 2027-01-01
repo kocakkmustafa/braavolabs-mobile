@@ -11,6 +11,15 @@ appId: com.braavolabs.mobile
       visible: "Sign in to your command center"
     commands:
       - runFlow: sign-in.yaml
+# The consent sheet comes back after a new start as long as it was not answered with "yes".
+- runFlow:
+    when:
+      visible: "AI Data Sharing"
+    commands:
+      - scrollUntilVisible:
+          element: "Not now"
+      - tapOn: "Not now"
+- openLink: "braavolabs://settings/notifications"
 - openLink: "braavolabs://settings/notifications"
 - extendedWaitUntil:
     visible: "Pick which alerts reach you on this device."

@@ -10,7 +10,11 @@ appId: com.braavolabs.mobile
 - inputText: "sample-data-only"
 - tapOn: "Sign in to your command center"
 - tapOn: "Sign in"
-# iOS may offer to save the password.
+# iOS may offer to save the password, a few seconds late: wait for the offer before looking.
+- extendedWaitUntil:
+    visible: "Save Password.*"
+    timeout: 10000
+    optional: true
 - runFlow:
     when:
       visible: "Save Password.*"
