@@ -231,6 +231,7 @@ function ActiveRunRow({ run, onPress }: ActiveRunRowProps) {
     <Pressable
       cssInterop={false}
       onPress={onPress}
+      accessibilityRole="button"
       style={({ pressed }) => ({ opacity: pressed ? 0.82 : 1 })}
     >
       <GlassCard

@@ -883,6 +883,7 @@ const messages: Record<string, string> = {
   "runDetail.noSteps": "अभी कोई चरण नहीं है",
   "runDetail.stepLabel": "चरण {n}",
   "runDetail.askUserTitle": "एजेंट को आपकी जानकारी चाहिए",
+  "runDetail.answerLabel": "आपका जवाब",
   "runDetail.answerPlaceholder": "अपना जवाब लिखें…",
   "runDetail.sendAnswer": "जवाब भेजें",
   "runDetail.steerPlaceholder": "अगले चरण के लिए निर्देश दें…",

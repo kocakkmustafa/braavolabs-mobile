@@ -883,6 +883,7 @@ const ja: Record<string, string> = {
   "runDetail.noSteps": "ステップはまだありません",
   "runDetail.stepLabel": "ステップ{n}",
   "runDetail.askUserTitle": "エージェントが入力を求めています",
+  "runDetail.answerLabel": "回答",
   "runDetail.answerPlaceholder": "回答を入力…",
   "runDetail.sendAnswer": "回答を送信",
   "runDetail.steerPlaceholder": "次のターンへの指示を入力…",

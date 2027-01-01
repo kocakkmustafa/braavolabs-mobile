@@ -1071,6 +1071,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     cssInterop={false}
                     onPress={runExplain}
                     disabled={explainBusy}
+                    accessibilityRole="button"
                     style={({ pressed }) => ({
                       flexDirection: "row",
                       alignItems: "center",
@@ -1264,6 +1265,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     latestAnswer.current = { id: pendingInput.id, text };
                     setDraft(latestAnswer.current);
                   }}
+                  accessibilityLabel={t("runDetail.answerLabel")}
                   placeholder={t("runDetail.answerPlaceholder")}
                   placeholderTextColor={colors.textFaint}
                   multiline
