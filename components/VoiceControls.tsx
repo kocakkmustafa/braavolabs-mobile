@@ -16,7 +16,7 @@ import { DICTATION_PLATFORMS, loadVoiceModules, speakText, startDictation, type 
  */
 const voice = loadVoiceModules(Platform.OS);
 
-const LOOK_AGAIN_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 64_000];
+const LOOK_AGAIN_MS = [1_000, 4_000, 16_000];
 
 /**
  * The recognizer, once the phone says it is available. iOS can answer "not available" when the app starts and change its
@@ -33,7 +33,9 @@ function useRecognition() {
       if (voice.recognition) setRecognition(voice.recognition);
       else if (turn < LOOK_AGAIN_MS.length) timer = setTimeout(() => look(turn + 1), LOOK_AGAIN_MS[turn]);
     };
-    look(0);
+    // It was asked when the app started. On iOS the question holds up the app's code while the system answers, so not
+    // again in the middle of the screen opening.
+    timer = setTimeout(() => look(1), LOOK_AGAIN_MS[0]);
     const active = AppState.addEventListener("change", next => { if (next === "active") look(0); });
     return () => { clearTimeout(timer); active.remove(); };
   }, [recognition]);

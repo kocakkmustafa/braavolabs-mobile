@@ -160,6 +160,18 @@ it("iOS: two questions in a row are one press", async () => {
   expect([phone.start.mock.calls.length, listening()]).toEqual([1, true]);
 });
 
+it("iOS: covered once more while the app is coming back is not leaving it", async () => {
+  phone.platform.OS = "ios";
+  dictate();
+  app("inactive");
+  phone.answer(true);
+  await screen.settle();
+  app("inactive");
+  app("active");
+  await screen.settle();
+  expect([phone.start.mock.calls.length, listening()]).toEqual([1, true]);
+});
+
 it("iOS: leaving the app while the question is open ends the dictation", async () => {
   phone.platform.OS = "ios";
   dictate();
