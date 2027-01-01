@@ -14,7 +14,7 @@ import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { Input } from "./Input";
-import { phoneInstallation, useOwnInstallation } from "./PhoneInstallation";
+import { phoneInstallation, useHeldInstallation, useOwnInstallation } from "./PhoneInstallation";
 import { PhoneProofStep } from "./PhoneProofStep";
 
 type Lists = Exclude<Awaited<ReturnType<typeof loadModelsPerApp>>, "off">;
@@ -29,6 +29,7 @@ export function ModelsPerApp() {
   const locale = useLocale();
   const say = (key: PhoneProofCopyKey, vars?: Record<string, string>) => phoneProofText(key, vars, locale);
   const own = useOwnInstallation();
+  const held = useHeldInstallation(); // a phone that holds a key is connected, whatever the server said to one request
   const phonesOnly = !phoneProofEnabled(); // sealed sessions alone: the connected phones and how to remove one
   const [view, setView] = useState<Lists | "loading" | "off" | "error">("loading");
   const [note, setNote] = useState<PhoneProofCopyKey | null>(null);
@@ -128,7 +129,7 @@ export function ModelsPerApp() {
     <View style={{ gap: 12 }}>
       <GlassCard><PhoneProofStep onChange={() => { setNote(null); void refresh(); }} /></GlassCard>
       {!phonesOnly && <Text style={body}>{say("intro")}</Text>}
-      {note && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={strong}>{say(note, { screen: say("title") })}</Text>}
+      {note && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={strong}>{note === "connectFirst" && held ? t("digest.err.generic") : say(note, { screen: say("title") })}</Text>}
       {typeof view === "string" ? (
         <GlassCard style={{ gap: 10 }}>
           <Text accessibilityLiveRegion="polite" style={body}>{say(view)}</Text>

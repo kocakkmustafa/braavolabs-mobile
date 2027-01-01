@@ -271,6 +271,7 @@ describe("the models of each app", () => {
 
   const noProof = () => reply({ error: "Caller identity required", code: "CALLER_IDENTITY_REQUIRED" }, 403);
   const connectFirst = () => say("connectFirst", { screen: say("title") });
+  const refusedChange = "The server refused the change. Nothing was saved.";
 
   it("says to connect this phone first when allowing a model wants its proof, in every language", async () => {
     for (const locale of SUPPORTED_LOCALES) {
@@ -311,8 +312,55 @@ describe("the models of each app", () => {
     await press(say("ask"));
     expect(shown()).toContain(say("on"));
     expect(shown()).not.toContain(connectFirst());
+    expect(shown()).not.toContain(refusedChange);
     await press(say("allow"));
     expect(shown()).toContain(say("added"));
+  });
+
+  it.each([["sent", true], ["not signed", false]])("does not ask a connected phone to connect, with a proof %s", async (_, signs) => {
+    grants = [{ id: "g1", userId: "A", applicationId: "device:d1", operation: "media.generate", provider: "ELEVENLABS", model: "eleven_v3", voice: "Rachel", grantedAt: AT }];
+    pair();
+    await open();
+    await press(say("ask"));
+    const sign = ui.bridge.sign;
+    if (!signs) ui.bridge.sign = (...args: any[]) => args.at(-1)(null);
+    try {
+      change = noProof;
+      await press(say("add")); await press("fal-ai/flux/dev"); await press(say("allow"));
+      expect(!!sent.at(-1)!.proof).toBe(signs);
+      for (const step of ["add", "revoke"]) {
+        if (step === "revoke") { await press(`${say("revoke")}: ElevenLabs eleven_v3 Rachel, Studio`); await agree(); }
+        expect(shown(), step).toContain(refusedChange);
+        expect(shown(), step).not.toContain(connectFirst());
+        expect(shown(), step).toContain(say("on"));
+      }
+    } finally { ui.bridge.sign = sign; }
+  });
+
+  it("asks to connect again when the list no longer has the phone whose proof was refused", async () => {
+    pair();
+    await open();
+    await press(say("ask"));
+    change = () => { installations = installations.filter(i => i.app !== "phone"); return noProof(); };
+    await press(say("add")); await press("fal-ai/flux/dev"); await press(say("allow"));
+    expect(shown()).toContain(connectFirst());
+    expect(shown()).not.toContain(refusedChange);
+  });
+
+  it("does not ask to connect when the answer comes after the phone was connected", async () => {
+    pair();
+    await open();
+    await press(say("add")); await press("fal-ai/flux/dev");
+    let answer!: (r: Response) => void;
+    change = () => new Promise<Response>(done => { answer = done; });
+    await press(say("allow"));
+    change = null;
+    await press(say("ask"));
+    expect(shown()).toContain(say("on"));
+    answer(noProof());
+    await screen.settle();
+    expect(shown()).toContain(refusedChange);
+    expect(shown()).not.toContain(connectFirst());
   });
 
   it("shows an owner the permissions of others, and reads the catalog again after a failure", async () => {
