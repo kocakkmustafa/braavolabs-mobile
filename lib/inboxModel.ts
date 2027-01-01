@@ -309,6 +309,13 @@ export function approvalAmount(a: Pick<Approval, "amountUsd">): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/** A connector action with a price: the outside service does it and sends the bill, so the approved amount is no limit for it
+ * (web: `lib/approvalReading.ts`). An amount that cannot be read is no reason to leave the sentence out. */
+export function outsideBills(a: Pick<Approval, "metadata" | "amountUsd">): boolean {
+  const tool: unknown = a.metadata?.toolName;
+  return typeof tool === "string" && tool.startsWith("mcp_") && Number(a.amountUsd ?? 0) !== 0;
+}
+
 /** Bekleyen onayların toplam tutarı (yalnız geçerli tutarlar). */
 export function totalAmount(list: Approval[]): number {
   return list.reduce((s, a) => s + (approvalAmount(a) ?? 0), 0);

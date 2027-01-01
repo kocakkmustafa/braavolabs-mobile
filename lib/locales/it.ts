@@ -1091,6 +1091,7 @@ const messages: Record<string, string> = {
   "approvals.artifactGuessed": "È solo una bozza recente. Potrebbe non appartenere a questa richiesta.",
   "approvals.valuesHidden": "I valori di questi campi non sono mostrati qui:",
   "approvals.valuesUnnamed": "Altri valori di input non mostrati qui: {n}",
+  "approvals.outsideBill": "Se ne occupa un servizio esterno, che addebita i costi per conto proprio. Può addebitare più dell’importo che approvi qui e, in quel caso, anche il tuo limite di spesa può essere superato.",
   "approvals.artifactCut": "Questo testo è più lungo di quanto mostrato qui, quindi non può essere approvato qui. Puoi comunque negarlo e chiedere un testo più breve.",
   "approvals.artifactChanged": "Il contatto o la sequenza di email è cambiato da quando l’agente ha chiesto, quindi le email non sono mostrate e la richiesta non può essere approvata. Puoi comunque rifiutarla; l’agente potrà chiedere di nuovo.",
   "approvals.outside.title": "Un programma esterno chiede un’approvazione",

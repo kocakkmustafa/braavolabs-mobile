@@ -61,7 +61,7 @@ import { phoneMatches } from "../../lib/approvalRecipient";
 import { useApprovalPhone } from "../../components/ApprovalPhone";
 import { Icon } from "../../components/Icon";
 import { initials } from "../../lib/format";
-import { approvalAmount, contentCut, escapeTexts, hiddenFields, normalizeApprovalDetails } from "../../lib/inboxModel";
+import { approvalAmount, contentCut, escapeTexts, hiddenFields, normalizeApprovalDetails, outsideBills } from "../../lib/inboxModel";
 import {
   approvalActionLabel,
   homeExpiryKey,
@@ -406,6 +406,9 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
       {decides && !outside && approval.details ? <ApprovalDetailsBlock approval={approval} /> : null}
       {/* MOB-08 (DECISION_QUEUE_V2): what approve and deny will do, before the choice. */}
       {DECISION_QUEUE_V2 && kind === "decide" && approval.status === "PENDING" ? <ConsequencesBlock approval={approval} /> : null}
+      {outsideBills(approval) ? (
+        <Text style={{ marginTop: 8, fontSize: 12, lineHeight: 17, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t("approvals.outsideBill")}</Text>
+      ) : null}
       {/* amount */}
       {approvalAmount(approval) !== null ? (
         <Text

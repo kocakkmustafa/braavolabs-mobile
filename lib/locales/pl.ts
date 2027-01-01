@@ -1091,6 +1091,7 @@ const messages: Record<string, string> = {
   "approvals.artifactGuessed": "To tylko niedawna wersja robocza. Może nie należeć do tej prośby.",
   "approvals.valuesHidden": "Wartości tych pól nie są tu pokazane:",
   "approvals.valuesUnnamed": "Inne wartości wejściowe, których tu nie pokazano: {n}",
+  "approvals.outsideBill": "Zajmuje się tym zewnętrzna usługa, która sama nalicza opłaty. Może pobrać więcej niż kwota, którą tu zatwierdzasz, a wtedy Twój limit wydatków także może zostać przekroczony.",
   "approvals.artifactCut": "Ten tekst jest dłuższy niż to, co tu widać, więc nie można go tu zatwierdzić. Nadal możesz odmówić i poprosić o krótszy tekst.",
   "approvals.artifactChanged": "Kontakt lub sekwencja e-maili zmieniły się od czasu pytania agenta, dlatego e-maile nie są pokazane i nie można tego zatwierdzić. Nadal możesz odmówić; agent może zapytać ponownie.",
   "approvals.outside.title": "Program z zewnątrz prosi o zatwierdzenie",

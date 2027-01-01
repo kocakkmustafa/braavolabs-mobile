@@ -1094,6 +1094,7 @@ const ja: Record<string, string> = {
   "approvals.artifactGuessed": "これは最近の下書きにすぎません。このリクエストのものではない可能性があります。",
   "approvals.valuesHidden": "次の項目の値はここに表示されていません:",
   "approvals.valuesUnnamed": "ここに表示されていないその他の入力値: {n}",
+  "approvals.outsideBill": "この操作は外部サービスが行い、料金もそのサービスが直接請求します。ここで承認した金額より多く請求されることがあり、その場合は支出の上限も超えることがあります。",
   "approvals.artifactCut": "このテキストはここに表示されている部分より長いため、ここでは承認できません。拒否して、短いテキストを依頼することはできます。",
   "approvals.artifactChanged": "エージェントが依頼した後に連絡先またはメールシーケンスが変更されたため、メールは表示されず、承認できません。却下することはできます。その後、エージェントが改めて依頼できます。",
   "approvals.outside.title": "外部プログラムが承認を求めています",
