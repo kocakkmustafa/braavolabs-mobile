@@ -43,7 +43,7 @@ const expectedLabels = {
   fr: ["Actif", "En pause", "Brouillon", "Archivé", "Inconnu"],
   ar: ["نشط", "متوقف مؤقتًا", "مسودة", "مؤرشف", "غير معروف"],
 };
-const expectedAgentCount = { it: "Agenti: 2", ko: "에이전트 2개", id: "Agen: 2", pl: "2 agenci", hi: "एजेंट: 2", "zh-Hans": "2 个代理", "pt-BR": "2 agentes", ja: "2個のエージェント", en: "2 agents", tr: "2 ajan", "es-419": "2 agentes", de: "2 Agenten", fr: "2 agents", ar: "وكيلان" };
+const expectedAgentCount = { it: "Agenti: 2", ko: "에이전트 2개", id: "Agen: 2", pl: "2 agenci", hi: "एजेंट: 2", "zh-Hans": "2 个智能体", "pt-BR": "2 agentes", ja: "2個のエージェント", en: "2 agents", tr: "2 ajan", "es-419": "2 agentes", de: "2 Agenten", fr: "2 agents", ar: "وكيلان" };
 
 const text = readFileSync(new URL("../app/companies/[id].tsx", import.meta.url), "utf8");
 const source = ts.createSourceFile("company.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

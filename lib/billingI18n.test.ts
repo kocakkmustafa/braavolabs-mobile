@@ -74,7 +74,7 @@ const EXPECTED: Record<
   tr: {
     period: "/ay",
     inference: "Inference kullanımı dahil değildir.",
-    providerCost: "Tenant'a ait BYOK veya yerel sağlayıcı bağlayın; sağlayıcı maliyetleri size aittir.",
+    providerCost: "Kuruluşunuza ait BYOK veya yerel sağlayıcı bağlayın; sağlayıcı maliyetleri size aittir.",
     unavailable: "Plan durumu kullanılamıyor",
     restoredActive: "Satın almalar geri yüklendi — planın aktif.",
     restoredManualReview: "Geri yüklenen bir satın alma manuel inceleme gerektiriyor.",
@@ -86,7 +86,7 @@ const EXPECTED: Record<
   "es-419": {
     period: "/mes",
     inference: "La inferencia no está incluida.",
-    providerCost: "Conecta BYOK del tenant o un proveedor local; los costos del proveedor corren por tu cuenta.",
+    providerCost: "Conecta el BYOK de tu organización o un proveedor local; los costos del proveedor corren por tu cuenta.",
     unavailable: "Estado del plan no disponible",
     restoredActive: "Compras restauradas — tu plan está activo.",
     restoredManualReview: "Una compra restaurada necesita revisión manual.",
@@ -110,7 +110,7 @@ const EXPECTED: Record<
   fr: {
     period: "/mois",
     inference: "L'inférence n'est pas incluse.",
-    providerCost: "Connectez le BYOK du tenant ou un fournisseur local ; les coûts du fournisseur sont à votre charge.",
+    providerCost: "Connectez le BYOK de l’organisation ou un fournisseur local ; les coûts du fournisseur sont à votre charge.",
     unavailable: "Statut du forfait indisponible",
     restoredActive: "Achats restaurés — votre forfait est actif.",
     restoredManualReview: "Un achat restauré nécessite une vérification manuelle.",
@@ -122,14 +122,14 @@ const EXPECTED: Record<
   ar: {
     period: "/شهر",
     inference: "تكلفة الاستدلال غير مشمولة.",
-    providerCost: "اربط BYOK مملوكًا للمستأجر أو مزودًا محليًا؛ تكاليف المزود عليك.",
+    providerCost: "اربط BYOK مملوكًا للمؤسسة أو مزودًا محليًا؛ تكاليف المزود عليك.",
     unavailable: "حالة الخطة غير متاحة",
-    restoredActive: "تم استرداد المشتريات — خطتك مفعّلة.",
-    restoredManualReview: "تحتاج عملية شراء مستردة إلى مراجعة يدوية.",
-    restoredFinishPending: "عملية الشراء نشطة، لكن إقرار المتجر ما زال معلقًا. أعد الاسترداد للمحاولة مرة أخرى.",
-    restoredRetryRequired: "تعذر التحقق من بعض المشتريات. حاول الاسترداد مرة أخرى.",
-    restoredAttentionRequired: "تعذر استرداد عملية شراء. تواصل مع الدعم للمراجعة.",
-    restoredNone: "لا توجد مشتريات سابقة لاستردادها.",
+    restoredActive: "تمت استعادة المشتريات — خطتك مفعّلة.",
+    restoredManualReview: "تحتاج عملية شراء مستعادة إلى مراجعة يدوية.",
+    restoredFinishPending: "عملية الشراء نشطة، لكن إقرار المتجر ما زال معلقًا. أعد الاستعادة للمحاولة مرة أخرى.",
+    restoredRetryRequired: "تعذر التحقق من بعض المشتريات. حاول الاستعادة مرة أخرى.",
+    restoredAttentionRequired: "تعذرت استعادة عملية شراء. تواصل مع الدعم للمراجعة.",
+    restoredNone: "لا توجد مشتريات سابقة لاستعادتها.",
   },
 };
 
