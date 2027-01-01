@@ -20,6 +20,16 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: async () => null, setItem: async () => {} } }));
 vi.mock("../components/Icon", () => ({ Icon: "Icon" }));
 vi.mock("./memoryConsent", async load => ({ ...await load<object>(), MEMORY_CONSENT_PREVIEW: true }));
+/** Stands for one visit whose answer about the roles comes when the test says. */
+const opened = vi.hoisted(() => ({ once: undefined as undefined | ((api: any) => any) }));
+vi.mock("./memoryApi", async load => {
+  const real = await load<typeof import("./memoryApi")>();
+  return { ...real, openMemoryApi: async (options: Parameters<typeof real.openMemoryApi>[0]) => {
+    const api = await real.openMemoryApi(options), change = opened.once;
+    opened.once = undefined;
+    return change ? change(api) : api;
+  } };
+});
 vi.mock("./memoryEdit", async load => ({ ...await load<object>(), SAVED_MEMORY_EDIT: true }));
 vi.mock("./memoryRoles", async load => ({ ...await load<object>(), MEMORY_ROLES: true }));
 
@@ -548,14 +558,15 @@ it("an answer about the roles that comes after the visit changes nothing", async
 });
 
 it("a late answer of an earlier visit does not take the roles of this one away", async () => {
-  server.next.push(asking);
+  let answer!: (roles: undefined) => void;
+  opened.once = api => ({ ...api, roles: new Promise(done => { answer = done; }) });
   await openSaved();
   useAppStore.setState({ token: "session-A2" });
   await screen.settle();
   await tap("Saved memories");
   await tap(screenRow());
   expect(shows("Every agent role")).toBe(true);
-  server.release.forEach(done => done());
+  answer(undefined);
   await screen.settle();
   expect(shows("Every agent role")).toBe(true);
 });
