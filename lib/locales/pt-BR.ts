@@ -1097,6 +1097,7 @@ const ptBR: Record<string, string> = {
   "approvals.artifactGuessed": "Este é apenas um rascunho recente. Pode não pertencer a esta solicitação.",
   "approvals.valuesHidden": "Os valores destes campos não são exibidos aqui:",
   "approvals.valuesUnnamed": "Outros valores de entrada não exibidos aqui: {n}",
+  "approvals.outsideBill": "Quem faz isto é um serviço externo, que cobra por conta própria. Ele pode cobrar mais do que o valor que você aprova aqui e, nesse caso, seu limite de gastos também pode ser ultrapassado.",
   "approvals.artifactCut": "Este texto é maior do que o exibido aqui e, por isso, não pode ser aprovado aqui. Você ainda pode negá-lo e pedir um texto mais curto.",
   "approvals.artifactChanged": "O contato ou a sequência de e-mails mudou desde que o agente perguntou, por isso os e-mails não são exibidos e isto não pode ser aprovado. Você ainda pode rejeitar; o agente poderá perguntar de novo.",
   "approvals.outside.title": "Um programa externo pede uma aprovação",

@@ -1094,6 +1094,7 @@ const messages: Record<string, string> = {
   "approvals.artifactGuessed": "这只是最近的一份草稿，可能不属于此请求。",
   "approvals.valuesHidden": "此处未显示以下字段的值：",
   "approvals.valuesUnnamed": "此处未显示的其他输入值：{n}",
+  "approvals.outsideBill": "这项操作由外部服务完成，费用也由该服务自行收取。实际收费可能高于你在此批准的金额，这时你的支出限额也可能被超出。",
   "approvals.artifactCut": "此文本比这里显示的更长，因此无法在此处批准。你仍然可以拒绝，并要求提供更短的文本。",
   "approvals.artifactChanged": "自智能体提出请求后，联系人或邮件序列已更改，因此不显示邮件，也无法批准。你仍然可以拒绝，智能体随后可以重新请求。",
   "approvals.outside.title": "外部程序请求批准",

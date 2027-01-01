@@ -1094,6 +1094,7 @@ const messages: Record<string, string> = {
   "approvals.artifactGuessed": "최근 초안일 뿐입니다. 이 요청과 관련이 없을 수 있습니다.",
   "approvals.valuesHidden": "다음 필드의 값은 여기에 표시되지 않습니다:",
   "approvals.valuesUnnamed": "여기에 표시되지 않은 다른 입력값: {n}",
+  "approvals.outsideBill": "이 작업은 외부 서비스가 처리하고 요금도 그 서비스가 직접 청구합니다. 여기에서 승인한 금액보다 많이 청구될 수 있으며, 그러면 지출 한도도 초과될 수 있습니다.",
   "approvals.artifactCut": "이 텍스트는 여기에 표시된 것보다 길어서 여기에서 승인할 수 없습니다. 거부하고 더 짧은 텍스트를 요청할 수는 있습니다.",
   "approvals.artifactChanged": "에이전트가 요청한 뒤 연락처 또는 이메일 시퀀스가 변경되어 이메일이 표시되지 않으며 승인할 수 없습니다. 거부할 수는 있으며, 에이전트가 다시 요청할 수 있습니다.",
   "approvals.outside.title": "외부 프로그램이 승인을 요청합니다",

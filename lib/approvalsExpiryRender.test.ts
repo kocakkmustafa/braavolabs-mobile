@@ -21,7 +21,7 @@ import { approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshEx
 import { asText } from "./exactText";
 import { controlTitle } from "./controlWords";
 import { decisionHint } from "./decisionSpeech";
-import { approvalAmount, contentCut, isGuessed, normalizeApprovalDetails } from "./inboxModel";
+import { approvalAmount, contentCut, isGuessed, normalizeApprovalDetails, outsideBills } from "./inboxModel";
 import { mediaIdOf } from "./keptMedia";
 
 // BRA-539: draw the actual Approvals-tab ApprovalCard (the TypeScript source of app/(tabs)/approvals.tsx,
@@ -65,7 +65,7 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
     DECISION_QUEUE_V2: opts.v2, NO_EXPIRY: { kind: "none" },
     setInterval: (_fn: unknown, ms: number) => { intervals.push(ms); return intervals.length; }, clearInterval: (id: number) => { cleared.push(id); },
     waitingLines, waitingDate, goneKey, blockedKey, useOnlyNo: onlyNoOf, formatDate: (at: string) => at.slice(0, 10),
-    approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, normalizeApprovalDetails, contentCut, isGuessed, mediaIdOf, KeptMediaBox: "KeptMediaBox", isOutside, takenBack, asText, controlTitle, decisionHint, own: (text: string) => ({ own: text }),
+    approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, outsideBills, normalizeApprovalDetails, contentCut, isGuessed, mediaIdOf, KeptMediaBox: "KeptMediaBox", isOutside, takenBack, asText, controlTitle, decisionHint, own: (text: string) => ({ own: text }),
     smallCurrency: (n: number) => `$${n}`, timeAgo: () => "5m ago", radii: {},
     useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }), buttonRow,
     Text: "Text", View: "View", TextInput: "TextInput", Pressable: "Pressable",

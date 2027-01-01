@@ -1094,6 +1094,7 @@ const messages: Record<string, string> = {
   "approvals.artifactGuessed": "Ini hanya draf terbaru. Mungkin bukan milik permintaan ini.",
   "approvals.valuesHidden": "Nilai bidang berikut tidak ditampilkan di sini:",
   "approvals.valuesUnnamed": "Nilai input lain yang tidak ditampilkan di sini: {n}",
+  "approvals.outsideBill": "Ini dikerjakan oleh layanan luar yang menagih biayanya sendiri. Layanan itu dapat menagih lebih dari jumlah yang Anda setujui di sini, sehingga batas pengeluaran Anda juga bisa terlampaui.",
   "approvals.artifactCut": "Teks ini lebih panjang daripada yang ditampilkan di sini, jadi tidak dapat disetujui di sini. Anda tetap dapat menolaknya dan meminta teks yang lebih pendek.",
   "approvals.artifactChanged": "Kontak atau rangkaian email telah berubah sejak agen bertanya, jadi emailnya tidak ditampilkan dan permintaan ini tidak dapat disetujui. Anda tetap dapat menolaknya; agen dapat bertanya lagi.",
   "approvals.outside.title": "Program luar meminta persetujuan",

@@ -11,7 +11,7 @@ import { decisionHint } from "../../lib/decisionSpeech";
 import { api, type Approval, type JobReceipt } from "../../lib/api";
 import { saidHandoff, withServerText } from "../../lib/refusal";
 import {
-  INBOX_BUCKETS, approvalAmount, countApprovals, mergeApprovalGroups, mergeById, rejectedHistory, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
+  INBOX_BUCKETS, approvalAmount, outsideBills, countApprovals, mergeApprovalGroups, mergeById, rejectedHistory, receiptFailureKind, receiptVerified, removeApproval, totalAmount,
   type InboxApprovalGroup, type InboxBucket, type InboxRun,
   contentCut,
   isGuessed,
@@ -979,6 +979,10 @@ function ApprovalCard({
         {/* CONSEQUENCES (BRA-241 / MOB-08, DECISION_QUEUE_V2): what approve and reject will do, before the choice. */}
         {DECISION_QUEUE_V2 && showActions && kind === "decide" && !expired && approval.status === "PENDING" ? (
           <ConsequencesBlock approval={approval} />
+        ) : null}
+
+        {approval.status === "PENDING" && outsideBills(approval) ? (
+          <Text style={{ marginTop: 8, fontSize: 12, lineHeight: 17, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t("approvals.outsideBill")}</Text>
         ) : null}
 
         {/* AMT — ember display font, 24px bold — the focal number.
