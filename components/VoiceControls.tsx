@@ -3,18 +3,45 @@ import { HANDS_FREE } from "../lib/handsFree";
 import { useNavigation } from "expo-router";
 import { claimAudio } from "../lib/audioOwner";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Platform, Pressable, Text } from "react-native";
 import { Svg, Path, Rect } from "react-native-svg";
 import { useLocale, useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
-import { loadVoiceModules, speakText, startDictation, type DictationError } from "../lib/voice";
+import { DICTATION_PLATFORMS, loadVoiceModules, speakText, startDictation, type DictationError } from "../lib/voice";
 
 /**
  * Plan 5.9: dictate into a composer and read an answer aloud. Both render nothing on a
  * build without the native modules (see lib/voice.ts), so screens can always mount them.
  */
 const voice = loadVoiceModules(Platform.OS);
+
+const LOOK_AGAIN_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 64_000];
+
+/**
+ * The recognizer, once the phone says it is available. iOS can answer "not available" when the app starts and change its
+ * mind, and the library reports no such change, so ask again: a few times, and whenever the app becomes active.
+ */
+function useRecognition() {
+  const [recognition, setRecognition] = useState(voice.recognition);
+  useEffect(() => {
+    if (recognition || !DICTATION_PLATFORMS.includes(Platform.OS)) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = (turn: number) => {
+      clearTimeout(timer);
+      voice.recognition ??= loadVoiceModules(Platform.OS).recognition;
+      if (voice.recognition) setRecognition(voice.recognition);
+      else if (turn < LOOK_AGAIN_MS.length) timer = setTimeout(() => look(turn + 1), LOOK_AGAIN_MS[turn]);
+    };
+    look(0);
+    const active = AppState.addEventListener("change", next => { if (next === "active") look(0); });
+    return () => { clearTimeout(timer); active.remove(); };
+  }, [recognition]);
+  return recognition;
+}
+
+/** How long after the user's answer the app may take to become active again before the press no longer counts. */
+const RETURN_MS = 5_000;
 
 function useAudioSession() {
   const navigation = useNavigation();
@@ -32,6 +59,22 @@ function useAudioSession() {
     const controller = new AbortController();
     const { signal } = controller;
     let draining = false;
+    let asking = false;
+    let returned: (() => void) | undefined;
+    // Resolves once the app is active, or once the session is cancelled.
+    const foreground = () => new Promise<void>(resolve => {
+      if (signal.aborted || AppState.currentState === "active") return resolve();
+      const answered = Date.now();
+      const timer = setTimeout(() => session.cancel(), RETURN_MS);
+      signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+      returned = () => {
+        returned = undefined;
+        // Android pauses timers in the background, so a late return is judged by the clock.
+        if (Date.now() - answered > RETURN_MS) return session.cancel();
+        clearTimeout(timer);
+        resolve();
+      };
+    });
     const session = {
       draft: undefined as string | undefined,
       stop: undefined as (() => void) | undefined,
@@ -39,6 +82,14 @@ function useAudioSession() {
       finish: () => finish(false),
       signal,
       current: () => live.current === session && focused() && isAuthSessionCurrent(owner),
+      /** A system permission window takes the app out of "active"; that alone does not end the session. */
+      ask: async <T,>(request: () => Promise<T>): Promise<T> => {
+        asking = true;
+        try { return await request(); } finally {
+          asking = false;
+          await foreground();
+        }
+      },
       drain: (stop: () => void | Promise<void>) => {
         draining = true;
         try { void Promise.resolve(stop()).then(lease.release).catch(() => {}); } catch { /* fail closed */ }
@@ -52,7 +103,12 @@ function useAudioSession() {
     setBusy(true);
     const blur = navigation.addListener("blur", session.cancel);
     const background = AppState.addEventListener("change", next => {
-      if (next !== "active") session.cancel();
+      if (next === "active") return returned?.();
+      // iOS covers the app with "inactive", so "background" means it was left. Android reports "background" for both;
+      // there the microphone waits for the app to be active again.
+      if (asking && (next === "inactive" || Platform.OS === "android")) return;
+      if (returned && next === "inactive") return;
+      session.cancel();
     });
     const auth = useAppStore.subscribe(() => {
       if (!isAuthSessionCurrent(owner)) session.cancel();
@@ -91,12 +147,12 @@ export function MicButton({ draft, onDraft, disabled, onError }: {
   const { colors } = useTheme();
   const t = useT();
   const locale = useLocale();
+  const recognition = useRecognition();
   const { live, busy: listening, begin } = useAudioSession();
   useLayoutEffect(() => {
     if (live.current && (disabled || draft !== live.current.draft)) live.current.cancel();
   }, [draft, disabled, live]);
-  if (!voice.recognition) return null;
-  const recognition = voice.recognition;
+  if (!recognition) return null;
 
   const message = (kind: DictationError, detail: string) =>
     kind === "denied" ? t("voice.denied") : kind === "unavailable" ? t("voice.unavailable") : t("voice.failed", { detail });
@@ -125,7 +181,7 @@ export function MicButton({ draft, onDraft, disabled, onError }: {
           session.finish();
           if (valid && error && error.kind !== "no-speech") onError?.(message(error.kind, error.detail));
         },
-      }, session.signal, session.abortMic);
+      }, session.signal, session.abortMic, session.ask);
       if (result.started && session.current()) session.stop = result.stop;
     } catch { session.cancel(); }
   };

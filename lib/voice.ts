@@ -111,7 +111,7 @@ const ERROR_KIND: Record<string, DictationError> = {
  * One utterance into the composer. Resolves once listening started (true) or could not
  * start (false, with `onEnd(error)` already called). `stop()` ends it and keeps the words.
  */
-export async function startDictation(mod: RecognitionModule, locale: string, before: string, h: DictationHandlers, signal?: AbortSignal, abortNative = (alreadyEnding: boolean) => { if (!alreadyEnding) mod.abort(); }): Promise<{ started: boolean; stop(): void }> {
+export async function startDictation(mod: RecognitionModule, locale: string, before: string, h: DictationHandlers, signal?: AbortSignal, abortNative = (alreadyEnding: boolean) => { if (!alreadyEnding) mod.abort(); }, ask = (request: () => ReturnType<RecognitionModule["requestPermissionsAsync"]>) => request()): Promise<{ started: boolean; stop(): void }> {
   const subs: Subscription[] = [];
   let heard = "";
   let failure: { kind: DictationError; detail: string } | undefined;
@@ -131,7 +131,7 @@ export async function startDictation(mod: RecognitionModule, locale: string, bef
     h.onText(appendSpoken(before, heard));
     h.onEnd(failure);
   };
-  const perm = await mod.requestPermissionsAsync().catch(() => ({ granted: false }));
+  const perm = await ask(() => mod.requestPermissionsAsync()).catch(() => ({ granted: false }));
   if (signal?.aborted) return { started: false, stop() {} };
   if (!perm.granted) { failure = { kind: "denied", detail: "permission" }; finish(); return { started: false, stop() {} }; }
   try {
