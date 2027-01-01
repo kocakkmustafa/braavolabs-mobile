@@ -1105,6 +1105,8 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "Permintaan diterima oleh relay. Hasil lokal belum dikonfirmasi.",
   "companion.historyLimited": "Hanya aktivitas terbaru (hingga 500 peristiwa). Peristiwa sebelumnya tidak ditampilkan di sini; periksa komputer lokal.",
   "companion.commandUnknown": "Hasil belum diketahui. Periksa sesi lokal sebelum mencoba lagi.",
+  "companion.queueFull": "Komputer tidak terhubung dan sudah terlalu banyak pesan yang menunggunya. Pesan ini tidak terkirim. Coba lagi setelah komputer terhubung kembali.",
+  "approvals.siteTitle": "Izin untuk situs web",
   "sealed.title": "Sesi pribadi: server meneruskannya tetapi tidak dapat membacanya.",
   "sealed.noPhone": "Ponsel ini tidak terhubung pada proses masuk ini. Di Pengaturan, pada perangkat tepercaya, daftarkan untuk persetujuan, lalu ketuk “{step}” di sana.",
   "sealed.reconnect": "Server tidak lagi mengakui ponsel ini. Mungkin sudah dihapus atau dikeluarkan. Hubungkan lagi di Pengaturan.",

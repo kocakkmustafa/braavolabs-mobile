@@ -1105,6 +1105,8 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "Richiesta accettata dal relay. Il risultato locale non è ancora confermato.",
   "companion.historyLimited": "Solo attività recenti (fino a 500 eventi). Gli eventi precedenti non sono mostrati qui; controlla il computer locale.",
   "companion.commandUnknown": "Il risultato è sconosciuto. Controlla la sessione locale prima di riprovare.",
+  "companion.queueFull": "Il computer non è connesso e ci sono già troppi messaggi in attesa. Questo non è stato inviato. Riprova quando sarà di nuovo connesso.",
+  "approvals.siteTitle": "Autorizzazione per un sito web",
   "sealed.title": "Sessione privata: il server la inoltra ma non può leggerla.",
   "sealed.noPhone": "Questo telefono non è collegato in questo accesso. Nelle Impostazioni, tra i dispositivi attendibili, registralo per le approvazioni e poi tocca lì “{step}”.",
   "sealed.reconnect": "Il server non considera più questo telefono. Potrebbe essere stato rimosso o disconnesso. Collegalo di nuovo nelle Impostazioni.",

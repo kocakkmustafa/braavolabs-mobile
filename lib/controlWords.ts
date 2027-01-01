@@ -28,21 +28,23 @@ export function externalControl(a: Row): { action: string; platform: string; tar
   return target ? { action: action === "TRIGGER" && webhook ? "TRIGGER_WEBHOOK" : action!, platform, target } : null;
 }
 
-/** The title that stands above the whole target, or null: then the approval carries its own. */
+/** The title this app writes itself, above the whole target if there is one, or null: then the approval carries its own. */
 export function controlTitle(a: Row, t: Say): string | null {
+  // The server sends the same English words for every site question.
+  if (a.type === "SITE_PERMISSION") return t("approvals.siteTitle");
   const control = externalControl(a);
   return control ? `${t(`approvals.control.${control.action}`)} · ${control.platform}` : null;
 }
 
 /** The same where no target stands below it: two controls must not read alike. */
 export function controlLine(a: Row, t: Say): string | null {
-  const title = controlTitle(a, t);
-  return title && `${title} · ${externalControl(a)!.target}`;
+  const title = controlTitle(a, t), target = externalControl(a)?.target;
+  return title && target ? `${title} · ${target}` : title;
 }
 
 /** What the dialog before a decision names: the card can be out of sight behind it. */
 export function askedAbout(a: Row | null | undefined, fallback: string, t: Say): string {
-  const control = a ? externalControl(a) : null;
+  const title = a ? controlTitle(a, t) : null, control = a ? externalControl(a) : null;
   // Isolated: a target does not turn in a sentence that is read from right to left.
-  return control ? `${controlTitle(a!, t)}\n⁨${named(control.target, 400)}⁩` : named(asText(a?.description) || fallback);
+  return control ? `${title}\n⁨${named(control.target, 400)}⁩` : title ?? named(asText(a?.description) || fallback);
 }

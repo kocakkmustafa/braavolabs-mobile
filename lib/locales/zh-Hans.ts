@@ -1105,6 +1105,8 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "中继已接受请求，本地结果尚未确认。",
   "companion.historyLimited": "仅显示最近活动（最多 500 个事件）。更早的事件不会显示在此处，请检查本地计算机。",
   "companion.commandUnknown": "结果未知。重试前请检查本地会话。",
+  "companion.queueFull": "电脑未连接，等待发给它的消息已经太多。此消息未发送。请在电脑重新连接后再试。",
+  "approvals.siteTitle": "网站访问许可",
   "sealed.title": "私密会话：服务器只负责转发，无法读取。",
   "sealed.noPhone": "此手机在当前登录中尚未连接。请在设置的受信任设备中将其注册为审批设备，然后在那里点按“{step}”。",
   "sealed.reconnect": "服务器不再认可此手机。它可能已被移除或退出登录。请在设置中重新连接。",

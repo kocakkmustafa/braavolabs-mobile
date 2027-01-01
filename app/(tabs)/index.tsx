@@ -328,7 +328,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   const named = control && !outside ? controlTitle(approval, t)! : null;
   const lead = `${named} · `;
   // The app's own words are not drawn as a foreign text; the target in the same line still is.
-  const ours = outside || !asked ? [own(line)]
+  const ours = outside || !asked || approval.type === "SITE_PERMISSION" ? [own(line)]
     : named !== null && kind === "decide" && approval.details ? [own(named)]
     : named !== null && line.startsWith(lead) ? [own(lead), line.slice(lead.length)] : null;
   const heading = { fontFamily: "SpaceGrotesk_700Bold", fontSize: 14, fontWeight: "500", color: colors.textPrimary } as const;

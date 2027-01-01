@@ -693,6 +693,18 @@ describe("companion command receipts (EXPO_PUBLIC_RELAY_RECEIPTS)", () => {
     expect(bodies()[1]).toEqual(bodies()[0]);
   });
 
+  it("says that the queue is full and keeps the words and their id for another try", async () => {
+    const f = await live([signal({ type: "turn", turnId: "turn-1" })]);
+    fetcher.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: "Server sentence.", code: "RELAY_QUEUE_FULL" }) });
+    await steer(f);
+    expect(shown(f)).toBe(t("companion.queueFull"));
+    expect(composer(f)!.value).toBe("go");
+    await page(f, [signal({ type: "turn", turnId: "turn-1" })]);
+    relayOn();
+    await composer(f)!.onSend();
+    expect(bodies()[1]).toEqual(bodies()[0]);
+  });
+
   const later = (ms: number) => { const at = Date.now() + ms; return vi.spyOn(Date, "now").mockImplementation(() => at); };
 
   it("the words left in the field stay that command: much later, after the turn moved on, and when the server refuses the repeat", async () => {
@@ -3200,6 +3212,41 @@ describe("MOB-03 daemon chat recovery", () => {
     expect(f.sent().at(-1)).toMatchObject({ failed: true, unconfirmed });
   });
 
+  const queueFull = () => new ApiError(503, "Server sentence.", "RELAY_QUEUE_FULL");
+
+  it("says that the queue is full: nothing was sent, and the message can be sent again from its bubble", async () => {
+    const f = chat();
+    f.read.mockResolvedValue(page);
+    await f.load();
+    f.post.mockRejectedValueOnce(queueFull());
+    f.button()!.props.onPress();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(f.sent().at(-1)).toMatchObject({ failed: true, unconfirmed: false });
+    expect(f.rerender().some(n => n.children.includes(t("companion.queueFull")))).toBe(true);
+    expect(f.rerender().some(n => n.children.includes(t("companion.commandUnknown")))).toBe(false);
+  });
+
+  it("with a full queue a message that may already have arrived stays unconfirmed, and this sending is said to be not sent", async () => {
+    const f = fixture("daemon", { receipts: true });
+    vi.spyOn(api, "pollRelayEvents").mockResolvedValue(page);
+    const post = vi.spyOn(api, "sendRelayCommand").mockRejectedValueOnce(new ApiError(0, "offline")).mockRejectedValueOnce(queueFull());
+    const input = () => f.rerender().find(n => n.type === "TextInput")!;
+    const press = async () => {
+      f.rerender().find(n => n.props.accessibilityLabel === t("relayChat.send"))!.props.onPress();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      f.showSent();
+    };
+    await f.load();
+    input().props.onChangeText("go");
+    await press();
+    await press(); // the words came back into the field: the same message again
+    const ids = post.mock.calls.map(c => (c[2] as { commandId: string }).commandId);
+    expect(ids).toEqual([ids[0], ids[0]]);
+    expect(f.sent()).toEqual([expect.objectContaining({ failed: true, unconfirmed: true })]);
+    expect(input().props.value).toBe("go");
+    expect(f.rerender().some(n => n.children.includes(t("companion.queueFull")))).toBe(true);
+  });
+
   it("says a lost Stop also when the chat was closed for this account meanwhile", async () => {
     const f = chat();
     f.read.mockResolvedValueOnce(running).mockRejectedValueOnce(new ApiError(404, "gone"));
@@ -3886,6 +3933,16 @@ describe("MOB-03 company controls", () => {
     // The server had it already: nothing was started a second time, and that is said here.
     expect(f.rerender().some(n => n.children.includes(t("companion.receipt.duplicate")))).toBe(true);
     expect(f.push).not.toHaveBeenCalled();
+  });
+
+  it("says that the queue is full when a company action is not sent", async () => {
+    const f = await company();
+    f.post.mockRejectedValueOnce(new ApiError(503, "Server sentence.", "RELAY_QUEUE_FULL"));
+    f.run();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(f.sent().at(-1)).toMatchObject({ failed: true, unconfirmed: false });
+    expect(f.rerender().some(n => n.children.includes(t("companion.queueFull")))).toBe(true);
+    expect(f.rerender().some(n => n.children.includes(t("companion.commandUnknown")))).toBe(false);
   });
 
   it("locks cached actions offline, resumes with the new routine, and coalesces two fast taps", async () => {

@@ -1168,6 +1168,8 @@ const EN: Dict = {
   "companion.historyLimited": "Recent activity only (up to 500 events). Earlier events are not shown here; check the local computer.",
 
   "companion.commandUnknown": "The result is unknown. Check the local session before retrying.",
+  "companion.queueFull": "The computer is not connected and too many messages already wait for it. This one was not sent. Try again when it is back.",
+  "approvals.siteTitle": "Permission for a website",
   "sealed.title": "Private session: the server passes it on but cannot read it.",
   "sealed.noPhone": "This phone is not connected in this sign-in. In Settings, under trusted devices, register it for approvals, then tap “{step}” there.",
   "sealed.reconnect": "The server no longer counts this phone. It may have been removed or signed out. Connect it again in Settings.",
@@ -2530,6 +2532,8 @@ const TR: Dict = {
   "companion.historyLimited": "Yalnız son etkinlikler gösterilir (en fazla 500 olay). Önceki olaylar burada gösterilmez; yerel bilgisayarı kontrol edin.",
 
   "companion.commandUnknown": "Sonuç bilinmiyor. Tekrar denemeden önce yerel oturumu kontrol edin.",
+  "companion.queueFull": "Bilgisayar bağlı değil ve onu bekleyen mesajlar çok birikti. Bu mesaj gönderilmedi. Bilgisayar yeniden bağlanınca tekrar dene.",
+  "approvals.siteTitle": "Bir web sitesi için izin",
   "sealed.title": "Özel oturum: sunucu iletir ama okuyamaz.",
   "sealed.noPhone": "Bu telefon bu oturum açmada bağlı değil. Ayarlar'da güvenilen cihazlar altında onaylar için kaydet, sonra orada “{step}” düğmesine dokun.",
   "sealed.reconnect": "Sunucu bu telefonu artık saymıyor. Kaldırılmış ya da oturumu kapatılmış olabilir. Ayarlar'dan yeniden bağla.",
@@ -3892,6 +3896,8 @@ const ES: Dict = {
   "companion.historyLimited": "Solo se muestra la actividad reciente (hasta 500 eventos). Los eventos anteriores no se muestran aquí; revisa la computadora local.",
 
   "companion.commandUnknown": "Se desconoce el resultado. Revisa la sesión local antes de reintentar.",
+  "companion.queueFull": "La computadora no está conectada y ya la esperan demasiados mensajes. Este no se envió. Vuelve a intentarlo cuando se conecte de nuevo.",
+  "approvals.siteTitle": "Permiso para un sitio web",
   "sealed.title": "Sesión privada: el servidor la transmite, pero no puede leerla.",
   "sealed.noPhone": "Este teléfono no está conectado en este inicio de sesión. En Ajustes, en dispositivos de confianza, regístralo para aprobaciones y luego toca allí “{step}”.",
   "sealed.reconnect": "El servidor ya no cuenta este teléfono. Puede que se haya quitado o que se haya cerrado la sesión. Conéctalo de nuevo en Ajustes.",
@@ -5254,6 +5260,8 @@ const DE: Dict = {
   "companion.historyLimited": "Nur die letzten Aktivitäten (bis zu 500 Ereignisse). Frühere Ereignisse werden hier nicht angezeigt; prüfen Sie den lokalen Computer.",
 
   "companion.commandUnknown": "Das Ergebnis ist unbekannt. Prüfen Sie vor einem erneuten Versuch die lokale Sitzung.",
+  "companion.queueFull": "Der Computer ist nicht verbunden und es warten schon zu viele Nachrichten auf ihn. Diese wurde nicht gesendet. Versuch es erneut, wenn er wieder verbunden ist.",
+  "approvals.siteTitle": "Erlaubnis für eine Website",
   "sealed.title": "Private Sitzung: Der Server leitet sie weiter, kann sie aber nicht lesen.",
   "sealed.noPhone": "Dieses Telefon ist in dieser Anmeldung nicht verbunden. Registrieren Sie es in den Einstellungen unter den vertrauenswürdigen Geräten für Freigaben und tippen Sie dann dort auf „{step}“.",
   "sealed.reconnect": "Der Server zählt dieses Telefon nicht mehr. Es wurde vielleicht entfernt oder abgemeldet. Verbinden Sie es in den Einstellungen erneut.",
@@ -6616,6 +6624,8 @@ const FR: Dict = {
   "companion.historyLimited": "Activité récente uniquement (500 événements maximum). Les événements antérieurs ne sont pas affichés ici ; vérifiez l’ordinateur local.",
 
   "companion.commandUnknown": "Le résultat est inconnu. Vérifiez la session locale avant de réessayer.",
+  "companion.queueFull": "L'ordinateur n'est pas connecté et trop de messages l'attendent déjà. Celui-ci n'a pas été envoyé. Réessayez quand il sera de nouveau connecté.",
+  "approvals.siteTitle": "Autorisation pour un site web",
   "sealed.title": "Session privée : le serveur la transmet mais ne peut pas la lire.",
   "sealed.noPhone": "Ce téléphone n'est pas connecté dans cette session de connexion. Dans les Réglages, sous les appareils de confiance, enregistrez-le pour les approbations, puis touchez-y « {step} ».",
   "sealed.reconnect": "Le serveur ne compte plus ce téléphone. Il a peut-être été retiré ou déconnecté. Reconnectez-le dans les Réglages.",
@@ -7978,6 +7988,8 @@ const AR: Dict = {
   "companion.historyLimited": "يُعرض النشاط الأخير فقط (حتى 500 حدث). لا تُعرض الأحداث السابقة هنا؛ تحقق من الكمبيوتر المحلي.",
 
   "companion.commandUnknown": "النتيجة غير معروفة. تحقق من الجلسة المحلية قبل إعادة المحاولة.",
+  "companion.queueFull": "الكمبيوتر غير متصل وهناك رسائل كثيرة جدًا في انتظاره. لم تُرسل هذه الرسالة. أعد المحاولة عندما يتصل من جديد.",
+  "approvals.siteTitle": "إذن لموقع ويب",
   "sealed.title": "جلسة خاصة: ينقلها الخادم لكنه لا يستطيع قراءتها.",
   "sealed.noPhone": "هذا الهاتف غير متصل في تسجيل الدخول هذا. في الإعدادات، ضمن الأجهزة الموثوقة، سجّله للموافقات ثم اضغط هناك على «{step}».",
   "sealed.reconnect": "لم يعد الخادم يعتدّ بهذا الهاتف. ربما أُزيل أو سُجّل خروجه. صِله مجددًا من الإعدادات.",
@@ -8408,6 +8420,8 @@ export function messageForApiStatus(status: number, code?: string, answer?: { er
   // The closed-account notice says the rest.
   if (code === "ACCOUNT_CLOSED") return t("closedAccount.title");
   if (code === "SECOND_STEP_EXPIRED") return t("secondStep.expired");
+  // The relay took nothing: the computer is away and its queue is full.
+  if (code === "RELAY_QUEUE_FULL") return t("companion.queueFull");
   const connect = connectPhoneText(code);
   if (connect) return connect;
   // Answers about a paid request that was sent before (lib/paidOnce.ts).

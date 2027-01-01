@@ -1105,6 +1105,8 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "Przekaźnik przyjął żądanie. Lokalny wynik nie został jeszcze potwierdzony.",
   "companion.historyLimited": "Tylko ostatnia aktywność (do 500 zdarzeń). Wcześniejsze zdarzenia nie są tu widoczne; sprawdź komputer lokalny.",
   "companion.commandUnknown": "Wynik jest nieznany. Sprawdź sesję lokalną przed ponowieniem.",
+  "companion.queueFull": "Komputer nie jest połączony i czeka już na niego zbyt wiele wiadomości. Tej nie wysłano. Spróbuj ponownie, gdy komputer znów się połączy.",
+  "approvals.siteTitle": "Pozwolenie dla strony internetowej",
   "sealed.title": "Sesja prywatna: serwer ją przekazuje, ale nie może jej odczytać.",
   "sealed.noPhone": "Ten telefon nie jest połączony w tym logowaniu. W Ustawieniach, w zaufanych urządzeniach, zarejestruj go do zatwierdzeń, a potem dotknij tam „{step}”.",
   "sealed.reconnect": "Serwer nie uznaje już tego telefonu. Mógł zostać usunięty lub wylogowany. Połącz go ponownie w Ustawieniach.",

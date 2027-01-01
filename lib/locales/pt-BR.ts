@@ -1105,6 +1105,8 @@ const ptBR: Record<string, string> = {
   "oauth.network": "Não foi possível acessar o serviço de autenticação — verifique sua conexão.",
   "oauth.failed": "Falha ao entrar — tente novamente.",
   "companion.commandUnknown": "O resultado é desconhecido. Verifique a sessão local antes de tentar novamente.",
+  "companion.queueFull": "O computador não está conectado e já há mensagens demais esperando por ele. Esta não foi enviada. Tente de novo quando ele voltar a se conectar.",
+  "approvals.siteTitle": "Permissão para um site",
   "sealed.title": "Sessão privada: o servidor a repassa, mas não consegue lê-la.",
   "sealed.noPhone": "Este celular não está conectado neste login. Nos Ajustes, em dispositivos confiáveis, registre-o para aprovações e depois toque ali em “{step}”.",
   "sealed.reconnect": "O servidor não reconhece mais este celular. Ele pode ter sido removido ou desconectado. Conecte-o de novo nos Ajustes.",

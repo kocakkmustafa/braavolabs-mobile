@@ -1105,6 +1105,8 @@ const messages: Record<string, string> = {
   "companion.commandRequested": "릴레이가 요청을 수락했습니다. 로컬 결과는 아직 확인되지 않았습니다.",
   "companion.historyLimited": "최근 활동만 표시합니다(최대 500개 이벤트). 이전 이벤트는 여기에 표시되지 않습니다. 로컬 컴퓨터를 확인하세요.",
   "companion.commandUnknown": "결과를 알 수 없습니다. 다시 시도하기 전에 로컬 세션을 확인하세요.",
+  "companion.queueFull": "컴퓨터가 연결되어 있지 않고 대기 중인 메시지가 너무 많습니다. 이 메시지는 전송되지 않았습니다. 컴퓨터가 다시 연결되면 다시 시도하세요.",
+  "approvals.siteTitle": "웹사이트 권한",
   "sealed.title": "비공개 세션: 서버는 전달만 하고 읽을 수 없습니다.",
   "sealed.noPhone": "이 휴대폰은 현재 로그인에 연결되어 있지 않습니다. 설정의 신뢰할 수 있는 기기에서 승인용으로 등록한 다음, 그곳에서 ‘{step}’ 버튼을 누르세요.",
   "sealed.reconnect": "서버가 이 휴대폰을 더 이상 인정하지 않습니다. 제거되었거나 로그아웃되었을 수 있습니다. 설정에서 다시 연결하세요.",

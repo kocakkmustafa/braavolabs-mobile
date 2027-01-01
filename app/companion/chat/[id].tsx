@@ -522,14 +522,16 @@ function DaemonChatScreen() {
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
       // May have arrived, now or with its first sending.
-      const unconfirmed = replaced !== undefined || (e instanceof ApiError && (e.status === 0 || e.status >= 500));
+      // A full queue took nothing, so that sending is known not to have arrived.
+      const full = e instanceof ApiError && e.code === "RELAY_QUEUE_FULL";
+      const unconfirmed = replaced !== undefined || (!full && e instanceof ApiError && (e.status === 0 || e.status >= 500));
       // The computer already answered: that is the truth, not the lost server answer.
       if (getSent(sessionId).some(x => x.id === entry.id && x.receipt)) return;
       setLocal((prev) => prev.map((x) => (x.id === entry.id ? { ...x, failed: true, unconfirmed } : x)));
       if (unconfirmed) unanswered();
       // The next read may be refused too and take the thread away.
       else if (!gone.current && e instanceof ApiError && [401, 403, 404].includes(e.status)) refused.current = entry.id;
-      const why = unconfirmed ? t("companion.commandUnknown") : errorMessage(e, t("relayChat.sendFailed"));
+      const why = unconfirmed && !full ? t("companion.commandUnknown") : errorMessage(e, t("relayChat.sendFailed"));
       goneToo(why);
       if (!canAct() || before !== stops.current) return;
       setNotice(why);
