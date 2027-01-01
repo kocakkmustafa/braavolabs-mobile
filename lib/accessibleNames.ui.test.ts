@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 // What the screen reader is told: the real screens with the real api client, store and texts over a synthetic server.
 // Not a device test: it proves the properties the screens give to the system, not how a screen reader sounds.
 const routes = vi.hoisted(() => ({ pushed: [] as unknown[], opened: 0 }));
+vi.mock("expo-video", () => ({ useVideoPlayer: () => ({}), VideoView: "VideoView" }));
+vi.mock("expo-file-system", () => ({ Directory: class {}, File: class {}, Paths: {} }));
 vi.mock("expo-web-browser", () => ({ openBrowserAsync: async () => ({}), WebBrowserPresentationStyle: {} }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "Modal", "ActivityIndicator", "RefreshControl"].map(n => [n, n])),

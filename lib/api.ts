@@ -179,6 +179,8 @@ export interface FetchOptions extends RequestInit {
   canReplayAfterRefresh?: () => boolean;
   /** It costs money: the same press is paid once, also when its answer is lost (lib/paidOnce.ts). A text stands for the content where the body also carries a yes to a cost limit. */
   paid?: true | string;
+  /** The answer is a file: its bytes and what it says it is, as `KeptFile`, in place of JSON. */
+  asFile?: boolean;
   /** Başarılı yanıtın başlıklarını okur (örn. düz /approvals listesinde `X-Next-Cursor`). */
   onResponseHeaders?: (headers: { get(name: string): string | null }) => void;
   /** A sign-in that needs a code. The handle goes here and nowhere else: the thrown error does not carry it. */
@@ -398,6 +400,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     onResponseHeaders,
     onSecondStep,
     expectedStatus,
+    asFile,
     localInDev: _localInDev,
     ...rest
   } = options;
@@ -492,7 +495,9 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
       }
       onResponseHeaders?.(res.headers);
       if (res.status === 204) return undefined as T;
-      const result = await res.json();
+      const result = asFile
+        ? { type: res.headers?.get?.("Content-Type") ?? null, bytes: new Uint8Array(await res.arrayBuffer()) }
+        : await res.json();
       assertOwner();
       return result as T;
     })()]);
@@ -1161,7 +1166,7 @@ export interface RunStepDetail {
   /** What the server knows about a refusal in `reasoning`: see lib/refusal.ts. */
   noteReason?: unknown;
   costUsd?: number | string | null;
-  toolCalls?: Array<{ id: string; toolName: string; status: string; durationMs?: number; error?: string | null }>;
+  toolCalls?: Array<{ id: string; toolName: string; status: string; durationMs?: number; error?: string | null; output?: unknown }>;
 }
 export const RUN_LOCATION = process.env.EXPO_PUBLIC_RUN_LOCATION === "1";
 
@@ -1216,6 +1221,8 @@ export interface RunExplanation {
   model: string;
   generatedByAi: boolean;
 }
+export interface KeptFile { type: string | null; bytes: Uint8Array }
+
 export interface Draft {
   id: string;
   companyId: string;
@@ -1933,6 +1940,9 @@ export const api = {
       token,
       skipAuthRefresh: true,
     }),
+  /** A picture, sound or video an agent made (lib/keptMedia.ts). A video can be large. */
+  mediaFile: (token: string, id: string, signal?: AbortSignal) =>
+    apiFetch<KeptFile>(`/media/assets/${encodeURIComponent(id)}`, { token, signal, asFile: true, timeoutMs: 90_000, cache: "no-store" }),
   personalExport: (token: string, signal: AbortSignal, cursor?: string) =>
     apiFetch<unknown>(cursor ? "/users/me/export/page" : "/users/me/export?paged=1", {
       token,

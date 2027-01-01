@@ -41,6 +41,8 @@ import { ExactLine, ExactText, own } from "../../components/ExactText";
 import { OutsideAskBlock } from "../../components/OutsideAskBlock";
 import { isOutside, jobName, outsideQuestion, takenBack } from "../../lib/outsideAsk";
 import { ScrollBox } from "../../components/ScrollBox";
+import { KeptMediaBox } from "../../components/KeptMedia";
+import { mediaIdOf } from "../../lib/keptMedia";
 import { asText } from "../../lib/exactText";
 import { askedAbout, controlTitle } from "../../lib/controlWords";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
@@ -779,6 +781,8 @@ function ApprovalCard({
     lastStage.current = stage;
     if (spoken) AccessibilityInfo.announceForAccessibility(spoken);
   }, [stage]);
+  // A recent draft that nothing ties to this approval is not drawn as what goes with it.
+  const media = mediaIdOf(approval.artifact && !isGuessed(approval.artifact) ? approval.artifact : null);
   // Computer clicks never fall through to generic text or decision controls.
   if (approval.id.startsWith("p16_") || approval.metadata?.toolName === "computer.click.v1") {
     const { ComputerPreview } = require("../../components/ComputerPreview") as typeof import("../../components/ComputerPreview");
@@ -965,6 +969,9 @@ function ApprovalCard({
             </ScrollBox>
           </View>
         ) : null}
+
+        {/* The kept picture or video that goes with it. Its room is there before the file is, so no button moves. */}
+        {media ? <View style={{ marginTop: 10 }}><KeptMediaBox key={media} id={media} /></View> : null}
 
         {/* DETAILS (BRA-UX-MOB-01) — risk / yetki / veri / geri alınabilirlik; kaynak yoksa "Bilinmiyor". */}
         {outside ? <OutsideAskBlock approval={approval} open={showActions && !expired && approval.status === "PENDING"} /> : <ApprovalDetailsBlock approval={approval} full />}

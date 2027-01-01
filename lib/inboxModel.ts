@@ -8,6 +8,7 @@ import { onlyNoOf } from "./approvalOpen";
  */
 
 import { isOutside, outsideAsk } from "./outsideAsk";
+import { mediaIdOf } from "./keptMedia";
 
 /** Web `/inbox` ile birebir aynı kova adları ve sırası (sunucu `GET /runs?bucket=`). */
 export const INBOX_BUCKETS = ["working", "needs_approval", "done", "stuck"] as const;
@@ -49,6 +50,8 @@ export interface InboxArtifact {
   changed?: boolean;
   /** The input fields of the pending action that are shown here. */
   shows?: string[];
+  /** A kept picture or video that goes with this; only the file says which. */
+  mediaId?: string;
 }
 
 /** Whether the content shown is only a recent draft that nothing ties to the approval. */
@@ -63,8 +66,10 @@ export function hiddenFields(a: Pick<Approval, "details" | "artifact">): { names
   const own = a.artifact && !isGuessed(a.artifact) ? a.artifact : null;
   // An older server does not say which fields it took. With two of a kind it can be either: then neither counts as shown.
   const first = (fields: string[]) => { const found = fields.filter(field => named.includes(field)); return found.length === 1 ? found[0]! : ""; };
-  const shown = !own ? [] : Array.isArray(own.shows) ? own.shows
+  let shown = !own ? [] : Array.isArray(own.shows) ? own.shows
     : [own.title ? first(["subject", "title"]) : "", first(["body", "content", "message", "post", "text", "prompt", "draftBody"])];
+  // The kept picture or video is drawn on the card (components/KeptMedia.tsx).
+  if (mediaIdOf(own)) shown = [...shown, "mediaId"];
   const hidden = named.filter(field => !shown.includes(field));
   // A field that is shown but not named was counted with the unnamed ones.
   const more = typeof a.details.unlistedFields === "number" ? a.details.unlistedFields - shown.filter(field => field && !named.includes(field)).length : 0;

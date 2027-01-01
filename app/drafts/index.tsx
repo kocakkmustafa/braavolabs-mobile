@@ -21,6 +21,8 @@ import { Pill } from "../../components/Pill";
 import { Button } from "../../components/Button";
 import { FilterPills } from "../../components/FilterPills";
 import { ReportOutputRow } from "../../components/ReportOutput";
+import { KeptMediaBox } from "../../components/KeptMedia";
+import { mediaIdOf } from "../../lib/keptMedia";
 import { formatDate, useT, errorMessage } from "../../lib/i18n";
 
 export default function DraftsScreen() {
@@ -212,6 +214,7 @@ function DraftCard({
   const { text: message, tags, rest } = draftContent(draft.content);
   const extras = draftExtras(draft);
   const goesOut = draftTime(draft);
+  const media = mediaIdOf(draft.content);
   const parts = ([["text", message], ["tags", tags], ["fields", rest], ["extras", extras]] as const)
     .flatMap(([part, text]) => text === null || text === undefined ? [] : [{ part, text, start: brief(text) }]);
   // What was opened, not that something was: a draft that changed meanwhile is opened again.
@@ -349,6 +352,9 @@ function DraftCard({
           {t("drafts.showAll")}
         </Button>
       )}
+
+      {/* The kept picture or video of the draft. A long list fetches by itself only for drafts that still wait. */}
+      {media ? <View style={{ marginTop: 10 }}><KeptMediaBox key={media} id={media} onPress={!isPending} /></View> : null}
 
       <ReportOutputRow target={`draft:${draft.id}`} />
 

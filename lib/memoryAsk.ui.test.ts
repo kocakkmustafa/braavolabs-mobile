@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // the real one (modules/memory/options.ts and capture.ts there). Not a device test: it proves nothing about how it looks.
 vi.hoisted(() => { process.env.EXPO_PUBLIC_MEMORY_ASK = "1"; });
 const native = vi.hoisted(() => ({ said: [] as string[], polls: new Map<number, { load: () => unknown; enabled: boolean }>() }));
+vi.mock("expo-video", () => ({ useVideoPlayer: () => ({}), VideoView: "VideoView" }));
+vi.mock("expo-file-system", () => ({ Directory: class {}, File: class {}, Paths: {} }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "Modal", "ActivityIndicator", "RefreshControl"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, Keyboard: { dismiss: () => {}, addListener: () => ({ remove: () => {} }) },

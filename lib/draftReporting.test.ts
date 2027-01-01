@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { getDraftPresentation } from "./presentationLabels";
+import { mediaIdOf } from "./keptMedia";
 import { canDecideDraft, canSendDraft, draftContent, draftExtras, draftTime } from "./draftPresentation";
 import { brief, named } from "./exactText";
 
@@ -52,7 +53,7 @@ function renderCard(status: (typeof statuses)[number], options: { companyStatus?
       : (d: Parameters<typeof canSendDraft>[0], s: Parameters<typeof canSendDraft>[1]) => canSendDraft(d, s, options.outboundEmail),
     draftContent,
     draftExtras,
-    draftTime,
+    draftTime, mediaIdOf,
     formatDate: (at: string) => at,
     brief,
     named,
@@ -61,7 +62,7 @@ function renderCard(status: (typeof statuses)[number], options: { companyStatus?
     useState: (initial: unknown) => [state.opened ?? initial, (next: unknown) => { state.opened = next; }],
     timeAgo: () => "time-label",
     Alert: { alert },
-    ...Object.fromEntries(["GlassCard", "View", "Text", "Pill", "StatusDot", "Button", "ReportOutputRow", "ExactText"].map(name => [name, name])),
+    ...Object.fromEntries(["GlassCard", "View", "Text", "Pill", "StatusDot", "Button", "ReportOutputRow", "ExactText", "KeptMediaBox"].map(name => [name, name])),
   }) as (props: { draft: Record<string, unknown>; companyStatus: string; onDecide: typeof onDecide }) => Node;
   const draft = {
     id: `draft-id-${status.toLowerCase()}`,
