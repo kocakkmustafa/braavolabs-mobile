@@ -30,9 +30,13 @@ export function draftContent(content: unknown): { text: string | null; tags?: st
   };
 }
 
-/** When the draft goes out, if that is a time. */
+/** The time stored with the draft, if that is a time. */
 export const draftTime = ({ scheduledAt }: Pick<Draft, "scheduledAt">): string | null =>
   typeof scheduledAt === "string" && Number.isFinite(Date.parse(scheduledAt)) ? scheduledAt : null;
+
+/** What a draft's time is. No draft goes out by itself at it, so only a sent one has a time without a reservation. */
+export const draftTimeKey = (status: Draft["status"]) =>
+  status === "APPROVED" ? "drafts.approvedTime" : status === "PUBLISHED" ? "drafts.sentTime" : "drafts.wishedTime";
 
 /** What was stored with a draft beside its content, and a channel or time the card cannot draw as such. Null: nothing. */
 export function draftExtras(draft: Pick<Draft, "scheduledAt" | "metadata"> & { channel?: string | null }): string | null {
