@@ -61,6 +61,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          # With the small default memory the emulator dropped off during the journeys.
+          ram-size: 4096M
+          cores: 4
           script: adb install android/app/build/outputs/apk/release/app-release.apk && scripts/device-test.sh android
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

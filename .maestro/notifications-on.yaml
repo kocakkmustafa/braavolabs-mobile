@@ -5,6 +5,12 @@ appId: com.braavolabs.mobile
 - launchApp:
     stopApp: true
     permissions: { notifications: allow }
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in to your command center"
+    commands:
+      - runFlow: sign-in.yaml
 - openLink: "braavolabs://settings/notifications"
 - extendedWaitUntil:
     visible: "Pick which alerts reach you on this device."
