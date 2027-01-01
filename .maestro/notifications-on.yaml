@@ -20,7 +20,6 @@ appId: com.braavolabs.mobile
           element: "Not now"
       - tapOn: "Not now"
 - openLink: "braavolabs://settings/notifications"
-- openLink: "braavolabs://settings/notifications"
 - extendedWaitUntil:
     visible: "Pick which alerts reach you on this device."
     timeout: 60000
