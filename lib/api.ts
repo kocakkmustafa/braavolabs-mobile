@@ -93,7 +93,7 @@ const CANONICAL_PAID_PLAN_SET: ReadonlySet<string> = new Set(CANONICAL_PAID_PLAN
 export function isCanonicalPaidPlan(plan: unknown): plan is CanonicalPaidPlan {
   return typeof plan === "string" && CANONICAL_PAID_PLAN_SET.has(plan);
 }
-import { classifyPath, routeGeneration } from "./offlineRouting";
+import { classifyPath, haltsSession, routeGeneration } from "./offlineRouting";
 import { payOnce } from "./paidOnce";
 import { stampRuns } from "./runPlace";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
@@ -163,8 +163,9 @@ export interface FetchOptions extends RequestInit {
   /**
    * Per-call escape hatch for the offline gate (E8). When true, this request
    * ignores offlineMode and goes to the cloud — used only after the user
-   * explicitly confirms "run in the cloud?" on an offline-blocked action. It is
-   * a one-shot, per-call consent; it does NOT change the persisted offlineMode.
+   * explicitly confirms "run in the cloud?" on an offline-blocked action, and
+   * for Stop and Deny of a computer session (haltsSession). It is one-shot and
+   * per call; it does NOT change the persisted offlineMode.
    */
   forceCloud?: boolean;
   /**
@@ -1823,7 +1824,7 @@ export const api = {
       body: JSON.stringify(command),
       token,
       canReplayAfterRefresh: opts?.canReplayAfterRefresh,
-      forceCloud: opts?.forceCloud,
+      forceCloud: opts?.forceCloud || haltsSession(command),
     }),
 
   /** ONY-15: the identity keys of a sealed session. The server is not trusted for them (lib/sealedCompanion.ts). */

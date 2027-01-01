@@ -111,8 +111,32 @@ describe("Relay companion commands — offline routing (E8 choke-point)", () => 
 
   it("offline ON + forceCloud: bypasses the block for one call (the 'run in the cloud' override)", async () => {
     setOfflineModeAccessor(() => true);
-    await api.sendRelayCommand("tok-1", "sess-42", killCommand(), { forceCloud: true });
+    await api.sendRelayCommand("tok-1", "sess-42", steerCommand("hi"), { forceCloud: true });
     expect(fetchSpy).toHaveBeenCalledOnce();
+    await expect(api.sendRelayCommand("tok-1", "sess-42", steerCommand("hi"))).rejects.toBeInstanceOf(OfflineBlockedError);
+    expect(fetchSpy).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["Stop", killCommand()], ["Stop with an id", { type: "kill" as const, commandId: "m-1" }], ["Deny", rejectCommand("act-9")],
+  ])("offline ON: %s is never held back", async (_name, command) => {
+    setOfflineModeAccessor(() => true);
+    await api.sendRelayCommand("tok-1", "sess-42", command);
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(JSON.parse(fetchSpy.mock.calls[0]![1].body)).toEqual(command);
+  });
+
+  it.each([
+    ["Allow", approveCommand("act-9")],
+    ["an Allow named like a Stop", approveCommand("kill")],
+    ["a message that says kill", steerCommand("kill")],
+    ["a sealed frame", { type: "sealed" } as never],
+    ["a sealed key", { type: "sealed-key" } as never],
+    ["a kind this build does not know", { type: "KILL" } as never],
+  ])("offline ON: %s is blocked", async (_name, command) => {
+    setOfflineModeAccessor(() => true);
+    await expect(api.sendRelayCommand("tok-1", "sess-42", command)).rejects.toBeInstanceOf(OfflineBlockedError);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("offline ON: listRelaySessions / pollRelayEvents are reads — always reach the cloud (infra)", async () => {

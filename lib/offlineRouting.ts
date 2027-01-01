@@ -20,9 +20,10 @@ const SERVER_RUN_PATTERNS: RegExp[] = [
   /^\/approvals\/[^/]+\/open$/, //       openApproval   (POST) — the first half of the same yes (OTO-02)
   /^\/pipelines\/ordered-reviews\/[^/]+\/decide$/, // a signature that may start the step (EKP-08)
   /^\/drafts\/[^/]+\/approve$/, //       approveDraft   (POST)
-  // sendRelayCommand (POST) — Companion channel (Slice 3): steer/approve/
-  // reject/kill a session running on the user's OWN desktop/CLI over the
-  // relay control-plane. Classified the same as the server-run patterns
+  // sendRelayCommand (POST) — Companion channel (Slice 3): steer or approve
+  // in a session running on the user's OWN desktop/CLI over the relay
+  // control-plane. Stop and Deny share this path and are let through by their
+  // kind (haltsSession below). Classified the same as the server-run patterns
   // above (blockable while offline mode is on) even though the underlying
   // session isn't cloud-orchestrated — steer in particular feeds user text
   // into a live agent loop, same egress shape as steerRun/decideApproval.
@@ -115,6 +116,14 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
   if (m === "DELETE" && /^\/media\/(phone-installations|caller-grants)\/[A-Za-z0-9_-]+$/.test(p)) return "infra";
   // Existing API contract: GET/HEAD are reads. Known AI paths above still win.
   return m === "GET" || m === "HEAD" ? "infra" : "unknown-write";
+}
+
+/**
+ * Stop and Deny of a computer session only end or refuse work, so the setting never holds them back.
+ * By exact kind: a message, an Allow, a sealed frame and any kind not known here stay blocked until the user allows it.
+ */
+export function haltsSession(command: { readonly type: string }): boolean {
+  return command.type === "kill" || command.type === "reject";
 }
 
 export function routeGeneration(a: {

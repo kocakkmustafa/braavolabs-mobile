@@ -35,4 +35,9 @@ describe("AI blocking disclosure in every app language", () => {
       expect(t(key)).not.toContain("LiteRT");
     }
   });
+
+  it.each(SUPPORTED_LOCALES)("%s names the buttons this setting does not hold back", (locale) => {
+    setLocale(locale, { persist: false });
+    for (const button of ["companion.deny", "companion.kill", "relayChat.stop"]) expect(t("offline.intro")).toMatch(new RegExp(`[“„«「]\\s?${t(button)}\\s?[”“»」]`));
+  });
 });
