@@ -1,0 +1,12 @@
+appId: com.braavolabs.mobile
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+    permissions: { all: unset }
+- extendedWaitUntil:
+    visible: "Sign in to your command center"
+    timeout: 180000
+- takeScreenshot: ${SHOT}-sign-in
+- runFlow: sign-in.yaml
+- takeScreenshot: ${SHOT}-chat

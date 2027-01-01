@@ -1,0 +1,32 @@
+# Signs in to the built-in sample data (EXPO_PUBLIC_MOCK=1): no server, no account.
+appId: com.braavolabs.mobile
+---
+- extendedWaitUntil:
+    visible: "Sign in to your command center"
+    timeout: 180000
+- tapOn: "Email"
+- inputText: "device-test@example.com"
+- tapOn: "Password"
+- inputText: "sample-data-only"
+- tapOn: "Sign in to your command center"
+- tapOn: "Sign in"
+# iOS may offer to save the password, a few seconds late: wait for the offer before looking.
+- extendedWaitUntil:
+    visible: "Save Password.*"
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible: "Save Password.*"
+    commands:
+      - tapOn: "Not Now"
+- extendedWaitUntil:
+    visible: "AI Data Sharing"
+    timeout: 60000
+- takeScreenshot: ${SHOT}-consent
+- scrollUntilVisible:
+    element: "Not now"
+- tapOn: "Not now"
+- extendedWaitUntil:
+    visible: "Ask anything.*"
+    timeout: 60000

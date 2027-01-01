@@ -1,0 +1,31 @@
+# The iOS simulator sometimes reports speech recognition as unavailable right after its start, and the app then shows no
+# button. Start the app once more, keeping the person's answers unset, before asking for the button.
+appId: com.braavolabs.mobile
+---
+- extendedWaitUntil:
+    visible: "Dictate"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      notVisible: "Dictate"
+    commands:
+      - launchApp:
+          stopApp: true
+          permissions: { all: unset }
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            visible: "Sign in to your command center"
+          commands:
+            - runFlow: sign-in.yaml
+      - runFlow:
+          when:
+            visible: "AI Data Sharing"
+          commands:
+            - scrollUntilVisible:
+                element: "Not now"
+            - tapOn: "Not now"
+      - extendedWaitUntil:
+          visible: "Dictate"
+          timeout: 60000

@@ -1,0 +1,28 @@
+# Android only, after the permission was given from outside: the same screen no longer says push is off.
+appId: com.braavolabs.mobile
+---
+- stopApp
+- launchApp:
+    stopApp: true
+    permissions: { notifications: allow }
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Sign in to your command center"
+    commands:
+      - runFlow: sign-in.yaml
+# The consent sheet comes back after a new start as long as it was not answered with "yes".
+- runFlow:
+    when:
+      visible: "AI Data Sharing"
+    commands:
+      - scrollUntilVisible:
+          element: "Not now"
+      - tapOn: "Not now"
+- openLink: "braavolabs://settings/notifications"
+- extendedWaitUntil:
+    visible: "Pick which alerts reach you on this device."
+    timeout: 60000
+- waitForAnimationToEnd
+- assertNotVisible: "Push is off for Braavo.*"
+- takeScreenshot: ${SHOT}-notifications-on

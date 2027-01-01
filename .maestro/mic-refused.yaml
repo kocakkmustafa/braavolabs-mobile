@@ -1,0 +1,28 @@
+# The real system question, answered "no": the app says how to turn it on and stays usable.
+appId: com.braavolabs.mobile
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+    permissions: { all: unset }
+- runFlow: sign-in.yaml
+- runFlow: wait-for-dictate.yaml
+- tapOn: "Dictate"
+- extendedWaitUntil:
+    visible: "Don.t [Aa]llow"
+    timeout: 30000
+- takeScreenshot: ${SHOT}-mic-question
+- tapOn: "Don.t [Aa]llow"
+# iOS asks about speech recognition and about the microphone.
+- runFlow:
+    when:
+      visible: "Don.t [Aa]llow"
+    commands:
+      - tapOn: "Don.t [Aa]llow"
+- extendedWaitUntil:
+    visible: "Microphone or speech recognition is off for Braavolabs.*"
+    timeout: 30000
+- takeScreenshot: ${SHOT}-mic-refused
+- tapOn: "OK"
+- assertVisible: "Ask anything.*"
+- assertVisible: "Dictate"
