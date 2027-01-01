@@ -15,6 +15,8 @@ export type RolePort = Readonly<{
   read(id: string, query: { companyId: string }, signal: AbortSignal): Promise<unknown>;
   change(id: string, body: RoleChange, signal: AbortSignal): Promise<unknown>;
 }>;
+/** `asked`: the server has not said yet whether an owner may choose. */
+export type OfferedRoles = RolePort | "asked" | undefined;
 /** `gone`: it is named in the limit and no agent has it now. */
 export type RoleChoice = Readonly<{ role: string; gone: boolean }>;
 export type RoleOutcome = "done" | "changed" | "failed";

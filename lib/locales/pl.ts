@@ -1044,6 +1044,7 @@ const messages: Record<string, string> = {
   "memory.rolesSaved": "Zapisano. Obowiązuje od teraz; krok, który ma już ten wpis, zachowuje go.",
   "memory.rolesChanged": "Obecny stan różni się od Twojego wyboru. Sprawdź go i wybierz ponownie.",
   "memory.rolesFirst": "Wybór ról agentów powyżej nie jest jeszcze zakończony. Najpierw go dokończ, a potem możesz zezwolić na użycie w odpowiedziach.",
+  "memory.rolesOpen": "Wybór ról agentów nie jest jeszcze zakończony. Najpierw go zapisz albo anuluj.",
   "keptMedia.title": "Obrazy, dźwięki i filmy",
   "keptMedia.note": "To, co utworzyli agenci w tym uruchomieniu. Każdy plik jest tu przechowywany przez 30 dni.",
   "keptMedia.picture": "Obraz",

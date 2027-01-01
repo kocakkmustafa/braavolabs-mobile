@@ -1044,6 +1044,7 @@ const messages: Record<string, string> = {
   "memory.rolesSaved": "저장했습니다. 지금부터 적용되며, 이미 항목을 받은 단계에는 그대로 남습니다.",
   "memory.rolesChanged": "지금 상태가 선택한 내용과 다릅니다. 상태를 확인한 뒤 다시 선택하세요.",
   "memory.rolesFirst": "위의 에이전트 역할 선택이 아직 끝나지 않았습니다. 먼저 완료하면 답변에 사용을 허용할 수 있습니다.",
+  "memory.rolesOpen": "에이전트 역할 선택이 아직 끝나지 않았습니다. 먼저 저장하거나 취소하세요.",
   "keptMedia.title": "이미지, 음성, 동영상",
   "keptMedia.note": "이 실행의 에이전트가 만든 항목입니다. 각 파일은 여기에 30일 동안 보관됩니다.",
   "keptMedia.picture": "이미지",

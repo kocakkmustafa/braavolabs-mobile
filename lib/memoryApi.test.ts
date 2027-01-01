@@ -158,6 +158,22 @@ it.each([401, 403, 404])("retires all visible data on HTTP %i, even with a worki
   expect(posts()).toHaveLength(1);
 });
 
+it("keeps the entry for an open choice when its time is over, and only for that one", async () => {
+  const h = await setup();
+  h.reader.setChoosing(true);
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(h.view()).toEqual({ state: "detail", entry: row, editFailed: true });
+  expect(h.reader.busy()).toBe(false);
+  reply([row]);
+  await h.reader.read(h.view());
+  reply(row);
+  await h.reader.read(h.view(), row.id);
+  reply([row]);
+  await vi.advanceTimersByTimeAsync(300_000);
+  expect(h.view()).toEqual({ state: "list", rows: [row], editFailed: true });
+  expect(posts()).toEqual([]);
+});
+
 it.each(["nonmember", "ambiguous", "tenant", "user"])("denies an unbound scope: %s", async reason => {
   reply({ ...me, ...(reason === "tenant" ? { tenant: { id: "other" } } : reason === "user" ? { id: "other" } : {}) });
   reply({ members: reason === "ambiguous" ? [...members.members, ...members.members] : [] });

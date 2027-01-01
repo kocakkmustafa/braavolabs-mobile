@@ -59,8 +59,11 @@ function Choice({ view }: { view: Extract<RoleView, { state: "choosing" }> }) {
 /**
  * SOH-08: which agent roles may use this entry, and the choice of an owner. Drawn once for each entry (`key`).
  * `onView` tells at once whether a choice is open, each time something else stands here.
+ * `locked`: the entry may be closed by what is on its way, so no choice is opened now.
  */
-export function EntryRoles({ source, port, id, onView }: { source: SavedSource; port: RolePort; id: string; onView?: (undecided: boolean) => void }) {
+export function EntryRoles({ source, port, id, onView, locked }: {
+  source: SavedSource; port: RolePort; id: string; onView?: (undecided: boolean) => void; locked?: () => boolean;
+}) {
   const navigation = useNavigation();
   const { colors } = useTheme();
   const t = useT();
@@ -94,7 +97,8 @@ export function EntryRoles({ source, port, id, onView }: { source: SavedSource; 
         {view.roles?.length
           ? <ExactLine parts={around(roles => t("memory.rolesSome", { roles }), between(view.roles, " · "))} style={now} />
           : <Text style={now}>{t(view.roles ? "memory.rolesNone" : "memory.rolesAll")}</Text>}
-        <Button variant="ghost" style={button} accessibilityLabel={`${t("memory.rolesChange")}: ${t("memory.rolesTitle")}`} onPress={view.choose}>{t("memory.rolesChange")}</Button>
+        <Button variant="ghost" style={button} disabled={locked?.()} accessibilityLabel={`${t("memory.rolesChange")}: ${t("memory.rolesTitle")}`}
+          onPress={() => { if (!locked?.()) view.choose(); }}>{t("memory.rolesChange")}</Button>
       </>}
       {view.state === "choosing" && <Choice view={view} />}
     </View>
