@@ -6,6 +6,7 @@ import { externalCopy, EXTERNAL_COPY_FOR_TESTS } from "./externalAutomationCopy"
 import { runCostCopy, RUN_COST_COPY_FOR_TESTS } from "./runCostConsentCopy";
 import { phoneProofText, PHONE_PROOF_COPY } from "./phoneProofCopy";
 import { TELEGRAM_COPY_FOR_TESTS } from "./telegramCopy";
+import { CONTROL_COPY_FOR_TESTS } from "./externalControlCopy";
 import { decisionHintCopy } from "./decisionHintCopy";
 import { readFileSync } from "node:fs";
 
@@ -103,7 +104,7 @@ const SAYS: Row[] = [
 function all(locale: Locale): Array<[string, string]> {
   setLocale(locale, { persist: false });
   const own: Array<[string, Record<string, Record<string, string>>]> = [
-    ["ext", EXTERNAL_COPY_FOR_TESTS], ["cost", RUN_COST_COPY_FOR_TESTS], ["proof", PHONE_PROOF_COPY], ["tg", TELEGRAM_COPY_FOR_TESTS],
+    ["ext", EXTERNAL_COPY_FOR_TESTS], ["cost", RUN_COST_COPY_FOR_TESTS], ["proof", PHONE_PROOF_COPY], ["tg", TELEGRAM_COPY_FOR_TESTS], ["ctl", CONTROL_COPY_FOR_TESTS],
   ];
   return [
     ...KEYS.map((key): [string, string] => [key, t(key)]),
@@ -137,6 +138,15 @@ describe("translations keep the meaning of the English", () => {
 
   it.each(TERMS)("%s: %s", (locale, _rule, outside, keys) => {
     const found = all(locale).filter(([key, value]) => (keys ? keys.test(key) : true) && outside.test(value));
+    expect(found).toEqual([]);
+  });
+
+  it("hi: a pause is a विराम wherever the English says pause and not stop", () => {
+    const english = new Map(all("en"));
+    const found = all("hi").filter(([key, value]) => {
+      const source = english.get(key) ?? "";
+      return /\bpaus/i.test(source) && !/\bstop/i.test(source) && /रोक|रुक/u.test(value);
+    });
     expect(found).toEqual([]);
   });
 
