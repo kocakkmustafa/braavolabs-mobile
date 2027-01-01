@@ -406,7 +406,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
       {decides && !outside && approval.details ? <ApprovalDetailsBlock approval={approval} /> : null}
       {/* MOB-08 (DECISION_QUEUE_V2): what approve and deny will do, before the choice. */}
       {DECISION_QUEUE_V2 && kind === "decide" && approval.status === "PENDING" ? <ConsequencesBlock approval={approval} /> : null}
-      {outsideBills(approval) ? (
+      {approval.status === "PENDING" && outsideBills(approval) ? (
         <Text style={{ marginTop: 8, fontSize: 12, lineHeight: 17, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t("approvals.outsideBill")}</Text>
       ) : null}
       {/* amount */}

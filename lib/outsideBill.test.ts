@@ -45,14 +45,16 @@ describe.each(screens)("the %s card and the bill of an outside service", (...scr
   });
 });
 
-it("a decided approval has nothing left to approve: no sentence", async () => {
-  const h: any = screenHarness(resolve(process.cwd(), "app/(tabs)/approvals.tsx"), "mobile", "queue");
+it.each(screens)("the %s card says nothing once there is nothing left to approve", async (_name, file, name) => {
+  const h: any = screenHarness(resolve(process.cwd(), file), "mobile", name);
   h.row = { ...h.row, type: "SPEND", ...connector };
   await h.mount();
   h.render();
   const el = find(h.tree, h.row.id);
-  const decided = el.type({ ...el.props, approval: { ...el.props.approval, status: "REJECTED" }, showActions: false });
-  expect(nodes(decided).some((n) => n.props?.children === "approvals.outsideBill")).toBe(false);
+  for (const status of ["APPROVED", "REJECTED", "EXPIRED"]) {
+    const drawn = el.type({ ...el.props, approval: { ...el.props.approval, status } });
+    expect(nodes(drawn).some((n) => n.props?.children === "approvals.outsideBill"), status).toBe(false);
+  }
 });
 
 describe("which approval an outside service bills", () => {
