@@ -267,6 +267,9 @@ describe("a site question that waits (OTO-02)", () => {
     await open(Screen as any);
     expect(sees(t("approvals.siteTitle"))).toBe(true);
     expect(page()).not.toContain("Site permission");
+    // Drawn as the app's own words, not as a text from somewhere else.
+    const heading = screen.all().find(n => n.type === "Text" && text(n).includes(t("approvals.siteTitle")))!;
+    expect([heading.props.style].flat(2).map((s: any) => s?.writingDirection).filter(Boolean).at(-1)).toBe("ltr");
   });
   it("says nothing of a password for a question of another device or person", async () => {
     ui.phone = null;

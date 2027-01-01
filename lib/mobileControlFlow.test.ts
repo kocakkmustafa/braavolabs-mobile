@@ -3945,6 +3945,21 @@ describe("MOB-03 company controls", () => {
     expect(f.rerender().some(n => n.children.includes(t("companion.commandUnknown")))).toBe(false);
   });
 
+  it("with a full queue a repeated company action stays unconfirmed, and this sending is said to be not sent", async () => {
+    const f = fixture("panel", { receipts: true });
+    vi.spyOn(api, "pollRelayEvents").mockResolvedValue(page());
+    const post = vi.spyOn(api, "sendRelayCommand").mockRejectedValueOnce(new ApiError(0, "offline"))
+      .mockRejectedValueOnce(new ApiError(503, "Server sentence.", "RELAY_QUEUE_FULL"));
+    await f.load();
+    const run = async () => { f.rerender().find(n => n.props.label === t("relayPanel.actionRun"))!.props.onPress(); await new Promise(r => setTimeout(r, 0)); f.showSent(); };
+    await run();
+    await run(); // the same button again: the same command
+    const ids = post.mock.calls.map(c => (c[2] as { commandId: string }).commandId);
+    expect(ids).toEqual([ids[0], ids[0]]);
+    expect(f.sent()).toEqual([expect.objectContaining({ failed: true, unconfirmed: true })]);
+    expect(f.rerender().some(n => n.children.includes(t("companion.queueFull")))).toBe(true);
+  });
+
   it("locks cached actions offline, resumes with the new routine, and coalesces two fast taps", async () => {
     const f = await company();
     f.read.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(page(2, "routine-b"));
