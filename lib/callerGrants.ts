@@ -5,7 +5,7 @@ export type AppInstallation = { applicationId: string; app: "desktop" | "cli" | 
 export type CallerGrant = { id: string; userId: string; applicationId: string; provider: string; model: string; voice: string | null; grantedAt: string };
 export const GRANT_PROVIDERS = { FAL: "fal.ai", ELEVENLABS: "ElevenLabs", GOOGLE_TTS: "Google" } as const;
 export type GrantProvider = keyof typeof GRANT_PROVIDERS;
-export type GrantResult = "ok" | "exists" | "limit" | "gone" | "refused" | "unclear";
+export type GrantResult = "ok" | "exists" | "limit" | "gone" | "connect" | "refused" | "unclear";
 
 type Row = Record<string, unknown>;
 const rows = (raw: unknown, name: string): Row[] => {
@@ -59,14 +59,18 @@ export async function addGrant(token: string, body: NonNullable<ReturnType<typeo
     return "ok";
   } catch (e) {
     if (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) return "unclear";
-    return e.code === "CALLER_GRANT_EXISTS" ? "exists" : e.code === "CALLER_GRANT_LIMIT" ? "limit" : e.status === 404 ? "gone" : "refused";
+    return e.code === "CALLER_GRANT_EXISTS" ? "exists" : e.code === "CALLER_GRANT_LIMIT" ? "limit" :
+      e.code === "CALLER_IDENTITY_REQUIRED" ? "connect" : e.status === 404 ? "gone" : "refused";
   }
 }
 
 /** Final. A 404 means that it is not there any more, which is what was asked for. */
-export async function revokeGrant(token: string, id: string): Promise<boolean> {
+export async function revokeGrant(token: string, id: string): Promise<"ok" | "connect" | "unclear"> {
   try {
     await apiFetch<unknown>(`/media/caller-grants/${id}`, { method: "DELETE", token });
-    return true;
-  } catch (e) { return e instanceof ApiError && e.status === 404; }
+    return "ok";
+  } catch (e) {
+    if (!(e instanceof ApiError)) return "unclear";
+    return e.status === 404 ? "ok" : e.code === "CALLER_IDENTITY_REQUIRED" ? "connect" : "unclear";
+  }
 }

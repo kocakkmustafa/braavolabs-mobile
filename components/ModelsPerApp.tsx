@@ -14,11 +14,12 @@ import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
 import { GlassCard } from "./GlassCard";
 import { Input } from "./Input";
-import { phoneInstallation, useOwnInstallation } from "./PhoneInstallation";
+import { phoneInstallation, useHeldInstallation, useOwnInstallation } from "./PhoneInstallation";
 import { PhoneProofStep } from "./PhoneProofStep";
 
 type Lists = Exclude<Awaited<ReturnType<typeof loadModelsPerApp>>, "off">;
-const RESULT = { ok: "added", exists: "exists", limit: "limit", gone: "gone", refused: "refused", unclear: "unclear" } as const;
+const RESULT = { ok: "added", exists: "exists", limit: "limit", gone: "gone", connect: "connectFirst", refused: "refused", unclear: "unclear" } as const;
+const REVOKED = { ok: "revoked", connect: "connectFirst", unclear: "unclear" } as const;
 const providerName = (p: string) => GRANT_PROVIDERS[p as GrantProvider] ?? p;
 
 /** EK1-06: which app of this person may use which model, and this phone's own proof. Mount it with a key per session. */
@@ -28,6 +29,7 @@ export function ModelsPerApp() {
   const locale = useLocale();
   const say = (key: PhoneProofCopyKey, vars?: Record<string, string>) => phoneProofText(key, vars, locale);
   const own = useOwnInstallation();
+  const held = useHeldInstallation(); // a phone that holds a key is connected, whatever the server said to one request
   const phonesOnly = !phoneProofEnabled(); // sealed sessions alone: the connected phones and how to remove one
   const [view, setView] = useState<Lists | "loading" | "off" | "error">("loading");
   const [note, setNote] = useState<PhoneProofCopyKey | null>(null);
@@ -81,7 +83,7 @@ export function ModelsPerApp() {
     return "removed";
   }));
   const askRevoke = (g: CallerGrant, name: string) => ask(say("askRevoke", { model: g.model, name }), say("revokeHow"), say("revoke"),
-    () => void change(async token => await revokeGrant(token, g.id) ? "revoked" : "unclear"));
+    () => void change(async token => REVOKED[await revokeGrant(token, g.id)]));
   const readModels = async () => {
     setModels("loading");
     const got = await loadImageModels(getAuthSessionSnapshot().token ?? "").catch(() => "error" as const);
@@ -125,9 +127,9 @@ export function ModelsPerApp() {
 
   return (
     <View style={{ gap: 12 }}>
-      <GlassCard><PhoneProofStep onChange={() => void refresh()} /></GlassCard>
+      <GlassCard><PhoneProofStep onChange={() => { setNote(null); void refresh(); }} /></GlassCard>
       {!phonesOnly && <Text style={body}>{say("intro")}</Text>}
-      {note && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={strong}>{say(note)}</Text>}
+      {note && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={strong}>{note === "connectFirst" && held ? t("digest.err.generic") : say(note, { screen: say("title") })}</Text>}
       {typeof view === "string" ? (
         <GlassCard style={{ gap: 10 }}>
           <Text accessibilityLiveRegion="polite" style={body}>{say(view)}</Text>
