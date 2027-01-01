@@ -47,6 +47,8 @@ let server: {
   on: boolean; canChange: boolean; status: string; limit: number | null; spent: number | null; agents: Agent[];
   /** Runs when a model write arrives, before the server judges it. */
   race: () => void; loseAnswer: boolean; down: boolean; moneyDown: boolean;
+  /** The options answer budget-unreadable: the month's spend is not known, or the stored limit cannot be read. */
+  unreadable: boolean;
 };
 let writes: { path: string; body: any }[];
 let screen: ReturnType<typeof mountScreen>;
@@ -61,7 +63,7 @@ beforeEach(async () => {
   ui.alert.mockReset();
   writes = [];
   server = {
-    on: true, canChange: true, status: "ACTIVE", limit: 10, spent: 2, race: () => {}, loseAnswer: false, down: false, moneyDown: false,
+    on: true, canChange: true, status: "ACTIVE", limit: 10, spent: 2, race: () => {}, loseAnswer: false, down: false, moneyDown: false, unreadable: false,
     agents: [{ id: "ag-1", name: "Researcher", model: "model-a", reasoningEffort: null }, { id: "ag-2", name: "Writer", model: "model-b", reasoningEffort: "high" }],
   };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
@@ -79,7 +81,7 @@ beforeEach(async () => {
         if (!server.on) return reply({ error: "Not found" }, 404);
         return reply({
           contract: "model-options-v1", companyId: "co-1", canChange: server.canChange, provider: "SYNTHETIC", source: "byok", budget: budget(),
-          options: Object.entries(EFFORTS).map(([model, reasoningEfforts]) => ({ model, refusal: over() ? "budget" : null, reasoningEfforts })),
+          options: Object.entries(EFFORTS).map(([model, reasoningEfforts]) => ({ model, refusal: over() ? "budget" : server.unreadable ? "budget-unreadable" : null, reasoningEfforts })),
           agents: server.agents.map(a => ({ ...a, runsOn: a.model })), generatedAt: "2026-12-22T00:00:00Z",
         });
       }
@@ -375,9 +377,61 @@ describe("choosing the model and the effort of an agent on the company screen", 
     expect(screen.button(`${t("agentModel.change")}: Researcher`)).toBeDefined();
   });
 
+  const UNKNOWN = () => t("agentModel.spendUnknown"), UNREADABLE = () => t("agentModel.refusal.budget-unreadable");
+  const whys = () => screen.all().filter(n => n.props.accessibilityRole === "radio").map(n => String(n.props.accessibilityLabel));
+
+  it("a month whose spend is not known yet is said at each closed choice", async () => {
+    server.unreadable = true; server.spent = null;
+    await open();
+    change("Researcher");
+    expect(screen.texts()).toContain(UNKNOWN());
+    expect(screen.texts()).not.toContain(UNREADABLE());
+    expect(whys()).toContain(`model-b. ${UNKNOWN()}`);
+  });
+  it.each([
+    ["the limit cannot be read", null, null],
+    ["the limit cannot be read beside a known spend", null, 2],
+    ["the spend is known", 10, 2],
+  ])("budget-unreadable keeps its words when %s", async (_, limit, spent) => {
+    server.unreadable = true; server.limit = limit as number | null; server.spent = spent as number | null;
+    await open();
+    change("Researcher");
+    expect(screen.texts()).toContain(UNREADABLE());
+    expect(screen.texts()).not.toContain(UNKNOWN());
+  });
+  it("another refusal keeps its words in a month whose spend is not known", async () => {
+    server.limit = 0; server.spent = null;
+    await open();
+    change("Researcher");
+    expect(screen.texts()).toContain(t("agentModel.refusal.budget"));
+    expect(screen.texts()).not.toContain(UNKNOWN());
+  });
+  it("a choice made before the spend became unknown says so at the review", async () => {
+    await open();
+    change("Researcher");
+    screen.press("model-b");
+    server.unreadable = true; server.spent = null;
+    await refresh();
+    screen.press(t("agentModel.review"));
+    await screen.settle();
+    expect(screen.texts()).toContain(UNKNOWN());
+    expect(screen.texts()).not.toContain(UNREADABLE());
+    expect(screen.texts()).not.toContain(t("agentModel.approve"));
+  });
+  it("the spend becoming unknown before the approval is said, and nothing is written", async () => {
+    await open();
+    change("Researcher");
+    screen.press("model-b");
+    screen.press(t("agentModel.review"));
+    server.unreadable = true; server.spent = null;
+    await approve();
+    expect(screen.texts()).toContain(UNKNOWN());
+    expect(screen.texts()).not.toContain(UNREADABLE());
+    expect(agentWrites()).toEqual([]);
+  });
   it("the texts exist in every language", async () => {
     await open();
-    for (const key of ["agentModel.title", "agentModel.limitNotice", "agentModel.pauseBody", "agentModel.saving", "askCompany.loadFailed", "askCompany.unsupported", "askCompany.gone"]) {
+    for (const key of ["agentModel.title", "agentModel.limitNotice", "agentModel.pauseBody", "agentModel.saving", "agentModel.spendUnknown", "askCompany.loadFailed", "askCompany.unsupported", "askCompany.gone"]) {
       const seen = new Set<string>();
       for (const locale of SUPPORTED_LOCALES) { setLocale(locale, { persist: false }); seen.add(t(key)); }
       expect(seen.size, key).toBe(SUPPORTED_LOCALES.length);

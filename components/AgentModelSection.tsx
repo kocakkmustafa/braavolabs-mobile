@@ -3,7 +3,7 @@ import { Alert, Pressable, Text, View } from "react-native";
 import { api, ApiError } from "../lib/api";
 import { useT } from "../lib/i18n";
 import {
-  agentHas, checkModelPlanFresh, effortsOf, limitBlocks, modelChangeAcknowledged, parseModelOptions, planModelChange, refusedWrite, withModel,
+  agentHas, checkModelPlanFresh, effortsOf, limitBlocks, modelChangeAcknowledged, parseModelOptions, planModelChange, refusalKey, refusedWrite, withModel,
   type AgentModel, type Effort, type ModelChoice, type ModelOptionsView, type ModelPlan,
 } from "../lib/modelOptions";
 import { useTheme } from "../lib/useTheme";
@@ -90,7 +90,7 @@ export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, o
       const reason = checkModelPlanFresh(plan, fresh);
       if (reason === "budget") { setStopped(true); done(t("agentModel.refusal.budget")); return; }
       if (reason === "changed") { done(t("agentModel.changed")); return; }
-      if (reason !== null) { done(t(`agentModel.refusal.${reason}`)); return; }
+      if (reason !== null) { done(t(refusalKey(fresh, reason))); return; }
       let refused: ReturnType<typeof refusedWrite> = null;
       let landed = false;
       try {
@@ -133,7 +133,7 @@ export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, o
     const review = () => {
       if (!draft) return;
       const planned = planModelChange(view, agent.id, draft);
-      if (!planned.ok) { setMessage(t(`agentModel.refusal.${planned.reason}`)); return; }
+      if (!planned.ok) { setMessage(t(refusalKey(view, planned.reason))); return; }
       setMessage(null);
       setStep({ name: "review", plan: planned.plan });
     };
@@ -143,7 +143,7 @@ export function AgentModelSection({ token, companyId, refreshKey = 0, onRaise, o
         {view.options.map(o => radio(`model-${o.model}`, o.model, o.model === model,
           () => pick(withModel(view, { effort: draft ? effort : agent.effort }, o.model)),
           // The agent's own model stays selectable, so its level can still go back to the default.
-          o.refusal !== null && o.model !== agent.model ? t(`agentModel.refusal.${o.refusal}`) : undefined))}
+          o.refusal !== null && o.model !== agent.model ? t(refusalKey(view, o.refusal)) : undefined))}
         {model !== null ? (
           <View>
             <Text style={muted}>{t("chat.modelEffort")}</Text>

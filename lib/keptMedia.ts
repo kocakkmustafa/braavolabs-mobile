@@ -36,8 +36,8 @@ export function keptMedia(run: unknown): KeptMediaView[] {
 
 export const fileType = (type: string | null) => own(TYPES, (type ?? "").split(";")[0]!.trim().toLowerCase());
 
-/** The words for a file that did not come (`keptMedia.*`). */
-export function whyNot(error: unknown): "making" | "failed" | "gone" | "error" {
-  const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown };
-  return code === "MEDIA_NOT_READY" ? "making" : code === "MEDIA_FAILED" ? "failed" : status === 404 ? "gone" : "error";
+/** The words for a file that did not come (`keptMedia.*`). "tooLarge": it was made, but it is too large to be kept. */
+export function whyNot(error: unknown): "making" | "failed" | "tooLarge" | "gone" | "error" {
+  const { status, code, mediaReason } = (error ?? {}) as { status?: unknown; code?: unknown; mediaReason?: unknown };
+  return code === "MEDIA_NOT_READY" ? "making" : code === "MEDIA_FAILED" ? (mediaReason === "TOO_LARGE" ? "tooLarge" : "failed") : status === 404 ? "gone" : "error";
 }

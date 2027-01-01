@@ -71,6 +71,14 @@ export interface ModelChoice { model: string; effort: Effort | null }
 export interface ModelPlan { companyId: string; agentId: string; agentName: string; from: { model: string | null; effort: Effort | null }; to: ModelChoice }
 export type PlanRefusal = ModelRefusal | "no-permission" | "same" | "gone";
 
+/**
+ * The words for a choice that is not open. With a limit set and no sum for the month, "budget-unreadable" means that
+ * the spend is not known yet, not that the limit cannot be read.
+ */
+export const refusalKey = (view: Pick<ModelOptionsView, "budget">, reason: PlanRefusal): string =>
+  reason === "budget-unreadable" && view.budget.limitUsd !== null && view.budget.spentUsd === null
+    ? "agentModel.spendUnknown" : `agentModel.refusal.${reason}`;
+
 /** The effort levels to offer for a draft model; none for a model the server does not offer. */
 export const effortsOf = (view: ModelOptionsView, model: string | null): Effort[] =>
   view.options.find(o => o.model === model)?.efforts ?? [];

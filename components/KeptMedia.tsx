@@ -13,7 +13,7 @@ import { Button } from "./Button";
 /** The room of a file is the same before, while and after it comes: nothing under it moves, least of all a button that approves. */
 const HEIGHT = { sound: 132, other: 260 };
 
-type State = { at: "idle" | "loading" | "making" | "failed" | "gone" | "error" } | { at: "ready"; uri: string; kind: MediaKind };
+type State = { at: "idle" | "loading" | "making" | "failed" | "tooLarge" | "gone" | "error" } | { at: "ready"; uri: string; kind: MediaKind };
 
 /** The player that sounds now: one that starts stops it. */
 let sounding: { pause: () => void } | null = null;
