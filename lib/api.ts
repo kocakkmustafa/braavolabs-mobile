@@ -1188,6 +1188,8 @@ export interface RunDetail {
   spendStop?: { code: "SPEND_STOPPED"; scope: string; raiseCompanyId: string | null } | null;
   id: string;
   status: string;
+  /** What a paused run waits for; absent when the server names nothing. Read with `milestoneWait`. */
+  waitingFor?: unknown;
   costUsd?: number | string | null;
   budgetUsd?: number | string | null;
   error?: string | null;

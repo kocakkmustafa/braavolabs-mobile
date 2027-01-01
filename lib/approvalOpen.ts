@@ -49,6 +49,11 @@ export function goneKey(card: { gone?: unknown }): string | null {
   return WORDS + (CLOSED.includes(card.gone) || card.gone === "program_deadline" ? card.gone : "goneOther");
 }
 
+/** The same was approved before by somebody who may no longer approve here, so this card asks again. Null: nothing to add.
+ * A reason this version does not know says nothing. */
+export const askedAgainKey = (card: { askedAgain?: unknown; status?: unknown }): string | null =>
+  card.askedAgain === "approver_right_lost" && card.status === "PENDING" ? "approvals.askedAgain" : null;
+
 /** What a waiting card says about time: since when, and only for an outside program the end it set itself. Null: as before. */
 export function waitingTimes(card: OpenableCard): { since: string | null; programUntil: string | null } | null {
   if (card.openEnded !== true) return null;

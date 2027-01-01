@@ -42,7 +42,7 @@ import * as sealedCompanion from "./sealedCompanion";
 import type { RelayKey } from "./phoneInstallation";
 import { fakeComputer, lastingPhone } from "./sealedCompanion.fixture";
 import { COMPANY_MASCOT, companionMotion, companionMotionStatus, runMotion } from "./brandMotion";
-import { isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey } from "./runStatus";
+import { isLiveRunStatus, isStoppableRunStatus, milestoneWait, runStatusLabelKey } from "./runStatus";
 import { currency } from "./format";
 import { jobName } from "./outsideAsk";
 import { goneKey, waitingDate, waitingLines } from "./approvalOpen";
@@ -183,7 +183,7 @@ function fixture(screen: keyof typeof screens, opts: { generation?: number; rere
     companionMotion, companionMotionStatus, runMotion, currency, jobName, computerTargetEnabled,
     RELAY_RECEIPTS: opts.receipts ?? false, MEMORY_ASK: false,
     ...sealedCompanion, SEALED_COMPANION: opts.sealed ?? false, getRandomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)), secureStorage: vault,
-    isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey,
+    isLiveRunStatus, isStoppableRunStatus, milestoneWait, runStatusLabelKey,
     SealedCompanionCard: "SealedCompanionCard", OrderedReviewsNotice: "OrderedReviewsNotice", useHeldControls: () => [], withOfflineFallback, useApprovalDecision, saidHandoff, checkAnswer, wholeQuestion, goneKey, waitingLines, waitingDate, formatDate, decideFailureKind, refusalKey, ANSWER_MAX_CHARS,
     Haptics: { selectionAsync: vi.fn(), notificationAsync: notification, impactAsync: vi.fn(), NotificationFeedbackType: { Success: "success", Error: "error" }, ImpactFeedbackStyle: { Light: "light" } },
     announceCommand, Alert: { alert }, Platform: { OS: "ios" }, radii: {},
