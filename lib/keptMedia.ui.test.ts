@@ -328,7 +328,9 @@ describe("the parts", () => {
     expect(mediaIdOf({ mediaId: "abc123" })).toBe("abc123");
     expect(fileType(" VIDEO/MP4 ; x=1")?.ending).toBe("mp4");
     for (const bad of [null, "", "image/png", "toString", "constructor"]) expect(fileType(bad)).toBeNull();
-    expect(keptMedia({ steps: [step(call("toString", "pic1"), call("generate_image", "pic1"), call("generate_image", "pic1"))] })).toHaveLength(1);
+    // The same file named again (a post that takes it) stays with the step that made it.
+    const again = { ...step(call("generate_image", "pic1")), name: "Later" };
+    expect(keptMedia({ steps: [step(call("toString", "pic1"), call("generate_image", "pic1")), again] }).map(f => f.step)).toEqual(["Make the post"]);
   });
   it("empties the folder of files when the app starts", () => {
     writeKeptMedia(new Uint8Array([1]), "jpg");
