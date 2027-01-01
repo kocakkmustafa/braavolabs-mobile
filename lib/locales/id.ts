@@ -509,7 +509,7 @@ const messages: Record<string, string> = {
   "teamSeats.totalYear": "Total per tahun: {total}",
   "teamSeats.perSeat": "Harga per kursi: {price}",
   "teamSeats.perSeatFrom": "Mulai kursi ke-{from}, per kursi: {price}",
-  "teamSeats.tooFew": "Anggota tim Anda lebih banyak dari jumlah itu ({members}). Anggota tanpa kursi dapat membaca tetapi tidak dapat memulai pekerjaan.",
+  "teamSeats.tooFew": "Anggota tim Anda ({members}) lebih banyak dari jumlah itu. Anggota tanpa kursi dapat membaca tetapi tidak dapat memulai pekerjaan.",
   "teamSeats.changeNote": "App Store sekarang menagih kursi tambahan untuk sisa periode ini, lalu jumlah total mulai perpanjangan berikutnya.",
   "teamSeats.fewerNote": "Untuk mengurangi kursi, buka langganan Anda di App Store. Perubahan berlaku pada perpanjangan berikutnya.",
   "teamSeats.buy": "Beli kursi",

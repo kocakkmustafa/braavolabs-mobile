@@ -509,7 +509,7 @@ const messages: Record<string, string> = {
   "teamSeats.totalYear": "每年合计：{total}",
   "teamSeats.perSeat": "每个席位的价格：{price}",
   "teamSeats.perSeatFrom": "从第 {from} 个席位起，每个席位：{price}",
-  "teamSeats.tooFew": "你的团队成员更多（{members}）。没有席位的成员可以查看，但不能开始工作。",
+  "teamSeats.tooFew": "你的团队成员（{members}）比这个数多。没有席位的成员可以查看，但不能开始工作。",
   "teamSeats.changeNote": "App Store 现在收取新增席位在本周期剩余时间的费用，并从下次续订起收取总额。",
   "teamSeats.fewerNote": "如需减少席位，请在 App Store 中打开你的订阅。更改在下次续订时生效。",
   "teamSeats.buy": "购买席位",

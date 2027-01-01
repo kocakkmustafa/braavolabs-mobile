@@ -7648,7 +7648,7 @@ const AR: Dict = {
   "teamSeats.totalYear": "الإجمالي سنويًا: {total}",
   "teamSeats.perSeat": "السعر لكل مقعد: {price}",
   "teamSeats.perSeatFrom": "بدءًا من المقعد {from}، لكل مقعد: {price}",
-  "teamSeats.tooFew": "عدد أعضاء فريقك أكبر من ذلك ({members}). العضو الذي ليس له مقعد يمكنه القراءة ولا يمكنه بدء العمل.",
+  "teamSeats.tooFew": "عدد أعضاء فريقك ({members}) أكبر من ذلك. العضو الذي ليس له مقعد يمكنه القراءة ولا يمكنه بدء العمل.",
   "teamSeats.changeNote": "يحصّل App Store الآن قيمة المقاعد المضافة عن بقية هذه الفترة، ثم الإجمالي بدءًا من التجديد التالي.",
   "teamSeats.fewerNote": "لتقليل عدد المقاعد، افتح اشتراكاتك في App Store. يسري التغيير عند التجديد التالي.",
   "teamSeats.buy": "شراء المقاعد",
