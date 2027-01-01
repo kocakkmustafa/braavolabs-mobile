@@ -147,3 +147,15 @@ describe("MAL-08 limit and agent settings of a company", () => {
     ] as const) expect(classifyPath(p, m, true), `${m} ${p}`).toBe("unknown-write");
   });
 });
+
+describe("SOH-08 which agent roles may use a memory entry", () => {
+  it("generates nothing, so it is sent with AI requests blocked", () => {
+    expect(classifyPath("/memory/m_1/roles", "POST", true)).toBe("infra");
+  });
+  it("matches only this route and method", () => {
+    for (const [m, p] of [["PUT", "/memory/m_1/roles"], ["POST", "/memory/m_1/roles/x"], ["POST", "/memory/../roles"], ["POST", "/memory/roles"],
+      ["POST", "/memory/m_1/consent"], ["POST", "/memory/m_1/edit"], ["POST", "/x/memory/m_1/roles"]] as const) {
+      expect(classifyPath(p, m, true), `${m} ${p}`).toBe("unknown-write");
+    }
+  });
+});
