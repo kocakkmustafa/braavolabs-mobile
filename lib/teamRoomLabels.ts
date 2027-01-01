@@ -19,7 +19,7 @@ export const roomLabels = {
     "release": "Kontrolü bırak",
     "transfer": "Kontrolü devret",
     "owner": "Kontrol eden",
-    "failed": "Oda değişti veya erişilemiyor. Güncel durumu kontrol et."
+    "failed": "Oda değişti veya erişilemiyor. Güncel durumu kontrol edin."
   },
   "es-419": {
     "title": "Sala del equipo",

@@ -13,10 +13,10 @@ const COPY: Record<Locale, Record<CommandReviewKey, string>> = {
     command: "Command", server: "Server", container: "Container", image: "Image",
   },
   tr: {
-    sshTitle: "Bilgisayarın bir sunucuda komut çalıştıracak",
-    execTitle: "Bilgisayarın bir konteynerde komut çalıştıracak",
-    runTitle: "Bilgisayarın bir komutla yeni bir konteyner başlatacak",
-    notice: "Önce komutun tamamını oku. Onaylarsan bilgisayarın tam olarak bunu, bir kez çalıştırır. Bir komut verileri değiştirebilir ya da silebilir; bu geri alınamaz.",
+    sshTitle: "Bilgisayarınız bir sunucuda komut çalıştıracak",
+    execTitle: "Bilgisayarınız bir konteynerde komut çalıştıracak",
+    runTitle: "Bilgisayarınız bir komutla yeni bir konteyner başlatacak",
+    notice: "Önce komutun tamamını okuyun. Onaylarsanız bilgisayarınız tam olarak bunu, bir kez çalıştırır. Bir komut verileri değiştirebilir ya da silebilir; bu geri alınamaz.",
     command: "Komut", server: "Sunucu", container: "Konteyner", image: "İmaj",
   },
   "es-419": {

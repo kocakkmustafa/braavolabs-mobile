@@ -14,11 +14,11 @@ const COPY: Record<Locale, Copy> = {
     notSent: "Nothing was sent from your Apple Watch. The request is still open.",
   },
   tr: {
-    sign: "Apple Watch’unun karar vermesine izin ver",
+    sign: "Apple Watch’unuzun karar vermesine izin ver",
     connect: "Apple Watch’ta karar ver",
-    offered: "Bu istek şu an Apple Watch’unda. Yine de burada karar verebilirsin.",
-    lost: "Apple Watch’un yanıt vermedi. Saatte Braavolabs’ı açıp yeniden dene.",
-    notSent: "Apple Watch’undan hiçbir şey gönderilmedi. İstek hâlâ açık.",
+    offered: "Bu istek şu an Apple Watch’unuzda. Yine de burada karar verebilirsiniz.",
+    lost: "Apple Watch’unuz yanıt vermedi. Saatte Braavolabs’ı açıp yeniden deneyin.",
+    notSent: "Apple Watch’unuzdan hiçbir şey gönderilmedi. İstek hâlâ açık.",
   },
   "es-419": {
     sign: "Permitir que tu Apple Watch decida",
