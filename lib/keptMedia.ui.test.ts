@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // files and its player are stand-ins. Not a device test: nothing here is heard or seen.
 const native = vi.hoisted(() => ({
   files: new Map<string, Uint8Array | null>(), folders: new Set<string>(), writeFails: false, ids: 0,
-  players: [] as { uri: string; playing: boolean; status: ((e: { status: string }) => void)[]; released: boolean }[],
-  blur: [] as (() => void)[], polls: new Map<number, { load: () => unknown }>(),
+  players: [] as { uri: string; playing: boolean; status: ((e: { status: string }) => void)[]; changed: ((e: { isPlaying: boolean }) => void)[] }[],
+  blur: [] as (() => void)[], focused: true, app: "active", held: null as null | { id: string; release: () => void; wait: Promise<void> }, polls: new Map<number, { load: () => unknown }>(),
 }));
 vi.mock("expo-file-system", () => {
   class Directory {
@@ -31,9 +31,14 @@ vi.mock("expo-video", async () => {
     VideoView: "VideoView",
     useVideoPlayer: (uri: string, setup: (p: any) => void) => {
       const [player] = React.useState(() => {
-        const made = { uri, playing: false, status: [] as ((e: { status: string }) => void)[], released: false };
-        const api = { made, play: () => { made.playing = true; }, pause: () => { made.playing = false; },
-          addListener: (_: string, heard: (e: { status: string }) => void) => { made.status.push(heard); return { remove: () => { made.status.splice(made.status.indexOf(heard), 1); } }; } };
+        const made = { uri, playing: false, status: [] as ((e: { status: string }) => void)[], changed: [] as ((e: { isPlaying: boolean }) => void)[] };
+        const turn = (on: boolean) => { if (made.playing === on) return; made.playing = on; made.changed.forEach(heard => heard({ isPlaying: on })); };
+        const api = { made, get playing() { return made.playing; }, play: () => turn(true), pause: () => turn(false),
+          addListener: (name: string, heard: any) => {
+            const list: any[] = name === "statusChange" ? made.status : made.changed;
+            list.push(heard);
+            return { remove: () => { list.splice(list.indexOf(heard), 1); } };
+          } };
         native.players.push(made);
         setup(api);
         return api;
@@ -47,11 +52,11 @@ vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "Modal", "ActivityIndicator", "RefreshControl", "Image"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, Keyboard: { dismiss: () => {}, addListener: () => ({ remove: () => {} }) },
   AccessibilityInfo: { announceForAccessibility: () => {}, isScreenReaderEnabled: async () => false, addEventListener: () => ({ remove: () => {} }) },
-  I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} }, AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) },
+  I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} }, AppState: { get currentState() { return native.app; }, addEventListener: () => ({ remove: () => {} }) },
   Alert: { alert: () => {} }, useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
 vi.mock("expo-router", () => {
-  const navigation = { isFocused: () => true, addListener: (name: string, heard: () => void) => { if (name === "blur") native.blur.push(heard); return () => { native.blur = native.blur.filter(one => one !== heard); }; } };
+  const navigation = { isFocused: () => native.focused, addListener: (name: string, heard: () => void) => { if (name === "blur") native.blur.push(heard); return () => { native.blur = native.blur.filter(one => one !== heard); }; } };
   const router = { push: () => {}, replace: () => {}, back: () => {} };
   return { router, usePathname: () => "/", useNavigation: () => navigation, useRouter: () => router, useLocalSearchParams: () => ({ id: "run-1" }), useFocusEffect: (fn: any) => useEffect(fn, [fn]) };
 });
@@ -107,6 +112,7 @@ const fetcher = vi.fn(async (url: string) => {
   if (media) {
     asked.push(media);
     if (down) throw new TypeError("synthetic disconnect");
+    if (native.held?.id === media) await native.held.wait;
     const file = kept[media];
     if (!file) return json({ error: "Not found" }, 404);
     if (file.fails) return json({ error: "no", code: file.fails[1] }, file.fails[0]);
@@ -124,7 +130,7 @@ beforeEach(async () => {
   await useAppStore.persist.rehydrate();
   setLocale("en", { persist: false });
   signIn();
-  native.files.clear(); native.folders.clear(); native.players.length = 0; native.blur = []; native.writeFails = false; native.ids = 0;
+  native.files.clear(); native.folders.clear(); native.players.length = 0; native.blur = []; native.writeFails = false; native.ids = 0; native.focused = true; native.app = "active"; native.held = null;
   kept = { pic1: { type: TYPES.pic! }, snd1: { type: TYPES.snd! }, vid1: { type: TYPES.vid! } };
   run = { id: "run-1", companyId: "company-1", status: "COMPLETED", createdAt: "2026-12-31T08:00:00.000Z", approvals: [], pipeline: { id: "p1", name: "Post" },
     steps: [step(call("generate_image", "pic1"), call("text_to_speech", "snd1"), call("generate_video", "vid1"))] };
@@ -156,7 +162,8 @@ describe("what a run made", () => {
     expect(asked).toEqual(["pic1", "snd1", "vid1"]);
     expect(videos().map(n => n.props.accessibilityLabel)).toEqual(["Sound · Make the post", "Video · Make the post"]);
     expect(videos().every(n => n.props.nativeControls)).toBe(true);
-    expect(native.players.map(p => [p.uri, p.playing])).toEqual([["file:///cache/kept-media/file-2.mp3", true], ["file:///cache/kept-media/file-3.mp4", true]]);
+    // The video that started stopped the sound.
+    expect(native.players.map(p => [p.uri, p.playing])).toEqual([["file:///cache/kept-media/file-2.mp3", false], ["file:///cache/kept-media/file-3.mp4", true]]);
     expect(new TextDecoder().decode(native.files.get("file:///cache/kept-media/file-2.mp3")!)).toBe("snd1");
   });
   it("asks with the session", async () => {
@@ -169,7 +176,7 @@ describe("what a run made", () => {
     await openRun();
     const all = screen.all();
     expect(all.findIndex(n => n.props.testID === "kept-media")).toBeGreaterThan(all.findIndex(n => n.props.testID === "report"));
-    const heights = () => boxes().map(box => (box.children[1] as any).props.style.height);
+    const heights = () => boxes().map(box => { const style = (box.children[1] as any).props.style; return style.height ?? style.minHeight; });
     expect(heights()).toEqual([260, 132, 260]);
     await press(LISTEN);
     await press(WATCH);
@@ -230,6 +237,38 @@ describe("what a run made", () => {
     await openRun();
     expect(screen.texts()).toContain(t("keptMedia.error"));
     expect(filesNow()).toEqual([]);
+  });
+  const hold = (id: string) => {
+    let release = () => {};
+    const wait = new Promise<void>(done => { release = done; });
+    native.held = { id, release, wait };
+  };
+  it.each(["another screen", "another app"])("does not start behind %s when the file arrives late", async gone => {
+    await openRun();
+    hold("snd1");
+    await press(LISTEN);
+    if (gone === "another screen") { native.focused = false; native.blur.forEach(heard => heard()); } else native.app = "background";
+    native.held!.release();
+    await screen.settle(); await screen.settle();
+    expect(videos()).toHaveLength(1);
+    expect(native.players.map(p => p.playing)).toEqual([false]);
+  });
+  it("one that starts stops the other", async () => {
+    await openRun();
+    await press(LISTEN);
+    await press(WATCH);
+    expect(native.players.map(p => p.playing)).toEqual([false, true]);
+    // Started again with the player's own button.
+    native.players[0]!.playing = true;
+    native.players[0]!.changed.forEach(heard => heard({ isPlaying: true }));
+    expect(native.players.map(p => p.playing)).toEqual([true, false]);
+  });
+  it("the sound box can grow for very large text until the player is there", async () => {
+    await openRun();
+    const sound = () => (boxes()[1]!.children[1] as any).props.style;
+    expect([sound().minHeight, sound().height]).toEqual([132, undefined]);
+    await press(LISTEN);
+    expect(sound().height).toBe(132);
   });
   it("pauses when another screen comes over it", async () => {
     await openRun();

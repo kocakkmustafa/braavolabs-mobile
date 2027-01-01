@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Image, Text, View } from "react-native";
+import { AppState, Image, Text, View } from "react-native";
 import { useNavigation } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { api } from "../lib/api";
@@ -15,14 +15,25 @@ const HEIGHT = { sound: 132, other: 260 };
 
 type State = { at: "idle" | "loading" | "making" | "failed" | "gone" | "error" } | { at: "ready"; uri: string; kind: MediaKind };
 
+/** The player that sounds now: one that starts stops it. */
+let sounding: { pause: () => void } | null = null;
+
 function Player({ uri, play, label, onError }: { uri: string; play: boolean; label: string; onError: () => void }) {
   const navigation = useNavigation();
-  const player = useVideoPlayer(uri, (made) => { if (play) made.play(); });
+  // The file can arrive after the person has gone on: then nothing starts by itself.
+  const player = useVideoPlayer(uri, (made) => { if (play && navigation.isFocused() && AppState.currentState === "active") made.play(); });
   useEffect(() => {
+    const claim = () => {
+      if (sounding && sounding !== player) sounding.pause();
+      sounding = player;
+    };
+    const playing = player.addListener("playingChange", (event) => { if (event.isPlaying) claim(); });
+    // Started before this listened.
+    if (player.playing) claim();
     const status = player.addListener("statusChange", (event) => { if (event.status === "error") onError(); });
     // Another screen over this one: nothing goes on playing behind it.
     const blur = navigation.addListener("blur", () => player.pause());
-    return () => { status.remove(); blur(); };
+    return () => { playing.remove(); status.remove(); blur(); if (sounding === player) sounding = null; };
   }, [player, navigation, onError]);
   return <VideoView player={player} nativeControls contentFit="contain" accessibilityLabel={label} style={{ width: "100%", height: "100%" }} />;
 }
@@ -75,7 +86,8 @@ export function KeptMediaBox({ id, kind, name = "", until = null, onPress = fals
   return (
     <View testID="kept-media-file" style={{ gap: 6 }}>
       <Text style={{ color: colors.textPrimary, fontSize: 13, fontFamily: "Inter_500Medium" }}>{title}</Text>
-      <View style={{ height: kind === "sound" ? HEIGHT.sound : HEIGHT.other, borderRadius: 10, overflow: "hidden", backgroundColor: colors.selected, justifyContent: "center" }}>
+      {/* The sound box grows with very large text, so that its button is whole. */}
+      <View style={{ ...(kind !== "sound" ? { height: HEIGHT.other } : ready ? { height: HEIGHT.sound } : { minHeight: HEIGHT.sound }), borderRadius: 10, overflow: "hidden", backgroundColor: colors.selected, justifyContent: "center" }}>
         {ready?.kind === "picture" ? (
           <Image source={{ uri: ready.uri }} resizeMode="contain" accessible accessibilityRole="image" accessibilityLabel={label} onError={fail} style={{ width: "100%", height: "100%" }} />
         ) : ready ? (
