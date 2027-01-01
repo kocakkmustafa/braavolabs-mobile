@@ -1275,6 +1275,10 @@ export interface UserMe {
 
 export interface SignInSession { token: string; refreshToken: string; user: UserMe; tenant: any }
 
+function isSession(session: SignInSession | null | undefined): boolean {
+  return typeof session?.token === "string" && !!session.token && typeof session.user?.id === "string";
+}
+
 /**
  * Every way in goes through here. A server that asks for a code is answered in one place (lib/secondStep.ts); the
  * caller sees only the session, or the error that ended the sign-in.
@@ -1292,6 +1296,8 @@ async function signIn(path: string, payload: object): Promise<SignInSession> {
     const asked: string = handle;
     return askSecondStep(attempt, (code, signal) => sendSecondStep(asked, code, signal), () => new SessionChangedError());
   }
+  // A user with no session token is not a session: nothing of it is kept.
+  if (!isSession(session)) throw new ApiError(502, "Unexpected sign-in answer");
   // An answer that arrives after the person left or another sign-in began does not sign the person in.
   if (!isAwaited(attempt)) throw new SessionChangedError();
   return session;
@@ -1302,7 +1308,7 @@ async function sendSecondStep(handle: string, code: string, signal: AbortSignal)
     method: "POST", cache: "no-store", signal, body: JSON.stringify({ handle, code }),
   });
   // Anything that is not a session is a failed answer; the question stays open.
-  if (typeof session?.token !== "string" || !session.token || typeof session.user?.id !== "string") {
+  if (!isSession(session)) {
     throw new ApiError(502, "Unexpected sign-in answer");
   }
   return session;

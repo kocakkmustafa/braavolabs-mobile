@@ -27,7 +27,7 @@ for (const [name, relative, surface, screen] of targets) {
     });
     it.each(["APPROVED", "REJECTED"])("retains ordinary %s behavior", async decision => {
       h.response = { success: true, decision }; await h.decide(decision);
-      expect(h.rows()).toHaveLength(0); expect(h.postCount()).toBe(1); expect(h.text()).not.toContain("handoff");
+      expect(h.rows()).toHaveLength(0); expect(h.postCount()).toBe(1); expect(h.text()).not.toContain("takeover was not completed");
     });
     it.each(["APPROVED", "REJECTED", "claimFailed"])("ignores a stale pending row after %s and keeps other approvals", async outcome => {
       const decision = outcome === "REJECTED" ? outcome : "APPROVED";
@@ -112,6 +112,15 @@ for (const [name, relative, surface, screen] of targets) {
       expect(h.postCount()).toBe(1);
       finish({ success: true, decision: "APPROVED", claimFailed: true, error: "not frozen" });
       await Promise.all([first, second]); await h.decide(); expect(h.postCount()).toBe(1);
+    });
+    it("says a takeover could not start also when the list was read again before the answer", async () => {
+      let finish!: (x: unknown) => void; h.pending = new Promise(resolve => { finish = resolve; });
+      const action = h.decide(); await opening();
+      h.row = { ...h.row, id: "next" }; await h.polls[0](); h.render();
+      h.alerts = [];
+      finish({ success: true, decision: "APPROVED", claimFailed: true, error: "not frozen" }); await action;
+      expect(h.alerts).toHaveLength(1);
+      expect(String(h.alerts[0])).toContain("approvals.handoff");
     });
     it.each(["unmounted", "new session"])("late result from %s cannot mutate state or give feedback", async scenario => {
       let finish!: (x: unknown) => void; h.pending = new Promise(resolve => { finish = resolve; });

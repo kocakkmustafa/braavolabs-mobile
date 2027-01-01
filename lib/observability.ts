@@ -9,9 +9,11 @@
  *   2. Set EXPO_PUBLIC_SENTRY_DSN in eas.json build profiles
  *   3. Run `eas build` — the wrapper picks it up automatically
  *
+ * Nothing is started or sent before the person says yes (`setCrashReportsAllowed`).
+ *
  * Used as:
- *   import { initObservability, captureException } from "@/lib/observability";
- *   initObservability();        // call once in app/_layout.tsx
+ *   import { setCrashReportsAllowed, captureException } from "@/lib/observability";
+ *   setCrashReportsAllowed(yes); // lib/crashReports.ts follows the person's setting
  *   captureException(err);      // anywhere
  *
  * Typed as `any` deliberately — adding @sentry/react-native to deps
@@ -23,10 +25,16 @@ type SentryShim = {
   captureException: (e: unknown, ctx?: Record<string, unknown>) => void;
   captureMessage: (m: string, level?: string) => void;
   setUser: (u: { id?: string; email?: string } | null) => void;
+  close: () => Promise<void>;
+  getGlobalScope: () => { clear: () => unknown };
+  getIsolationScope: () => { clear: () => unknown };
+  getCurrentScope: () => { clear: () => unknown };
 };
 
 let sentry: SentryShim | null = null;
 let sentryReady = false;
+let allowed = false;
+let closing: Promise<void> | null = null;
 
 /**
  * Keys whose values we strip from any breadcrumb / event body before it
@@ -82,9 +90,36 @@ function deepRedact(value: unknown, depth = 0, path = new WeakSet<object>()): un
   }
 }
 
-export async function initObservability(): Promise<void> {
+/** Events pass only while the yes stands; what a closing SDK still holds is dropped. */
+function outgoing(event: Record<string, unknown>): unknown {
+  return allowed ? deepRedact(event) : null;
+}
+
+/** The scopes outlive the SDK: without this, steps recorded under an earlier yes ride along after a new one. */
+function forgetSteps(sdk: SentryShim): void {
+  for (const scope of [sdk.getGlobalScope(), sdk.getIsolationScope(), sdk.getCurrentScope()]) scope.clear();
+}
+
+export async function setCrashReportsAllowed(yes: boolean): Promise<void> {
+  allowed = yes;
+  if (yes) return initObservability();
+  if (closing) await closing;
+  if (!sentryReady || !sentry) return;
+  const sdk = sentry;
+  sentry = null;
+  sentryReady = false;
+  closing = Promise.resolve(sdk.close?.()).catch(() => {}).then(() => {
+    forgetSteps(sdk);
+    closing = null;
+  });
+  await closing;
+}
+
+async function initObservability(): Promise<void> {
+  // An SDK that is still closing would take the native side of a new one down with it.
+  if (closing) await closing;
   const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
-  if (!dsn || sentryReady) return;
+  if (!dsn || sentryReady || !allowed) return;
   try {
     /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any */
     // The type-cast lets us require Sentry without committing it as a
@@ -97,19 +132,26 @@ export async function initObservability(): Promise<void> {
     sentry.init({
       dsn,
       environment: process.env.EXPO_PUBLIC_ENV ?? "development",
-      tracesSampleRate: 0.1,
+      // The setting promises reports of crashes and errors: no timing traces, no session records, no drop
+      // counts, no freeze reports. The native side keeps no web request trail of its own: it would not pass
+      // the filters below.
       enableNative: true,
-      enableAutoSessionTracking: true,
+      enableAutoSessionTracking: false,
+      sendClientReports: false,
+      enableAppHangTracking: false,
+      enableNetworkBreadcrumbs: false,
       // Strip secrets + PII from breadcrumb bodies. The redaction list
       // matches the web's pino redaction list so the two sides agree on
       // what's safe to log.
-      beforeBreadcrumb: (crumb: Record<string, unknown>) => deepRedact(crumb),
-      // beforeSend gets the whole event right before transmit — last
-      // line of defence for anything beforeBreadcrumb missed (e.g.
-      // captured exception messages that interpolate a token).
-      beforeSend: (event: Record<string, unknown>) => deepRedact(event),
+      beforeBreadcrumb: (crumb: Record<string, unknown>) => outgoing(crumb),
+      // beforeSend gets the whole JavaScript event right before transmit —
+      // last line of defence for anything beforeBreadcrumb missed (e.g.
+      // captured exception messages that interpolate a token). A native
+      // crash report is written and sent by the native side and does not
+      // pass it; the steps it carries from here passed beforeBreadcrumb.
+      beforeSend: (event: Record<string, unknown>) => outgoing(event),
       // Performance telemetry uses separate callbacks from error reports.
-      beforeSendTransaction: (event: Record<string, unknown>) => deepRedact(event),
+      beforeSendTransaction: (event: Record<string, unknown>) => outgoing(event),
       beforeSendSpan: (span: Record<string, unknown>) => deepRedact(span),
     });
     sentryReady = true;

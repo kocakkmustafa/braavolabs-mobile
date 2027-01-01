@@ -136,6 +136,8 @@ describe("new handoff-based localization qualification", () => {
 });
 
 type Element = { type: unknown; props?: Record<string, unknown>; children: unknown[] };
+const followCrashConsent = vi.fn();
+
 function rootHarness(localeReady: Promise<void>, os = "web") {
   const ensureIapReady = vi.fn().mockResolvedValue("READY");
   const silentRestoreAtStartup = vi.fn().mockResolvedValue(undefined);
@@ -180,7 +182,8 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
     "../lib/appearanceStore": { useAppearanceStore: appearance },
     "../lib/store": { useAppStore: (select: (state: typeof auth) => unknown) => select(auth) },
     "../lib/useTheme": { useTheme: () => ({ colors: { background: "#111" }, isDark: true }) },
-    "../lib/observability": { initObservability: vi.fn().mockResolvedValue(undefined), captureException: vi.fn() },
+    "../lib/observability": { captureException: vi.fn() },
+    "../lib/crashReports": { followCrashConsent },
     "react-native-gesture-handler": { GestureHandlerRootView: "GestureHandlerRootView" },
     "react-native-safe-area-context": { SafeAreaProvider: "SafeAreaProvider" },
     "expo-status-bar": { StatusBar: "StatusBar" },
@@ -209,6 +212,12 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
 }
 
 describe("actual root source waits for locale hydration", () => {
+  it("follows the crash report choice from the start of the app", () => {
+    followCrashConsent.mockClear();
+    rootHarness(Promise.resolve());
+    expect(followCrashConsent).toHaveBeenCalledTimes(1);
+  });
+
   it("starts silent revalidation on authenticated iOS hydration and new sessions, never on bearer rotation", async () => {
     const h = rootHarness(Promise.resolve(), "ios");
     h.changeAuth({ hydrated: false });

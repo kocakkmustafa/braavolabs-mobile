@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import * as core from "@sentry/core";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
@@ -11,12 +12,12 @@ async function hooks() {
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   });
-  const wrapper: { initObservability?: () => Promise<void> } = {};
+  const wrapper: { setCrashReportsAllowed?: (yes: boolean) => Promise<void> } = {};
   runInNewContext(outputText, {
     exports: wrapper, require: () => ({ init }),
     process: { env: { EXPO_PUBLIC_SENTRY_DSN: "synthetic" } },
   });
-  await wrapper.initObservability!();
+  await wrapper.setCrashReportsAllowed!(true);
   return init.mock.calls[0][0];
 }
 
@@ -83,5 +84,111 @@ describe("mobile diagnostic redaction", () => {
     expect(JSON.stringify(result)).not.toContain("PRIVATE");
     expect(result.category).toBe("request");
     expect(crumb.data.headers["X-Auth-Token"]).toBe("PRIVATE");
+  });
+});
+
+describe("crash reports only with consent", () => {
+  const scope = { clear: () => {} };
+  const stub = () => ({ init: vi.fn(), close: vi.fn(async () => {}), captureException: vi.fn(),
+    getGlobalScope: () => scope, getIsolationScope: () => scope, getCurrentScope: () => scope });
+  function load(sdk: any = stub()) {
+    const { outputText } = ts.transpileModule(readFileSync(new URL("./observability.ts", import.meta.url), "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
+    const wrapper: any = {};
+    runInNewContext(outputText, { exports: wrapper, require: () => sdk, process: { env: { EXPO_PUBLIC_SENTRY_DSN: "synthetic" } } });
+    return { sdk, wrapper };
+  }
+
+  it("starts and sends nothing before a yes", async () => {
+    const { sdk, wrapper } = load();
+    wrapper.captureException(new Error("early"));
+    await wrapper.setCrashReportsAllowed(false);
+    expect(sdk.init).not.toHaveBeenCalled();
+    expect(sdk.captureException).not.toHaveBeenCalled();
+  });
+
+  it("asks for crashes and errors only: no traces, no session records", async () => {
+    const { sdk, wrapper } = load();
+    await wrapper.setCrashReportsAllowed(true);
+    const options = sdk.init.mock.calls[0][0];
+    expect(options).not.toHaveProperty("tracesSampleRate");
+    expect(options).not.toHaveProperty("tracesSampler");
+    expect(options).not.toHaveProperty("replaysSessionSampleRate");
+    expect(options).toMatchObject({ enableAutoSessionTracking: false, sendClientReports: false });
+    // iPhone: no report for a freeze, no native trail of web requests.
+    expect(options).toMatchObject({ enableAppHangTracking: false, enableNetworkBreadcrumbs: false });
+  });
+
+  it("stops when the yes is withdrawn, and starts again after a new one", async () => {
+    const { sdk, wrapper } = load();
+    await wrapper.setCrashReportsAllowed(true);
+    const { beforeSend } = sdk.init.mock.calls[0][0];
+    await wrapper.setCrashReportsAllowed(false);
+    wrapper.captureException(new Error("late"));
+    expect(sdk.close).toHaveBeenCalledTimes(1);
+    expect(sdk.captureException).not.toHaveBeenCalled();
+    expect(beforeSend({ message: "queued" })).toBeNull();
+    await wrapper.setCrashReportsAllowed(true);
+    expect(sdk.init).toHaveBeenCalledTimes(2);
+  });
+
+  it("a quick off and on again waits for the old SDK to close", async () => {
+    const { sdk, wrapper } = load();
+    await wrapper.setCrashReportsAllowed(true);
+    let closed!: () => void;
+    sdk.close.mockReturnValueOnce(new Promise<void>(resolve => { closed = resolve; }));
+    const off = wrapper.setCrashReportsAllowed(false);
+    const on = wrapper.setCrashReportsAllowed(true);
+    await Promise.resolve();
+    expect(sdk.init).toHaveBeenCalledTimes(1);
+    closed();
+    await Promise.all([off, on]);
+    expect(sdk.init).toHaveBeenCalledTimes(2);
+  });
+
+  it("off, on and off again while the old SDK closes starts nothing", async () => {
+    const { sdk, wrapper } = load();
+    await wrapper.setCrashReportsAllowed(true);
+    let closed!: () => void;
+    sdk.close.mockReturnValueOnce(new Promise<void>(resolve => { closed = resolve; }));
+    const calls = [false, true, false].map(yes => wrapper.setCrashReportsAllowed(yes));
+    closed();
+    await Promise.all(calls);
+    expect(sdk.init).toHaveBeenCalledTimes(1);
+  });
+
+  it("a report after a new yes carries no step recorded under an earlier one", async () => {
+    // The scopes of the real library: they outlive its close().
+    const sent: core.Event[] = [];
+    const { wrapper } = load({
+      ...core,
+      init: (options: any) => core.initAndBind(core.ServerRuntimeClient, {
+        ...options, dsn: "https://synthetic@example.invalid/1", integrations: [], stackParser: () => [],
+        transport: () => ({ flush: async () => true, send: async (envelope: any) => { sent.push(envelope[1][0][1]); return {}; } }),
+      }),
+      close: async () => { await core.getClient()?.close(); },
+    });
+    const steps = (event: core.Event) => event.breadcrumbs?.map(crumb => crumb.message) ?? [];
+    const step = (message: string) => {
+      core.addBreadcrumb({ message });
+      core.getGlobalScope().addBreadcrumb({ message: `${message} global` });
+      core.getCurrentScope().addBreadcrumb({ message: `${message} current` });
+    };
+
+    await wrapper.setCrashReportsAllowed(true);
+    step("first yes");
+    wrapper.captureException(new Error("one"));
+    await core.flush();
+    await wrapper.setCrashReportsAllowed(false);
+    core.addBreadcrumb({ message: "no" });
+    await wrapper.setCrashReportsAllowed(true);
+    step("second yes");
+    wrapper.captureException(new Error("two"));
+    await core.flush();
+
+    expect(sent).toHaveLength(2);
+    expect(steps(sent[0]).sort()).toEqual(["first yes", "first yes current", "first yes global"]);
+    expect(steps(sent[1]).sort()).toEqual(["second yes", "second yes current", "second yes global"]);
   });
 });
