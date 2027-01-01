@@ -400,6 +400,12 @@ describe("home waiting card: Approve only for what the card draws in full", () =
     }
   });
 
+  it.each([["HANDOFF", "handoff"], ["SANDBOX_ESCAPE", "sandbox"]])("the question before a no does not say the work stops (%s)", async (type, key) => {
+    const h = await mountRow({ type, description: "Pay" });
+    buttons(h)["dashboard.deny"].props.onPress();
+    expect(h.alerts.at(-1)[1]).toBe(`approvals.consequence.reject.${key}\n\nPay`);
+  });
+
   it("names a character that shows nothing in the button label too", async () => {
     const h = await mountRow({ description: "Pay​ 5" });
     expect(buttons(h)["approvals.approve"].props.accessibilityLabel).toContain("exact.sign");

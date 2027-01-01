@@ -4,7 +4,8 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { getDraftPresentation } from "./presentationLabels";
-import { canDecideDraft, canSendDraft, draftContent, draftExtras, draftTime } from "./draftPresentation";
+import { mediaIdOf } from "./keptMedia";
+import { canDecideDraft, canSendDraft, draftContent, draftExtras, draftTime, draftTimeKey } from "./draftPresentation";
 import { brief, named } from "./exactText";
 
 const text = readFileSync(new URL("../app/drafts/index.tsx", import.meta.url), "utf8");
@@ -32,7 +33,7 @@ function elements(tree: unknown): Node[] {
   return [node, ...node.children.flatMap(elements)];
 }
 
-function renderCard(status: (typeof statuses)[number], options: { companyStatus?: "ACTIVE" | "DRAFT" | "PAUSED" | "ARCHIVED"; content?: unknown; channel?: string | null; draftType?: "EMAIL" | "SOCIAL_POST" | "BLOG_POST" | "AD_COPY" | "VIDEO_SCRIPT"; outboundEmail?: boolean } = {}) {
+function renderCard(status: (typeof statuses)[number], options: { companyStatus?: "ACTIVE" | "DRAFT" | "PAUSED" | "ARCHIVED"; content?: unknown; channel?: string | null; draftType?: "EMAIL" | "SOCIAL_POST" | "BLOG_POST" | "AD_COPY" | "VIDEO_SCRIPT"; outboundEmail?: boolean; scheduledAt?: string } = {}) {
   const onDecide = vi.fn();
   const state: { opened?: unknown; leave?: () => void } = {};
   const shown: { current: unknown } = { current: null };
@@ -52,7 +53,7 @@ function renderCard(status: (typeof statuses)[number], options: { companyStatus?
       : (d: Parameters<typeof canSendDraft>[0], s: Parameters<typeof canSendDraft>[1]) => canSendDraft(d, s, options.outboundEmail),
     draftContent,
     draftExtras,
-    draftTime,
+    draftTime, draftTimeKey, mediaIdOf,
     formatDate: (at: string) => at,
     brief,
     named,
@@ -61,7 +62,7 @@ function renderCard(status: (typeof statuses)[number], options: { companyStatus?
     useState: (initial: unknown) => [state.opened ?? initial, (next: unknown) => { state.opened = next; }],
     timeAgo: () => "time-label",
     Alert: { alert },
-    ...Object.fromEntries(["GlassCard", "View", "Text", "Pill", "StatusDot", "Button", "ReportOutputRow", "ExactText"].map(name => [name, name])),
+    ...Object.fromEntries(["GlassCard", "View", "Text", "Pill", "StatusDot", "Button", "ReportOutputRow", "ExactText", "KeptMediaBox"].map(name => [name, name])),
   }) as (props: { draft: Record<string, unknown>; companyStatus: string; onDecide: typeof onDecide }) => Node;
   const draft = {
     id: `draft-id-${status.toLowerCase()}`,
@@ -71,6 +72,7 @@ function renderCard(status: (typeof statuses)[number], options: { companyStatus?
     channel: options.channel === undefined ? "blog" : options.channel,
     content: options.content === undefined ? { body: `AI output for ${status}`, hashtags: ["release"] } : options.content,
     createdAt: "2026-09-08T00:00:00Z",
+    scheduledAt: options.scheduledAt,
   };
   const again = () => render({ draft, companyStatus: options.companyStatus ?? "ACTIVE", onDecide });
   const tree = again();
@@ -207,6 +209,13 @@ describe("draft output reporting source contract", () => {
     leave();
     yes();
     expect(onDecide).toHaveBeenCalledOnce();
+  });
+
+  it.each([["PENDING", "drafts.wishedTime"], ["APPROVED", "drafts.approvedTime"], ["PUBLISHED", "drafts.sentTime"],
+    ["REJECTED", "drafts.wishedTime"], ["ARCHIVED", "drafts.wishedTime"]] as const)("writes beside the time of a %s draft what that time is", (status, key) => {
+    const at = "2026-10-01T09:00:00Z";
+    const lines = renderCard(status, { scheduledAt: at }).nodes.filter(node => node.type === "Text" && node.children.includes(at));
+    expect(lines.map(node => node.children)).toEqual([[key, " ", at]]);
   });
 
   it("renders malformed JSON content and absent channel without a React object child", () => {

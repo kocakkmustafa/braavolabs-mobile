@@ -170,6 +170,7 @@
       "bundler": "metro"
     },
     "plugins": [
+      "./plugins/withNoAnrReports.cjs",
       "expo-router",
       "expo-font",
       "expo-secure-store",

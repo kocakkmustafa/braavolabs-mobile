@@ -16,6 +16,7 @@ import { Button } from "./Button";
 import { around, between, ExactLine, ExactText as Exact, own, type LinePart } from "./ExactText";
 import { GlassCard } from "./GlassCard";
 import { MeshBackground } from "./MeshBackground";
+import { SaidLine } from "./SaidLine";
 
 // EKP-08: signed reviews of workflow steps (platform docs/ordered-review.md). Everything the signature covers is on the
 // screen before the two buttons, and only what is on the screen can be signed.
@@ -96,7 +97,7 @@ function Waiting({ status, retry }: { status: "loading" | "error" | "gone"; retr
   if (status === "loading") return <Text style={{ color: colors.textSecondary }}>{t("common.loading")}</Text>;
   return (
     <View style={{ gap: 12 }}>
-      <Text accessibilityRole="alert" style={{ color: colors.textPrimary }}>{t(status === "gone" ? "orderedReviews.unavailable" : "orderedReviews.loadError")}</Text>
+      <SaidLine>{t(status === "gone" ? "orderedReviews.unavailable" : "orderedReviews.loadError")}</SaidLine>
       <Button variant="ghost" onPress={retry}>{t("common.retry")}</Button>
     </View>
   );
@@ -154,6 +155,7 @@ function Body({ review }: { review: ReviewView }) {
   const small = { color: colors.textSecondary, fontSize: 13 } as const;
   const strong = { color: colors.textPrimary, fontWeight: "700" } as const;
   const { step, agent, models } = review;
+  const tools: unknown[] = Array.isArray(agent.tools) ? agent.tools : agent.tools == null ? [] : [agent.tools];
   const lines = (items: LinePart[][], none: string) => items.length === 0 ? <Text style={small}>{none}</Text>
     : <View style={{ gap: 4 }}>{items.map((parts, i) => <ExactLine key={i} parts={parts} />)}</View>;
   const value = (title: string | LinePart[], shown: Shown, from?: LinePart[], dir?: "ltr") => (
@@ -162,7 +164,8 @@ function Body({ review }: { review: ReviewView }) {
       {shown.cut ? <Text style={strong}>{say("cut", { shown: shown.text.length, total: shown.length })}</Text> : null}
       {shown.redacted ? <Text style={strong}>{say("redacted")}</Text> : null}
       <Exact dir={dir} text={shown.text} />
-      {shown.sha256 ? <Text style={small}>{say("fingerprint")}: {`⁦${shown.sha256}⁩`}</Text> : null}
+      {/* Only of a value that is not hidden: nothing could tell whether a hidden one has it (lib/orderedSignedText.ts). */}
+      {shown.sha256 && !shown.redacted ? <Text style={small}>{say("fingerprint")}: {`⁦${shown.sha256}⁩`}</Text> : null}
     </Section>
   );
   const name = (p: { name: string | null }): LinePart => p.name ?? own(say("unknownPerson"));
@@ -202,7 +205,7 @@ function Body({ review }: { review: ReviewView }) {
         <Exact text={asText(agent.systemPrompt)} />
         {lines(agentFacts(agent).map(fact => [fact]), say("none"))}
       </Section>
-      <Section title={say("tools")}>{lines(Array.isArray(agent.tools) ? agent.tools.map(tool => [String(tool)]) : [], say("none"))}</Section>
+      <Section title={say("tools")}>{lines(tools.map(tool => [typeof tool === "string" ? tool : JSON.stringify(tool)]), say("none"))}</Section>
       <Section title={say("connectors")}>{lines(review.connectors.map(c => between([c.name, c.server, c.title, c.description], " · ")), say("none"))}</Section>
       {review.connectors.map((c, i) => <View key={i}>{value([own(`${say("connectors")}: `), c.name], c.parameters, undefined, "ltr")}</View>)}
       <Section title={say("models")}>{lines(facts, say("modelsNone"))}</Section>
@@ -251,9 +254,9 @@ export function OrderedReviewPage({ runId }: { runId: string }) {
   return (
     <Screen title={t("orderedReviews.title")} refresh={reload}>
       {outcome ? (
-        <Text accessibilityRole="alert" style={{ color: colors.textPrimary, fontWeight: "700" }}>
+        <SaidLine strong>
           {t(outcome === "signed" ? "orderedReviews.signed" : outcome === "failed" ? "orderedReviews.signFailed" : outcome === "unknown" ? "orderedReviews.signUnknown" : outcome)}
-        </Text>
+        </SaidLine>
       ) : null}
       {review ? <Body review={review} /> : <Waiting status={load.status as "loading" | "error" | "gone"} retry={() => void reload()} />}
       {mine && ready ? (

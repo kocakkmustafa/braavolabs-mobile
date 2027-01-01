@@ -19,7 +19,7 @@ export function recoveryPort(source: SavedSource) {
 function id(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(value);
 }
-function exact(value: unknown, fields: string[]): value is Record<string, unknown> {
+export function exact(value: unknown, fields: string[]): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value) &&
     Object.keys(value).length === fields.length && fields.every(key => Object.prototype.hasOwnProperty.call(value, key));
 }

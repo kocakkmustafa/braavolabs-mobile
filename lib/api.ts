@@ -14,6 +14,7 @@ import { launchBudget, type LaunchBudget } from "./templateLaunch";
  * useful for browsing the UI without a backend.
  */
 import { parsePlaybookPage, type PlaybookPage } from "./playbooks";
+import type { ConsentBody } from "./memoryAsk";
 import { SHOWS } from "./computerReview";
 import { getLocale, t } from "./i18n";
 import { getRequestLocale, localizedRequestHeaders } from "./requestLocale";
@@ -93,7 +94,7 @@ const CANONICAL_PAID_PLAN_SET: ReadonlySet<string> = new Set(CANONICAL_PAID_PLAN
 export function isCanonicalPaidPlan(plan: unknown): plan is CanonicalPaidPlan {
   return typeof plan === "string" && CANONICAL_PAID_PLAN_SET.has(plan);
 }
-import { classifyPath, routeGeneration } from "./offlineRouting";
+import { classifyPath, haltsSession, refusesApproval, routeGeneration } from "./offlineRouting";
 import { payOnce } from "./paidOnce";
 import { stampRuns } from "./runPlace";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
@@ -163,8 +164,9 @@ export interface FetchOptions extends RequestInit {
   /**
    * Per-call escape hatch for the offline gate (E8). When true, this request
    * ignores offlineMode and goes to the cloud — used only after the user
-   * explicitly confirms "run in the cloud?" on an offline-blocked action. It is
-   * a one-shot, per-call consent; it does NOT change the persisted offlineMode.
+   * explicitly confirms "run in the cloud?" on an offline-blocked action, and
+   * for Stop and Deny of a computer session (haltsSession). It is one-shot and
+   * per call; it does NOT change the persisted offlineMode.
    */
   forceCloud?: boolean;
   /**
@@ -177,6 +179,8 @@ export interface FetchOptions extends RequestInit {
   canReplayAfterRefresh?: () => boolean;
   /** It costs money: the same press is paid once, also when its answer is lost (lib/paidOnce.ts). A text stands for the content where the body also carries a yes to a cost limit. */
   paid?: true | string;
+  /** The answer is a file: its bytes and what it says it is, as `KeptFile`, in place of JSON. */
+  asFile?: boolean;
   /** Başarılı yanıtın başlıklarını okur (örn. düz /approvals listesinde `X-Next-Cursor`). */
   onResponseHeaders?: (headers: { get(name: string): string | null }) => void;
   /** A sign-in that needs a code. The handle goes here and nowhere else: the thrown error does not carry it. */
@@ -353,6 +357,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   // A backend registration alone cannot authorize egress or claim native AI.
   const assertRouting = () => {
     if (options.forceCloud || !(offlineModeAccessor?.() ?? false)) return;
+    if (refusesApproval(path, options.method ?? "GET", options.body)) return;
     const route = routeGeneration({
       offlineMode: true,
       cls: classifyPath(path, options.method ?? "GET", options.body != null),
@@ -395,6 +400,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
     onResponseHeaders,
     onSecondStep,
     expectedStatus,
+    asFile,
     localInDev: _localInDev,
     ...rest
   } = options;
@@ -489,7 +495,9 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
       }
       onResponseHeaders?.(res.headers);
       if (res.status === 204) return undefined as T;
-      const result = await res.json();
+      const result = asFile
+        ? { type: res.headers?.get?.("Content-Type") ?? null, bytes: new Uint8Array(await res.arrayBuffer()) }
+        : await res.json();
       assertOwner();
       return result as T;
     })()]);
@@ -1158,7 +1166,7 @@ export interface RunStepDetail {
   /** What the server knows about a refusal in `reasoning`: see lib/refusal.ts. */
   noteReason?: unknown;
   costUsd?: number | string | null;
-  toolCalls?: Array<{ id: string; toolName: string; status: string; durationMs?: number; error?: string | null }>;
+  toolCalls?: Array<{ id: string; toolName: string; status: string; durationMs?: number; error?: string | null; output?: unknown }>;
 }
 export const RUN_LOCATION = process.env.EXPO_PUBLIC_RUN_LOCATION === "1";
 
@@ -1213,6 +1221,8 @@ export interface RunExplanation {
   model: string;
   generatedByAi: boolean;
 }
+export interface KeptFile { type: string | null; bytes: Uint8Array }
+
 export interface Draft {
   id: string;
   companyId: string;
@@ -1275,6 +1285,10 @@ export interface UserMe {
 
 export interface SignInSession { token: string; refreshToken: string; user: UserMe; tenant: any }
 
+function isSession(session: SignInSession | null | undefined): boolean {
+  return typeof session?.token === "string" && !!session.token && typeof session.user?.id === "string";
+}
+
 /**
  * Every way in goes through here. A server that asks for a code is answered in one place (lib/secondStep.ts); the
  * caller sees only the session, or the error that ended the sign-in.
@@ -1292,6 +1306,8 @@ async function signIn(path: string, payload: object): Promise<SignInSession> {
     const asked: string = handle;
     return askSecondStep(attempt, (code, signal) => sendSecondStep(asked, code, signal), () => new SessionChangedError());
   }
+  // A user with no session token is not a session: nothing of it is kept.
+  if (!isSession(session)) throw new ApiError(502, "Unexpected sign-in answer");
   // An answer that arrives after the person left or another sign-in began does not sign the person in.
   if (!isAwaited(attempt)) throw new SessionChangedError();
   return session;
@@ -1302,7 +1318,7 @@ async function sendSecondStep(handle: string, code: string, signal: AbortSignal)
     method: "POST", cache: "no-store", signal, body: JSON.stringify({ handle, code }),
   });
   // Anything that is not a session is a failed answer; the question stays open.
-  if (typeof session?.token !== "string" || !session.token || typeof session.user?.id !== "string") {
+  if (!isSession(session)) {
     throw new ApiError(502, "Unexpected sign-in answer");
   }
   return session;
@@ -1470,6 +1486,12 @@ export const api = {
     ),
   getPipeline: (token: string, id: string) =>
     apiFetch<Pipeline>(`/pipelines/${id}`, { token, cache: "no-store" }),
+  /** SOH-06: what this person may be asked about the memory of a run. Read through lib/memoryAsk.ts. */
+  memoryOptions: (token: string, companyId: string, runId: string) =>
+    apiFetch<unknown>(`/memory/options?companyId=${encodeURIComponent(companyId)}&runId=${encodeURIComponent(runId)}`, { token, cache: "no-store" }),
+  /** The answer of a person to one question of a run, or how it stands. */
+  captureConsent: (token: string, body: ConsentBody) =>
+    apiFetch<unknown>("/memory/capture-consent", { method: "POST", body: JSON.stringify(body), token, cache: "no-store" }),
   /** EK1-08: one page of saved jobs, newest first; null when this server does not offer playbooks. */
   listPlaybooks: async (token: string, cursor?: string): Promise<PlaybookPage | null> => {
     try {
@@ -1741,9 +1763,10 @@ export const api = {
   // the server-orchestrated `runs` above: these sessions execute on the
   // user's OWN machine — the relay is a thin, owner-bound control-plane, so
   // "run in the cloud" never applies to the reads (list/poll), only to the
-  // commands (steer/approve/reject/kill), which lib/offlineRouting.ts
-  // classifies the same as steerRun/decideApproval (server-run — blockable
-  // while offline mode is on).
+  // commands. lib/offlineRouting.ts classifies those the same as
+  // steerRun/decideApproval (server-run — blockable while offline mode is
+  // on), but only steer and approve wait for the person's permission: reject
+  // and kill end or refuse work and are sent at once (haltsSession).
   /**
    * Single-shot chat (mobile Ask). Cloud cascade resolves the tenant's OWN
    * BYOK rows server-side — no provider key ever reaches the phone. 400 when
@@ -1817,7 +1840,7 @@ export const api = {
       body: JSON.stringify(command),
       token,
       canReplayAfterRefresh: opts?.canReplayAfterRefresh,
-      forceCloud: opts?.forceCloud,
+      forceCloud: opts?.forceCloud || haltsSession(command),
     }),
 
   /** ONY-15: the identity keys of a sealed session. The server is not trusted for them (lib/sealedCompanion.ts). */
@@ -1917,6 +1940,9 @@ export const api = {
       token,
       skipAuthRefresh: true,
     }),
+  /** A picture, sound or video an agent made (lib/keptMedia.ts). A video can be large. */
+  mediaFile: (token: string, id: string, signal?: AbortSignal) =>
+    apiFetch<KeptFile>(`/media/assets/${encodeURIComponent(id)}`, { token, signal, asFile: true, timeoutMs: 90_000, cache: "no-store" }),
   personalExport: (token: string, signal: AbortSignal, cursor?: string) =>
     apiFetch<unknown>(cursor ? "/users/me/export/page" : "/users/me/export?paged=1", {
       token,

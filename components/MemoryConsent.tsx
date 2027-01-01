@@ -5,13 +5,21 @@ import { getAuthSessionSnapshot, useAppStore } from "../lib/store";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import type { MemoryChoice, MemoryCompany, MemoryReview } from "../lib/memoryConsent";
+import type { RolePort } from "../lib/memoryRoles";
+import type { SavedSource } from "../lib/savedMemory";
 import { Button } from "./Button";
+import { EntryRoles } from "./EntryRoles";
 import { between, ExactLine, ExactText } from "./ExactText";
 
 export const MemoryReviewContext = createContext<MemoryReview | null>(null);
 
-export function MemoryConsent({ company, confirm, onDismiss }: {
+/** The page has just moved: a tap was perhaps meant for what stood there. */
+const MOVED_MS = 800;
+
+export function MemoryConsent({ company, roles, confirm, onDismiss }: {
   company: MemoryCompany;
+  /** The entry whose agent roles can be chosen here. */
+  roles?: { source: SavedSource; port: RolePort; id: string };
   confirm?: (choice: MemoryChoice) => void;
   onDismiss?: () => void;
 }) {
@@ -22,7 +30,12 @@ export function MemoryConsent({ company, confirm, onDismiss }: {
   const generation = useAppStore(s => s.sessionGeneration);
   const [selection, setSelection] = useState<{ key: symbol; choice: MemoryChoice } | null>(null);
   const [dismissed, dismiss] = useState<symbol | null>(null);
-  const live = useRef<{ review: MemoryReview; choice: MemoryChoice | null } | null>(null);
+  const live = useRef<{ review: MemoryReview; choice: MemoryChoice | null; choosing?: boolean; movedAt?: number } | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const rolesView = (open: boolean) => {
+    if (live.current) Object.assign(live.current, { choosing: open, movedAt: performance.now() });
+    setChoosing(open);
+  };
   useLayoutEffect(() => {
     setSelection(null);
     if (!review) return;
@@ -69,12 +82,18 @@ export function MemoryConsent({ company, confirm, onDismiss }: {
       setSelection({ key: review.key, choice });
     }
   };
+  // A yes while a choice is open would give the entry to the roles of before, not to the ones on the screen.
+  const wait = choosing && selected === "APPROVE";
   return (
     <View style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 16, gap: 12, marginBottom: 16 }}>
       <Text accessibilityRole="header" style={{ color: colors.textPrimary, fontWeight: "600" }}>{t("memory.scope")}</Text>
       <ExactLine parts={between([candidate.companyName, candidate.companyId], " · ")} style={{ color: colors.textSecondary }} />
       <ExactText text={candidate.content} style={{ fontSize: 16, lineHeight: 24 }} />
-      {!confirm && <Text style={{ color: colors.textSecondary }}>{t("memory.localOnly")}</Text>}
+      {/* The roles stand before the yes, so that an entry never goes to a role it is not meant for. */}
+      {confirm ? roles && <>
+        <EntryRoles key={roles.id} source={roles.source} port={roles.port} id={roles.id} onView={rolesView} />
+        {choosing && <Text style={{ color: colors.textSecondary }}>{t("memory.rolesFirst")}</Text>}
+      </> : <Text style={{ color: colors.textSecondary }}>{t("memory.localOnly")}</Text>}
       <View accessibilityRole="radiogroup">
         {(["APPROVE", "REJECT"] as const).map(choice => (
           <Pressable key={choice} accessibilityRole="radio" accessibilityState={{ checked: selected === choice }}
@@ -86,7 +105,8 @@ export function MemoryConsent({ company, confirm, onDismiss }: {
         ))}
       </View>
       <Button variant="ghost" onPress={() => choose(null)}>{t("common.cancel")}</Button>
-      {confirm && selected && <Button onPress={() => {
+      {confirm && selected && <Button disabled={wait} onPress={() => {
+        if ((selected === "APPROVE" && live.current?.choosing) || performance.now() - (live.current?.movedAt ?? -MOVED_MS) < MOVED_MS) return;
         if (live.current?.review !== review || live.current.choice !== selected ||
             !navigation.isFocused() || AppState.currentState !== "active" ||
             !review.read(getAuthSessionSnapshot(), company)) return;

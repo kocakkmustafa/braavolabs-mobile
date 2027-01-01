@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyPath } from "./offlineRouting";
+import { classifyPath, refusesApproval } from "./offlineRouting";
 
 // Product API inventory, deliberately independent from the implementation list.
 const allowed: [string, string][] = [
@@ -12,7 +12,10 @@ const allowed: [string, string][] = [
   ["POST", "/users/me/ai-consent"], ["POST", "/users/me/report-content"],
   ["DELETE", "/users/me"], ["PATCH", "/companies/c1"],
   ["DELETE", "/companies/c1"], ["POST", "/billing/iap/verify"],
-  ["POST", "/auth/second-step"], ["POST", "/auth/pairing-session"], ["POST", "/telegram/v1/link"], ["DELETE", "/telegram/v1/link"], ["POST", "/telegram/v1/pending"],
+  ["POST", "/auth/second-step"], ["POST", "/auth/pairing-session"], ["POST", "/telegram/v1/link"], ["DELETE", "/telegram/v1/link"], ["POST", "/telegram/v1/pending"], ["POST", "/telegram/v1/open"], ["POST", "/telegram/v1/decline"],
+  ["POST", "/approvals/a1/paired/review"], ["POST", "/approval-frames/v1/p1/frame"], ["POST", "/approvals/paired/receipt"],
+  ["POST", "/artifact-review/v1/pending"], ["POST", "/artifact-review/v1/preview"],
+  ["POST", "/watch-decisions/v1/grants"], ["POST", "/watch-decisions/v1/receipt"],
   ["POST", "/media/phone-installations"], ["DELETE", "/media/phone-installations/i1"],
   ["POST", "/media/caller-grants"], ["DELETE", "/media/caller-grants/g1"],
 ];
@@ -46,6 +49,11 @@ describe("mobile method/path inventory", () => {
       }
     }
   });
+
+  it.each(["/approval-frames/v1/deposit", "/approval-frames/v1/revoke", "/approval-frames/v1/p1/x/frame"])(
+    "lets only the picture of one approval through, not %s", (path) => {
+      expect(classifyPath(path, "POST", true)).toBe("unknown-write");
+    });
 
   it.each(reads)("preserves read access to %s", (path) => {
     expect(classifyPath(path, "GET", false)).toBe("infra");
@@ -86,5 +94,43 @@ describe("mobile method/path inventory", () => {
     for (const method of ["GET", "HEAD", "PATCH", "DELETE"]) {
       expect(classifyPath(path, method, false)).toBe("unknown-write");
     }
+  });
+});
+
+describe("a no to an approval", () => {
+  const no = { decision: "REJECTED" }, yes = { decision: "APPROVED" };
+  const signed = (payload: object) => ({ envelope: { payload } });
+  const routes: [string, (said: object) => object][] = [
+    ["/approvals/a1/decide", said => said],
+    ["/approvals/p16_1/paired/decide", said => ({ ...said, ...signed(said) })],
+    ["/telegram/v1/decide", said => ({ updateId: "7", ...said, ...signed(said) })],
+    ["/pipelines/ordered-reviews/r1/decide", said => ({ ...said, ...signed(said) })],
+    ["/artifact-review/v1/decide", said => ({ approvalId: "a1", confirmation: { ...said, ...signed(said) } })],
+    ["/watch-decisions/v1/decisions", said => ({ approvalId: "a1", ...signed(said) })],
+  ];
+  it.each(routes)("is told from a yes on %s", (path, body) => {
+    expect(refusesApproval(path, "POST", JSON.stringify(body(no)))).toBe(true);
+    expect(refusesApproval(path, "post", JSON.stringify(body(no)))).toBe(true);
+    expect(refusesApproval(path, "POST", JSON.stringify(body(yes)))).toBe(false);
+    // The route itself stays one of those that are blocked.
+    expect(classifyPath(path, "POST", true)).not.toBe("infra");
+  });
+
+  it.each([
+    ["nothing", undefined], ["no text", {}], ["no JSON", "REJECTED"], ["a list", '[{"decision":"REJECTED"}]'], ["null", "null"],
+    ["no decision", "{}"], ["another word", '{"decision":"rejected"}'], ["a list of words", '{"decision":["REJECTED"]}'],
+    ["a no around a signed yes", JSON.stringify({ ...no, ...signed(yes) })], ["a yes around a signed no", JSON.stringify({ ...yes, ...signed(no) })],
+    ["a no beside a confirmed yes", JSON.stringify({ ...no, confirmation: yes })],
+  ])("is not read into %s", (_name, body) => {
+    expect(refusesApproval("/approvals/a1/decide", "POST", body)).toBe(false);
+  });
+
+  it("counts only on the routes that answer approvals", () => {
+    const body = JSON.stringify(no);
+    for (const path of ["/approvals/a1/open", "/approvals/a1/decide/x", "/approvals/a1/decide?x=1", "/approvals/../decide", "/approvals//decide",
+      "/approvals/%2e%2e/decide", "/runs/r1/steer", "/pipelines/p1/run", "/drafts/d1/approve", "/telegram/v1/confirm", "/future"]) {
+      expect(refusesApproval(path, "POST", body), path).toBe(false);
+    }
+    for (const method of ["GET", "PUT", "PATCH", "DELETE"]) expect(refusesApproval("/approvals/a1/decide", method, body)).toBe(false);
   });
 });

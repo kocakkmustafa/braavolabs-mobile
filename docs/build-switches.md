@@ -16,4 +16,9 @@ stand as a fixed `false` in the code are not on the list and cannot be opened by
 - Signing on the phone needs all of: `EXPO_PUBLIC_PAIRING_INTAKE`, `EXPO_PUBLIC_PAIRING_SCAN`,
   `EXPO_PUBLIC_PHONE_APPROVAL_SESSIONS`, `EXPO_PUBLIC_APPROVAL_PUSH_DETAIL`, `EXPO_PUBLIC_TRUSTED_DEVICES`.
 - The demo build (`EXPO_PUBLIC_MOCK=1`) never opens signing, frames, the lock screen, the home screen widget or the Watch.
+- `EXPO_PUBLIC_PURCHASE_ACCOUNT_TOKEN`: a purchase carries a token of the workspace and the person who buys (`lib/purchaseAccount.ts`),
+  and a purchase that carries somebody else's is not taken up here. Purchases without a token are treated as before.
+- `EXPO_PUBLIC_MEMORY_ASK`: the run screen asks "May this run remember something?" (`lib/memoryAsk.ts`, `components/RunMemoryAsk.tsx`).
+  The server names the questions (`GET /memory/options`) and takes the answer (`POST /memory/capture-consent`); one yes is for one entry and
+  five minutes. Where the server names none, nothing is shown.
 - The server's own switch is separate and usually comes first.

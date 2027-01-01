@@ -44,8 +44,8 @@ soon as a fixed version can be used.
 No advisory is open or ignored as of the Expo SDK 58 upgrade (BRA-103): the lockfile no longer contains `tar` or `glob` 7, and `zod` is overridden to 4.6.6 (GHSA-mrhx-c7xc-m3w5). Neither `pnpm.auditConfig` nor `osv-scanner.toml` carries an exception; `lib/auditFloors.test.ts` enforces this.
 
 Closed in BRA-295 with `pnpm.overrides` (same major line, no API change):
-`ws` 6.2.7 / 7.5.14 / 8.23.1, `cross-spawn` 7.1.2, `node-forge` 1.4.4, `terser`
-5.51.4, `minimatch` 11.0.10 (`tar` and `glob` 7 left the tree with SDK 58). BRA-553 also closed `css-what` 6.2.2 (override to 8.1.0; `css-select` 5.2.2 still selects with it, `expo export` for android and ios still bundles). `lib/auditFloors.test.ts` pins the floors.
+`ws` 6.2.7 / 7.5.16 / 8.23.4, `cross-spawn` 7.1.2, `node-forge` 1.7.0, `terser`
+5.51.4, `minimatch` 11.0.31 (`tar` and `glob` 7 left the tree with SDK 58). BRA-553 also closed `css-what` 6.2.2 (override to 8.1.0; `css-select` 5.2.2 still selects with it, `expo export` for android and ios still bundles). Later raised the same way: `ua-parser-js` 0.7.42 / 1.0.42, `js-yaml` 4.3.3, `glob` 15.0.20. `lib/auditFloors.test.ts` pins the floors.
 
 `terser` (5.46.2 → 5.51.4, via `metro-minify-terser`): closed, but it is the one bump
 with an effect on the shipped app. The minifier upgrade changes the bytes of the

@@ -1,4 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
+import { rejectKeepsRun } from "../../lib/decisionConsequences";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
@@ -40,6 +41,8 @@ import { ExactLine, ExactText, own } from "../../components/ExactText";
 import { OutsideAskBlock } from "../../components/OutsideAskBlock";
 import { isOutside, jobName, outsideQuestion, takenBack } from "../../lib/outsideAsk";
 import { ScrollBox } from "../../components/ScrollBox";
+import { KeptMediaBox } from "../../components/KeptMedia";
+import { mediaIdOf } from "../../lib/keptMedia";
 import { asText } from "../../lib/exactText";
 import { askedAbout, controlTitle } from "../../lib/controlWords";
 import { APPROVAL_EXPIRY_HISTORY } from "../../lib/approvalTarget";
@@ -62,7 +65,8 @@ import { Skeleton } from "../../components/Skeleton";
 import { formatDate, useT, errorMessage } from "../../lib/i18n";
 import { blockedKey, goneKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
-import { ExternalAutomationPanel } from "../../components/ExternalAutomationPanel";
+import { ExternalAutomationPanel, HeldControls } from "../../components/ExternalAutomationPanel";
+import { useHeldControls } from "../../lib/externalDecisionState";
 import { SiteQuestionButton, useOnlyNo } from "../../components/SiteQuestionButton";
 
 type Load<T, Cursor = string> =
@@ -111,6 +115,8 @@ export default function ApprovalsScreen() {
     ? { status: "loading" as const } : groupState;
   const [receipts, setReceipts] = useState<Record<string, ReceiptState>>({});
   useEffect(() => { setReceipts({}); }, [sessionGeneration]);
+  // Answered here, the result unknown, and not in the list any more: only the card can look, so it stays above the list.
+  const held = useHeldControls(sessionGeneration, groups.status === "ready" ? groups.data.flatMap(g => g.approvals) : []);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<{ generation: number; id: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -394,7 +400,7 @@ export default function ApprovalsScreen() {
     Alert.alert(
       decision === "APPROVED" ? t("approvals.approveTitle") : t("approvals.rejectTitle"),
       row && isOutside(row) ? outsideQuestion(row, decision, t)
-        : `${decision === "APPROVED" ? t("approvals.approveBody") : t("approvals.rejectBody")}\n\n${what}`,
+        : `${decision === "APPROVED" ? t("approvals.approveBody") : t(rejectKeepsRun(row?.type) ?? "approvals.rejectBody")}\n\n${what}`,
       [
         { text: t("common.cancel"), style: "cancel" },
         {
@@ -486,12 +492,15 @@ export default function ApprovalsScreen() {
         {tab === "needs_approval" && (
           <View style={{ marginBottom: 20 }}>
             <SectionTitle>{t("inbox.approvalsTitle")}</SectionTitle>
+            {groups.status !== "loading" && held.length > 0 ? (
+              <View style={{ gap: 12, marginBottom: 12 }}><HeldControls controls={held} onSettled={() => void load(true)} /></View>
+            ) : null}
             {groups.status === "loading" ? (
               <Skeleton height={170} radius={radii.md} />
             ) : groups.status === "error" ? (
               // Never "Caught up" on a failure: explicit error + retry.
               <ConnErrorCard title={t("inbox.approvalsErrorTitle")} body={t("inbox.errorBody")} onRetry={() => void loadGroups(null, true)} />
-            ) : groups.data.length === 0 && !groups.cursor ? (
+            ) : groups.data.length === 0 && !groups.cursor ? held.length > 0 ? null : (
               <GlassCard padding={0}>
                 <EmptyState icon="check_circle" title={t("approvals.emptyPendingTitle")} description={t("approvals.emptyPendingDesc")} />
               </GlassCard>
@@ -772,6 +781,8 @@ function ApprovalCard({
     lastStage.current = stage;
     if (spoken) AccessibilityInfo.announceForAccessibility(spoken);
   }, [stage]);
+  // A recent draft that nothing ties to this approval is not drawn as what goes with it.
+  const media = mediaIdOf(approval.artifact && !isGuessed(approval.artifact) ? approval.artifact : null);
   // Computer clicks never fall through to generic text or decision controls.
   if (approval.id.startsWith("p16_") || approval.metadata?.toolName === "computer.click.v1") {
     const { ComputerPreview } = require("../../components/ComputerPreview") as typeof import("../../components/ComputerPreview");
@@ -958,6 +969,9 @@ function ApprovalCard({
             </ScrollBox>
           </View>
         ) : null}
+
+        {/* The kept picture or video that goes with it. Its room is there before the file is, so no button moves. */}
+        {media ? <View style={{ marginTop: 10 }}><KeptMediaBox key={media} id={media} /></View> : null}
 
         {/* DETAILS (BRA-UX-MOB-01) — risk / yetki / veri / geri alınabilirlik; kaynak yoksa "Bilinmiyor". */}
         {outside ? <OutsideAskBlock approval={approval} open={showActions && !expired && approval.status === "PENDING"} /> : <ApprovalDetailsBlock approval={approval} full />}

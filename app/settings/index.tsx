@@ -61,6 +61,8 @@ export default function SettingsScreen() {
   const reduceMotionPref = useAppStore((s) => s.reduceMotionPref);
   const appearanceSaveFailed = useAppearanceStore(state => state.persistenceFailed);
   const setReduceMotionPref = useAppStore((s) => s.setReduceMotionPref);
+  const crashReports = useAppStore((s) => !!s.user?.id && s.crashReportsBy === s.user.id);
+  const setCrashReports = useAppStore((s) => s.setCrashReports);
   const t = useT();
   const locale = useLocale();
 
@@ -427,6 +429,23 @@ export default function SettingsScreen() {
                 thumbColor="#ffffff"
               />
             </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10, minHeight: 56, borderBottomWidth: 1, borderBottomColor: colors.outlineVariant }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.textPrimary }}>
+                  {t("settings.crashReportsTitle")}
+                </Text>
+                <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 11, color: colors.textMuted, marginTop: 2, fontFamily: "Inter_400Regular" }}>
+                  {t("settings.crashReportsSub")}
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel={t("settings.crashReportsTitle")}
+                value={crashReports}
+                onValueChange={setCrashReports}
+                trackColor={{ false: colors.outlineVariant, true: colors.text2 }}
+                thumbColor="#ffffff"
+              />
+            </View>
             <View style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 2 }}>
               <Text style={{ textAlign: Platform.OS === "web" ? undefined : "left", fontSize: 11, color: colors.textMuted, fontFamily: "Inter_400Regular" }}>
                 {t("settings.compRedactSub")}
@@ -586,6 +605,20 @@ export default function SettingsScreen() {
               onPress={() =>
                 openWithRetry("settings.helpSupport", async () => {
                   await Linking.openURL("mailto:support@yulalab.com");
+                  return true;
+                }, "support@yulalab.com")
+              }
+            />
+            <MoreRow
+              icon="feedback"
+              tone="muted"
+              title={t("settings.feedback")}
+              subtitle={t("settings.feedbackHint")}
+              onPress={() =>
+                openWithRetry("settings.feedback", async () => {
+                  // Which app it is about, nothing of the person or the account.
+                  const subject = `Braavolabs ${Constants.expoConfig?.version ?? ""} ${Platform.OS}: ${t("settings.feedback")}`;
+                  await Linking.openURL(`mailto:support@yulalab.com?subject=${encodeURIComponent(subject)}`);
                   return true;
                 }, "support@yulalab.com")
               }

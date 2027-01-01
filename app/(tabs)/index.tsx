@@ -1,4 +1,5 @@
 import { useTheme } from "../../lib/useTheme";
+import { rejectKeepsRun } from "../../lib/decisionConsequences";
 import { useCallback, useRef, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
@@ -44,7 +45,8 @@ import { filterActivity } from "../../lib/activity";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { StatusDot } from "../../components/StatusDot";
-import { ExternalAutomationPanel } from "../../components/ExternalAutomationPanel";
+import { ExternalAutomationPanel, HeldControls } from "../../components/ExternalAutomationPanel";
+import { useHeldControls } from "../../lib/externalDecisionState";
 import { SiteQuestionButton, useOnlyNo } from "../../components/SiteQuestionButton";
 import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
 import { Button } from "../../components/Button";
@@ -229,6 +231,7 @@ function ActiveRunRow({ run, onPress }: ActiveRunRowProps) {
     <Pressable
       cssInterop={false}
       onPress={onPress}
+      accessibilityRole="button"
       style={({ pressed }) => ({ opacity: pressed ? 0.82 : 1 })}
     >
       <GlassCard
@@ -678,6 +681,9 @@ export default function DashboardScreen() {
   // dashboard card must not debit a spend or stop a run silently.
   const cards = loaded && approvals.length && approvalGeneration === sessionGeneration
     ? homeApprovalCards(approvals, Date.now(), 3) : [];
+  // Answered here, the result unknown, and not among the cards any more: only the card can look.
+  const heldControls = useHeldControls(sessionGeneration, cards.map(c => c.approval));
+  const held = loaded ? heldControls : [];
   const onBackground = useCallback(() => {
     approvalSeq.current++;
     publishApprovals([]);
@@ -850,12 +856,13 @@ export default function DashboardScreen() {
   const handleDeny = useCallback(
     (id: string) => {
       if (!token) return;
-      Alert.alert(t("dashboard.confirmDenyTitle"), question(id, "REJECTED", t("dashboard.confirmDenyBody")), [
+      const keeps = rejectKeepsRun(approvals.find(row => row.id === id)?.type);
+      Alert.alert(t("dashboard.confirmDenyTitle"), question(id, "REJECTED", t(keeps ?? "dashboard.confirmDenyBody")), [
         { text: t("common.cancel"), style: "cancel" },
         { text: t("dashboard.deny"), style: "destructive", onPress: prepareDecision(id, "REJECTED") },
       ]);
     },
-    [token, prepareDecision, question, t],
+    [token, prepareDecision, question, approvals, t],
   );
 
   // Greeting line matching mock: "X runs streaming · Y approvals waiting"
@@ -1093,9 +1100,14 @@ export default function DashboardScreen() {
         )}
 
         {/* ── Awaiting you — ember approval cards ── */}
-        {cards.length > 0 && (
+        {cards.length + held.length > 0 && (
           <>
             <SectLabel dotStatus="running">{t("dashboard.awaitingYou")}</SectLabel>
+            {held.length > 0 ? (
+              <View style={{ gap: 12, marginBottom: 12 }}>
+                <HeldControls controls={held} onSettled={() => { void fetchAll().catch(() => { /* retain the dashboard error state */ }); }} />
+              </View>
+            ) : null}
             {cards.map(({ approval: appr, kind: rawKind, serverExpired, clockExpired }) => {
               const flags = { serverExpired, clockExpired, v2: DECISION_QUEUE_V2 };
               const kind = approvalStale ? "open" : homeCardMode(rawKind, flags);

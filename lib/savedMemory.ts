@@ -1,6 +1,7 @@
 import { pendingPage, recoveryPort, type PendingPage } from "./memoryRecovery";
 import { memoryEditor, type EditPort, type EditView } from "./memoryEdit";
 import type { AuthSessionSnapshot } from "./api";
+import type { RolePort } from "./memoryRoles";
 
 export const SAVED_MEMORY_READ = false;
 
@@ -10,6 +11,8 @@ export type SavedSource = Readonly<{
   tenantId: string; userId: string; generation: number; companyId: string;
   membership: "MEMBER" | "OWNER"; signal: AbortSignal;
   edits?: EditPort;
+  /** Only for an owner whose server offers it. */
+  roles?: RolePort;
   list(query: { companyId: string; status: "APPROVED" }, signal: AbortSignal): Promise<unknown>;
   detail(id: string, query: { companyId: string }, signal: AbortSignal): Promise<unknown>;
 }>;

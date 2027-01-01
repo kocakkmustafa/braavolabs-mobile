@@ -6,7 +6,7 @@ import { advanceBuilder, type Draft } from "../lib/companyBuilder";
 import { builderCopy } from "../lib/companyBuilderCopy";
 import { useLocale, useT } from "../lib/i18n";
 import { connectPhoneText } from "../lib/phoneProofCopy";
-import { getAuthSessionSnapshot, isAuthSessionCurrent } from "../lib/store";
+import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
 import { useKeptText } from "../lib/useKeptText";
 import { useTheme } from "../lib/useTheme";
 import { Button } from "./Button";
@@ -50,9 +50,16 @@ export function CompanyBuilder({ owner, onCreated }: { owner: AuthSessionSnapsho
   }
   async function submit() {
     const key = visit.current;
+    const consent = useAppStore.getState().aiConsentAt;
     const current = () => key !== null && visit.current === key && AppState.currentState === "active" &&
-      isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token;
+      isAuthSessionCurrent(owner) && getAuthSessionSnapshot().token === owner.token &&
+      useAppStore.getState().aiConsentAt === consent;
     if (generation.current !== rendered || pending.current || disabled || !owner.token || !current()) return;
+    // Apple 5.1.2(i): what is typed reaches a model, so consent comes first. The text stays in the field.
+    if (!consent) {
+      useAppStore.getState().setConsentSheetVisible(true);
+      return;
+    }
     generation.current++;
     pending.current = true;
     setBusy(true);
