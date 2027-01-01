@@ -457,7 +457,7 @@ const ptBR: Record<string, string> = {
   "plans.title": "Planos",
   "common.linkFailed": "Não foi possível abrir este link.",
   "plans.inferenceNotIncluded": "A inferência não está incluída.",
-  "plans.byokLocalCost": "Conecte chaves BYOK da organização ou um provedor local; os custos do provedor são por sua conta.",
+  "plans.byokLocalCost": "Conecte sua própria chave de IA (BYOK) ou um provedor local; os custos do provedor são por sua conta.",
   "plans.unavailableTitle": "Opções de assinatura indisponíveis",
   "plans.unavailableDesc": "Não foi possível carregar as opções de assinatura da {store} agora. Tente novamente mais tarde. Para gerenciar uma assinatura existente, use o botão abaixo.",
   "plans.noOfferings": "Não foi possível carregar as opções de assinatura da {store}. Tente novamente mais tarde.",

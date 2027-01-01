@@ -457,7 +457,7 @@ const ja: Record<string, string> = {
   "plans.title": "プラン",
   "common.linkFailed": "リンクを開けませんでした。",
   "plans.inferenceNotIncluded": "推論の費用は含まれません。",
-  "plans.byokLocalCost": "組織所有のBYOKキーまたはローカルプロバイダーを接続してください。プロバイダーの費用はお客様の負担です。",
+  "plans.byokLocalCost": "ご自身のAIキー（BYOK）またはローカルプロバイダーを接続してください。プロバイダーの費用はお客様の負担です。",
   "plans.unavailableTitle": "サブスクリプションの選択肢を利用できません",
   "plans.unavailableDesc": "現在、{store}からサブスクリプションの選択肢を読み込めませんでした。しばらくしてからもう一度お試しください。既存のサブスクリプションは下のボタンから管理できます。",
   "plans.noOfferings": "{store}からサブスクリプションの選択肢を読み込めませんでした。しばらくしてからもう一度お試しください。",

@@ -37,7 +37,7 @@ const EXPECTED: Record<
 "pt-BR": {
   "period": "/mês",
   "inference": "A inferência não está incluída.",
-  "providerCost": "Conecte chaves BYOK da organização ou um provedor local; os custos do provedor são por sua conta.",
+  "providerCost": "Conecte sua própria chave de IA (BYOK) ou um provedor local; os custos do provedor são por sua conta.",
   "unavailable": "Status do plano indisponível",
   "restoredActive": "Compras restauradas — seu plano está ativo.",
   "restoredManualReview": "Uma compra restaurada precisa de análise manual.",
@@ -49,7 +49,7 @@ const EXPECTED: Record<
 "ja": {
   "period": "/月",
   "inference": "推論の費用は含まれません。",
-  "providerCost": "組織所有のBYOKキーまたはローカルプロバイダーを接続してください。プロバイダーの費用はお客様の負担です。",
+  "providerCost": "ご自身のAIキー（BYOK）またはローカルプロバイダーを接続してください。プロバイダーの費用はお客様の負担です。",
   "unavailable": "プランの状態を取得できません",
   "restoredActive": "購入を復元しました。プランは有効です。",
   "restoredManualReview": "復元した購入には手動での確認が必要です。",
@@ -62,7 +62,7 @@ const EXPECTED: Record<
   en: {
     period: "/mo",
     inference: "Inference is not included.",
-    providerCost: "Connect tenant-owned BYOK or a local provider; provider costs are yours.",
+    providerCost: "Connect your own AI key (BYOK) or a local provider; you pay the provider's costs.",
     unavailable: "Plan status unavailable",
     restoredActive: "Purchases restored — your plan is active.",
     restoredManualReview: "A restored purchase needs manual review.",
@@ -74,7 +74,7 @@ const EXPECTED: Record<
   tr: {
     period: "/ay",
     inference: "Inference kullanımı dahil değildir.",
-    providerCost: "Kuruluşunuza ait BYOK veya yerel sağlayıcı bağlayın; sağlayıcı maliyetleri size aittir.",
+    providerCost: "Kendi yapay zekâ anahtarınızı (BYOK) ya da yerel bir sağlayıcıyı bağlayın; sağlayıcı ücretlerini siz ödersiniz.",
     unavailable: "Plan durumu kullanılamıyor",
     restoredActive: "Satın almalar geri yüklendi — planınız aktif.",
     restoredManualReview: "Geri yüklenen bir satın alma manuel inceleme gerektiriyor.",
@@ -86,7 +86,7 @@ const EXPECTED: Record<
   "es-419": {
     period: "/mes",
     inference: "La inferencia no está incluida.",
-    providerCost: "Conecta el BYOK de tu organización o un proveedor local; los costos del proveedor corren por tu cuenta.",
+    providerCost: "Conecta tu propia clave de IA (BYOK) o un proveedor local; los costos del proveedor corren por tu cuenta.",
     unavailable: "Estado del plan no disponible",
     restoredActive: "Compras restauradas — tu plan está activo.",
     restoredManualReview: "Una compra restaurada necesita revisión manual.",
@@ -98,7 +98,7 @@ const EXPECTED: Record<
   de: {
     period: "/Mon.",
     inference: "Inferenz ist nicht enthalten.",
-    providerCost: "Verbinde tenant-eigene BYOK- oder lokale Anbieter; Anbieterkosten trägst du.",
+    providerCost: "Verbinde deinen eigenen KI-Schlüssel (BYOK) oder einen lokalen Anbieter; die Anbieterkosten trägst du.",
     unavailable: "Planstatus nicht verfügbar",
     restoredActive: "Käufe wiederhergestellt — dein Plan ist aktiv.",
     restoredManualReview: "Ein wiederhergestellter Kauf muss manuell geprüft werden.",
@@ -110,7 +110,7 @@ const EXPECTED: Record<
   fr: {
     period: "/mois",
     inference: "L'inférence n'est pas incluse.",
-    providerCost: "Connectez le BYOK de l’organisation ou un fournisseur local ; les coûts du fournisseur sont à votre charge.",
+    providerCost: "Connectez votre propre clé d’IA (BYOK) ou un fournisseur local ; les coûts du fournisseur sont à votre charge.",
     unavailable: "Statut du forfait indisponible",
     restoredActive: "Achats restaurés — votre forfait est actif.",
     restoredManualReview: "Un achat restauré nécessite une vérification manuelle.",
@@ -122,7 +122,7 @@ const EXPECTED: Record<
   ar: {
     period: "/شهر",
     inference: "تكلفة الاستدلال غير مشمولة.",
-    providerCost: "اربط BYOK مملوكًا للمؤسسة أو مزودًا محليًا؛ تكاليف المزود عليك.",
+    providerCost: "اربط مفتاح الذكاء الاصطناعي الخاص بك (BYOK) أو مزودًا محليًا؛ تكاليف المزود عليك.",
     unavailable: "حالة الخطة غير متاحة",
     restoredActive: "تمت استعادة المشتريات — خطتك مفعّلة.",
     restoredManualReview: "تحتاج عملية شراء مستعادة إلى مراجعة يدوية.",

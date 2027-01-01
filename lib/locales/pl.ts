@@ -457,7 +457,7 @@ const messages: Record<string, string> = {
   "plans.title": "Plany",
   "common.linkFailed": "Nie udało się otworzyć tego linku.",
   "plans.inferenceNotIncluded": "Wnioskowanie nie jest wliczone.",
-  "plans.byokLocalCost": "Połącz BYOK należący do organizacji lub lokalnego dostawcę; koszty dostawcy ponosisz Ty.",
+  "plans.byokLocalCost": "Połącz własny klucz AI (BYOK) lub lokalnego dostawcę; koszty dostawcy ponosisz Ty.",
   "plans.unavailableTitle": "Opcje subskrypcji są niedostępne",
   "plans.unavailableDesc": "Nie udało się teraz załadować opcji subskrypcji z {store}. Spróbuj ponownie później. Istniejącą subskrypcją zarządzasz za pomocą przycisku poniżej.",
   "plans.noOfferings": "Nie udało się załadować opcji subskrypcji z {store}. Spróbuj ponownie później.",

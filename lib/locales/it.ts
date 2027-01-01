@@ -457,7 +457,7 @@ const messages: Record<string, string> = {
   "plans.title": "Piani",
   "common.linkFailed": "Impossibile aprire questo link.",
   "plans.inferenceNotIncluded": "L’inferenza non è inclusa.",
-  "plans.byokLocalCost": "Collega un provider BYOK dell’organizzazione o un provider locale; i costi del provider sono a tuo carico.",
+  "plans.byokLocalCost": "Collega la tua chiave IA (BYOK) o un provider locale; i costi del provider sono a tuo carico.",
   "plans.unavailableTitle": "Opzioni di abbonamento non disponibili",
   "plans.unavailableDesc": "Al momento non è stato possibile caricare le opzioni di abbonamento da {store}. Riprova più tardi. Per gestire un abbonamento esistente, usa il pulsante qui sotto.",
   "plans.noOfferings": "Non è stato possibile caricare le opzioni di abbonamento da {store}. Riprova più tardi.",

@@ -22,11 +22,11 @@ beforeAll(async () => { await useAppStore.persist.rehydrate(); });
 // These are source-function tests with native/state/API spies, not erasure tests.
 const reviewedCopy = {
   "en": {
-    "deleteAccount.warning": "Your user account will be permanently deleted. If you are the last member, your tenant and its companies will also be deleted. This action cannot be undone.",
+    "deleteAccount.warning": "Your user account will be permanently deleted. If you are the last member, your organization and its companies will also be deleted. This action cannot be undone.",
     "deleteAccount.whatErased": "What happens",
     "deleteAccount.bullet1": "Your user record, including sign-in details, and linked device records are deleted.",
-    "deleteAccount.bullet2": "If you are the last member, companies and their stored integration credentials, workflow records and tenant activity logs are deleted.",
-    "deleteAccount.bullet3": "If other members remain, shared workspace data, activity logs that may include account details, and store subscription records stay with the tenant."
+    "deleteAccount.bullet2": "If you are the last member, companies and their stored integration credentials, workflow records and organization activity logs are deleted.",
+    "deleteAccount.bullet3": "If other members remain, shared workspace data, activity logs that may include account details, and store subscription records stay with the organization."
   },
   "tr": {
     "deleteAccount.warning": "Kullanıcı hesabınız kalıcı olarak silinir. Son üyeyseniz kuruluşunuz ve ona bağlı şirketler de silinir. Bu işlem geri alınamaz.",
@@ -57,11 +57,11 @@ const reviewedCopy = {
     "deleteAccount.bullet3": "ほかのメンバーが残る場合、共有ワークスペースのデータ、アカウント情報を含む可能性があるアクティビティログ、ストアのサブスクリプション記録は組織に残ります。"
   },
   "de": {
-    "deleteAccount.warning": "Dein Benutzerkonto wird dauerhaft gelöscht. Wenn du das letzte Mitglied bist, werden auch dein Mandant und dessen Unternehmen gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden.",
+    "deleteAccount.warning": "Dein Benutzerkonto wird dauerhaft gelöscht. Wenn du das letzte Mitglied bist, werden auch deine Organisation und deren Unternehmen gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden.",
     "deleteAccount.whatErased": "Was passiert",
     "deleteAccount.bullet1": "Dein Benutzerdatensatz einschließlich der Anmeldedaten sowie die dir zugeordneten Gerätedatensätze werden gelöscht.",
-    "deleteAccount.bullet2": "Wenn du das letzte Mitglied bist, werden die Unternehmen, deren gespeicherte Integrations-Zugangsdaten, Workflow-Datensätze und Aktivitätsprotokolle des Mandanten gelöscht.",
-    "deleteAccount.bullet3": "Wenn andere Mitglieder verbleiben, bleiben gemeinsame Workspace-Daten, Aktivitätsprotokolle, die Kontodetails enthalten können, und Store-Abonnementdatensätze beim Mandanten."
+    "deleteAccount.bullet2": "Wenn du das letzte Mitglied bist, werden die Unternehmen, deren gespeicherte Integrations-Zugangsdaten, Workflow-Datensätze und Aktivitätsprotokolle der Organisation gelöscht.",
+    "deleteAccount.bullet3": "Wenn andere Mitglieder verbleiben, bleiben gemeinsame Workspace-Daten, Aktivitätsprotokolle, die Kontodetails enthalten können, und Store-Abonnementdatensätze bei der Organisation."
   },
   "fr": {
     "deleteAccount.warning": "Votre compte utilisateur sera définitivement supprimé. Si vous êtes le dernier membre, votre organisation et ses entreprises seront également supprimées. Cette action est irréversible.",
