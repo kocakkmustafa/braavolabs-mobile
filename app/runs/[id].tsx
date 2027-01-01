@@ -5,7 +5,7 @@ import type { ThemeColors } from "../../lib/palette";
 import { announceCommand } from "../../lib/announceCommand";
 import { useTheme } from "../../lib/useTheme";
 import { useFocusPoll } from "../../lib/useFocusPoll";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Alert,
   AppState,
@@ -52,6 +52,9 @@ import { MeshBackground } from "../../components/MeshBackground";
 import { BackHeader } from "../../components/BackHeader";
 import { ReportOutputRow } from "../../components/ReportOutput";
 import { SavePlaybookSection } from "../../components/SavePlaybookSection";
+import { RunMemoryAsk, RunMemoryHint } from "../../components/RunMemoryAsk";
+import KeptMedia from "../../components/KeptMedia";
+import { MEMORY_ASK } from "../../lib/memoryAsk";
 import { ExactText } from "../../components/ExactText";
 import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
@@ -522,6 +525,8 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     setHostComputerUntil(0);
   }, []);
   const currentRun = useRef<RunDetail | null>(null);
+  const page = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const [memoryAskAt, setMemoryAskAt] = useState<number | null>(null);
 
   useLayoutEffect(() => {
     mounted.current = true;
@@ -936,13 +941,18 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
       {loaded && run && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingBottom: 8 }}>
           <BrandMascot state={motionState} size={80} />
-          <Text style={{ flex: 1, fontFamily: "Inter_400Regular", fontSize: 13, color: colors.textMuted, lineHeight: 19 }}>
-            {motionLabel}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: "Inter_400Regular", fontSize: 13, color: colors.textMuted, lineHeight: 19 }}>
+              {motionLabel}
+            </Text>
+            {MEMORY_ASK ? <RunMemoryHint shown={memoryAskAt !== null} onPress={() => page.current?.scrollTo({ y: memoryAskAt ?? 0 })} /> : null}
+          </View>
         </View>
       )}
 
       <ScrollView
+        cssInterop={false}
+        ref={page}
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingTop: 8,
@@ -1062,6 +1072,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     cssInterop={false}
                     onPress={runExplain}
                     disabled={explainBusy}
+                    accessibilityRole="button"
                     style={({ pressed }) => ({
                       flexDirection: "row",
                       alignItems: "center",
@@ -1255,6 +1266,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
                     latestAnswer.current = { id: pendingInput.id, text };
                     setDraft(latestAnswer.current);
                   }}
+                  accessibilityLabel={t("runDetail.answerLabel")}
                   placeholder={t("runDetail.answerPlaceholder")}
                   placeholderTextColor={colors.textFaint}
                   multiline
@@ -1313,6 +1325,10 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
 
             {/* Report objectionable AI output (Apple 1.2 / Play AI-GC) */}
             <ReportOutputRow target={`run:${run.id}`} />
+
+            {/* SOH-06: nothing may stand under it. */}
+            {MEMORY_ASK && token && run.id === id ? <RunMemoryAsk run={run} onPlace={setMemoryAskAt} /> : null}
+            {token && run.id === id ? <KeptMedia run={run} /> : null}
           </>
         )}
       </ScrollView>

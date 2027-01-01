@@ -86,6 +86,7 @@ export function EmailVerifyBanner({
         cssInterop={false}
         onPress={handleResend}
         disabled={state === "sending" || state === "sent"}
+        accessibilityRole="button"
         style={({ pressed }) => ({
           alignSelf: "flex-start",
           minHeight: 44,

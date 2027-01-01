@@ -82,6 +82,8 @@ const SAME_AS_ENGLISH = new Set([
   "analytics.agents", "plans.viaPlayStore", "relayPanel.routines",
   // The German word is "Computer" too (ONY-15).
   "sealed.computer",
+  // Spanish (Latin America) and German say "Video" too.
+  "keptMedia.video",
   "valar.name", "now.error", "drawer.tabChat", "drawer.tabCode",
 ]);
 

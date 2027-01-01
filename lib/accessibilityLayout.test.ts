@@ -80,7 +80,7 @@ function context(fontScale = 1, state: unknown[] = [], platform = "ios") {
     useTabApprovalDecision: () => ({ prepareDecision: vi.fn(), reconcile: vi.fn(), pendingOnly: (rows: unknown[]) => rows }),
     getAuthSessionSnapshot: () => ({ generation: 1, token: "fixture-token" }),
     isAuthSessionCurrent: () => true,
-    useApprovalPhone: () => null, phoneMatches: () => false, APPROVAL_PUSH_DETAIL: false,
+    useHeldControls: () => [], useApprovalPhone: () => null, phoneMatches: () => false, APPROVAL_PUSH_DETAIL: false,
     Linking: { openSettings: calls.openSettings }, Notifications: { getPermissionsAsync: calls.permissions }, api,
     initials, currency, wordSize, figureSize, timeAgo: () => "fixture time", isCanonicalPaidPlan: () => false,
     radii: { sm: 8, lg: 16 }, Haptics: { selectionAsync: vi.fn(), impactAsync: vi.fn(), ImpactFeedbackStyle: { Light: "light" } },

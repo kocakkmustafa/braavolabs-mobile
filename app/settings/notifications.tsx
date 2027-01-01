@@ -266,6 +266,7 @@ export default function NotificationsSettings() {
             <Pressable
               onPress={() => Linking.openSettings()}
               hitSlop={8}
+              accessibilityRole="button"
               style={largeText ? { alignSelf: "flex-start" } : undefined}
             >
               <Text

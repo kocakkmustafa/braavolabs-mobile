@@ -57,10 +57,10 @@ const reviewedCopy = {
     "deleteAccount.bullet3": "ほかのメンバーが残る場合、共有ワークスペースのデータ、アカウント情報を含む可能性があるアクティビティログ、ストアのサブスクリプション記録は組織に残ります。"
   },
   "de": {
-    "deleteAccount.warning": "Ihr Benutzerkonto wird dauerhaft gelöscht. Wenn Sie das letzte Mitglied sind, werden auch Ihr Mandant und dessen Unternehmen gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden.",
+    "deleteAccount.warning": "Dein Benutzerkonto wird dauerhaft gelöscht. Wenn du das letzte Mitglied bist, werden auch dein Mandant und dessen Unternehmen gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden.",
     "deleteAccount.whatErased": "Was passiert",
-    "deleteAccount.bullet1": "Ihr Benutzerdatensatz einschließlich der Anmeldedaten sowie die Ihnen zugeordneten Gerätedatensätze werden gelöscht.",
-    "deleteAccount.bullet2": "Wenn Sie das letzte Mitglied sind, werden die Unternehmen, deren gespeicherte Integrations-Zugangsdaten, Workflow-Datensätze und Aktivitätsprotokolle des Mandanten gelöscht.",
+    "deleteAccount.bullet1": "Dein Benutzerdatensatz einschließlich der Anmeldedaten sowie die dir zugeordneten Gerätedatensätze werden gelöscht.",
+    "deleteAccount.bullet2": "Wenn du das letzte Mitglied bist, werden die Unternehmen, deren gespeicherte Integrations-Zugangsdaten, Workflow-Datensätze und Aktivitätsprotokolle des Mandanten gelöscht.",
     "deleteAccount.bullet3": "Wenn andere Mitglieder verbleiben, bleiben gemeinsame Workspace-Daten, Aktivitätsprotokolle, die Kontodetails enthalten können, und Store-Abonnementdatensätze beim Mandanten."
   },
   "fr": {

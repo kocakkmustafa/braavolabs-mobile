@@ -47,6 +47,7 @@ vi.mock("./api", () => ({ api: {} }));
 vi.mock("./useDisclosureLink", () => ({ useDisclosureLink: () => ({ isCurrentVisit: () => true }) }));
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
 vi.mock("./i18n", () => ({ getLocale: () => "en", useT: () => (k: string) => k, t: (k: string, v?: { site?: string }) => (v?.site ? `${k} ${v.site}` : k) }));
+vi.mock("../components/ExternalAutomationPanel", () => ({ HeldControls: "HeldControls" }));
 vi.mock("../app/(tabs)/approvals", () => ({ ApprovalCard: "ApprovalCard" }));
 vi.mock("../components/ComputerClick", () => ({ ComputerClick: "ComputerClick" }));
 vi.mock("../components/Button", () => ({ Button: "Button" }));

@@ -13,6 +13,8 @@ import {
   loadSeenFindingSeq,
   pruneSessionHistory,
   saveSeenFindingSeq,
+  sealStoredChats,
+  setSentAppActive,
 } from "../lib/relayChatStorage";
 import { presentFindingNotification } from "../lib/notifications";
 import { SEALED_COMPANION, sealedSessions } from "../lib/sealedCompanion";
@@ -59,6 +61,15 @@ export function FindingBanner() {
   const seenRef = useRef(new Map<string, number | null>());
   const busyRef = useRef(false);
   const hadTokenRef = useRef(false);
+
+  // Messages in the form of an earlier version are sealed, whether or not their chat is opened again.
+  useEffect(() => { void sealStoredChats(); }, []);
+
+  // Changed marks of sent messages are written a moment later, and at once when the app leaves the front.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => setSentAppActive(state === "active"));
+    return () => sub.remove();
+  }, []);
 
   // Sign-out: nothing of this account's daemon chats stays on the device.
   useEffect(() => {

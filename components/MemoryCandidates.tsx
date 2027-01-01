@@ -4,6 +4,7 @@ import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import type { MemoryApi } from "../lib/memoryApi";
 import type { MemoryCompany } from "../lib/memoryConsent";
+import type { SavedSource } from "../lib/savedMemory";
 import { Button } from "./Button";
 import { MemoryConsent, MemoryReviewContext } from "./MemoryConsent";
 
@@ -12,7 +13,7 @@ type Page = Awaited<ReturnType<Load>>;
 type Preview = Awaited<ReturnType<Page["items"][number]["open"]>>;
 type State = "idle" | "busy" | "failed" | Page | Preview;
 
-export function MemoryCandidates({ company, load }: { company: MemoryCompany; load: Load }) {
+export function MemoryCandidates({ company, source, load }: { company: MemoryCompany; source: SavedSource; load: Load }) {
   const t = useT();
   const { colors } = useTheme();
   const [state, set] = useState<State>("idle");
@@ -55,7 +56,7 @@ export function MemoryCandidates({ company, load }: { company: MemoryCompany; lo
   );
   if ("review" in state) return (
     <MemoryReviewContext.Provider value={state.review}>
-      <MemoryConsent company={company} onDismiss={dismiss} confirm={choice => void run(() => state.confirm(choice))} />
+      <MemoryConsent company={company} roles={source.roles && { source, port: source.roles, id: state.id }} onDismiss={dismiss} confirm={choice => void run(() => state.confirm(choice))} />
     </MemoryReviewContext.Provider>
   );
   const next = state.next;

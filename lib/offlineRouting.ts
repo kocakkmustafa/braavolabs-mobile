@@ -16,9 +16,9 @@ const SERVER_RUN_PATTERNS: RegExp[] = [
   /^\/pipelines\/[^/]+\/run$/, //        triggerRun     (POST)
   /^\/pipelines\/[^/]+\/run-on-computer$/, // runOnComputer (POST)
   /^\/runs\/[^/]+\/steer$/, //           steerRun       (POST)
-  /^\/approvals\/[^/]+\/decide$/, //     decideApproval (POST) — ask_user answer + SPEND
+  /^\/approvals\/[^/]+\/decide$/, //     decideApproval (POST) — ask_user answer + SPEND; a no passes (refusesApproval)
   /^\/approvals\/[^/]+\/open$/, //       openApproval   (POST) — the first half of the same yes (OTO-02)
-  /^\/pipelines\/ordered-reviews\/[^/]+\/decide$/, // a signature that may start the step (EKP-08)
+  /^\/pipelines\/ordered-reviews\/[^/]+\/decide$/, // a signature that may start the step (EKP-08); a no passes
   /^\/drafts\/[^/]+\/approve$/, //       approveDraft   (POST)
   // sendRelayCommand (POST) — Companion channel (Slice 3): steer or approve
   // in a session running on the user's OWN desktop/CLI over the relay
@@ -67,6 +67,8 @@ const INFRA_MUTATIONS = new Set([
   "POST /users/me/export/page", // Read only. Keep the cursor out of the URL.
   "DELETE /users/me",
   "POST /billing/iap/verify",
+  // SOH-06: whether a run may keep one entry. A yes and taking it back generate nothing and start nothing.
+  "POST /memory/capture-consent",
   // ONY-05: stopping and releasing the team, a company or an agent on the server generates nothing.
   "POST /governance/scope-stop",
   "POST /governance/scope-stop/release",
@@ -74,11 +76,30 @@ const INFRA_MUTATIONS = new Set([
   "POST /paired-stops/v1/review",
   "POST /paired-stops/v1/record",
   "POST /paired-stops/v1/receipt", // Read only. Keep the ids out of the URL.
-  // AJS-10: linking and unlinking a chat and reading what waits generate nothing. /confirm and /decide start work: blocked.
+  // AJS-10: linking and unlinking a chat, reading what waits and saying no to it generate nothing. /confirm and a yes to
+  // /decide start work: blocked.
   "POST /telegram/v1/link",
   "DELETE /telegram/v1/link",
+  "POST /telegram/v1/open", // The question as it stands. A no is offered only below it.
+  "POST /telegram/v1/decline",
   "POST /telegram/v1/pending", // Read only. It carries the phone session in a header.
+  // What a person reads before a signed answer, and its receipt afterwards. Read only: the answer has its own route.
+  "POST /approvals/paired/receipt",
+  "POST /artifact-review/v1/pending",
+  "POST /artifact-review/v1/preview",
+  "POST /watch-decisions/v1/grants", // One tap of the Watch, a yes or a no; it decides nothing.
+  "POST /watch-decisions/v1/receipt",
 ]);
+
+/** Where approvals are answered. A yes and a no share each of them. */
+const DECISION_ROUTES: RegExp[] = [
+  /^\/approvals\/[^\s/?#\\%]+\/decide$/,
+  /^\/approvals\/[^\s/?#\\%]+\/paired\/decide$/,
+  /^\/pipelines\/ordered-reviews\/[^\s/?#\\%]+\/decide$/,
+  /^\/telegram\/v1\/decide$/,
+  /^\/artifact-review\/v1\/decide$/,
+  /^\/watch-decisions\/v1\/decisions$/,
+];
 
 // Company IDs occupy one literal segment. Reject URL-reinterpretable segments
 // (dot navigation, encoded separators/dots, backslashes, whitespace) before a write.
@@ -109,6 +130,12 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
   if (m === "PATCH" && /^\/pipelines\/[^\s/?#\\%]+\/digest$/.test(p)) return "infra";
   // MAL-08: the limit of a company and the settings of one agent generate nothing. These routes and methods only.
   if (m === "PATCH" && /^\/companies\/[^\s/?#\\%]+\/(budget|agents\/[^\s/?#\\%]+)$/.test(p)) return "infra";
+  // The signed card of one approval, to read. Its answer goes to /paired/decide.
+  if (m === "POST" && /^\/approvals\/[^\s/?#\\%]+\/paired\/review$/.test(p)) return "infra";
+  // BIL-05: the redacted picture of one computer click, to read before the answer. This route and method only.
+  if (m === "POST" && /^\/approval-frames\/v1\/[^\s/?#\\%]+\/frame$/.test(p)) return "infra";
+  // SOH-08: which agent roles may use one memory entry. This route and method only.
+  if (m === "POST" && /^\/memory\/[A-Za-z0-9_-]+\/roles$/.test(p)) return "infra";
   // EKP-03: adding or removing one's own provider key generates nothing. This route and these methods only.
   if ((m === "PUT" || m === "DELETE") && /^\/member-provider-keys\/[A-Za-z0-9_-]+\/[A-Z]+$/.test(p)) return "infra";
   // EK1-06: this phone's own proof and the models an app may use. They generate nothing. These routes and methods only.
@@ -124,6 +151,28 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
  */
 export function haltsSession(command: { readonly type: string }): boolean {
   return command.type === "kill" || command.type === "reject";
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * A no to an approval allows nothing, so the setting never holds it back. Only a request that says REJECTED everywhere it
+ * names a decision, on a route that answers approvals; a yes, an answer to a question and anything unreadable stay blocked.
+ */
+export function refusesApproval(path: string, method: string, body: unknown): boolean {
+  if ((method || "GET").toUpperCase() !== "POST" || typeof body !== "string" ||
+      !DECISION_ROUTES.some(route => route.test(path)) || path.split("/").some(part => part === "." || part === "..")) return false;
+  let sent: unknown;
+  try { sent = JSON.parse(body); } catch { return false; }
+  if (!isRecord(sent)) return false;
+  const said: unknown[] = [];
+  // The signed forms name the decision again inside their envelope, and two of them only there.
+  for (const part of [sent, sent.confirmation]) {
+    if (!isRecord(part)) continue;
+    if ("decision" in part) said.push(part.decision);
+    if (isRecord(part.envelope) && isRecord(part.envelope.payload)) said.push(part.envelope.payload.decision);
+  }
+  return said.length > 0 && said.every(decision => decision === "REJECTED");
 }
 
 export function routeGeneration(a: {

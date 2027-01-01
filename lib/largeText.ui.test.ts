@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // not the drawn picture: that is a look on a device.
 const size = vi.hoisted(() => ({ width: 390, height: 844, fontScale: 1 }));
 const phone = vi.hoisted(() => ({ os: "ios", scheme: "light" }));
+vi.mock("expo-video", () => ({ useVideoPlayer: () => ({}), VideoView: "VideoView" }));
+vi.mock("expo-file-system", () => ({ Directory: class {}, File: class {}, Paths: {} }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image", "KeyboardAvoidingView"].map(n => [n, n])),
   Platform: { get OS() { return phone.os; }, select: (o: any) => o[phone.os] ?? o.default }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },

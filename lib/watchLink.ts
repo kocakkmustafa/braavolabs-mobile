@@ -6,6 +6,7 @@
 // The phone's pairing handle, key and signature never travel to the Watch.
 //
 // OFF: WATCH_DECISIONS and WATCH_ONE_TAP are both needed, and the native target.
+import { NOT_ALLOWED } from "./approvalDecisionFlow";
 import { budgetKey } from "./approvalOpen";
 import { ApiError, apiFetch, isSnapshotSessionCurrent, OfflineBlockedError, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
@@ -250,7 +251,7 @@ export function watchDecide(link: WatchLink, args: {
           return keep(await post("decisions", owner, phone, handle, 200, { approvalId: id, envelope }).catch(e => {
             // After the time limit the person was told "not known", and may still look it up.
             const budget = budgetKey(e); // still open, nothing recorded: the Watch says "not sent", the phone says why
-            if (!ended && (budget || turnedAway(e) || already(e))) { sent = false; decided = already(e); watch?.refused(budget ?? undefined); }
+            if (!ended && (budget || turnedAway(e) || already(e))) { sent = false; decided = already(e); watch?.refused(budget ?? (e instanceof OfflineBlockedError ? NOT_ALLOWED : undefined)); }
             throw e;
           }));
         },

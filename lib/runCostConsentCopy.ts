@@ -139,7 +139,7 @@ const COPY: Record<Locale, Copy> = {
     approve: "Freigeben und starten",
     cancel: "Abbrechen",
     changed: "Das Kostenlimit hat sich geändert oder das Angebot ist abgelaufen. Prüfe das aktuelle Limit und gib erneut frei.",
-    limitLost: "Das genehmigte Kostenlimit kann nicht mehr garantiert werden, deshalb ging es nicht weiter. Bereits ausgeführte Arbeit kann Geld gekostet haben. Sehen Sie sie sich an, bevor Sie den Lauf erneut starten; dann sehen Sie das aktuelle Limit.",
+    limitLost: "Das genehmigte Kostenlimit kann nicht mehr garantiert werden, deshalb ging es nicht weiter. Bereits ausgeführte Arbeit kann Geld gekostet haben. Sieh sie dir an, bevor du den Lauf erneut startest; dann siehst du das aktuelle Limit.",
     expired: "Die Freigabe ist abgelaufen. Prüfe das Limit erneut.",
     unreadable: "Das Kostenlimit ist nicht lesbar, daher wurde der Lauf nicht gestartet.",
     phoneTooOld: "Diese App-Version kann das Kostenlimit noch nicht bestätigen. Es wurde nichts gestartet.",

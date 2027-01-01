@@ -45,7 +45,8 @@ import { filterActivity } from "../../lib/activity";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { StatusDot } from "../../components/StatusDot";
-import { ExternalAutomationPanel } from "../../components/ExternalAutomationPanel";
+import { ExternalAutomationPanel, HeldControls } from "../../components/ExternalAutomationPanel";
+import { useHeldControls } from "../../lib/externalDecisionState";
 import { SiteQuestionButton, useOnlyNo } from "../../components/SiteQuestionButton";
 import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
 import { Button } from "../../components/Button";
@@ -230,6 +231,7 @@ function ActiveRunRow({ run, onPress }: ActiveRunRowProps) {
     <Pressable
       cssInterop={false}
       onPress={onPress}
+      accessibilityRole="button"
       style={({ pressed }) => ({ opacity: pressed ? 0.82 : 1 })}
     >
       <GlassCard
@@ -679,6 +681,9 @@ export default function DashboardScreen() {
   // dashboard card must not debit a spend or stop a run silently.
   const cards = loaded && approvals.length && approvalGeneration === sessionGeneration
     ? homeApprovalCards(approvals, Date.now(), 3) : [];
+  // Answered here, the result unknown, and not among the cards any more: only the card can look.
+  const heldControls = useHeldControls(sessionGeneration, cards.map(c => c.approval));
+  const held = loaded ? heldControls : [];
   const onBackground = useCallback(() => {
     approvalSeq.current++;
     publishApprovals([]);
@@ -1095,9 +1100,14 @@ export default function DashboardScreen() {
         )}
 
         {/* ── Awaiting you — ember approval cards ── */}
-        {cards.length > 0 && (
+        {cards.length + held.length > 0 && (
           <>
             <SectLabel dotStatus="running">{t("dashboard.awaitingYou")}</SectLabel>
+            {held.length > 0 ? (
+              <View style={{ gap: 12, marginBottom: 12 }}>
+                <HeldControls controls={held} onSettled={() => { void fetchAll().catch(() => { /* retain the dashboard error state */ }); }} />
+              </View>
+            ) : null}
             {cards.map(({ approval: appr, kind: rawKind, serverExpired, clockExpired }) => {
               const flags = { serverExpired, clockExpired, v2: DECISION_QUEUE_V2 };
               const kind = approvalStale ? "open" : homeCardMode(rawKind, flags);

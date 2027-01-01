@@ -3,7 +3,7 @@ import { ApiError, apiFetch, isSnapshotSessionCurrent, OfflineBlockedError, type
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
 import { budgetKey } from "./approvalOpen";
 import { chatAsk, endChatAsk } from "./approvalTarget";
-import { NOT_TAKEN } from "./approvalDecisionFlow";
+import { NOT_ALLOWED, NOT_TAKEN } from "./approvalDecisionFlow";
 import { SHOWS } from "./computerReview";
 
 export type Choice = "APPROVED" | "REJECTED";
@@ -18,7 +18,8 @@ type Receipt = Readonly<{ decision: Choice; decidedAtMs: number }>;
 export type ReadReceipt = (viewer: AuthSessionSnapshot) => Promise<Receipt | null>;
 /** `sent`: the decide POST leaves now, so from here on the decision may have arrived.
  * `refused`: the server or this phone turned that POST away before anything was decided. `say`: the sentence for a
- * request that stays open: the budget has no room or cannot be read, or the server did not take the answer. */
+ * request that stays open: the budget has no room or cannot be read, the server did not take the answer, or the person's own
+ * setting holds back a yes. */
 export type PostWatch = Readonly<{ sent(read: ReadReceipt): void; refused(say?: string): void }>;
 
 // Answers that come before the decision is looked at. 404 is not one of them: the server
@@ -111,7 +112,7 @@ export async function submitReview(id: string, decision: Choice, owner: AuthSess
       // Turned away for a reason that is not the signature: an earlier signature is as good as before.
       else if (e instanceof OfflineBlockedError || (e instanceof ApiError && e.status === 429)) keep = held;
       else if (updateId) chatOver();
-      if (budget || turnedAway(e)) watch?.refused(budget ?? (e instanceof OfflineBlockedError ? undefined : NOT_TAKEN)); // it left, and was turned away
+      if (budget || turnedAway(e)) watch?.refused(budget ?? (e instanceof OfflineBlockedError ? NOT_ALLOWED : NOT_TAKEN)); // turned away, on the phone or by the server
       throw e;
     });
     if (updateId) chatOver();

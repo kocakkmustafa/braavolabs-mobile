@@ -25,6 +25,7 @@ const CONSTANTS: [string, string, () => Promise<object>][] = [
   ["EXPO_PUBLIC_TRUSTED_DEVICES", "TRUSTED_DEVICES", () => import("./trustedDevices")],
   ["EXPO_PUBLIC_APPROVAL_FRAMES", "APPROVAL_FRAMES", () => import("./decisionQueueConfig")],
   ["EXPO_PUBLIC_RUN_COST_CONSENT", "RUN_COST_CONSENT_PHONE", () => import("./decisionQueueConfig")],
+  ["EXPO_PUBLIC_MEMORY_ASK", "MEMORY_ASK", () => import("./memoryAsk")],
   ["EXPO_PUBLIC_PLAYBOOKS", "PLAYBOOKS_PHONE", () => import("./decisionQueueConfig")],
   ["EXPO_PUBLIC_RUN_LOCATION", "RUN_LOCATION", () => import("./api")],
   ["EXPO_PUBLIC_SCHEDULE_LOCATION", "SCHEDULE_LOCATION", () => import("./scheduleDisclosure")],

@@ -1,14 +1,16 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // EKP-08: the real screens with the real api client, store and texts, from the presses to the requests. The server and
 // the phone key are synthetic. Not a device test.
-const ui = vi.hoisted(() => ({ push: vi.fn(), phone: null as any, change: null as null | ((s: string) => void) }));
+const ui = vi.hoisted(() => ({ push: vi.fn(), phone: null as any, change: null as null | ((s: string) => void), said: [] as string[] }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "Pressable", "ActivityIndicator", "ScrollView", "RefreshControl"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { currentState: "active", addEventListener: (_: string, fn: any) => { ui.change = fn; return { remove: () => {} }; } },
+  AccessibilityInfo: { announceForAccessibility: (line: string) => { ui.said.push(line); } },
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
 vi.mock("expo-router", async () => {
@@ -30,12 +32,15 @@ import { setLocale, t } from "./i18n";
 import { classifyPath } from "./offlineRouting";
 import { settleOutcome } from "./orderedReviews";
 import { parseReviewView } from "./orderedReviewParse";
+import vector from "./ordered-review-v4.fixture.json";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
 
 const ID = "403e6e5c-9ad6-46e2-b643-6f244f89bb32";
 const UNTIL = new Date(Date.now() + 3_600_000).toISOString();
-const text = (s: string, o: object = {}) => ({ text: s, length: s.length, cut: false, redacted: false, sha256: "b".repeat(64), ...o });
+/** As the server makes it: of the value as canonical JSON. */
+const fingerprint = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const text = (s: string, o: object = {}) => ({ text: s, length: s.length, cut: false, redacted: false, sha256: fingerprint(s), ...o });
 const card = (o: object = {}) => ({
   runId: "run1", stepIndex: 1, position: 0, reviewerCount: 2, attempt: 1,
   step: { name: "Send the offer", agentRole: "writer", config: { tone: "short", note: "مرحبا (1)" } }, agent: { systemPrompt: "Write politely", tools: ["email"], model: "m1" },
@@ -65,7 +70,7 @@ beforeEach(async () => {
   list = { more: false, items: [{ runId: "run1", stepIndex: 1, position: 0, reviewerCount: 2, stepName: "Send the offer", pipelineName: "Sales", companyName: "Acme",
     runStatus: "WAITING_APPROVAL", expiresAt: UNTIL, myTurn: true, requester: false }] };
   confirm = vi.fn(async () => signature);
-  ui.phone = phone(); ui.push.mockReset(); ui.change = null;
+  ui.phone = phone(); ui.push.mockReset(); ui.change = null; ui.said = [];
   const recorded = (d: string) => { view = { ...view, myTurn: false, reviewers: [{ ...view.reviewers[0], decision: d, at: UNTIL }, view.reviewers[1]] }; };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
     const path = String(url).replace(/^.*\/api\/v1/, "");
@@ -89,15 +94,30 @@ const press = async (key: string) => { screen.press(t(`orderedReviews.${key}`));
 const shown = () => screen.texts().join("\n");
 const says = (key: string) => shown().includes(t(`orderedReviews.${key}`));
 
+const places: [string, (value: object) => object][] = [["input", value => ({ input: value })], ["memory", value => ({ memory: [{ key: "plan", ...value }] })],
+    ["parameters", value => ({ connectors: [{ ...card().connectors[0], parameters: value }] })]];
+
 describe("reading", () => {
   it("shows everything the signature covers, cut and hidden values named as such", async () => {
-    view = { ...view, input: text("Hello", { length: 9000, cut: true, redacted: true }) };
+    view = { ...view, input: text("Hello", { length: 9000, cut: true, sha256: "b".repeat(64) }), memory: [{ key: "plan", ...text("remember", { redacted: true, sha256: null }) }] };
     await open();
     for (const part of ["Send the offer", "writer", "Hello", "remember", "Write politely", "email", "crm · s1 · CRM / sales · Reads contacts", "P · m1", '"tone": "short"', '\u200e  "note": "مرحبا (1)"', "Ada", "Cy", "Bo", "b".repeat(64)])
       expect(shown()).toContain(part);
     expect(shown()).toContain(t("orderedReviews.cut", { shown: 5, total: 9000 }));
     expect(says("redacted")).toBe(true);
   });
+
+  const ways: [string, object][] = [["", {}], [" cut as well", { cut: true, length: 9000 }]];
+  it.each(places.flatMap(([place, put]) => ways.map(([also, how]) => [place, also, put, how] as const)))(
+    "a hidden %s%s is drawn without the fingerprint it names, and read as before", async (_place, _also, put, how) => {
+      view = { ...view, ...put(text("Pay [hidden]", { redacted: true, sha256: "b".repeat(64), ...how })) };
+      await open();
+      expect(shown()).toContain("Pay [hidden]");
+      expect(says("redacted")).toBe(true);
+      expect(shown()).not.toContain("b".repeat(64));
+      // The two open values keep theirs.
+      expect(shown().split(t("orderedReviews.fingerprint")).length - 1).toBe(2);
+    });
 
   it("draws signs nobody can see as marks", async () => {
     view = { ...view, input: text("pay‮evil​ now") };
@@ -247,6 +267,108 @@ describe("signing", () => {
     expect(says("signFailed")).toBe(true);
   });
 
+  const offer = (o: object) => { view = { ...view, ...o }; toSign = { ...toSign, ...o }; };
+  it.each(places)("asks for no yes when the %s on the screen is not what its fingerprint names; a no goes out", async (_part, put) => {
+    offer(put(text("Pay 10", { sha256: fingerprint("Pay 1000") })));
+    await open();
+    await press("approve");
+    expect(confirm).not.toHaveBeenCalled();
+    expect(says("signUnproven")).toBe(true);
+    await press("approve"); // Answered at once, without a request: said again all the same.
+    expect(ui.said).toEqual([1, 2].map(() => t("orderedReviews.signUnproven")));
+    await press("reject");
+    expect(posts.map(p => p.decision)).toEqual(["REJECTED"]);
+  });
+  it.each(places)("asks for no yes when a hidden %s names a fingerprint, even the one of what is on the screen; a no goes out", async (_part, put) => {
+    for (const how of [{ sha256: "b".repeat(64) }, {}, { cut: true, length: 9000 }]) {
+      offer(put(text("Pay [hidden]", { redacted: true, ...how })));
+      await open();
+      await press("approve");
+      expect(says("signUnproven")).toBe(true);
+      screen.unmount();
+    }
+    expect(confirm).not.toHaveBeenCalled();
+    expect(calls.every(call => call.endsWith("/view"))).toBe(true);
+    await open();
+    await press("reject");
+    expect(posts.map(p => p.decision)).toEqual(["REJECTED"]);
+  });
+  it.each([
+    ["an object, whatever the order of its keys", JSON.stringify({ to: "Bo", sum: 1.5, tags: ["b", { z: 1, a: null }] }, null, 2), { sum: 1.5, tags: ["b", { a: null, z: 1 }], to: "Bo" }],
+    ["nothing", "null", null], ["a number", "7", 7], ["words that look like a number", "7", "7"], ["words of every kind", "Grüße\n„Ayşe“ 🙂 مرحبا", "Grüße\n„Ayşe“ 🙂 مرحبا"], ["an empty text", "", ""],
+  ])("a yes is possible for %s", async (_what, shownText, value) => {
+    offer({ input: text(shownText, { sha256: fingerprint(value) }) });
+    await open(); await press("approve");
+    expect(posts).toHaveLength(1);
+  });
+  it.each([["cut", { cut: true, length: 9000 }], ["hidden in part", { redacted: true, sha256: null }], ["hidden and cut", { redacted: true, sha256: null, cut: true, length: 9000 }]])("a value that is %s says so on the screen and holds up no yes", async (_what, how) => {
+    offer({ input: text("Hello", { sha256: "b".repeat(64), ...how }) });
+    await open(); await press("approve");
+    expect(posts).toHaveLength(1);
+  });
+
+  /** The platform's own card with its text, offered to this phone's key. */
+  const signed = (actionHash = "v1:" + vector.actionHash, signedText: unknown = vector.card.signedText) => {
+    const { signedText: _text, ...rest } = vector.card, on = { runId: "run-1", actionHash };
+    view = { ...rest, ...extra, reviewers: [{ ...rest.reviewers[0], userId: "A" }] };
+    toSign = { ...rest, reviewers: view.reviewers, signedText, challenge: ID, expiresAt: UNTIL, sign: { APPROVED: fields("APPROVED", on), REJECTED: fields("REJECTED", on) } };
+    return open("run-1");
+  };
+  it("a yes for the platform's own card: the hash this phone computes from the text is the one it signs", async () => {
+    await signed();
+    for (const part of ["açık", "https://ai.example.invalid", "Notes / sales", "com.example.app"]) expect(shown()).toContain(part);
+    await press("approve");
+    expect(posts).toHaveLength(1);
+    expect(posts[0].envelope.payload.actionHash).toBe("v1:" + vector.actionHash);
+    expect(says("signed")).toBe(true);
+  });
+  it.each([
+    ["another hash", "v1:" + "a".repeat(64), undefined],
+    ["another text", undefined, { version: 4, text: vector.card.signedText.text.replace('"Acme"', '"Acne"') }],
+    ["a text in a form this app does not know", undefined, { ...vector.card.signedText, version: 5 }],
+  ])("asks for no yes with %s and says so; a no goes out", async (_what, hash, text) => {
+    await signed(hash, text);
+    await press("approve");
+    expect(confirm).not.toHaveBeenCalled();
+    expect(ui.said).toEqual([t("orderedReviews.signUnproven")]);
+    await press("reject");
+    expect(posts.map(p => p.decision)).toEqual(["REJECTED"]);
+  });
+  it.each([["does not know the text", undefined], ["has none for this review", null]])("signs as before when the server %s", async (_what, none) => {
+    await signed("v1:" + "a".repeat(64), null);
+    toSign.signedText = none;
+    await press("approve");
+    expect(posts).toHaveLength(1);
+  });
+  it("names tools of every shape, because the signature covers them", async () => {
+    view = { ...view, agent: { ...view.agent, tools: ["email", { name: "pay" }] } };
+    await open();
+    expect(shown()).toContain('{"name":"pay"}');
+    screen.unmount();
+    view = { ...view, agent: { ...view.agent, tools: { allow: "all" } } };
+    await open();
+    expect(shown()).toContain('{"allow":"all"}');
+  });
+
+  it("says each result aloud, a repeated one again, and once each", async () => {
+    const line = (key: string) => t(`orderedReviews.${key}`);
+    confirm.mockRejectedValueOnce(Error("Unavailable")).mockRejectedValueOnce(Error("Unavailable"));
+    await open();
+    expect(ui.said).toEqual([]);
+    await press("approve"); await press("approve");
+    expect(ui.said).toEqual([line("signFailed"), line("signFailed")]);
+    await press("approve");
+    expect(ui.said.slice(2)).toEqual([line("signed")]);
+    // Android would say it a second time.
+    const said = screen.all().find(n => n.type === "Text" && n.children.includes(line("signed")))!;
+    expect(said.props.accessibilityLiveRegion).toBeUndefined();
+    expect(said.props.accessibilityRole).toBeUndefined();
+    screen.unmount(); ui.said = [];
+    view = reply({ error: "Unavailable" }, 500);
+    await open();
+    expect(ui.said).toEqual([line("loadError")]);
+  });
+
   it("sends nothing when the person cancels the prompt or the key is replaced meanwhile", async () => {
     confirm.mockRejectedValueOnce(Error("Unavailable"));
     await open(); await press("approve");
@@ -328,6 +450,7 @@ describe("signing", () => {
     expect(settleOutcome("unknown", "APPROVED", before, now({ stepIndex: 2 }))).toBeNull();
     expect(settleOutcome("signed", "APPROVED", before, now({ attempt: 2 }))).toBeNull();
     expect(settleOutcome("failed", "APPROVED", before, now({ attempt: 2 }))).toBe("failed");
+    expect(settleOutcome("orderedReviews.signUnproven", "APPROVED", before, now({ attempt: 2 }))).toBe("orderedReviews.signUnproven");
     expect(settleOutcome("unknown", "APPROVED", before, now({ reviewers: [{ ...signed[0], userId: "Z" }, signed[1]] }))).toBe("unknown");
     expect(settleOutcome("failed", "APPROVED", before, now({}))).toBe("failed");
   });

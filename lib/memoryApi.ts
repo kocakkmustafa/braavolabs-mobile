@@ -1,6 +1,7 @@
 import { apiFetch, ApiError, type AuthSessionSnapshot } from "./api";
 import { memoryReview, type MemoryChoice, type MemoryCompany } from "./memoryConsent";
 import type { EditPort } from "./memoryEdit";
+import { MEMORY_ROLES, offersRoles, type RolePort } from "./memoryRoles";
 import type { SavedSource } from "./savedMemory";
 
 export const MEMORY_API = false;
@@ -36,7 +37,8 @@ export async function openMemoryApi({ companyId, session, lifetime }: Options) {
     requireValue(!scope.signal.aborted && current.token);
     return current.token;
   }
-  async function request(path: string, signal: AbortSignal, body?: object) {
+  /** `optional`: a server that does not know the path refuses nothing. */
+  async function request(path: string, signal: AbortSignal, body?: object, optional = false) {
     requireValue(!signal.aborted);
     const call = new AbortController();
     const stop = () => call.abort();
@@ -53,9 +55,10 @@ export async function openMemoryApi({ companyId, session, lifetime }: Options) {
       requireValue(!call.signal.aborted);
       return result;
     } catch (error) {
-      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) retire();
+      const status = error instanceof ApiError ? error.status : undefined;
+      if (status === 401 || status === 403 || (status === 404 && !optional)) retire();
       token();
-      throw new Error("Memory request failed");
+      throw Object.assign(new Error("Memory request failed"), { status });
     } finally {
       signal.removeEventListener("abort", stop);
       scope.signal.removeEventListener("abort", stop);
@@ -137,8 +140,22 @@ export async function openMemoryApi({ companyId, session, lifetime }: Options) {
       });
     },
   } : undefined;
+  const offered = MEMORY_ROLES && membership === "OWNER" && admin &&
+    await request("/memory/options" + query, scope.signal, undefined, true).then(raw => offersRoles(raw, companyId), () => false);
+  token();
+  const roles: RolePort | undefined = offered ? {
+    read(id, input, signal) {
+      check(input.companyId);
+      return request(path(id) + "/roles" + query, signal);
+    },
+    change(id, input, signal) {
+      check(input.companyId);
+      requireValue(input.version === "memory-roles.v1" && input.confirmed === true);
+      return request(path(id) + "/roles", signal, { version: input.version, companyId, confirmed: true, from: input.from, to: input.to });
+    },
+  } : undefined;
   const source: SavedSource = Object.freeze({
-    companyId, generation, userId, tenantId, membership, signal: scope.signal, edits,
+    companyId, generation, userId, tenantId, membership, signal: scope.signal, edits, roles,
     list(input, signal) {
       check(input.companyId);
       requireValue(input.status === "APPROVED");
@@ -195,7 +212,7 @@ export async function openMemoryApi({ companyId, session, lifetime }: Options) {
     requireValue(current === revision && review && review.read(session(), company));
     cancelPrevious = review.cancel;
     const { version, expiresAtMs, review: proof } = response;
-    return { review, async confirm(action: MemoryChoice) {
+    return { id: itemId, review, async confirm(action: MemoryChoice) {
       requireValue(review.read(session(), company) && (action === "APPROVE" || action === "REJECT"));
       review.cancel();
       const result = await request(path(itemId) + "/consent", scope.signal, {

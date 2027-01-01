@@ -214,6 +214,19 @@ describe("actual Chat and Settings closures keep their original session", () => 
     expect(app.useAppStore.getState()).toBe(before);
   });
 
+  it("Feedback opens a mail draft that names the app only, and keeps the address in sight without a mail app", async () => {
+    const screen = render("SettingsScreen");
+    const row = settingsRow(screen.rerender(), "settings.feedback")!;
+    expect(row.subtitle).toBe("settings.feedbackHint");
+    await row.onPress();
+    const [url] = screen.openURL.mock.calls[0]!;
+    expect(url).toMatch(/^mailto:support@yulalab\.com\?subject=[^&?#\s]+$/);
+    expect(decodeURIComponent(url.split("subject=")[1]!)).toMatch(/^Braavolabs [0-9.]* ?(ios|android|web): settings\.feedback$/);
+    screen.openURL.mockRejectedValueOnce(new Error("synthetic no mail handler"));
+    await settingsRow(screen.rerender(), "settings.feedback")!.onPress();
+    expect(screen.alert.mock.calls[0]!.slice(0, 2)).toEqual(["settings.feedback", "common.linkFailed\n\nsupport@yulalab.com"]);
+  });
+
   it("a missing mail handler keeps the shared address visible and leaves the session intact", async () => {
     const screen = render("SettingsScreen");
     const before = app.useAppStore.getState();

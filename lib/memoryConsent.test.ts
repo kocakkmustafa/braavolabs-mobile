@@ -81,6 +81,7 @@ vi.mock("expo-router", () => ({ useNavigation: () => ({
   isFocused: () => true, addListener: (_: string, fn: typeof ui.blur) => { ui.blur = fn; return () => {}; },
 }) }));
 vi.mock("../components/Button", () => ({ Button: "Button" }));
+vi.mock("../components/EntryRoles", () => ({ EntryRoles: "EntryRoles" }));
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
 vi.mock("./i18n", () => ({ useT: () => (key: string) => key }));
 vi.mock("./store", () => ({ getAuthSessionSnapshot: () => ui.owner, useAppStore: () => ui.owner.generation }));

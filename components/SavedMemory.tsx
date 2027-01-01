@@ -9,6 +9,7 @@ import { useLocale, useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import { member, savedReader, type SavedSource, type SavedView } from "../lib/savedMemory";
 import { Button } from "./Button";
+import { EntryRoles } from "./EntryRoles";
 
 // No default transport. List and detail are independent of candidate consent.
 export const SavedSourceContext = createContext<SavedSource | null>(null);
@@ -82,6 +83,7 @@ export function SavedMemory({ companyId }: { companyId: string }) {
         <Text style={secondary}>{new Date(view.entry.updatedAt).toLocaleString(locale)}</Text>
         <Text style={primary}>{view.entry.content}</Text>
         {view.editor && <MemoryEdit editor={view.editor} original={view.entry.content} />}
+        {source.roles && <EntryRoles key={`roles-${view.entry.id}`} source={source} port={source.roles} id={view.entry.id} />}
         <Button variant="ghost" onPress={list}>{t("common.back")}</Button>
       </>}
       <Button variant="ghost" onPress={reader.close}>{t("common.cancel")}</Button>

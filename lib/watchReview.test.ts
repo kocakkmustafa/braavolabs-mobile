@@ -61,6 +61,7 @@ vi.mock("./api", () => {
 vi.mock("./useDisclosureLink", () => ({ useDisclosureLink: () => ({ isCurrentVisit: () => true }) }));
 vi.mock("./useTheme", () => ({ useTheme: () => ({ colors: {} }) }));
 vi.mock("./i18n", () => ({ getLocale: () => "en", useT: () => (k: string) => k, t: (k: string) => k }));
+vi.mock("../components/ExternalAutomationPanel", () => ({ HeldControls: "HeldControls" }));
 vi.mock("../app/(tabs)/approvals", () => ({ ApprovalCard: "ApprovalCard" }));
 vi.mock("../components/ComputerClick", () => ({ ComputerClick: "ComputerClick" }));
 vi.mock("../components/ComputerReview", () => ({ ComputerReview: "ComputerReview" }));
@@ -356,6 +357,21 @@ describe("a decision on the Watch", () => {
     expect(watch.status).toBe("NOT_SENT");
     expect(screen().texts).toContain("approvals.waiting." + word);
     expect(screen().texts).not.toContain(executionCopy("unknown"));
+  });
+
+  it("names the setting that holds back a yes: not sent, still open", async () => {
+    ui.fetch.mockImplementation(async (path: string, options: never) => {
+      if (!path.endsWith("/decisions")) return server.fetch(path, options);
+      const { OfflineBlockedError } = await import("./api") as unknown as { OfflineBlockedError: new () => Error };
+      throw new OfflineBlockedError();
+    });
+    server.approvals = true;
+    await connect();
+    watch.tap("APPROVED");
+    await settle();
+    expect(watch.status).toBe("NOT_SENT");
+    expect(screen().texts).toContain("chat.errOfflineBlocked");
+    expect(server.committed).toBeNull();
   });
 
   it.each(["grants", "decisions"])("says on the Watch that the request was already decided: %s", async route => {

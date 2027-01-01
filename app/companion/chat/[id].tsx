@@ -91,7 +91,7 @@ const SEND_BEFORE_STOP_MS = 10_000;
 const COUNTER_FROM = MAX_CHAT_MESSAGE_CHARS - 500;
 
 // The relay does not echo user turns back, so what the phone sent is kept
-// on the device per session (lib/relayChatStorage.ts: last 200, AsyncStorage,
+// on the device per session (lib/relayChatStorage.ts: last 200, sealed,
 // cleared when the session ends and on sign-out).
 
 function IconSend({ color }: { color: string }) {

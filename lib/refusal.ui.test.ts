@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The real run screen and list of risks with the real api client, store and texts. The server is synthetic: one that sends
 // `errorReason` and `noteReason`, an older one that sends neither, a later one with a code this app does not know. Not a
 // device test: it proves nothing about how the words look.
+vi.mock("expo-video", () => ({ useVideoPlayer: () => ({}), VideoView: "VideoView" }));
+vi.mock("expo-file-system", () => ({ Directory: class {}, File: class {}, Paths: {} }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "KeyboardAvoidingView", "Modal", "ActivityIndicator", "RefreshControl"].map(n => [n, n])),
   Animated: { Value: class { interpolate() { return this; } }, timing: () => ({ start: () => {} }), parallel: () => ({ start: () => {} }) },

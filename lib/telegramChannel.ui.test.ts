@@ -584,6 +584,17 @@ describe("a job that waits until the person answers", () => {
     expect(screen.texts()).toContain(c("declined"));
     expect(screen.texts()).not.toContain(MESSAGE);
   });
+  it("blocked AI requests: the question opens without its plan, and a no ends it", async () => {
+    useAppStore.setState({ offlineMode: true });
+    await signIn();
+    await press("review");
+    expect(screen.texts()).toContain(t("chat.errOfflineBlocked"));
+    expect(screen.button(c("confirm"))).toBeUndefined();
+    expect(sent("/jobs/plan")).toEqual([]);
+    await no();
+    expect(bodies("/decline")).toEqual([{ updateId: "71" }]);
+    expect(screen.texts()).toContain(c("declined"));
+  });
   it("a plan that cannot be read says so and can be read again", async () => {
     const good = plan;
     plan = { intent: "job" } as never;

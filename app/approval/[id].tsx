@@ -4,7 +4,7 @@ import { Redirect, useNavigation, useFocusEffect, useLocalSearchParams, useRoute
 import { readPairedChange } from "../../lib/pairedReview";
 import { readExecutionResult, type BoundEffect, type ExecutionResult, type SignedDecision } from "../../lib/executionResult";
 import { executionCopy } from "../../lib/executionResultCopy";
-import { lookUpDecision, NOT_SENT, NOT_TAKEN, settledByEarlier, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
+import { lookUpDecision, NOT_ALLOWED, NOT_SENT, NOT_TAKEN, settledByEarlier, submitDecision, visitDecision, type DecisionView } from "../../lib/approvalDecisionFlow";
 import { connectWatch, forgetWatch, offerToWatch, watchDecide, watchLink, watchOffer, watchReviews, type WatchBridge } from "../../lib/watchLink";
 import { watchCopy } from "../../lib/watchCopy";
 import { sitePermissionCopy, type SitePermission } from "../../lib/sitePermission";
@@ -12,7 +12,8 @@ import { phoneControlCopy, type PhoneControl } from "../../lib/phoneControl";
 import { ApprovalCard } from "../(tabs)/approvals";
 import { externalControlView } from "../../lib/externalAutomation";
 import { externalCopy } from "../../lib/externalAutomationCopy";
-import { decisionKey, readDecision, useDecision } from "../../lib/externalDecisionState";
+import { decisionKey, readDecision, useDecision, useHeldControls } from "../../lib/externalDecisionState";
+import { HeldControls } from "../../components/ExternalAutomationPanel";
 import { BackHeader } from "../../components/BackHeader";
 import { Button } from "../../components/Button";
 import { SaidLine } from "../../components/SaidLine";
@@ -365,7 +366,7 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
         pin = { tap, binding: "", rejected: true, signUntil };
       }
       // The last tap sent nothing, and the review does not open again: that is what the person has to know.
-      const unsent = budgetNote === NOT_SENT || budgetNote === NOT_TAKEN ? budgetNote : null;
+      const unsent = budgetNote === NOT_SENT || budgetNote === NOT_TAKEN || budgetNote === NOT_ALLOWED ? budgetNote : null;
       clear();
       if (unsent) setBudget(unsent);
       setSignEnded(!!signUntil);
@@ -387,6 +388,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
   // MOB-14: a control decided on this screen says what became of it, or that it is on its way, once its card is gone.
   const decision = useDecision(decisionKey(owner.generation, id));
   const control = result === "missing" ? decision : null;
+  // With an unknown result the card can still look.
+  const held = useHeldControls(owner.generation, []).filter(h => h.view.approvalId === id);
   const settledControl = control?.k === "done" ? (control.r === "refused" ? null : control.r) : control?.k === "sending" || control?.k === "checking" ? "sending" : null;
 
   // What a yes does: on the page above the buttons, and read out with Approve.
@@ -408,6 +411,8 @@ function Target({ id, owner, tap, phone }: { phone: PhoneSession; id: string; ta
           <ExactText dir="ltr" text={change} style={{ color: colors.textSecondary }} />
         </> : change !== null ? (
           <ExactText dir="ltr" text={change} />
+        ) : result === "missing" && held.length > 0 ? (
+          <HeldControls controls={held} onSettled={() => { if (isCurrentVisit()) setRetry(n => n + 1); }} />
         ) : (result === "missing" || result === "error") && !settledControl ? (
           <SaidLine>{result === "error" ? t("common.error") : signEnded ? externalCopy("signAgain") : t(budget ?? "common.linkFailed")}</SaidLine>
         ) : typeof result === "string" ? (
