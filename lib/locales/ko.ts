@@ -883,6 +883,7 @@ const messages: Record<string, string> = {
   "runDetail.noSteps": "아직 단계가 없습니다",
   "runDetail.stepLabel": "{n}단계",
   "runDetail.askUserTitle": "에이전트에 사용자 입력이 필요합니다",
+  "runDetail.answerLabel": "답변",
   "runDetail.answerPlaceholder": "답변을 입력하세요…",
   "runDetail.sendAnswer": "답변 보내기",
   "runDetail.steerPlaceholder": "다음 차례에 지시하기…",

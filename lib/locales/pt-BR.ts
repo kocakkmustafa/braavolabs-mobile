@@ -883,6 +883,7 @@ const ptBR: Record<string, string> = {
   "runDetail.noSteps": "Nenhuma etapa ainda",
   "runDetail.stepLabel": "etapa {n}",
   "runDetail.askUserTitle": "O agente precisa da sua resposta",
+  "runDetail.answerLabel": "Sua resposta",
   "runDetail.answerPlaceholder": "Digite sua resposta…",
   "runDetail.sendAnswer": "Enviar resposta",
   "runDetail.steerPlaceholder": "Oriente o próximo turno…",

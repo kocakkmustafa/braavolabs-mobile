@@ -883,6 +883,7 @@ const messages: Record<string, string> = {
   "runDetail.noSteps": "Belum ada langkah",
   "runDetail.stepLabel": "langkah {n}",
   "runDetail.askUserTitle": "Agen memerlukan masukan Anda",
+  "runDetail.answerLabel": "Jawaban Anda",
   "runDetail.answerPlaceholder": "Ketik jawaban Anda…",
   "runDetail.sendAnswer": "Kirim jawaban",
   "runDetail.steerPlaceholder": "Arahkan giliran berikutnya…",

@@ -883,6 +883,7 @@ const messages: Record<string, string> = {
   "runDetail.noSteps": "暂无步骤",
   "runDetail.stepLabel": "步骤 {n}",
   "runDetail.askUserTitle": "代理需要您的输入",
+  "runDetail.answerLabel": "您的回答",
   "runDetail.answerPlaceholder": "输入您的回答…",
   "runDetail.sendAnswer": "发送回答",
   "runDetail.steerPlaceholder": "引导下一轮…",

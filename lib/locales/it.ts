@@ -883,6 +883,7 @@ const messages: Record<string, string> = {
   "runDetail.noSteps": "Nessun passaggio per ora",
   "runDetail.stepLabel": "passaggio {n}",
   "runDetail.askUserTitle": "L’agente ha bisogno del tuo contributo",
+  "runDetail.answerLabel": "La tua risposta",
   "runDetail.answerPlaceholder": "Scrivi la tua risposta…",
   "runDetail.sendAnswer": "Invia risposta",
   "runDetail.steerPlaceholder": "Guida il prossimo turno…",
