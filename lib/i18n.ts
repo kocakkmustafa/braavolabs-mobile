@@ -1403,7 +1403,7 @@ const EN: Dict = {
   "orderedReviews.signed": "Your signature was recorded.",
   "orderedReviews.signFailed": "Nothing was recorded. Load the review again.",
   "orderedReviews.signUnknown": "The answer did not arrive. Check above whether your signature was recorded.",
-  "orderedReviews.signUnproven": "This phone could not confirm that what would be signed is what is shown here. Nothing was signed. Load the review again. If this stays, update the app.",
+  "orderedReviews.signUnproven": "This phone couldn't confirm that what you'd sign matches what's shown, so nothing was signed. Reload the review. If it happens again, update the app.",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "Receipts and recorded cost",
   "receipt.coverage.covered": "Covered · nothing outside the receipts on this run",
@@ -2788,7 +2788,7 @@ const TR: Dict = {
   "orderedReviews.signed": "İmzanız kaydedildi.",
   "orderedReviews.signFailed": "Hiçbir şey kaydedilmedi. İncelemeyi yeniden yükleyin.",
   "orderedReviews.signUnknown": "Yanıt gelmedi. İmzanızın kaydedilip kaydedilmediğine yukarıdan bakın.",
-  "orderedReviews.signUnproven": "Bu telefon, imzalanacak içeriğin burada görünenle aynı olduğunu doğrulayamadı. Hiçbir şey imzalanmadı. İncelemeyi yeniden yükleyin. Sorun sürerse uygulamayı güncelleyin.",
+  "orderedReviews.signUnproven": "Bu telefon, imzalanacak içeriğin ekrandakiyle aynı olduğunu doğrulayamadı; hiçbir şey imzalanmadı. İncelemeyi yeniden yükleyin. Sorun sürerse uygulamayı güncelleyin.",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "Makbuzlar ve kaydedilen maliyet",
   "receipt.coverage.covered": "Kapsanıyor · bu çalıştırmada makbuz dışı bir şey yok",
