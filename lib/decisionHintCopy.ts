@@ -6,7 +6,7 @@ type Copy = Record<DecisionHintKey, string>;
 
 const COPY: Record<Locale, Copy> = {
   en: { signedNo: "Your no is recorded. It starts nothing.", siteNo: "The site is not read. The run is not cancelled." },
-  tr: { signedNo: "Hayır cevabın kaydedilir. Hiçbir şey başlatmaz.", siteNo: "Site okunmaz. Koşu iptal edilmez." },
+  tr: { signedNo: "Hayır cevabınız kaydedilir. Hiçbir şey başlatmaz.", siteNo: "Site okunmaz. Koşu iptal edilmez." },
   "es-419": { signedNo: "Se registra tu negativa. No inicia nada.", siteNo: "El sitio no se lee. La ejecución no se cancela." },
   de: { signedNo: "Dein Nein wird festgehalten. Es startet nichts.", siteNo: "Die Website wird nicht gelesen. Der Lauf wird nicht abgebrochen." },
   fr: { signedNo: "Votre refus est enregistré. Il ne lance rien.", siteNo: "Le site n’est pas lu. L’exécution n’est pas annulée." },
