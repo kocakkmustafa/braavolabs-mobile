@@ -1339,6 +1339,7 @@ const ptBR: Record<string, string> = {
   "orderedReviews.signed": "Sua assinatura foi registrada.",
   "orderedReviews.signFailed": "Nada foi registrado. Carregue a revisão novamente.",
   "orderedReviews.signUnknown": "A resposta não chegou. Verifique acima se sua assinatura foi registrada.",
+  "orderedReviews.signUnproven": "Este telefone não conseguiu confirmar se o conteúdo a assinar é o que aparece aqui. Nada foi assinado. Carregue a revisão novamente. Se continuar assim, atualize o aplicativo.",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "Comprovantes e custo registrado",
   "receipt.coverage.covered": "Coberto · nada fora dos comprovantes nesta execução",

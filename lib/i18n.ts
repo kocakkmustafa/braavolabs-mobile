@@ -1402,6 +1402,7 @@ const EN: Dict = {
   "orderedReviews.signed": "Your signature was recorded.",
   "orderedReviews.signFailed": "Nothing was recorded. Load the review again.",
   "orderedReviews.signUnknown": "The answer did not arrive. Check above whether your signature was recorded.",
+  "orderedReviews.signUnproven": "This phone couldn't confirm that what you'd sign matches what's shown, so nothing was signed. Reload the review. If it happens again, update the app.",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "Receipts and recorded cost",
   "receipt.coverage.covered": "Covered · nothing outside the receipts on this run",
@@ -2785,6 +2786,7 @@ const TR: Dict = {
   "orderedReviews.signed": "İmzanız kaydedildi.",
   "orderedReviews.signFailed": "Hiçbir şey kaydedilmedi. İncelemeyi yeniden yükleyin.",
   "orderedReviews.signUnknown": "Yanıt gelmedi. İmzanızın kaydedilip kaydedilmediğine yukarıdan bakın.",
+  "orderedReviews.signUnproven": "Bu telefon, imzalanacak içeriğin ekrandakiyle aynı olduğunu doğrulayamadı; hiçbir şey imzalanmadı. İncelemeyi yeniden yükleyin. Sorun sürerse uygulamayı güncelleyin.",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "Makbuzlar ve kaydedilen maliyet",
   "receipt.coverage.covered": "Kapsanıyor · bu çalıştırmada makbuz dışı bir şey yok",
@@ -4168,6 +4170,7 @@ const ES: Dict = {
   "orderedReviews.signed": "Su firma quedó registrada.",
   "orderedReviews.signFailed": "No se registró nada. Vuelva a cargar la revisión.",
   "orderedReviews.signUnknown": "La respuesta no llegó. Compruebe arriba si su firma quedó registrada.",
+  "orderedReviews.signUnproven": "Este teléfono no pudo confirmar que lo que se firmaría es lo que se muestra aquí. No se firmó nada. Vuelva a cargar la revisión. Si sigue igual, actualice la aplicación.",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "Comprobantes y costo registrado",
   "receipt.coverage.covered": "Cubierto · nada fuera de los comprobantes en esta ejecución",
@@ -5551,6 +5554,7 @@ const DE: Dict = {
   "orderedReviews.signed": "Ihre Unterschrift wurde erfasst.",
   "orderedReviews.signFailed": "Es wurde nichts erfasst. Laden Sie die Prüfung erneut.",
   "orderedReviews.signUnknown": "Die Antwort ist nicht angekommen. Prüfen Sie oben, ob Ihre Unterschrift erfasst wurde.",
+  "orderedReviews.signUnproven": "Dieses Telefon konnte nicht bestätigen, dass genau das unterschrieben würde, was hier steht. Es wurde nichts unterschrieben. Laden Sie die Prüfung erneut. Bleibt es dabei, aktualisieren Sie die App.",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "Belege und erfasste Kosten",
   "receipt.coverage.covered": "Abgedeckt · in diesem Lauf nichts außerhalb der Belege",
@@ -6934,6 +6938,7 @@ const FR: Dict = {
   "orderedReviews.signed": "Votre signature a été enregistrée.",
   "orderedReviews.signFailed": "Rien n’a été enregistré. Rechargez la revue.",
   "orderedReviews.signUnknown": "La réponse n’est pas arrivée. Vérifiez ci-dessus si votre signature a été enregistrée.",
+  "orderedReviews.signUnproven": "Ce téléphone n’a pas pu confirmer que ce qui serait signé est bien ce qui est affiché ici. Rien n’a été signé. Rechargez la revue. Si cela persiste, mettez l’application à jour.",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "Reçus et coût enregistré",
   "receipt.coverage.covered": "Couvert · rien en dehors des reçus sur cette exécution",
@@ -8317,6 +8322,7 @@ const AR: Dict = {
   "orderedReviews.signed": "تم تسجيل توقيعك.",
   "orderedReviews.signFailed": "لم يُسجَّل شيء. أعد تحميل المراجعة.",
   "orderedReviews.signUnknown": "لم تصل الإجابة. تحقق أعلاه مما إذا كان توقيعك قد سُجّل.",
+  "orderedReviews.signUnproven": "تعذّر على هذا الهاتف التأكد من أن ما سيُوقَّع هو المعروض هنا. لم يُوقَّع شيء. أعد تحميل المراجعة. إذا استمر ذلك، فحدّث التطبيق.",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "الإيصالات والتكلفة المسجلة",
   "receipt.coverage.covered": "مغطّى · لا شيء خارج الإيصالات في هذا التشغيل",
