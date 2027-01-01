@@ -7,6 +7,7 @@ appId: com.braavolabs.mobile
     clearKeychain: true
     permissions: { all: unset }
 - runFlow: sign-in.yaml
+- runFlow: wait-for-dictate.yaml
 - tapOn: "Dictate"
 - extendedWaitUntil:
     visible: "Don.t [Aa]llow"
