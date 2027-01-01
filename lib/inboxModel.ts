@@ -195,6 +195,8 @@ export interface Approval {
   shown?: string;
   /** OTO-02: a site question that waits (type SITE_PERMISSION). Read with `onlyNoOf` and phoneSite.ts. */
   siteQuestion?: { surface: string; mine: boolean };
+  /** Why a question comes a second time. Read with `askedAgainKey`. */
+  askedAgain?: unknown;
   /** Why the server closed the card itself. Read with `goneKey`. */
   gone?: string;
   /** Ours (approvalOpen.ts): why only a no is possible. Gone as soon as the list is read again. */
@@ -307,6 +309,13 @@ export function approvalAmount(a: Pick<Approval, "amountUsd">): number | null {
   if (a.amountUsd === null || a.amountUsd === undefined || a.amountUsd === "") return null;
   const n = Number(a.amountUsd);
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** A connector action with a price: the outside service does it and sends the bill, so the approved amount is no limit for it
+ * (web: `lib/approvalReading.ts`). An amount that cannot be read is no reason to leave the sentence out. */
+export function outsideBills(a: Pick<Approval, "metadata" | "amountUsd">): boolean {
+  const tool: unknown = a.metadata?.toolName;
+  return typeof tool === "string" && tool.startsWith("mcp_") && Number(a.amountUsd ?? 0) !== 0;
 }
 
 /** Bekleyen onayların toplam tutarı (yalnız geçerli tutarlar). */

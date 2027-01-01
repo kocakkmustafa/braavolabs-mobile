@@ -30,7 +30,7 @@ import { currency, smallCurrency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { timeAgo } from "../../lib/timeAgo";
 import { formatDate, useT, errorMessage } from "../../lib/i18n";
-import { blockedKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
+import { askedAgainKey, blockedKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { LinearGradient } from "expo-linear-gradient";
 
 const WEB_DASHBOARD_URL = "https://app.braavolabs.com/dashboard";
@@ -61,7 +61,7 @@ import { phoneMatches } from "../../lib/approvalRecipient";
 import { useApprovalPhone } from "../../components/ApprovalPhone";
 import { Icon } from "../../components/Icon";
 import { initials } from "../../lib/format";
-import { approvalAmount, contentCut, escapeTexts, hiddenFields, normalizeApprovalDetails } from "../../lib/inboxModel";
+import { approvalAmount, contentCut, escapeTexts, hiddenFields, normalizeApprovalDetails, outsideBills } from "../../lib/inboxModel";
 import {
   approvalActionLabel,
   homeExpiryKey,
@@ -331,7 +331,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   const named = control && !outside ? controlTitle(approval, t)! : null;
   const lead = `${named} · `;
   // The app's own words are not drawn as a foreign text; the target in the same line still is.
-  const ours = outside || !asked ? [own(line)]
+  const ours = outside || !asked || approval.type === "SITE_PERMISSION" ? [own(line)]
     : named !== null && kind === "decide" && approval.details ? [own(named)]
     : named !== null && line.startsWith(lead) ? [own(lead), line.slice(lead.length)] : null;
   const heading = { fontFamily: "SpaceGrotesk_700Bold", fontSize: 14, fontWeight: "500", color: colors.textPrimary } as const;
@@ -348,6 +348,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   const readText = signed ? (onOpenSigned ? "approvals.signedOpen" : "approvals.signedElsewhere") : empty ? "approvals.outside.missing" : click ? "approvals.clickOnly" : "approvals.readAll";
   const openFull = signed ? onOpenSigned : onReadAll;
   const waiting = waitingLines(approval, (at) => formatDate(at, waitingDate), t);
+  const again = askedAgainKey(approval);
   const closed = useOnlyNo(approval);
   const { fontScale, width } = useWindowDimensions();
   const { below, labelSize } = buttonRow([t("approvals.approve"), t("dashboard.deny")], false, width, fontScale);
@@ -397,6 +398,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
       >
         {waiting?.join("\n") ?? timeAgo(approval.createdAt)}
       </Text>
+      {again ? <Text style={{ fontFamily: "Inter_500Medium", fontSize: 12.5, lineHeight: 18, color: colors.warning, marginTop: 6 }}>{t(again)}</Text> : null}
       {expiryKey ? (
         <Text style={{ fontFamily: "SpaceGrotesk_700Bold", fontSize: 12, color: expiryKey === "approvals.expired" ? colors.danger : colors.textSecondary, marginTop: 4 }}>
           {t(expiryKey)}
@@ -406,6 +408,9 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
       {decides && !outside && approval.details ? <ApprovalDetailsBlock approval={approval} /> : null}
       {/* MOB-08 (DECISION_QUEUE_V2): what approve and deny will do, before the choice. */}
       {DECISION_QUEUE_V2 && kind === "decide" && approval.status === "PENDING" ? <ConsequencesBlock approval={approval} /> : null}
+      {approval.status === "PENDING" && outsideBills(approval) ? (
+        <Text style={{ marginTop: 8, fontSize: 12, lineHeight: 17, color: colors.warning, fontFamily: "Inter_500Medium" }}>{t("approvals.outsideBill")}</Text>
+      ) : null}
       {/* amount */}
       {approvalAmount(approval) !== null ? (
         <Text

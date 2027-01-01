@@ -221,7 +221,9 @@ describe("the Approvals tab", () => {
     "does not say before a no that the work stops where it does not (%s)", async (type, key) => {
       const h = await mount({ type, description: "Pay" });
       h.card().props.onDecide("REJECTED");
-      expect(h.alerts.at(-1)[1]).toBe(`approvals.consequence.reject.${key}\n\nPay`);
+      // A site question is named by the app's own title, not by the server's words.
+      const named = type === "SITE_PERMISSION" ? "approvals.siteTitle" : "Pay";
+      expect(h.alerts.at(-1)[1]).toBe(`approvals.consequence.reject.${key}\n\n${named}`);
     });
 });
 

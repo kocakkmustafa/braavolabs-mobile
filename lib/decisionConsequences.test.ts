@@ -20,7 +20,7 @@ import { setLocale, t } from "./i18n";
 import { DECISION_QUEUE_V2 } from "./decisionQueueConfig";
 import { decisionConsequences } from "./decisionConsequences";
 import { decisionHint } from "./decisionSpeech";
-import { contentCut } from "./inboxModel";
+import { contentCut, outsideBills } from "./inboxModel";
 import { mediaIdOf } from "./keptMedia";
 
 // MOB-08: pre-decision consequences. Pure model first, then the real ApprovalCard / ConsequencesBlock
@@ -158,9 +158,9 @@ describe("ApprovalCard gate (real source)", () => {
       ...base, useState: (i: any) => [typeof i === "function" ? i() : i, () => {}], useRef: (i: any) => ({ current: i }), useEffect: () => {},
       Platform: { OS: "ios" }, AccessibilityInfo: {}, DECISION_QUEUE_V2: v2, NO_EXPIRY: { kind: "none" },
       approvalExpiry: () => ({ kind: "none" }), expiryAnnouncement: () => null, expiryLabel: () => null, expiryStage: () => "none",
-      waitingLines: () => null, waitingDate: {}, formatDate: () => "", goneKey: () => null, blockedKey: () => "", useOnlyNo: () => null,
+      askedAgainKey: () => null, waitingLines: () => null, waitingDate: {}, formatDate: () => "", goneKey: () => null, blockedKey: () => "", useOnlyNo: () => null,
       refreshExpiry: (e: unknown) => e, approvalActionLabel: () => "", answerCounter: () => null, ANSWER_MAX_CHARS: 4000,
-      approvalAmount: () => null, normalizeApprovalDetails: () => ({}), contentCut, mediaIdOf, isGuessed: () => false, isOutside, takenBack, controlTitle, decisionHint, own: String, asText: String, smallCurrency: String, timeAgo: () => "", radii: {},
+      approvalAmount: () => null, outsideBills, normalizeApprovalDetails: () => ({}), contentCut, mediaIdOf, isGuessed: () => false, isOutside, takenBack, controlTitle, decisionHint, own: String, asText: String, smallCurrency: String, timeAgo: () => "", radii: {},
       useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }), buttonRow,
       TextInput: "TextInput", Pressable: "Pressable", Button: "Button", Icon: "Icon", ApprovalDetailsBlock: "ApprovalDetailsBlock", ConsequencesBlock: "ConsequencesBlock",
     });

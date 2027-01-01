@@ -271,7 +271,9 @@ function CompanyPanelScreen() {
     } catch (e) {
       if (!isAuthSessionCurrent(owner)) return;
       // May have arrived, now or with its first sending. An answer of the computer is the truth, not the lost server answer.
-      const unconfirmed = replaced !== undefined || (e instanceof ApiError && (e.status === 0 || e.status >= 500));
+      // A full queue took nothing, so that sending is known not to have arrived.
+      const full = e instanceof ApiError && e.code === "RELAY_QUEUE_FULL";
+      const unconfirmed = replaced !== undefined || (!full && e instanceof ApiError && (e.status === 0 || e.status >= 500));
       updateSent(sessionId, (prev) => prev.map((x) => (x.id === entry.id && !x.receipt ? { ...x, failed: true, unconfirmed } : x)));
       if (mounted.current && e instanceof ApiError && [403, 404].includes(e.status)) {
         retire();
@@ -279,7 +281,7 @@ function CompanyPanelScreen() {
         setEvents([]);
       }
       if (!current()) return;
-      setNotice(unconfirmed
+      setNotice(unconfirmed && !full
         ? t("companion.commandUnknown") : errorMessage(e, t("relayPanel.actionFailed")));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
