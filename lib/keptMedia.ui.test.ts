@@ -104,7 +104,7 @@ const call = (toolName: string, mediaId: unknown, status = "COMPLETED") => ({ id
 const step = (...toolCalls: unknown[]) => ({ id: "step-1", stepIndex: 0, name: "Make the post", status: "COMPLETED", toolCalls });
 
 /** The routes of the real server (media-assets.ts): what is kept, what is still being made, what will not come. */
-let kept: Record<string, { type: string; fails?: [number, string] }>;
+let kept: Record<string, { type: string; fails?: [number, string]; details?: unknown }>;
 let run: any, drafts: any[], asked: string[], down: boolean;
 const fetcher = vi.fn(async (url: string) => {
   const path = String(url).replace(/^.*\/api\/v1/, "");
@@ -115,7 +115,7 @@ const fetcher = vi.fn(async (url: string) => {
     if (native.held?.id === media) await native.held.wait;
     const file = kept[media];
     if (!file) return json({ error: "Not found" }, 404);
-    if (file.fails) return json({ error: "no", code: file.fails[1] }, file.fails[0]);
+    if (file.fails) return json({ error: "no", code: file.fails[1], details: file.details }, file.fails[0]);
     return { ok: true, status: 200, headers: new Headers({ "Content-Type": file.type }), arrayBuffer: async () => new TextEncoder().encode(media).buffer, json: async () => { throw new Error("not JSON"); } };
   }
   if (path.startsWith("/runs/run-1")) return json(run);
@@ -377,11 +377,31 @@ describe("the parts", () => {
     expect(filesNow()).toEqual([]);
     expect(() => cleanKeptMedia()).not.toThrow();
   });
+  it.each([
+    [{ reason: "TOO_LARGE" }, "keptMedia.tooLarge"],
+    [{ reason: "SOMETHING_ELSE" }, "keptMedia.failed"],
+    [{ reason: { text: "TOO_LARGE" } }, "keptMedia.failed"],
+    [null, "keptMedia.failed"],
+  ])("a video that will not come, with details %j, says so", async (details, words) => {
+    kept.vid1 = { type: TYPES.vid!, fails: [410, "MEDIA_FAILED"], details };
+    await openRun();
+    await press(WATCH);
+    expect(screen.texts()).toContain(t(words));
+    expect(screen.texts()).not.toContain("Look again");
+    expect(videos()).toEqual([]);
+  });
+  it("the reason counts only beside the answer that the file will not come", async () => {
+    kept.vid1 = { type: TYPES.vid!, fails: [409, "MEDIA_NOT_READY"], details: { reason: "TOO_LARGE" } };
+    await openRun();
+    await press(WATCH);
+    expect(screen.texts()).toContain(t("keptMedia.making"));
+    expect(screen.texts()).not.toContain(t("keptMedia.tooLarge"));
+  });
   it("has its words in every language", () => {
     const before = getLocale();
     for (const locale of SUPPORTED_LOCALES) {
       setLocale(locale, { persist: false });
-      for (const key of ["title", "note", "picture", "sound", "video", "attached", "until", "listen", "watch", "look", "again", "loading", "making", "failed", "gone", "error"]) {
+      for (const key of ["title", "note", "picture", "sound", "video", "attached", "until", "listen", "watch", "look", "again", "loading", "making", "failed", "tooLarge", "gone", "error"]) {
         expect(t(`keptMedia.${key}`), `${locale} ${key}`).not.toBe(`keptMedia.${key}`);
       }
       expect(t("keptMedia.until", { date: "D" })).toContain("D");

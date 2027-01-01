@@ -192,6 +192,8 @@ export class ApiError extends Error {
   serverError?: boolean;
   /** The server has written this answer down under the id of the press (lib/paidOnce.ts). */
   replayed?: boolean;
+  /** `details.reason` of the answer, unread: why a kept file will not come, see lib/keptMedia.ts. */
+  mediaReason?: unknown;
   /** Why the server refused, unread: see lib/refusal.ts. */
   errorReason?: unknown;
   /** The answer of an earlier model when a Stop ended the question after it, unread: see lib/chat.ts. */
@@ -489,6 +491,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
         const error = new ApiError(res.status, body.error ?? `API error: ${res.status}`, typeof body.code === "string" ? body.code : undefined);
         error.serverError = !!body.error;
         if (body.errorReason !== undefined) error.errorReason = body.errorReason;
+        if (body.details?.reason !== undefined) error.mediaReason = body.details.reason;
         if (body.stoppedAnswer !== undefined) error.stoppedAnswer = body.stoppedAnswer;
         error.replayed = (res.headers?.get?.("Idempotency-Replayed") ?? null) !== null;
         throw error;
