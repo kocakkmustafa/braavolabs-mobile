@@ -137,6 +137,7 @@ describe("new handoff-based localization qualification", () => {
 
 type Element = { type: unknown; props?: Record<string, unknown>; children: unknown[] };
 const followCrashConsent = vi.fn();
+const cleanKeptMedia = vi.fn();
 
 function rootHarness(localeReady: Promise<void>, os = "web") {
   const ensureIapReady = vi.fn().mockResolvedValue("READY");
@@ -176,6 +177,7 @@ function rootHarness(localeReady: Promise<void>, os = "web") {
     "expo-splash-screen": { preventAutoHideAsync: vi.fn().mockResolvedValue(undefined), hideAsync: hide },
     "expo-font": { useFonts: () => [true, null] },
     "../lib/personalExport": { cleanInterruptedExports: vi.fn() },
+    "../lib/keptMediaFile": { cleanKeptMedia },
     "../lib/phoneTimeZone": { createTimeZoneSync: () => async () => {} },
     "../lib/i18n": { initI18n: () => localeReady, t: (key: string) => key },
     "../lib/useReducedMotion": { useReducedMotion: () => true },
@@ -216,6 +218,8 @@ describe("actual root source waits for locale hydration", () => {
     followCrashConsent.mockClear();
     rootHarness(Promise.resolve());
     expect(followCrashConsent).toHaveBeenCalledTimes(1);
+    // Files a force quit left behind are removed when the app starts.
+    expect(cleanKeptMedia).toHaveBeenCalled();
   });
 
   it("starts silent revalidation on authenticated iOS hydration and new sessions, never on bearer rotation", async () => {

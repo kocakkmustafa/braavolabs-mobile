@@ -53,6 +53,7 @@ import { BackHeader } from "../../components/BackHeader";
 import { ReportOutputRow } from "../../components/ReportOutput";
 import { SavePlaybookSection } from "../../components/SavePlaybookSection";
 import { RunMemoryAsk, RunMemoryHint } from "../../components/RunMemoryAsk";
+import KeptMedia from "../../components/KeptMedia";
 import { MEMORY_ASK } from "../../lib/memoryAsk";
 import { ExactText } from "../../components/ExactText";
 import { GlassCard } from "../../components/GlassCard";
@@ -1327,6 +1328,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
 
             {/* SOH-06: nothing may stand under it. */}
             {MEMORY_ASK && token && run.id === id ? <RunMemoryAsk run={run} onPlace={setMemoryAskAt} /> : null}
+            {token && run.id === id ? <KeptMedia run={run} /> : null}
           </>
         )}
       </ScrollView>

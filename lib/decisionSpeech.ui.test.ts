@@ -9,6 +9,8 @@ const ui = vi.hoisted(() => ({
   signed: "p16_e189dfc2-da00-4475-ba9f-34776bcc77e4", os: "ios", said: [] as string[], tap: null as string | null,
   phone: null as unknown, review: null as unknown, alert: vi.fn(), verify: vi.fn(),
 }));
+vi.mock("expo-video", () => ({ useVideoPlayer: () => ({}), VideoView: "VideoView" }));
+vi.mock("expo-file-system", () => ({ Directory: class {}, File: class {}, Paths: {} }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image"].map(n => [n, n])),
   Platform: { get OS() { return ui.os; }, Version: 34, select: (o: any) => o[ui.os] }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },

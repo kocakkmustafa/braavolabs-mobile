@@ -5,6 +5,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 // OTO-02: an outside program asks for an approval. The real Approvals and home screens, cards, translations, store, api
 // client and decision path; the network and the native modules are synthetic. Not a device test.
 const ui = vi.hoisted(() => ({ appState: new Set<(state: string) => void>(), replace: vi.fn(), push: vi.fn(), alert: vi.fn(), verify: vi.fn() }));
+vi.mock("expo-video", () => ({ useVideoPlayer: () => ({}), VideoView: "VideoView" }));
+vi.mock("expo-file-system", () => ({ Directory: class {}, File: class {}, Paths: {} }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },

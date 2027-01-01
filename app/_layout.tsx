@@ -18,6 +18,7 @@ import { followCrashConsent } from "../lib/crashReports";
 import { ensureIapReady } from "../lib/iap";
 import { silentRestoreAtStartup, takeUpPurchase, takeUpPurchaseAtStartup } from "../lib/silentRestore";
 import { cleanInterruptedExports } from "../lib/personalExport";
+import { cleanKeptMedia } from "../lib/keptMediaFile";
 import { api } from "../lib/api";
 import { createTimeZoneSync } from "../lib/phoneTimeZone";
 import { getAuthSessionSnapshot, isAuthSessionCurrent, useAppStore } from "../lib/store";
@@ -36,6 +37,7 @@ import "../lib/installAlertQueue";
 SplashScreen.preventAutoHideAsync().catch(() => {});
 // Once at cold start, before any route can start a share. Never on foreground.
 cleanInterruptedExports();
+cleanKeptMedia();
 
 // Fire-and-forget — noop unless EXPO_PUBLIC_SENTRY_DSN is set, in
 // which case @sentry/react-native is dynamically required + init'd.
