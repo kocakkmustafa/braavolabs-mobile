@@ -88,6 +88,9 @@ const SAYS: Row[] = [
   ["zh-Hans", "cost.liveNote", "计量"],
   ["zh-Hans", "proof:intro", "处理图片"],
   ["zh-Hans", "ext:pollError", "检查提供方时"],
+  ["ja", "inbox.bucket.stuck", "停滞中"],
+  ["ja", "inbox.emptyStuck", "停滞中"],
+  ["tr", "inbox.receipt.failed", "başarısız"],
   ["ja", "ext:LATE", "停滞"],
   ["ja", "ext:resume", "1件"],
   ["hi", "companion.kill", "समाप्त"],
@@ -126,7 +129,9 @@ const TERMS: Array<[Locale, string, RegExp, RegExp?]> = [
   ["ar", "restoring a purchase is استعادة", /استرد|استرجاع|مسترد/u, /^(plans|teamSeats)\./],
   ["zh-Hans", "an agent is a 智能体", /代理/u, /^(?!cost:reason\.proxy$)/],
   ["zh-Hans", "a model token is a token", /令牌/u, /^(cost\.|cost:|playbook\.|receipt\.)/],
-  ["fr", "the reader is addressed as vous", word("tu|ton|ta|tes|toi|vérifie ton|vérifie-la|vérifie le|vérifie l’agent|vérifie l'agent|réessaie|saisis"), /^(consent\.selfHosted|limitRaise\.|agentModel\.|askCompany\.|ext:)/],
+  ["fr", "the reader is addressed as vous", word("tu|toi|tes|ta|ton(?! de la marque)|t’\\p{L}+|t'\\p{L}+")],
+  // The tu imperative, where a clause starts or follows "puis" / "et": words that are also a noun or "it opens" stay out.
+  ["fr", "an instruction is in the vous form", /(?:^|[.;:!?…]\s+|(?<![\p{L}])(?:puis|et)\s+)(?:choisis|saisis|vérifie|réessaie|ajoute|appuie|reviens|recharge|attends|mets|regarde|colle|installe|essaie|sélectionne|envoie|relance|lis|garde|connecte|reconnecte)(?![\p{L}])/iu],
   ["id", "the reader is addressed as Anda", /(?<![\p{L}])(?:kamu|datamu|akunmu|sesimu|kodemu|komputermu|izinmu|penyediamu|peranmu|untukmu|keputusanmu|milikmu|pribadimu|aplikasimu|menanyakanmu|sandimu|batasmu|chat-mu|masukmu)(?![\p{L}])/iu],
 ];
 
