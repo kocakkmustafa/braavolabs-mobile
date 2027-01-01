@@ -16,7 +16,7 @@ vi.mock("./secureStorage", () => ({ secureStorage: {
 } }));
 import { isOutside, takenBack } from "./outsideAsk";
 import { setLocale, t } from "./i18n";
-import { blockedKey, goneKey, onlyNoOf, waitingDate, waitingLines } from "./approvalOpen";
+import { askedAgainKey, blockedKey, goneKey, onlyNoOf, waitingDate, waitingLines } from "./approvalOpen";
 import { approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS } from "./decisionQueue";
 import { asText } from "./exactText";
 import { controlTitle } from "./controlWords";
@@ -64,7 +64,7 @@ function mountCard(opts: { v2: boolean; os?: "ios" | "android" }) {
     Platform: { OS: opts.os ?? "ios" }, AccessibilityInfo: { announceForAccessibility: (s: string) => announced.push(s) },
     DECISION_QUEUE_V2: opts.v2, NO_EXPIRY: { kind: "none" },
     setInterval: (_fn: unknown, ms: number) => { intervals.push(ms); return intervals.length; }, clearInterval: (id: number) => { cleared.push(id); },
-    waitingLines, waitingDate, goneKey, blockedKey, useOnlyNo: onlyNoOf, formatDate: (at: string) => at.slice(0, 10),
+    askedAgainKey, waitingLines, waitingDate, goneKey, blockedKey, useOnlyNo: onlyNoOf, formatDate: (at: string) => at.slice(0, 10),
     approvalExpiry, expiryAnnouncement, expiryLabel, expiryStage, refreshExpiry, approvalActionLabel, answerCounter, ANSWER_MAX_CHARS, approvalAmount, outsideBills, normalizeApprovalDetails, contentCut, isGuessed, mediaIdOf, KeptMediaBox: "KeptMediaBox", isOutside, takenBack, asText, controlTitle, decisionHint, own: (text: string) => ({ own: text }),
     smallCurrency: (n: number) => `$${n}`, timeAgo: () => "5m ago", radii: {},
     useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }), buttonRow,

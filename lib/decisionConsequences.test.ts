@@ -158,7 +158,7 @@ describe("ApprovalCard gate (real source)", () => {
       ...base, useState: (i: any) => [typeof i === "function" ? i() : i, () => {}], useRef: (i: any) => ({ current: i }), useEffect: () => {},
       Platform: { OS: "ios" }, AccessibilityInfo: {}, DECISION_QUEUE_V2: v2, NO_EXPIRY: { kind: "none" },
       approvalExpiry: () => ({ kind: "none" }), expiryAnnouncement: () => null, expiryLabel: () => null, expiryStage: () => "none",
-      waitingLines: () => null, waitingDate: {}, formatDate: () => "", goneKey: () => null, blockedKey: () => "", useOnlyNo: () => null,
+      askedAgainKey: () => null, waitingLines: () => null, waitingDate: {}, formatDate: () => "", goneKey: () => null, blockedKey: () => "", useOnlyNo: () => null,
       refreshExpiry: (e: unknown) => e, approvalActionLabel: () => "", answerCounter: () => null, ANSWER_MAX_CHARS: 4000,
       approvalAmount: () => null, outsideBills, normalizeApprovalDetails: () => ({}), contentCut, mediaIdOf, isGuessed: () => false, isOutside, takenBack, controlTitle, decisionHint, own: String, asText: String, smallCurrency: String, timeAgo: () => "", radii: {},
       useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }), buttonRow,

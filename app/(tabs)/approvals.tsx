@@ -63,7 +63,7 @@ import { Icon } from "../../components/Icon";
 import { EmptyState } from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 import { formatDate, useT, errorMessage } from "../../lib/i18n";
-import { blockedKey, goneKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
+import { askedAgainKey, blockedKey, goneKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { externalControlView, type ExternalControlView } from "../../lib/externalAutomation";
 import { ExternalAutomationPanel, HeldControls } from "../../components/ExternalAutomationPanel";
 import { useHeldControls } from "../../lib/externalDecisionState";
@@ -856,6 +856,9 @@ function ApprovalCard({
         >
           {(showActions ? waitingLines(approval, (at) => formatDate(at, waitingDate), t) : null)?.join("\n") ?? timeAgo(approval.createdAt)}
         </Text>
+        {askedAgainKey(approval) ? (
+          <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.warning, fontFamily: "Inter_500Medium", marginTop: 6 }}>{t(askedAgainKey(approval)!)}</Text>
+        ) : null}
 
         {/* BRA-241 PR-2 (DECISION_QUEUE_V2): when it is rejected automatically, or that it already was. */}
         {showActions && expiryText ? (

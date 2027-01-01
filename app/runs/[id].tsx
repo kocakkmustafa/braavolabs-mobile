@@ -55,7 +55,7 @@ import { SavePlaybookSection } from "../../components/SavePlaybookSection";
 import { RunMemoryAsk, RunMemoryHint } from "../../components/RunMemoryAsk";
 import KeptMedia from "../../components/KeptMedia";
 import { MEMORY_ASK } from "../../lib/memoryAsk";
-import { ExactText } from "../../components/ExactText";
+import { ExactText, ExactLine, around } from "../../components/ExactText";
 import { GlassCard } from "../../components/GlassCard";
 import { Icon } from "../../components/Icon";
 import { Button } from "../../components/Button";
@@ -64,7 +64,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { EmptyState } from "../../components/EmptyState";
 import { BrandMascot } from "../../components/BrandMascot";
 import { runMotion } from "../../lib/brandMotion";
-import { isLiveRunStatus, isStoppableRunStatus, runStatusLabelKey } from "../../lib/runStatus";
+import { isLiveRunStatus, isStoppableRunStatus, milestoneWait, runStatusLabelKey } from "../../lib/runStatus";
 import { currency } from "../../lib/format";
 import { LTR_TEXT } from "../../lib/bidi";
 import { jobName } from "../../lib/outsideAsk";
@@ -675,6 +675,7 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
     setDraft(latestAnswer.current);
   });
   const motionState = runMotion(run?.status, run?.approvals?.some((approval) => approval.status === "PENDING" && !decisions.settled.has(approval.id)), Boolean(run?.error));
+  const waitsFor = run ? milestoneWait(run) : null;
   const motionLabel = motionState === "attention"
     ? t("companion.approvalTitle")
     : motionState === "error"
@@ -945,6 +946,10 @@ function RunDetailScreen({ id, scope, currentScope }: { id: string; scope: strin
             <Text style={{ fontFamily: "Inter_400Regular", fontSize: 13, color: colors.textMuted, lineHeight: 19 }}>
               {motionLabel}
             </Text>
+            {waitsFor ? waitsFor.name
+              ? <ExactLine parts={around(name => t("runDetail.waitsMilestone", { name }), [waitsFor.name])} style={{ fontFamily: "Inter_500Medium", fontSize: 13, lineHeight: 19, color: colors.textPrimary }} />
+              : <Text style={{ fontFamily: "Inter_500Medium", fontSize: 13, lineHeight: 19, color: colors.textPrimary }}>{t("runDetail.waitsMilestoneUnnamed")}</Text>
+              : null}
             {MEMORY_ASK ? <RunMemoryHint shown={memoryAskAt !== null} onPress={() => page.current?.scrollTo({ y: memoryAskAt ?? 0 })} /> : null}
           </View>
         </View>

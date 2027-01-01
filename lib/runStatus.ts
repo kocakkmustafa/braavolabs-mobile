@@ -42,3 +42,11 @@ export function isStoppableRunStatus(value: unknown): boolean {
 export function runStatusLabelKey(value: unknown): string {
   return isKnownRunStatus(value) ? `status.${value.toLowerCase()}` : "status.unknown";
 }
+
+/** The milestone a paused run waits for, from GET /runs/:id. `name` is empty when the server gave none.
+ * Null: the run is not paused, or it waits for something this version does not know. */
+export function milestoneWait(run: { status?: unknown; waitingFor?: unknown }): { name: string } | null {
+  const wait = run.waitingFor as { kind?: unknown; name?: unknown } | null | undefined;
+  if (run.status !== "PAUSED" || wait?.kind !== "milestone") return null;
+  return { name: typeof wait.name === "string" ? Array.from(wait.name).slice(0, 160).join("") : "" };
+}

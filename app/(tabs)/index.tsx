@@ -30,7 +30,7 @@ import { currency, smallCurrency } from "../../lib/format";
 import { useFocusPoll } from "../../lib/useFocusPoll";
 import { timeAgo } from "../../lib/timeAgo";
 import { formatDate, useT, errorMessage } from "../../lib/i18n";
-import { blockedKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
+import { askedAgainKey, blockedKey, waitingDate, waitingLines } from "../../lib/approvalOpen";
 import { LinearGradient } from "expo-linear-gradient";
 
 const WEB_DASHBOARD_URL = "https://app.braavolabs.com/dashboard";
@@ -348,6 +348,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
   const readText = signed ? (onOpenSigned ? "approvals.signedOpen" : "approvals.signedElsewhere") : empty ? "approvals.outside.missing" : click ? "approvals.clickOnly" : "approvals.readAll";
   const openFull = signed ? onOpenSigned : onReadAll;
   const waiting = waitingLines(approval, (at) => formatDate(at, waitingDate), t);
+  const again = askedAgainKey(approval);
   const closed = useOnlyNo(approval);
   const { fontScale, width } = useWindowDimensions();
   const { below, labelSize } = buttonRow([t("approvals.approve"), t("dashboard.deny")], false, width, fontScale);
@@ -397,6 +398,7 @@ function ApprovalCard({ approval, kind, onApprove, onDeny, onOpen, onReadAll, on
       >
         {waiting?.join("\n") ?? timeAgo(approval.createdAt)}
       </Text>
+      {again ? <Text style={{ fontFamily: "Inter_500Medium", fontSize: 12.5, lineHeight: 18, color: colors.warning, marginTop: 6 }}>{t(again)}</Text> : null}
       {expiryKey ? (
         <Text style={{ fontFamily: "SpaceGrotesk_700Bold", fontSize: 12, color: expiryKey === "approvals.expired" ? colors.danger : colors.textSecondary, marginTop: 4 }}>
           {t(expiryKey)}

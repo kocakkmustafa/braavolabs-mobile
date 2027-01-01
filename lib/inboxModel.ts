@@ -195,6 +195,8 @@ export interface Approval {
   shown?: string;
   /** OTO-02: a site question that waits (type SITE_PERMISSION). Read with `onlyNoOf` and phoneSite.ts. */
   siteQuestion?: { surface: string; mine: boolean };
+  /** Why a question comes a second time. Read with `askedAgainKey`. */
+  askedAgain?: unknown;
   /** Why the server closed the card itself. Read with `goneKey`. */
   gone?: string;
   /** Ours (approvalOpen.ts): why only a no is possible. Gone as soon as the list is read again. */
