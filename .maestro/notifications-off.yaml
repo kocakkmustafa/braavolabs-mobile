@@ -1,0 +1,12 @@
+# Android only: a fresh install has no notification permission, and the settings screen says so.
+appId: com.braavolabs.mobile
+---
+- launchApp:
+    clearState: true
+    permissions: { all: unset }
+- runFlow: sign-in.yaml
+- openLink: "braavolabs://settings/notifications"
+- extendedWaitUntil:
+    visible: "Push is off for Braavo.*"
+    timeout: 30000
+- takeScreenshot: ${SHOT}-notifications-off

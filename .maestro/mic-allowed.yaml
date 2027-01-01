@@ -1,0 +1,24 @@
+# The real system question, answered "yes". A hosted machine has no real microphone: this proves that the app takes the
+# permission and stays usable, not that speech becomes text.
+appId: com.braavolabs.mobile
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+    permissions: { all: unset }
+- runFlow: sign-in.yaml
+- tapOn: "Dictate"
+- extendedWaitUntil:
+    visible: "Don.t [Aa]llow"
+    timeout: 30000
+- tapOn: "Allow|OK|While using the app"
+- runFlow:
+    when:
+      visible: "Don.t [Aa]llow"
+    commands:
+      - tapOn: "Allow|OK|While using the app"
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: ${SHOT}-mic-allowed
+- assertNotVisible: "Microphone or speech recognition is off for Braavolabs.*"
+- assertNotVisible: "Don.t [Aa]llow"

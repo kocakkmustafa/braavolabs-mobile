@@ -1,0 +1,14 @@
+# Android only, after the permission was given from outside: the same screen no longer says push is off.
+appId: com.braavolabs.mobile
+---
+- stopApp
+- launchApp:
+    stopApp: true
+    permissions: { notifications: allow }
+- openLink: "braavolabs://settings/notifications"
+- extendedWaitUntil:
+    visible: "Pick which alerts reach you on this device."
+    timeout: 60000
+- waitForAnimationToEnd
+- assertNotVisible: "Push is off for Braavo.*"
+- takeScreenshot: ${SHOT}-notifications-on
