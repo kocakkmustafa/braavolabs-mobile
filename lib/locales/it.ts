@@ -1134,6 +1134,7 @@ const messages: Record<string, string> = {
   "approvals.waiting.other_device": "Si può consentire solo sul computer o sul telefono in cui è stato chiesto. Un no è sempre possibile.",
   "approvals.waiting.phone_password": "Per consentirlo su questo telefono, inserisci di nuovo la password e abbina il telefono al computer. Entrambe le cose sono in Impostazioni e durano cinque minuti. Poi torna qui. Un no è sempre possibile.",
   "approvals.waiting.site_not_now": "Ora non si può aprire. Il computer che ha chiesto deve essere acceso, con la domanda aperta. Resta in attesa.",
+  "approvals.siteTitle": "Autorizzazione per un sito web",
   "approvals.waiting.onlyNo": "Ora è possibile solo un no.",
   "approvals.waiting.reminder": "Promemoria giornaliero",
   "approvals.waiting.reminderDesc": "Una volta al giorno tra le 9:00 e le 18:00 della tua ora, senza suono, finché qualcosa attende la tua decisione.",
@@ -1186,6 +1187,7 @@ const messages: Record<string, string> = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "Inviato. Il computer non ha ancora risposto.",
   "companion.receipt.duplicate": "Già inviato in precedenza, non una seconda volta. Il computer non ha ancora risposto.",
+  "companion.queueFull": "Il computer non è connesso e ci sono già troppi messaggi in attesa. Questo non è stato inviato. Riprova quando sarà di nuovo connesso.",
   "companion.receipt.no_answer": "Nessuna risposta dal computer. Potrebbe essere offline, oppure la sua versione di braavo potrebbe essere troppo vecchia per rispondere. Controlla la sessione sul computer.",
   "companion.leftOpen": "Un messaggio al tuo computer non aveva ancora risposta quando l'app è stata chiusa. Controlla la sessione sul computer prima di inviarlo di nuovo.",
   "companion.receipt.written": "Consegnato al programma sul computer. L'esecuzione non è confermata.",

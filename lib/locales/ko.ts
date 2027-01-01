@@ -1134,6 +1134,7 @@ const messages: Record<string, string> = {
   "approvals.waiting.other_device": "질문이 표시된 컴퓨터나 휴대폰에서만 허용할 수 있습니다. 거부는 언제든지 할 수 있습니다.",
   "approvals.waiting.phone_password": "이 휴대폰에서 허용하려면 비밀번호를 다시 입력하고 휴대폰을 컴퓨터와 연결하세요. 둘 다 설정에 있으며 5분 동안 유효합니다. 그런 다음 여기로 돌아오세요. 거부는 언제든지 할 수 있습니다.",
   "approvals.waiting.site_not_now": "지금은 열 수 없습니다. 질문한 컴퓨터가 켜져 있고 질문이 열려 있어야 합니다. 질문은 계속 기다립니다.",
+  "approvals.siteTitle": "웹사이트 권한",
   "approvals.waiting.onlyNo": "지금은 거부만 할 수 있습니다.",
   "approvals.waiting.reminder": "매일 알림",
   "approvals.waiting.reminderDesc": "결정을 기다리는 항목이 있는 동안 하루에 한 번, 현지 시각 9:00에서 18:00 사이에 소리 없이 알려 드립니다.",
@@ -1186,6 +1187,7 @@ const messages: Record<string, string> = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "보냈습니다. 컴퓨터가 아직 응답하지 않았습니다.",
   "companion.receipt.duplicate": "이미 보낸 내용이라 두 번 보내지 않았습니다. 컴퓨터가 아직 응답하지 않았습니다.",
+  "companion.queueFull": "컴퓨터가 연결되어 있지 않고 대기 중인 메시지가 너무 많습니다. 이 메시지는 전송되지 않았습니다. 컴퓨터가 다시 연결되면 다시 시도하세요.",
   "companion.receipt.no_answer": "컴퓨터에서 응답이 없습니다. 오프라인이거나 컴퓨터의 braavo가 너무 오래되어 응답하지 못할 수 있습니다. 컴퓨터에서 세션을 확인하세요.",
   "companion.leftOpen": "앱이 종료될 때 컴퓨터로 보낸 메시지에 아직 응답이 없었습니다. 다시 보내기 전에 컴퓨터에서 세션을 확인하세요.",
   "companion.receipt.written": "컴퓨터의 프로그램에 전달했습니다. 실행되었는지는 확인되지 않았습니다.",

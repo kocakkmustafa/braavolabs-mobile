@@ -1134,6 +1134,7 @@ const messages: Record<string, string> = {
   "approvals.waiting.other_device": "Ini hanya dapat diizinkan di komputer atau ponsel tempat pertanyaannya muncul. Anda selalu dapat menolak.",
   "approvals.waiting.phone_password": "Untuk mengizinkannya di ponsel ini, masukkan lagi kata sandi Anda dan pasangkan ponsel dengan komputer Anda. Keduanya ada di Pengaturan dan berlaku lima menit. Lalu kembali ke sini. Anda selalu dapat menolak.",
   "approvals.waiting.site_not_now": "Belum dapat dibuka sekarang. Komputer yang bertanya harus menyala dengan pertanyaan terbuka. Pertanyaan ini tetap menunggu.",
+  "approvals.siteTitle": "Izin untuk situs web",
   "approvals.waiting.onlyNo": "Sekarang hanya bisa menjawab tidak.",
   "approvals.waiting.reminder": "Pengingat harian",
   "approvals.waiting.reminderDesc": "Sekali sehari antara pukul 9.00 dan 18.00 waktu Anda, tanpa suara, selama ada yang menunggu keputusan Anda.",
@@ -1186,6 +1187,7 @@ const messages: Record<string, string> = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "Terkirim. Komputer belum menjawab.",
   "companion.receipt.duplicate": "Sudah dikirim sebelumnya, tidak dikirim untuk kedua kalinya. Komputer belum menjawab.",
+  "companion.queueFull": "Komputer tidak terhubung dan sudah terlalu banyak pesan yang menunggunya. Pesan ini tidak terkirim. Coba lagi setelah komputer terhubung kembali.",
   "companion.receipt.no_answer": "Tidak ada jawaban dari komputer. Mungkin sedang offline, atau versi braavo di sana terlalu lama untuk menjawab. Periksa sesinya di sana.",
   "companion.leftOpen": "Satu pesan ke komputer Anda belum mendapat jawaban saat aplikasi ditutup. Periksa sesinya di sana sebelum mengirimnya lagi.",
   "companion.receipt.written": "Diberikan ke program di komputer. Belum dipastikan sudah dijalankan.",

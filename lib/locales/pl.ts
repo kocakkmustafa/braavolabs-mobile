@@ -1134,6 +1134,7 @@ const messages: Record<string, string> = {
   "approvals.waiting.other_device": "Zgodę można dać tylko na komputerze lub telefonie, na którym zadano pytanie. Odmowa jest zawsze możliwa.",
   "approvals.waiting.phone_password": "Aby zezwolić na tym telefonie, wpisz ponownie hasło i sparuj telefon z komputerem. Obie rzeczy są w Ustawieniach i działają przez pięć minut. Potem wróć tutaj. Odmowa jest zawsze możliwa.",
   "approvals.waiting.site_not_now": "Nie można teraz tego otworzyć. Komputer, który pyta, musi być włączony i mieć otwarte pytanie. Pytanie nadal czeka.",
+  "approvals.siteTitle": "Pozwolenie dla strony internetowej",
   "approvals.waiting.onlyNo": "Teraz możliwa jest tylko odmowa.",
   "approvals.waiting.reminder": "Codzienne przypomnienie",
   "approvals.waiting.reminderDesc": "Raz dziennie między 9:00 a 18:00 Twojego czasu, bez dźwięku, dopóki coś czeka na Twoją decyzję.",
@@ -1186,6 +1187,7 @@ const messages: Record<string, string> = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "Wysłano. Komputer jeszcze nie odpowiedział.",
   "companion.receipt.duplicate": "Wysłano już wcześniej, nie wysłano po raz drugi. Komputer jeszcze nie odpowiedział.",
+  "companion.queueFull": "Komputer nie jest połączony i czeka już na niego zbyt wiele wiadomości. Tej nie wysłano. Spróbuj ponownie, gdy komputer znów się połączy.",
   "companion.receipt.no_answer": "Brak odpowiedzi z komputera. Może być offline albo braavo jest na nim zbyt stare, by odpowiedzieć. Sprawdź tam sesję.",
   "companion.leftOpen": "Wiadomość do Twojego komputera nie miała odpowiedzi, gdy aplikacja została zamknięta. Sprawdź tam sesję, zanim wyślesz ją ponownie.",
   "companion.receipt.written": "Przekazano do programu na komputerze. Wykonanie nie jest potwierdzone.",

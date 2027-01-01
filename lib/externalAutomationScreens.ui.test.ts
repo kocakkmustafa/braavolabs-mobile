@@ -268,6 +268,15 @@ describe("a site question that waits (OTO-02)", () => {
       expect(ui.said).toEqual([t("approvals.waiting.phone_password")]);
       expect(page()).not.toContain(t("approvals.approve"));
     });
+  it.each([["home", DashboardScreen], ["the Approvals tab", ApprovalsScreen]] as const)("has its own title, not the server's words (%s)", async (_name, Screen) => {
+    setLocale("de", { persist: false });
+    await open(Screen as any);
+    expect(sees(t("approvals.siteTitle"))).toBe(true);
+    expect(page()).not.toContain("Site permission");
+    // Drawn as the app's own words, not as a text from somewhere else.
+    const heading = screen.all().find(n => n.type === "Text" && text(n).includes(t("approvals.siteTitle")))!;
+    expect([heading.props.style].flat(2).map((s: any) => s?.writingDirection).filter(Boolean).at(-1)).toBe("ltr");
+  });
   it("says nothing of a password for a question of another device or person", async () => {
     ui.phone = null;
     for (const more of [{ surface: "desktop" }, { mine: false }]) {

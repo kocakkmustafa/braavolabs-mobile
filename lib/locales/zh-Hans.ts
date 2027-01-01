@@ -1134,6 +1134,7 @@ const messages: Record<string, string> = {
   "approvals.waiting.other_device": "只能在提出询问的电脑或手机上允许。你随时可以拒绝。",
   "approvals.waiting.phone_password": "要在这部手机上允许，请重新输入密码，并将手机与你的电脑配对。两者都在“设置”中，有效期为五分钟。然后回到这里。你随时可以拒绝。",
   "approvals.waiting.site_not_now": "现在无法打开。提出询问的电脑必须已开机并打开该询问。它会继续等待。",
+  "approvals.siteTitle": "网站访问许可",
   "approvals.waiting.onlyNo": "现在只能拒绝。",
   "approvals.waiting.reminder": "每日提醒",
   "approvals.waiting.reminderDesc": "只要有事项等待你决定，每天在你当地时间 9:00 至 18:00 之间静音提醒一次。",
@@ -1186,6 +1187,7 @@ const messages: Record<string, string> = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "已发送。电脑尚未回复。",
   "companion.receipt.duplicate": "之前已发送，没有重复发送。电脑尚未回复。",
+  "companion.queueFull": "电脑未连接，等待发给它的消息已经太多。此消息未发送。请在电脑重新连接后再试。",
   "companion.receipt.no_answer": "电脑没有回复。它可能已离线，或其中的 braavo 版本过旧而无法回复。请在电脑上检查会话。",
   "companion.leftOpen": "应用关闭时，发送到您电脑的一条消息还没有收到回复。再次发送前，请在电脑上检查会话。",
   "companion.receipt.written": "已交给电脑上的程序。尚未确认是否已执行。",

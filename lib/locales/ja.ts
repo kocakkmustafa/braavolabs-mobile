@@ -1137,6 +1137,7 @@ const ja: Record<string, string> = {
   "approvals.waiting.other_device": "許可できるのは、質問が表示されたコンピューターまたはスマートフォンだけです。「いいえ」はいつでも選べます。",
   "approvals.waiting.phone_password": "このスマートフォンで許可するには、パスワードをもう一度入力し、コンピューターとペアリングしてください。どちらも「設定」にあり、5分間有効です。その後ここに戻ってください。「いいえ」はいつでも選べます。",
   "approvals.waiting.site_not_now": "今は開けません。質問したコンピューターの電源が入っていて、質問が開いている必要があります。質問は待ち続けます。",
+  "approvals.siteTitle": "ウェブサイトへのアクセス許可",
   "approvals.waiting.onlyNo": "今は「いいえ」だけ選べます。",
   "approvals.waiting.reminder": "毎日のリマインダー",
   "approvals.waiting.reminderDesc": "決定待ちのものがある間、1日1回、お使いの地域の時刻で9:00から18:00の間に音なしで通知します。",
@@ -1186,6 +1187,7 @@ const ja: Record<string, string> = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "送信しました。パソコンからの応答はまだありません。",
   "companion.receipt.duplicate": "すでに送信済みで、二重には送信していません。パソコンからの応答はまだありません。",
+  "companion.queueFull": "パソコンが接続されておらず、送信待ちのメッセージが多すぎます。このメッセージは送信されませんでした。接続が戻ってから、もう一度お試しください。",
   "companion.receipt.no_answer": "パソコンから応答がありません。オフラインか、パソコンの braavo が古くて応答できない可能性があります。パソコンでセッションを確認してください。",
   "companion.leftOpen": "アプリが閉じられたとき、パソコンへのメッセージ1件にまだ応答がありませんでした。もう一度送る前に、パソコンでセッションを確認してください。",
   "companion.receipt.written": "パソコン上のプログラムに渡しました。実行されたかは確認できていません。",

@@ -1137,6 +1137,7 @@ const ptBR: Record<string, string> = {
   "approvals.waiting.other_device": "Só é possível permitir no computador ou telefone em que foi perguntado. Você sempre pode recusar.",
   "approvals.waiting.phone_password": "Para permitir neste telefone, digite sua senha de novo e pareie o telefone com o seu computador. As duas coisas estão em Configurações e valem por cinco minutos. Depois volte aqui. Você sempre pode recusar.",
   "approvals.waiting.site_not_now": "Não é possível abrir agora. O computador que perguntou precisa estar ligado, com a pergunta aberta. Ela continua esperando.",
+  "approvals.siteTitle": "Permissão para um site",
   "approvals.waiting.onlyNo": "Agora só é possível um não.",
   "approvals.waiting.reminder": "Lembrete diário",
   "approvals.waiting.reminderDesc": "Uma vez por dia entre 9:00 e 18:00 no seu horário, sem som, enquanto algo aguarda sua decisão.",
@@ -1186,6 +1187,7 @@ const ptBR: Record<string, string> = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "Enviado. O computador ainda não respondeu.",
   "companion.receipt.duplicate": "Já tinha sido enviado antes, não foi enviado uma segunda vez. O computador ainda não respondeu.",
+  "companion.queueFull": "O computador não está conectado e já há mensagens demais esperando por ele. Esta não foi enviada. Tente de novo quando ele voltar a se conectar.",
   "companion.receipt.no_answer": "Sem resposta do computador. Ele pode estar offline, ou o braavo nele pode ser antigo demais para responder. Verifique a sessão lá.",
   "companion.leftOpen": "Uma mensagem para o seu computador estava sem resposta quando o app foi fechado. Verifique a sessão lá antes de enviá-la de novo.",
   "companion.receipt.written": "Entregue ao programa no computador. Não há confirmação de que foi executado.",

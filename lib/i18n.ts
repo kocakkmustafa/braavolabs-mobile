@@ -1196,6 +1196,7 @@ const EN: Dict = {
   "approvals.waiting.other_device": "This can be allowed only on the computer or phone where it was asked. A no is always possible.",
   "approvals.waiting.phone_password": "To allow this on this phone, enter your password again and pair the phone with your computer. Both are in Settings and last five minutes. Then come back here. A no is always possible.",
   "approvals.waiting.site_not_now": "It cannot be opened now. The computer that asked must be on, with the question open. It keeps waiting.",
+  "approvals.siteTitle": "Permission for a website",
   "approvals.waiting.onlyNo": "Only a no is possible now.",
   "approvals.waiting.reminder": "Daily reminder",
   "approvals.waiting.reminderDesc": "Once a day between 9:00 and 18:00 on your clock, without sound, while something waits for your decision.",
@@ -1249,6 +1250,7 @@ const EN: Dict = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "Sent. The computer has not answered yet.",
   "companion.receipt.duplicate": "Already sent earlier, not sent a second time. The computer has not answered yet.",
+  "companion.queueFull": "The computer is not connected and too many messages already wait for it. This one was not sent. Try again when it is back.",
   "companion.receipt.no_answer": "No answer from the computer. It may be offline, or braavo on it may be too old to answer. Check the session there.",
   "companion.leftOpen": "A message to your computer had no answer when the app was closed. Check the session there before you send it again.",
   "companion.receipt.written": "Given to the program on the computer. Not confirmed that it ran.",
@@ -2619,6 +2621,7 @@ const TR: Dict = {
   "approvals.waiting.other_device": "Buna yalnız sorulduğu bilgisayarda ya da telefonda izin verilebilir. Hayır her zaman denebilir.",
   "approvals.waiting.phone_password": "Buna bu telefonda izin vermek için parolanızı yeniden girin ve telefonu bilgisayarınızla eşleştirin. İkisi de Ayarlar'da ve beş dakika geçerli. Sonra buraya dönün. Hayır her zaman denebilir.",
   "approvals.waiting.site_not_now": "Şu anda açılamıyor. Soran bilgisayar açık olmalı ve soru orada açık durmalı. Soru beklemeye devam ediyor.",
+  "approvals.siteTitle": "Bir web sitesi için izin",
   "approvals.waiting.onlyNo": "Artık yalnız hayır denebilir.",
   "approvals.waiting.reminder": "Günlük hatırlatma",
   "approvals.waiting.reminderDesc": "Kararınızı bekleyen bir şey varken günde bir kez, kendi saatinizle 9.00 ile 18.00 arasında, sessiz.",
@@ -2672,6 +2675,7 @@ const TR: Dict = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "Gönderildi. Bilgisayar henüz yanıt vermedi.",
   "companion.receipt.duplicate": "Daha önce gönderilmişti, ikinci kez gönderilmedi. Bilgisayar henüz yanıt vermedi.",
+  "companion.queueFull": "Bilgisayar bağlı değil ve onu bekleyen mesajlar çok birikti. Bu mesaj gönderilmedi. Bilgisayar yeniden bağlanınca tekrar dene.",
   "companion.receipt.no_answer": "Bilgisayardan yanıt gelmedi. Çevrimdışı olabilir ya da üzerindeki braavo yanıt veremeyecek kadar eski olabilir. Oradaki oturumu kontrol edin.",
   "companion.leftOpen": "Uygulama kapandığında bilgisayarınıza gönderilen bir mesaj yanıt almamıştı. Yeniden göndermeden önce oradaki oturumu kontrol edin.",
   "companion.receipt.written": "Bilgisayardaki programa verildi. Çalıştığı doğrulanmadı.",
@@ -4042,6 +4046,7 @@ const ES: Dict = {
   "approvals.waiting.other_device": "Solo se puede permitir en la computadora o el teléfono donde se preguntó. Siempre es posible un no.",
   "approvals.waiting.phone_password": "Para permitirlo en este teléfono, ingresa tu contraseña de nuevo y vincula el teléfono con tu computadora. Ambas cosas están en Ajustes y duran cinco minutos. Después vuelve aquí. Siempre es posible un no.",
   "approvals.waiting.site_not_now": "Ahora no se puede abrir. La computadora que preguntó debe estar encendida y con la pregunta abierta. Sigue esperando.",
+  "approvals.siteTitle": "Permiso para un sitio web",
   "approvals.waiting.onlyNo": "Ahora solo es posible un no.",
   "approvals.waiting.reminder": "Recordatorio diario",
   "approvals.waiting.reminderDesc": "Una vez al día entre las 9:00 y las 18:00 de tu hora, sin sonido, mientras algo espera tu decisión.",
@@ -4095,6 +4100,7 @@ const ES: Dict = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "Enviado. La computadora aún no ha respondido.",
   "companion.receipt.duplicate": "Ya se había enviado antes; no se envió por segunda vez. La computadora aún no ha respondido.",
+  "companion.queueFull": "La computadora no está conectada y ya la esperan demasiados mensajes. Este no se envió. Vuelve a intentarlo cuando se conecte de nuevo.",
   "companion.receipt.no_answer": "La computadora no responde. Puede estar sin conexión, o su versión de braavo puede ser demasiado antigua para responder. Revisa la sesión allí.",
   "companion.leftOpen": "Un mensaje a tu computadora no tenía respuesta cuando se cerró la app. Revisa la sesión allí antes de volver a enviarlo.",
   "companion.receipt.written": "Entregado al programa de la computadora. No está confirmado que se haya ejecutado.",
@@ -5465,6 +5471,7 @@ const DE: Dict = {
   "approvals.waiting.other_device": "Erlauben geht nur auf dem Computer oder Telefon, auf dem gefragt wurde. Ein Nein ist immer möglich.",
   "approvals.waiting.phone_password": "Um es auf diesem Telefon zu erlauben, gib dein Passwort erneut ein und kopple das Telefon mit deinem Computer. Beides geht in den Einstellungen und gilt fünf Minuten. Komm danach hierher zurück. Ein Nein ist immer möglich.",
   "approvals.waiting.site_not_now": "Das lässt sich gerade nicht öffnen. Der Computer, der fragt, muss an sein und die Frage zeigen. Sie wartet weiter.",
+  "approvals.siteTitle": "Erlaubnis für eine Website",
   "approvals.waiting.onlyNo": "Jetzt ist nur noch ein Nein möglich.",
   "approvals.waiting.reminder": "Tägliche Erinnerung",
   "approvals.waiting.reminderDesc": "Einmal am Tag zwischen 9:00 und 18:00 Uhr Ortszeit, ohne Ton, solange etwas auf eine Entscheidung wartet.",
@@ -5518,6 +5525,7 @@ const DE: Dict = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "Gesendet. Der Computer hat noch nicht geantwortet.",
   "companion.receipt.duplicate": "Wurde schon früher gesendet, nicht noch einmal. Der Computer hat noch nicht geantwortet.",
+  "companion.queueFull": "Der Computer ist nicht verbunden und es warten schon zu viele Nachrichten auf ihn. Diese wurde nicht gesendet. Versuch es erneut, wenn er wieder verbunden ist.",
   "companion.receipt.no_answer": "Keine Antwort vom Computer. Er ist vielleicht offline, oder braavo ist dort möglicherweise zu alt, um zu antworten. Prüfe die Sitzung dort.",
   "companion.leftOpen": "Eine Nachricht an deinen Computer hatte noch keine Antwort, als die App geschlossen wurde. Prüfe die Sitzung dort, bevor du sie erneut sendest.",
   "companion.receipt.written": "An das Programm auf dem Computer übergeben. Nicht bestätigt, dass es ausgeführt wurde.",
@@ -6888,6 +6896,7 @@ const FR: Dict = {
   "approvals.waiting.other_device": "Vous ne pouvez l’autoriser que sur l’ordinateur ou le téléphone où la question a été posée. Un non est toujours possible.",
   "approvals.waiting.phone_password": "Pour l’autoriser sur ce téléphone, saisissez à nouveau votre mot de passe et associez le téléphone à votre ordinateur. Les deux se font dans Réglages et durent cinq minutes. Revenez ensuite ici. Un non est toujours possible.",
   "approvals.waiting.site_not_now": "Impossible de l’ouvrir maintenant. L’ordinateur qui a posé la question doit être allumé, avec la question ouverte. Elle attend toujours.",
+  "approvals.siteTitle": "Autorisation pour un site web",
   "approvals.waiting.onlyNo": "Seul un non est possible maintenant.",
   "approvals.waiting.reminder": "Rappel quotidien",
   "approvals.waiting.reminderDesc": "Une fois par jour entre 9:00 et 18:00 à votre heure, sans son, tant que quelque chose attend votre décision.",
@@ -6941,6 +6950,7 @@ const FR: Dict = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "Envoyé. L'ordinateur n'a pas encore répondu.",
   "companion.receipt.duplicate": "Déjà envoyé auparavant, pas une seconde fois. L'ordinateur n'a pas encore répondu.",
+  "companion.queueFull": "L'ordinateur n'est pas connecté et trop de messages l'attendent déjà. Celui-ci n'a pas été envoyé. Réessayez quand il sera de nouveau connecté.",
   "companion.receipt.no_answer": "Aucune réponse de l'ordinateur. Il est peut-être hors ligne, ou sa version de braavo est peut-être trop ancienne pour répondre. Vérifiez la session sur l'ordinateur.",
   "companion.leftOpen": "Un message envoyé à votre ordinateur n'avait pas de réponse à la fermeture de l'application. Vérifiez la session sur l'ordinateur avant de le renvoyer.",
   "companion.receipt.written": "Transmis au programme sur l'ordinateur. Son exécution n'est pas confirmée.",
@@ -8311,6 +8321,7 @@ const AR: Dict = {
   "approvals.waiting.other_device": "لا يمكن السماح بذلك إلا على الحاسوب أو الهاتف الذي طُرح عليه السؤال. الرفض ممكن دائمًا.",
   "approvals.waiting.phone_password": "للسماح بذلك على هذا الهاتف، أدخل كلمة المرور مجددًا واربط الهاتف بحاسوبك. كلاهما في الإعدادات ويسري لخمس دقائق. ثم عُد إلى هنا. الرفض ممكن دائمًا.",
   "approvals.waiting.site_not_now": "لا يمكن فتحه الآن. يجب أن يكون الحاسوب الذي طرح السؤال قيد التشغيل والسؤال مفتوحًا عليه. السؤال ما زال ينتظر.",
+  "approvals.siteTitle": "إذن لموقع ويب",
   "approvals.waiting.onlyNo": "لا يمكن الآن سوى الرفض.",
   "approvals.waiting.reminder": "تذكير يومي",
   "approvals.waiting.reminderDesc": "مرة واحدة في اليوم بين 9:00 و18:00 بتوقيتك، دون صوت، ما دام هناك ما ينتظر قرارك.",
@@ -8364,6 +8375,7 @@ const AR: Dict = {
   // MOB-07 command receipts
   "companion.receipt.waiting": "أُرسل. لم يردّ الحاسوب بعد.",
   "companion.receipt.duplicate": "سبق إرساله ولم يُرسل مرة ثانية. لم يردّ الحاسوب بعد.",
+  "companion.queueFull": "الكمبيوتر غير متصل وهناك رسائل كثيرة جدًا في انتظاره. لم تُرسل هذه الرسالة. أعد المحاولة عندما يتصل من جديد.",
   "companion.receipt.no_answer": "لا رد من الحاسوب. قد يكون غير متصل، أو قد يكون إصدار braavo عليه أقدم من أن يرد. تحقق من الجلسة هناك.",
   "companion.leftOpen": "رسالة إلى حاسوبك لم تتلقَّ ردًا عند إغلاق التطبيق. تحقق من الجلسة هناك قبل إرسالها مرة أخرى.",
   "companion.receipt.written": "سُلّم إلى البرنامج على الحاسوب. لم يتأكد تنفيذه.",
@@ -8774,6 +8786,8 @@ export function messageForApiStatus(status: number, code?: string, answer?: { er
   // The closed-account notice says the rest.
   if (code === "ACCOUNT_CLOSED") return t("closedAccount.title");
   if (code === "SECOND_STEP_EXPIRED") return t("secondStep.expired");
+  // The relay took nothing: the computer is away and its queue is full.
+  if (code === "RELAY_QUEUE_FULL") return t("companion.queueFull");
   const connect = connectPhoneText(code);
   if (connect) return connect;
   // Answers about a paid request that was sent before (lib/paidOnce.ts).
