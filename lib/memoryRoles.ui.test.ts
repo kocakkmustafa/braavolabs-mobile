@@ -547,6 +547,19 @@ it("an answer about the roles that comes after the visit changes nothing", async
   expect(screen.all()).toEqual([]);
 });
 
+it("a late answer of an earlier visit does not take the roles of this one away", async () => {
+  server.next.push(asking);
+  await openSaved();
+  useAppStore.setState({ token: "session-A2" });
+  await screen.settle();
+  await tap("Saved memories");
+  await tap(screenRow());
+  expect(shows("Every agent role")).toBe(true);
+  server.release.forEach(done => done());
+  await screen.settle();
+  expect(shows("Every agent role")).toBe(true);
+});
+
 it("has its words in every language", () => {
   const keys = ["Title", "Help", "All", "Only", "Some", "None", "Gone", "Change", "Save", "Saved", "Changed", "First", "Open"].map(key => `memory.roles${key}`);
   const english = keys.map(key => t(key));

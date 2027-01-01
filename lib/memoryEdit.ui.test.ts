@@ -78,3 +78,13 @@ it("opens history separately and offers a proposal instead of immediate replacem
   recovered.find(b => b.children === "memory.withdraw").onPress();
   expect(withdraw).toHaveBeenCalledOnce();
 });
+
+it("holds every decision that closes the entry, the withdrawal of a recovered review too", () => {
+  const review: EditView = { stage: "review", content: "Recovered text", choose: vi.fn(), withdraw: vi.fn() };
+  const tree = MemoryEdit({ editor: review, original: "Original", held: true });
+  const nodes = (node: any): any[] => !node || typeof node !== "object" ? []
+    : Array.isArray(node) ? node.flatMap(nodes) : [node, ...nodes(node.props.children)];
+  expect(nodes(tree).filter(n => n.type === "Button").map(n => [n.props.children, n.props.disabled])).toEqual([
+    ["memory.withdraw", true], ["memory.replace", true], ["memory.rejectEdit", true],
+  ]);
+});
