@@ -16,6 +16,8 @@ run() {
   else
     summary "- $platform $1: FAILED"
     failed=1
+    # The words on the screen at the moment of the failure, for the log (sample data only).
+    maestro hierarchy 2>/dev/null | grep -E '"(accessibilityText|text|hintText)" : ".+"' | sed 's/^ */    screen: /' | sort -u | head -80
     if [ "$platform" = android ]; then adb exec-out screencap -p > "$platform-$1-failed.png" || true; else xcrun simctl io booted screenshot "$platform-$1-failed.png" || true; fi
   fi
 }
