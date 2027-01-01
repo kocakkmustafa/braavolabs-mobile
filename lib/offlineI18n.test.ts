@@ -40,4 +40,13 @@ describe("AI blocking disclosure in every app language", () => {
     setLocale(locale, { persist: false });
     for (const button of ["companion.deny", "companion.kill", "relayChat.stop"]) expect(t("offline.intro")).toMatch(new RegExp(`[“„«「]\\s?${t(button)}\\s?[”“»」]`));
   });
+
+  // Without a button's name: the approval screens call it by more than one word.
+  it.each(SUPPORTED_LOCALES)("%s says that a no to an approval is not held back either", (locale) => {
+    setLocale(locale, { persist: false });
+    const word = { en: "refusing an approval", tr: "onay isteğini reddetmek", "es-419": "rechazo de una aprobación", de: "Ablehnen einer Freigabe", fr: "refus d’une approbation",
+      ar: "رفض طلب موافقة", hi: "मंज़ूरी अनुरोध", id: "Menolak permintaan persetujuan", it: "rifiuto di un’approvazione", ja: "承認リクエストの拒否", ko: "승인 요청을 거부",
+      pl: "odrzucenia prośby o zatwierdzenie", "pt-BR": "recusa de uma aprovação", "zh-Hans": "拒绝审批请求" }[locale];
+    expect(t("offline.intro")).toContain(word);
+  });
 });

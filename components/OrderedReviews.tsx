@@ -16,6 +16,7 @@ import { Button } from "./Button";
 import { around, between, ExactLine, ExactText as Exact, own, type LinePart } from "./ExactText";
 import { GlassCard } from "./GlassCard";
 import { MeshBackground } from "./MeshBackground";
+import { SaidLine } from "./SaidLine";
 
 // EKP-08: signed reviews of workflow steps (platform docs/ordered-review.md). Everything the signature covers is on the
 // screen before the two buttons, and only what is on the screen can be signed.
@@ -96,7 +97,7 @@ function Waiting({ status, retry }: { status: "loading" | "error" | "gone"; retr
   if (status === "loading") return <Text style={{ color: colors.textSecondary }}>{t("common.loading")}</Text>;
   return (
     <View style={{ gap: 12 }}>
-      <Text accessibilityRole="alert" style={{ color: colors.textPrimary }}>{t(status === "gone" ? "orderedReviews.unavailable" : "orderedReviews.loadError")}</Text>
+      <SaidLine>{t(status === "gone" ? "orderedReviews.unavailable" : "orderedReviews.loadError")}</SaidLine>
       <Button variant="ghost" onPress={retry}>{t("common.retry")}</Button>
     </View>
   );
@@ -251,9 +252,9 @@ export function OrderedReviewPage({ runId }: { runId: string }) {
   return (
     <Screen title={t("orderedReviews.title")} refresh={reload}>
       {outcome ? (
-        <Text accessibilityRole="alert" style={{ color: colors.textPrimary, fontWeight: "700" }}>
+        <SaidLine strong>
           {t(outcome === "signed" ? "orderedReviews.signed" : outcome === "failed" ? "orderedReviews.signFailed" : outcome === "unknown" ? "orderedReviews.signUnknown" : outcome)}
-        </Text>
+        </SaidLine>
       ) : null}
       {review ? <Body review={review} /> : <Waiting status={load.status as "loading" | "error" | "gone"} retry={() => void reload()} />}
       {mine && ready ? (

@@ -1,8 +1,12 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { budgetKey } from "./approvalOpen";
 import { ApiError, apiFetch, OfflineBlockedError, type AuthSessionSnapshot } from "./api";
 import { phoneMatches, type PhoneSession } from "./approvalRecipient";
-import { parseReviewCard, parseReviewList, parseReviewView, type ReviewCard, type ReviewView } from "./orderedReviewParse";
+import { parseReviewCard, parseReviewList, parseReviewView, type ReviewCard, type ReviewView, type Shown } from "./orderedReviewParse";
 import { isOrderedInput, orderedPrefix } from "./orderedSigner";
+import { canonicalJson } from "./callerStatement";
+import { encodeText } from "./sealedCompanion";
 
 /** Build flag, OFF. Expo inlines EXPO_PUBLIC_* at build time; only "1" turns it on. */
 export const orderedReviewsEnabled = () =>
@@ -37,6 +41,19 @@ function same(card: ReviewCard, shown: ReviewView) {
   return JSON.stringify(card) === JSON.stringify(rest);
 }
 
+const digestOf = (value: unknown) => bytesToHex(sha256(encodeText(canonicalJson(value))));
+
+/**
+ * Whether the text on the screen is the value its fingerprint names (platform ordered-review-view.ts `shown`): the text of
+ * a string is the string itself, of everything else its indented JSON. A value that is cut or hidden says so on the
+ * screen, and its fingerprint is of more than what is there.
+ */
+function isWhatItNames({ text, cut, redacted, sha256: named }: Shown): boolean {
+  if (cut || redacted || named === null || digestOf(text) === named) return true;
+  try { return digestOf(JSON.parse(text)) === named; } catch { return false; }
+}
+const showsWhatItNames = (card: ReviewCard) => [card.input, ...card.memory, ...card.connectors.map(c => c.parameters)].every(isWhatItNames);
+
 const FIELDS = ["tenantId", "userId", "deviceId", "keyId", "sessionId", "runId", "approvalId", "actionId",
   "actionHash", "nonce", "expiresAtMs", "decision"] as const;
 type Payload = Readonly<Record<(typeof FIELDS)[number], string | number>>;
@@ -70,6 +87,8 @@ export async function signReview(shown: ReviewView, decision: ReviewDecision, ow
     const { token } = owner;
     const key = canSign(phone, owner) ? phone.credential!() : null;
     if (!token || !phone || !key || shown.state !== "waiting" || shown.outdated || !shown.myTurn) return "failed";
+    // A yes is only for values that are what their fingerprints say. A no allows nothing and stays possible.
+    if (decision === "APPROVED" && !showsWhatItNames(shown)) return "failed";
     const live = () => {
       const now = phone.credential!();
       return !view.aborted && phoneMatches(phone, owner) && now?.deviceId === key.deviceId && now.keyId === key.keyId;

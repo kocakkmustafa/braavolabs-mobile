@@ -15,7 +15,7 @@ import { t } from "./i18n";
  *
  * Returns `{ ran: true, result }` when the action ran (online, or in the cloud
  * after confirm), or `{ ran: false }` when the user declined the cloud prompt.
- * Stop and Deny of a computer session are never blocked, so they never ask here.
+ * Stop and Deny of a computer session and a no to an approval are never blocked, so they never ask here.
  * Any non-offline error is re-thrown so the caller's existing catch handles it.
  */
 export async function withOfflineFallback<T>(

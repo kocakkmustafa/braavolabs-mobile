@@ -115,6 +115,8 @@ export function screenHarness(file: string, surface: "web" | "mobile", screen: "
         withOfflineFallback: (fn: any) => h.withOfflineFallback ? h.withOfflineFallback(fn)
           : h.offlineDeclined ? Promise.resolve({ ran: false }) : fn().then((result: unknown) => ({ ran: true, result })),
       };
+      // Controls with an unknown answer: externalAutomationScreens.ui.test.ts.
+      if (name.endsWith("/externalDecisionState")) return { useHeldControls: () => [] };
       if (name.endsWith("/useFocusPoll")) return { useFocusPoll: (fn: any) => { h.polls = [fn]; return { lastUpdated: null }; } };
       if (name.endsWith("/activity")) return { filterActivity: (rows: any) => rows };
       if (name.endsWith("/format")) return new Proxy({ currency: () => "$0" }, { get: (obj: any, key: any) => key in obj ? obj[key] : () => "U" });

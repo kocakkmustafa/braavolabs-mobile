@@ -93,7 +93,7 @@ const CANONICAL_PAID_PLAN_SET: ReadonlySet<string> = new Set(CANONICAL_PAID_PLAN
 export function isCanonicalPaidPlan(plan: unknown): plan is CanonicalPaidPlan {
   return typeof plan === "string" && CANONICAL_PAID_PLAN_SET.has(plan);
 }
-import { classifyPath, haltsSession, routeGeneration } from "./offlineRouting";
+import { classifyPath, haltsSession, refusesApproval, routeGeneration } from "./offlineRouting";
 import { payOnce } from "./paidOnce";
 import { stampRuns } from "./runPlace";
 import { base64Encode, type ControlCommand, type RelayEventsPoll, type RelaySession, type SessionEvent } from "./companion";
@@ -354,6 +354,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   // A backend registration alone cannot authorize egress or claim native AI.
   const assertRouting = () => {
     if (options.forceCloud || !(offlineModeAccessor?.() ?? false)) return;
+    if (refusesApproval(path, options.method ?? "GET", options.body)) return;
     const route = routeGeneration({
       offlineMode: true,
       cls: classifyPath(path, options.method ?? "GET", options.body != null),
@@ -1748,9 +1749,10 @@ export const api = {
   // the server-orchestrated `runs` above: these sessions execute on the
   // user's OWN machine — the relay is a thin, owner-bound control-plane, so
   // "run in the cloud" never applies to the reads (list/poll), only to the
-  // commands (steer/approve/reject/kill), which lib/offlineRouting.ts
-  // classifies the same as steerRun/decideApproval (server-run — blockable
-  // while offline mode is on).
+  // commands. lib/offlineRouting.ts classifies those the same as
+  // steerRun/decideApproval (server-run — blockable while offline mode is
+  // on), but only steer and approve wait for the person's permission: reject
+  // and kill end or refuse work and are sent at once (haltsSession).
   /**
    * Single-shot chat (mobile Ask). Cloud cascade resolves the tenant's OWN
    * BYOK rows server-side — no provider key ever reaches the phone. 400 when

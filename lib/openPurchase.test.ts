@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // A payment that comes later, or an app closed after paying: no plan before the money, and no Restore needed after it.
 const store = vi.hoisted(() => ({
@@ -327,4 +328,75 @@ it("the screen shows what the store still waits for, and a silent store is no an
   expect(await here()).toEqual({ kind: "open" });
   server.getIapEntitlement.mockResolvedValue({ effectiveTier: "TEAM", provider: "stripe" });
   expect(await here()).toMatchObject({ kind: "paid", place: "web" });
+});
+
+describe("what the purchase itself carries (EXPO_PUBLIC_PURCHASE_ACCOUNT_TOKEN)", () => {
+  // SHA-256 of "braavo.purchase-account.v1\nt-anna\nanna", as the server would make it.
+  const tokenOf = (owner: typeof ANNA) => {
+    const h = createHash("sha256").update(`braavo.purchase-account.v1\n${owner.tenantId}\n${owner.userId}`).digest("hex");
+    const at = (i: number, or: number, and: number) => ((parseInt(h.slice(i, i + 2), 16) & and) | or).toString(16);
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${at(12, 0x80, 0x0f)}${h.slice(14, 16)}-${at(16, 0x80, 0x3f)}${h.slice(18, 20)}-${h.slice(20, 32)}`;
+  };
+  const FIELD = { ios: "appAccountToken", android: "obfuscatedAccountIdAndroid" } as const;
+  /** Bought just now, carried in the way the store gives it back. */
+  const carrying = (platform: "ios" | "android", owner: typeof ANNA, more: object = {}) =>
+    ({ ...bought(platform, "purchased"), transactionDate: Date.now(), [FIELD[platform]]: platform === "ios" ? tokenOf(owner).toUpperCase() : tokenOf(owner), ...more });
+  const sent = (platform: "ios" | "android") => {
+    const { request } = store.requestPurchase.mock.calls.at(-1)![0];
+    return platform === "ios" ? request.apple.appAccountToken : request.google.obfuscatedAccountId;
+  };
+  beforeEach(() => { vi.stubEnv("EXPO_PUBLIC_PURCHASE_ACCOUNT_TOKEN", "1"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each(["ios", "android"] as const)("a purchase carries the token of who buys and where: a UUID, always the same, %s", async platform => {
+    expect(await buy(platform, () => updated(carrying(platform, ANNA)))).toMatchObject({ receiptTier: "INDIVIDUAL" });
+    expect(sent(platform)).toBe(tokenOf(ANNA));
+    expect(sent(platform)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(await buy(platform, () => updated(carrying(platform, { ...ANNA, tenantId: "t-2" })), { ...ANNA, tenantId: "t-2" })).toMatchObject({ receiptTier: "INDIVIDUAL" });
+    expect(sent(platform)).toBe(tokenOf({ ...ANNA, tenantId: "t-2" }));
+    expect(new Set([tokenOf(ANNA), tokenOf(BEN), sent(platform)]).size).toBe(3);
+  });
+
+  it.each(["ios", "android"] as const)("Anna's purchase goes to nobody else on a phone that has no note of it, %s", async platform => {
+    store.getAvailablePurchases.mockResolvedValue([carrying(platform, ANNA)]);
+    expect(await buy(platform, () => undefined, BEN)).toMatchObject({ sale: { kind: "other-owner" } });
+    expect(store.requestPurchase).not.toHaveBeenCalled();
+    expect(await iap.planSaleHere("token", platform, BEN)).toEqual({ kind: "other-owner" });
+    expect(await iap.restorePurchases("token", platform, undefined, BEN)).toMatchObject({ effectiveTier: null, otherOwner: true });
+    expect(server.verifyIap).not.toHaveBeenCalled();
+    expect(await iap.restorePurchases("token", platform, undefined, ANNA)).not.toMatchObject({ otherOwner: true });
+    expect(server.verifyIap).toHaveBeenCalledOnce();
+  });
+
+  it("the store answers Ben's sheet with what Anna just bought: it is not his", async () => {
+    expect(await buy("ios", () => updated(carrying("ios", ANNA)), BEN)).toMatchObject({ sale: { kind: "other-owner" } });
+    expect(server.verifyIap).not.toHaveBeenCalled();
+    expect(store.finishTransaction).not.toHaveBeenCalled();
+  });
+
+  it("Ben's own is his, whatever an open note of Anna says", async () => {
+    await buy("ios", () => failed({ code: "purchase-error", productId: PRODUCT }), ANNA);
+    store.getAvailablePurchases.mockResolvedValue([carrying("ios", BEN)]);
+    await iap.restorePurchases("token", "ios", undefined, BEN);
+    expect(server.verifyIap).toHaveBeenCalledOnce();
+  });
+
+  it("Anna's subscription that is over stands in nobody's way: the server says whose the chain is", async () => {
+    store.getAvailablePurchases.mockResolvedValue([carrying("ios", ANNA, { expirationDateIOS: Date.now() - 1000 })]);
+    server.verifyIap.mockRejectedValueOnce(status(404));
+    expect(await buy("ios", () => updated(carrying("ios", BEN)), BEN)).toMatchObject({ receiptTier: "INDIVIDUAL" });
+  });
+
+  it("without the switch no purchase carries one and none is read; without a person none is made", async () => {
+    await buy("ios", () => updated(bought("ios", "purchased")), null as never);
+    expect(sent("ios")).toBeUndefined();
+    vi.stubEnv("EXPO_PUBLIC_PURCHASE_ACCOUNT_TOKEN", "true");
+    await buy("ios", () => updated(carrying("ios", BEN)));
+    expect(store.requestPurchase.mock.calls.at(-1)![0]).toEqual({ type: "subs", request: { apple: { sku: PRODUCT } } });
+    expect(server.verifyIap).toHaveBeenCalled();
+    server.verifyIap.mockClear();
+    store.getAvailablePurchases.mockResolvedValue([carrying("ios", BEN)]);
+    await iap.restorePurchases("token", "ios", undefined, ANNA);
+    expect(server.verifyIap).toHaveBeenCalledOnce();
+  });
 });

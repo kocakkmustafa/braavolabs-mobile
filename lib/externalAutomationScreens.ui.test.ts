@@ -5,18 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // MOB-14: a silent automation push to the list, and a pinned control decided from the home card and from the approval
 // screen, with EXPO_PUBLIC_EXTERNAL_AUTOMATION on (and once off). Real screens, store, api client and translations; the
 // network and the native modules are synthetic. Not a device test.
-const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any, pushed: [] as any[], replaced: [] as any[], path: "/", focused: true, confirms: false }));
+const ui = vi.hoisted(() => ({ face: true, said: [] as string[], tap: null as string | null, phone: null as unknown, row: null as any, pushed: [] as any[], replaced: [] as any[], path: "/", focused: true, confirms: false, stop: "", asked: [] as string[], blur: new Set<() => void>() }));
 vi.mock("react-native", () => ({
   ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ScrollView", "RefreshControl", "Modal", "ActivityIndicator", "Switch", "Image", "KeyboardAvoidingView"].map(n => [n, n])),
   Platform: { OS: "ios", select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
-  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: (_title: string, _text?: string, buttons?: { style?: string; onPress?: () => void }[]) => { if (ui.confirms) buttons?.find(b => b.onPress && b.style !== "cancel")?.onPress?.(); } }, NativeModules: {},
+  AppState: { currentState: "active", addEventListener: () => ({ remove: () => {} }) }, Alert: { alert: (title: string, _text?: string, buttons?: { style?: string; onPress?: () => void }[]) => { ui.asked.push(title); if (ui.confirms && title !== ui.stop) buttons?.find(b => b.onPress && b.style !== "cancel")?.onPress?.(); } }, NativeModules: {},
   BackHandler: { addEventListener: () => ({ remove: () => {} }) }, StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1, absoluteFill: {} },
   AccessibilityInfo: { announceForAccessibility: (line: string) => { ui.said.push(line); } },
   Animated: { Value: class { setValue() {} interpolate() { return 0; } }, timing: () => ({ start: () => {} }) },
   useColorScheme: () => "light", useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1 }),
 }));
 vi.mock("expo-router", () => {
-  const navigation = { isFocused: () => ui.focused, addListener: () => () => {} };
+  const navigation = { isFocused: () => ui.focused, addListener: (name: string, cb: () => void) => {
+    if (name !== "blur") return () => {};
+    ui.blur.add(cb);
+    return () => { ui.blur.delete(cb); };
+  } };
   const router = { push: (to: unknown) => { ui.pushed.push(to); }, replace: (to: unknown) => { ui.replaced.push(to); }, back: () => {}, canGoBack: () => true };
   return { useNavigation: () => navigation, useRouter: () => router, usePathname: () => ui.path, useLocalSearchParams: () => ({ id: "ap-1", tap: ui.tap }), Redirect: "Redirect",
     useIsFocused: () => true, useFocusEffect: (cb: () => void) => useEffect(cb, [cb]) };
@@ -93,7 +97,7 @@ beforeEach(async () => {
   setLocale("en", { persist: false });
   // A new sign-in for each test: what is remembered about a decision belongs to one sign-in.
   useAppStore.getState().setAuth(`session-${++session}`, "tenant-A", { id: "A", email: "a@example.invalid", name: "A" });
-  ui.face = true; ui.said = []; ui.pushed = []; ui.replaced = []; ui.path = "/"; ui.focused = true; ui.confirms = false; posts = []; paths = [];
+  ui.face = true; ui.said = []; ui.pushed = []; ui.replaced = []; ui.path = "/"; ui.focused = true; ui.confirms = false; ui.asked = []; ui.stop = ""; posts = []; paths = [];
   ui.tap = bindApprovalTap("ap-1", getAuthSessionSnapshot());
   ui.phone = { signal: new AbortController().signal };
   Object.defineProperty(ui, "row", { configurable: true, get: () => row });
@@ -288,6 +292,33 @@ describe("a site question that waits (OTO-02)", () => {
   });
 });
 
+describe.each([["home", DashboardScreen, "dashboard.deny"], ["the Approvals tab", ApprovalsScreen, "approvals.deny"]] as const)("new AI requests blocked: %s", (_name, Screen, deny) => {
+  beforeEach(() => {
+    useAppStore.setState({ offlineMode: true });
+    // The person confirms the action itself. The question about the setting stays without a yes.
+    ui.confirms = true; ui.stop = t("offline.cloudRunTitle");
+    row = { id: "ap-1", runId: "run-1", type: "SPEND", status: "PENDING", description: "Synthetic spend", amountUsd: 2, createdAt: "2026-01-01T00:00:00Z",
+      metadata: {}, details: { risk: "low", reversible: true } };
+    const other = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: any, init: any = {}) => String(url).includes("groupBy=run")
+      ? reply({ groups: row.status === "PENDING" ? [{ runId: "run-1", runTitle: null, approvals: [row] }] : [], nextCursor: null }) : other(url, init)));
+  });
+  afterEach(() => { useAppStore.setState({ offlineMode: false }); });
+  it("a no goes out at once, without the question", async () => {
+    await open(Screen as any);
+    await tap(t(deny));
+    expect(ui.asked).toHaveLength(1);
+    expect(ui.asked).not.toContain(ui.stop);
+    expect(posts).toEqual([{ decision: "REJECTED" }]);
+  });
+  it("a yes is asked about first; without a yes there nothing is sent", async () => {
+    await open(Screen as any);
+    await tap(t("approvals.approve"));
+    expect(ui.asked).toContain(ui.stop);
+    expect(posts).toEqual([]);
+  });
+});
+
 describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScreen]] as const)("%s", (_name, Screen) => {
   it.each([["PAUSE", "pause"], ["RESUME", "resume"], ["RETRY", "retry"]] as const)("%s is approved once with the server's review", async (action, title) => {
     row = pinned(action);
@@ -405,6 +436,20 @@ describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScree
     expect(posts).toEqual([{ decision: "REJECTED" }]);
   });
 
+  it("new AI requests blocked: a reject goes out at once, an approval stays on the phone and says why", async () => {
+    useAppStore.setState({ offlineMode: true });
+    try {
+      await open(Screen as any);
+      await tap(c("approve"));
+      expect(posts).toEqual([]);
+      expect(paths.some(path => path.endsWith("/open"))).toBe(false);
+      expect(sees(t("chat.errOfflineBlocked"))).toBe(true);
+      await tap(c("reject"));
+      expect(posts).toEqual([{ decision: "REJECTED" }]);
+      expect(ui.asked).toEqual([]);
+    } finally { useAppStore.setState({ offlineMode: false }); }
+  });
+
   it("no Face ID, no decision, and the written reason stays when the card is drawn again", async () => {
     row = pinned("STOP");
     ui.face = false;
@@ -493,6 +538,85 @@ describe.each([["home card", DashboardScreen], ["approval screen", ApprovalScree
     await open(Screen as any);
     expect(sees(c("pause"))).toBe(false);
     expect(paths.filter(p => p.startsWith("/external-connections"))).toEqual([]);
+  });
+});
+
+describe.each([["home", DashboardScreen], ["the Approvals tab", ApprovalsScreen], ["the approval screen", ApprovalScreen]] as const)("an unknown answer whose card the list does not bring any more: %s", (_name, Screen) => {
+  beforeEach(() => {
+    row.description = "Pause the night sync";
+    const other = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: any, init: any = {}) => String(url).includes("groupBy=run")
+      ? readable ? reply({ groups: row.status === "PENDING" ? [{ runId: "run-1", runTitle: null, approvals: [row] }] : [], nextCursor: null }) : reply({ error: "down" }, 500)
+      : other(url, init)));
+    // The server took it, but neither its answer nor the look at it came through.
+    decide = () => { row = { ...row, status: "APPROVED", controlReview: undefined }; readable = false; throw new TypeError("Network request failed"); };
+  });
+  /** The app was put away and is back: the screen reads everything again. */
+  const back = async () => { screen.unmount(); readable = true; await open(Screen as any); };
+
+  it("stays with its button, says what became of it, and goes when the person leaves", async () => {
+    await open(Screen as any);
+    await tap(c("approve"));
+    await back();
+    expect(sees(c("uncertain"))).toBe(true);
+    expect(sees("flow-9")).toBe(true);
+    expect(sees("Pause the night sync")).toBe(true);
+    expect(sees(t("approvals.emptyPendingTitle"))).toBe(false);
+    expect(page()).not.toContain(c("approve"));
+    await tap(c("check"));
+    expect(posts).toHaveLength(1);
+    expect(sees(c("approved"))).toBe(true);
+    expect(page()).not.toContain(c("check"));
+    expect(ui.said.at(-1)).toBe(c("approved"));
+    [...ui.blur].forEach(cb => cb());
+    await screen.settle();
+    expect(sees("flow-9")).toBe(false);
+  });
+
+  it("not known yet when the person leaves: it is still there afterwards", async () => {
+    await open(Screen as any);
+    await tap(c("approve"));
+    await back();
+    readable = false;
+    await tap(c("check"));
+    [...ui.blur].forEach(cb => cb());
+    await back();
+    expect(page()).toContain(c("check"));
+  });
+
+  it("not recorded after all: the ordinary card is back, once, and can be decided", async () => {
+    await open(Screen as any);
+    await tap(c("approve"));
+    await back();
+    row = pinned("PAUSE");
+    await tap(c("check"));
+    await screen.settle();
+    expect(page().filter(line => line === c("approve"))).toHaveLength(1);
+    expect(sees(c("uncertain"))).toBe(false);
+    expect(posts).toHaveLength(1);
+    // Decided by somebody else later: nothing of it is left to decide here.
+    row = { ...row, status: "REJECTED", controlReview: undefined };
+    await back();
+    expect(page()).not.toContain(c("approve"));
+    expect(sees("flow-9")).toBe(false);
+  });
+
+  it("a card the list still brings is drawn once", async () => {
+    decide = () => { readable = false; throw new TypeError("Network request failed"); };
+    await open(Screen as any);
+    await tap(c("approve"));
+    await back();
+    expect(page().filter(line => line === c("check"))).toHaveLength(1);
+  });
+
+  it("the next person signed in here sees nothing of it", async () => {
+    await open(Screen as any);
+    await tap(c("approve"));
+    screen.unmount();
+    useAppStore.getState().setAuth("session-other", "tenant-B", { id: "B", email: "b@example.invalid", name: "B" });
+    await back();
+    expect(page()).not.toContain(c("check"));
+    expect(sees("flow-9")).toBe(false);
   });
 });
 

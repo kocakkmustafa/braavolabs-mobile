@@ -50,6 +50,18 @@ describe("apiFetch offline routing (E8 choke-point)", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("offline ON: a no to an approval goes out at once, a yes and an answer to a question do not", async () => {
+    setOfflineModeAccessor(() => true);
+    fetchSpy.mockResolvedValue({ ...okResponse(), json: async () => ({ success: true, decision: "REJECTED" }) });
+    await expect(api.decideApproval("synthetic", "a1", "REJECTED")).resolves.toMatchObject({ decision: "REJECTED" });
+    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(JSON.parse(fetchSpy.mock.calls[0]![1].body)).toEqual({ decision: "REJECTED" });
+    await expect(api.decideApproval("synthetic", "a1", "APPROVED")).rejects.toBeInstanceOf(OfflineBlockedError);
+    await expect(api.decideApproval("synthetic", "a1", "APPROVED", "my answer")).rejects.toBeInstanceOf(OfflineBlockedError);
+    await expect(api.openApproval("synthetic", "a1")).rejects.toBeInstanceOf(OfflineBlockedError);
+    expect(fetchSpy).toHaveBeenCalledOnce();
+  });
+
   it("offline ON + infra (auth refresh) still reaches the cloud — login must work with the toggle on", async () => {
     setOfflineModeAccessor(() => true);
     await apiFetch("/auth/refresh", { method: "POST", body: "{}" });

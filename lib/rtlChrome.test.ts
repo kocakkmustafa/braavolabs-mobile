@@ -255,13 +255,14 @@ describe("scoped native RTL chrome", () => {
     appearance.forEach(el => el.props.onPress());
     expect(settings.calls.setAppearance.mock.calls).toEqual([["system"], ["light"], ["dark"]]);
     const more = all.filter(el => el.type === "MoreRow");
-    expect(more).toHaveLength(9);
+    expect(more).toHaveLength(10);
     more.forEach(el => el.props.onPress());
     const offline = all.find(el => el.props.accessibilityLabel === `${t("settings.offline")}, ${t("settings.offlineSubtitle")}`)!;
     offline.props.onPress();
     expect(settings.calls.push.mock.calls.map(args => args[0])).toEqual(["/settings/notifications", "/settings/plans", "/settings/ai-data", "/settings/language", "/settings/font-licenses", "/settings/export-data", "/settings/delete-account", "/settings/offline"]);
     expect(settings.calls.openExternal.mock.calls).toEqual([["https://app.braavolabs.com/dashboard"]]);
-    expect(settings.calls.openMail).toHaveBeenCalledExactlyOnceWith("mailto:support@yulalab.com");
+    expect(settings.calls.openMail.mock.calls).toEqual([["mailto:support@yulalab.com"],
+      ["mailto:support@yulalab.com?subject=" + encodeURIComponent(`Braavolabs 1.0.4 ios: ${t("settings.feedback")}`)]]);
     const logout = all.find(el => el.type === "Button" && label(el) === t("auth.signOut"))!;
     expect(logout.props).toMatchObject({ variant: "ghost", fullWidth: true, icon: "logout", style: { marginBottom: 16 } });
     logout.props.onPress();

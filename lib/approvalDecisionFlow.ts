@@ -56,6 +56,8 @@ const NONE: DecisionView = Object.freeze({ state: "none" });
 export const NOT_SENT = "approvals.waiting.notSent";
 /** The answer left the phone and was turned away. */
 export const NOT_TAKEN = "approvals.waiting.notTaken";
+/** The person's own setting blocks new AI requests, so the yes stayed on this phone. A no is never held back. */
+export const NOT_ALLOWED = "chat.errOfflineBlocked";
 /** The answer was lost, but the server still shows the request as undecided. */
 export const NOT_RECORDED = "approvals.waiting.notRecorded";
 
