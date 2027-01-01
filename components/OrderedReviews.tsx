@@ -155,6 +155,7 @@ function Body({ review }: { review: ReviewView }) {
   const small = { color: colors.textSecondary, fontSize: 13 } as const;
   const strong = { color: colors.textPrimary, fontWeight: "700" } as const;
   const { step, agent, models } = review;
+  const tools: unknown[] = Array.isArray(agent.tools) ? agent.tools : agent.tools == null ? [] : [agent.tools];
   const lines = (items: LinePart[][], none: string) => items.length === 0 ? <Text style={small}>{none}</Text>
     : <View style={{ gap: 4 }}>{items.map((parts, i) => <ExactLine key={i} parts={parts} />)}</View>;
   const value = (title: string | LinePart[], shown: Shown, from?: LinePart[], dir?: "ltr") => (
@@ -203,7 +204,7 @@ function Body({ review }: { review: ReviewView }) {
         <Exact text={asText(agent.systemPrompt)} />
         {lines(agentFacts(agent).map(fact => [fact]), say("none"))}
       </Section>
-      <Section title={say("tools")}>{lines(Array.isArray(agent.tools) ? agent.tools.map(tool => [String(tool)]) : [], say("none"))}</Section>
+      <Section title={say("tools")}>{lines(tools.map(tool => [typeof tool === "string" ? tool : JSON.stringify(tool)]), say("none"))}</Section>
       <Section title={say("connectors")}>{lines(review.connectors.map(c => between([c.name, c.server, c.title, c.description], " · ")), say("none"))}</Section>
       {review.connectors.map((c, i) => <View key={i}>{value([own(`${say("connectors")}: `), c.name], c.parameters, undefined, "ltr")}</View>)}
       <Section title={say("models")}>{lines(facts, say("modelsNone"))}</Section>

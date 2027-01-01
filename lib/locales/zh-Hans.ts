@@ -1340,6 +1340,7 @@ const messages: Record<string, string> = {
   "orderedReviews.signed": "您的签名已记录。",
   "orderedReviews.signFailed": "没有记录任何内容。请重新加载审核。",
   "orderedReviews.signUnknown": "未收到答复。请在上方查看您的签名是否已记录。",
+  "orderedReviews.signUnproven": "此手机无法确认将要签名的内容就是此处显示的内容。未签署任何内容。请重新加载审核。如果仍然如此，请更新应用。",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "回执与记录的费用",
   "receipt.coverage.covered": "已覆盖 · 本次运行没有回执之外的内容",

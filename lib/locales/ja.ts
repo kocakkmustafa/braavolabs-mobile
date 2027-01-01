@@ -1340,6 +1340,7 @@ const ja: Record<string, string> = {
   "orderedReviews.signed": "署名が記録されました。",
   "orderedReviews.signFailed": "何も記録されていません。レビューを読み込み直してください。",
   "orderedReviews.signUnknown": "応答が届きませんでした。署名が記録されたかどうかを上で確認してください。",
+  "orderedReviews.signUnproven": "署名される内容がここに表示されている内容と同じであることを、このスマートフォンで確認できませんでした。何も署名されていません。レビューを読み込み直してください。変わらない場合は、アプリを更新してください。",
   // MAL-03 / GOZ-04: receipt coverage, match and causes (lib/receiptCoverage.ts).
   "receipt.title": "控えと記録された費用",
   "receipt.coverage.covered": "カバー済み · この実行に控え外のものはありません",

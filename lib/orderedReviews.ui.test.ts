@@ -32,6 +32,7 @@ import { setLocale, t } from "./i18n";
 import { classifyPath } from "./offlineRouting";
 import { settleOutcome } from "./orderedReviews";
 import { parseReviewView } from "./orderedReviewParse";
+import vector from "./ordered-review-v4.fixture.json";
 import { mountScreen } from "./screenMount";
 import { useAppStore } from "./store";
 
@@ -259,9 +260,9 @@ describe("signing", () => {
     await open();
     await press("approve");
     expect(confirm).not.toHaveBeenCalled();
-    expect(says("signFailed")).toBe(true);
+    expect(says("signUnproven")).toBe(true);
     await press("approve"); // Answered at once, without a request: said again all the same.
-    expect(ui.said).toEqual([1, 2].map(() => t("orderedReviews.signFailed")));
+    expect(ui.said).toEqual([1, 2].map(() => t("orderedReviews.signUnproven")));
     await press("reject");
     expect(posts.map(p => p.decision)).toEqual(["REJECTED"]);
   });
@@ -277,6 +278,49 @@ describe("signing", () => {
     offer({ input: text("Hello", { sha256: "b".repeat(64), ...how }) });
     await open(); await press("approve");
     expect(posts).toHaveLength(1);
+  });
+
+  /** The platform's own card with its text, offered to this phone's key. */
+  const signed = (actionHash = "v1:" + vector.actionHash, signedText: unknown = vector.card.signedText) => {
+    const { signedText: _text, ...rest } = vector.card, on = { runId: "run-1", actionHash };
+    view = { ...rest, ...extra, reviewers: [{ ...rest.reviewers[0], userId: "A" }] };
+    toSign = { ...rest, reviewers: view.reviewers, signedText, challenge: ID, expiresAt: UNTIL, sign: { APPROVED: fields("APPROVED", on), REJECTED: fields("REJECTED", on) } };
+    return open("run-1");
+  };
+  it("a yes for the platform's own card: the hash this phone computes from the text is the one it signs", async () => {
+    await signed();
+    for (const part of ["açık", "https://ai.example.invalid", "Notes / sales", "com.example.app"]) expect(shown()).toContain(part);
+    await press("approve");
+    expect(posts).toHaveLength(1);
+    expect(posts[0].envelope.payload.actionHash).toBe("v1:" + vector.actionHash);
+    expect(says("signed")).toBe(true);
+  });
+  it.each([
+    ["another hash", "v1:" + "a".repeat(64), undefined],
+    ["another text", undefined, { version: 4, text: vector.card.signedText.text.replace('"Acme"', '"Acne"') }],
+    ["a text in a form this app does not know", undefined, { ...vector.card.signedText, version: 5 }],
+  ])("asks for no yes with %s and says so; a no goes out", async (_what, hash, text) => {
+    await signed(hash, text);
+    await press("approve");
+    expect(confirm).not.toHaveBeenCalled();
+    expect(ui.said).toEqual([t("orderedReviews.signUnproven")]);
+    await press("reject");
+    expect(posts.map(p => p.decision)).toEqual(["REJECTED"]);
+  });
+  it.each([["does not know the text", undefined], ["has none for this review", null]])("signs as before when the server %s", async (_what, none) => {
+    await signed("v1:" + "a".repeat(64), null);
+    toSign.signedText = none;
+    await press("approve");
+    expect(posts).toHaveLength(1);
+  });
+  it("names tools of every shape, because the signature covers them", async () => {
+    view = { ...view, agent: { ...view.agent, tools: ["email", { name: "pay" }] } };
+    await open();
+    expect(shown()).toContain('{"name":"pay"}');
+    screen.unmount();
+    view = { ...view, agent: { ...view.agent, tools: { allow: "all" } } };
+    await open();
+    expect(shown()).toContain('{"allow":"all"}');
   });
 
   it("says each result aloud, a repeated one again, and once each", async () => {
@@ -379,6 +423,7 @@ describe("signing", () => {
     expect(settleOutcome("unknown", "APPROVED", before, now({ stepIndex: 2 }))).toBeNull();
     expect(settleOutcome("signed", "APPROVED", before, now({ attempt: 2 }))).toBeNull();
     expect(settleOutcome("failed", "APPROVED", before, now({ attempt: 2 }))).toBe("failed");
+    expect(settleOutcome("orderedReviews.signUnproven", "APPROVED", before, now({ attempt: 2 }))).toBe("orderedReviews.signUnproven");
     expect(settleOutcome("unknown", "APPROVED", before, now({ reviewers: [{ ...signed[0], userId: "Z" }, signed[1]] }))).toBe("unknown");
     expect(settleOutcome("failed", "APPROVED", before, now({}))).toBe("failed");
   });
