@@ -63,7 +63,7 @@ const COPY: Record<Locale, Copy> = {
   en: EN,
   tr: {
     title: "Telegram",
-    subtitle: "Sohbetinizden iş iste",
+    subtitle: "Sohbetinizden iş isteyin",
     intro: "Kendi Telegram sohbetinizden iş isteyin. Bir mesaj hiçbir şeyi başlatmaz ya da onaylamaz: onayı burada verirsiniz.",
     linked: "Sohbetiniz {date} tarihine kadar bağlı.",
     notLinked: "Bağlı sohbet yok.",
