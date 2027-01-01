@@ -1,11 +1,11 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
 import { useNavigation } from "expo-router";
 import { getAuthSessionSnapshot, useAppStore } from "../lib/store";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
 import type { MemoryChoice, MemoryCompany, MemoryReview } from "../lib/memoryConsent";
-import type { RolePort } from "../lib/memoryRoles";
+import type { OfferedRoles } from "../lib/memoryRoles";
 import type { SavedSource } from "../lib/savedMemory";
 import { Button } from "./Button";
 import { EntryRoles } from "./EntryRoles";
@@ -16,10 +16,22 @@ export const MemoryReviewContext = createContext<MemoryReview | null>(null);
 /** The page has just moved: a tap was perhaps meant for what stood there. */
 const MOVED_MS = 800;
 
+/** Stands where the roles will stand until the server says whether they can be chosen. The yes waits for it. */
+function RolesAsked({ onView }: { onView: (open: boolean) => void }) {
+  const { colors } = useTheme();
+  const t = useT();
+  const tell = useRef(onView);
+  useEffect(() => {
+    tell.current(true);
+    return () => tell.current(false);
+  }, []);
+  return <Text style={{ color: colors.textSecondary }}>{t("common.loading")}</Text>;
+}
+
 export function MemoryConsent({ company, roles, confirm, onDismiss }: {
   company: MemoryCompany;
-  /** The entry whose agent roles can be chosen here. */
-  roles?: { source: SavedSource; port: RolePort; id: string };
+  /** The entry whose agent roles can be chosen here, or whether they can is not known yet. */
+  roles?: { source: SavedSource; port: NonNullable<OfferedRoles>; id: string };
   confirm?: (choice: MemoryChoice) => void;
   onDismiss?: () => void;
 }) {
@@ -90,10 +102,10 @@ export function MemoryConsent({ company, roles, confirm, onDismiss }: {
       <ExactLine parts={between([candidate.companyName, candidate.companyId], " · ")} style={{ color: colors.textSecondary }} />
       <ExactText text={candidate.content} style={{ fontSize: 16, lineHeight: 24 }} />
       {/* The roles stand before the yes, so that an entry never goes to a role it is not meant for. */}
-      {confirm ? roles && <>
+      {confirm ? roles && (roles.port === "asked" ? <RolesAsked onView={rolesView} /> : <>
         <EntryRoles key={roles.id} source={roles.source} port={roles.port} id={roles.id} onView={rolesView} />
         {choosing && <Text style={{ color: colors.textSecondary }}>{t("memory.rolesFirst")}</Text>}
-      </> : <Text style={{ color: colors.textSecondary }}>{t("memory.localOnly")}</Text>}
+      </>) : <Text style={{ color: colors.textSecondary }}>{t("memory.localOnly")}</Text>}
       <View accessibilityRole="radiogroup">
         {(["APPROVE", "REJECT"] as const).map(choice => (
           <Pressable key={choice} accessibilityRole="radio" accessibilityState={{ checked: selected === choice }}

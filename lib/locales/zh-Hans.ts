@@ -1045,6 +1045,7 @@ const messages: Record<string, string> = {
   "memory.rolesSaved": "已保存。从现在起生效；已获得此条目的步骤会继续保留它。",
   "memory.rolesChanged": "当前状态与您的选择不同。请查看状态后重新选择。",
   "memory.rolesFirst": "上方的代理角色选择尚未完成。请先完成选择，然后即可允许在回复中使用。",
+  "memory.rolesOpen": "代理角色选择尚未完成。请先保存或取消。",
   "keptMedia.title": "图片、声音和视频",
   "keptMedia.note": "本次运行中智能体生成的内容。每个文件在此保存 30 天。",
   "keptMedia.picture": "图片",

@@ -1045,6 +1045,7 @@ const messages: Record<string, string> = {
   "memory.rolesSaved": "Tersimpan. Berlaku mulai sekarang; langkah yang sudah menerima entri ini tetap memilikinya.",
   "memory.rolesChanged": "Keadaan di sini sekarang berbeda dari pilihan Anda. Lihat statusnya, lalu pilih lagi.",
   "memory.rolesFirst": "Pilihan peran agen di atas belum selesai. Selesaikan dulu; setelah itu Anda dapat mengizinkan penggunaan dalam balasan.",
+  "memory.rolesOpen": "Pilihan peran agen belum selesai. Simpan atau batalkan dulu.",
   "keptMedia.title": "Gambar, suara, dan video",
   "keptMedia.note": "Hasil yang dibuat agen dalam proses ini. Setiap file disimpan di sini selama 30 hari.",
   "keptMedia.picture": "Gambar",

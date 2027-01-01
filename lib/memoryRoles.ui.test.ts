@@ -20,6 +20,17 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem
 vi.mock("./secureStorage", () => ({ secureStorage: { getItem: async () => null, setItem: async () => {} } }));
 vi.mock("../components/Icon", () => ({ Icon: "Icon" }));
 vi.mock("./memoryConsent", async load => ({ ...await load<object>(), MEMORY_CONSENT_PREVIEW: true }));
+/** Stands for one visit whose answer about the roles comes when the test says. */
+const opened = vi.hoisted(() => ({ once: undefined as undefined | ((api: any) => any) }));
+vi.mock("./memoryApi", async load => {
+  const real = await load<typeof import("./memoryApi")>();
+  return { ...real, openMemoryApi: async (options: Parameters<typeof real.openMemoryApi>[0]) => {
+    const api = await real.openMemoryApi(options), change = opened.once;
+    opened.once = undefined;
+    return change ? change(api) : api;
+  } };
+});
+vi.mock("./memoryEdit", async load => ({ ...await load<object>(), SAVED_MEMORY_EDIT: true }));
 vi.mock("./memoryRoles", async load => ({ ...await load<object>(), MEMORY_ROLES: true }));
 
 import { EntryRoles } from "../components/EntryRoles";
@@ -72,13 +83,26 @@ class Server {
       held.roles = body.to;
       return [{ version: "memory-roles.v1", id, roles: body.to }, 200];
     }
+    if (rest === "/edit" && body) {
+      if (body.action === "PROPOSE") this.entries.fix = { company: "c1", status: "CANDIDATE", content: body.content, roles: null };
+      else this.corrected.push("UNDO");
+      return [{ version: "memory-edit.v1", id, candidateId: "fix", status: body.action === "PROPOSE" ? "CANDIDATE" : "DEPRECATED" }, 200];
+    }
     if (rest !== "/consent") return none;
+    if (id === "fix") {
+      const proof = { version: "memory-replacement.v1", review: "b".repeat(64), expiresAtMs: NOW + 300_000 };
+      if (body.action === "PREVIEW") return [{ ...proof, serverNowMs: NOW, replaces: { id: "saved", updatedAt: STAMP }, item: { ...entry(id, held), companyId: "c1", confidence: 0.5 } }, 200];
+      this.corrected.push(body.action);
+      return [{ version: proof.version, id, status: body.action === "APPROVE" ? "APPROVED" : "DEPRECATED" }, 200];
+    }
     const proof = { version: "memory-consent.v1", review: "a".repeat(64), expiresAtMs: NOW + 300_000 };
     if (body.action === "PREVIEW") return [{ ...proof, serverNowMs: NOW, item: { ...entry(id, held), companyId: "c1", confidence: 0.5 } }, 200];
     this.decided.push([id, body.action, held.roles]);
     held.status = "APPROVED";
     return [{ version: proof.version, id, status: body.action === "APPROVE" ? "APPROVED" : "DEPRECATED" }, 200];
   }
+  /** Each decision about the correction of the saved entry. */
+  corrected: string[] = [];
   /** Each decision, and for whom the entry was at that moment. */
   decided: [string, string, string[] | null][] = [];
   fetch = vi.fn(async (url: string, init?: { body?: string }) => {
@@ -198,16 +222,18 @@ it.each<[string, (s: Server) => void, boolean]>([
   expect([server.asked("/options"), server.asked("/roles")]).toEqual([asks ? 1 : 0, 0]);
 });
 
-it.each([401, 403])("opens no memory at all when the question what may be offered is refused (%s)", async status => {
+it.each([401, 403])("closes the whole memory when the question what may be offered is refused (%s)", async status => {
   server.options = status;
-  await expect(openMemoryApi({ companyId: "c1", session: getAuthSessionSnapshot, lifetime: new AbortController().signal })).rejects.toThrow();
+  const api = await openMemoryApi({ companyId: "c1", session: getAuthSessionSnapshot, lifetime: new AbortController().signal });
+  expect(await api.roles).toBeUndefined();
+  expect(api.source.signal.aborted).toBe(true);
   await open();
   expect(screen.all()).toEqual([]);
 });
 
 it("never lists an entry of another company, and asks for none", async () => {
   const api = await openMemoryApi({ companyId: "c1", session: getAuthSessionSnapshot, lifetime: new AbortController().signal });
-  const { signal } = new AbortController(), port = api.source.roles!;
+  const { signal } = new AbortController(), port = (await api.roles)!;
   const before = server.sent.length;
   expect(() => port.read("saved", { companyId: "c2" }, signal)).toThrow();
   expect(() => port.change("saved", { version: "memory-roles.v1", companyId: "c2", confirmed: true, from: null, to: [] }, signal)).toThrow();
@@ -347,8 +373,9 @@ it.each<[string, () => void]>([
 });
 
 it("takes no tap when the page is behind, the app is not in front or the sign-in is another one, and ends with the page", async () => {
-  const { source } = await openMemoryApi({ companyId: "c1", session: getAuthSessionSnapshot, lifetime: new AbortController().signal });
-  const read = vi.fn(source.roles!.read), seen = vi.fn(), port = { ...source.roles!, read };
+  const { source, roles } = await openMemoryApi({ companyId: "c1", session: getAuthSessionSnapshot, lifetime: new AbortController().signal });
+  const offered = (await roles)!;
+  const read = vi.fn(offered.read), seen = vi.fn(), port = { ...offered, read };
   screen = mountScreen(() => createElement(EntryRoles, { source, port, id: "saved", onView: seen }));
   await screen.settle();
   const shown = seen.mock.calls.length;
@@ -369,8 +396,183 @@ it("takes no tap when the page is behind, the app is not in front or the sign-in
   expect(read.mock.calls[0]![2].aborted).toBe(true);
 });
 
+/** Somebody has written a correction of the saved entry, and it waits for a review. */
+const correct = async () => {
+  await openSaved();
+  screen.all().find(n => n.type === "TextInput")!.props.onChangeText("Invoices go out on Monday");
+  await tap(t("memory.propose"));
+  await tap(t("memory.propose"));
+  expect(shows("Proposed")).toBe(true);
+};
+const held = (label: string) => !!screen.button(label)!.props.disabled;
+const openFirst = () => shows(t("memory.rolesOpen"));
+const chooseWriter = async () => { await tap(change); await tap("Only the roles I choose"); await tap("writer"); };
+const review = t("memory.reviewEdit"), replace = t("memory.replace"), refuse = t("memory.rejectEdit"), withdraw = t("memory.withdraw");
+
+it("a correction is not decided while the choice of roles beside it is open, and the line says so", async () => {
+  await correct();
+  await chooseWriter();
+  expect([openFirst(), held(withdraw), held(review)]).toEqual([true, true, false]);
+  await tap(review);
+  expect([openFirst(), held(replace), held(refuse)]).toEqual([true, true, true]);
+  expect(picks()).toContain("writer *");
+  await tap(save);
+  expect(server.entries.saved!.roles).toEqual(["writer"]);
+  expect([openFirst(), held(replace), held(refuse)]).toEqual([false, false, false]);
+  await tap(replace);
+  await tap(change);
+  expect([openFirst(), held(replace)]).toEqual([true, true]);
+  await tap(cancel);
+  expect(openFirst()).toBe(false);
+  await tap(replace);
+  expect(server.corrected).toEqual(["APPROVE"]);
+  expect(section()).toBeUndefined();
+});
+
+it.each<[string, string, string[]]>([["APPROVE", replace, [review, replace]], ["REJECT", refuse, [review, refuse]], ["UNDO", withdraw, [withdraw]]])(
+  "a decision pressed in the same moment in which the choice was opened is none (%s)", async (action, label, way) => {
+    await correct();
+    for (const step of way) await tap(step);
+    const press = screen.button(label)!.props.onPress, opened = screen.button(change)!.props.onPress;
+    opened();
+    press();
+    await screen.settle();
+    expect([server.corrected, picks().length]).toEqual([[], 2]);
+    await tap(cancel);
+    await tap(label);
+    expect(server.corrected).toEqual([action]);
+  });
+
+it("a choice that was sent and not seen kept holds the decision too", async () => {
+  await correct();
+  await chooseWriter();
+  server.next.push({ when: looking, as: "down" });
+  await tap(save);
+  expect([shows("Something went wrong"), openFirst(), held(withdraw)]).toEqual([true, true, true]);
+  await tap(`Retry: ${TITLE}`);
+  expect([openFirst(), held(withdraw)]).toEqual([false, false]);
+});
+
+it("no choice is opened while a decision is on its way", async () => {
+  await correct();
+  await tap(withdraw);
+  const opened = screen.button(change)!.props.onPress, press = screen.button(withdraw)!.props.onPress;
+  server.next.push({ when: path => path.endsWith("/edit"), as: "late" });
+  press();
+  opened();
+  await screen.settle();
+  expect([held(change), picks()]).toEqual([true, []]);
+  server.release.forEach(done => done());
+  await screen.settle();
+  expect([server.corrected, section()]).toEqual([["UNDO"], undefined]);
+});
+
+it("a correction can be written beside an open choice", async () => {
+  await openSaved();
+  await chooseWriter();
+  screen.all().find(n => n.type === "TextInput")!.props.onChangeText("Invoices go out on Monday");
+  expect(openFirst()).toBe(false);
+  await tap(t("memory.propose"));
+  expect([openFirst(), held(t("memory.propose"))]).toEqual([false, false]);
+  await tap(t("memory.propose"));
+  expect([picks().includes("writer *"), openFirst(), held(withdraw)]).toEqual([true, true, true]);
+});
+
+it.each<[string, () => void]>([
+  ["the review fails", () => server.next.push({ when: path => path.endsWith("/consent"), as: 500 })],
+  ["the time is over", () => pass(300_001)],
+])("an open choice stays when %s, and is kept with its next press", async (_, prepare) => {
+  await correct();
+  await chooseWriter();
+  prepare();
+  await tap(review);
+  expect([shows("Something went wrong"), openFirst(), !!screen.button(review), picks().includes("writer *")]).toEqual([true, true, false, true]);
+  await tap(save);
+  expect([server.entries.saved!.roles, openFirst(), shows(t("memory.rolesSaved"))]).toEqual([["writer"], false, true]);
+  await tap("Back");
+  expect(shows("Something went wrong")).toBe(false);
+  await tap(screenRow());
+  expect(screen.button(t("memory.propose"))).toBeDefined();
+});
+
+it("without an open choice a failed review closes the entry, also after a choice in an entry before", async () => {
+  await openSaved();
+  await tap(change);
+  await tap("Back");
+  screen.unmount();
+  await correct();
+  await tap(change);
+  await tap(cancel);
+  server.next.push({ when: path => path.endsWith("/consent"), as: 500 });
+  await tap(review);
+  expect([section(), shows("Something went wrong"), shows("Invoices go out on Friday")]).toEqual([undefined, true, true]);
+});
+
+it("a right that is gone closes everything, an open choice too", async () => {
+  await correct();
+  await chooseWriter();
+  server.next.push({ when: path => path.endsWith("/consent"), as: 403 });
+  await tap(review);
+  expect(screen.all()).toEqual([]);
+});
+
+const asking = { when: (path: string) => path.includes("/options"), as: "late" as const };
+it("shows the saved entries before the server has said whether roles can be chosen, and the roles when it has", async () => {
+  server.next.push(asking);
+  await openSaved();
+  expect([shows("Invoices go out on Friday"), section(), server.asked("/roles?")]).toEqual([true, undefined, 0]);
+  server.release.forEach(done => done());
+  await screen.settle();
+  expect([shows("Invoices go out on Friday"), shows("Every agent role")]).toEqual([true, true]);
+});
+
+it.each([[true, "Every agent role"], [false, null]])("a yes waits until the server has said whether roles can be chosen (%s), a no does not", async (roles, now) => {
+  server.options = { roles };
+  server.next.push(asking);
+  await openWaiting();
+  pass(1_000);
+  choose("Allow use in replies");
+  expect([shows("Loading"), held(yes), shows(t("memory.rolesFirst"))]).toEqual([true, true, false]);
+  choose("Do not allow use");
+  expect(held(no)).toBe(false);
+  choose("Allow use in replies");
+  server.release.forEach(done => done());
+  await screen.settle();
+  expect([shows("Loading"), held(yes), !!section()]).toEqual([false, false, !!now]);
+  // The page has just moved.
+  await tap(yes);
+  expect(server.decided).toEqual([]);
+  pass(1_000);
+  await tap(yes);
+  expect(server.decided).toEqual([["waiting", "APPROVE", null]]);
+});
+
+it("an answer about the roles that comes after the visit changes nothing", async () => {
+  server.next.push(asking);
+  await openSaved();
+  native.state = "background";
+  [...native.app].forEach(fn => fn("background"));
+  server.release.forEach(done => done());
+  await screen.settle();
+  expect(screen.all()).toEqual([]);
+});
+
+it("a late answer of an earlier visit does not take the roles of this one away", async () => {
+  let answer!: (roles: undefined) => void;
+  opened.once = api => ({ ...api, roles: new Promise(done => { answer = done; }) });
+  await openSaved();
+  useAppStore.setState({ token: "session-A2" });
+  await screen.settle();
+  await tap("Saved memories");
+  await tap(screenRow());
+  expect(shows("Every agent role")).toBe(true);
+  answer(undefined);
+  await screen.settle();
+  expect(shows("Every agent role")).toBe(true);
+});
+
 it("has its words in every language", () => {
-  const keys = ["Title", "Help", "All", "Only", "Some", "None", "Gone", "Change", "Save", "Saved", "Changed", "First"].map(key => `memory.roles${key}`);
+  const keys = ["Title", "Help", "All", "Only", "Some", "None", "Gone", "Change", "Save", "Saved", "Changed", "First", "Open"].map(key => `memory.roles${key}`);
   const english = keys.map(key => t(key));
   expect(new Set(english).size).toBe(keys.length);
   for (const locale of SUPPORTED_LOCALES) {

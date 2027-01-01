@@ -4,6 +4,7 @@ import { useFocusEffect } from "expo-router";
 import { getAuthSessionSnapshot, useAppStore } from "../lib/store";
 import { openMemoryApi, type MemoryApi } from "../lib/memoryApi";
 import { MEMORY_CONSENT_PREVIEW } from "../lib/memoryConsent";
+import type { OfferedRoles } from "../lib/memoryRoles";
 import { MemoryCandidates } from "./MemoryCandidates";
 import { SavedMemory, SavedSourceContext } from "./SavedMemory";
 
@@ -12,7 +13,7 @@ export function MemoryApiPanel({ companyId, companyName }: { companyId: string; 
   const generation = useAppStore(s => s.sessionGeneration);
   const company = useMemo(() => ({ id: companyId, name: companyName }), [companyId, companyName]);
   const serial = useRef(0);
-  const [bound, bind] = useState<{ api: MemoryApi; key: number } | null>(null);
+  const [bound, bind] = useState<{ api: MemoryApi; key: number; roles: OfferedRoles } | null>(null);
   useFocusEffect(useCallback(() => {
     let visit: AbortController | undefined;
     function stop() {
@@ -32,7 +33,8 @@ export function MemoryApiPanel({ companyId, companyName }: { companyId: string; 
             return;
           }
           api.source.signal.addEventListener("abort", () => { if (current === visit) bind(null); });
-          bind({ api, key: ++serial.current });
+          bind({ api, key: ++serial.current, roles: api.roles && "asked" });
+          void api.roles?.then(roles => { if (current === visit) bind(now => now && { ...now, roles }); });
         })
         .catch(() => { if (current === visit) stop(); });
     }
@@ -53,8 +55,8 @@ export function MemoryApiPanel({ companyId, companyName }: { companyId: string; 
   return (
     <SavedSourceContext.Provider key={bound.key} value={source}>
       {MEMORY_CONSENT_PREVIEW && bound.api.candidates &&
-        <MemoryCandidates key={JSON.stringify([companyId, companyName])} company={company} source={source} load={bound.api.candidates} />}
-      <SavedMemory companyId={companyId} />
+        <MemoryCandidates key={JSON.stringify([companyId, companyName])} company={company} source={source} roles={bound.roles} load={bound.api.candidates} />}
+      <SavedMemory companyId={companyId} roles={bound.roles} />
     </SavedSourceContext.Provider>
   );
 }

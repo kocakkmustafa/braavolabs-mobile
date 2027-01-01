@@ -1048,6 +1048,7 @@ const ja: Record<string, string> = {
   "memory.rolesSaved": "保存しました。今後適用されます。すでに項目を受け取ったステップには残ります。",
   "memory.rolesChanged": "現在の状態は、選んだ内容と異なります。状態を確認してから、もう一度選んでください。",
   "memory.rolesFirst": "上のエージェントの役割の選択がまだ完了していません。先に完了すると、回答での使用を許可できます。",
+  "memory.rolesOpen": "エージェントの役割の選択がまだ完了していません。先に保存するか、キャンセルしてください。",
   "keptMedia.title": "画像・音声・動画",
   "keptMedia.note": "この実行のエージェントが作成したものです。各ファイルはここに30日間保存されます。",
   "keptMedia.picture": "画像",

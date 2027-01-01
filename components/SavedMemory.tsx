@@ -1,12 +1,13 @@
 import { MEMORY_EDIT_RECOVERY } from "../lib/memoryRecovery";
 import { MemoryEdit } from "./MemoryEdit";
-import { SAVED_MEMORY_EDIT } from "../lib/memoryEdit";
+import { decides, SAVED_MEMORY_EDIT } from "../lib/memoryEdit";
 import { createContext, useContext, useLayoutEffect, useState } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
 import { useNavigation } from "expo-router";
 import { getAuthSessionSnapshot, useAppStore } from "../lib/store";
 import { useLocale, useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
+import type { OfferedRoles } from "../lib/memoryRoles";
 import { member, savedReader, type SavedSource, type SavedView } from "../lib/savedMemory";
 import { Button } from "./Button";
 import { EntryRoles } from "./EntryRoles";
@@ -15,7 +16,32 @@ import { EntryRoles } from "./EntryRoles";
 export const SavedSourceContext = createContext<SavedSource | null>(null);
 type Panel = { source: SavedSource; reader: ReturnType<typeof savedReader>; view: SavedView };
 
-export function SavedMemory({ companyId }: { companyId: string }) {
+/** One entry in full, its correction and its roles. Drawn once for each entry (`key`). */
+function Detail({ source, reader, view, roles }: {
+  source: SavedSource; reader: Panel["reader"]; view: Extract<SavedView, { state: "detail" }>; roles: OfferedRoles;
+}) {
+  const { colors } = useTheme();
+  const t = useT();
+  const locale = useLocale();
+  const [choosing, setChoosing] = useState(false);
+  const { entry, editor, editFailed } = view;
+  // A decision about the correction closes the entry, and the open choice of roles would be gone with it.
+  const held = choosing && (editFailed || (!!editor && decides(editor)));
+  const secondary = { color: colors.textSecondary };
+  return <>
+    <Text style={secondary}>{new Date(entry.updatedAt).toLocaleString(locale)}</Text>
+    <Text style={{ color: colors.textPrimary, fontSize: 16, lineHeight: 24 }}>{entry.content}</Text>
+    {editor && <MemoryEdit editor={editor} original={entry.content} held={held} />}
+    {editFailed && <Text accessibilityRole="alert" style={secondary}>{t("common.error")}</Text>}
+    {held && <Text accessibilityLiveRegion="polite" style={secondary}>{t("memory.rolesOpen")}</Text>}
+    {roles && roles !== "asked" && (
+      <EntryRoles source={source} port={roles} id={entry.id} locked={reader.busy}
+        onView={open => { reader.setChoosing(open); setChoosing(open); }} />
+    )}
+  </>;
+}
+
+export function SavedMemory({ companyId, roles }: { companyId: string; roles?: OfferedRoles }) {
   const source = useContext(SavedSourceContext);
   const generation = useAppStore(s => s.sessionGeneration);
   const navigation = useNavigation();
@@ -80,10 +106,7 @@ export function SavedMemory({ companyId }: { companyId: string }) {
         <Button variant="ghost" onPress={list}>{t("common.back")}</Button>
       </>}
       {view.state === "detail" && <>
-        <Text style={secondary}>{new Date(view.entry.updatedAt).toLocaleString(locale)}</Text>
-        <Text style={primary}>{view.entry.content}</Text>
-        {view.editor && <MemoryEdit editor={view.editor} original={view.entry.content} />}
-        {source.roles && <EntryRoles key={`roles-${view.entry.id}`} source={source} port={source.roles} id={view.entry.id} />}
+        <Detail key={view.entry.id} source={source} reader={reader} view={view} roles={roles} />
         <Button variant="ghost" onPress={list}>{t("common.back")}</Button>
       </>}
       <Button variant="ghost" onPress={reader.close}>{t("common.cancel")}</Button>

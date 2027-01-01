@@ -140,10 +140,8 @@ export async function openMemoryApi({ companyId, session, lifetime }: Options) {
       });
     },
   } : undefined;
-  const offered = MEMORY_ROLES && membership === "OWNER" && admin &&
-    await request("/memory/options" + query, scope.signal, undefined, true).then(raw => offersRoles(raw, companyId), () => false);
   token();
-  const roles: RolePort | undefined = offered ? {
+  const rolePort: RolePort = {
     read(id, input, signal) {
       check(input.companyId);
       return request(path(id) + "/roles" + query, signal);
@@ -153,9 +151,13 @@ export async function openMemoryApi({ companyId, session, lifetime }: Options) {
       requireValue(input.version === "memory-roles.v1" && input.confirmed === true);
       return request(path(id) + "/roles", signal, { version: input.version, companyId, confirmed: true, from: input.from, to: input.to });
     },
-  } : undefined;
+  };
+  // Nothing waits for this answer but the roles themselves. It never rejects.
+  const roles = MEMORY_ROLES && membership === "OWNER" && admin
+    ? request("/memory/options" + query, scope.signal, undefined, true).then(raw => offersRoles(raw, companyId) ? rolePort : undefined, () => undefined)
+    : undefined;
   const source: SavedSource = Object.freeze({
-    companyId, generation, userId, tenantId, membership, signal: scope.signal, edits, roles,
+    companyId, generation, userId, tenantId, membership, signal: scope.signal, edits,
     list(input, signal) {
       check(input.companyId);
       requireValue(input.status === "APPROVED");
@@ -222,7 +224,7 @@ export async function openMemoryApi({ companyId, session, lifetime }: Options) {
         result.status === (action === "APPROVE" ? "APPROVED" : "DEPRECATED"));
     } };
   }
-  return { source, candidates: admin ? (company: MemoryCompany) =>
+  return { source, roles, candidates: admin ? (company: MemoryCompany) =>
     page({ id: company.id, name: company.name }, revision) : undefined, retire };
 }
 export type MemoryApi = Awaited<ReturnType<typeof openMemoryApi>>;

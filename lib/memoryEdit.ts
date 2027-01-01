@@ -30,6 +30,11 @@ export type EditView =
   | { stage: "review"; withdraw?: () => void; content: string; choose(decision: Decision): void }
   | { stage: "confirm"; action: Edit["action"] | Decision; content: string; confirm(): void; cancel(): void };
 
+/** What ends with the entry closed. */
+const closes = (action: Edit["action"] | Decision) => action === "UNDO" || action === "APPROVE" || action === "REJECT";
+/** A decision that closes the entry can be made here. */
+export const decides = (view: EditView) => view.stage === "pending" || view.stage === "review" || (view.stage === "confirm" && closes(view.action));
+
 export function changed(original: string, content: string) {
   return typeof content === "string" && content !== original && content.length <= 8000 &&
     !!content.trim() && !/[\u0000\ud800-\udfff\u202a-\u202e\u2066-\u2069]/u.test(content);
@@ -58,8 +63,9 @@ function checkPreview(raw: unknown, parent: Entry, id: string, companyId: string
 
 // One editor belongs to one fresh detail. Detached callbacks and delayed
 // responses lose their authority even when an identical detail reappears.
+// `held`: a choice beside the entry is open, and it would be gone with the entry.
 export function memoryEditor(source: SavedSource, parent: Entry, valid: () => boolean,
-  publish: (state: EditView) => void, reload: (failed: boolean) => void, recovery = false) {
+  publish: (state: EditView) => void, reload: (failed: boolean) => void, recovery = false, held: () => boolean = () => false) {
   const { companyId, edits } = source;
   const allowed = () => valid() && source.membership === "OWNER" && source.edits === edits &&
     (edits?.tenantRole === "OWNER" || edits?.tenantRole === "ADMIN");
@@ -102,7 +108,7 @@ export function memoryEditor(source: SavedSource, parent: Entry, valid: () => bo
   }
   function confirm(action: Edit["action"] | Decision, content: string, task: () => Promise<void>, cancel: () => void) {
     const next: EditView = { stage: "confirm", action, content,
-      confirm: () => void run(next, task), cancel: () => { if (usable(next)) cancel(); } };
+      confirm: () => { if (!(closes(action) && held())) void run(next, task); }, cancel: () => { if (usable(next)) cancel(); } };
     display(next);
   }
   const edit = { version, companyId, confirmed: true } as const;

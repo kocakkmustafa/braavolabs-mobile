@@ -1,7 +1,6 @@
 import { pendingPage, recoveryPort, type PendingPage } from "./memoryRecovery";
 import { memoryEditor, type EditPort, type EditView } from "./memoryEdit";
 import type { AuthSessionSnapshot } from "./api";
-import type { RolePort } from "./memoryRoles";
 
 export const SAVED_MEMORY_READ = false;
 
@@ -11,8 +10,6 @@ export type SavedSource = Readonly<{
   tenantId: string; userId: string; generation: number; companyId: string;
   membership: "MEMBER" | "OWNER"; signal: AbortSignal;
   edits?: EditPort;
-  /** Only for an owner whose server offers it. */
-  roles?: RolePort;
   list(query: { companyId: string; status: "APPROVED" }, signal: AbortSignal): Promise<unknown>;
   detail(id: string, query: { companyId: string }, signal: AbortSignal): Promise<unknown>;
 }>;
@@ -23,7 +20,8 @@ export type SavedView =
   | { state: "closed" | "loading" | "error" }
   | ({ state: "pending" } & PendingPage)
   | { state: "list"; rows: Entry[]; editFailed?: boolean }
-  | { state: "detail"; entry: Entry; editor?: EditView };
+  /** `editFailed`: the editor has ended without success, and the entry stays for the choice of roles that is open beside it. */
+  | { state: "detail"; entry: Entry; editor?: EditView; editFailed?: boolean };
 
 function entry(raw: unknown): Entry {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) ||
@@ -53,6 +51,8 @@ export function savedReader(source: SavedSource, companyId: string, owner: () =>
   let editor: ReturnType<typeof memoryEditor>;
   let request: AbortController | null = null;
   let disposed = false;
+  /** A choice of agent roles is open beside the entry that is shown. */
+  let choosing = false;
   let view: SavedView = { state: "closed" };
   const valid = () => !disposed && focused() && member(source, owner(), companyId);
   function close() {
@@ -75,6 +75,7 @@ export function savedReader(source: SavedSource, companyId: string, owner: () =>
     } else if (id !== undefined && (view.state !== "list" || !view.rows.some(row => row.id === id))) return;
     editor?.dispose();
     editor = undefined;
+    choosing = false;
     const current = new AbortController();
     request = current;
     publish(view = { state: "loading" });
@@ -101,7 +102,10 @@ export function savedReader(source: SavedSource, companyId: string, owner: () =>
         if (editing) {
           editor = memoryEditor(source, detail, valid,
             next => publish(view = { state: "detail", entry: detail, editor: next }),
-            error => { void read(view, undefined, error); }, !!history);
+            error => {
+              if (error && choosing && valid()) publish(view = { state: "detail", entry: detail, editFailed: true });
+              else void read(view, undefined, error);
+            }, !!history, () => choosing);
         }
         if (candidate) {
           if (!editor?.recover || recoveryPort(source) !== history) return close();
@@ -126,6 +130,9 @@ export function savedReader(source: SavedSource, companyId: string, owner: () =>
   }
   return {
     initial: view, read, close, pending: history && ((from: SavedView) => read(from, page)),
+    setChoosing(open: boolean) { choosing = open; },
+    /** Something about the entry is on its way, and the entry may be closed by it. */
+    busy: () => view.state === "detail" && view.editor?.stage === "busy",
     dispose() {
       disposed = true;
       source.signal.removeEventListener("abort", close);
