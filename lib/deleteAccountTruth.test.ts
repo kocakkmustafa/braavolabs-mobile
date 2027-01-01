@@ -29,18 +29,18 @@ const reviewedCopy = {
     "deleteAccount.bullet3": "If other members remain, shared workspace data, activity logs that may include account details, and store subscription records stay with the tenant."
   },
   "tr": {
-    "deleteAccount.warning": "Kullanıcı hesabınız kalıcı olarak silinir. Son üyeyseniz kiracınız ve ona bağlı şirketler de silinir. Bu işlem geri alınamaz.",
+    "deleteAccount.warning": "Kullanıcı hesabınız kalıcı olarak silinir. Son üyeyseniz kuruluşunuz ve ona bağlı şirketler de silinir. Bu işlem geri alınamaz.",
     "deleteAccount.whatErased": "Ne olur",
     "deleteAccount.bullet1": "Giriş bilgilerinizi içeren kullanıcı kaydınız ve size bağlı cihaz kayıtları silinir.",
-    "deleteAccount.bullet2": "Son üyeyseniz şirketler, bu şirketlerin saklanan entegrasyon kimlik bilgileri, iş akışı kayıtları ve kiracı etkinlik kayıtları silinir.",
-    "deleteAccount.bullet3": "Başka üyeler kalırsa ortak çalışma alanı verileri, hesap ayrıntıları içerebilen etkinlik kayıtları ve mağaza abonelik kayıtları kiracıda kalır."
+    "deleteAccount.bullet2": "Son üyeyseniz şirketler, bu şirketlerin saklanan entegrasyon kimlik bilgileri, iş akışı kayıtları ve kuruluş etkinlik kayıtları silinir.",
+    "deleteAccount.bullet3": "Başka üyeler kalırsa ortak çalışma alanı verileri, hesap ayrıntıları içerebilen etkinlik kayıtları ve mağaza abonelik kayıtları kuruluşta kalır."
   },
   "es-419": {
-    "deleteAccount.warning": "Tu cuenta de usuario se eliminará de forma permanente. Si eres el último miembro, también se eliminarán tu tenant y sus empresas. Esta acción no se puede deshacer.",
+    "deleteAccount.warning": "Tu cuenta de usuario se eliminará de forma permanente. Si eres el último miembro, también se eliminarán tu organización y sus empresas. Esta acción no se puede deshacer.",
     "deleteAccount.whatErased": "Qué ocurre",
     "deleteAccount.bullet1": "Se eliminan tu registro de usuario, incluidos los datos de inicio de sesión, y los registros de dispositivos vinculados a ti.",
-    "deleteAccount.bullet2": "Si eres el último miembro, se eliminan las empresas, sus credenciales de integración almacenadas, los registros de flujos de trabajo y los registros de actividad del tenant.",
-    "deleteAccount.bullet3": "Si quedan otros miembros, los datos compartidos del espacio de trabajo, los registros de actividad que pueden incluir datos de la cuenta y los registros de suscripciones de tienda permanecen con el tenant."
+    "deleteAccount.bullet2": "Si eres el último miembro, se eliminan las empresas, sus credenciales de integración almacenadas, los registros de flujos de trabajo y los registros de actividad de la organización.",
+    "deleteAccount.bullet3": "Si quedan otros miembros, los datos compartidos del espacio de trabajo, los registros de actividad que pueden incluir datos de la cuenta y los registros de suscripciones de tienda permanecen en la organización."
   },
   "pt-BR": {
     "deleteAccount.warning": "Sua conta de usuário será excluída permanentemente. Se você for o último membro, sua organização e as empresas dela também serão excluídas. Esta ação não pode ser desfeita.",
@@ -64,18 +64,18 @@ const reviewedCopy = {
     "deleteAccount.bullet3": "Wenn andere Mitglieder verbleiben, bleiben gemeinsame Workspace-Daten, Aktivitätsprotokolle, die Kontodetails enthalten können, und Store-Abonnementdatensätze beim Mandanten."
   },
   "fr": {
-    "deleteAccount.warning": "Votre compte utilisateur sera définitivement supprimé. Si vous êtes le dernier membre, votre tenant et ses entreprises seront également supprimés. Cette action est irréversible.",
+    "deleteAccount.warning": "Votre compte utilisateur sera définitivement supprimé. Si vous êtes le dernier membre, votre organisation et ses entreprises seront également supprimées. Cette action est irréversible.",
     "deleteAccount.whatErased": "Ce qui se passe",
     "deleteAccount.bullet1": "Votre enregistrement utilisateur, y compris les données de connexion, et les enregistrements d'appareils qui vous sont liés sont supprimés.",
-    "deleteAccount.bullet2": "Si vous êtes le dernier membre, les entreprises, leurs identifiants d'intégration enregistrés, les enregistrements de workflows et les journaux d'activité du tenant sont supprimés.",
-    "deleteAccount.bullet3": "Si d'autres membres restent, les données partagées de l'espace de travail, les journaux d'activité pouvant contenir des détails du compte et les enregistrements d'abonnements de boutique restent avec le tenant."
+    "deleteAccount.bullet2": "Si vous êtes le dernier membre, les entreprises, leurs identifiants d'intégration enregistrés, les enregistrements de workflows et les journaux d'activité de l'organisation sont supprimés.",
+    "deleteAccount.bullet3": "Si d'autres membres restent, les données partagées de l'espace de travail, les journaux d'activité pouvant contenir des détails du compte et les enregistrements d'abonnements de boutique restent au sein de l’organisation."
   },
   "ar": {
-    "deleteAccount.warning": "سيُحذف حساب المستخدم الخاص بك نهائيًا. إذا كنت آخر عضو، فسيُحذف المستأجر والشركات التابعة له أيضًا. لا يمكن التراجع عن هذا الإجراء.",
+    "deleteAccount.warning": "سيُحذف حساب المستخدم الخاص بك نهائيًا. إذا كنت آخر عضو، فستُحذف المؤسسة والشركات التابعة لها أيضًا. لا يمكن التراجع عن هذا الإجراء.",
     "deleteAccount.whatErased": "ما الذي يحدث",
     "deleteAccount.bullet1": "يُحذف سجل المستخدم الخاص بك، بما فيه تفاصيل تسجيل الدخول، وسجلات الأجهزة المرتبطة بك.",
-    "deleteAccount.bullet2": "إذا كنت آخر عضو، تُحذف الشركات وبيانات اعتماد التكامل المخزنة الخاصة بها وسجلات تدفقات العمل وسجلات نشاط المستأجر.",
-    "deleteAccount.bullet3": "إذا بقي أعضاء آخرون، تبقى بيانات مساحة العمل المشتركة وسجلات النشاط التي قد تتضمن تفاصيل الحساب وسجلات اشتراكات المتجر مع المستأجر."
+    "deleteAccount.bullet2": "إذا كنت آخر عضو، تُحذف الشركات وبيانات اعتماد التكامل المخزنة الخاصة بها وسجلات تدفقات العمل وسجلات نشاط المؤسسة.",
+    "deleteAccount.bullet3": "إذا بقي أعضاء آخرون، تبقى بيانات مساحة العمل المشتركة وسجلات النشاط التي قد تتضمن تفاصيل الحساب وسجلات اشتراكات المتجر لدى المؤسسة."
   }
 } as const;
 
