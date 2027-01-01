@@ -134,6 +134,8 @@ export function classifyPath(path: string, method: string, _hasBody: boolean): G
   if (m === "POST" && /^\/approvals\/[^\s/?#\\%]+\/paired\/review$/.test(p)) return "infra";
   // BIL-05: the redacted picture of one computer click, to read before the answer. This route and method only.
   if (m === "POST" && /^\/approval-frames\/v1\/[^\s/?#\\%]+\/frame$/.test(p)) return "infra";
+  // SOH-08: which agent roles may use one memory entry. This route and method only.
+  if (m === "POST" && /^\/memory\/[A-Za-z0-9_-]+\/roles$/.test(p)) return "infra";
   // EKP-03: adding or removing one's own provider key generates nothing. This route and these methods only.
   if ((m === "PUT" || m === "DELETE") && /^\/member-provider-keys\/[A-Za-z0-9_-]+\/[A-Z]+$/.test(p)) return "infra";
   // EK1-06: this phone's own proof and the models an app may use. They generate nothing. These routes and methods only.
