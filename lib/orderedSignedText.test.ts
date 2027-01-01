@@ -114,6 +114,15 @@ describe("a text that says something else than the card", () => {
   });
 });
 
+it("a hidden value that names a fingerprint is not shown as what it names, wherever it stands", () => {
+  const put: ((card: any, value: object) => void)[] = [(c, v) => { c.input = v; }, (c, v) => { c.memory[1] = { key: "typed", ...v }; }, (c, v) => { c.connectors[0].parameters = v; }];
+  for (const at of put) for (const [cut, length] of [[false, 4], [true, 900]]) for (const named of [Z, sha(canonicalJson("Pay "))]) {
+    const seen = (sha256: string | null) => showsWhatItNames(parseReviewCard(withCard(c => at(c, { text: "Pay ", length, cut, redacted: true, sha256 }))));
+    expect(seen(null)).toBe(true);
+    expect(seen(named)).toBe(false);
+  }
+});
+
 it("a value is only shown as what it is: not with a key twice, another space or a line more", () => {
   const value = { a: 1, "10": ["ş", null, { z: 1.5 }], "2": true };
   const indented = JSON.stringify(value, null, 2);

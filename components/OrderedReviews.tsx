@@ -164,7 +164,8 @@ function Body({ review }: { review: ReviewView }) {
       {shown.cut ? <Text style={strong}>{say("cut", { shown: shown.text.length, total: shown.length })}</Text> : null}
       {shown.redacted ? <Text style={strong}>{say("redacted")}</Text> : null}
       <Exact dir={dir} text={shown.text} />
-      {shown.sha256 ? <Text style={small}>{say("fingerprint")}: {`⁦${shown.sha256}⁩`}</Text> : null}
+      {/* Only of a value that is not hidden: nothing could tell whether a hidden one has it (lib/orderedSignedText.ts). */}
+      {shown.sha256 && !shown.redacted ? <Text style={small}>{say("fingerprint")}: {`⁦${shown.sha256}⁩`}</Text> : null}
     </Section>
   );
   const name = (p: { name: string | null }): LinePart => p.name ?? own(say("unknownPerson"));

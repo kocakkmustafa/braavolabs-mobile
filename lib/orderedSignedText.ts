@@ -21,8 +21,11 @@ function isTextOf(text: string, named: string): boolean {
   } catch { return false; }
 }
 
-/** A value that is cut or hidden says so on the screen, and its fingerprint is of more than what is there. */
-const isWhatItNames = ({ text, cut, redacted, sha256: named }: Shown) => cut || redacted || named === null || isTextOf(text, named);
+/**
+ * A value that is cut says so on the screen, and its fingerprint is of more than what is there. A hidden one says so too and
+ * names no fingerprint: there is nothing on the screen or in the signed text that one could be compared with.
+ */
+const isWhatItNames = ({ text, cut, redacted, sha256: named }: Shown) => redacted ? named === null : cut || (named !== null && isTextOf(text, named));
 export const showsWhatItNames = (card: ReviewCard) => [card.input, ...card.memory, ...card.connectors.map(c => c.parameters)].every(isWhatItNames);
 
 type Said = Record<string, unknown> | null | undefined;

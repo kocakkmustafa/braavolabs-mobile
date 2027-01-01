@@ -169,7 +169,7 @@ export const SCOPE_STOP_COPY: Record<Locale, Record<ScopeStopCopyKey, string>> =
     isAgent: "Gesperrt: Agent {name}",
     by: "durch {who}, seit {when}",
     why: "Grund: {reason}",
-    none: "Für Ihr Team, Ihre Unternehmen und deren Agenten ist kein Stopp aktiv.",
+    none: "Für dein Team, deine Unternehmen und deren Agenten ist kein Stopp aktiv.",
     unknown: "Was gestoppt ist, ist unbekannt. Das heißt nicht, dass die Arbeit normal läuft.",
     loading: "Es wird gelesen, was gestoppt ist…",
     reload: "Neu laden",

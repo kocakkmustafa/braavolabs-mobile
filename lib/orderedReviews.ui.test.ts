@@ -94,15 +94,30 @@ const press = async (key: string) => { screen.press(t(`orderedReviews.${key}`));
 const shown = () => screen.texts().join("\n");
 const says = (key: string) => shown().includes(t(`orderedReviews.${key}`));
 
+const places: [string, (value: object) => object][] = [["input", value => ({ input: value })], ["memory", value => ({ memory: [{ key: "plan", ...value }] })],
+    ["parameters", value => ({ connectors: [{ ...card().connectors[0], parameters: value }] })]];
+
 describe("reading", () => {
   it("shows everything the signature covers, cut and hidden values named as such", async () => {
-    view = { ...view, input: text("Hello", { length: 9000, cut: true, redacted: true, sha256: "b".repeat(64) }) };
+    view = { ...view, input: text("Hello", { length: 9000, cut: true, sha256: "b".repeat(64) }), memory: [{ key: "plan", ...text("remember", { redacted: true, sha256: null }) }] };
     await open();
     for (const part of ["Send the offer", "writer", "Hello", "remember", "Write politely", "email", "crm · s1 · CRM / sales · Reads contacts", "P · m1", '"tone": "short"', '\u200e  "note": "مرحبا (1)"', "Ada", "Cy", "Bo", "b".repeat(64)])
       expect(shown()).toContain(part);
     expect(shown()).toContain(t("orderedReviews.cut", { shown: 5, total: 9000 }));
     expect(says("redacted")).toBe(true);
   });
+
+  const ways: [string, object][] = [["", {}], [" cut as well", { cut: true, length: 9000 }]];
+  it.each(places.flatMap(([place, put]) => ways.map(([also, how]) => [place, also, put, how] as const)))(
+    "a hidden %s%s is drawn without the fingerprint it names, and read as before", async (_place, _also, put, how) => {
+      view = { ...view, ...put(text("Pay [hidden]", { redacted: true, sha256: "b".repeat(64), ...how })) };
+      await open();
+      expect(shown()).toContain("Pay [hidden]");
+      expect(says("redacted")).toBe(true);
+      expect(shown()).not.toContain("b".repeat(64));
+      // The two open values keep theirs.
+      expect(shown().split(t("orderedReviews.fingerprint")).length - 1).toBe(2);
+    });
 
   it("draws signs nobody can see as marks", async () => {
     view = { ...view, input: text("pay‮evil​ now") };
@@ -252,10 +267,8 @@ describe("signing", () => {
     expect(says("signFailed")).toBe(true);
   });
 
-  const parts: [string, (value: object) => object][] = [["input", value => ({ input: value })], ["memory", value => ({ memory: [{ key: "plan", ...value }] })],
-    ["parameters", value => ({ connectors: [{ ...card().connectors[0], parameters: value }] })]];
   const offer = (o: object) => { view = { ...view, ...o }; toSign = { ...toSign, ...o }; };
-  it.each(parts)("asks for no yes when the %s on the screen is not what its fingerprint names; a no goes out", async (_part, put) => {
+  it.each(places)("asks for no yes when the %s on the screen is not what its fingerprint names; a no goes out", async (_part, put) => {
     offer(put(text("Pay 10", { sha256: fingerprint("Pay 1000") })));
     await open();
     await press("approve");
@@ -263,6 +276,20 @@ describe("signing", () => {
     expect(says("signUnproven")).toBe(true);
     await press("approve"); // Answered at once, without a request: said again all the same.
     expect(ui.said).toEqual([1, 2].map(() => t("orderedReviews.signUnproven")));
+    await press("reject");
+    expect(posts.map(p => p.decision)).toEqual(["REJECTED"]);
+  });
+  it.each(places)("asks for no yes when a hidden %s names a fingerprint, even the one of what is on the screen; a no goes out", async (_part, put) => {
+    for (const how of [{ sha256: "b".repeat(64) }, {}, { cut: true, length: 9000 }]) {
+      offer(put(text("Pay [hidden]", { redacted: true, ...how })));
+      await open();
+      await press("approve");
+      expect(says("signUnproven")).toBe(true);
+      screen.unmount();
+    }
+    expect(confirm).not.toHaveBeenCalled();
+    expect(calls.every(call => call.endsWith("/view"))).toBe(true);
+    await open();
     await press("reject");
     expect(posts.map(p => p.decision)).toEqual(["REJECTED"]);
   });
@@ -274,7 +301,7 @@ describe("signing", () => {
     await open(); await press("approve");
     expect(posts).toHaveLength(1);
   });
-  it.each([["cut", { cut: true, length: 9000 }], ["hidden in part", { redacted: true, sha256: null }]])("a value that is %s says so on the screen and holds up no yes", async (_what, how) => {
+  it.each([["cut", { cut: true, length: 9000 }], ["hidden in part", { redacted: true, sha256: null }], ["hidden and cut", { redacted: true, sha256: null, cut: true, length: 9000 }]])("a value that is %s says so on the screen and holds up no yes", async (_what, how) => {
     offer({ input: text("Hello", { sha256: "b".repeat(64), ...how }) });
     await open(); await press("approve");
     expect(posts).toHaveLength(1);
