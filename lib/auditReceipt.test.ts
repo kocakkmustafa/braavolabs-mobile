@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import fixtures from "./auditReceipt.fixture.json";
 import { readAuditReceipt } from "./auditReceipt";
+import { vectors } from "./artifactReviewVectors";
 
 // Independent synthetic bindings for the two #627 examples. Production
 // mappings must come from a protected read, never from the receipt.
@@ -50,4 +51,17 @@ it.each([null, fixtures, [], { version: 2 }, { protocol: "other" }, { extra: "pr
 it("rejects a phone session that aliases the origin even with matching refs", () => {
   const phoneSessionRef = approved.sessionRef;
   expect(readAuditReceipt({ ...fixtures.approved, phoneSessionRef }, { ...approved, phoneSessionRef })).toBeNull();
+});
+
+it("takes a version 2 receipt only for the digest of words that were signed", () => {
+  const { receipt } = vectors.v2, { scope, wordsDigest } = receipt;
+  const expected = { actorRef: receipt.actorRef, deviceRef: receipt.deviceRef, sessionRef: receipt.sessionRef, phoneSessionRef: receipt.phoneSessionRef,
+    ...scope, decision: "REJECTED", expiresAtMs: 1797590000000 } as const;
+  const { wordsDigest: _, ...plain } = { ...receipt, version: 1 };
+  expect(readAuditReceipt(receipt, { ...expected, wordsDigest })).toEqual({ decision: "REJECTED", decidedAtMs: receipt.decidedAtMs });
+  expect(readAuditReceipt(plain, expected)).toBeTruthy();
+  expect(readAuditReceipt(receipt, expected)).toBeNull();
+  for (const wrong of [plain, { ...receipt, version: 1 }, { ...receipt, wordsDigest: "0".repeat(64) }, { ...plain, version: 2 }, { ...receipt, words: "x" }])
+    expect(readAuditReceipt(wrong, { ...expected, wordsDigest })).toBeNull();
+  expect(readAuditReceipt({ ...receipt, decision: "APPROVED" }, { ...expected, decision: "APPROVED", wordsDigest })).toBeNull();
 });

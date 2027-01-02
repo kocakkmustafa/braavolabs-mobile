@@ -90,6 +90,19 @@ final class PhoneKey: NSObject {
         authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
     }
 
+    // KOD-07 version 2: a dedicated enrolled-key operation for a rejection with the SHA-256 of its words only.
+    // No other operation accepts it and it accepts nothing else, no version 1 either.
+    // Pattern matches artifactWordsTail in lib/artifactSigner.ts byte for byte.
+    @objc func signArtifactWords(_ ticket: String, input: String, title: String, cancel: String, result: @escaping ([Any]) -> Void) {
+        guard UIApplication.shared.applicationState == .active, finished, ticket == id, let key, context == nil,
+              input.utf8.count <= 1219 else { result([NSNull()]); return }
+        let prefix = "[\"braavo.signed-approval\",2,\"ES256\",\(scope),\"phone:\(id)\",\"key:\(id)\","
+        guard input.hasPrefix(prefix), input.dropFirst(prefix.count).wholeMatch(of: #/"[A-Za-z0-9_:-]{1,200}","(?!pr16_|pex_)[A-Za-z0-9_:-]{1,200}","[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}","[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"REJECTED","[a-f0-9]{64}"\]/#) != nil else {
+            result([NSNull()]); return
+        }
+        authorize(ticket, key: key, input: input, title: title, cancel: cancel, result: result)
+    }
+
     // EKP-08: a dedicated enrolled-key operation for one ordered review of a workflow step.
     // No other operation accepts it and it accepts nothing else.
     // Pattern matches lib/orderedSigner.ts byte for byte.

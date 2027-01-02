@@ -4,13 +4,16 @@ import { useNavigation } from "expo-router";
 import { getAuthSessionSnapshot } from "../lib/store";
 import { useT } from "../lib/i18n";
 import { useTheme } from "../lib/useTheme";
+import { cleanWords, saysSomething, WORDS_MAX, wordsLength } from "../lib/reviewWords";
 import { remaining, verifyPreview, type Card, type ReviewSource } from "../lib/artifactPreview";
+import { announceCommand } from "../lib/announceCommand";
 import { draftReviewCopy } from "../lib/draftReviewCopy";
 import { drawnLines } from "../lib/bidi";
 import { openArtifact, type ArtifactGrant } from "../lib/artifactDecision";
 import type { ApprovalDecision } from "../lib/approvalDecision";
 import { Button } from "./Button";
 import { ExactText } from "./ExactText";
+import { GrowingTextInput } from "./GrowingTextInput";
 
 // Provided by DraftReviewPanel alone, from the authenticated phone session.
 export const ArtifactSource = createContext<ReviewSource | ArtifactGrant | null>(null);
@@ -19,7 +22,9 @@ type Verified = NonNullable<Awaited<ReturnType<typeof verifyPreview>>>;
  * phone; also after this view is gone. `onUnavailable`: the text could not be read or checked, so nothing can be answered. */
 type Answering = { onSending?: () => void; onAnswer?: (decision: ApprovalDecision | "unsent" | null) => void; onUnavailable?: () => void;
   /** The same text may come again under a new number (KOD-07): it stays readable meanwhile, without buttons. */
-  keepText?: boolean };
+  keepText?: boolean;
+  /** What the person wrote beside a rejection that is not sent yet, for the draft with this digest. Memory only: it outlives this view. */
+  reason?: { current: { digest: string; text: string } | null } };
 
 export function ArtifactPreview({ card, ...answering }: { card: Card } & Answering) {
   const context = useContext(ArtifactSource);
@@ -77,11 +82,15 @@ export function ArtifactPreview({ card, ...answering }: { card: Card } & Answeri
 type Review = NonNullable<Awaited<ReturnType<typeof openArtifact>>>;
 type Phase = "ready" | "sending" | "unknown" | ApprovalDecision;
 
-function SignedReview({ grant, card, onSending, onAnswer, onUnavailable, keepText = false }: { grant: ArtifactGrant; card: Card } & Answering) {
+function SignedReview({ grant, card, onSending, onAnswer, onUnavailable, keepText = false, reason }: { grant: ArtifactGrant; card: Card } & Answering) {
   const navigation = useNavigation();
   const { colors } = useTheme();
   const t = useT();
   const [state, set] = useState<{ grant: ArtifactGrant; card: Card; review: Review; phase: Phase } | null>(null);
+  const { digest } = grant.expected;
+  const [words, write] = useState(reason?.current?.digest === digest ? reason.current.text : "");
+  // Reject opens the field first. Words that are already there stand open again.
+  const [refusing, setRefusing] = useState(words !== "");
   const signing = useRef(false);
   const held = useRef<Verified | null>(null);
   const [opening, setOpening] = useState(true);
@@ -123,11 +132,17 @@ function SignedReview({ grant, card, onSending, onAnswer, onUnavailable, keepTex
   }, [grant, card, navigation]);
 
   const live = !!state && state.grant === grant && state.card === card && state.review.live();
+  const field = <Reason key="reason" text={words} onChange={typed => {
+    const next = cleanWords(typed);
+    write(next);
+    if (reason) reason.current = { digest, text: next };
+  }} />;
   const text = keepText && !live && held.current?.digest === grant.expected.digest ? held.current : null;
   if (text) return (
     <View style={{ gap: 8, marginTop: 12 }}>
       <Text accessibilityRole="header" style={{ color: colors.textPrimary }}>{draftReviewCopy(text.kind === "PLAN" ? "plan" : "spec")}</Text>
       <ExactText text={text.text} style={{ fontSize: 16, lineHeight: 24 }} />
+      {refusing && !signing.current && field}
       <Text style={{ color: colors.textSecondary }}>{t("common.loading")}</Text>
     </View>
   );
@@ -140,7 +155,8 @@ function SignedReview({ grant, card, onSending, onAnswer, onUnavailable, keepTex
     // decide consumes the grant synchronously before another press can run.
     signing.current = true;
     onSending?.();
-    const pending = review.decide(choice);
+    // Nothing that can be read: a rejection without words, as from a phone that does not know them.
+    const pending = choice === "REJECTED" && preview.words && saysSomething(words) ? review.decide(choice, words) : review.decide(choice);
     set(prev => prev?.review === review ? { ...prev, phase: "sending" } : prev);
     const receipt = await pending;
     signing.current = false;
@@ -154,13 +170,36 @@ function SignedReview({ grant, card, onSending, onAnswer, onUnavailable, keepTex
       <Text style={{ color: colors.textSecondary, writingDirection: "ltr" }}>SHA-256 {preview.digest}</Text>
       {/* The digest covers characters that show nothing: they are named in their place. */}
       <ExactText text={preview.text} style={{ fontSize: 16, lineHeight: 24 }} />
-      {phase === "ready" ? <>
+      {phase === "ready" && preview.words && refusing ? <>
+        {field}
+        <Button fullWidth variant="danger" disabled={tooLong(words)} onPress={() => void submit("REJECTED")}>{t("approvals.reject")}</Button>
+        <Button fullWidth variant="ghost" onPress={() => setRefusing(false)}>{t("common.cancel")}</Button>
+      </> : phase === "ready" ? <>
         <Button fullWidth onPress={() => void submit("APPROVED")}>{t("approvals.approve")}</Button>
-        <Button fullWidth variant="danger" onPress={() => void submit("REJECTED")}>{t("approvals.reject")}</Button>
+        <Button fullWidth variant="danger" onPress={() => { if (!preview.words) return void submit("REJECTED"); setRefusing(true); announceCommand(draftReviewCopy("reason")); }}>{t("approvals.reject")}</Button>
       </> : <Text accessibilityLiveRegion="polite" style={{ color: colors.textPrimary }}>
         {t(phase === "APPROVED" ? "approvals.approved" : phase === "REJECTED" ? "approvals.rejected" :
           phase === "sending" ? "common.loading" : "inbox.receipt.unverifiedHint")}
       </Text>}
+    </View>
+  );
+}
+
+const tooLong = (words: string) => saysSomething(words) && wordsLength(words) > WORDS_MAX;
+
+/** Why the person says no. What stands in the field is what is signed and sent. */
+function Reason({ text, onChange }: { text: string; onChange: (typed: string) => void }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>{draftReviewCopy("reason")}</Text>
+      <View style={{ flexDirection: "row", borderWidth: 1, borderColor: tooLong(text) ? colors.danger : colors.outlineVariant, borderRadius: 14,
+        backgroundColor: colors.surface, paddingHorizontal: 14, paddingVertical: 8, minHeight: 48 }}>
+        <GrowingTextInput value={text} onChangeText={onChange} accessibilityLabel={draftReviewCopy("reason")} accessibilityHint={draftReviewCopy("reasonNote")} />
+      </View>
+      <Text accessibilityLiveRegion="polite" style={{ color: tooLong(text) ? colors.danger : colors.textSecondary }}>
+        {tooLong(text) ? draftReviewCopy("reasonLong").replace("{n}", String(wordsLength(text))) : draftReviewCopy("reasonNote")}
+      </Text>
     </View>
   );
 }

@@ -36,6 +36,8 @@ export function DraftReviewPanel({ generation }: { generation: number }) {
   /** The key's own prompt makes iOS inactive: the draft must outlive that, and nothing else. */
   const signing = useRef(false);
   const gap = useRef(0);
+  /** Words beside a rejection, until the server confirmed an answer: a cancelled signature or a new number loses none. */
+  const reason = useRef<{ digest: string; text: string } | null>(null);
 
   const show = useCallback((next: Shown | null) => {
     gap.current = 0;
@@ -110,6 +112,7 @@ export function DraftReviewPanel({ generation }: { generation: number }) {
     signing.current = false;
     const result = decision ?? "unknown";
     answered.current.set(id, result);
+    if (decision === "APPROVED" || decision === "REJECTED") reason.current = null;
     if (!mounted.current) return;
     show(null);
     say(result);
@@ -132,7 +135,7 @@ export function DraftReviewPanel({ generation }: { generation: number }) {
       {shown && <Text style={{ color: colors.textSecondary }}>{t("approvals.waiting.asLongAsOpen")}</Text>}
       {shown && (
         <ArtifactSource.Provider value={shown.grant}>
-          <ArtifactPreview key={`${shown.grant.expected.sessionId}:${shown.grant.expected.kind}:${shown.grant.expected.digest}`} keepText card={shown.card} onSending={onSending} onAnswer={onAnswer} onUnavailable={onUnavailable} />
+          <ArtifactPreview key={`${shown.grant.expected.sessionId}:${shown.grant.expected.kind}:${shown.grant.expected.digest}`} keepText reason={reason} card={shown.card} onSending={onSending} onAnswer={onAnswer} onUnavailable={onUnavailable} />
         </ArtifactSource.Provider>
       )}
     </View>

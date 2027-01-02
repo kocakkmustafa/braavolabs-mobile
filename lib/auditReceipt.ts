@@ -7,6 +7,8 @@ const fields = ["protocol", "version", "receiptRef", "decision", "decidedAtMs", 
 type BoundDecision = Record<typeof parties[number] | typeof scope[number], string> & {
   decision: ApprovalDecision;
   expiresAtMs: number;
+  /** A rejection with words: the receipt is version 2 and names the digest that was signed. */
+  wordsDigest?: string;
 };
 
 function exact(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
@@ -20,8 +22,10 @@ function reference(value: unknown): value is string {
 
 // #701 returns opaque, tenant-private aliases. Only the authenticated endpoint
 // binds them to the requested approval. Never derive them from local IDs.
-export function parseAuditReceipt(value: unknown) {
-  if (!exact(value, fields) || value.protocol !== "braavo.decision-audit" || value.version !== 1 ||
+export function parseAuditReceipt(value: unknown, wordsDigest?: string) {
+  const withWords = wordsDigest !== undefined;
+  if (!exact(value, withWords ? [...fields, "wordsDigest"] : fields) || value.protocol !== "braavo.decision-audit" ||
+      value.version !== (withWords ? 2 : 1) || (withWords && (value.wordsDigest !== wordsDigest || value.decision !== "REJECTED")) ||
       !reference(value.receiptRef) || value.phoneSessionRef === value.sessionRef ||
       (value.decision !== "APPROVED" && value.decision !== "REJECTED")) return null;
   const { decidedAtMs, scope: refs } = value;
@@ -36,7 +40,7 @@ export function parseAuditReceipt(value: unknown) {
 
 // Offline comparison requires independently authenticated bindings.
 export function readAuditReceipt(value: unknown, expected: BoundDecision) {
-  const receipt = parseAuditReceipt(value);
+  const receipt = parseAuditReceipt(value, expected.wordsDigest);
   if (!receipt || receipt.decision !== expected.decision || !Number.isSafeInteger(expected.expiresAtMs) ||
       receipt.decidedAtMs >= expected.expiresAtMs ||
       parties.some(key => receipt.parties[key] !== expected[key]) ||

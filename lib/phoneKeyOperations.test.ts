@@ -24,16 +24,17 @@ it("signs each text only through its own native operation and under its own titl
   const native = vi.fn();
   const operation = (name: string) => (_id: string, input: string, title: string, _cancel: string, done: (value: unknown) => void) => { native(name, input, title); done(signature); };
   const key = await openPhoneKey({
-    open: (_id, _tenant, _user, done) => done(publicKey), close: () => {}, sign: operation("sign"), signArtifact: operation("signArtifact"),
+    open: (_id, _tenant, _user, done) => done(publicKey), close: () => {}, sign: operation("sign"), signArtifact: operation("signArtifact"), signArtifactWords: operation("signArtifactWords"),
     signOrdered: operation("signOrdered"), signStop: operation("signStop"), signWatch: operation("signWatch"), signRelay: operation("signRelay"),
     signInstallation: operation("signInstallation"),
   } satisfies Required<PhoneBridge>, session, ticket, new AbortController().signal, { proof: "proof", enroll: "enroll", cancel: "cancel", stop: "stop",
-    watch: "watch", relay: "relay", approve: "approve", reject: "reject", approveDraft: "draft yes", rejectDraft: "draft no" }, async () => {});
+    watch: "watch", relay: "relay", approve: "approve", reject: "reject", approveDraft: "draft yes", rejectDraft: "draft no", rejectDraftWords: "draft no, with words" }, async () => {});
   await key.signES256(JSON.stringify(["braavo.device-possession", 1, "ES256", digest, digest, ...binding, digest]), session.signal);
   const port = phone.pairing(session, key)!;
   send.mockResolvedValueOnce(Response.json({ deviceId: binding[0], keyId: binding[1] }));
   await port.enroll!("qr", JSON.stringify(["braavo.device-pairing", 1, "ES256", "tenant", "user", digest, ...binding, true]), () => true);
   native.mockClear();
+  expect(session.signsArtifactWords!()).toBe(true);
 
   const soon = Date.now() + 60_000;
   const decided = (run: string, approval: string, action: string, nonce = ticket) => statement("signed-approval", "origin", run, approval, action, "v1:" + digest, nonce, soon, "APPROVED");
@@ -41,6 +42,8 @@ it("signs each text only through its own native operation and under its own titl
     signRelay: [`braavo.relay.agreement.v1\ndevice.${binding.join(".")}\n${"A".repeat(43)}\nsess_1\n1`, "relay", key.confirmRelay!, session.confirmRelay!],
     sign: [decided("pex_" + uuid, "p16_" + uuid, uuid), "approve", key.confirmDecision!, session.confirmDecision!],
     signArtifact: [decided("run", uuid, uuid), "draft yes", key.confirmArtifact!, session.confirmArtifact!],
+    signArtifactWords: [decided("run", uuid, uuid).replace(",1,", ",2,").replace('"APPROVED"]', `"REJECTED","${digest}"]`), "draft no, with words",
+      key.confirmArtifactWords!, session.confirmArtifactWords!],
     signOrdered: [decided("run", "ordered-review:" + uuid, "step:0:0"), "approve", key.confirmOrdered!, session.confirmOrdered!],
     signStop: [statement("signed-stop", "origin", "run", "relay", ticket, soon), "stop", key.confirmStop!, session.confirmStop!],
     signWatch: [enrollmentInput({ tenantId: "tenant", userId: "user", phoneDeviceId: binding[0]!, phoneKeyId: binding[1]!, watchDeviceId: "watch:" + ticket,
@@ -59,6 +62,7 @@ it("signs each text only through its own native operation and under its own titl
   }
   // The end of the session retires every one of them.
   phone.end();
+  expect(session.signsArtifactWords!()).toBe(false);
   for (const [own, [input, , , throughSession]] of Object.entries(operations)) await expect(throughSession(input, new AbortController().signal), own).rejects.toThrow();
   expect(native).not.toHaveBeenCalled();
 });

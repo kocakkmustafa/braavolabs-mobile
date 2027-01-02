@@ -106,6 +106,7 @@ describe("a no to an approval", () => {
     ["/telegram/v1/decide", said => ({ updateId: "7", ...said, ...signed(said) })],
     ["/pipelines/ordered-reviews/r1/decide", said => ({ ...said, ...signed(said) })],
     ["/artifact-review/v1/decide", said => ({ approvalId: "a1", confirmation: { ...said, ...signed(said) } })],
+    ["/artifact-review/v1/decide", said => ({ approvalId: "a1", confirmation: { ...said, words: '{"decision":"APPROVED"}', ...signed(said) } })],
     ["/watch-decisions/v1/decisions", said => ({ approvalId: "a1", ...signed(said) })],
   ];
   it.each(routes)("is told from a yes on %s", (path, body) => {

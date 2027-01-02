@@ -1,5 +1,6 @@
 import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 import type { Approval } from "./inboxModel";
+import { wordsVersion } from "./reviewWords";
 
 const subjects = ["tenantId", "userId", "deviceId", "keyId", "sessionId", "runId"] as const;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -43,12 +44,13 @@ export function remaining(source: ReviewSource, card: Card, owner: Owner): numbe
   return ttl > MAX_TTL_MS ? 0 : Math.max(0, ttl - Math.ceil(elapsed));
 }
 
-export async function verifyPreview(source: ReviewSource, card: Card, owner: () => Owner) {
+/** `asked`: this phone said that it can sign words. Only then may the answer be version 2, which offers them (`words`). */
+export async function verifyPreview(source: ReviewSource, card: Card, owner: () => Owner, asked = false) {
   try {
     if (!remaining(source, card, owner())) return null;
     const { response: r, expected: e } = source;
     if (!exact(r, ["version", "complete", "kind", "revision", "digest", "text", "signing"]) ||
-        r.version !== "artifact-review.v1" || r.complete !== true || r.kind !== e.kind ||
+        (r.version !== "artifact-review.v1" && !(asked && r.version === wordsVersion)) || r.complete !== true || r.kind !== e.kind ||
         !matches(r.revision, uuid) || r.revision !== e.revision ||
         !matches(r.digest, sha) || r.digest !== e.digest) return null;
     const { text, signing: s, revision, digest } = r;
@@ -61,7 +63,7 @@ export async function verifyPreview(source: ReviewSource, card: Card, owner: () 
         !matches(s.nonce, /^[A-Za-z0-9_-]{32}$/) || s.nonce !== e.nonce || s.expiresAtMs !== e.expiresAtMs) return null;
     const actual = await digestStringAsync(CryptoDigestAlgorithm.SHA256, text);
     if (actual !== digest || !remaining(source, card, owner())) return null;
-    return { text, revision, digest, kind: e.kind };
+    return { text, revision, digest, kind: e.kind, ...(r.version === wordsVersion ? { words: true } : {}) };
   } catch {
     return null;
   }

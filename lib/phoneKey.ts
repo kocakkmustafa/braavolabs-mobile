@@ -1,6 +1,6 @@
 import type { PhoneSession } from "./approvalRecipient";
 import type { ProvisionedPhone } from "./pairingEnrollment";
-import { artifactPrefix, isArtifactInput } from "./artifactSigner";
+import { artifactPrefix, isArtifactInput, isArtifactWordsInput } from "./artifactSigner";
 import { isOrderedInput, orderedPrefix } from "./orderedSigner";
 import { enrollmentPrefix, isEnrollmentInput } from "./watchEnrollment";
 import { isRelayInput } from "./relaySigner";
@@ -13,6 +13,8 @@ export type PhoneBridge = {
   sign(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   // KOD-07 dedicated operation: accepts only the #638 artifact-review.v1 input.
   signArtifact?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
+  // KOD-07 version 2 dedicated operation: accepts only a rejection with the digest of its words. An older build does not have it.
+  signArtifactWords?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   // EKP-08 dedicated operation: accepts only the input of one ordered review.
   signOrdered?(ticket: string, input: string, title: string, cancel: string, result: Result): void;
   // AJS-08 b dedicated operation: accepts only the braavo.signed-stop v1 input.
@@ -38,7 +40,7 @@ export type NativePhone = ProvisionedPhone & { authenticating(): boolean };
 export const decisionTail = /^"[A-Za-z0-9_:-]{1,200}","(?:pr16|pex)_[0-9a-f-]{36}","p16_[0-9a-f-]{36}","[0-9a-f-]{36}","v1:[a-f0-9]{64}","[A-Za-z0-9_-]{32}",[1-9][0-9]{12},"(APPROVED|REJECTED)"\]$/;
 
 export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, ticket: string,
-  lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string; stop?: string; watch?: string; relay?: string; approve?: string; reject?: string; approveDraft?: string; rejectDraft?: string },
+  lifetime: AbortSignal, labels: { proof: string; enroll: string; cancel: string; stop?: string; watch?: string; relay?: string; approve?: string; reject?: string; approveDraft?: string; rejectDraft?: string; rejectDraftWords?: string },
   foreground: (signal: AbortSignal) => Promise<void>): Promise<NativePhone> {
   const { userId, tenantId, generation } = session;
   let released = false;
@@ -130,6 +132,11 @@ export async function openPhoneKey(bridge: PhoneBridge, session: PhoneSession, t
         const title = input.endsWith('"APPROVED"]') ? labels.approveDraft ?? "Approve plan or spec" : labels.rejectDraft ?? "Reject plan or spec";
         return confirm(valid, signal, cb => bridge.signArtifact!(ticket, input, title, labels.cancel, cb));
       },
+      // Absent without the native operation, so that nobody is asked for words this build cannot sign.
+      ...(bridge.signArtifactWords ? { async confirmArtifactWords(input: string, signal: AbortSignal) {
+        const valid = isArtifactWordsInput(input, artifactPrefix(tenantId, userId, deviceId, keyId, 2));
+        return confirm(valid, signal, cb => bridge.signArtifactWords!(ticket, input, labels.rejectDraftWords ?? "Reject plan or spec with your reason", labels.cancel, cb));
+      } } : {}),
       // One ordered review of a workflow step: it lets the step run, so the prompt never says "review only".
       async confirmOrdered(input: string, signal: AbortSignal) {
         const valid = !!bridge.signOrdered && isOrderedInput(input, orderedPrefix(tenantId, userId, deviceId, keyId));

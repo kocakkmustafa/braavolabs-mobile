@@ -1,7 +1,8 @@
 import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
-import { expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { openArtifact, type ArtifactGrant } from "./artifactDecision";
-import { artifactPrefix, isArtifactInput } from "./artifactSigner";
+import { artifactPrefix, isArtifactInput, isArtifactWordsInput } from "./artifactSigner";
+import { vectors } from "./artifactReviewVectors";
 import fixture from "./artifact-review-v1.fixture.json";
 import receipts from "./auditReceipt.fixture.json";
 import type { Card } from "./artifactPreview";
@@ -177,4 +178,100 @@ it("signs nothing without the enrolled artifact signer", async () => {
   expect(review.canSubmit()).toBe(true);
   expect(await review.decide("APPROVED")).toBeNull();
   expect(f.confirmES256).not.toHaveBeenCalled();
+});
+
+describe("a rejection with words (version 2)", () => {
+  const { v2 } = vectors;
+  afterEach(() => vi.unstubAllEnvs());
+  function ready(on = true) {
+    if (on) vi.stubEnv("EXPO_PUBLIC_ARTIFACT_REVIEW_WORDS", "1");
+    const f = setup();
+    const { actorRef, sessionRef, phoneSessionRef, deviceRef, scope } = v2.receipt;
+    const answers = { preview: structuredClone(v2.preview) as any, receipt: structuredClone(v2.receipt) as any };
+    f.post.mockImplementation(async path => path.endsWith("/preview") ? answers.preview : answers.receipt);
+    const signWords = vi.fn(async (_input: string, _signal: AbortSignal) => v2.decisionRequest.confirmation.envelope.signature);
+    Object.assign(f.grant, { references: { actorRef, sessionRef, phoneSessionRef, deviceRef, ...scope },
+      phone: { ...f.grant.phone, confirmArtifactWords: signWords, signsArtifactWords: () => true } });
+    return { ...f, answers, signWords };
+  }
+
+  it("matches the platform's vector byte for byte: question, signed text and answer", async () => {
+    const f = ready(), review = (await f.open())!;
+    expect(review.preview.words).toBe(true);
+    expect(f.post.mock.calls[0][1]).toEqual(v2.previewRequest);
+    expect(await review.decide("REJECTED", v2.words)).toEqual({ decision: "REJECTED", decidedAtMs: v2.receipt.decidedAtMs });
+    const input = f.signWords.mock.calls[0][0], p = v2.preview.signing;
+    expect(input).toBe(v2.input);
+    expect(isArtifactWordsInput(input, artifactPrefix(p.tenantId, p.userId, p.deviceId, p.keyId, 2))).toBe(true);
+    expect(f.confirmES256).not.toHaveBeenCalled();
+    expect(f.post.mock.calls.slice(1).map(call => call[1])).toEqual([v2.previewRequest, v2.decisionRequest]);
+    expect(await review.decide("REJECTED", v2.words)).toBeNull();
+    expect(f.signWords).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["APPROVED", "REJECTED"] as const)("leaves %s without words as version 1", async decision => {
+    const f = ready(), review = (await f.open())!;
+    f.answers.receipt = { ...v2.receipt, version: 1, decision };
+    delete f.answers.receipt.wordsDigest;
+    expect(await review.decide(decision)).toBeTruthy();
+    expect(f.signWords).not.toHaveBeenCalled();
+    expect(f.confirmES256.mock.calls[0][0]).toBe(v2.withoutWords.input.replace("REJECTED", decision));
+    const { confirmation } = f.post.mock.calls[2][1] as any;
+    expect(confirmation).toEqual({ ...v2.withoutWords.confirmation, decision, envelope: { ...v2.withoutWords.confirmation.envelope,
+      payload: { ...v2.withoutWords.confirmation.envelope.payload, decision }, signature: expect.any(String) } });
+  });
+
+  it("names version 2 to nobody while the switch is off or this build cannot sign it", async () => {
+    for (const change of [() => vi.unstubAllEnvs(), (f: ReturnType<typeof ready>) => Object.assign(f.grant, { phone: { ...f.grant.phone, confirmArtifactWords: undefined } }),
+      (f: ReturnType<typeof ready>) => Object.assign(f.grant, { phone: { ...f.grant.phone, signsArtifactWords: () => false } })]) {
+      const f = ready();
+      change(f);
+      // An answer nobody asked for is not read.
+      expect(await f.open()).toBeNull();
+      expect(f.post.mock.calls.map(call => call[1])).toEqual([vectors.v1.previewRequest]);
+    }
+  });
+
+  it("offers no words where the server or the computer does not know them", async () => {
+    const f = ready();
+    f.answers.preview.version = "artifact-review.v1";
+    const review = (await f.open())!;
+    expect(review.preview.words).toBeUndefined();
+    expect(await review.decide("REJECTED", v2.words)).toBeNull();
+    expect(f.signWords).not.toHaveBeenCalled();
+    expect(review.canSubmit()).toBe(true);
+  });
+
+  it("signs no words with an approval, and none the server would refuse", async () => {
+    const f = ready(), review = (await f.open())!;
+    expect(await review.decide("APPROVED", v2.words)).toBeNull();
+    for (const { words, ok } of vectors.wordsCases) if (!ok) expect(await review.decide("REJECTED", words)).toBeNull();
+    expect(f.signWords).not.toHaveBeenCalled();
+    expect(f.post).toHaveBeenCalledTimes(1);
+    expect(review.canSubmit()).toBe(true);
+  });
+
+  it("sends nothing when the words are no longer taken after the signature", async () => {
+    const f = ready(), review = (await f.open())!;
+    f.answers.preview = { ...v2.preview, version: "artifact-review.v1" };
+    expect(await review.decide("REJECTED", v2.words)).toBeNull();
+    expect(f.signWords).toHaveBeenCalledTimes(1);
+    expect(f.post).toHaveBeenCalledTimes(2);
+    expect(review.posted()).toBe(false);
+  });
+
+  it.each([{ version: 1 }, { wordsDigest: "0".repeat(64) }, { decision: "APPROVED" }])("does not take a receipt with %j for these words", async other => {
+    const f = ready(), review = (await f.open())!;
+    Object.assign(f.answers.receipt, other);
+    expect(await review.decide("REJECTED", v2.words)).toBeNull();
+    expect(review.posted()).toBe(true);
+  });
+
+  it("asks for no signature when the view was left while the words were hashed", async () => {
+    const f = ready(), review = (await f.open())!;
+    const answer = review.decide("REJECTED", v2.words);
+    f.view.abort();
+    expect(await answer).toBeNull();
+    expect(f.signWords).not.toHaveBeenCalled();
+  });
 });

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const ui = vi.hoisted(() => ({ appState: new Set<(state: string) => void>(), state: { currentState: "active" }, blur: new Set<() => void>(), phone: null as any, os: "ios", said: [] as string[],
   window: { width: 390, height: 844, fontScale: 1 } }));
 vi.mock("react-native", () => ({
-  ...Object.fromEntries(["View", "Text", "Pressable", "ActivityIndicator"].map(n => [n, n])),
+  ...Object.fromEntries(["View", "Text", "TextInput", "Pressable", "ActivityIndicator"].map(n => [n, n])),
   Platform: { get OS() { return ui.os; }, select: (o: any) => o.ios }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} },
   AppState: { get currentState() { return ui.state.currentState; }, addEventListener: (_: string, cb: (state: string) => void) => { ui.appState.add(cb); return { remove: () => ui.appState.delete(cb) }; } },
   AccessibilityInfo: { announceForAccessibility: () => {} }, NativeModules: {},
@@ -31,7 +31,7 @@ vi.mock("./announceCommand", () => ({ announceCommand: (text: string) => ui.said
 vi.mock("../components/ApprovalPhone", () => ({ useApprovalPhone: () => ui.phone }));
 
 import { DraftReviewPanel } from "../components/DraftReviewPanel";
-import { artifactPrefix, isArtifactInput } from "./artifactSigner";
+import { artifactPrefix, isArtifactInput, isArtifactWordsInput } from "./artifactSigner";
 import { draftReviewEnabled } from "./draftReview";
 import { DRAFT_REVIEW_COPY_FOR_TESTS, draftReviewCopy as c } from "./draftReviewCopy";
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
@@ -43,7 +43,7 @@ const ref = () => randomBytes(16).toString("hex");
 const session = "ps-owner-1", device = { deviceId: "phone:1", keyId: "key:1" };
 let handle: string, text: string, review: any, decided: string | null, requests: { path: string; body: any; headers: Headers }[];
 let pendingAnswer: (() => unknown) | null, decideAnswer: (() => unknown) | null, previewAnswer: (() => unknown) | null;
-let onSign: () => void;
+let onSign: () => void, takesWords: boolean, said: string | null;
 const newKeys = () => generateKeyPairSync("ec", { namedCurve: "prime256v1" });
 let screen: ReturnType<typeof mountScreen>, ended: AbortController, keys: ReturnType<typeof newKeys>;
 const sent = (path: string) => requests.filter(r => r.path === "/artifact-review/v1/" + path);
@@ -71,13 +71,19 @@ beforeEach(async () => {
   handle = randomBytes(32).toString("hex");
   keys = newKeys();
   ended = new AbortController();
-  requests = []; review = null; decided = null; pendingAnswer = decideAnswer = previewAnswer = null; onSign = () => {};
+  requests = []; review = null; decided = null; pendingAnswer = decideAnswer = previewAnswer = null; onSign = () => {}; takesWords = false; said = null;
   ui.said = []; ui.os = "ios"; ui.window = { width: 390, height: 844, fontScale: 1 }; ui.state.currentState = "active";
   ui.phone = { userId: "A", tenantId: "tenant-A", generation: getAuthSessionSnapshot().generation, signal: ended.signal,
     enrolled: () => !ended.signal.aborted, active: () => !ended.signal.aborted, handle: () => ended.signal.aborted ? null : handle, credential: () => device,
     confirmArtifact: async (input: string, signal: AbortSignal) => {
       onSign();
       if (signal.aborted || !isArtifactInput(input, artifactPrefix("tenant-A", "A", device.deviceId, device.keyId))) throw new Error("refused");
+      return sign("sha256", Buffer.from(input), { key: keys.privateKey as any, dsaEncoding: "ieee-p1363" }).toString("base64url");
+    },
+    signsArtifactWords: () => true,
+    confirmArtifactWords: async (input: string, signal: AbortSignal) => {
+      onSign();
+      if (signal.aborted || !isArtifactWordsInput(input, artifactPrefix("tenant-A", "A", device.deviceId, device.keyId, 2))) throw new Error("refused");
       return sign("sha256", Buffer.from(input), { key: keys.privateKey as any, dsaEncoding: "ieee-p1363" }).toString("base64url");
     } };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: any = {}) => {
@@ -86,16 +92,18 @@ beforeEach(async () => {
     if (headers.get("X-Braavo-Pairing-Handle") !== handle) return reply({ error: "denied" }, 403);
     if (path.endsWith("/pending")) return await pendingAnswer?.() ?? reply({ serverNowMs: Date.now(), review: decided ? null : review });
     if (body.approvalId !== review?.approvalId || decided) return reply({ error: "denied" }, 403);
-    if (path.endsWith("/preview")) return await previewAnswer?.() ?? reply({ version: "artifact-review.v1", complete: true, kind: review.kind, revision: review.revision,
+    if (path.endsWith("/preview")) return await previewAnswer?.() ?? reply({ version: takesWords && body.version ? "artifact-review.v2" : "artifact-review.v1", complete: true, kind: review.kind, revision: review.revision,
       digest: review.digest, text, signing: signing() });
-    const { envelope, decision } = body.confirmation, p = envelope.payload;
-    const input = JSON.stringify(["braavo.signed-approval", 1, "ES256", p.tenantId, p.userId, p.deviceId, p.keyId, p.sessionId, p.runId, p.approvalId,
-      p.actionId, p.actionHash, p.nonce, p.expiresAtMs, p.decision]);
+    const { envelope, decision, words } = body.confirmation, p = envelope.payload;
+    const withWords = words === undefined ? {} : { wordsDigest: createHash("sha256").update(words, "utf8").digest("hex") };
+    if (words !== undefined && (!takesWords || decision !== "REJECTED" || envelope.version !== 2)) return reply({ error: "denied" }, 403);
+    const input = JSON.stringify(["braavo.signed-approval", words === undefined ? 1 : 2, "ES256", p.tenantId, p.userId, p.deviceId, p.keyId, p.sessionId, p.runId, p.approvalId,
+      p.actionId, p.actionHash, p.nonce, p.expiresAtMs, p.decision, ...Object.values(withWords)]);
     if (!verify("sha256", Buffer.from(input), { key: keys.publicKey as any, dsaEncoding: "ieee-p1363" }, Buffer.from(envelope.signature, "base64url")) ||
-        JSON.stringify(p) !== JSON.stringify({ ...Object.fromEntries(Object.keys(p).map(k => [k, (signing() as any)[k]])), decision })) return reply({ error: "denied" }, 403);
-    decided = decision;
+        JSON.stringify(p) !== JSON.stringify({ ...Object.fromEntries(Object.keys(p).map(k => [k, (signing() as any)[k]])), decision, ...withWords })) return reply({ error: "denied" }, 403);
+    decided = decision; said = words ?? null;
     const { actorRef, deviceRef, sessionRef, phoneSessionRef, ...scope } = review.references;
-    return await decideAnswer?.() ?? reply({ protocol: "braavo.decision-audit", version: 1, receiptRef: ref(), decision, decidedAtMs: Date.now(),
+    return await decideAnswer?.() ?? reply({ protocol: "braavo.decision-audit", version: words === undefined ? 1 : 2, ...withWords, receiptRef: ref(), decision, decidedAtMs: Date.now(),
       actorRef, deviceRef, sessionRef, phoneSessionRef, scope });
   }));
   mount();
@@ -353,6 +361,131 @@ describe("draft review on the phone", () => {
     expect(screen.texts()).toEqual([]);
   });
 
+  describe("with a reason", () => {
+    const field = () => screen.all().find(n => n.type === "TextInput");
+    const type = async (words: string) => { field()!.props.onChangeText(words); await settle(); };
+    const press = async (title: string) => { button(title)!.props.onPress(); await settle(); };
+    const no = () => t("approvals.reject"), yes = () => t("approvals.approve");
+    beforeEach(() => { vi.stubEnv("EXPO_PUBLIC_ARTIFACT_REVIEW_WORDS", "1"); takesWords = true; });
+
+    it("asks why, and signs and sends exactly what stands in the field", async () => {
+      publish();
+      await poll();
+      expect(field()).toBeUndefined();
+      await press(no());
+      expect(sent("decide")).toHaveLength(0);
+      expect(field()!.props.accessibilityLabel).toBe(c("reason"));
+      expect(ui.said).toEqual([c("reason")]);
+      expect(screen.texts()).toContain(c("reasonNote"));
+      expect(button(yes())).toBeUndefined();
+      await type("Önce testler.\r\nSonra\u202e \"küçük\" adımlar 👍🏽");
+      expect(field()!.props.value).toBe("Önce testler.\nSonra \"küçük\" adımlar 👍🏽");
+      await press(no());
+      expect([decided, said]).toEqual(["REJECTED", "Önce testler.\nSonra \"küçük\" adımlar 👍🏽"]);
+      expect(screen.texts()).toContain(c("REJECTED"));
+    });
+
+    it("rejects without a reason as before when nothing can be read in the field", async () => {
+      for (const nothing of [null, "  \n", "\u200b"]) {
+        publish("Plan " + nothing);
+        await poll();
+        await press(no());
+        if (nothing) await type(nothing);
+        await press(no());
+        expect([decided, said]).toEqual(["REJECTED", null]);
+        expect(sent("decide").at(-1)!.body.confirmation).not.toHaveProperty("words");
+      }
+    });
+
+    it("offers no field when the switch is off, or the server or the computer does not take words", async () => {
+      for (const change of [() => vi.stubEnv("EXPO_PUBLIC_ARTIFACT_REVIEW_WORDS", ""), () => { vi.stubEnv("EXPO_PUBLIC_ARTIFACT_REVIEW_WORDS", "1"); takesWords = false; }]) {
+        change();
+        publish("Plan " + randomUUID());
+        await poll();
+        expect(sent("preview").at(-1)!.body).toEqual(takesWords ? { approvalId: review.approvalId } : { approvalId: review.approvalId, version: "artifact-review.v2" });
+        await press(no());
+        expect([field(), decided, said]).toEqual([undefined, "REJECTED", null]);
+      }
+    });
+
+    it("keeps what was typed through Cancel, a leave, a new number and a cancelled signature", async () => {
+      publish("Same words");
+      review.expiresAtMs = Date.now() + 10_000;
+      await poll();
+      await press(no());
+      await type("Too big");
+      await press(t("common.cancel"));
+      expect(field()).toBeUndefined();
+      expect(button(yes())).toBeDefined();
+      await press(no());
+      expect(field()!.props.value).toBe("Too big");
+      // The time of this number is over: one can go on writing, and there is nothing to press.
+      await poll(); await poll();
+      review = null;
+      await poll();
+      expect(button(no())).toBeUndefined();
+      await type("Too big, split it");
+      publish("Same words");
+      await poll();
+      expect(field()!.props.value).toBe("Too big, split it");
+      front("background");
+      await settle();
+      expect(JSON.stringify(screen.texts())).not.toContain("Same words");
+      expect(field()).toBeUndefined();
+      front("active");
+      await settle();
+      expect(field()!.props.value).toBe("Too big, split it");
+      onSign = () => { throw new Error("cancelled"); };
+      await press(no());
+      expect(screen.texts()).toContain(c("unsent"));
+      onSign = () => {};
+      publish("Same words");
+      await poll();
+      expect(field()!.props.value).toBe("Too big, split it");
+      await press(no());
+      expect(said).toBe("Too big, split it");
+      // Answered: the next question starts empty.
+      publish("Same words");
+      await poll();
+      expect(field()).toBeUndefined();
+      await press(no());
+      expect(field()!.props.value).toBe("");
+    });
+
+    it("never shows the words about one draft beside another, and sends none with an approval", async () => {
+      publish("First");
+      await poll();
+      await press(no());
+      await type("About the first");
+      publish("Second");
+      await poll();
+      expect(field()).toBeUndefined();
+      await press(no());
+      expect(field()!.props.value).toBe("");
+      await type("About the second");
+      await press(t("common.cancel"));
+      await press(yes());
+      expect([decided, said]).toEqual(["APPROVED", null]);
+      expect(JSON.stringify(sent("decide"))).not.toContain("About");
+    });
+
+    it("says when it is too long and sends nothing then", async () => {
+      publish();
+      await poll();
+      await press(no());
+      await type("👍".repeat(1000));
+      expect(button(no())!.props.disabled).toBeFalsy();
+      await type("👍".repeat(1001));
+      expect(screen.texts()).toContain(c("reasonLong").replace("{n}", "1001"));
+      expect(button(no())!.props.disabled).toBe(true);
+      await press(no());
+      expect(sent("decide")).toHaveLength(0);
+      await type("Short");
+      await press(no());
+      expect(said).toBe("Short");
+    });
+  });
+
   it("is off unless the build says 1", () => {
     for (const [value, on] of [[undefined, false], ["true", false], ["0", false], ["1", true]] as const) {
       vi.stubEnv("EXPO_PUBLIC_ARTIFACT_REVIEW", value);
@@ -368,6 +501,7 @@ describe("draft review on the phone", () => {
       const copy = DRAFT_REVIEW_COPY_FOR_TESTS[locale] as Record<string, string>;
       expect(Object.keys(copy).sort()).toEqual(keys);
       if (locale !== "en") for (const key of keys) if (key !== "plan") expect(copy[key]).not.toBe((DRAFT_REVIEW_COPY_FOR_TESTS.en as any)[key]);
+      expect(copy.reasonLong.split("{n}")).toHaveLength(2);
     }
   });
 });

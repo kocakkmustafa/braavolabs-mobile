@@ -13,6 +13,9 @@ export type PhoneSession = Readonly<{
   confirmDecision?(input: string, signal: AbortSignal): Promise<string>;
   // KOD-07: the enrolled key's dedicated artifact-review.v1 signer.
   confirmArtifact?(input: string, signal: AbortSignal): Promise<string>;
+  // Its version 2: a rejection with words, signed by an operation of its own. `signsArtifactWords`: this build and key have it.
+  confirmArtifactWords?(input: string, signal: AbortSignal): Promise<string>;
+  signsArtifactWords?: () => boolean;
   // EKP-08: the enrolled key's dedicated signer for one ordered review.
   confirmOrdered?(input: string, signal: AbortSignal): Promise<string>;
   // AJS-08 b: the enrolled key's dedicated braavo.signed-stop v1 signer.

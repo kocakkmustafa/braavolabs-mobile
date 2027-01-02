@@ -21,4 +21,7 @@ stand as a fixed `false` in the code are not on the list and cannot be opened by
 - `EXPO_PUBLIC_MEMORY_ASK`: the run screen asks "May this run remember something?" (`lib/memoryAsk.ts`, `components/RunMemoryAsk.tsx`).
   The server names the questions (`GET /memory/options`) and takes the answer (`POST /memory/capture-consent`); one yes is for one entry and
   five minutes. Where the server names none, nothing is shown.
+- `EXPO_PUBLIC_ARTIFACT_REVIEW_WORDS` (with `EXPO_PUBLIC_ARTIFACT_REVIEW`): a rejected plan or spec can carry a reason, which is part of what
+  is signed (`lib/reviewWords.ts`). The field is offered only when the server and the computer name version 2 too. Needs a build with
+  this native signer; an update over the air to an older build offers no field. Open it after the server knows version 2.
 - The server's own switch is separate and usually comes first.

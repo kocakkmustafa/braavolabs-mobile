@@ -2,7 +2,9 @@ import { getLocale, type Locale } from "./i18n";
 
 // KOD-07 copy, kept apart from lib/i18n.ts (another writer holds it). Every locale has every key.
 // Nothing here says a draft was answered before the server said so, or that an approval starts work.
-export type DraftReviewCopyKey = "title" | "none" | "read" | "plan" | "spec" | "failed" | "sending" | "unsent" | "unknown" | "APPROVED" | "REJECTED" | "signApprove" | "signReject";
+export type DraftReviewCopyKey = "title" | "none" | "read" | "plan" | "spec" | "failed" | "sending" | "unsent" | "unknown" | "APPROVED" | "REJECTED" | "signApprove" | "signReject" |
+  // A rejection with words (version 2). {n}: how many characters were written.
+  "reason" | "reasonNote" | "reasonLong" | "signRejectWords";
 type Copy = Record<DraftReviewCopyKey, string>;
 
 const EN: Copy = {
@@ -19,6 +21,10 @@ const EN: Copy = {
   REJECTED: "You rejected this draft. Nothing was started.",
   signApprove: "Approve plan or spec",
   signReject: "Reject plan or spec",
+  reason: "Why are you rejecting it? (optional)",
+  reasonNote: "Your computer receives these words together with your answer.",
+  reasonLong: "Too long: {n} of at most 1000 characters.",
+  signRejectWords: "Reject plan or spec with your reason",
 };
 
 const COPY: Record<Locale, Copy> = {
@@ -37,6 +43,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "Bu taslağı reddettiniz. Hiçbir iş başlatılmadı.",
     signApprove: "Planı ya da şartnameyi onayla",
     signReject: "Planı ya da şartnameyi reddet",
+    reason: "Neden reddediyorsunuz? (isteğe bağlı)",
+    reasonNote: "Yazdıklarınız, cevabınızla birlikte bilgisayarınıza gider.",
+    reasonLong: "Çok uzun: {n} karakter. En fazla 1000 karakter yazabilirsiniz.",
+    signRejectWords: "Planı ya da şartnameyi nedeniyle birlikte reddet",
   },
   "es-419": {
     title: "Plan o especificación de tu ordenador",
@@ -52,6 +62,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "Rechazaste este borrador. No se inició nada.",
     signApprove: "Aprobar plan o especificación",
     signReject: "Rechazar plan o especificación",
+    reason: "¿Por qué lo rechazas? (opcional)",
+    reasonNote: "Tu ordenador recibe estas palabras junto con tu respuesta.",
+    reasonLong: "Demasiado largo: {n} de 1000 caracteres como máximo.",
+    signRejectWords: "Rechazar plan o especificación con tu motivo",
   },
   "pt-BR": {
     title: "Plano ou especificação do seu computador",
@@ -67,6 +81,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "Você rejeitou este rascunho. Nada foi iniciado.",
     signApprove: "Aprovar plano ou especificação",
     signReject: "Rejeitar plano ou especificação",
+    reason: "Por que você está rejeitando? (opcional)",
+    reasonNote: "Seu computador recebe estas palavras junto com sua resposta.",
+    reasonLong: "Longo demais: {n} de no máximo 1000 caracteres.",
+    signRejectWords: "Rejeitar plano ou especificação com seu motivo",
   },
   de: {
     title: "Plan oder Spezifikation von deinem Computer",
@@ -82,6 +100,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "Du hast diesen Entwurf abgelehnt. Nichts wurde gestartet.",
     signApprove: "Plan oder Spezifikation genehmigen",
     signReject: "Plan oder Spezifikation ablehnen",
+    reason: "Warum lehnst du ab? (optional)",
+    reasonNote: "Dein Computer erhält diese Worte zusammen mit deiner Antwort.",
+    reasonLong: "Zu lang: {n} von höchstens 1000 Zeichen.",
+    signRejectWords: "Plan oder Spezifikation mit deiner Begründung ablehnen",
   },
   fr: {
     title: "Plan ou spécification de votre ordinateur",
@@ -97,6 +119,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "Vous avez refusé ce brouillon. Rien n’a été lancé.",
     signApprove: "Approuver le plan ou la spécification",
     signReject: "Refuser le plan ou la spécification",
+    reason: "Pourquoi refusez-vous ? (facultatif)",
+    reasonNote: "Votre ordinateur reçoit ces mots avec votre réponse.",
+    reasonLong: "Trop long : {n} caractères sur 1000 au maximum.",
+    signRejectWords: "Refuser le plan ou la spécification avec votre motif",
   },
   ja: {
     title: "パソコンから届いた計画または仕様",
@@ -112,6 +138,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "この下書きを却下しました。何も開始していません。",
     signApprove: "計画または仕様を承認",
     signReject: "計画または仕様を却下",
+    reason: "却下する理由（任意）",
+    reasonNote: "入力した内容は、回答と一緒にパソコンへ送られます。",
+    reasonLong: "長すぎます：{n}文字（最大1000文字）。",
+    signRejectWords: "理由を付けて計画または仕様を却下",
   },
   ar: {
     title: "خطة أو مواصفات من حاسوبك",
@@ -127,6 +157,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "رفضت هذه المسودة. لم يبدأ شيء.",
     signApprove: "الموافقة على الخطة أو المواصفات",
     signReject: "رفض الخطة أو المواصفات",
+    reason: "لماذا ترفضها؟ (اختياري)",
+    reasonNote: "يتلقى حاسوبك هذه الكلمات مع إجابتك.",
+    reasonLong: "النص طويل جدًا: عدد الأحرف {n} والحد الأقصى 1000.",
+    signRejectWords: "رفض الخطة أو المواصفات مع ذكر السبب",
   },
   it: {
     title: "Piano o specifica dal tuo computer",
@@ -142,6 +176,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "Hai rifiutato questa bozza. Non è stato avviato nulla.",
     signApprove: "Approva piano o specifica",
     signReject: "Rifiuta piano o specifica",
+    reason: "Perché rifiuti? (facoltativo)",
+    reasonNote: "Il tuo computer riceve queste parole insieme alla tua risposta.",
+    reasonLong: "Troppo lungo: {n} caratteri su un massimo di 1000.",
+    signRejectWords: "Rifiuta piano o specifica con il tuo motivo",
   },
   id: {
     title: "Rencana atau spesifikasi dari komputer Anda",
@@ -157,6 +195,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "Anda menolak draf ini. Tidak ada yang dimulai.",
     signApprove: "Setujui rencana atau spesifikasi",
     signReject: "Tolak rencana atau spesifikasi",
+    reason: "Mengapa Anda menolaknya? (opsional)",
+    reasonNote: "Komputer Anda menerima kata-kata ini bersama jawaban Anda.",
+    reasonLong: "Terlalu panjang: {n} dari maksimal 1000 karakter.",
+    signRejectWords: "Tolak rencana atau spesifikasi dengan alasan Anda",
   },
   ko: {
     title: "컴퓨터에서 보낸 계획 또는 사양",
@@ -172,6 +214,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "이 초안을 거부했습니다. 아무것도 시작하지 않았습니다.",
     signApprove: "계획 또는 사양 승인",
     signReject: "계획 또는 사양 거부",
+    reason: "거부하는 이유 (선택 사항)",
+    reasonNote: "입력한 내용은 답변과 함께 컴퓨터로 전송됩니다.",
+    reasonLong: "너무 깁니다: {n}자(최대 1000자).",
+    signRejectWords: "이유와 함께 계획 또는 사양 거부",
   },
   pl: {
     title: "Plan lub specyfikacja z Twojego komputera",
@@ -187,6 +233,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "Ten szkic został odrzucony. Nic nie uruchomiono.",
     signApprove: "Zatwierdź plan lub specyfikację",
     signReject: "Odrzuć plan lub specyfikację",
+    reason: "Dlaczego odrzucasz? (opcjonalnie)",
+    reasonNote: "Twój komputer otrzyma te słowa razem z odpowiedzią.",
+    reasonLong: "Za długie: liczba znaków to {n}, a limit wynosi 1000.",
+    signRejectWords: "Odrzuć plan lub specyfikację z podaniem powodu",
   },
   hi: {
     title: "आपके कंप्यूटर से योजना या विनिर्देश",
@@ -202,6 +252,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "आपने यह ड्राफ़्ट अस्वीकार किया। कुछ शुरू नहीं हुआ।",
     signApprove: "योजना या विनिर्देश स्वीकार करें",
     signReject: "योजना या विनिर्देश अस्वीकार करें",
+    reason: "आप इसे क्यों अस्वीकार कर रहे हैं? (वैकल्पिक)",
+    reasonNote: "आपके ये शब्द आपके जवाब के साथ आपके कंप्यूटर पर पहुँचते हैं।",
+    reasonLong: "बहुत लंबा: {n} वर्ण, अधिकतम 1000।",
+    signRejectWords: "अपने कारण के साथ योजना या विनिर्देश अस्वीकार करें",
   },
   "zh-Hans": {
     title: "来自您电脑的计划或规格",
@@ -217,6 +271,10 @@ const COPY: Record<Locale, Copy> = {
     REJECTED: "您已拒绝此草稿。未启动任何任务。",
     signApprove: "批准计划或规格",
     signReject: "拒绝计划或规格",
+    reason: "您为什么拒绝？（可选）",
+    reasonNote: "您填写的内容会随答复一起发送到您的电脑。",
+    reasonLong: "内容过长：{n} 个字符，最多 1000 个。",
+    signRejectWords: "附上理由并拒绝计划或规格",
   },
 };
 

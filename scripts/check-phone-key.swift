@@ -75,13 +75,14 @@ struct CheckPhoneKey {
 
         // The enrolment: possession, then the push destination at most once, then the pairing for that challenge.
         let operations: [(String, (PhoneKey) -> Sign)] = [
-            ("sign", { $0.sign }), ("signArtifact", { $0.signArtifact }), ("signOrdered", { $0.signOrdered }), ("signWatch", { $0.signWatch }),
+            ("sign", { $0.sign }), ("signArtifact", { $0.signArtifact }), ("signArtifactWords", { $0.signArtifactWords }), ("signOrdered", { $0.signOrdered }), ("signWatch", { $0.signWatch }),
             ("signStop", { $0.signStop }), ("signRelay", { $0.signRelay }), ("signInstallation", { $0.signInstallation }),
         ]
         func head(_ name: String, _ who: String = scope, _ device: String = own) -> String { "[\"braavo.\(name)\",1,\"ES256\",\(who),\(device)," }
         func texts(_ time: Int64 = now + 60_000, _ who: String = scope, _ device: String = own) -> [String: [String]] { [
             "sign": ["pr16", "pex"].map { head("signed-approval", who, device) + "\"a_1\",\"\($0)_\(uuid())\",\"p16_\(uuid())\",\"\(uuid())\",\"v1:\(hash)\",\"\(nonce)\",\(time),\"APPROVED\"]" },
             "signArtifact": [head("signed-approval", who, device) + "\"a_1\",\"run_1\",\"\(uuid())\",\"\(uuid())\",\"v1:\(hash)\",\"\(nonce)\",\(time),\"REJECTED\"]"],
+            "signArtifactWords": [head("signed-approval", who, device).replacingOccurrences(of: ",1,", with: ",2,") + "\"a_1\",\"run_1\",\"\(uuid())\",\"\(uuid())\",\"v1:\(hash)\",\"\(nonce)\",\(time),\"REJECTED\",\"\(hash)\"]"],
             "signOrdered": [head("signed-approval", who, device) + "\"a_1\",\"run_1\",\"ordered-review:\(uuid())\",\"step:0:12\",\"v1:\(hash)\",\"\(String(repeating: "a", count: 32))\",\(time),\"APPROVED\"]"],
             "signWatch": [head("watch-enrollment", who, device) + "\"watch:\(ticket)\",\"wkey:\(ticket)\",\"04\(hash)\(hash)\",2000,\(time)]"],
             "signStop": [head("signed-stop", who, device) + "\"run_1\",\"a_1\",\"n_1\",\"\(nonce)\",\(time)]"],
@@ -109,7 +110,7 @@ struct CheckPhoneKey {
             let answer = ask(operation(first), text)
             precondition(kind == name ? valid(answer, text, key) : answer is NSNull, "\(name) with a text of \(kind)")
         } } }
-        precondition(Hardware.asked == asked + 8)
+        precondition(Hardware.asked == asked + 9)
         // Nothing changed, added or made for somebody else.
         for (name, operation) in operations {
             for text in texts()[name]! {
@@ -138,7 +139,7 @@ struct CheckPhoneKey {
             precondition(["signWatch", "signStop", "signRelay", "signInstallation"].contains(name) ? answer as? Bool == false : answer is NSNull, name)
         }
         app.applicationState = .active
-        precondition(Hardware.asked == asked + 8)
+        precondition(Hardware.asked == asked + 9)
 
         // One question at a time; leaving the app while it stands open ends the key, and a late yes signs nothing.
         let stop = texts()["signStop"]![0]

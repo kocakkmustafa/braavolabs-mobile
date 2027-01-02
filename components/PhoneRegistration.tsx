@@ -66,7 +66,7 @@ export function PhoneRegistration({ generation }: { generation: number }) {
       const key = await openPhoneKey(bridge, session, randomUUID().replaceAll("-", ""), attempt.signal,
         { proof: t("pair.send"), enroll: t("pair.enroll"), cancel: t("common.cancel"), stop: t("signedStop.sign"), watch: watchCopy("sign"), relay: t("sealed.sign"),
           approve: t("approvals.approve"), reject: t("approvals.reject"),
-          approveDraft: draftReviewCopy("signApprove"), rejectDraft: draftReviewCopy("signReject") }, foreground);
+          approveDraft: draftReviewCopy("signApprove"), rejectDraft: draftReviewCopy("signReject"), rejectDraftWords: draftReviewCopy("signRejectWords") }, foreground);
       if (attempt.signal.aborted || approvalPhone.read() !== session || !session.active()) return;
       ready.current = true;
       setPhone(key);
