@@ -1,6 +1,6 @@
 import type { Entry, SavedSource } from "./savedMemory";
 
-export const MEMORY_EDIT_RECOVERY = false;
+export const MEMORY_EDIT_RECOVERY = process.env.EXPO_PUBLIC_MEMORY_EDIT_RECOVERY === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 export type RecoveryPort = {
   pending(query: { companyId: string; cursor?: string }, signal: AbortSignal): Promise<unknown>;
   previous(id: string, query: { companyId: string }, signal: AbortSignal): Promise<unknown>;

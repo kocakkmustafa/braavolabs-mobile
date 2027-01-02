@@ -1,7 +1,7 @@
 import { previousVersion, safeReplacement, type RecoveryPort } from "./memoryRecovery";
 import type { Entry, SavedSource } from "./savedMemory";
 
-export const SAVED_MEMORY_EDIT = false;
+export const SAVED_MEMORY_EDIT = process.env.EXPO_PUBLIC_MEMORY_EDIT === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 const version = "memory-edit.v1";
 const replacement = "memory-replacement.v1";
 type Edit = { version: typeof version; companyId: string; confirmed: true } & (

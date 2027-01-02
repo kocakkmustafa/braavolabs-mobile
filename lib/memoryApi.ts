@@ -4,7 +4,7 @@ import type { EditPort } from "./memoryEdit";
 import { MEMORY_ROLES, offersRoles, type RolePort } from "./memoryRoles";
 import type { SavedSource } from "./savedMemory";
 
-export const MEMORY_API = false;
+export const MEMORY_API = process.env.EXPO_PUBLIC_MEMORY_CONSENT === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 type Options = {
   companyId: string;
   session: () => AuthSessionSnapshot;
