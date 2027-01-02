@@ -1046,6 +1046,7 @@ const messages: Record<string, string> = {
   "memory.rolesChanged": "当前状态与您的选择不同。请查看状态后重新选择。",
   "memory.rolesFirst": "上方的智能体角色选择尚未完成。请先完成选择，然后即可允许在回复中使用。",
   "memory.rolesOpen": "智能体角色选择尚未完成。请先保存或取消。",
+  "memory.reviewRanOut": "条目已更改或时间过长。请重新阅读后再选择。",
   "keptMedia.title": "图片、声音和视频",
   "keptMedia.note": "本次运行中智能体生成的内容。每个文件在此保存 30 天。",
   "keptMedia.picture": "图片",

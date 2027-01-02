@@ -38,6 +38,7 @@ import TelegramScreen from "../app/settings/telegram";
 import { approvalPhone } from "../components/ApprovalPhone";
 import { chatAsk, matchesApprovalTap } from "./approvalTarget";
 import { SUPPORTED_LOCALES, setLocale, t } from "./i18n";
+import { setHeldPhoneKey } from "./phoneProofCopy";
 import { mountScreen } from "./screenMount";
 import { getAuthSessionSnapshot, useAppStore } from "./store";
 import { telegramCopy, TELEGRAM_COPY_FOR_TESTS, type TelegramCopyKey } from "./telegramCopy";
@@ -161,6 +162,20 @@ describe("link", () => {
     expect(screen.texts()).toContain(c(text));
     expect(screen.texts().some(line => line.startsWith("/start "))).toBe(false);
   });
+});
+
+describe("a request the server refused for want of a proof", () => {
+  it.each([[null, "Not sent: this phone must be connected first."], ["own", "The server refused the change. Nothing was saved."]] as const)(
+    "is named by what this phone holds (%s)", async (held, words) => {
+      vi.stubEnv("EXPO_PUBLIC_PHONE_PROOF", "1");
+      setHeldPhoneKey(() => held);
+      await signIn();
+      readAnswer = () => reply({ error: "x", code: "CALLER_IDENTITY_REQUIRED" }, 403);
+      screen.press(c("refresh"));
+      await screen.settle();
+      expect(screen.texts().join("\n")).toContain(words);
+      setHeldPhoneKey(() => null);
+    });
 });
 
 describe("when a part fails or comes late", () => {

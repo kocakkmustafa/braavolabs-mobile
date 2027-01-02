@@ -1046,6 +1046,7 @@ const messages: Record<string, string> = {
   "memory.rolesChanged": "Ora qui c’è qualcosa di diverso da ciò che hai scelto. Guarda lo stato, poi scegli di nuovo.",
   "memory.rolesFirst": "La scelta dei ruoli degli agenti qui sopra è ancora aperta. Completala prima; poi potrai consentire l’uso nelle risposte.",
   "memory.rolesOpen": "La scelta dei ruoli degli agenti è ancora aperta. Prima salvala o annullala.",
+  "memory.reviewRanOut": "La voce è cambiata o è passato troppo tempo. Rileggila, poi scegli.",
   "keptMedia.title": "Immagini, audio e video",
   "keptMedia.note": "Ciò che hanno creato gli agenti di questa esecuzione. Ogni file resta qui per 30 giorni.",
   "keptMedia.picture": "Immagine",

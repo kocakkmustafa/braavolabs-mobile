@@ -9,7 +9,7 @@
 import { apiFetch, ApiError, SessionChangedError } from "./api";
 
 /** OFF by default. While OFF the entry is hidden and no request leaves. */
-export const MEMBER_PROVIDER_KEYS = false;
+export const MEMBER_PROVIDER_KEYS = process.env.EXPO_PUBLIC_MEMBER_PROVIDER_KEYS === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 
 /** Product names, the same in every language. */
 export const MEMBER_PROVIDERS = {

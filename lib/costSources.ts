@@ -1,4 +1,4 @@
-export const RUN_COST_ATTRIBUTION = false;
+export const RUN_COST_ATTRIBUTION = process.env.EXPO_PUBLIC_RUN_COST_ATTRIBUTION === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 
 // Exact public model IDs from #625 MODEL_PRICES. Never echo arbitrary provider strings.
 const models = new Set([

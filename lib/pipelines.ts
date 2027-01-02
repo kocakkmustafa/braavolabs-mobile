@@ -120,7 +120,7 @@ export const JOB_STATE_LABEL_KEY: Record<JobState, string> = {
   stalled: "job.stateStalled",
 };
 
-export const SHOW_SCHEDULE_FAILURE_PAUSE = false;
+export const SHOW_SCHEDULE_FAILURE_PAUSE = process.env.EXPO_PUBLIC_SCHEDULE_FAILURE_PAUSE === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 const revisionFormat = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 // Join snapshots from one refresh only. Neither list nor a previous failure

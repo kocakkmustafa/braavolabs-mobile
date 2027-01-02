@@ -3,6 +3,10 @@ import { advanceBuilder } from "./companyBuilder";
 import { apiFetch } from "./api";
 
 vi.mock("./api", () => ({ apiFetch: vi.fn() }));
+// For the real words of a refused request.
+vi.mock("react-native", () => ({ Platform: { OS: "ios" }, I18nManager: { isRTL: false, allowRTL: () => {}, forceRTL: () => {} } }));
+vi.mock("expo-localization", () => ({ getLocales: () => [] }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: { getItem: async () => null, setItem: async () => {} } }));
 const send = vi.mocked(apiFetch);
 const sessionId = "build_11111111-2222-4333-a444-555555555555";
 const path = "/companies/build/" + sessionId;
@@ -78,7 +82,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { builderCopy } from "./companyBuilderCopy";
 
-function screen() {
+function screen(phone: unknown = { connectPhoneText: (code: unknown) => code === "CALLER_IDENTITY_REQUIRED" ? "connect" : null }) {
   const code = ts.transpileModule(readFileSync("components/CompanyBuilder.tsx", "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -105,7 +109,7 @@ function screen() {
     "../lib/companyBuilder": { advanceBuilder },
     "../lib/companyBuilderCopy": { builderCopy },
     "../lib/i18n": { useLocale: () => "tr", useT: () => (key: string) => key },
-    "../lib/phoneProofCopy": { connectPhoneText: (code: unknown) => code === "CALLER_IDENTITY_REQUIRED" ? "connect" : null },
+    "../lib/phoneProofCopy": phone,
     "../lib/store": { getAuthSessionSnapshot: () => ({ token: "token" }), isAuthSessionCurrent: () => ownerCurrent, useAppStore: { getState: () => app } },
     "../lib/useKeptText": { useKeptText: () => {} },
     "../lib/useTheme": { useTheme: () => ({ colors: {} }) },
@@ -267,3 +271,17 @@ it("does not confirm when AI consent is withdrawn while the preview is being rea
   expect(send.mock.calls.map(([url]) => url)).toEqual(["/companies/build", path]);
   expect(ui.onCreated).not.toHaveBeenCalled();
 });
+
+it.each([[null, "Not sent: this phone must be connected first."], ["own", "The server refused the change. Nothing was saved."]] as const)(
+  "names a request refused for want of a proof by what this phone holds (%s)", async (held, words) => {
+    vi.stubEnv("EXPO_PUBLIC_PHONE_PROOF", "1");
+    const phone = await import("./phoneProofCopy");
+    (await import("./i18n")).setLocale("en", { persist: false });
+    phone.setHeldPhoneKey(() => held);
+    const ui = screen(phone);
+    send.mockRejectedValueOnce({ status: 403, code: "CALLER_IDENTITY_REQUIRED" });
+    await ui.button("Önizle").onPress();
+    expect(JSON.stringify(ui.render())).toContain(words);
+    phone.setHeldPhoneKey(() => null);
+    vi.unstubAllEnvs();
+  });

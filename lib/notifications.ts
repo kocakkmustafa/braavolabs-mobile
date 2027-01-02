@@ -23,7 +23,7 @@ export function queuePushLocaleSync(request: {
   locale: Locale; pushToken: string; getAuthToken: () => string | null; shouldContinue: () => boolean;
 }): Promise<boolean> { return pushLocaleSync.enqueue(request); }
 // New settings controls stay off until device review.
-export const NOTIFICATION_TOOLS = false;
+export const NOTIFICATION_TOOLS = process.env.EXPO_PUBLIC_NOTIFICATION_TOOLS === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 export const hasPushSessionAuthority = (authToken: string): boolean => pushSessionId(authToken) !== null;
 
 /**

@@ -317,6 +317,73 @@ it("a waiting entry takes no yes while the choice of its roles is open, and a no
   expect(server.decided).toEqual([["waiting", "APPROVE", ["writer"]]]);
 });
 
+/** Opens the waiting entry and gives back what ends the time of its review. */
+const openTimed = async () => {
+  const timers = vi.spyOn(globalThis, "setTimeout");
+  await openWaiting();
+  const call = timers.mock.calls.find(([, ms]) => typeof ms === "number" && ms > 200_000 && ms <= 300_000)!;
+  timers.mockRestore();
+  return async () => { pass(300_000); (call[0] as () => void)(); await screen.settle(); };
+};
+const ranOut = () => shows(t("memory.reviewRanOut"));
+
+it("keeps an open choice of roles when the time of the review runs out, and takes no yes or no", async () => {
+  const runOut = await openTimed();
+  pass(1_000);
+  await tap(change);
+  await tap("Only the roles I choose");
+  await tap("writer");
+  choose("Allow use in replies");
+  const press = screen.button(yes)!.props.onPress;
+  await runOut();
+  expect([ranOut(), picks().includes("writer *"), shows("The office is closed on Monday")]).toEqual([true, true, true]);
+  expect([choice("Allow use in replies"), choice("Do not allow use"), screen.button(yes)]).toEqual([undefined, undefined, undefined]);
+  press();
+  await tap(save);
+  expect(server.entries.waiting!.roles).toEqual(["writer"]);
+  expect([ranOut(), server.decided]).toEqual([true, []]);
+  await tap("Cancel");
+  expect(section()).toBeUndefined();
+  expect(shows(t("memory.candidates"))).toBe(true);
+});
+
+it("keeps the choice when the page is drawn after the time and before its timer", async () => {
+  const runOut = await openTimed();
+  await tap(change);
+  await tap("Only the roles I choose");
+  choose("Do not allow use");
+  expect(screen.button(no)).toBeDefined();
+  pass(300_000);
+  await tap("writer");
+  expect([ranOut(), picks().includes("writer *"), screen.button(no)]).toEqual([true, true, undefined]);
+  await runOut();
+  expect([ranOut(), picks().includes("writer *")]).toEqual([true, true]);
+});
+
+it("closes at the end of the time when no choice is open", async () => {
+  const runOut = await openTimed();
+  await runOut();
+  expect([ranOut(), section(), shows("The office is closed on Monday")]).toEqual([false, undefined, false]);
+});
+
+it("closes at the end of the time while the server has not said yet whether roles can be chosen", async () => {
+  server.next.push({ when: path => path.includes("/options"), as: "late" });
+  const runOut = await openTimed();
+  expect(shows("The office is closed on Monday")).toBe(true);
+  await runOut();
+  expect([ranOut(), shows("The office is closed on Monday")]).toEqual([false, false]);
+});
+
+it("closes an entry whose time ran out when the app goes to the back", async () => {
+  const runOut = await openTimed();
+  await tap(change);
+  await runOut();
+  native.state = "background";
+  [...native.app].forEach(fn => fn("background"));
+  await screen.settle();
+  expect([section(), shows("The office is closed on Monday")]).toEqual([undefined, false]);
+});
+
 it("a yes pressed in the same moment in which the choice was opened is none", async () => {
   await openWaiting();
   pass(1_000);

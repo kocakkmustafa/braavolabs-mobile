@@ -13,6 +13,8 @@ import { between, ExactLine, ExactText } from "./ExactText";
 
 export const MemoryReviewContext = createContext<MemoryReview | null>(null);
 
+type Shown = NonNullable<ReturnType<MemoryReview["read"]>>["candidate"];
+
 /** The page has just moved: a tap was perhaps meant for what stood there. */
 const MOVED_MS = 800;
 
@@ -42,10 +44,13 @@ export function MemoryConsent({ company, roles, confirm, onDismiss }: {
   const generation = useAppStore(s => s.sessionGeneration);
   const [selection, setSelection] = useState<{ key: symbol; choice: MemoryChoice } | null>(null);
   const [dismissed, dismiss] = useState<symbol | null>(null);
-  const live = useRef<{ review: MemoryReview; choice: MemoryChoice | null; choosing?: boolean; movedAt?: number } | null>(null);
+  const live = useRef<{ review: MemoryReview; choice: MemoryChoice | null; candidate: Shown; choosing?: boolean; open?: boolean; movedAt?: number } | null>(null);
+  // The review whose time ran out while a choice of roles was open.
+  const [ranOut, setRanOut] = useState<symbol | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const rolesView = (open: boolean) => {
-    if (live.current) Object.assign(live.current, { choosing: open, movedAt: performance.now() });
+  /** `asked`: nothing can be chosen yet, so no choice of anybody is open. */
+  const rolesView = (open: boolean, asked = false) => {
+    if (live.current) Object.assign(live.current, { choosing: open, open: open && !asked, movedAt: performance.now() });
     setChoosing(open);
   };
   useLayoutEffect(() => {
@@ -63,10 +68,17 @@ export function MemoryConsent({ company, roles, confirm, onDismiss }: {
       close();
       return;
     }
-    live.current = { review, choice: null };
+    live.current = { review, choice: null, candidate: state.candidate };
     const off = navigation.addListener("blur", close);
     const background = AppState.addEventListener("change", status => { if (status !== "active") close(); });
-    const timer = setTimeout(close, state.remaining);
+    // The time ends the yes and the no. An open choice of roles stays, and the entry with it.
+    const timer = setTimeout(() => {
+      if (!live.current?.open) return close();
+      review.cancel();
+      live.current.choice = null;
+      setSelection(null);
+      setRanOut(review.key);
+    }, state.remaining);
     review.signal.addEventListener("abort", close);
     return () => {
       live.current = null;
@@ -78,17 +90,23 @@ export function MemoryConsent({ company, roles, confirm, onDismiss }: {
   }, [review, company, generation, navigation, onDismiss]);
 
   const current = review?.read(getAuthSessionSnapshot(), company);
-  if (!review || !current || dismissed === review.key) return null;
-  const { candidate } = current;
+  // The page can be drawn after the time and before its timer.
+  const over = !!review && (ranOut === review.key || (!current && live.current?.review === review && !!live.current.open));
+  const candidate = current?.candidate ?? (over && live.current?.review === review ? live.current.candidate : null);
+  if (!review || !candidate || dismissed === review.key) return null;
   const selected = selection?.key === review.key ? selection.choice : null;
+  const drop = () => {
+    review.cancel();
+    live.current = null;
+    setSelection(null);
+    dismiss(review.key);
+    onDismiss?.();
+  };
   const choose = (choice: MemoryChoice | null) => {
     if (live.current?.review !== review || !navigation.isFocused() || AppState.currentState !== "active" ||
         !review.read(getAuthSessionSnapshot(), company)) return;
     if (choice === null) {
-      review.cancel();
-      setSelection(null);
-      dismiss(review.key);
-      onDismiss?.();
+      drop();
     } else {
       live.current.choice = choice;
       setSelection({ key: review.key, choice });
@@ -102,11 +120,11 @@ export function MemoryConsent({ company, roles, confirm, onDismiss }: {
       <ExactLine parts={between([candidate.companyName, candidate.companyId], " · ")} style={{ color: colors.textSecondary }} />
       <ExactText text={candidate.content} style={{ fontSize: 16, lineHeight: 24 }} />
       {/* The roles stand before the yes, so that an entry never goes to a role it is not meant for. */}
-      {confirm ? roles && (roles.port === "asked" ? <RolesAsked onView={rolesView} /> : <>
+      {confirm ? roles && (roles.port === "asked" ? <RolesAsked onView={open => rolesView(open, true)} /> : <>
         <EntryRoles key={roles.id} source={roles.source} port={roles.port} id={roles.id} onView={rolesView} />
-        {choosing && <Text style={{ color: colors.textSecondary }}>{t("memory.rolesFirst")}</Text>}
+        {choosing && !over && <Text style={{ color: colors.textSecondary }}>{t("memory.rolesFirst")}</Text>}
       </>) : <Text style={{ color: colors.textSecondary }}>{t("memory.localOnly")}</Text>}
-      <View accessibilityRole="radiogroup">
+      {!over && <View accessibilityRole="radiogroup">
         {(["APPROVE", "REJECT"] as const).map(choice => (
           <Pressable key={choice} accessibilityRole="radio" accessibilityState={{ checked: selected === choice }}
             onPress={() => choose(choice)} style={{ minHeight: 48, justifyContent: "center" }}>
@@ -115,9 +133,9 @@ export function MemoryConsent({ company, roles, confirm, onDismiss }: {
             </Text>
           </Pressable>
         ))}
-      </View>
-      <Button variant="ghost" onPress={() => choose(null)}>{t("common.cancel")}</Button>
-      {confirm && selected && <Button disabled={wait} onPress={() => {
+      </View>}
+      <Button variant="ghost" onPress={over ? drop : () => choose(null)}>{t("common.cancel")}</Button>
+      {!over && confirm && selected && <Button disabled={wait} onPress={() => {
         if ((selected === "APPROVE" && live.current?.choosing) || performance.now() - (live.current?.movedAt ?? -MOVED_MS) < MOVED_MS) return;
         if (live.current?.review !== review || live.current.choice !== selected ||
             !navigation.isFocused() || AppState.currentState !== "active" ||
@@ -125,6 +143,7 @@ export function MemoryConsent({ company, roles, confirm, onDismiss }: {
         live.current = null;
         confirm(selected);
       }}>{t("memory.confirmEdit")} · {t(selected === "APPROVE" ? "memory.allow" : "memory.decline")}</Button>}
+      {over && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>{t("memory.reviewRanOut")}</Text>}
     </View>
   );
 }

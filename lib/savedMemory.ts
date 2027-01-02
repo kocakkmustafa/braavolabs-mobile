@@ -2,7 +2,7 @@ import { pendingPage, recoveryPort, type PendingPage } from "./memoryRecovery";
 import { memoryEditor, type EditPort, type EditView } from "./memoryEdit";
 import type { AuthSessionSnapshot } from "./api";
 
-export const SAVED_MEMORY_READ = false;
+export const SAVED_MEMORY_READ = process.env.EXPO_PUBLIC_MEMORY_CONSENT === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 
 // The future authenticated adapter must replace this immutable source and abort
 // its signal on membership loss. Never infer membership from the tenant role.

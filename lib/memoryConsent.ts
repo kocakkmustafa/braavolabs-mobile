@@ -1,7 +1,7 @@
 // No transport or writes. Only an authenticated PREVIEW may supply the response.
 // The adapter must abort the previous source on replacement, loss of
 // authority or disconnect. The review MAC is opaque and only the server checks it.
-export const MEMORY_CONSENT_PREVIEW = false;
+export const MEMORY_CONSENT_PREVIEW = process.env.EXPO_PUBLIC_MEMORY_CONSENT === "1" && process.env.EXPO_PUBLIC_MOCK !== "1";
 type Owner = {
   tenantId: string | null; userId: string | null; generation: number; token: string | null;
 };

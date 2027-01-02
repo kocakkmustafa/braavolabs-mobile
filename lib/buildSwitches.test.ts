@@ -5,6 +5,8 @@ import { expo } from "../app.json";
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios" }, AppState: { addEventListener: () => ({ remove() {} }) }, NativeModules: {}, I18nManager: {} }));
 vi.mock("expo-crypto", () => ({}));
+vi.mock("expo-notifications", () => ({ setNotificationHandler: () => {} }));
+vi.mock("expo-device", () => ({}));
 vi.mock("expo-secure-store", () => ({}));
 vi.mock("./store", () => ({}));
 vi.mock("expo-constants", () => ({ default: {} }));
@@ -26,6 +28,16 @@ const CONSTANTS: [string, string, () => Promise<object>][] = [
   ["EXPO_PUBLIC_APPROVAL_FRAMES", "APPROVAL_FRAMES", () => import("./decisionQueueConfig")],
   ["EXPO_PUBLIC_RUN_COST_CONSENT", "RUN_COST_CONSENT_PHONE", () => import("./decisionQueueConfig")],
   ["EXPO_PUBLIC_MEMORY_ASK", "MEMORY_ASK", () => import("./memoryAsk")],
+  ["EXPO_PUBLIC_MEMORY_CONSENT", "MEMORY_API", () => import("./memoryApi")],
+  ["EXPO_PUBLIC_MEMORY_CONSENT", "MEMORY_CONSENT_PREVIEW", () => import("./memoryConsent")],
+  ["EXPO_PUBLIC_MEMORY_CONSENT", "SAVED_MEMORY_READ", () => import("./savedMemory")],
+  ["EXPO_PUBLIC_MEMORY_EDIT", "SAVED_MEMORY_EDIT", () => import("./memoryEdit")],
+  ["EXPO_PUBLIC_MEMORY_EDIT_RECOVERY", "MEMORY_EDIT_RECOVERY", () => import("./memoryRecovery")],
+  ["EXPO_PUBLIC_SCHEDULE_FAILURE_PAUSE", "SHOW_SCHEDULE_FAILURE_PAUSE", () => import("./pipelines")],
+  ["EXPO_PUBLIC_RUN_COST_ATTRIBUTION", "RUN_COST_ATTRIBUTION", () => import("./costSources")],
+  ["EXPO_PUBLIC_MEMBER_PROVIDER_KEYS", "MEMBER_PROVIDER_KEYS", () => import("./memberProviderKeys")],
+  ["EXPO_PUBLIC_APPROVAL_EXPIRY_HISTORY", "APPROVAL_EXPIRY_HISTORY", () => import("./approvalTarget")],
+  ["EXPO_PUBLIC_NOTIFICATION_TOOLS", "NOTIFICATION_TOOLS", () => import("./notifications")],
   ["EXPO_PUBLIC_PLAYBOOKS", "PLAYBOOKS_PHONE", () => import("./decisionQueueConfig")],
   ["EXPO_PUBLIC_RUN_LOCATION", "RUN_LOCATION", () => import("./api")],
   ["EXPO_PUBLIC_SCHEDULE_LOCATION", "SCHEDULE_LOCATION", () => import("./scheduleDisclosure")],
@@ -43,11 +55,12 @@ const NATIVE = [
 
 beforeEach(() => {
   vi.resetModules();
+  vi.stubGlobal("__DEV__", false);
   for (const name of [...SWITCHES, "EAS_BUILD_PROFILE", "EAS_BUILD_PLATFORM", "EXPO_PUBLIC_ENV", "EXPO_PUBLIC_MOCK", "GOOGLE_SERVICES_JSON"]) {
     vi.stubEnv(name, undefined);
   }
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 const opened = (config: { plugins: unknown[] }) => (config.plugins as [string, { enabled?: boolean }][])
   .filter(p => Array.isArray(p) && p[1]?.enabled === true).map(p => p[0]);
