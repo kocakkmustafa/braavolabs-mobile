@@ -30,6 +30,7 @@ import { readFileSync } from "node:fs";
 import ModelsPerAppScreen from "../app/settings/models-per-app";
 import { phoneInstallation, relayKeyCounted } from "../components/PhoneInstallation";
 import { PhoneProofStep } from "../components/PhoneProofStep";
+import { RunChat } from "../components/RunChat";
 import { SealedCompanionCard } from "../components/SealedCompanionCard";
 import { errorMessage, messageForApiStatus, setLocale, SUPPORTED_LOCALES, t } from "./i18n";
 import { connectPhoneText, PHONE_PROOF_COPY, phoneProofText as say } from "./phoneProofCopy";
@@ -287,6 +288,17 @@ describe("the models of each app", () => {
       setLocale(locale, { persist: false });
       expect(connectPhoneText("CALLER_IDENTITY_REQUIRED"), locale).toBe(t("digest.err.generic"));
     }
+  });
+
+  it.each([false, true])("names a refused run chat by what this phone holds (holds its key: %s)", async holds => {
+    pair();
+    await open();
+    if (holds) await press(say("ask"));
+    screen.unmount();
+    lists = noProof;
+    screen = mountScreen(() => createElement(RunChat, { id: "job", eligible: () => true }));
+    await press(chatLabels().open);
+    expect(shown()).toContain(holds ? refusedChange : connectFirst());
   });
 
   it("says to connect this phone first when allowing a model wants its proof, in every language", async () => {

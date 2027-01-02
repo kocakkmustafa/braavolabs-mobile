@@ -8,7 +8,7 @@ import { chatUsageLine, replyPrice, chatErrorText, toAssistantMessage, toStopped
 import { chatMotion } from "./brandMotion";
 import * as chatConversation from "./chatConversation";
 import * as askCompany from "./askCompany";
-import { connectPhoneText } from "./phoneProofCopy";
+import { connectPhoneText, setHeldPhoneKey } from "./phoneProofCopy";
 import { knownRefusal } from "./refusal";
 import { refusalText } from "./refusalCopy";
 vi.mock("./i18n", () => ({ t: (key: string) => key, getLocale: () => "en" }));
@@ -117,6 +117,18 @@ function fixture() {
 }
 
 describe("actual Ask model picker and source flows", () => {
+  it.each([[null, "Not sent: this phone must be connected first."], ["own", "digest.err.generic"]] as const)(
+    "names a request refused for want of a proof by what this phone holds (%s)", async (held, words) => {
+      vi.stubEnv("EXPO_PUBLIC_PHONE_PROOF", "1");
+      setHeldPhoneKey(() => held);
+      const f = fixture();
+      fetcher.mockResolvedValueOnce(response({ error: "x", code: "CALLER_IDENTITY_REQUIRED" }, 403));
+      await f.send("question");
+      expect(app.useAppStore.getState().chatMessages.at(-1)).toMatchObject({ role: "error", text: expect.stringContaining(words) });
+      setHeldPhoneKey(() => null);
+      vi.unstubAllEnvs();
+    });
+
   it("preserves the disabled send state and a 48-point touch target", () => {
     const f = fixture(), button = f.sendButton();
     expect(button.props.disabled).toBe(true);
