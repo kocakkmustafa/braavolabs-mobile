@@ -26,6 +26,6 @@ it("gives the native prompts their own translated titles, the Stop title include
   expect(ui.open).toHaveBeenCalledExactlyOnceWith(ui.bridge, ui.session, "403e6e5c9ad646e2b6436f244f89bb32", expect.any(AbortSignal), {
     proof: "text of pair.send", enroll: "text of pair.enroll", cancel: "text of common.cancel", stop: "text of signedStop.sign", watch: "Apple Watch’unuzun karar vermesine izin ver",
     approve: "text of approvals.approve", reject: "text of approvals.reject", relay: "text of sealed.sign",
-    approveDraft: "draft text of signApprove", rejectDraft: "draft text of signReject",
+    approveDraft: "draft text of signApprove", rejectDraft: "draft text of signReject", rejectDraftWords: "draft text of signRejectWords",
   }, expect.any(Function));
 });
