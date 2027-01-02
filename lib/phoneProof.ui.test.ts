@@ -31,7 +31,7 @@ import ModelsPerAppScreen from "../app/settings/models-per-app";
 import { phoneInstallation, relayKeyCounted } from "../components/PhoneInstallation";
 import { PhoneProofStep } from "../components/PhoneProofStep";
 import { SealedCompanionCard } from "../components/SealedCompanionCard";
-import { errorMessage, messageForApiStatus, setLocale, SUPPORTED_LOCALES } from "./i18n";
+import { errorMessage, messageForApiStatus, setLocale, SUPPORTED_LOCALES, t } from "./i18n";
 import { connectPhoneText, PHONE_PROOF_COPY, phoneProofText as say } from "./phoneProofCopy";
 import { ChatEditor, chatLabels } from "./run-chat";
 import { mountScreen } from "./screenMount";
@@ -272,6 +272,22 @@ describe("the models of each app", () => {
   const noProof = () => reply({ error: "Caller identity required", code: "CALLER_IDENTITY_REQUIRED" }, 403);
   const connectFirst = () => say("connectFirst", { screen: say("title") });
   const refusedChange = "The server refused the change. Nothing was saved.";
+
+  // The one text of chat, run chat, the company builder, Telegram and every other screen for that answer.
+  it("tells a phone that holds its key that it was refused, and one without a key to connect first", async () => {
+    pair();
+    await open();
+    expect(connectPhoneText("CALLER_IDENTITY_REQUIRED")).toBe(connectFirst());
+    await press(say("ask"));
+    expect(connectPhoneText("CALLER_IDENTITY_REQUIRED")).toBe(refusedChange);
+    phoneInstallation!.refusedProof(`1.phone.${phoneInstallation!.held()}.k.r.1.s`);
+    expect(connectPhoneText("CALLER_IDENTITY_REQUIRED")).toBe(refusedChange);
+    expect(connectPhoneText("OTHER")).toBeNull();
+    for (const locale of SUPPORTED_LOCALES) {
+      setLocale(locale, { persist: false });
+      expect(connectPhoneText("CALLER_IDENTITY_REQUIRED"), locale).toBe(t("digest.err.generic"));
+    }
+  });
 
   it("says to connect this phone first when allowing a model wants its proof, in every language", async () => {
     for (const locale of SUPPORTED_LOCALES) {

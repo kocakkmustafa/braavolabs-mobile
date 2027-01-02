@@ -5,6 +5,7 @@ import { API_BASE, setCallerSigner } from "../lib/api";
 import { setBeforeLogout } from "../lib/notifications";
 import { phoneProofEnabled } from "../lib/callerStatement";
 import { createPhoneInstallation } from "../lib/phoneInstallation";
+import { setHeldPhoneKey } from "../lib/phoneProofCopy";
 import { secureStorage } from "../lib/secureStorage";
 import { getAuthSessionSnapshot, useAppStore } from "../lib/store";
 
@@ -26,6 +27,7 @@ export const phoneInstallation = !phoneKeyEnabled() ? null : createPhoneInstalla
   uuid: () => randomUUID().toLowerCase(),
 });
 if (phoneInstallation) {
+  setHeldPhoneKey(phoneInstallation.held);
   if (phoneProofEnabled()) setCallerSigner(phoneInstallation.sign, phoneInstallation.refusedProof);
   setBeforeLogout(phoneInstallation.signOut);
 }

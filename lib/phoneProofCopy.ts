@@ -1,5 +1,5 @@
 import { phoneProofEnabled } from "./callerStatement";
-import { getLocale, type Locale } from "./i18n";
+import { getLocale, t, type Locale } from "./i18n";
 
 // EK1-06 copy, kept apart from lib/i18n.ts. Every locale has every key (tested).
 const EN = {
@@ -828,8 +828,12 @@ export function phoneProofText(key: PhoneProofCopyKey, vars: Record<string, stri
 /** The words on the button of the step under trusted devices (components/PhoneProofStep.tsx). With sealed sessions alone the key signs no message and no run. */
 export const phoneProofStep = () => phoneProofEnabled() ? "ask" as const : "sealedAsk" as const;
 
-/** What to say when the server wants a proof that this phone could not give; null for every other error and while the switch is off. */
+let heldKey: () => string | null = () => null;
+/** components/PhoneInstallation.ts names the key this phone holds. */
+export const setHeldPhoneKey = (read: () => string | null) => { heldKey = read; };
+
+/** What to say when the server wants a proof; null for every other error and while the switch is off. A phone that holds its key was refused. */
 export function connectPhoneText(code: unknown): string | null {
-  return code === "CALLER_IDENTITY_REQUIRED" && phoneProofEnabled()
-    ? phoneProofText("connectFirst", { screen: phoneProofText("title") }) : null;
+  if (code !== "CALLER_IDENTITY_REQUIRED" || !phoneProofEnabled()) return null;
+  return heldKey() === null ? phoneProofText("connectFirst", { screen: phoneProofText("title") }) : t("digest.err.generic");
 }
