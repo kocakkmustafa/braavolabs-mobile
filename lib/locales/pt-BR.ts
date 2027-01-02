@@ -1049,6 +1049,7 @@ const ptBR: Record<string, string> = {
   "memory.rolesChanged": "O que está aqui agora é diferente do que você escolheu. Veja o estado e escolha de novo.",
   "memory.rolesFirst": "A escolha das funções dos agentes acima ainda está aberta. Conclua-a primeiro; depois você poderá permitir o uso nas respostas.",
   "memory.rolesOpen": "A escolha das funções dos agentes ainda está aberta. Salve-a ou cancele-a primeiro.",
+  "memory.reviewRanOut": "O registro mudou ou passou tempo demais. Leia de novo e escolha.",
   "keptMedia.title": "Imagens, sons e vídeos",
   "keptMedia.note": "O que os agentes desta execução criaram. Cada arquivo fica guardado aqui por 30 dias.",
   "keptMedia.picture": "Imagem",
